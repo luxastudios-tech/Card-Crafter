@@ -3,7 +3,8 @@
 // export, so a card looks the same everywhere.
 import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
-import type { Component, TemplateData } from "../api/types";
+import type { Component, Shadow, TemplateData } from "../api/types";
+import { gradientVector, ShapeOutline } from "./shapes";
 import {
   componentText,
   costEntries,
@@ -36,9 +37,10 @@ export interface CardSvgProps {
   styleText?: string;
   svgRef?: React.Ref<SVGSVGElement>;
   onPointerDown?: (e: React.PointerEvent<SVGSVGElement>) => void;
+  onDoubleClick?: (e: React.MouseEvent<SVGSVGElement>) => void;
 }
 
-export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown }: CardSvgProps) {
+export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick }: CardSvgProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
   useEffect(() => ensureFonts(fontAssets(template)), [template]);
@@ -54,6 +56,7 @@ export function CardSvg({ template, card, ctx, width, className, title, children
       role="img"
       aria-label={title ?? card.name}
       onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
       style={{ display: "block", height: "auto" }}
     >
       {styleText && <style>{styleText}</style>}
@@ -85,26 +88,32 @@ interface ViewProps {
 }
 
 function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
-  const fill = resolvePaint(c.fill, card, ctx.snap);
-  const stroke = c.strokeWidth > 0 ? resolvePaint(c.stroke, card, ctx.snap) : null;
+  const base = resolvePaint(c.fill, card, ctx.snap);
+  const gradTo = c.gradient && base ? resolvePaint(c.gradient.to, card, ctx.snap) : null;
+  const ids = { grad: `g-${uid}-${c.id}`, shadow: `s-${uid}-${c.id}`, mask: `m-${uid}-${c.id}` };
+  const fill = gradTo ? `url(#${ids.grad})` : base;
+  const stroke = c.strokeWidth > 0 && c.shape !== "custom" ? resolvePaint(c.stroke, card, ctx.snap) : null;
+  const shadowColor = c.shadow ? resolvePaint(c.shadow.color, card, ctx.snap) : null;
   const cx = c.x + c.w / 2;
   const cy = c.y + c.h / 2;
-  const box =
-    fill || stroke ? (
-      c.shape === "ellipse" ? (
-        <ellipse cx={cx} cy={cy} rx={c.w / 2} ry={c.h / 2} fill={fill ?? "none"} stroke={stroke ?? undefined} strokeWidth={stroke ? c.strokeWidth : undefined} />
-      ) : (
-        <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={c.radius} fill={fill ?? "none"} stroke={stroke ?? undefined} strokeWidth={stroke ? c.strokeWidth : undefined} />
-      )
-    ) : null;
+  const iconHref = c.shape === "custom" && c.shapeAssetId ? ctx.assetHref(c.shapeAssetId) : "";
+
+  let box: ReactNode = null;
+  if (c.shape === "custom") {
+    // An uploaded icon: its silhouette filled with the fill, or the icon as it is.
+    if (iconHref && fill) box = <rect x={c.x} y={c.y} width={c.w} height={c.h} fill={fill} mask={`url(#${ids.mask})`} />;
+    else if (iconHref && c.kind === "shape") box = <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />;
+  } else if (fill || stroke) {
+    box = <ShapeOutline shape={c.shape} x={c.x} y={c.y} w={c.w} h={c.h} radius={c.radius} fill={fill ?? "none"} stroke={stroke ?? undefined} strokeWidth={stroke ? c.strokeWidth : undefined} />;
+  }
 
   let body: ReactNode = null;
   switch (c.kind) {
     case "text":
-      body = <TextBlock c={c} text={componentText(c, card, ctx.snap)} card={card} ctx={ctx} measure={measure} keywords />;
+      body = <TextBlock c={c} text={componentText(c, card, ctx.snap)} card={card} ctx={ctx} uid={uid} measure={measure} keywords />;
       break;
     case "keywords":
-      body = <TextBlock c={c} text={keywordNames(card, c.field, ctx.snap).join(", ")} card={card} ctx={ctx} measure={measure} />;
+      body = <TextBlock c={c} text={keywordNames(card, c.field, ctx.snap).join(", ")} card={card} ctx={ctx} uid={uid} measure={measure} />;
       break;
     case "image":
       body = <ImageBlock c={c} card={card} ctx={ctx} uid={uid} />;
@@ -119,26 +128,50 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
       break;
   }
   // The image draws its own frame on top so the border is not covered.
-  const frameOnTop = c.kind === "image";
+  const frameOnTop = c.kind === "image" && c.shape !== "custom";
   return (
     <g
       data-component={c.id}
       opacity={dim ? c.opacity * 0.35 : c.opacity}
       transform={c.rotation ? `rotate(${c.rotation} ${cx} ${cy})` : undefined}
     >
-      {frameOnTop ? (
-        <>
-          {fill && box && <g>{withoutStroke(box)}</g>}
-          {body}
-          {stroke && box && <g>{withoutFill(box)}</g>}
-        </>
-      ) : (
-        <>
-          {box}
-          {body}
-        </>
-      )}
+      <defs>
+        {gradTo && base && (
+          <linearGradient id={ids.grad} {...gradientVector(c.gradient!.angle)}>
+            <stop offset="0" stopColor={base} />
+            <stop offset="1" stopColor={gradTo} />
+          </linearGradient>
+        )}
+        {c.shadow && shadowColor && <ShadowFilter id={ids.shadow} shadow={c.shadow} color={shadowColor} />}
+        {iconHref && (
+          <mask id={ids.mask} maskUnits="userSpaceOnUse" x={c.x} y={c.y} width={c.w} height={c.h} style={{ maskType: "alpha" }}>
+            <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />
+          </mask>
+        )}
+      </defs>
+      <g filter={c.shadow && shadowColor ? `url(#${ids.shadow})` : undefined}>
+        {frameOnTop ? (
+          <>
+            {fill && box && <g>{withoutStroke(box)}</g>}
+            {body}
+            {stroke && box && <g>{withoutFill(box)}</g>}
+          </>
+        ) : (
+          <>
+            {box}
+            {body}
+          </>
+        )}
+      </g>
     </g>
+  );
+}
+
+function ShadowFilter({ id, shadow, color }: { id: string; shadow: Shadow; color: string }) {
+  return (
+    <filter id={id} x="-50%" y="-50%" width="200%" height="200%" colorInterpolationFilters="sRGB">
+      <feDropShadow dx={shadow.x} dy={shadow.y} stdDeviation={shadow.blur / 2} floodColor={color} floodOpacity={shadow.opacity} />
+    </filter>
   );
 }
 
@@ -151,7 +184,7 @@ function withoutFill(el: ReactNode): ReactNode {
   return { ...e, props: { ...e.props, fill: "none" } } as ReactNode;
 }
 
-function TextBlock({ c, text, card, ctx, measure, keywords }: { c: Component; text: string; card: CardLike; ctx: RenderContext; measure: Measure; keywords?: boolean }) {
+function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Component; text: string; card: CardLike; ctx: RenderContext; uid: string; measure: Measure; keywords?: boolean }) {
   if (!text) return null;
   const f = c.font;
   const size = card.layout?.[c.id]?.fontSize ?? f.size;
@@ -162,16 +195,31 @@ function TextBlock({ c, text, card, ctx, measure, keywords }: { c: Component; te
   const segments = keywords ? keywordSegments(text, ctx.snap) : [{ text, bold: false }];
   const lay = layoutText(
     segments,
-    { size, minSize: Math.min(f.minSize, size), autoShrink: f.autoShrink, lineHeight: f.lineHeight, width: w, height: h, font: { family, weight: f.weight, italic: f.italic }, uppercase: f.uppercase },
+    { size, minSize: Math.min(f.minSize, size), autoShrink: f.autoShrink, lineHeight: f.lineHeight, width: w, height: h, font: { family, weight: f.weight, italic: f.italic }, uppercase: f.uppercase, letterSpacing: f.letterSpacing },
     measure,
   );
   const color = resolvePaint(f.color, card, ctx.snap) ?? "#000000";
+  const outline = f.outline && f.outlineWidth > 0 ? resolvePaint(f.outline, card, ctx.snap) : null;
+  const shadowColor = f.shadow ? resolvePaint(f.shadow.color, card, ctx.snap) : null;
+  const shadowId = `ts-${uid}-${c.id}`;
   const total = lay.lines.length * lay.lineHeight;
   const top = c.y + pad + (f.valign === "center" ? (h - total) / 2 : f.valign === "end" ? h - total : 0);
   const anchor = f.align === "center" ? "middle" : f.align === "end" ? "end" : "start";
   const x = f.align === "center" ? c.x + c.w / 2 : f.align === "end" ? c.x + c.w - pad : c.x + pad;
   return (
+    <>
+    {f.shadow && shadowColor && (
+      <defs>
+        <ShadowFilter id={shadowId} shadow={f.shadow} color={shadowColor} />
+      </defs>
+    )}
     <text
+      filter={f.shadow && shadowColor ? `url(#${shadowId})` : undefined}
+      stroke={outline ?? undefined}
+      strokeWidth={outline ? f.outlineWidth * 2 : undefined}
+      strokeLinejoin={outline ? "round" : undefined}
+      paintOrder={outline ? "stroke" : undefined}
+      letterSpacing={f.letterSpacing || undefined}
       fontFamily={family}
       fontSize={lay.size}
       fontWeight={f.weight}
@@ -194,6 +242,7 @@ function TextBlock({ c, text, card, ctx, measure, keywords }: { c: Component; te
         </tspan>
       ))}
     </text>
+    </>
   );
 }
 
@@ -210,10 +259,21 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
   const par = c.fit === "stretch" ? "none" : `${align} ${c.fit === "cover" ? "slice" : "meet"}`;
   return (
     <>
-      <clipPath id={clip}>
-        {c.shape === "ellipse" ? <ellipse cx={c.x + c.w / 2} cy={c.y + c.h / 2} rx={c.w / 2} ry={c.h / 2} /> : <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={c.radius} />}
-      </clipPath>
-      <image href={ctx.assetHref(asset)} x={x} y={y} width={zw} height={zh} preserveAspectRatio={par} clipPath={`url(#${clip})`} />
+      {c.shape !== "custom" && (
+        <clipPath id={clip}>
+          <ShapeOutline shape={c.shape} x={c.x} y={c.y} w={c.w} h={c.h} radius={c.radius} />
+        </clipPath>
+      )}
+      <image
+        href={ctx.assetHref(asset)}
+        x={x}
+        y={y}
+        width={zw}
+        height={zh}
+        preserveAspectRatio={par}
+        clipPath={c.shape !== "custom" ? `url(#${clip})` : undefined}
+        mask={c.shape === "custom" && c.shapeAssetId ? `url(#m-${uid}-${c.id})` : undefined}
+      />
     </>
   );
 }

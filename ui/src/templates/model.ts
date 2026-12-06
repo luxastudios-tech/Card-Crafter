@@ -29,6 +29,10 @@ export function defaultFont(over: Partial<FontStyle> = {}): FontStyle {
     autoShrink: true,
     minSize: 14,
     uppercase: false,
+    letterSpacing: 0,
+    outline: null,
+    outlineWidth: 0,
+    shadow: null,
     ...over,
   };
 }
@@ -44,12 +48,16 @@ export function baseComponent(over: Partial<Component> & Pick<Component, "id" | 
     opacity: 1,
     hidden: false,
     locked: false,
+    group: null,
     showWhen: [],
     fill: null,
+    gradient: null,
+    shadow: null,
     stroke: null,
     strokeWidth: 0,
     radius: 0,
     shape: "rect",
+    shapeAssetId: null,
     text: "",
     font: defaultFont(),
     padding: 0,
@@ -70,7 +78,7 @@ export function freshId(doc: TemplateData, base: string): string {
   for (let n = 2; ; n++) if (!taken.has(`${clean}_${n}`)) return `${clean}_${n}`;
 }
 
-export type AddKind = "field" | "text" | "picture" | "rect" | "ellipse" | "elementIcons" | "cost" | "keywords" | "image";
+export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image";
 
 export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "field", label: "Card field", help: "Shows a value from the card editor: name, description, attack, …" },
@@ -78,9 +86,12 @@ export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "cost", label: "Cost", help: "Element or resource cost drawn with icons" },
   { kind: "elementIcons", label: "Element icons", help: "One icon per element of the card" },
   { kind: "keywords", label: "Keyword list", help: "Keywords ticked on the card" },
+  { kind: "badge", label: "Stat badge", help: "A card number (attack, health, …) on a shield, heart or other badge" },
   { kind: "text", label: "Text", help: "Your own text, e.g. a label" },
   { kind: "rect", label: "Rectangle", help: "Backgrounds, borders, bars, badges" },
   { kind: "ellipse", label: "Circle", help: "Badges and gems" },
+  { kind: "polygon", label: "Shape", help: "Hexagon, star, shield, heart, banner and more" },
+  { kind: "icon", label: "Icon shape", help: "Your own uploaded icon as a shape, colored by the fill" },
   { kind: "image", label: "Image", help: "A fixed picture from the asset library, e.g. a logo or frame" },
 ];
 
@@ -88,8 +99,11 @@ const KIND_OF: Record<AddKind, ComponentKind> = {
   field: "text",
   text: "text",
   picture: "image",
+  badge: "text",
   rect: "shape",
   ellipse: "shape",
+  polygon: "shape",
+  icon: "shape",
   elementIcons: "elementIcons",
   cost: "cost",
   keywords: "keywords",
@@ -103,8 +117,11 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     field: [doc.width * 0.7, 70],
     text: [doc.width * 0.5, 60],
     picture: [doc.width * 0.85, doc.height * 0.42],
+    badge: [110, 120],
     rect: [doc.width * 0.5, doc.height * 0.15],
     ellipse: [100, 100],
+    polygon: [140, 140],
+    icon: [120, 120],
     elementIcons: [doc.width * 0.4, 56],
     cost: [doc.width * 0.3, 64],
     keywords: [doc.width * 0.8, 46],
@@ -115,8 +132,11 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     field: "Field",
     text: "Text",
     picture: "Picture box",
+    badge: "Badge",
     rect: "Rectangle",
     ellipse: "Circle",
+    polygon: "Shape",
+    icon: "Icon",
     elementIcons: "Element icons",
     cost: "Cost",
     keywords: "Keywords",
@@ -153,6 +173,28 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
       break;
     case "ellipse":
       c.shape = "ellipse";
+      c.fill = ELEMENT_COLOR;
+      break;
+    case "badge": {
+      c.field = pick((f) => f.kind === "number") ?? "name";
+      c.name = `${fields.find((f) => f.id === c.field)?.label ?? "Stat"} badge`;
+      c.shape = "shield";
+      c.fill = ELEMENT_COLOR;
+      c.gradient = { to: fixed("#1d1d1f"), angle: 90 };
+      c.stroke = fixed("#ffffff");
+      c.strokeWidth = 5;
+      c.shadow = { color: fixed("#000000"), blur: 10, x: 0, y: 5, opacity: 0.45 };
+      c.font = defaultFont({ size: 56, weight: 800, align: "center", valign: "center", color: fixed("#ffffff"), outline: fixed("#1d1d1f"), outlineWidth: 3 });
+      break;
+    }
+    case "polygon":
+      c.shape = "hexagon";
+      c.fill = ELEMENT_COLOR;
+      c.stroke = fixed("#ffffff");
+      c.strokeWidth = 4;
+      break;
+    case "icon":
+      c.shape = "custom";
       c.fill = ELEMENT_COLOR;
       break;
     case "elementIcons":
@@ -201,7 +243,155 @@ export function fieldOptions(snap: SetupSnapshot, templateId: string | null): Fi
 }
 
 /** A starting layout for a card type: frame, name, artwork, its fields. */
-export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: number, height: number): Component[] {
+export type FrameStyle = "classic" | "ornate" | "fullArt" | "minimal";
+
+export const FRAME_STYLES: { id: FrameStyle; label: string; help: string }[] = [
+  { id: "classic", label: "Classic", help: "Element-colored frame, light panel, round stat badges" },
+  { id: "ornate", label: "Ornate", help: "Gradient frame with gold trim, banner name plate, shield and heart badges" },
+  { id: "fullArt", label: "Full art", help: "Artwork covers the card, text on a dark panel" },
+  { id: "minimal", label: "Minimal", help: "Clean white card with thin accents" },
+];
+
+const GOLD = "#d4af37";
+const INK = "#1d1d1f";
+
+/** The fields a starter layout places, found by kind. */
+function layoutFields(ty: SetupItem<CardTypeData> | undefined) {
+  const fields = ty?.data.fields ?? [];
+  return {
+    cost: fields.find((f) => f.kind === "elementCost") ?? fields.find((f) => f.kind === "cost"),
+    art: fields.find((f) => f.kind === "image"),
+    el: fields.find((f) => f.kind === "element"),
+    kw: fields.find((f) => f.kind === "keywords"),
+    numbers: fields.filter((f) => f.kind === "number").slice(0, 2),
+    text: fields.find((f) => f.kind === "longText") ?? fields.find((f) => f.kind === "text"),
+    rarity: fields.find((f) => f.kind === "rarity"),
+  };
+}
+
+const isHealth = (key: string) => /health|hp|life|def/i.test(key);
+
+function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardTypeData> | undefined, W: number, H: number): Component[] {
+  const s = Math.min(W / 750, H / 1050);
+  const r = (n: number) => Math.round(n * s);
+  const f = layoutFields(ty);
+  const list: Component[] = [];
+  const doc = (): TemplateData => ({ description: "", width: W, height: H, cornerRadius: 0, background: null, components: list });
+  const add = (c: Partial<Component> & Pick<Component, "kind" | "name">) => list.push(baseComponent({ ...c, id: freshId(doc(), c.name.toLowerCase().replace(/ /g, "_")) }));
+  const shadow = (blur: number, y: number, opacity = 0.45) => ({ color: fixed("#000000"), blur: r(blur), x: 0, y: r(y), opacity });
+
+  if (style === "ornate") {
+    add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 120 }, radius: r(36) });
+    add({ kind: "shape", name: "Gold trim", x: r(16), y: r(16), w: W - r(32), h: H - r(32), stroke: fixed(GOLD), strokeWidth: r(4), radius: r(28) });
+    const m = r(30);
+    add({ kind: "shape", name: "Parchment", x: m, y: m, w: W - 2 * m, h: H - 2 * m, fill: fixed("#f7f0de"), gradient: { to: fixed("#e3d3ae"), angle: 90 }, radius: r(20) });
+    const pad = r(44);
+    add({ kind: "shape", name: "Name banner", shape: "banner", x: r(20), y: pad, w: W - r(40), h: r(92), fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 90 }, stroke: fixed(GOLD), strokeWidth: r(4), shadow: shadow(10, 5) });
+    add({ kind: "text", name: "Name", field: "name", x: r(80), y: pad, w: W - r(160) - (f.cost ? r(130) : 0), h: r(92), font: defaultFont({ family: "serif", size: r(46), weight: 700, valign: "center", color: fixed("#ffffff"), outline: fixed(INK), outlineWidth: r(2), minSize: r(22) }) });
+    if (f.cost) add({ kind: "cost", name: f.cost.label, field: f.cost.id, x: W - r(80) - r(130), y: pad + r(14), w: r(130), h: r(64), font: defaultFont({ align: "end", weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 3) });
+    let y = pad + r(108);
+    const artH = Math.round(H * 0.42);
+    add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: pad, y, w: W - 2 * pad, h: artH, fill: fixed("#d9cfb8"), stroke: fixed(GOLD), strokeWidth: r(5), radius: r(10), shadow: shadow(12, 6, 0.4) });
+    if (f.el) add({ kind: "elementIcons", name: "Element icons", field: f.el.id, x: pad + r(16), y: y + artH - r(66), w: r(300), h: r(52), font: defaultFont({ weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 2) });
+    y += artH + r(14);
+    add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: pad, y, w: W - 2 * pad, h: r(54), fill: fixed("#2b2b2e"), gradient: { to: fixed("#0d0d0f"), angle: 90 }, stroke: fixed(GOLD), strokeWidth: r(2), radius: r(8), padding: r(18), font: defaultFont({ family: "serif", size: r(26), weight: 700, valign: "center", align: "center", color: fixed(GOLD), uppercase: true, letterSpacing: r(3), minSize: r(16) }) });
+    y += r(66);
+    if (f.kw) {
+      add({ kind: "keywords", name: f.kw.label, field: f.kw.id, x: pad + r(16), y, w: W - 2 * pad - r(32), h: r(44), font: defaultFont({ family: "serif", size: r(28), weight: 700, italic: true, color: fixed("#5b3a12"), minSize: r(16) }) });
+      y += r(48);
+    }
+    const badge = r(112);
+    const bottom = H - pad - (f.numbers.length ? badge : 0) - r(4);
+    if (f.text) add({ kind: "text", name: f.text.label, field: f.text.id, x: pad + r(16), y, w: W - 2 * pad - r(32), h: Math.max(r(60), bottom - y), font: defaultFont({ family: "serif", size: r(32), color: fixed("#2a2118"), minSize: r(16) }) });
+    f.numbers.forEach((n, i) => {
+      const x = i === 0 ? r(26) : W - r(26) - badge;
+      const health = i > 0 && isHealth(n.id);
+      add({
+        kind: "text",
+        name: n.label,
+        field: n.id,
+        shape: health ? "heart" : "shield",
+        x,
+        y: H - r(26) - badge,
+        w: badge,
+        h: badge,
+        fill: fixed(health ? "#15803d" : "#b91c1c"),
+        gradient: { to: fixed(health ? "#052e16" : "#450a0a"), angle: 90 },
+        stroke: fixed(GOLD),
+        strokeWidth: r(4),
+        shadow: shadow(10, 5),
+        padding: r(10),
+        font: defaultFont({ size: r(50), weight: 800, align: "center", valign: "center", color: fixed("#ffffff"), outline: fixed(INK), outlineWidth: r(2.5), minSize: r(20) }),
+      });
+    });
+    if (f.rarity)
+      add({ kind: "shape", name: "Rarity gem", shape: "diamond", x: W / 2 - r(22), y: H - r(30) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(GOLD), strokeWidth: r(3), shadow: shadow(6, 2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+    return list;
+  }
+
+  if (style === "fullArt") {
+    add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: 0, y: 0, w: W, h: H, fill: fixed("#2a2a2e") });
+    const pad = r(36);
+    add({ kind: "text", name: "Name", field: "name", x: pad, y: pad, w: W - 2 * pad - (f.cost ? r(150) : 0), h: r(84), font: defaultFont({ size: r(52), weight: 800, valign: "center", color: fixed("#ffffff"), shadow: shadow(8, 3, 0.8), minSize: r(24) }) });
+    if (f.cost) add({ kind: "cost", name: f.cost.label, field: f.cost.id, x: W - pad - r(140), y: pad + r(10), w: r(140), h: r(64), font: defaultFont({ align: "end", weight: 700, color: fixed("#ffffff") }), shadow: shadow(8, 3, 0.7) });
+    if (f.el) add({ kind: "elementIcons", name: "Element icons", field: f.el.id, x: pad, y: pad + r(92), w: r(300), h: r(48), font: defaultFont({ weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 2, 0.7) });
+    const panelH = Math.round(H * 0.36);
+    const py = H - pad - panelH;
+    add({ kind: "shape", name: "Text panel", x: pad, y: py, w: W - 2 * pad, h: panelH, fill: fixed("#0b0b0f"), opacity: 0.78, radius: r(22) });
+    add({ kind: "shape", name: "Panel accent", x: pad, y: py, w: W - 2 * pad, h: r(8), fill: ELEMENT_COLOR, radius: r(4) });
+    let y = py + r(22);
+    const ix = pad + r(24);
+    const iw = W - 2 * pad - r(48);
+    add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: ix, y, w: iw, h: r(40), font: defaultFont({ size: r(24), weight: 700, color: ELEMENT_COLOR, uppercase: true, letterSpacing: r(2), minSize: r(14) }) });
+    y += r(44);
+    if (f.kw) {
+      add({ kind: "keywords", name: f.kw.label, field: f.kw.id, x: ix, y, w: iw, h: r(40), font: defaultFont({ size: r(26), weight: 700, italic: true, color: fixed("#f5f5f7"), minSize: r(14) }) });
+      y += r(44);
+    }
+    const badge = r(92);
+    const bottom = H - pad - r(20) - (f.numbers.length ? badge * 0.6 : 0);
+    if (f.text) add({ kind: "text", name: f.text.label, field: f.text.id, x: ix, y, w: f.numbers.length ? iw : iw, h: Math.max(r(60), bottom - y), font: defaultFont({ size: r(30), color: fixed("#f5f5f7"), minSize: r(15) }) });
+    f.numbers.forEach((n, i) => {
+      const x = i === 0 ? pad - r(10) : W - pad + r(10) - badge;
+      add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - r(20) - badge, w: badge, h: badge, fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 90 }, stroke: fixed("#ffffff"), strokeWidth: r(4), shadow: shadow(10, 4, 0.6), font: defaultFont({ size: r(44), weight: 800, align: "center", valign: "center", color: fixed("#ffffff"), minSize: r(18) }) });
+    });
+    add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLOR, strokeWidth: r(12), radius: r(32) });
+    if (f.rarity)
+      add({ kind: "shape", name: "Rarity gem", shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+    return list;
+  }
+
+  // Minimal
+  add({ kind: "shape", name: "Card", x: 0, y: 0, w: W, h: H, fill: fixed("#ffffff"), stroke: fixed("#d9d9de"), strokeWidth: r(3), radius: r(36) });
+  add({ kind: "shape", name: "Accent", x: r(36), y: r(30), w: W - r(72), h: r(10), fill: ELEMENT_COLOR, radius: r(5) });
+  const pad = r(40);
+  add({ kind: "text", name: "Name", field: "name", x: pad, y: pad + r(16), w: W - 2 * pad - (f.cost ? r(150) : 0), h: r(70), font: defaultFont({ size: r(42), weight: 700, valign: "center", color: fixed(INK), minSize: r(20) }) });
+  if (f.cost) add({ kind: "cost", name: f.cost.label, field: f.cost.id, x: W - pad - r(140), y: pad + r(20), w: r(140), h: r(60), font: defaultFont({ align: "end", weight: 700, color: fixed("#ffffff") }) });
+  let y = pad + r(100);
+  const artH = Math.round(H * 0.44);
+  add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: pad, y, w: W - 2 * pad, h: artH, fill: fixed("#f0f0f2"), radius: r(10) });
+  if (f.el) add({ kind: "elementIcons", name: "Element icons", field: f.el.id, x: W - pad - r(300) - r(12), y: y + artH - r(60), w: r(300), h: r(48), font: defaultFont({ align: "end", weight: 700, color: fixed("#ffffff") }) });
+  y += artH + r(18);
+  add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: pad, y, w: W - 2 * pad, h: r(36), font: defaultFont({ size: r(22), weight: 600, color: fixed("#6e6e73"), uppercase: true, letterSpacing: r(2.5), minSize: r(14) }) });
+  y += r(44);
+  if (f.kw) {
+    add({ kind: "keywords", name: f.kw.label, field: f.kw.id, x: pad, y, w: W - 2 * pad, h: r(40), font: defaultFont({ size: r(26), weight: 700, color: ELEMENT_COLOR, minSize: r(14) }) });
+    y += r(44);
+  }
+  const badge = r(84);
+  const bottom = H - pad - (f.numbers.length ? badge : 0) - r(10);
+  if (f.text) add({ kind: "text", name: f.text.label, field: f.text.id, x: pad, y, w: W - 2 * pad, h: Math.max(r(60), bottom - y), font: defaultFont({ size: r(30), color: fixed("#3a3a3c"), minSize: r(15) }) });
+  f.numbers.forEach((n, i) => {
+    const x = i === 0 ? pad : W - pad - badge;
+    add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - pad - badge, w: badge, h: badge, stroke: ELEMENT_COLOR, strokeWidth: r(5), fill: fixed("#ffffff"), font: defaultFont({ size: r(38), weight: 700, align: "center", valign: "center", color: fixed(INK), minSize: r(16) }) });
+  });
+  if (f.rarity)
+    add({ kind: "shape", name: "Rarity mark", shape: "diamond", x: W / 2 - r(14), y: H - pad - r(36), w: r(28), h: r(28), fill: { type: "rarity", fallback: "#9a9a9a" }, showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+  return list;
+}
+
+export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: number, height: number, style: FrameStyle = "classic"): Component[] {
+  if (style !== "classic") return styledLayout(style, ty, width, height);
   const s = Math.min(width / 750, height / 1050);
   const W = width;
   const H = height;

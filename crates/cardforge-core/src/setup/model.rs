@@ -566,6 +566,44 @@ pub enum ShapeKind {
     #[default]
     Rect,
     Ellipse,
+    Triangle,
+    Diamond,
+    Hexagon,
+    Octagon,
+    Star,
+    Shield,
+    Heart,
+    Banner,
+    /// The silhouette of an uploaded icon (`shape_asset_id`), filled with
+    /// the component's fill; without a fill the icon is drawn as it is.
+    Custom,
+}
+
+/// A second color the fill blends into, at an angle in degrees
+/// (0 = left to right, 90 = top to bottom).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Gradient {
+    pub to: Paint,
+    #[serde(default)]
+    pub angle: f64,
+}
+
+/// A drop shadow, or a glow when the offset is zero.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Shadow {
+    pub color: Paint,
+    pub blur: f64,
+    pub x: f64,
+    pub y: f64,
+    pub opacity: f64,
+}
+
+impl Default for Shadow {
+    fn default() -> Self {
+        Self { color: Paint::Fixed { color: "#000000".into() }, blur: 8.0, x: 0.0, y: 4.0, opacity: 0.5 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -604,6 +642,12 @@ pub struct FontStyle {
     pub auto_shrink: bool,
     pub min_size: f64,
     pub uppercase: bool,
+    /// Extra space between letters, in pixels.
+    pub letter_spacing: f64,
+    /// Outline around each letter.
+    pub outline: Option<Paint>,
+    pub outline_width: f64,
+    pub shadow: Option<Shadow>,
 }
 
 impl Default for FontStyle {
@@ -621,6 +665,10 @@ impl Default for FontStyle {
             auto_shrink: true,
             min_size: 14.0,
             uppercase: false,
+            letter_spacing: 0.0,
+            outline: None,
+            outline_width: 0.0,
+            shadow: None,
         }
     }
 }
@@ -668,13 +716,20 @@ pub struct Component {
     pub opacity: f64,
     pub hidden: bool,
     pub locked: bool,
+    /// Components with the same group key are selected and moved together.
+    pub group: Option<String>,
     pub show_when: Vec<ShowRule>,
     // Box style (every kind).
     pub fill: Option<Paint>,
+    /// Blend the fill into a second color.
+    pub gradient: Option<Gradient>,
+    pub shadow: Option<Shadow>,
     pub stroke: Option<Paint>,
     pub stroke_width: f64,
     pub radius: f64,
     pub shape: ShapeKind,
+    /// Icon asset for `ShapeKind::Custom`.
+    pub shape_asset_id: Option<String>,
     // Text, keywords and cost.
     pub text: String,
     pub font: FontStyle,
@@ -702,12 +757,16 @@ impl Default for Component {
             opacity: 1.0,
             hidden: false,
             locked: false,
+            group: None,
             show_when: vec![],
             fill: None,
+            gradient: None,
+            shadow: None,
             stroke: None,
             stroke_width: 0.0,
             radius: 0.0,
             shape: ShapeKind::Rect,
+            shape_asset_id: None,
             text: String::new(),
             font: FontStyle::default(),
             padding: 0.0,

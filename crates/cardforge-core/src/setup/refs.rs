@@ -262,6 +262,9 @@ fn template_asset_refs(d: &TemplateData, from: &dyn Fn(String) -> Usage, out: &m
         if let Some(a) = &c.image_asset_id {
             out.push(Ref { from: from(format!("image of {}", c.name)), target: Target::Asset(a.clone()) });
         }
+        if let Some(a) = &c.shape_asset_id {
+            out.push(Ref { from: from(format!("shape of {}", c.name)), target: Target::Asset(a.clone()) });
+        }
         if let Some(a) = &c.font.asset_id {
             out.push(Ref { from: from(format!("font of {}", c.name)), target: Target::Asset(a.clone()) });
         }

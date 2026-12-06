@@ -190,6 +190,11 @@ fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings:
                     c["imageAssetId"] = serde_json::Value::Null;
                     dropped += 1;
                 }
+                if c.get("shapeAssetId").is_some_and(missing) {
+                    c["shapeAssetId"] = serde_json::Value::Null;
+                    c["shape"] = "rect".into();
+                    dropped += 1;
+                }
                 if let Some(font) = c.get_mut("font") {
                     if font.get("assetId").is_some_and(missing) {
                         font["assetId"] = serde_json::Value::Null;
@@ -199,7 +204,7 @@ fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings:
             }
         }
         if dropped > 0 {
-            warnings.push(format!("template \"{}\": {dropped} image or font reference(s) removed (the files are not in this project)", item.name));
+            warnings.push(format!("template \"{}\": {dropped} image, icon or font reference(s) removed (the files are not in this project)", item.name));
         }
         return;
     }

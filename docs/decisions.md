@@ -4,6 +4,10 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-06 | Designer upgrade approved by the project owner before the mechanics engine: gradients, shadows, text outlines, badge shapes, uploaded icons as shapes, frame styles, multi-select, groups, align and distribute, copy and paste | Owner asked for richer cards; all additions are optional template fields, so existing templates load unchanged |
+| 2026-12-06 | Custom shapes are drawn as an alpha mask of the icon filled with the component's paint | One icon works with element color, gradients and shadows; no recoloring of the file |
+| 2026-12-06 | Groups are a `group` key on each component, not nested layers | Keeps the flat component list (per-card adjustments, versions and rule sets need no change) |
+| 2026-12-06 | The designer clipboard lives in the app's local storage, not the system clipboard | Works offline across templates and projects without clipboard permissions |
 | 2026-12-06 | Templates are a seventh setup kind with the same table shape; published versions are immutable rows in `template_versions` | Reuses the generic setup code (references, delete checks, rule sets); versions give safe, reviewable updates |
 | 2026-12-06 | Cards are pinned to a template version and only move to a newer one when the user applies the update (all, selected, or one card) | Template changes must never unexpectedly change existing cards |
 | 2026-12-06 | Per-card layout adjustments are stored on the card by component id, separate from the template | A card can be tweaked without forking its template; adjustments survive updates while the layer exists |

@@ -3,17 +3,20 @@
 import { useRef, useState } from "react";
 import type { Component, TemplateData } from "../api/types";
 import { CardSvg } from "../render/CardSvg";
+import { bounds } from "./arrange";
 import type { CardLike, RenderContext } from "../render/resolve";
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 interface Drag {
-  id: string;
   mode: "move" | Handle;
   startX: number;
   startY: number;
+  /** The component under the pointer (resized, or leading the move). */
   orig: Component;
+  /** Everything that moves together. */
+  origs: Component[];
   moved: boolean;
 }
 
@@ -21,10 +24,15 @@ export interface CanvasProps {
   doc: TemplateData;
   card: CardLike;
   ctx: RenderContext;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  /** Selected component ids. */
+  selection: string[];
+  /**
+   * A click on a component (or on nothing). `additive` adds or removes it
+   * (Shift or Ctrl); `single` ignores its group (double-click).
+   */
+  onSelect: (id: string | null, opts: { additive: boolean; single: boolean }) => void;
   /** Live change while dragging (no undo step). */
-  onPreview: (c: Component) => void;
+  onPreview: (changed: Component[]) => void;
   /** Drag finished: record one undo step from `before`. */
   onCommit: (before: TemplateData) => void;
   zoom: number;
@@ -40,12 +48,14 @@ function handlePos(c: Component, h: Handle): [number, number] {
 
 const CURSORS: Record<Handle, string> = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
 
-export function DesignerCanvas({ doc, card, ctx, selectedId, onSelect, onPreview, onCommit, zoom, snap, showGuides }: CanvasProps) {
+export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview, onCommit, zoom, snap, showGuides }: CanvasProps) {
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const before = useRef<TemplateData | null>(null);
   const [, force] = useState(0);
-  const selected = doc.components.find((c) => c.id === selectedId) ?? null;
+  const chosen = doc.components.filter((c) => selection.includes(c.id));
+  const selected = chosen.length === 1 ? chosen[0] : null;
+  const inside = (c: Component, x: number, y: number) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h;
   const scale = doc.width / Math.max(1, (svg.current?.getBoundingClientRect().width ?? doc.width));
   const handleSize = Math.max(10, 12 * scale);
 
@@ -72,19 +82,31 @@ export function DesignerCanvas({ doc, card, ctx, selectedId, onSelect, onPreview
     const [x, y] = toCard(e);
     const target = e.target as Element;
     const handle = target.getAttribute("data-handle") as Handle | null;
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     let c: Component | null = null;
     let mode: Drag["mode"] = "move";
+    let keep = false;
     if (handle && selected) {
       c = selected;
       mode = handle;
-    } else {
-      // Clicking inside the selected component keeps it, even if covered.
-      c = selected && x >= selected.x && x <= selected.x + selected.w && y >= selected.y && y <= selected.y + selected.h && !e.altKey ? selected : hit(x, y);
+      keep = true;
+    } else if (!e.altKey && !additive) {
+      // Clicking inside a selected component keeps the selection, even if covered.
+      const sel = [...chosen].reverse().find((s) => inside(s, x, y));
+      if (sel) {
+        c = sel;
+        keep = true;
+      }
     }
-    onSelect(c?.id ?? null);
-    if (!c || c.locked) return;
+    if (!c) c = hit(x, y);
+    if (!keep) onSelect(c?.id ?? null, { additive, single: false });
+    if (!c || additive) return;
+    // What moves: the current selection when the click was inside it, else the clicked component (and its group).
+    const group = keep ? chosen : c.group ? doc.components.filter((x) => x.group === c!.group) : [c];
+    const origs = mode === "move" ? group.filter((x) => !x.locked) : [c];
+    if (!origs.length || (mode !== "move" && c.locked)) return;
     svg.current?.setPointerCapture(e.pointerId);
-    drag.current = { id: c.id, mode, startX: x, startY: y, orig: c, moved: false };
+    drag.current = { mode, startX: x, startY: y, orig: c, origs, moved: false };
     before.current = doc;
     e.preventDefault();
   }
@@ -100,8 +122,11 @@ export function DesignerCanvas({ doc, card, ctx, selectedId, onSelect, onPreview
     const o = d.orig;
     let { x: nx, y: ny, w: nw, h: nh } = o;
     if (d.mode === "move") {
-      nx = round(o.x + dx);
-      ny = round(o.y + dy);
+      // Snap the lead component, move the rest by the same amount.
+      const sx = round(o.x + dx) - o.x;
+      const sy = round(o.y + dy) - o.y;
+      onPreview(d.origs.map((c) => ({ ...c, x: c.x + sx, y: c.y + sy })));
+      return;
     } else {
       const m = d.mode;
       if (m.includes("e")) nw = Math.max(4, round(o.x + o.w + dx) - o.x);
@@ -125,7 +150,7 @@ export function DesignerCanvas({ doc, card, ctx, selectedId, onSelect, onPreview
         if (m.includes("n")) ny = o.y + o.h - nh;
       }
     }
-    onPreview({ ...o, x: nx, y: ny, w: nw, h: nh });
+    onPreview([{ ...o, x: nx, y: ny, w: nw, h: nh }]);
   }
 
   function onPointerUp(e: React.PointerEvent<SVGSVGElement>) {
@@ -140,11 +165,36 @@ export function DesignerCanvas({ doc, card, ctx, selectedId, onSelect, onPreview
   const outline = Math.max(1.5, 2 * scale);
   return (
     <div className="designer-canvas" style={zoom === 1 ? { width: "100%", maxWidth: `min(560px, calc((100vh - 270px) * ${doc.width / doc.height}))` } : { width: `${Math.round(560 * zoom)}px`, maxWidth: "none" }} onPointerMove={(e) => onPointerMove(e as unknown as React.PointerEvent<SVGSVGElement>)} onPointerUp={(e) => onPointerUp(e as unknown as React.PointerEvent<SVGSVGElement>)}>
-      <CardSvg template={doc} card={card} ctx={ctx} width="100%" showHidden svgRef={svg} onPointerDown={onPointerDown} title="Template canvas">
+      <CardSvg
+        template={doc}
+        card={card}
+        ctx={ctx}
+        width="100%"
+        showHidden
+        svgRef={svg}
+        onPointerDown={onPointerDown}
+        onDoubleClick={(e) => {
+          const [x, y] = toCard(e as unknown as React.PointerEvent);
+          const c = e.altKey ? null : hit(x, y);
+          if (c) onSelect(c.id, { additive: false, single: true });
+        }}
+        title="Template canvas"
+      >
         {showGuides &&
           doc.components
-            .filter((c) => c.id !== selectedId && !c.hidden)
+            .filter((c) => !selection.includes(c.id) && !c.hidden)
             .map((c) => <rect key={c.id} x={c.x} y={c.y} width={c.w} height={c.h} fill="none" stroke="#6d4aff" strokeOpacity={0.35} strokeDasharray={`${6 * scale} ${4 * scale}`} strokeWidth={outline * 0.6} pointerEvents="none" />)}
+        {chosen.length > 1 && (
+          <g data-selection={selection.join(" ")} pointerEvents="none">
+            {chosen.map((c) => (
+              <rect key={c.id} x={c.x} y={c.y} width={c.w} height={c.h} fill="none" stroke="#6d4aff" strokeWidth={outline} />
+            ))}
+            {(() => {
+              const b = bounds(chosen);
+              return <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="none" stroke="#6d4aff" strokeOpacity={0.6} strokeDasharray={`${8 * scale} ${5 * scale}`} strokeWidth={outline * 0.75} />;
+            })()}
+          </g>
+        )}
         {selected && (
           <g data-selection={selected.id}>
             <rect x={selected.x} y={selected.y} width={selected.w} height={selected.h} fill="none" stroke="#6d4aff" strokeWidth={outline} pointerEvents="none" />

@@ -1,6 +1,9 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
-import type { Asset, Component, FilterOp, Paint, ShowRule, TemplateData } from "../api/types";
+import { useState } from "react";
+import { SHAPES, type Asset, type Component, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { SHAPE_LABELS } from "../render/shapes";
+import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
 import { SIZE_PRESETS, type FieldOption } from "./model";
 
@@ -48,6 +51,29 @@ export function PaintInput({ label, value, onChange, allowNone = true, disabled 
       </div>
       {type === "element" && <small className="muted">Uses the card's first element.</small>}
     </fieldset>
+  );
+}
+
+const DEFAULT_SHADOW: Shadow = { color: { type: "fixed", color: "#000000" }, blur: 12, x: 0, y: 6, opacity: 0.5 };
+
+/** Drop shadow or glow settings; `prefix` keeps labels unique when two appear. */
+function ShadowInputs({ prefix, value, onChange, disabled }: { prefix: string; value: Shadow | null; onChange: (s: Shadow | null) => void; disabled?: boolean }) {
+  return (
+    <div className="stack tight">
+      <Check label={prefix} checked={!!value} disabled={disabled} onChange={(on) => onChange(on ? DEFAULT_SHADOW : null)} />
+      {value && (
+        <>
+          <PaintInput label={`${prefix} color`} value={value.color} allowNone={false} disabled={disabled} onChange={(color) => color && onChange({ ...value, color })} />
+          <div className="row wrap">
+            <Num label={`${prefix} blur`} value={value.blur} min={0} max={200} disabled={disabled} onChange={(blur) => onChange({ ...value, blur })} />
+            <Num label={`${prefix} offset X`} value={value.x} min={-500} max={500} disabled={disabled} onChange={(x) => onChange({ ...value, x })} />
+            <Num label={`${prefix} offset Y`} value={value.y} min={-500} max={500} disabled={disabled} onChange={(y) => onChange({ ...value, y })} />
+            <Num label={`${prefix} strength`} value={value.opacity} min={0} max={1} step={0.05} disabled={disabled} onChange={(opacity) => onChange({ ...value, opacity })} />
+          </div>
+          <small className="muted">Offset 0 and 0 makes a glow around the edges.</small>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -177,7 +203,53 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
         </label>
       </div>
       <PaintInput label="Text color" value={f.color} allowNone={false} disabled={disabled} onChange={(color) => font({ color })} />
+      <Num label="Letter spacing" value={f.letterSpacing} min={-50} max={200} step={0.5} disabled={disabled} onChange={(letterSpacing) => font({ letterSpacing })} />
+      <PaintInput label="Text outline" value={f.outline} disabled={disabled} onChange={(outline) => font({ outline, outlineWidth: outline && f.outlineWidth === 0 ? 3 : f.outlineWidth })} />
+      {f.outline && <Num label="Text outline width" value={f.outlineWidth} min={0} max={50} step={0.5} disabled={disabled} onChange={(outlineWidth) => font({ outlineWidth })} />}
+      <ShadowInputs prefix="Text shadow" value={f.shadow} disabled={disabled} onChange={(shadow) => font({ shadow })} />
     </fieldset>
+  );
+}
+
+/** Pick an image asset as a custom shape, or upload a new icon. */
+function IconPicker({ value, images, onChange, onUpload, disabled }: { value: string | null; images: Asset[]; onChange: (id: string | null) => void; onUpload?: () => Promise<string | null>; disabled?: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const sorted = [...images].sort((a, b) => Number(b.kind === "icons") - Number(a.kind === "icons") || a.originalFilename.localeCompare(b.originalFilename));
+  return (
+    <div className="stack tight">
+      <div className="row wrap">
+        <label>
+          Icon
+          <select aria-label="Shape icon" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+            <option value="">Choose an icon…</option>
+            {sorted.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.originalFilename}
+              </option>
+            ))}
+          </select>
+        </label>
+        {onUpload && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={async () => {
+              setError(null);
+              try {
+                const id = await onUpload();
+                if (id) onChange(id);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+              }
+            }}
+          >
+            Upload icon…
+          </button>
+        )}
+      </div>
+      {error && <small className="error-text">{error}</small>}
+      <small className="muted">PNG with a transparent background or SVG. With a fill, the icon's silhouette is painted in that color (element color works too); with no fill, the icon keeps its own colors.</small>
+    </div>
   );
 }
 
@@ -206,7 +278,9 @@ export function ComponentProperties({
   fields,
   assets,
   disabled,
+  onUploadIcon,
 }: {
+  onUploadIcon?: () => Promise<string | null>;
   c: Component;
   doc: TemplateData;
   onChange: (c: Component) => void;
@@ -231,7 +305,7 @@ export function ComponentProperties({
   };
   const KIND_LABEL: Record<Component["kind"], string> = {
     text: c.field ? "Card field" : "Text",
-    shape: c.shape === "ellipse" ? "Circle" : "Rectangle",
+    shape: c.shape === "ellipse" ? "Circle" : SHAPE_LABELS[c.shape],
     image: c.imageField ? "Picture box" : "Image",
     elementIcons: "Element icons",
     keywords: "Keyword list",
@@ -357,22 +431,41 @@ export function ComponentProperties({
       </fieldset>
 
       <fieldset>
-        <legend>Box</legend>
-        {c.kind !== "image" && (
-          <label>
-            Shape
-            <select aria-label="Shape" value={c.shape} disabled={disabled} onChange={(e) => set({ shape: e.target.value as "rect" })}>
-              <option value="rect">Rectangle</option>
-              <option value="ellipse">Ellipse</option>
-            </select>
-          </label>
+        <legend>{c.kind === "shape" ? "Shape" : "Box"}</legend>
+        <label>
+          Shape
+          <select aria-label="Shape" value={c.shape} disabled={disabled} onChange={(e) => set({ shape: e.target.value as ShapeKind })}>
+            {SHAPES.map((k) => (
+              <option key={k} value={k}>
+                {SHAPE_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} onUpload={onUploadIcon} />}
+        <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
+        {c.fill && (
+          <>
+            <Check label="Gradient" checked={!!c.gradient} disabled={disabled} onChange={(on) => set({ gradient: on ? { to: { type: "fixed", color: "#000000" }, angle: 90 } : null })} />
+            {c.gradient && (
+              <>
+                <PaintInput label="Gradient to" value={c.gradient.to} allowNone={false} disabled={disabled} onChange={(to) => to && set({ gradient: { ...c.gradient!, to } })} />
+                <Num label="Gradient angle" value={c.gradient.angle} min={-360} max={360} step={15} disabled={disabled} onChange={(angle) => set({ gradient: { ...c.gradient!, angle } })} />
+                <small className="muted">0° runs left to right, 90° top to bottom.</small>
+              </>
+            )}
+          </>
         )}
-        <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill })} />
-        <PaintInput label="Border" value={c.stroke} disabled={disabled} onChange={(stroke) => set({ stroke, strokeWidth: stroke && c.strokeWidth === 0 ? 4 : c.strokeWidth })} />
-        <div className="row wrap">
-          {c.stroke && <Num label="Border width" value={c.strokeWidth} min={0} max={200} disabled={disabled} onChange={(strokeWidth) => set({ strokeWidth })} />}
-          {c.shape === "rect" && <Num label="Corner radius" value={c.radius} min={0} disabled={disabled} onChange={(radius) => set({ radius })} />}
-        </div>
+        {c.shape !== "custom" && (
+          <>
+            <PaintInput label="Border" value={c.stroke} disabled={disabled} onChange={(stroke) => set({ stroke, strokeWidth: stroke && c.strokeWidth === 0 ? 4 : c.strokeWidth })} />
+            <div className="row wrap">
+              {c.stroke && <Num label="Border width" value={c.strokeWidth} min={0} max={200} disabled={disabled} onChange={(strokeWidth) => set({ strokeWidth })} />}
+              {c.shape === "rect" && <Num label="Corner radius" value={c.radius} min={0} disabled={disabled} onChange={(radius) => set({ radius })} />}
+            </div>
+          </>
+        )}
+        <ShadowInputs prefix="Shadow" value={c.shadow} disabled={disabled} onChange={(shadow) => set({ shadow })} />
       </fieldset>
 
       {(c.kind === "text" || c.kind === "keywords") && <FontSection c={c} set={set} assets={assets} disabled={disabled} />}
@@ -380,6 +473,115 @@ export function ComponentProperties({
         <PaintInput label="Number and letter color" value={c.font.color} allowNone={false} disabled={disabled} onChange={(color) => set({ font: { ...c.font, color } })} />
       )}
       <ShowRules rules={c.showWhen} fields={fields} disabled={disabled} onChange={(showWhen) => set({ showWhen })} />
+    </div>
+  );
+}
+
+/** Several layers selected: arrange them together. */
+export function MultiProperties({
+  doc,
+  list,
+  onChange,
+  onGroup,
+  onDuplicate,
+  onCopy,
+  onRemove,
+  disabled,
+}: {
+  doc: TemplateData;
+  list: Component[];
+  onChange: (changed: Component[]) => void;
+  onGroup: (on: boolean) => void;
+  onDuplicate: () => void;
+  onCopy: () => void;
+  onRemove: () => void;
+  disabled?: boolean;
+}) {
+  const grouped = list.every((c) => c.group && c.group === list[0].group);
+  const box = bounds(list);
+  const card = { x: 0, y: 0, w: doc.width, h: doc.height };
+  const [toCard, setToCard] = useState(false);
+  const ALIGN: [AlignHow, string][] = [
+    ["left", "⇤ Left"],
+    ["hcenter", "↔ Center"],
+    ["right", "Right ⇥"],
+    ["top", "⤒ Top"],
+    ["vcenter", "↕ Middle"],
+    ["bottom", "Bottom ⤓"],
+  ];
+  return (
+    <div className="stack props">
+      <div className="row wrap">
+        <strong>{list.length} layers selected</strong>
+        <span className="spacer" />
+        <button type="button" onClick={onCopy}>
+          Copy
+        </button>
+        <button type="button" disabled={disabled} onClick={onDuplicate}>
+          Duplicate
+        </button>
+        <button type="button" className="danger-text" disabled={disabled} onClick={onRemove}>
+          Delete
+        </button>
+      </div>
+      <fieldset>
+        <legend>Group</legend>
+        <p className="muted small">{grouped ? `These layers form ${list[0].group!.replace("_", " ")}: clicking one on the card selects them all.` : "Group layers to select and move them together."}</p>
+        <div className="row wrap">
+          {!grouped && (
+            <button type="button" disabled={disabled} onClick={() => onGroup(true)}>
+              Group (Ctrl+G)
+            </button>
+          )}
+          {list.some((c) => c.group) && (
+            <button type="button" disabled={disabled} onClick={() => onGroup(false)}>
+              Ungroup
+            </button>
+          )}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Align</legend>
+        <div className="row wrap align-buttons" role="group" aria-label="Align layers">
+          {ALIGN.map(([k, l]) => (
+            <button key={k} type="button" className="icon" disabled={disabled} onClick={() => onChange(align(list, k, toCard ? card : box))}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <Check label="Align to the card instead of the selection" checked={toCard} onChange={setToCard} />
+      </fieldset>
+      <fieldset>
+        <legend>Spacing and size</legend>
+        <div className="row wrap">
+          <button type="button" disabled={disabled || list.length < 3} onClick={() => onChange(distribute(list, "x"))}>
+            Space evenly across
+          </button>
+          <button type="button" disabled={disabled || list.length < 3} onClick={() => onChange(distribute(list, "y"))}>
+            Space evenly down
+          </button>
+        </div>
+        <div className="row wrap">
+          <button type="button" disabled={disabled} onClick={() => onChange(matchSize(list, "w", list[0]))}>
+            Same width
+          </button>
+          <button type="button" disabled={disabled} onClick={() => onChange(matchSize(list, "h", list[0]))}>
+            Same height
+          </button>
+        </div>
+        <small className="muted">Sizes are copied from {list[0].name || list[0].id} (the lowest selected layer). Locked layers do not move.</small>
+      </fieldset>
+      <fieldset>
+        <legend>All selected</legend>
+        <div className="row wrap">
+          <Check label="Locked" checked={list.every((c) => c.locked)} disabled={disabled} onChange={(locked) => onChange(list.map((c) => ({ ...c, locked })))} />
+          <Check label="Hidden" checked={list.every((c) => c.hidden)} disabled={disabled} onChange={(hidden) => onChange(list.map((c) => ({ ...c, hidden })))} />
+        </div>
+        <label className="prop-num">
+          Opacity
+          <input type="range" aria-label="Opacity of selected" min={0} max={1} step={0.05} value={list[0].opacity} disabled={disabled} onChange={(e) => onChange(list.map((c) => ({ ...c, opacity: Number(e.target.value) })))} />
+        </label>
+      </fieldset>
     </div>
   );
 }

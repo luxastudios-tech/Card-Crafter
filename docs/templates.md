@@ -14,9 +14,12 @@ Templates are data like every other setup item: a template never contains game r
 ## The designer
 
 - **Canvas** in the middle: click to select, drag to move, drag one of the eight handles to resize (Shift keeps the proportions on corners), Alt+click selects the layer underneath. Moves and resizes snap to a grid whose size is set by **Snap**. **Zoom** and **Outlines** are in the toolbar, and **Preview card** shows the layout filled in with any real card (or a built-in sample).
-- **Add** (left): Card field, Picture box, Cost, Element icons, Keyword list, Text, Rectangle, Circle and Image.
+- **Add** (left): Card field, Picture box, Cost, Element icons, Keyword list, Stat badge, Text, Rectangle, Circle, Shape, Icon shape and Image.
 - **Layers** (left): top of the list is drawn on top. Move up or down, hide, and select from here.
 - **Properties** (right): everything about the selected layer, or about the template itself when nothing is selected (size, orientation, corner radius, background, name and description).
+- **Selecting several layers:** Shift+click or Ctrl+click on the card or in the Layers list, or Ctrl+A for all. Dragging moves them together. The Properties panel then offers align (to the selection or to the card), space evenly across or down, same width or height, lock, hide and opacity for all of them.
+- **Groups:** **Group** (Ctrl+G) ties layers together so one click on the card selects and moves the whole group; double-click picks a single layer inside it, and the Layers list always selects single layers. **Ungroup** (Ctrl+Shift+G) separates them.
+- **Copy and paste:** Ctrl+C / Ctrl+V, or the Copy and Paste buttons above the canvas. Pasting works in any template, also in another project; layers get new keys, and images, icons or fonts that are not in the target project are removed (the designer says how many).
 - **Keys:** Ctrl+S saves the draft, Ctrl+Z / Ctrl+Y undo and redo (100 steps), Ctrl+D duplicates, Delete removes, arrow keys nudge (Shift for 10 px), Esc deselects. Leaving with unsaved changes asks first.
 
 ### Components
@@ -30,9 +33,19 @@ Templates are data like every other setup item: a template never contains game r
 | Cost | An element cost field, drawn with each element's icon (repeated up to 4, then icon plus number). "Any" amounts come first as a number in a circle. |
 | Element icons | The card's elements as icons, in the card's order. |
 | Keyword list | The keywords of a keywords field, joined in one line. |
-| Rectangle, Circle | Shapes for boxes, bars and gems. |
+| Stat badge | A card number (attack, health, …) on a badge shape: starts as an element-colored shield with a gradient, white border, shadow and outlined number. |
+| Rectangle, Circle, Shape | Shapes for boxes, bars, gems and badges: rectangle, ellipse, triangle, diamond, hexagon, octagon, star, shield, heart and banner. |
+| Icon shape | An uploaded icon used as a shape (see below). |
 
-Every component has position, size, rotation, opacity, a fill, an outline (color and width), corner radius, padding, lock and hide. Text has font, size, weight, italic, uppercase, alignment (horizontal and vertical), line height, color, and shrink-to-fit with a minimum size.
+Every component has position, size, rotation, opacity, a shape, a fill with an optional **gradient** (a second color and an angle), a border (color and width), corner radius, padding, a **shadow or glow** (color, blur, offset and strength; offset 0 gives a glow), lock and hide. Any component can use any shape, so a card field can sit on a hexagon and a picture box can be cut to a shield or an icon. Text has font, size, weight, italic, uppercase, letter spacing, alignment (horizontal and vertical), line height, color, an **outline** around the letters, a **text shadow or glow**, and shrink-to-fit with a minimum size.
+
+### Uploaded icons as shapes
+
+Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an image from the asset library or press **Upload icon…**. Use a PNG with a transparent background, or an SVG. With a fill, the icon's silhouette is painted in that color, so element color, gradients and shadows work on it; with no fill, the icon is drawn with its own colors. Borders are not drawn around custom icons. An icon in use by a template cannot be removed from the project.
+
+### Starting frames
+
+**New template** with "A layout for <type>" offers four frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel) and **Minimal**. Each places the type's fields for you; everything can be changed afterwards.
 
 ### Colors
 

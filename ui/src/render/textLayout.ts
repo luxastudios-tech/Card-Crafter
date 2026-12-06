@@ -125,9 +125,11 @@ function wrap(ws: Word[], size: number, width: number, font: FontSpec, measure: 
  */
 export function layoutText(
   segments: Segment[],
-  opts: { size: number; minSize: number; autoShrink: boolean; lineHeight: number; width: number; height: number; font: FontSpec; uppercase?: boolean },
-  measure: Measure = measureText,
+  opts: { size: number; minSize: number; autoShrink: boolean; lineHeight: number; width: number; height: number; font: FontSpec; uppercase?: boolean; letterSpacing?: number },
+  measureFn: Measure = measureText,
 ): TextLayout {
+  const spacing = opts.letterSpacing ?? 0;
+  const measure: Measure = spacing ? (t, s, f, b) => measureFn(t, s, f, b) + spacing * [...t].length : measureFn;
   const segs = opts.uppercase ? segments.map((s) => ({ ...s, text: s.text.toUpperCase() })) : segments;
   const ws = words(segs);
   const width = Math.max(1, opts.width);

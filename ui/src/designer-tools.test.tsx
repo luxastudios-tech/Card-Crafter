@@ -1,0 +1,166 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { config, info, projectView } from "./test/fixtures";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
+import { SHAPES, type Asset, type CardQuery, type TemplateData } from "./api/types";
+import { CardSvg } from "./render/CardSvg";
+import { shapePath } from "./render/shapes";
+import { align, bounds, cloneInto, distribute, pasteInto, readClipboard, copyToClipboard, withGroup } from "./templates/arrange";
+import { FRAME_STYLES, baseComponent, emptyTemplate, fixed, sampleCard, starterLayout } from "./templates/model";
+
+const mockApi = vi.hoisted(() => ({
+  getAppInfo: vi.fn(),
+  getConfig: vi.fn(),
+  currentProject: vi.fn(),
+  listAssets: vi.fn(),
+  getSetup: vi.fn(),
+  queryCards: vi.fn(),
+  saveSetupItem: vi.fn(),
+  logFrontendError: vi.fn(),
+}));
+
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+vi.mock("./api/dialogs", () => ({ dialogs: {} }));
+
+import { App } from "./App";
+
+const snap = demoSnapshot();
+const cards = demoCards();
+const unitFrame = snap.templates.find((t) => t.name === "Unit frame")!;
+const unit = snap.cardTypes.find((t) => t.name === "Unit")!;
+const ctx = { snap, assetHref: (id: string) => `asset://${id}` };
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  localStorage.clear();
+  mockApi.getAppInfo.mockResolvedValue(info);
+  mockApi.getConfig.mockResolvedValue(config);
+  mockApi.currentProject.mockResolvedValue(projectView);
+  mockApi.listAssets.mockResolvedValue([]);
+  mockApi.getSetup.mockResolvedValue(snap);
+  mockApi.queryCards.mockImplementation(async (q: CardQuery) => {
+    let list = [...cards];
+    if (q.ids) list = list.filter((c) => q.ids!.includes(c.id));
+    return { cards: list, total: list.length };
+  });
+  mockApi.logFrontendError.mockResolvedValue(undefined);
+});
+
+const box = (id: string, x: number, y: number, w = 10, h = 10) => baseComponent({ id, kind: "shape", x, y, w, h });
+
+describe("richer drawing", () => {
+  it("has an outline for every built-in shape", () => {
+    for (const s of SHAPES) {
+      const d = shapePath(s, 0, 0, 100, 100);
+      if (s === "rect" || s === "ellipse" || s === "custom") expect(d).toBeNull();
+      else expect(d).toMatch(/^M.*Z$/);
+    }
+  });
+
+  it("draws gradients, shadows, text outlines and icon shapes", () => {
+    const t: TemplateData = {
+      ...emptyTemplate(750, 1050),
+      components: [
+        baseComponent({ id: "badge", kind: "shape", shape: "shield", fill: fixed("#ff0000"), gradient: { to: fixed("#000000"), angle: 90 }, shadow: { color: fixed("#000000"), blur: 8, x: 0, y: 4, opacity: 0.5 } }),
+        baseComponent({ id: "icon", kind: "shape", shape: "custom", shapeAssetId: "icon-1", fill: { type: "element", fallback: "#888888" } }),
+        baseComponent({ id: "title", kind: "text", text: "Hello", font: { ...baseComponent({ id: "x", kind: "text" }).font, outline: fixed("#000000"), outlineWidth: 3, letterSpacing: 2 } }),
+      ],
+    };
+    const { container } = render(<CardSvg template={t} card={sampleCard(snap, unit)} ctx={ctx} />);
+    const badge = container.querySelector('[data-component="badge"]')!;
+    expect(badge.querySelector("linearGradient stop")).not.toBeNull();
+    expect(badge.querySelector("feDropShadow")).not.toBeNull();
+    expect(badge.querySelector("path")!.getAttribute("fill")).toMatch(/^url\(#g-/);
+    const icon = container.querySelector('[data-component="icon"]')!;
+    expect(icon.querySelector("mask image")!.getAttribute("href")).toBe("asset://icon-1");
+    expect(icon.querySelector("rect[mask]")).not.toBeNull();
+    const text = container.querySelector('[data-component="title"] text')!;
+    expect(text.getAttribute("stroke")).toBe("#000000");
+    expect(text.getAttribute("paint-order")).toBe("stroke");
+    expect(text.getAttribute("letter-spacing")).toBe("2");
+  });
+
+  it("builds every frame style from a card type's fields", () => {
+    for (const fs of FRAME_STYLES) {
+      const comps = starterLayout(unit, 750, 1050, fs.id);
+      expect(new Set(comps.map((c) => c.id)).size).toBe(comps.length);
+      expect(comps.some((c) => c.field === "name")).toBe(true);
+      expect(comps.some((c) => c.kind === "image")).toBe(true);
+      for (const c of comps) {
+        expect(c.x).toBeGreaterThanOrEqual(-1);
+        expect(c.x + c.w).toBeLessThanOrEqual(751);
+        expect(c.y + c.h).toBeLessThanOrEqual(1051);
+      }
+    }
+  });
+});
+
+describe("arranging layers", () => {
+  it("aligns to a box and spaces evenly", () => {
+    const list = [box("a", 0, 0), box("b", 50, 20, 20), box("c", 200, 5)];
+    expect(bounds(list)).toEqual({ x: 0, y: 0, w: 210, h: 30 });
+    expect(align(list, "right", bounds(list)).map((c) => c.x)).toEqual([200, 190, 200]);
+    expect(align(list, "vcenter", bounds(list)).map((c) => c.y)).toEqual([10, 10, 10]);
+    // Gaps: total span 210, sizes 40, so 85 between each.
+    expect(distribute(list, "x").map((c) => c.x)).toEqual([0, 95, 200]);
+    const locked = { ...list[1], locked: true };
+    expect(align([list[0], locked], "left", { x: 99, y: 0, w: 1, h: 1 }).map((c) => c.x)).toEqual([99, 50]);
+  });
+
+  it("copies with fresh keys and fresh groups, and drops files from another project", () => {
+    const doc = { ...emptyTemplate(750, 1050), components: [{ ...box("a", 0, 0), group: "group_1" }, { ...box("b", 5, 5), group: "group_1" }] };
+    expect(withGroup(doc, "a")).toEqual(["a", "b"]);
+    const copies = cloneInto(doc, doc.components, 20);
+    expect(copies.map((c) => c.id)).toEqual(["a_2", "b_2"]);
+    expect(copies[0].group).toBe("group_2");
+    expect(copies[1].group).toBe("group_2");
+    expect(copies[0].x).toBe(20);
+
+    copyToClipboard([{ ...box("pic", 0, 0), kind: "image", imageAssetId: "missing" }, { ...box("ico", 0, 0), shape: "custom", shapeAssetId: "kept" }]);
+    const clip = readClipboard()!;
+    const assets = [{ id: "kept" } as Asset];
+    const out = pasteInto(doc, clip, assets, false);
+    expect(out.dropped).toBe(1);
+    expect(out.components[0].imageAssetId).toBeNull();
+    expect(out.components[1].shapeAssetId).toBe("kept");
+  });
+});
+
+describe("designer editing tools", () => {
+  it("selects several layers, groups them, copies and pastes", async () => {
+    const user = userEvent.setup();
+    window.location.hash = `#/templates/${unitFrame.id}`;
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Unit frame" })).toBeInTheDocument();
+    const layers = screen.getByRole("list", { name: "Layers" });
+    const count = within(layers).getAllByRole("listitem").length;
+    await user.click(within(layers).getByRole("button", { name: "Name" }));
+    await user.keyboard("{Shift>}");
+    await user.click(within(layers).getByRole("button", { name: "Name bar" }));
+    await user.keyboard("{/Shift}");
+    const props = screen.getByRole("complementary", { name: "Properties" });
+    expect(within(props).getByText("2 layers selected")).toBeInTheDocument();
+
+    await user.click(within(props).getByRole("button", { name: "Group (Ctrl+G)" }));
+    expect(within(props).getByText(/These layers form group 1/)).toBeInTheDocument();
+    await user.click(within(props).getByRole("button", { name: "⇤ Left" }));
+
+    await user.click(within(props).getByRole("button", { name: "Copy" }));
+    await user.click(screen.getByRole("button", { name: "Paste (2)" }));
+    expect(within(layers).getAllByRole("listitem")).toHaveLength(count + 2);
+
+    mockApi.saveSetupItem.mockImplementation(async (_k: string, item: { data: TemplateData }) => ({ ...unitFrame, data: item.data }));
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(mockApi.saveSetupItem).toHaveBeenCalled());
+    const saved = mockApi.saveSetupItem.mock.calls[0][1].data as TemplateData;
+    const groups = new Set(saved.components.map((c) => c.group).filter(Boolean));
+    expect(groups).toEqual(new Set(["group_1", "group_2"]));
+    const name = saved.components.find((c) => c.id === "name")!;
+    const bar = saved.components.find((c) => c.id === "name_bar")!;
+    expect(name.x).toBe(bar.x);
+  });
+});

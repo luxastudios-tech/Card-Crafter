@@ -6,7 +6,7 @@ import type { SetupItem, SetupSnapshot, TemplateData } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { screenCtx } from "../render/CardFace";
 import { CardSvg } from "../render/CardSvg";
-import { SIZE_PRESETS, emptyTemplate, sampleCard, starterLayout } from "../templates/model";
+import { FRAME_STYLES, SIZE_PRESETS, emptyTemplate, sampleCard, starterLayout, type FrameStyle } from "../templates/model";
 import { useApp } from "../state/AppContext";
 
 function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; onClose: () => void; onCreated: (id: string) => void }) {
@@ -14,6 +14,7 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
   const [size, setSize] = useState("standard");
   const [start, setStart] = useState<string>(snap.cardTypes[0] ? `type:${snap.cardTypes[0].id}` : "blank");
   const [setDefault, setSetDefault] = useState(false);
+  const [style, setStyle] = useState<FrameStyle>("classic");
   const [error, setError] = useState<string | null>(null);
   const preset = SIZE_PRESETS.find((p) => p.id === size)!;
   const ty = start.startsWith("type:") ? snap.cardTypes.find((t) => `type:${t.id}` === start) : undefined;
@@ -22,7 +23,7 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
     setError(null);
     try {
       const data = emptyTemplate(preset.width, preset.height);
-      if (ty) data.components = starterLayout(ty, preset.width, preset.height);
+      if (ty) data.components = starterLayout(ty, preset.width, preset.height, style);
       const out = await api.saveSetupItem("template", { id: null, name: name.trim(), data });
       if (ty && setDefault) await api.saveSetupItem("cardType", { id: ty.id, name: ty.name, data: { ...ty.data, templateId: out.id } });
       onCreated(out.id);
@@ -58,6 +59,34 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
           ))}
         </select>
       </label>
+      {ty && (
+        <fieldset>
+          <legend>Frame style</legend>
+          <div className="frame-styles" role="radiogroup" aria-label="Frame style">
+            {FRAME_STYLES.map((fs) => (
+              <button
+                key={fs.id}
+                type="button"
+                role="radio"
+                aria-checked={style === fs.id}
+                aria-label={fs.label}
+                title={fs.help}
+                className={`frame-style${style === fs.id ? " selected" : ""}`}
+                onClick={() => setStyle(fs.id)}
+              >
+                <CardSvg
+                  template={{ ...emptyTemplate(preset.width, preset.height), components: starterLayout(ty, preset.width, preset.height, fs.id) }}
+                  card={sampleCard(snap, ty)}
+                  ctx={screenCtx(snap)}
+                  width="100%"
+                  title={`${fs.label} preview`}
+                />
+                <span>{fs.label}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {ty && (
         <label className="check">
           <input type="checkbox" checked={setDefault} onChange={(e) => setSetDefault(e.target.checked)} />

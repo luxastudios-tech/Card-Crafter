@@ -23,8 +23,8 @@
 | Layer | Location | Run with |
 | --- | --- | --- |
 | Core unit and integration tests (config, projects, database, assets, backups, extensions, Lua sandbox, game setup, cards and templates) | `crates/cardforge-core/src`, `crates/cardforge-core/tests` | `cargo test -p cardforge-core` |
-| UI component tests (navigation, project creation, settings, error states, game setup screens, card library, card editor, trash, import and export, template renderer rules, template list and designer) | `ui/src/*.test.tsx` | `cd ui && npm test` |
-| End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown, game setup, card editor, search, trash, card import and export, rendered card grid, template designer, publish and update, card template picker, PNG export) | `e2e/specs` | see below |
+| UI component tests (navigation, project creation, settings, error states, game setup screens, card library, card editor, trash, import and export, template renderer rules, shapes, gradients, shadows, frame styles, arranging, template list and designer, multi-select, groups, copy and paste) | `ui/src/*.test.tsx` | `cd ui && npm test` |
+| End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown, game setup, card editor, search, trash, card import and export, rendered card grid, template designer, publish and update, card template picker, PNG export, frame styles, uploaded icon shapes, multi-select and groups) | `e2e/specs` | see below |
 | Windows install check (silent install, first launch, data outside install folder, reinstall, uninstall) | `scripts/windows-install-check.ps1` | CI, or locally after `npm run build` |
 
 ### End-to-end tests

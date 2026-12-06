@@ -15,6 +15,7 @@ function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string
   for (const c of t.components) {
     const a = imageAsset(c, card);
     if (a) ids.add(a);
+    if (c.shape === "custom" && c.shapeAssetId) ids.add(c.shapeAssetId);
   }
   for (const e of snap.elements) if (e.data.iconAssetId) ids.add(e.data.iconAssetId);
   for (const r of snap.resources) if (r.data.iconAssetId) ids.add(r.data.iconAssetId);

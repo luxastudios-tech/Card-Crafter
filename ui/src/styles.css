@@ -235,3 +235,29 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
 @media (max-width: 1200px) { .designer-grid { grid-template-columns: 200px minmax(0, 1fr); } .designer-right { grid-column: 1 / -1; max-height: none; } }
 .template-tile .row { flex-wrap: wrap; gap: 6px; }
 .template-tile .badge { align-self: flex-start; }
+
+/* New template: frame style picker */
+.frame-styles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.frame-style {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.frame-style.selected {
+  border-color: var(--accent);
+}
+.frame-style svg {
+  max-height: 200px;
+  width: auto;
+  max-width: 100%;
+}
+.modal:has(.frame-styles) { width: min(680px, 94vw); }

@@ -468,6 +468,26 @@ export interface FontStyle {
   autoShrink: boolean;
   minSize: number;
   uppercase: boolean;
+  letterSpacing: number;
+  outline: Paint | null;
+  outlineWidth: number;
+  shadow: Shadow | null;
+}
+
+export const SHAPES = ["rect", "ellipse", "triangle", "diamond", "hexagon", "octagon", "star", "shield", "heart", "banner", "custom"] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+
+export interface Gradient {
+  to: Paint;
+  angle: number;
+}
+
+export interface Shadow {
+  color: Paint;
+  blur: number;
+  x: number;
+  y: number;
+  opacity: number;
 }
 
 export interface Crop {
@@ -494,12 +514,16 @@ export interface Component {
   opacity: number;
   hidden: boolean;
   locked: boolean;
+  group: string | null;
   showWhen: ShowRule[];
   fill: Paint | null;
+  gradient: Gradient | null;
+  shadow: Shadow | null;
   stroke: Paint | null;
   strokeWidth: number;
   radius: number;
-  shape: "rect" | "ellipse";
+  shape: ShapeKind;
+  shapeAssetId: string | null;
   text: string;
   font: FontStyle;
   padding: number;

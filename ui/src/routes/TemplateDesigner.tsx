@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
 import type { Asset, Card, Component, SetupItem, SetupSnapshot, TemplateData, VersionSummary } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader, formatDate } from "../components/ui";
 import { screenCtx } from "../render/CardFace";
 import type { CardLike } from "../render/resolve";
 import { DesignerCanvas } from "../templates/DesignerCanvas";
-import { ADD_BUTTONS, fieldOptions, freshId, newComponent, sampleCard, type AddKind } from "../templates/model";
-import { ComponentProperties, TemplateProperties } from "../templates/Properties";
+import { cloneInto, clipboardCount, copyToClipboard, freshGroup, pasteInto, readClipboard, withGroup } from "../templates/arrange";
+import { ADD_BUTTONS, fieldOptions, newComponent, sampleCard, type AddKind } from "../templates/model";
+import { ComponentProperties, MultiProperties, TemplateProperties } from "../templates/Properties";
 import { UpdateDialog } from "../templates/UpdateDialog";
 import { useApp } from "../state/AppContext";
 
@@ -27,7 +29,10 @@ export function TemplateDesigner() {
   const [past, setPast] = useState<TemplateData[]>([]);
   const [future, setFuture] = useState<TemplateData[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const selectedId = selection.length === 1 ? selection[0] : null;
+  const setSelectedId = useCallback((id: string | null) => setSelection(id ? [id] : []), []);
+  const [clipCount, setClipCount] = useState(() => clipboardCount());
   const [previewId, setPreviewId] = useState<string>("sample");
   const [cards, setCards] = useState<Card[]>([]);
   const [zoom, setZoom] = useState(1);
@@ -51,6 +56,18 @@ export function TemplateDesigner() {
     setItem(t);
     return { s, t };
   }, [id]);
+
+  /** Import one image as an icon asset and return its id. */
+  const uploadIcon = useCallback(async (): Promise<string | null> => {
+    const files = await dialogs.pickFiles("Upload an icon", ["png", "svg", "webp"]);
+    if (!files.length) return null;
+    const [r] = await api.importAssets(files.slice(0, 1), "icons", "rename", false);
+    if (r.error) throw new Error(r.error.message);
+    setAssets(await api.listAssets());
+    if (r.outcome?.status === "imported") return r.outcome.asset.id;
+    if (r.outcome?.status === "duplicate") return r.outcome.existing.id;
+    return null;
+  }, []);
 
   useEffect(() => {
     if (!project) return;
@@ -135,26 +152,83 @@ export function TemplateDesigner() {
     setSelectedId(c.id);
   };
   const remove = useCallback(
-    (cid: string) => {
+    (ids: string[]) => {
+      if (!doc || !ids.length) return;
+      commit({ ...doc, components: doc.components.filter((c) => !ids.includes(c.id)) });
+      setSelection([]);
+    },
+    [doc, commit],
+  );
+  /** Copies placed right above the topmost original, keeping their order. */
+  const insertCopies = useCallback(
+    (copies: Component[], after: number) => {
       if (!doc) return;
-      commit({ ...doc, components: doc.components.filter((c) => c.id !== cid) });
-      setSelectedId(null);
+      const list = [...doc.components];
+      list.splice(after + 1, 0, ...copies);
+      commit({ ...doc, components: list });
+      setSelection(copies.map((c) => c.id));
     },
     [doc, commit],
   );
   const duplicate = useCallback(
-    (cid: string) => {
+    (ids: string[]) => {
       if (!doc) return;
-      const c = doc.components.find((x) => x.id === cid);
-      if (!c) return;
-      const copy = { ...c, id: freshId(doc, c.id), name: `${c.name || c.id} copy`, x: c.x + 20, y: c.y + 20, locked: false };
-      const i = doc.components.indexOf(c);
-      const list = [...doc.components];
-      list.splice(i + 1, 0, copy);
-      commit({ ...doc, components: list });
-      setSelectedId(copy.id);
+      const originals = doc.components.filter((c) => ids.includes(c.id));
+      if (!originals.length) return;
+      const copies = cloneInto(doc, originals, 20).map((c, i) => ({ ...c, name: `${originals[i].name || originals[i].id} copy` }));
+      insertCopies(copies, Math.max(...originals.map((c) => doc.components.indexOf(c))));
+    },
+    [doc, insertCopies],
+  );
+  const copy = useCallback(
+    (ids: string[]) => {
+      if (!doc) return;
+      const list = doc.components.filter((c) => ids.includes(c.id));
+      if (!list.length) return;
+      copyToClipboard(list);
+      setClipCount(list.length);
+      setStatus(`Copied ${list.length} layer${list.length === 1 ? "" : "s"}. Paste them into any template with Ctrl+V.`);
+    },
+    [doc],
+  );
+  const paste = useCallback(() => {
+    if (!doc) return;
+    const clip = readClipboard();
+    if (!clip?.length) return;
+    const { components, dropped } = pasteInto(doc, clip, assets, clip.some((c) => doc.components.some((x) => x.id === c.id && x.x === c.x && x.y === c.y)));
+    insertCopies(components, doc.components.length - 1);
+    if (dropped) setStatus(`Pasted. ${dropped} image, icon or font reference${dropped === 1 ? " was" : "s were"} removed because the files are not in this project.`);
+  }, [doc, assets, insertCopies]);
+  /** Apply a change to several components as one undo step. */
+  const updateMany = useCallback(
+    (changed: Component[]) => {
+      if (!doc) return;
+      const byId = new Map(changed.map((c) => [c.id, c]));
+      commit({ ...doc, components: doc.components.map((c) => byId.get(c.id) ?? c) });
     },
     [doc, commit],
+  );
+  const setGroup = useCallback(
+    (ids: string[], on: boolean) => {
+      if (!doc) return;
+      const g = on ? freshGroup(doc) : null;
+      updateMany(doc.components.filter((c) => ids.includes(c.id)).map((c) => ({ ...c, group: g })));
+    },
+    [doc, updateMany],
+  );
+  /** Canvas or layer click: the whole group, unless `single`; Shift/Ctrl adds or removes. */
+  const select = useCallback(
+    (id: string | null, opts: { additive: boolean; single: boolean }) => {
+      if (!doc) return;
+      if (!id) {
+        if (!opts.additive) setSelection([]);
+        return;
+      }
+      const ids = opts.single ? [id] : withGroup(doc, id);
+      if (!opts.additive) setSelection(ids);
+      else setSelection((cur) => (cur.includes(id) ? cur.filter((x) => !ids.includes(x)) : [...cur, ...ids.filter((x) => !cur.includes(x))]));
+    },
+    [doc],
   );
   const moveLayer = (cid: string, dir: 1 | -1) => {
     if (!doc) return;
@@ -227,8 +301,8 @@ export function TemplateDesigner() {
   }
 
   // Keyboard shortcuts.
-  const keyState = useRef({ undo, redo, remove, duplicate, save, selectedId, doc, commit, readOnly });
-  keyState.current = { undo, redo, remove, duplicate, save, selectedId, doc, commit, readOnly };
+  const keyState = useRef({ undo, redo, remove, duplicate, copy, paste, setGroup, save, selection, doc, commit, readOnly });
+  keyState.current = { undo, redo, remove, duplicate, copy, paste, setGroup, save, selection, doc, commit, readOnly };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keyState.current;
@@ -248,22 +322,35 @@ export function TemplateDesigner() {
       } else if (mod && e.key.toLowerCase() === "y") {
         e.preventDefault();
         k.redo();
-      } else if (mod && e.key.toLowerCase() === "d" && k.selectedId) {
+      } else if (mod && e.key.toLowerCase() === "d" && k.selection.length) {
         e.preventDefault();
-        k.duplicate(k.selectedId);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && k.selectedId) {
+        k.duplicate(k.selection);
+      } else if (mod && e.key.toLowerCase() === "a" && k.doc) {
         e.preventDefault();
-        k.remove(k.selectedId);
-      } else if (e.key.startsWith("Arrow") && k.selectedId && k.doc) {
-        const c = k.doc.components.find((x) => x.id === k.selectedId);
-        if (!c || c.locked) return;
+        setSelection(k.doc.components.map((c) => c.id));
+      } else if (mod && e.key.toLowerCase() === "c" && k.selection.length) {
+        e.preventDefault();
+        k.copy(k.selection);
+      } else if (mod && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        k.paste();
+      } else if (mod && e.key.toLowerCase() === "g" && k.selection.length) {
+        e.preventDefault();
+        k.setGroup(k.selection, !e.shiftKey && k.selection.length > 1);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && k.selection.length) {
+        e.preventDefault();
+        k.remove(k.selection);
+      } else if (e.key.startsWith("Arrow") && k.selection.length && k.doc) {
+        const moving = k.doc.components.filter((x) => k.selection.includes(x.id) && !x.locked);
+        if (!moving.length) return;
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-        k.commit({ ...k.doc, components: k.doc.components.map((x) => (x.id === c.id ? { ...x, x: x.x + dx, y: x.y + dy } : x)) });
+        const ids = new Set(moving.map((c) => c.id));
+        k.commit({ ...k.doc, components: k.doc.components.map((x) => (ids.has(x.id) ? { ...x, x: x.x + dx, y: x.y + dy } : x)) });
       } else if (e.key === "Escape") {
-        setSelectedId(null);
+        setSelection([]);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -347,8 +434,15 @@ export function TemplateDesigner() {
             {[...doc.components].reverse().map((c) => {
               const i = doc.components.indexOf(c);
               return (
-                <li key={c.id} className={c.id === selectedId ? "selected" : ""}>
-                  <button type="button" className="layer-name" onClick={() => setSelectedId(c.id)} aria-pressed={c.id === selectedId}>
+                <li key={c.id} className={selection.includes(c.id) ? "selected" : ""}>
+                  <button
+                    type="button"
+                    className="layer-name"
+                    onClick={(e) => select(c.id, { additive: e.shiftKey || e.ctrlKey || e.metaKey, single: true })}
+                    aria-pressed={selection.includes(c.id)}
+                    title={c.group ? `In ${c.group.replace("_", " ")}` : undefined}
+                  >
+                    {c.group && <span className="group-mark" aria-hidden="true">▣ </span>}
                     {c.name || c.id}
                     {c.hidden && <small className="muted"> (hidden)</small>}
                     {c.locked && <small className="muted"> (locked)</small>}
@@ -404,15 +498,28 @@ export function TemplateDesigner() {
               <input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} />
               Outlines
             </label>
+            <span className="spacer" />
+            <button type="button" disabled={!selection.length} onClick={() => copy(selection)} title="Copy the selected layers (Ctrl+C)">
+              Copy
+            </button>
+            <button type="button" disabled={readOnly || !clipCount} onClick={paste} title="Paste copied layers (Ctrl+V)">
+              Paste{clipCount ? ` (${clipCount})` : ""}
+            </button>
           </div>
           <div className="canvas-scroll">
             <DesignerCanvas
               doc={doc}
               card={previewCard}
               ctx={screenCtx(snap)}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onPreview={(c) => setDoc((d) => (d ? { ...d, components: d.components.map((x) => (x.id === c.id ? c : x)) } : d))}
+              selection={selection}
+              onSelect={select}
+              onPreview={(changed) =>
+                setDoc((d) => {
+                  if (!d) return d;
+                  const byId = new Map(changed.map((c) => [c.id, c]));
+                  return { ...d, components: d.components.map((x) => byId.get(x.id) ?? x) };
+                })
+              }
               onCommit={(before) => commit(doc, before)}
               zoom={zoom}
               snap={gridSnap}
@@ -420,7 +527,7 @@ export function TemplateDesigner() {
             />
           </div>
           <p className="muted small">
-            Drag to move, drag the handles to resize (Shift keeps proportions), arrow keys nudge. Alt+click selects what is underneath. Ctrl+D duplicates, Delete removes.
+            Drag to move, drag the handles to resize (Shift keeps proportions), arrow keys nudge. Shift+click or Ctrl+click selects several, Ctrl+A selects all. Alt+click selects what is underneath; double-click picks one layer of a group. Ctrl+C / Ctrl+V copy and paste (also between templates), Ctrl+G groups, Ctrl+D duplicates, Delete removes.
           </p>
         </section>
         <aside className="panel designer-right" aria-label="Properties">
@@ -437,8 +544,20 @@ export function TemplateDesigner() {
               assets={assets}
               disabled={readOnly}
               onChange={(c) => updateComponent(c, selected.id)}
-              onRemove={() => remove(selected.id)}
-              onDuplicate={() => duplicate(selected.id)}
+              onRemove={() => remove([selected.id])}
+              onDuplicate={() => duplicate([selected.id])}
+              onUploadIcon={uploadIcon}
+            />
+          ) : selection.length > 1 ? (
+            <MultiProperties
+              doc={doc}
+              list={doc.components.filter((c) => selection.includes(c.id))}
+              disabled={readOnly}
+              onChange={updateMany}
+              onGroup={(on) => setGroup(selection, on)}
+              onDuplicate={() => duplicate(selection)}
+              onCopy={() => copy(selection)}
+              onRemove={() => remove(selection)}
             />
           ) : (
             <TemplateProperties doc={doc} disabled={readOnly} onChange={(d) => commit(d)} />

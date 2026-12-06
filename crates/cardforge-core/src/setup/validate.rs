@@ -194,6 +194,11 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
         if !ids.insert(c.id.as_str()) {
             return Err(bad(format!("two components use the key \"{}\"", c.id)));
         }
+        if let Some(g) = &c.group {
+            if !component_id(g) {
+                return Err(bad(format!("group key \"{g}\" may only use letters, digits, _ and - (up to 40)")));
+            }
+        }
         let what = if c.name.is_empty() { c.id.clone() } else { c.name.clone() };
         if c.name.chars().count() > MAX_NAME {
             return Err(bad(format!("component names can be at most {MAX_NAME} characters")));
@@ -207,9 +212,18 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
         number(c.stroke_width, 0.0, 200.0, &format!("{what}: border width"))?;
         number(c.radius, 0.0, limit, &format!("{what}: corner radius"))?;
         number(c.padding, 0.0, 500.0, &format!("{what}: padding"))?;
-        for p in [&c.fill, &c.stroke, &c.font.color].into_iter().flatten() {
+        for p in [&c.fill, &c.stroke, &c.font.color, &c.font.outline].into_iter().flatten() {
             paint(p, &what)?;
         }
+        if let Some(g) = &c.gradient {
+            paint(&g.to, &what)?;
+            number(g.angle, -360.0, 360.0, &format!("{what}: gradient angle"))?;
+        }
+        for sh in [&c.shadow, &c.font.shadow].into_iter().flatten() {
+            shadow(sh, &what)?;
+        }
+        number(c.font.outline_width, 0.0, 50.0, &format!("{what}: text outline width"))?;
+        number(c.font.letter_spacing, -50.0, 200.0, &format!("{what}: letter spacing"))?;
         text(&c.text, MAX_LONG_TEXT, &format!("{what}: text"))?;
         let f = &c.font;
         if !matches!(f.family.as_str(), "sans" | "serif" | "mono") {
@@ -221,7 +235,7 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
         if !(100..=900).contains(&f.weight) {
             return Err(bad(format!("{what}: font weight must be between 100 and 900")));
         }
-        for a in [&f.asset_id, &c.image_asset_id].into_iter().flatten() {
+        for a in [&f.asset_id, &c.image_asset_id, &c.shape_asset_id].into_iter().flatten() {
             uuid(a)?;
         }
         for k in [&c.image_field, &c.field].into_iter().flatten() {
@@ -240,6 +254,14 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
         }
     }
     Ok(())
+}
+
+fn shadow(s: &Shadow, what: &str) -> CoreResult<()> {
+    paint(&s.color, what)?;
+    number(s.blur, 0.0, 200.0, &format!("{what}: shadow blur"))?;
+    number(s.x, -500.0, 500.0, &format!("{what}: shadow offset"))?;
+    number(s.y, -500.0, 500.0, &format!("{what}: shadow offset"))?;
+    number(s.opacity, 0.0, 1.0, &format!("{what}: shadow strength"))
 }
 
 pub fn layout_override(o: &LayoutOverride) -> CoreResult<()> {

@@ -334,3 +334,48 @@ fn card_images_are_written_only_as_png() {
     assert!(cardforge_core::images::write_png(&dir.path().join("x.png"), &b64(b"<html>"), false).is_err());
     assert!(cardforge_core::images::write_png(&dir.path().join("x.exe"), &b64(&png), false).is_err());
 }
+
+#[test]
+fn richer_components_are_saved_checked_and_count_their_icons() {
+    use cardforge_core::assets::{self, AssetKind, ImportOptions, ImportOutcome};
+    let d = Demo::new();
+    let icon_file = d.dir.path().join("flame.svg");
+    std::fs::write(&icon_file, r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M5 0L10 10H0Z"/></svg>"#).unwrap();
+    let icon = match assets::import(&d.p, &icon_file, AssetKind::Icons, ImportOptions::default()).unwrap() {
+        ImportOutcome::Imported { asset } => asset,
+        other => panic!("{other:?}"),
+    };
+    let tpl = d.item(SetupKind::Template, "Unit frame");
+    let mut data = tpl.data.clone();
+    let comps = data["components"].as_array_mut().unwrap();
+    comps.push(json!({
+        "id": "badge", "kind": "text", "shape": "shield", "group": "group_1",
+        "fill": {"type": "element", "fallback": "#888888"},
+        "gradient": {"to": {"type": "fixed", "color": "#000000"}, "angle": 90},
+        "shadow": {"color": {"type": "fixed", "color": "#000000"}, "blur": 8, "x": 0, "y": 4, "opacity": 0.5},
+        "font": {"outline": {"type": "fixed", "color": "#111111"}, "outlineWidth": 3, "letterSpacing": 2,
+                 "shadow": {"color": {"type": "element", "fallback": "#ffffff"}, "blur": 6, "x": 0, "y": 0, "opacity": 0.8}}
+    }));
+    comps.push(json!({ "id": "flame", "kind": "shape", "shape": "custom", "shapeAssetId": icon.id, "group": "group_1",
+                       "fill": {"type": "element", "fallback": "#888888"} }));
+    let saved = d.save_template(&tpl, data.clone());
+    let t: TemplateData = serde_json::from_value(saved.data.clone()).unwrap();
+    let badge = t.components.iter().find(|c| c.id == "badge").unwrap();
+    assert_eq!(badge.shape, ShapeKind::Shield);
+    assert_eq!(badge.gradient.as_ref().unwrap().angle, 90.0);
+    assert_eq!(badge.font.outline_width, 3.0);
+    assert_eq!(badge.group.as_deref(), Some("group_1"));
+
+    // The icon is in use, so it cannot be removed from the project.
+    let err = assets::remove(&d.p, &icon.id, true).unwrap_err().to_string();
+    assert!(err.contains("still used"), "{err}");
+
+    // Out-of-range effects and bad group keys are refused.
+    for (path, value) in [("shadow", json!({"blur": 9999})), ("group", json!("no spaces")), ("gradient", json!({"to": {"type": "fixed", "color": "black"}}))] {
+        let mut bad = data.clone();
+        let last = bad["components"].as_array_mut().unwrap().len() - 2;
+        bad["components"][last][path] = value;
+        let r = setup::save_item(&d.p, SetupKind::Template, ItemInput { id: Some(tpl.id.clone()), name: tpl.name.clone(), data: bad });
+        assert!(r.is_err(), "{path} should be refused");
+    }
+}
