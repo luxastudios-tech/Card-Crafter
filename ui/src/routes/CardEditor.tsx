@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, CardTypeData, FieldDef, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardTypeData, FieldDef, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
+import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
@@ -31,7 +32,12 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
     const old = from?.data.fields.find((f) => f.id === k);
     const next = to.data.fields.find((f) => f.id === k);
     if (next && (!old || (old.kind === next.kind && !!old.multiple === !!next.multiple))) kept[k] = v;
-    else dropped.push(old?.label ?? k);
+    else if (next && old && old.kind === next.kind && (next.kind === "element" || next.kind === "choice")) {
+      // One value <-> a list: convert when nothing is lost.
+      if (next.multiple) kept[k] = Array.isArray(v) ? v : [v];
+      else if (!Array.isArray(v) || v.length === 1) kept[k] = Array.isArray(v) ? v[0] : v;
+      else dropped.push(old.label);
+    } else dropped.push(old?.label ?? k);
   }
   return { kept, dropped };
 }
@@ -62,6 +68,9 @@ export function CardEditor() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const [templateChoice, setTemplateChoice] = useState<string | null>(null);
+  const [layout, setLayout] = useState<Record<string, LayoutOverride>>({});
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!project) return;
@@ -80,6 +89,8 @@ export function CardEditor() {
           setName(c.name);
           setValues(c.values);
           setParked(c.parked ?? {});
+          setTemplateChoice(c.templateId);
+          setLayout(c.layout ?? {});
         } else {
           const t = s.cardTypes.find((x) => x.id === search.get("type")) ?? s.cardTypes[0];
           setCard(null);
@@ -87,6 +98,8 @@ export function CardEditor() {
           setName("");
           setValues(defaults(t));
           setParked({});
+          setTemplateChoice(null);
+          setLayout({});
         }
         setDropped([]);
         setTouched(false);
@@ -97,7 +110,7 @@ export function CardEditor() {
     return () => {
       cancelled = true;
     };
-  }, [project, id, search]);
+  }, [project, id, search, reload]);
 
   const type = snap?.cardTypes.find((t) => t.id === typeId);
   const problems = useMemo(() => {
@@ -144,7 +157,7 @@ export function CardEditor() {
     }
     try {
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v) || Array.isArray(v)));
-      const out = await api.saveCard({ id: card?.id ?? null, cardTypeId: typeId, name, values: clean, parked: card ? parked : null });
+      const out = await api.saveCard({ id: card?.id ?? null, cardTypeId: typeId, name, values: clean, parked: card ? parked : null, templateId: templateChoice, layout });
       if (then === "new") {
         setSaved(`Saved "${out.name}".`);
         navigate(`/cards/new?type=${typeId}&after=${out.id}`);
@@ -154,6 +167,8 @@ export function CardEditor() {
         setCard(out);
         setValues(out.values);
         setParked(out.parked ?? {});
+        setTemplateChoice(out.templateId);
+        setLayout(out.layout ?? {});
         setDropped([]);
         setTouched(false);
         setSaved("Saved.");
@@ -222,6 +237,7 @@ export function CardEditor() {
         </Notice>
       )}
       {card?.isDemo && <Notice kind="info">This is a demo card. Saving a change makes it your own.</Notice>}
+      <div className="editor-layout">
       <form className="panel stack card-form" onSubmit={(e) => void save(e, "stay")}>
         <div className="grid-2">
           <label>
@@ -306,6 +322,18 @@ export function CardEditor() {
           </button>
         </div>
       </form>
+      <CardPreview
+        snap={snap}
+        draft={{ name, cardTypeId: typeId, values }}
+        card={card}
+        templateChoice={templateChoice}
+        onTemplateChoice={(t) => (setTemplateChoice(t), setTouched(true))}
+        layout={layout}
+        onLayout={(l) => (setLayout(l), setTouched(true))}
+        readOnly={readOnly}
+        onUpdated={() => setReload((n) => n + 1)}
+      />
+      </div>
       {confirmTrash && (
         <ConfirmDialog
           title={`Move "${card?.name}" to the trash?`}

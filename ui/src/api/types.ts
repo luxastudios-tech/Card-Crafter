@@ -149,7 +149,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -174,7 +174,11 @@ export type FieldKind =
   | "keywords"
   | "rarity"
   | "cost"
-  | "requirements";
+  | "requirements"
+  | "elementCost";
+
+/** Key of the generic ("any element") amount in an element cost. */
+export const ANY_ELEMENT = "any";
 
 export interface FieldDef {
   id: string;
@@ -187,6 +191,8 @@ export interface FieldDef {
   multiple?: boolean;
   min?: number | null;
   max?: number | null;
+  maxLength?: number | null;
+  recommendedLength?: number | null;
 }
 
 export interface CardTypeData {
@@ -195,6 +201,7 @@ export interface CardTypeData {
   fields: FieldDef[];
   requirementIds: string[];
   restrictions: { maxCopiesPerDeck: number | null; playZones: string[] };
+  templateId?: string | null;
 }
 
 export interface ElementData {
@@ -294,6 +301,9 @@ export interface SetupSnapshot {
   keywords: SetupItem<KeywordData>[];
   requirements: SetupItem<RequirementData>[];
   rarities: SetupItem<RarityData>[];
+  templates: SetupItem<TemplateData>[];
+  templateInfo: TemplateInfo[];
+  templateVersions: TemplateVersion[];
   rules: GameRules;
   rulesConfigured: boolean;
   cardCount: number;
@@ -361,6 +371,11 @@ export interface Card {
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The card's own template choice; null = its card type's default. */
+  templateId: string | null;
+  /** Published template version the card is drawn with; null = latest. */
+  templateVersion: number | null;
+  layout: Record<string, LayoutOverride>;
 }
 
 export interface CardInput {
@@ -369,6 +384,9 @@ export interface CardInput {
   name: string;
   values: Record<string, unknown>;
   parked?: Record<string, ParkedValue> | null;
+  /** Absent keeps the current choice; null uses the type default. */
+  templateId?: string | null;
+  layout?: Record<string, LayoutOverride> | null;
 }
 
 export type FilterOp = "equals" | "contains" | "atLeast" | "atMost" | "isEmpty" | "notEmpty";
@@ -424,3 +442,123 @@ export interface CardImportReport {
   committed: boolean;
 }
 export type CardFileFormat = "json" | "csv";
+
+// ----------------------------------------------------------------- templates
+// Mirrors the template types in crates/cardforge-core/src/setup/model.rs.
+
+export type Paint =
+  | { type: "fixed"; color: string }
+  | { type: "element"; fallback: string; field?: string | null }
+  | { type: "rarity"; fallback: string }
+  | { type: "cardType"; fallback: string };
+
+export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost";
+export type Align = "start" | "center" | "end";
+
+export interface FontStyle {
+  assetId: string | null;
+  family: "sans" | "serif" | "mono";
+  size: number;
+  weight: number;
+  italic: boolean;
+  lineHeight: number;
+  align: Align;
+  valign: Align;
+  color: Paint | null;
+  autoShrink: boolean;
+  minSize: number;
+  uppercase: boolean;
+}
+
+export interface Crop {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface ShowRule {
+  field: string;
+  op: FilterOp;
+  value?: unknown;
+}
+
+export interface Component {
+  id: string;
+  name: string;
+  kind: ComponentKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  opacity: number;
+  hidden: boolean;
+  locked: boolean;
+  showWhen: ShowRule[];
+  fill: Paint | null;
+  stroke: Paint | null;
+  strokeWidth: number;
+  radius: number;
+  shape: "rect" | "ellipse";
+  text: string;
+  font: FontStyle;
+  padding: number;
+  imageField: string | null;
+  imageAssetId: string | null;
+  fit: "cover" | "contain" | "stretch";
+  crop: Crop;
+  field: string | null;
+}
+
+export interface TemplateData {
+  description: string;
+  width: number;
+  height: number;
+  cornerRadius: number;
+  background: Paint | null;
+  components: Component[];
+}
+
+export interface LayoutOverride {
+  hidden?: boolean | null;
+  fontSize?: number | null;
+  crop?: Crop | null;
+  text?: string | null;
+}
+
+export interface TemplateVersion {
+  templateId: string;
+  version: number;
+  data: TemplateData;
+  note: string;
+  createdAt: string;
+}
+
+export interface TemplateInfo {
+  id: string;
+  latestVersion: number;
+  hasDraftChanges: boolean;
+  cardCount: number;
+  outdatedCount: number;
+}
+
+export interface VersionSummary {
+  version: number;
+  note: string;
+  createdAt: string;
+  cardCount: number;
+}
+
+export interface CardUpdate {
+  cardId: string;
+  name: string;
+  fromVersion: number;
+  unusedAdjustments: string[];
+}
+
+export interface UpdatePreview {
+  templateId: string;
+  version: number;
+  cards: CardUpdate[];
+  upToDate: number;
+}

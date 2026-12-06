@@ -38,6 +38,9 @@ const emptySnapshot = (): SetupSnapshot => ({
   keywords: [],
   requirements: [],
   rarities: [],
+  templates: [],
+  templateInfo: [],
+  templateVersions: [],
   rules: {
     players: 2,
     zones: [],

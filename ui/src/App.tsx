@@ -10,6 +10,8 @@ import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
 import { Projects } from "./routes/Projects";
 import { Settings } from "./routes/Settings";
+import { TemplateDesigner } from "./routes/TemplateDesigner";
+import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
 
 function Sidebar() {
@@ -82,6 +84,8 @@ function Shell() {
               <Route path="/cards/new" element={<CardEditor />} />
               <Route path="/cards/trash" element={<CardTrash />} />
               <Route path="/cards/:id" element={<CardEditor />} />
+              <Route path="/templates" element={<Templates />} />
+              <Route path="/templates/:id" element={<TemplateDesigner />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

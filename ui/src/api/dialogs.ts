@@ -26,6 +26,9 @@ export const dialogs = {
     const filters = format === "csv" ? [{ name: "CSV spreadsheet", extensions: ["csv"] }] : [{ name: "CardForge cards", extensions: ["json"] }];
     return save({ title: "Export cards", defaultPath: defaultName, filters });
   },
+  async savePng(defaultName: string): Promise<string | null> {
+    return save({ title: "Save card image", defaultPath: defaultName, filters: [{ name: "PNG image", extensions: ["png"] }] });
+  },
   async pickRuleset(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
     return typeof r === "string" ? r : null;

@@ -257,14 +257,41 @@ describe("card editor", () => {
     expect(screen.getByLabelText("Rarity")).toHaveValue(idOf(snap.rarities, "Common"));
     await user.type(screen.getByLabelText("Name"), "Frost Bolt");
     await user.type(screen.getByLabelText("Cost Energy"), "2");
-    await user.selectOptions(screen.getByLabelText("Element"), "Water");
-    await user.type(screen.getByLabelText("Rules text"), "Freeze a Unit.");
+    await user.selectOptions(screen.getByLabelText("Add to Element"), "Water");
+    await user.selectOptions(screen.getByLabelText("Add to Element"), "Fire");
+    // The first element drives element color; the order can be changed.
+    await user.click(screen.getByRole("button", { name: "Move Fire earlier" }));
+    await user.type(screen.getByLabelText("Rules text"), "Freeze a Unit. {{ranged} {{Flying}");
+    expect(screen.getByText(/Keywords found: Ranged/)).toBeInTheDocument();
+    expect(screen.getByText(/Not a keyword: \{Flying\}/)).toBeInTheDocument();
+    // The live preview draws the card with the Spell type's default template.
+    const preview = screen.getByRole("complementary", { name: "Card preview" });
+    expect(within(preview).getByRole("img", { name: "Frost Bolt" })).toBeInTheDocument();
+    expect(within(preview).getByLabelText("Template")).toHaveDisplayValue("Card type default (Spell frame)");
     mockApi.saveCard.mockResolvedValue({ ...byName("Fireball"), id: "new-id", name: "Frost Bolt" });
     mockApi.getCard.mockResolvedValue({ ...byName("Fireball"), id: "new-id", name: "Frost Bolt" });
     await user.click(screen.getByRole("button", { name: "Create card" }));
     const sent = mockApi.saveCard.mock.calls[0][0];
-    expect(sent).toMatchObject({ id: null, cardTypeId: spell, name: "Frost Bolt", parked: null });
+    expect(sent).toMatchObject({ id: null, cardTypeId: spell, name: "Frost Bolt", parked: null, templateId: null, layout: {} });
     expect(sent.values.cost).toEqual({ [idOf(snap.resources, "Energy")]: 2 });
+    expect(sent.values.element).toEqual([idOf(snap.elements, "Fire"), idOf(snap.elements, "Water")]);
+  });
+
+  it("picks another template and adjusts the card's layout", async () => {
+    const user = userEvent.setup();
+    const scout = byName("Ember Scout");
+    mockApi.getCard.mockResolvedValue(scout);
+    go(`#/cards/${scout.id}`);
+    const preview = await screen.findByRole("complementary", { name: "Card preview" });
+    await user.selectOptions(within(preview).getByLabelText("Template"), "Spell frame");
+    await user.click(within(preview).getByText("Adjust this card"));
+    await user.click(within(preview).getByLabelText("Hide Rarity gem"));
+    await user.type(within(preview).getByLabelText("Text size of Rules text"), "28");
+    mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...scout, ...c }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const sent = mockApi.saveCard.mock.calls[0][0];
+    expect(sent.templateId).toBe(idOf(snap.templates, "Spell frame"));
+    expect(sent.layout).toEqual({ rarity: { hidden: true }, rules: { fontSize: 28 } });
   });
 });
 

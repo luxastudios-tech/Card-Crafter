@@ -60,9 +60,23 @@ CREATE VIRTUAL TABLE cards_fts USING fts5(card_id UNINDEXED, name, body)
 
 `cards_fts` holds each card's name and every text value in its `data` (found with `json_tree`). Three triggers keep it in sync on insert, update of `name`/`data`, and delete; existing cards are indexed by the migration. See [cards.md](cards.md). Full DDL: [`0003_card_management.sql`](../crates/cardforge-core/migrations/0003_card_management.sql).
 
+## Schema version 4 (templates)
+
+```sql
+templates(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)  -- data: working copy
+template_versions(template_id REFERENCES templates ON DELETE CASCADE, version, data JSON, note, created_at,
+                  PRIMARY KEY (template_id, version))                                      -- published, never edited
+ALTER TABLE cards ADD COLUMN template_id TEXT        -- null: follow the card type's default template
+ALTER TABLE cards ADD COLUMN template_version INTEGER -- the version the card is pinned to
+ALTER TABLE cards ADD COLUMN layout TEXT NOT NULL DEFAULT '{}'  -- per-card adjustments by component id
+CREATE INDEX cards_template ON cards(template_id)
+```
+
+A card type's default template is `templateId` in its `data`. See [templates.md](templates.md). Full DDL: [`0004_templates.sql`](../crates/cardforge-core/migrations/0004_templates.sql).
+
 ## Conventions for later phases
 
-Templates, effects, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:
+Effects, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:
 
 - `id TEXT PRIMARY KEY` holding a UUID;
 - `created_at` and `updated_at` as RFC 3339 UTC text;

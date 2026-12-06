@@ -1,0 +1,86 @@
+# Templates
+
+A template is the visual layout of a card. It lives in **Templates** in the sidebar. The core code is in `crates/cardforge-core/src/setup/templates.rs`, the renderer in `ui/src/render/`, and the screens in `ui/src/routes/Templates.tsx`, `TemplateDesigner.tsx` and `ui/src/templates/`.
+
+Templates are data like every other setup item: a template never contains game rules, and a project can have as many as it likes.
+
+## Which template a card uses
+
+- Each card type has a **default template** (Game setup, card type, "Default template").
+- A new card uses its type's default. In the card editor the **Template** dropdown can switch a single card to any other template at any time; "Card type default" goes back to following the type.
+- Changing a type's default moves every card that follows the default to the new template. Cards that picked a template of their own keep it.
+- A card with no template (its type has no default and it picked none) shows a plain text preview.
+
+## The designer
+
+- **Canvas** in the middle: click to select, drag to move, drag one of the eight handles to resize (Shift keeps the proportions on corners), Alt+click selects the layer underneath. Moves and resizes snap to a grid whose size is set by **Snap**. **Zoom** and **Outlines** are in the toolbar, and **Preview card** shows the layout filled in with any real card (or a built-in sample).
+- **Add** (left): Card field, Picture box, Cost, Element icons, Keyword list, Text, Rectangle, Circle and Image.
+- **Layers** (left): top of the list is drawn on top. Move up or down, hide, and select from here.
+- **Properties** (right): everything about the selected layer, or about the template itself when nothing is selected (size, orientation, corner radius, background, name and description).
+- **Keys:** Ctrl+S saves the draft, Ctrl+Z / Ctrl+Y undo and redo (100 steps), Ctrl+D duplicates, Delete removes, arrow keys nudge (Shift for 10 px), Esc deselects. Leaving with unsaved changes asks first.
+
+### Components
+
+| Component | What it shows |
+| --- | --- |
+| Card field | Any field of the card: name, type, element, keywords, description, attack, defense, and so on. Choose the field; the optional format wraps the value, e.g. `ATK {value}`. |
+| Text | Fixed text, which may include placeholders. |
+| Picture box | The card's artwork, from an image field. Fit is cover, contain or stretch, with crop zoom and focus. |
+| Image | A fixed image from the asset library (frames, ornaments, logos). |
+| Cost | An element cost field, drawn with each element's icon (repeated up to 4, then icon plus number). "Any" amounts come first as a number in a circle. |
+| Element icons | The card's elements as icons, in the card's order. |
+| Keyword list | The keywords of a keywords field, joined in one line. |
+| Rectangle, Circle | Shapes for boxes, bars and gems. |
+
+Every component has position, size, rotation, opacity, a fill, an outline (color and width), corner radius, padding, lock and hide. Text has font, size, weight, italic, uppercase, alignment (horizontal and vertical), line height, color, and shrink-to-fit with a minimum size.
+
+### Colors
+
+Every color (backgrounds, fills, outlines, text) has a **source**:
+
+- **Color**: a fixed color.
+- **Element color**: the color of the card's **first** element. A multi-element card uses the first element in its list; the card editor marks it "first".
+- **Rarity color** and **Card type color**: the color set for the card's rarity or type.
+- **None** (where it makes sense).
+
+Element, rarity and type colors have a fallback color for cards that have no value.
+
+### Placeholders
+
+In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing.
+
+### Keywords in text
+
+Writing a keyword's name in braces in any text, like `{Ranged}`, marks it as that keyword. Matching ignores case. The renderer draws it in bold without the braces, the card editor lists the keywords it found under the field, and keyword filters in the card library find the card. Braces that match no keyword are left as typed.
+
+### Fitting text
+
+Text wraps to its box. When it does not fit and shrink-to-fit is on, it shrinks to the largest size that fits, down to the component's minimum size. Fields can also have a **maximum length** (typing stops there, and the core refuses longer values) and a **recommended length** (a soft hint in the editor). Both are set on the field in the card type.
+
+### Show rules
+
+A component can be shown only when conditions on the card's fields hold (all of them must hold): equals, contains, at least, at most, is empty, is not empty. Examples: show the "Legendary" banner only when rarity equals Legendary; hide the attack box when attack is empty.
+
+### Sizes and fonts
+
+Presets: standard (750 × 1050), tarot, mini, square and landscape, or any size from 100 to 4000. Switching orientation scales the existing layout. Fonts are the built-in families or any font uploaded to the asset library (TTF, OTF, WOFF, WOFF2).
+
+## Versions and updates
+
+- **Save draft** stores the working copy. Cards never see a draft.
+- **Publish** saves a numbered version with an optional note. A new template is published as version 1 when it is created.
+- Each card is **pinned** to the version it was made with. Publishing never changes existing cards on its own: the designer reports how many cards use an older version and offers **Review update**.
+- The update preview shows each card before and after, and warns when a card has adjustments for layers that the new version removed. Update all, update selected cards, or not now. A single card can also be updated from the card editor ("Update to version N").
+- **Versions** lists every version with its note and how many cards use it. Any version can be loaded back into the working copy ("Edit from this version") or applied to cards.
+
+## Adjusting a single card
+
+In the card editor, **Adjust this card** changes the layout for that card only, without touching the template: hide a layer, change a text size, or move and zoom the picture crop. Adjustments are kept when the card moves to a newer version, as long as the layer still exists.
+
+## Saving as an image
+
+**Save as PNG** in the card editor renders the card at the template's full size with fonts and images embedded and writes it to the chosen file. Existing files are only overwritten after the save dialog's confirmation. The same renderer draws the library grid, the editor preview and the designer, so what you see is what is saved.
+
+## Where the data is
+
+`templates` holds the working copy (`data`), `template_versions` holds the published versions, and `cards.template_id`, `cards.template_version` and `cards.layout` hold each card's choice, pinned version and adjustments. Rule set files carry each template's latest published version. See [database.md](database.md).

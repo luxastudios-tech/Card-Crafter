@@ -348,6 +348,28 @@ function FieldRow({
           <NumberInput label="Maximum" value={field.max ?? null} allowEmpty disabled={disabled} onChange={(max) => onChange({ ...field, max: max ?? undefined })} />
         </div>
       )}
+      {(field.kind === "text" || field.kind === "longText") && (
+        <div className="row wrap">
+          <NumberInput
+            label="Maximum length (blank = no limit)"
+            value={field.maxLength ?? null}
+            allowEmpty
+            min={1}
+            disabled={disabled}
+            onChange={(maxLength) => onChange({ ...field, maxLength: maxLength ?? undefined })}
+          />
+          <NumberInput
+            label="Recommended length (editor warns above it)"
+            value={field.recommendedLength ?? null}
+            allowEmpty
+            min={1}
+            disabled={disabled}
+            onChange={(recommendedLength) => onChange({ ...field, recommendedLength: recommendedLength ?? undefined })}
+          />
+        </div>
+      )}
+      {field.kind === "longText" && <p className="muted small">Players can write keywords in this text as {"{Keyword name}"}; they are shown in bold on the card and count as the card's keywords.</p>}
+      {field.kind === "elementCost" && <p className="muted small">An amount per element (plus "Any"), drawn with each element's icon by the template's cost component.</p>}
     </div>
   );
 }
@@ -357,7 +379,21 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
   const setFields = (fields: FieldDef[]) => onChange({ ...data, fields });
   return (
     <>
-      <ColorInput label="Color" value={data.color ?? "#7c5cff"} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+      <div className="row wrap">
+        <ColorInput label="Color" value={data.color ?? "#7c5cff"} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+        <label>
+          Default template
+          <select value={data.templateId ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, templateId: e.target.value || null })}>
+            <option value="">None</option>
+            {snap.templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="muted small">New cards of this type are drawn with the default template. Each card can pick another one in the card editor.</p>
       <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
       <fieldset>
         <legend>Fields</legend>

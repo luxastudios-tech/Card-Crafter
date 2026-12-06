@@ -4,6 +4,14 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-06 | Templates are a seventh setup kind with the same table shape; published versions are immutable rows in `template_versions` | Reuses the generic setup code (references, delete checks, rule sets); versions give safe, reviewable updates |
+| 2026-12-06 | Cards are pinned to a template version and only move to a newer one when the user applies the update (all, selected, or one card) | Template changes must never unexpectedly change existing cards |
+| 2026-12-06 | Per-card layout adjustments are stored on the card by component id, separate from the template | A card can be tweaked without forking its template; adjustments survive updates while the layer exists |
+| 2026-12-06 | One SVG renderer in TypeScript draws the library, editor preview, designer and PNG export; the game table will use it too | One rendering system for editing and play, as the project requires; SVG scales cleanly and rasterizes in the WebView |
+| 2026-12-06 | Element color uses the card's first element; element fields keep their order | Requested by the project owner for multi-element cards |
+| 2026-12-06 | `{Keyword}` in text counts as having that keyword (case-insensitive), in the core and the renderer | Lets creators write keywords inline; the same rule drives filters, the editor hint and bold rendering |
+| 2026-12-06 | Rule set files carry each template's latest published version, not its draft | Shared files contain only finished layouts |
+| 2026-12-06 | Phase B approved by the project owner; Template Designer phase started with the owner's additions (template picker, type default template, element color, multiple elements, element cost, keywords in text, length limits) | Owner review |
 | 2026-12-06 | Values that do not fit a card's new type are parked on the card, not dropped | No data loss on type change; the user decides what to put back or discard |
 | 2026-12-06 | Deleting a card moves it to a trash; permanent deletion only from the trash, with confirmation and an audit entry | Never delete user content without confirmation |
 | 2026-12-06 | Card search uses SQLite FTS5 kept in sync by triggers; filters and sorting run in Rust over the matches | Fast text search with no extra dependency; 10,000 cards filter and sort in about 70 ms. Revisit with generated columns if projects grow past roughly 50,000 cards |

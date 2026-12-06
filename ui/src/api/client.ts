@@ -35,8 +35,11 @@ import type {
   SetupItem,
   SetupKind,
   SetupSnapshot,
+  TemplateVersion,
+  UpdatePreview,
   Usage,
   ValidationReport,
+  VersionSummary,
 } from "./types";
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -108,6 +111,16 @@ export const api = {
   exportCards: (query: CardQuery, format: CardFileFormat, destFile: string) => call<number>("export_cards", { query, format, destFile }),
   importCards: (file: string, options: CardImportOptions, confirmed: boolean) =>
     call<CardImportReport>("import_cards", { file, options, confirmed }),
+
+  publishTemplate: (id: string, note: string) => call<number>("publish_template", { id, note }),
+  templateVersions: (id: string) => call<VersionSummary[]>("template_versions", { id }),
+  getTemplateVersion: (id: string, version: number) => call<TemplateVersion>("get_template_version", { id, version }),
+  templateUpdatePreview: (id: string, version: number) => call<UpdatePreview>("template_update_preview", { id, version }),
+  applyTemplateVersion: (id: string, version: number, cardIds: string[] | null) =>
+    call<number>("apply_template_version", { id, version, cardIds }),
+  restoreTemplateVersion: (id: string, version: number) => call<SetupItem>("restore_template_version", { id, version }),
+  assetDataUrl: (id: string) => call<string>("asset_data_url", { id }),
+  writePng: (destFile: string, data: string, overwrite: boolean) => call<string>("write_png", { destFile, data, overwrite }),
 
   discoverEffects: () => call<EffectRegistry>("discover_effects"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),

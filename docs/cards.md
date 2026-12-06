@@ -5,7 +5,11 @@ Cards live in **Cards** in the sidebar. The core code is in `crates/cardforge-co
 ## The card editor
 
 - **New card** asks for a card type. The form is built from that type's fields (see [game-setup.md](game-setup.md)); there is no fixed list of card properties.
-- Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords, rarity, cost (one number per resource) and summoning requirements.
+- Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords, rarity, cost (one number per resource), element cost (one number per element plus "Any") and summoning requirements.
+- **Several elements:** an element field that allows several values shows the card's elements as chips in order. Use the arrows to reorder and **Add to ...** to add one. The first element is marked "first" because it decides the card's element color.
+- **Keywords in text:** write a keyword in braces, like `{Ranged}`, in any text field. The editor lists the keywords it recognized under the field, the card counts as having them in keyword filters, and templates draw them in bold. Matching ignores case.
+- **Length hints:** a text field with a recommended or maximum length shows a character count; typing stops at the maximum.
+- **Preview:** the right side shows the card drawn with its template, updated as you type. The **Template** dropdown picks the card's template ("Card type default" follows the type), **Update to version N** appears when the template has a newer version, **Adjust this card** hides layers, changes text sizes or moves the picture crop for this card only, and **Save as PNG** writes the card as an image. See [templates.md](templates.md).
 - Problems are shown next to the field as you type (required, number limits, unknown choices). The core checks everything again on save, including references, so the UI cannot save an invalid card.
 - **Save and add another** keeps the type and opens a fresh form.
 - **Duplicate** makes a copy named "Name (copy)", then "(copy 2)" and so on.
@@ -22,7 +26,7 @@ Values are never lost when a card changes type:
 
 ## The card library
 
-- **List** and **grid** views; the choice is remembered.
+- **List** and **grid** views; the choice is remembered. The grid shows each card drawn with its template.
 - **Search** covers the name and every text value of the card (rules text, tags, choice values) using SQLite full-text search (FTS5) with prefix matching.
 - **Filters:** card type, element, rarity, keyword, and one field filter with equals, contains, at least, at most, is empty or is not empty.
 - **Sort** by name, type, created, updated, or any field. Cards missing the sort field always go last.
@@ -55,11 +59,11 @@ Pick one field and an action: **set** a value, **clear** it, or for list fields 
 }
 ```
 
-The `names` table lets another project match references by name when the ids differ (for example cards shared between two games built from the same rule set).
+Cards also carry `templateId` (null when following the type default) and `layout` (per-card adjustments). A template missing in the target project falls back to the type default with a warning. The `names` table lets another project match references by name when the ids differ (for example cards shared between two games built from the same rule set).
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Importing
 
@@ -72,4 +76,4 @@ References are matched by id, then by name (case-insensitive) through the file's
 
 ## Where the data is
 
-`cards` table in the project database: `data` holds field values, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).
+`cards` table in the project database: `data` holds field values, `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).

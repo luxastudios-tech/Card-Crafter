@@ -66,7 +66,7 @@ describe("application shell", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Welcome to CardForge" });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const label of ["Templates", "Effects", "Deck Builder", "Game Studio"]) {
+    for (const label of ["Effects", "Deck Builder", "Game Studio"]) {
       expect(within(nav).queryByRole("link", { name: new RegExp(label) })).toBeNull();
       expect(within(nav).getByText(label).closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
     }

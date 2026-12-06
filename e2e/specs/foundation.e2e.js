@@ -55,6 +55,9 @@ describe("CardForge foundation", () => {
     assert.equal(manifest.name, "E2E Game");
   });
 
+  // The list/grid choice is remembered between runs, so pick the list explicitly.
+  const listView = async () => (await $("button=List")).click();
+
   it("creates the project with demo game setup and cards", async () => {
     await nav("Game setup");
     await heading("Game setup");
@@ -69,6 +72,7 @@ describe("CardForge foundation", () => {
     await snap("game-setup-rules");
     await nav("Cards");
     await heading("Cards");
+    await listView();
     await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 8, {
       timeoutMsg: "expected the 8 demo cards",
     });
@@ -95,13 +99,14 @@ describe("CardForge foundation", () => {
   it("creates a card in the editor, finds it by search and edits it", async () => {
     await nav("Cards");
     await heading("Cards");
+    await listView();
     await (await $("button*=New card")).click();
     await (await $('button[role="menuitem"]*=Unit')).click();
     await heading("New card");
     const form = await $(".card-form");
     await form.$("label=Name").$("input").setValue("Ash Drake");
     await (await $('input[aria-label="Cost Energy"]')).setValue("5");
-    await (await $('select[aria-label="Element"]')).selectByVisibleText("Fire");
+    await (await $('select[aria-label="Add to Element"]')).selectByVisibleText("Fire");
     await (await $('input[aria-label="Attack"]')).setValue("5");
     await (await $('input[aria-label="Health"]')).setValue("4");
     await (await $('textarea[aria-label="Rules text"]')).setValue("Breathes embers when played.");
@@ -128,6 +133,7 @@ describe("CardForge foundation", () => {
   it("moves cards to the trash and restores them", async () => {
     await nav("Cards");
     await heading("Cards");
+    await listView();
     await (await $('input[aria-label="Select Ash Drake"]')).click();
     await (await $('div[aria-label="Selected cards"]')).$("button=Move to trash").click();
     await (await $('[role="dialog"]')).$("button=Move to trash").click();

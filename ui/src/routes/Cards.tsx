@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
+import { CardFace } from "../render/CardFace";
 import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, SetupItem, SetupSnapshot } from "../api/types";
 import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/modals";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
@@ -332,9 +333,16 @@ export function Cards() {
                   <li key={c.id} className={`card-tile${selected.has(c.id) ? " selected" : ""}`}>
                     <input type="checkbox" className="tile-check" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
                     <button className="tile-body" onClick={() => navigate(`/cards/${c.id}`)}>
-                      <div className="tile-art" style={{ borderColor: t?.data.color ?? "var(--border)" }}>
-                        {hasImage ? <img src={assetUrl(image!)} alt="" /> : <span aria-hidden>{c.name.slice(0, 1)}</span>}
-                      </div>
+                      <CardFace
+                        card={c}
+                        snap={snap}
+                        className="tile-face"
+                        fallback={
+                          <div className="tile-art" style={{ borderColor: t?.data.color ?? "var(--border)" }}>
+                            {hasImage ? <img src={assetUrl(image!)} alt="" /> : <span aria-hidden>{c.name.slice(0, 1)}</span>}
+                          </div>
+                        }
+                      />
                       <strong>{c.name}</strong>
                       <small className="muted">
                         {nameOf(snap.cardTypes, c.cardTypeId)}

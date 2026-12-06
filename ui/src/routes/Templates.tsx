@@ -1,0 +1,198 @@
+// Template list: create, open, duplicate and delete card templates.
+import { useCallback, useEffect, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import type { SetupItem, SetupSnapshot, TemplateData } from "../api/types";
+import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
+import { screenCtx } from "../render/CardFace";
+import { CardSvg } from "../render/CardSvg";
+import { SIZE_PRESETS, emptyTemplate, sampleCard, starterLayout } from "../templates/model";
+import { useApp } from "../state/AppContext";
+
+function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; onClose: () => void; onCreated: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [size, setSize] = useState("standard");
+  const [start, setStart] = useState<string>(snap.cardTypes[0] ? `type:${snap.cardTypes[0].id}` : "blank");
+  const [setDefault, setSetDefault] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const preset = SIZE_PRESETS.find((p) => p.id === size)!;
+  const ty = start.startsWith("type:") ? snap.cardTypes.find((t) => `type:${t.id}` === start) : undefined;
+
+  async function create() {
+    setError(null);
+    try {
+      const data = emptyTemplate(preset.width, preset.height);
+      if (ty) data.components = starterLayout(ty, preset.width, preset.height);
+      const out = await api.saveSetupItem("template", { id: null, name: name.trim(), data });
+      if (ty && setDefault) await api.saveSetupItem("cardType", { id: ty.id, name: ty.name, data: { ...ty.data, templateId: out.id } });
+      onCreated(out.id);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <Modal title="New template" onClose={onClose}>
+      <label>
+        Name
+        <input aria-label="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Creature frame" />
+      </label>
+      <label>
+        Card size
+        <select aria-label="Card size" value={size} onChange={(e) => setSize(e.target.value)}>
+          {SIZE_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Start from
+        <select aria-label="Start from" value={start} onChange={(e) => setStart(e.target.value)}>
+          <option value="blank">A blank card</option>
+          {snap.cardTypes.map((t) => (
+            <option key={t.id} value={`type:${t.id}`}>
+              A layout for {t.name} (its fields placed for you)
+            </option>
+          ))}
+        </select>
+      </label>
+      {ty && (
+        <label className="check">
+          <input type="checkbox" checked={setDefault} onChange={(e) => setSetDefault(e.target.checked)} />
+          Make it the default template for {ty.name}
+        </label>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+      <div className="modal-actions">
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!name.trim()} onClick={() => void create()}>
+          Create and open
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function Templates() {
+  const { project } = useApp();
+  const navigate = useNavigate();
+  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<SetupItem<TemplateData> | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setSnap(await api.getSetup());
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+  useEffect(() => {
+    if (project) void load();
+  }, [project, load]);
+
+  if (!project) return <Navigate to="/projects" replace />;
+  if (!snap) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
+  const readOnly = project.readOnly;
+
+  async function duplicate(t: SetupItem<TemplateData>) {
+    try {
+      let name = `${t.name} (copy)`.slice(0, 60);
+      for (let n = 2; snap!.templates.some((x) => x.name.toLowerCase() === name.toLowerCase()); n++) name = `${t.name} (copy ${n})`.slice(0, 60);
+      const out = await api.saveSetupItem("template", { id: null, name, data: t.data });
+      navigate(`/templates/${out.id}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function remove(t: SetupItem<TemplateData>) {
+    setDeleting(null);
+    try {
+      await api.deleteSetupItem("template", t.id, true);
+      setMessage(`Deleted "${t.name}".`);
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Templates"
+        subtitle="Card layouts. Each card type has a default template, and each card can pick another one."
+        actions={
+          <button className="primary" disabled={readOnly} onClick={() => setCreating(true)}>
+            New template
+          </button>
+        }
+      />
+      {error && (
+        <Notice kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {message && <Notice kind="success">{message}</Notice>}
+      {snap.templates.length === 0 ? (
+        <div className="panel empty-state">
+          <p>No templates yet. A template decides how cards look: where the name, artwork, cost, rules text and stats go, and their colors and fonts.</p>
+          <button className="primary" disabled={readOnly} onClick={() => setCreating(true)}>
+            Create your first template
+          </button>
+        </div>
+      ) : (
+        <ul className="template-grid" aria-label="Templates">
+          {snap.templates.map((t) => {
+            const info = snap.templateInfo.find((i) => i.id === t.id);
+            const users = snap.cardTypes.filter((ty) => ty.data.templateId === t.id);
+            const latest = snap.templateVersions.find((v) => v.templateId === t.id && v.version === info?.latestVersion)?.data ?? t.data;
+            return (
+              <li key={t.id} className="panel template-tile">
+                <button className="tile-body" onClick={() => navigate(`/templates/${t.id}`)} aria-label={`Open ${t.name}`}>
+                  <CardSvg template={latest} card={sampleCard(snap, users[0] ?? snap.cardTypes[0])} ctx={screenCtx(snap)} width="100%" className="tile-face" title={t.name} />
+                </button>
+                <div className="stack tight">
+                  <strong>{t.name}</strong>
+                  <small className="muted">
+                    {t.data.width} × {t.data.height} · version {info?.latestVersion ?? "—"}
+                    {info?.hasDraftChanges && " · unpublished changes"}
+                  </small>
+                  <small className="muted">
+                    {users.length ? `Default for ${users.map((u) => u.name).join(", ")}` : "Not a default template"} · {info?.cardCount ?? 0} card{info?.cardCount === 1 ? "" : "s"}
+                  </small>
+                  {info && info.outdatedCount > 0 && <small className="warning-text">{info.outdatedCount} on an older version</small>}
+                  {t.isDemo && <small className="badge">Demo</small>}
+                  <div className="row">
+                    <button onClick={() => navigate(`/templates/${t.id}`)}>Edit</button>
+                    <button disabled={readOnly} onClick={() => void duplicate(t)}>
+                      Duplicate
+                    </button>
+                    <button className="danger-text" disabled={readOnly} onClick={() => setDeleting(t)}>
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {creating && <NewTemplateDialog snap={snap} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/templates/${id}`)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete "${deleting.name}"?`}
+          message={<p>Its versions are deleted too. A template that a card type or card still uses cannot be deleted; pick another template for them first.</p>}
+          confirmLabel="Delete"
+          danger
+          onConfirm={() => void remove(deleting)}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </>
+  );
+}

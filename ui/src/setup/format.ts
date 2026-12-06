@@ -14,6 +14,7 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   rarity: "Rarity",
   cost: "Cost",
   requirements: "Summoning requirements",
+  elementCost: "Element cost",
 };
 
 /** Lowercase key from a label: "Attack Bonus" -> "attack_bonus". */
@@ -49,6 +50,10 @@ export function formatFieldValue(field: FieldDef, value: unknown, snap: SetupSna
     case "cost":
       return Object.entries(value as Record<string, number>)
         .map(([rid, n]) => `${n} ${nameOf(snap.resources, rid)}`)
+        .join(", ");
+    case "elementCost":
+      return Object.entries(value as Record<string, number>)
+        .map(([eid, n]) => `${n} ${eid === "any" ? "Any" : nameOf(snap.elements, eid)}`)
         .join(", ");
     case "tags":
     case "choice":
