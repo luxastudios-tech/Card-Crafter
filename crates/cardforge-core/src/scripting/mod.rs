@@ -150,7 +150,8 @@ impl Sandbox {
         let budget = Rc::new(Budget::default());
         {
             let b = budget.clone();
-            lua.set_hook(HookTriggers::new().every_nth_instruction(HOOK_INTERVAL), move |_lua, _dbg| {
+            // Global hook: coroutines created from Lua inherit it.
+            lua.set_global_hook(HookTriggers::new().every_nth_instruction(HOOK_INTERVAL), move |_lua, _dbg| {
                 if b.tripped.borrow().is_some() {
                     return Err(mlua::Error::RuntimeError(format!("{LIMIT_MARKER}stopped")));
                 }
@@ -352,27 +353,45 @@ fn build_libs(lua: &Lua, limits: &Limits, budget: Rc<Budget>) -> mlua::Result<Ta
                 return Err(mlua::Error::RuntimeError(format!("{LIMIT_MARKER}stopped")));
             }
             if let Some(Value::Boolean(false)) = r.front() {
-                if let Some(Value::Error(e)) = r.get(1) {
-                    if is_memory_error(e) {
-                        return Err(mlua::Error::MemoryError("not enough memory".into()));
-                    }
+                let oom = match r.get(1) {
+                    Some(Value::Error(e)) => is_memory_error(e),
+                    // Lua reports an allocation failure inside pcall as this message.
+                    Some(Value::String(s)) => s.as_bytes().starts_with(b"not enough memory"),
+                    _ => false,
+                };
+                if oom {
+                    return Err(mlua::Error::MemoryError("not enough memory".into()));
                 }
             }
             Ok(r)
         })?,
     )?;
-    let real_xpcall: Function = g.raw_get("xpcall")?;
-    let b2 = budget.clone();
+    // xpcall(f, handler, ...) built on the guarded pcall: the handler runs
+    // after unwinding (there is no debug library to inspect the stack anyway).
+    let guarded_pcall: Function = libs.raw_get("pcall")?;
     libs.raw_set(
         "xpcall",
-        lua.create_function(move |_, args: MultiValue| {
-            let r: MultiValue = real_xpcall.call(args)?;
-            if b2.tripped.borrow().is_some() {
-                return Err(mlua::Error::RuntimeError(format!("{LIMIT_MARKER}stopped")));
+        lua.create_function(move |_, mut args: MultiValue| {
+            let f = args.pop_front().unwrap_or(Value::Nil);
+            let handler = args.pop_front().unwrap_or(Value::Nil);
+            let mut call_args = MultiValue::new();
+            call_args.push_back(f);
+            call_args.extend(args);
+            let r: MultiValue = guarded_pcall.call(call_args)?;
+            if let Some(Value::Boolean(false)) = r.front() {
+                let err = r.get(1).cloned().unwrap_or(Value::Nil);
+                let handled: MultiValue = match handler {
+                    Value::Function(h) => h.call(err)?,
+                    _ => MultiValue::from_vec(vec![err]),
+                };
+                let mut out = MultiValue::from_vec(vec![Value::Boolean(false)]);
+                out.extend(handled);
+                return Ok(out);
             }
             Ok(r)
         })?,
     )?;
+    let _ = budget;
 
     // Library tables (copied, then frozen).
     for name in ["table", "math", "utf8", "coroutine"] {

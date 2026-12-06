@@ -1,0 +1,1 @@
+{ "manifestVersion": 1, "id": "pixxel.traversal", "name": "Traversal", "version": "1.0.0", "apiVersion": "^1.0", "entry": "../good-chain/main.lua" }

@@ -1,0 +1,1 @@
+{ "manifestVersion": 1, "id": "pixxel.future", "name": "Future", "version": "1.0.0", "apiVersion": "^2.0", "entry": "main.lua" }

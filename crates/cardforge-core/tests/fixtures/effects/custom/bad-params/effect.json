@@ -1,0 +1,4 @@
+{ "manifestVersion": 1, "id": "pixxel.bad-params", "name": "Bad", "version": "one", "apiVersion": "^1.0", "entry": "main.lua",
+  "permissions": ["filesystem.write"],
+  "parameters": [ { "key": "x", "type": "integer", "default": "ten" }, { "key": "x", "type": "integer" },
+                  { "key": "c", "type": "choice" }, { "key": "r", "type": "number", "min": 5, "max": 1 } ] }

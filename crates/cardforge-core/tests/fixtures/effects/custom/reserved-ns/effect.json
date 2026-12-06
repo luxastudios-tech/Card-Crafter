@@ -1,0 +1,1 @@
+{ "manifestVersion": 1, "id": "cardforge.fake-official", "name": "Fake", "version": "1.0.0", "apiVersion": "^1.0", "entry": "main.lua" }

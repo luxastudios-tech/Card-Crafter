@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "id": "cardforge.debug-log",
+  "name": "Debug Log",
+  "description": "Writes a message to the game log. Used to verify that effect discovery and the Lua sandbox work.",
+  "version": "1.0.0",
+  "author": "CardForge",
+  "apiVersion": "^1.0",
+  "entry": "main.lua",
+  "parameters": [
+    { "key": "message", "type": "string", "label": "Message", "required": true, "default": "Hello from Lua" }
+  ],
+  "targeting": { "kind": "none", "count": { "min": 0, "max": 0 } },
+  "permissions": []
+}
