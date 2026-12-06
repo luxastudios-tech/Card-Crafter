@@ -34,7 +34,7 @@ fn basic_rules() -> GameRules {
 #[test]
 fn migration_creates_setup_tables() {
     let (_d, p) = new_project();
-    assert_eq!(p.db().schema_version().unwrap(), 3);
+    assert_eq!(p.db().schema_version().unwrap(), 4);
     let snap = setup::snapshot(p.db()).unwrap();
     assert!(snap.card_types.is_empty() && !snap.rules_configured && snap.problems.is_empty());
 }
@@ -237,6 +237,8 @@ fn demo_removal_keeps_what_user_content_needs() {
                 .cloned()
                 .unwrap(),
             parked: None,
+            template_id: None,
+            layout: None,
         },
     )
     .unwrap();
@@ -338,6 +340,8 @@ fn cards_are_validated_against_their_type() {
         name: "Test Spell".into(),
         values: values.as_object().cloned().unwrap(),
         parked: None,
+        template_id: None,
+        layout: None,
     };
     let err = cards::save(&p, input(json!({}))).unwrap_err().to_string();
     assert!(err.contains("Cost is required") && err.contains("Rules text is required"), "{err}");
@@ -387,7 +391,7 @@ fn version_one_projects_upgrade_with_a_backup() {
     let path = d.path().join("game.db");
     drop(Database::open_with(&path, d.path(), &MIGRATIONS[..1]).unwrap());
     let (db, report) = Database::open(&path, &d.path().join("backups")).unwrap();
-    assert_eq!((report.from_version, report.to_version), (1, 3));
+    assert_eq!((report.from_version, report.to_version), (1, 4));
     assert!(report.pre_migration_backup.is_some());
     assert!(setup::snapshot(&db).unwrap().problems.is_empty());
 }

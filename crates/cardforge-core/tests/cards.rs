@@ -31,6 +31,7 @@ impl Demo {
             SetupKind::Keyword => &self.snap.keywords,
             SetupKind::Requirement => &self.snap.requirements,
             SetupKind::Rarity => &self.snap.rarities,
+            SetupKind::Template => &self.snap.templates,
         };
         list.iter().find(|i| i.name == name).unwrap_or_else(|| panic!("{name}")).id.clone()
     }
@@ -62,7 +63,7 @@ fn changing_type_parks_values_that_have_no_field() {
             values.insert(k.into(), v.clone());
         }
     }
-    let moved = cards::save(&d.p, CardInput { id: Some(scout.id.clone()), card_type_id: spell.clone(), name: scout.name.clone(), values, parked: None }).unwrap();
+    let moved = cards::save(&d.p, CardInput { id: Some(scout.id.clone()), card_type_id: spell.clone(), name: scout.name.clone(), values, parked: None, template_id: None, layout: None }).unwrap();
     assert_eq!(moved.card_type_id, spell);
     for k in ["attack", "health", "keywords"] {
         let p = moved.parked.get(k).unwrap_or_else(|| panic!("{k} parked: {:?}", moved.parked));
@@ -80,14 +81,14 @@ fn changing_type_parks_values_that_have_no_field() {
     keep.remove("attack");
     keep.remove("health");
     keep.remove("keywords");
-    let back = cards::save(&d.p, CardInput { id: Some(scout.id.clone()), card_type_id: unit, name: scout.name.clone(), values, parked: Some(keep) }).unwrap();
+    let back = cards::save(&d.p, CardInput { id: Some(scout.id.clone()), card_type_id: unit, name: scout.name.clone(), values, parked: Some(keep), template_id: None, layout: None }).unwrap();
     assert_eq!(back.values["attack"], scout.values["attack"]);
     assert!(back.parked.is_empty(), "{:?}", back.parked);
 
     // Parked entries can only be removed, never invented.
     let err = cards::save(
         &d.p,
-        CardInput { id: Some(scout.id.clone()), card_type_id: back.card_type_id.clone(), name: back.name.clone(), values: back.values.clone(), parked: Some(obj(json!({"ghost": 1}))) },
+        CardInput { id: Some(scout.id.clone()), card_type_id: back.card_type_id.clone(), name: back.name.clone(), values: back.values.clone(), parked: Some(obj(json!({"ghost": 1}))), template_id: None, layout: None },
     )
     .unwrap_err();
     assert!(err.to_string().contains("ghost"), "{err}");
@@ -97,14 +98,14 @@ fn changing_type_parks_values_that_have_no_field() {
 fn full_text_search_matches_names_and_text_by_prefix() {
     let d = Demo::new();
     assert_eq!(d.names(CardQuery { search: Some("emb".into()), ..Default::default() }), ["Ember Scout"]);
-    assert_eq!(d.names(CardQuery { search: Some("damage".into()), ..Default::default() }), ["Fireball"], "rules text is indexed");
+    assert_eq!(d.names(CardQuery { search: Some("damage".into()), ..Default::default() }), ["Fireball", "Spark Archer"], "rules text is indexed");
     assert_eq!(d.names(CardQuery { search: Some("attach unit".into()), ..Default::default() }), ["Iron Blade"], "all words must match");
     assert!(d.names(CardQuery { search: Some("\"; DROP TABLE cards; --".into()), ..Default::default() }).is_empty());
     // Edits are reindexed.
     let blade = d.card("Iron Blade");
     let mut values = blade.values.clone();
     values.insert("text".into(), json!("Équipez une unité."));
-    cards::save(&d.p, CardInput { id: Some(blade.id), card_type_id: blade.card_type_id, name: "Lame".into(), values, parked: None }).unwrap();
+    cards::save(&d.p, CardInput { id: Some(blade.id), card_type_id: blade.card_type_id, name: "Lame".into(), values, parked: None, template_id: None, layout: None }).unwrap();
     assert_eq!(d.names(CardQuery { search: Some("equipez".into()), ..Default::default() }), ["Lame"], "accents are ignored");
     assert!(d.names(CardQuery { search: Some("iron".into()), ..Default::default() }).is_empty());
 }
@@ -128,7 +129,7 @@ fn filters_by_type_element_rarity_keyword_and_field() {
     let no_kw = FieldFilter { field: "keywords".into(), op: FilterOp::IsEmpty, value: None };
     assert_eq!(d.names(CardQuery { field_filters: vec![no_kw], ..Default::default() }), ["Stone Brute"]);
     let el = FieldFilter { field: "element".into(), op: FilterOp::Equals, value: Some(json!("water")) };
-    assert_eq!(d.names(CardQuery { field_filters: vec![el], ..Default::default() }), ["Healing Rain", "Tide Warden"], "equals matches names too");
+    assert_eq!(d.names(CardQuery { field_filters: vec![el], ..Default::default() }), ["Healing Rain", "Tide Warden"], "equals matches names too, in multi-element fields");
     let text = FieldFilter { field: "text".into(), op: FilterOp::Contains, value: Some(json!("HEALTH")) };
     assert_eq!(d.names(CardQuery { field_filters: vec![text], ..Default::default() }), ["Healing Rain"]);
 }
@@ -203,7 +204,7 @@ fn trash_restore_and_delete_forever() {
     assert_eq!((snap.card_count, snap.trash_count), (7, 1));
 
     // Trashed cards cannot be edited and still count as uses.
-    let err = cards::save(&d.p, CardInput { id: Some(fb.id.clone()), card_type_id: fb.card_type_id.clone(), name: "X".into(), values: fb.values.clone(), parked: None }).unwrap_err();
+    let err = cards::save(&d.p, CardInput { id: Some(fb.id.clone()), card_type_id: fb.card_type_id.clone(), name: "X".into(), values: fb.values.clone(), parked: None, template_id: None, layout: None }).unwrap_err();
     assert!(err.to_string().contains("trash"), "{err}");
     let usages = setup::usages(d.p.db(), SetupKind::CardType, &fb.card_type_id).unwrap();
     assert!(usages.iter().any(|u| u.detail.contains("in trash")), "{usages:?}");

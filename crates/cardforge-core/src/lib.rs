@@ -10,6 +10,7 @@ pub mod db;
 pub mod error;
 pub mod extensions;
 pub mod fsutil;
+pub mod images;
 pub mod project;
 pub mod scripting;
 pub mod setup;

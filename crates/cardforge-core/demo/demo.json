@@ -197,6 +197,912 @@
       }
     },
     {
+      "id": "cf0de008-0000-4000-8000-000000000001",
+      "kind": "template",
+      "name": "Unit frame",
+      "data": {
+        "description": "Example template: frame in the card's element color, artwork, rules text, and attack and health badges.",
+        "width": 750,
+        "height": 1050,
+        "cornerRadius": 36,
+        "background": {
+          "type": "fixed",
+          "color": "#ffffff"
+        },
+        "components": [
+          {
+            "id": "frame",
+            "name": "Frame",
+            "kind": "shape",
+            "x": 0,
+            "y": 0,
+            "w": 750,
+            "h": 1050,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 36
+          },
+          {
+            "id": "panel",
+            "name": "Inner panel",
+            "kind": "shape",
+            "x": 24,
+            "y": 24,
+            "w": 702,
+            "h": 1002,
+            "fill": {
+              "type": "fixed",
+              "color": "#fbfaf7"
+            },
+            "radius": 24
+          },
+          {
+            "id": "name_bar",
+            "name": "Name bar",
+            "kind": "shape",
+            "x": 40,
+            "y": 40,
+            "w": 670,
+            "h": 84,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 16,
+            "opacity": 0.92
+          },
+          {
+            "id": "name",
+            "name": "Name",
+            "kind": "text",
+            "x": 60,
+            "y": 40,
+            "w": 520,
+            "h": 84,
+            "field": "name",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 44,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 24,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "cost",
+            "name": "Cost",
+            "kind": "cost",
+            "x": 560,
+            "y": 48,
+            "w": 138,
+            "h": 68,
+            "field": "cost",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 40,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "end",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "art",
+            "name": "Artwork",
+            "kind": "image",
+            "x": 40,
+            "y": 136,
+            "w": 670,
+            "h": 470,
+            "imageField": "art",
+            "fill": {
+              "type": "fixed",
+              "color": "#e9e6df"
+            },
+            "stroke": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "strokeWidth": 4,
+            "radius": 12
+          },
+          {
+            "id": "elements",
+            "name": "Element icons",
+            "kind": "elementIcons",
+            "x": 56,
+            "y": 540,
+            "w": 300,
+            "h": 52,
+            "field": "element",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "type_line",
+            "name": "Type line",
+            "kind": "text",
+            "x": 40,
+            "y": 618,
+            "w": 670,
+            "h": 56,
+            "text": "{type}  ·  {element}",
+            "fill": {
+              "type": "fixed",
+              "color": "#eeeae2"
+            },
+            "radius": 12,
+            "padding": 18,
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 600,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#3a3a3c"
+              },
+              "autoShrink": true,
+              "minSize": 18,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "keywords",
+            "name": "Keywords",
+            "kind": "keywords",
+            "x": 56,
+            "y": 684,
+            "w": 638,
+            "h": 46,
+            "field": "keywords",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 700,
+              "italic": true,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#3a3a3c"
+              },
+              "autoShrink": true,
+              "minSize": 16,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rules",
+            "name": "Rules text",
+            "kind": "text",
+            "x": 56,
+            "y": 734,
+            "w": 638,
+            "h": 190,
+            "field": "text",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 32,
+              "weight": 400,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#1d1d1f"
+              },
+              "autoShrink": true,
+              "minSize": 16,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "attack_badge",
+            "name": "Attack badge",
+            "kind": "shape",
+            "x": 40,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "shape": "ellipse",
+            "fill": {
+              "type": "fixed",
+              "color": "#c2410c"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 5
+          },
+          {
+            "id": "attack",
+            "name": "Attack",
+            "kind": "text",
+            "x": 40,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "field": "attack",
+            "text": "{value}",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 46,
+              "weight": 800,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "center",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 20,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "health_badge",
+            "name": "Health badge",
+            "kind": "shape",
+            "x": 610,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "shape": "ellipse",
+            "fill": {
+              "type": "fixed",
+              "color": "#15803d"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 5
+          },
+          {
+            "id": "health",
+            "name": "Health",
+            "kind": "text",
+            "x": 610,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "field": "health",
+            "text": "{value}",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 46,
+              "weight": 800,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "center",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 20,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rarity",
+            "name": "Rarity gem",
+            "kind": "shape",
+            "x": 357,
+            "y": 968,
+            "w": 36,
+            "h": 36,
+            "shape": "ellipse",
+            "fill": {
+              "type": "rarity",
+              "fallback": "#9a9a9a"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 3,
+            "showWhen": [
+              {
+                "field": "rarity",
+                "op": "notEmpty"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de008-0000-4000-8000-000000000002",
+      "kind": "template",
+      "name": "Spell frame",
+      "data": {
+        "description": "Example template: like the Unit frame, with more room for rules text and no stats.",
+        "width": 750,
+        "height": 1050,
+        "cornerRadius": 36,
+        "background": {
+          "type": "fixed",
+          "color": "#ffffff"
+        },
+        "components": [
+          {
+            "id": "frame",
+            "name": "Frame",
+            "kind": "shape",
+            "x": 0,
+            "y": 0,
+            "w": 750,
+            "h": 1050,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 36
+          },
+          {
+            "id": "panel",
+            "name": "Inner panel",
+            "kind": "shape",
+            "x": 24,
+            "y": 24,
+            "w": 702,
+            "h": 1002,
+            "fill": {
+              "type": "fixed",
+              "color": "#fbfaf7"
+            },
+            "radius": 24
+          },
+          {
+            "id": "name_bar",
+            "name": "Name bar",
+            "kind": "shape",
+            "x": 40,
+            "y": 40,
+            "w": 670,
+            "h": 84,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 16,
+            "opacity": 0.92
+          },
+          {
+            "id": "name",
+            "name": "Name",
+            "kind": "text",
+            "x": 60,
+            "y": 40,
+            "w": 520,
+            "h": 84,
+            "field": "name",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 44,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 24,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "cost",
+            "name": "Cost",
+            "kind": "cost",
+            "x": 560,
+            "y": 48,
+            "w": 138,
+            "h": 68,
+            "field": "cost",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 40,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "end",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "art",
+            "name": "Artwork",
+            "kind": "image",
+            "x": 40,
+            "y": 136,
+            "w": 670,
+            "h": 470,
+            "imageField": "art",
+            "fill": {
+              "type": "fixed",
+              "color": "#e9e6df"
+            },
+            "stroke": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "strokeWidth": 4,
+            "radius": 12
+          },
+          {
+            "id": "elements",
+            "name": "Element icons",
+            "kind": "elementIcons",
+            "x": 56,
+            "y": 540,
+            "w": 300,
+            "h": 52,
+            "field": "element",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "type_line",
+            "name": "Type line",
+            "kind": "text",
+            "x": 40,
+            "y": 618,
+            "w": 670,
+            "h": 56,
+            "text": "{type}  ·  {element}",
+            "fill": {
+              "type": "fixed",
+              "color": "#eeeae2"
+            },
+            "radius": 12,
+            "padding": 18,
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 600,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#3a3a3c"
+              },
+              "autoShrink": true,
+              "minSize": 18,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rules",
+            "name": "Rules text",
+            "kind": "text",
+            "x": 56,
+            "y": 690,
+            "w": 638,
+            "h": 300,
+            "field": "text",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 32,
+              "weight": 400,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#1d1d1f"
+              },
+              "autoShrink": true,
+              "minSize": 16,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rarity",
+            "name": "Rarity gem",
+            "kind": "shape",
+            "x": 357,
+            "y": 968,
+            "w": 36,
+            "h": 36,
+            "shape": "ellipse",
+            "fill": {
+              "type": "rarity",
+              "fallback": "#9a9a9a"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 3,
+            "showWhen": [
+              {
+                "field": "rarity",
+                "op": "notEmpty"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de008-0000-4000-8000-000000000003",
+      "kind": "template",
+      "name": "Equipment frame",
+      "data": {
+        "description": "Example template: shows the attack bonus in a badge.",
+        "width": 750,
+        "height": 1050,
+        "cornerRadius": 36,
+        "background": {
+          "type": "fixed",
+          "color": "#ffffff"
+        },
+        "components": [
+          {
+            "id": "frame",
+            "name": "Frame",
+            "kind": "shape",
+            "x": 0,
+            "y": 0,
+            "w": 750,
+            "h": 1050,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 36
+          },
+          {
+            "id": "panel",
+            "name": "Inner panel",
+            "kind": "shape",
+            "x": 24,
+            "y": 24,
+            "w": 702,
+            "h": 1002,
+            "fill": {
+              "type": "fixed",
+              "color": "#fbfaf7"
+            },
+            "radius": 24
+          },
+          {
+            "id": "name_bar",
+            "name": "Name bar",
+            "kind": "shape",
+            "x": 40,
+            "y": 40,
+            "w": 670,
+            "h": 84,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 16,
+            "opacity": 0.92
+          },
+          {
+            "id": "name",
+            "name": "Name",
+            "kind": "text",
+            "x": 60,
+            "y": 40,
+            "w": 520,
+            "h": 84,
+            "field": "name",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 44,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 24,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "cost",
+            "name": "Cost",
+            "kind": "cost",
+            "x": 560,
+            "y": 48,
+            "w": 138,
+            "h": 68,
+            "field": "cost",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 40,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "end",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "art",
+            "name": "Artwork",
+            "kind": "image",
+            "x": 40,
+            "y": 136,
+            "w": 670,
+            "h": 470,
+            "imageField": "art",
+            "fill": {
+              "type": "fixed",
+              "color": "#e9e6df"
+            },
+            "stroke": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "strokeWidth": 4,
+            "radius": 12
+          },
+          {
+            "id": "elements",
+            "name": "Element icons",
+            "kind": "elementIcons",
+            "x": 56,
+            "y": 540,
+            "w": 300,
+            "h": 52,
+            "field": "element",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "type_line",
+            "name": "Type line",
+            "kind": "text",
+            "x": 40,
+            "y": 618,
+            "w": 670,
+            "h": 56,
+            "text": "{type}  ·  {element}",
+            "fill": {
+              "type": "fixed",
+              "color": "#eeeae2"
+            },
+            "radius": 12,
+            "padding": 18,
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 600,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#3a3a3c"
+              },
+              "autoShrink": true,
+              "minSize": 18,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rules",
+            "name": "Rules text",
+            "kind": "text",
+            "x": 56,
+            "y": 690,
+            "w": 638,
+            "h": 230,
+            "field": "text",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 32,
+              "weight": 400,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#1d1d1f"
+              },
+              "autoShrink": true,
+              "minSize": 16,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "bonus_badge",
+            "name": "Attack bonus badge",
+            "kind": "shape",
+            "x": 40,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "shape": "ellipse",
+            "fill": {
+              "type": "fixed",
+              "color": "#c2410c"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 5
+          },
+          {
+            "id": "bonus",
+            "name": "Attack bonus",
+            "kind": "text",
+            "x": 40,
+            "y": 934,
+            "w": 100,
+            "h": 100,
+            "field": "attack_bonus",
+            "text": "+{value}",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 46,
+              "weight": 800,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "center",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 20,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rarity",
+            "name": "Rarity gem",
+            "kind": "shape",
+            "x": 357,
+            "y": 968,
+            "w": 36,
+            "h": 36,
+            "shape": "ellipse",
+            "fill": {
+              "type": "rarity",
+              "fallback": "#9a9a9a"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 3,
+            "showWhen": [
+              {
+                "field": "rarity",
+                "op": "notEmpty"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "cf0de006-0000-4000-8000-000000000001",
       "kind": "cardType",
       "name": "Unit",
@@ -204,6 +1110,12 @@
         "description": "Example card type: a creature that stays on the field.",
         "color": "#7c5cff",
         "fields": [
+          {
+            "id": "art",
+            "label": "Artwork",
+            "kind": "image",
+            "required": false
+          },
           {
             "id": "cost",
             "label": "Cost",
@@ -214,7 +1126,8 @@
             "id": "element",
             "label": "Element",
             "kind": "element",
-            "required": true
+            "required": true,
+            "multiple": true
           },
           {
             "id": "attack",
@@ -266,7 +1179,8 @@
           "playZones": [
             "field"
           ]
-        }
+        },
+        "templateId": "cf0de008-0000-4000-8000-000000000001"
       }
     },
     {
@@ -278,6 +1192,12 @@
         "color": "#0ea5a4",
         "fields": [
           {
+            "id": "art",
+            "label": "Artwork",
+            "kind": "image",
+            "required": false
+          },
+          {
             "id": "cost",
             "label": "Cost",
             "kind": "cost",
@@ -287,7 +1207,8 @@
             "id": "element",
             "label": "Element",
             "kind": "element",
-            "required": true
+            "required": true,
+            "multiple": true
           },
           {
             "id": "rarity",
@@ -315,7 +1236,8 @@
         "restrictions": {
           "maxCopiesPerDeck": null,
           "playZones": []
-        }
+        },
+        "templateId": "cf0de008-0000-4000-8000-000000000002"
       }
     },
     {
@@ -326,6 +1248,12 @@
         "description": "Example card type: attaches to a Unit you control.",
         "color": "#a16207",
         "fields": [
+          {
+            "id": "art",
+            "label": "Artwork",
+            "kind": "image",
+            "required": false
+          },
           {
             "id": "cost",
             "label": "Cost",
@@ -363,7 +1291,8 @@
           "playZones": [
             "field"
           ]
-        }
+        },
+        "templateId": "cf0de008-0000-4000-8000-000000000003"
       }
     }
   ],
@@ -467,7 +1396,9 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 1
         },
-        "element": "cf0de003-0000-4000-8000-000000000001",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
         "attack": 1,
         "health": 1,
         "keywords": [
@@ -485,13 +1416,16 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 2
         },
-        "element": "cf0de003-0000-4000-8000-000000000001",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
         "attack": 2,
         "health": 1,
         "keywords": [
           "cf0de004-0000-4000-8000-000000000003"
         ],
-        "rarity": "cf0de001-0000-4000-8000-000000000001"
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Ranged}. A steady source of damage from the back line."
       }
     },
     {
@@ -502,7 +1436,10 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 3
         },
-        "element": "cf0de003-0000-4000-8000-000000000002",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002",
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
         "attack": 2,
         "health": 4,
         "keywords": [
@@ -519,7 +1456,9 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 2
         },
-        "element": "cf0de003-0000-4000-8000-000000000003",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
         "attack": 1,
         "health": 3,
         "keywords": [
@@ -536,7 +1475,9 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 4
         },
-        "element": "cf0de003-0000-4000-8000-000000000003",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
         "attack": 4,
         "health": 5,
         "keywords": [],
@@ -555,7 +1496,9 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 3
         },
-        "element": "cf0de003-0000-4000-8000-000000000001",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "requirements": [
           "cf0de005-0000-4000-8000-000000000003"
@@ -571,7 +1514,9 @@
         "cost": {
           "cf0de002-0000-4000-8000-000000000001": 2
         },
-        "element": "cf0de003-0000-4000-8000-000000000002",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "text": "Restore 3 Health to yourself."
       }

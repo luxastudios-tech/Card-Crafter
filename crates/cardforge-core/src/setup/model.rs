@@ -18,10 +18,14 @@ pub enum SetupKind {
     Keyword,
     Requirement,
     Rarity,
+    Template,
 }
 
 impl SetupKind {
-    pub const ALL: [SetupKind; 6] = [
+    /// In dependency order: an item only refers to kinds listed before it
+    /// (card types name templates, so templates come first).
+    pub const ALL: [SetupKind; 7] = [
+        SetupKind::Template,
         SetupKind::Rarity,
         SetupKind::Resource,
         SetupKind::Element,
@@ -38,6 +42,7 @@ impl SetupKind {
             SetupKind::Keyword => "keywords",
             SetupKind::Requirement => "requirements",
             SetupKind::Rarity => "rarities",
+            SetupKind::Template => "templates",
         }
     }
 
@@ -50,6 +55,7 @@ impl SetupKind {
             SetupKind::Keyword => "keyword",
             SetupKind::Requirement => "summoning requirement",
             SetupKind::Rarity => "rarity",
+            SetupKind::Template => "template",
         }
     }
 }
@@ -85,6 +91,9 @@ pub struct CardTypeData {
     /// Summoning requirements every card of this type must meet to be played.
     pub requirement_ids: Vec<String>,
     pub restrictions: TypeRestrictions,
+    /// Template new cards of this type are drawn with, unless a card picks
+    /// another one.
+    pub template_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -112,7 +121,12 @@ pub enum FieldKind {
     Cost,
     /// Extra summoning requirements for this one card.
     Requirements,
+    /// A cost paid in elements: element id (or "any") -> amount.
+    ElementCost,
 }
+
+/// Key of the generic ("any element") amount in an element cost.
+pub const ANY_ELEMENT: &str = "any";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -137,6 +151,12 @@ pub struct FieldDef {
     pub min: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+    /// Text fields: hard character limit (below the built-in maximum).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<u32>,
+    /// Text fields: suggested length; the editor warns above it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended_length: Option<u32>,
 }
 
 // ------------------------------------------------------------------ elements
@@ -450,6 +470,15 @@ pub struct Card {
     /// Set while the card is in the trash.
     #[serde(default)]
     pub deleted_at: Option<String>,
+    /// The card's own template choice; `None` uses its card type's default.
+    #[serde(default)]
+    pub template_id: Option<String>,
+    /// Published template version the card is drawn with; `None` = latest.
+    #[serde(default)]
+    pub template_version: Option<u32>,
+    /// Per-card adjustments: component id -> [`LayoutOverride`].
+    #[serde(default)]
+    pub layout: serde_json::Map<String, serde_json::Value>,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]
@@ -465,4 +494,251 @@ pub struct ParkedValue {
     pub from_type_id: String,
     pub from_type_name: String,
     pub parked_at: String,
+}
+
+// ----------------------------------------------------------------- templates
+
+/// A card layout. Components are drawn in list order (first = bottom layer).
+/// Sizes are in design pixels; the standard 2.5 x 3.5 inch card at 300 dpi
+/// is 750 x 1050.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TemplateData {
+    pub description: String,
+    pub width: u32,
+    pub height: u32,
+    pub corner_radius: f64,
+    pub background: Option<Paint>,
+    pub components: Vec<Component>,
+}
+
+impl Default for TemplateData {
+    fn default() -> Self {
+        Self {
+            description: String::new(),
+            width: 750,
+            height: 1050,
+            corner_radius: 36.0,
+            background: Some(Paint::Fixed { color: "#ffffff".into() }),
+            components: vec![],
+        }
+    }
+}
+
+/// A color: fixed, or taken from the card (its first element, its rarity or
+/// its card type), with a fallback when the card has none.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Paint {
+    Fixed { color: String },
+    /// The first element of the card's first element field (or of `field`).
+    #[serde(rename_all = "camelCase")]
+    Element {
+        fallback: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
+    Rarity { fallback: String },
+    CardType { fallback: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ComponentKind {
+    /// Text with `{placeholders}` for card values: names, rules text, stats.
+    #[default]
+    Text,
+    /// Rectangle or ellipse: backgrounds, borders, frames, stat badges.
+    Shape,
+    /// An image from a card field (artwork window) or a fixed asset.
+    Image,
+    /// Icons of the card's elements.
+    ElementIcons,
+    /// The card's keywords.
+    Keywords,
+    /// The card's cost, one entry per resource.
+    Cost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ShapeKind {
+    #[default]
+    Rect,
+    Ellipse,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ImageFit {
+    #[default]
+    Cover,
+    Contain,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Align {
+    Start,
+    #[default]
+    Center,
+    End,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FontStyle {
+    /// A font asset id, or empty for the built-in font `family`.
+    pub asset_id: Option<String>,
+    /// Built-in family: "sans", "serif" or "mono".
+    pub family: String,
+    pub size: f64,
+    pub weight: u16,
+    pub italic: bool,
+    pub line_height: f64,
+    pub align: Align,
+    pub valign: Align,
+    pub color: Option<Paint>,
+    /// Shrink the text (down to `min_size`) until it fits its box.
+    pub auto_shrink: bool,
+    pub min_size: f64,
+    pub uppercase: bool,
+}
+
+impl Default for FontStyle {
+    fn default() -> Self {
+        Self {
+            asset_id: None,
+            family: "sans".into(),
+            size: 40.0,
+            weight: 400,
+            italic: false,
+            line_height: 1.2,
+            align: Align::Start,
+            valign: Align::Start,
+            color: Some(Paint::Fixed { color: "#111111".into() }),
+            auto_shrink: true,
+            min_size: 14.0,
+            uppercase: false,
+        }
+    }
+}
+
+/// Which part of an image shows: zoom >= 1, x/y are the focus point (0..1).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Crop {
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
+impl Default for Crop {
+    fn default() -> Self {
+        Self { x: 0.5, y: 0.5, zoom: 1.0 }
+    }
+}
+
+/// Show a component only when a card value meets a test. A component with
+/// several rules is shown when all of them hold.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShowRule {
+    /// A field key of the card's type, or "name".
+    pub field: String,
+    pub op: super::cards::FilterOp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Component {
+    /// Stable key, unique in the template; per-card adjustments refer to it.
+    pub id: String,
+    /// Layer name shown in the designer.
+    pub name: String,
+    pub kind: ComponentKind,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub rotation: f64,
+    pub opacity: f64,
+    pub hidden: bool,
+    pub locked: bool,
+    pub show_when: Vec<ShowRule>,
+    // Box style (every kind).
+    pub fill: Option<Paint>,
+    pub stroke: Option<Paint>,
+    pub stroke_width: f64,
+    pub radius: f64,
+    pub shape: ShapeKind,
+    // Text, keywords and cost.
+    pub text: String,
+    pub font: FontStyle,
+    pub padding: f64,
+    // Image.
+    pub image_field: Option<String>,
+    pub image_asset_id: Option<String>,
+    pub fit: ImageFit,
+    pub crop: Crop,
+    // Element icons, keywords and cost: the card field to read.
+    pub field: Option<String>,
+}
+
+impl Default for Component {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            kind: ComponentKind::Text,
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 100.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            hidden: false,
+            locked: false,
+            show_when: vec![],
+            fill: None,
+            stroke: None,
+            stroke_width: 0.0,
+            radius: 0.0,
+            shape: ShapeKind::Rect,
+            text: String::new(),
+            font: FontStyle::default(),
+            padding: 0.0,
+            image_field: None,
+            image_asset_id: None,
+            fit: ImageFit::Cover,
+            crop: Crop::default(),
+            field: None,
+        }
+    }
+}
+
+/// Adjustments one card makes to one template component. Template updates
+/// never change these; overrides for components a new version no longer has
+/// are kept (and reported) in case the component comes back.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LayoutOverride {
+    pub hidden: Option<bool>,
+    pub font_size: Option<f64>,
+    pub crop: Option<Crop>,
+    pub text: Option<String>,
+}
+
+/// A published version of a template.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateVersion {
+    pub template_id: String,
+    pub version: u32,
+    pub data: serde_json::Value,
+    pub note: String,
+    pub created_at: String,
 }

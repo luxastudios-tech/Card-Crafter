@@ -15,7 +15,8 @@ use serde_json::{Map, Value};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-const COLUMNS: &str = "id, card_type_id, name, is_demo, data, parked, deleted_at, created_at, updated_at";
+const COLUMNS: &str = "id, card_type_id, name, is_demo, data, parked, deleted_at, created_at, updated_at, template_id, template_version, layout";
+const MAX_LAYOUT_OVERRIDES: usize = 300;
 const MAX_PARKED: usize = 200;
 
 fn row_to_card(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
@@ -31,6 +32,9 @@ fn row_to_card(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
         deleted_at: r.get(6)?,
         created_at: r.get(7)?,
         updated_at: r.get(8)?,
+        template_id: r.get(9)?,
+        template_version: r.get::<_, Option<i64>>(10)?.map(|v| v.max(1) as u32),
+        layout: serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_default(),
     })
 }
 
@@ -51,7 +55,7 @@ fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
 
 // --------------------------------------------------------------------- query
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum FilterOp {
     #[default]
@@ -153,6 +157,10 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
             .as_object()
             .map(|o| o.iter().map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k))).collect::<Vec<_>>().join(", "))
             .unwrap_or_default(),
+        FieldKind::ElementCost => v
+            .as_object()
+            .map(|o| o.iter().map(|(k, n)| format!("{n} {}", element_cost_name(s, k))).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default(),
         _ => match v {
             Value::String(x) => x.clone(),
             Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "),
@@ -166,7 +174,7 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
 fn numeric(field: &FieldDef, v: &Value) -> Option<f64> {
     match field.kind {
         FieldKind::Number => v.as_f64(),
-        FieldKind::Cost => v.as_object().map(|o| o.values().filter_map(|n| n.as_f64()).sum()),
+        FieldKind::Cost | FieldKind::ElementCost => v.as_object().map(|o| o.values().filter_map(|n| n.as_f64()).sum()),
         _ => None,
     }
 }
@@ -195,12 +203,63 @@ fn matches_filter(card: &Card, ty: &CardTypeData, f: &FieldFilter, s: &State) ->
                 _ => {
                     // Equals: same JSON value, same referenced id, or same display text.
                     v == &want
-                        || want.as_str().is_some_and(|w| strings(v).contains(&w) || display(field, v, s).eq_ignore_ascii_case(w))
+                        || want.as_str().is_some_and(|w| {
+                            let shown = display(field, v, s);
+                            strings(v).contains(&w) || shown.eq_ignore_ascii_case(w) || shown.split(", ").any(|p| p.eq_ignore_ascii_case(w))
+                        })
                         || (numeric(field, v).is_some() && numeric(field, v) == want.as_f64())
                 }
             }
         }
     }
+}
+
+/// Name of an element-cost key ("any" is the generic amount).
+pub(crate) fn element_cost_name(s: &State, key: &str) -> String {
+    if key == ANY_ELEMENT {
+        "Any".into()
+    } else {
+        s.name_of(SetupKind::Element, key).unwrap_or("").to_string()
+    }
+}
+
+/// Keywords written as `{Name}` in a card's text fields (case-insensitive),
+/// in order of first appearance. They count as the card's keywords.
+pub fn text_keywords(state: &State, card: &Card, ty: &CardTypeData) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for f in ty.fields.iter().filter(|f| matches!(f.kind, FieldKind::Text | FieldKind::LongText)) {
+        let Some(text) = card.values.get(&f.id).and_then(|v| v.as_str()) else { continue };
+        for token in braced_tokens(text) {
+            if let Some((item, _)) = state.keywords.iter().find(|(k, _)| k.name.eq_ignore_ascii_case(token.trim())) {
+                if !out.contains(&item.id) {
+                    out.push(item.id.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every `{...}` token in a text (without braces). Tokens are at most 60
+/// characters and do not span lines or nest.
+pub fn braced_tokens(text: &str) -> Vec<&str> {
+    let mut out = vec![];
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        let after = &rest[start + 1..];
+        match after.find(['}', '{', '\n']) {
+            Some(end) if after[end..].starts_with('}') => {
+                let token = &after[..end];
+                if !token.trim().is_empty() && token.chars().count() <= 60 {
+                    out.push(token);
+                }
+                rest = &after[end + 1..];
+            }
+            Some(end) => rest = &after[end..],
+            None => break,
+        }
+    }
+    out
 }
 
 /// Ids referenced by fields of `kind` on a card.
@@ -234,7 +293,13 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
         .filter(|c| types.is_empty() || types.iter().any(|t| **t == c.card_type_id))
         .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Element), &q.element_ids))
         .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Rarity), &q.rarity_ids))
-        .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Keywords), &q.keyword_ids))
+        .filter(|c| {
+            q.keyword_ids.is_empty() || {
+                let mut have: Vec<String> = refs_of_kind(c, type_of(c), FieldKind::Keywords).into_iter().map(String::from).collect();
+                have.extend(text_keywords(&state, c, type_of(c)));
+                have.iter().any(|h| q.keyword_ids.contains(h))
+            }
+        })
         .filter(|c| q.field_filters.iter().all(|f| matches_filter(c, type_of(c), f, &state)))
         .collect();
 
@@ -312,6 +377,24 @@ pub struct CardInput {
     /// removed (discarded or restored into a field); `None` keeps them as they are.
     #[serde(default)]
     pub parked: Option<Map<String, Value>>,
+    /// Template choice: absent keeps the current one, `null` uses the card
+    /// type's default, an id picks that template.
+    #[serde(default, deserialize_with = "some_value")]
+    pub template_id: Option<Option<String>>,
+    /// Per-card layout adjustments; `None` keeps them as they are.
+    #[serde(default)]
+    pub layout: Option<Map<String, Value>>,
+}
+
+impl CardInput {
+    /// Input that changes only name, type and values.
+    pub fn values_only(id: Option<String>, card_type_id: String, name: String, values: Map<String, Value>) -> Self {
+        Self { id, card_type_id, name, values, parked: None, template_id: None, layout: None }
+    }
+}
+
+fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
 }
 
 pub fn save(project: &Project, input: CardInput) -> CoreResult<Card> {
@@ -338,6 +421,7 @@ pub fn check_values(
         if v.is_none() && apply_defaults {
             v = f.default.clone();
         }
+        v = v.map(|v| normalize_multiple(f, v)).filter(|v| !matches!(v, Value::Array(a) if a.is_empty() && f.multiple));
         match v {
             Some(v) => {
                 if let Err(e) = validate::check_field_value(f, &v) {
@@ -359,6 +443,85 @@ pub fn check_values(
     } else {
         Err(problems)
     }
+}
+
+/// Choice and element fields switch between one value and a list when the
+/// card type's "several values" setting changes: a single value becomes a
+/// one-entry list, and a one-entry list becomes a single value.
+pub(crate) fn normalize_multiple(f: &FieldDef, v: Value) -> Value {
+    if !matches!(f.kind, FieldKind::Choice | FieldKind::Element) {
+        return v;
+    }
+    match v {
+        Value::String(_) if f.multiple => Value::Array(vec![v]),
+        Value::Array(mut a) if !f.multiple && a.len() == 1 => a.remove(0),
+        other => other,
+    }
+}
+
+/// After a card type is saved: convert stored card values when a field's
+/// "several values" setting changed. Turning it off is refused while a card
+/// still holds more than one value in that field.
+pub(crate) fn sync_type_cards(tx: &Transaction<'_>, type_id: &str, ty: &CardTypeData) -> CoreResult<()> {
+    let fields: Vec<&FieldDef> = ty.fields.iter().filter(|f| matches!(f.kind, FieldKind::Choice | FieldKind::Element)).collect();
+    if fields.is_empty() {
+        return Ok(());
+    }
+    let mut stmt = tx.prepare(&format!("SELECT {COLUMNS} FROM cards WHERE card_type_id = ?1"))?;
+    let list = stmt.query_map([type_id], row_to_card)?.collect::<Result<Vec<_>, _>>()?;
+    let mut conflicts = vec![];
+    for mut c in list {
+        let mut changed = false;
+        for f in &fields {
+            if let Some(v) = c.values.get(&f.id).cloned() {
+                if !f.multiple && matches!(&v, Value::Array(a) if a.len() > 1) {
+                    conflicts.push(format!("\"{}\" ({})", c.name, f.label));
+                    continue;
+                }
+                let n = normalize_multiple(f, v.clone());
+                if n != v {
+                    c.values.insert(f.id.clone(), n);
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            tx.execute("UPDATE cards SET data = ?2 WHERE id = ?1", params![c.id, Value::Object(c.values).to_string()])?;
+        }
+    }
+    if !conflicts.is_empty() {
+        let more = if conflicts.len() > 10 { format!(" and {} more", conflicts.len() - 10) } else { String::new() };
+        conflicts.truncate(10);
+        return Err(CoreError::Validation(format!(
+            "these cards have several values in a field that would allow only one: {}{more}. Remove the extra values first.",
+            conflicts.join(", ")
+        )));
+    }
+    Ok(())
+}
+
+/// The template a card is drawn with: its own choice, else its type's default.
+pub fn effective_template(state: &State, card_type_id: &str, own: Option<&str>) -> Option<String> {
+    own.map(String::from).or_else(|| state.card_type(card_type_id).and_then(|t| t.template_id.clone()))
+}
+
+fn check_layout(layout: &Map<String, Value>) -> CoreResult<Map<String, Value>> {
+    if layout.len() > MAX_LAYOUT_OVERRIDES {
+        return Err(CoreError::Validation(format!("a card can adjust at most {MAX_LAYOUT_OVERRIDES} template components")));
+    }
+    let mut out = Map::new();
+    for (k, v) in layout {
+        if k.is_empty() || k.len() > 40 {
+            return Err(CoreError::Validation("a layout adjustment names an invalid component".into()));
+        }
+        let o: LayoutOverride = serde_json::from_value(v.clone())
+            .map_err(|e| CoreError::Validation(format!("layout adjustment for \"{k}\" is not valid: {e}")))?;
+        validate::layout_override(&o)?;
+        if o != LayoutOverride::default() {
+            out.insert(k.clone(), serde_json::to_value(o).unwrap_or_default());
+        }
+    }
+    Ok(out)
 }
 
 pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> CoreResult<Card> {
@@ -420,14 +583,41 @@ pub(crate) fn save_with_state(tx: &Transaction<'_>, state: &State, input: CardIn
         return Err(CoreError::Validation(format!("a card can keep at most {MAX_PARKED} parked values; discard some first")));
     }
 
+    // Template: the card's own choice, or its type's default. A card is
+    // pinned to the latest published version when its template changes (or
+    // when it is new); later versions reach it only when applied.
+    let own_template = match &input.template_id {
+        Some(choice) => choice.clone(),
+        None => existing.as_ref().and_then(|c| c.template_id.clone()),
+    };
+    if let Some(t) = &own_template {
+        if !state.exists(SetupKind::Template, t) {
+            return Err(CoreError::Validation("choose a template that exists".into()));
+        }
+    }
+    let effective = effective_template(state, &input.card_type_id, own_template.as_deref());
+    let before = existing.as_ref().and_then(|c| effective_template(state, &c.card_type_id, c.template_id.as_deref()));
+    let template_version = match (&effective, existing.as_ref()) {
+        (None, _) => None,
+        (Some(t), Some(c)) if before.as_deref() == Some(t.as_str()) && c.template_version.is_some() => c.template_version,
+        (Some(t), _) => super::templates::latest_version(tx, t)?,
+    };
+    let layout = match &input.layout {
+        Some(l) => check_layout(l)?,
+        None => existing.as_ref().map(|c| c.layout.clone()).unwrap_or_default(),
+    };
+
     let now = now_iso();
     let data = Value::Object(values).to_string();
     let parked_json = Value::Object(parked).to_string();
+    let layout_json = Value::Object(layout).to_string();
+    let version = template_version.map(|v| v as i64);
     let id = match existing {
         Some(c) => {
             tx.execute(
-                "UPDATE cards SET card_type_id = ?2, name = ?3, data = ?4, parked = ?5, is_demo = ?6, updated_at = ?7 WHERE id = ?1",
-                params![c.id, input.card_type_id, name, data, parked_json, demo as i64, now],
+                "UPDATE cards SET card_type_id = ?2, name = ?3, data = ?4, parked = ?5, is_demo = ?6, updated_at = ?7,
+                     template_id = ?8, template_version = ?9, layout = ?10 WHERE id = ?1",
+                params![c.id, input.card_type_id, name, data, parked_json, demo as i64, now, own_template, version, layout_json],
             )?;
             c.id
         }
@@ -440,8 +630,9 @@ pub(crate) fn save_with_state(tx: &Transaction<'_>, state: &State, input: CardIn
                 None => uuid::Uuid::new_v4().to_string(),
             };
             tx.execute(
-                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                params![id, input.card_type_id, name, demo as i64, data, parked_json, now],
+                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at, template_id, template_version, layout)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10)",
+                params![id, input.card_type_id, name, demo as i64, data, parked_json, now, own_template, version, layout_json],
             )?;
             id
         }
@@ -480,8 +671,19 @@ pub fn duplicate(project: &Project, ids: &[String]) -> CoreResult<Vec<Card>> {
             let name = copy_name(tx, &c.name)?;
             let now = now_iso();
             tx.execute(
-                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?6)",
-                params![new_id, c.card_type_id, name, Value::Object(c.values).to_string(), Value::Object(c.parked).to_string(), now],
+                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at, template_id, template_version, layout)
+                 VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?6, ?7, ?8, ?9)",
+                params![
+                    new_id,
+                    c.card_type_id,
+                    name,
+                    Value::Object(c.values).to_string(),
+                    Value::Object(c.parked).to_string(),
+                    now,
+                    c.template_id,
+                    c.template_version.map(|v| v as i64),
+                    Value::Object(c.layout).to_string()
+                ],
             )?;
             Database::audit(tx, "card.duplicate", &format!("cards:{new_id}"), &serde_json::json!({ "from": id }))?;
             out.push(get_tx(tx, &new_id)?.ok_or_else(|| CoreError::NotFound(new_id))?);
@@ -572,7 +774,7 @@ pub fn bulk_edit(project: &Project, ids: &[String], edit: &BulkEdit) -> CoreResu
                     values.insert(edit.field.clone(), Value::Array(list));
                 }
             }
-            let input = CardInput { id: Some(card.id.clone()), card_type_id: card.card_type_id.clone(), name: card.name.clone(), values, parked: None };
+            let input = CardInput::values_only(Some(card.id.clone()), card.card_type_id.clone(), card.name.clone(), values);
             tx.execute_batch("SAVEPOINT bulk_card")?;
             match save_with_state(tx, &state, input, false) {
                 Ok(_) => {

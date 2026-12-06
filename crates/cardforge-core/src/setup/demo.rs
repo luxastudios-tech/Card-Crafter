@@ -54,6 +54,7 @@ fn remove_pass(tx: &Transaction<'_>, report: &mut RemovalReport) -> CoreResult<b
         SetupKind::Element,
         SetupKind::Resource,
         SetupKind::Rarity,
+        SetupKind::Template,
     ] {
         for item in list_items(tx, kind)?.into_iter().filter(|i| i.is_demo) {
             tx.execute_batch("SAVEPOINT demo_remove")?;

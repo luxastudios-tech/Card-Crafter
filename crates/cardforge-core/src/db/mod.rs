@@ -27,6 +27,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 1, name: "init", sql: include_str!("../../migrations/0001_init.sql") },
     Migration { version: 2, name: "game_setup", sql: include_str!("../../migrations/0002_game_setup.sql") },
     Migration { version: 3, name: "card_management", sql: include_str!("../../migrations/0003_card_management.sql") },
+    Migration { version: 4, name: "templates", sql: include_str!("../../migrations/0004_templates.sql") },
 ];
 
 /// Latest schema version this build understands.

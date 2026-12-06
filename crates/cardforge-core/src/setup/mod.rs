@@ -19,6 +19,7 @@ pub mod demo;
 pub mod model;
 pub mod refs;
 pub mod ruleset;
+pub mod templates;
 mod validate;
 
 use crate::db::Database;
@@ -42,6 +43,11 @@ pub struct SetupSnapshot {
     pub keywords: Vec<SetupItem>,
     pub requirements: Vec<SetupItem>,
     pub rarities: Vec<SetupItem>,
+    pub templates: Vec<SetupItem>,
+    /// Version, draft and usage status of each template.
+    pub template_info: Vec<templates::TemplateInfo>,
+    /// Published template versions needed to draw the project's cards.
+    pub template_versions: Vec<TemplateVersion>,
     pub rules: GameRules,
     pub rules_configured: bool,
     pub card_count: i64,
@@ -85,6 +91,9 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         keywords: list(SetupKind::Keyword)?,
         requirements: list(SetupKind::Requirement)?,
         rarities: list(SetupKind::Rarity)?,
+        templates: list(SetupKind::Template)?,
+        template_info: templates::info(&conn, &state)?,
+        template_versions: templates::versions_in_use(&conn, &state)?,
         rules,
         rules_configured,
         card_count,
@@ -161,7 +170,8 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
         return Err(CoreError::AlreadyExists(format!("a {} named \"{name}\" already exists", kind.label())));
     }
 
-    let exists = get_item(tx, kind, &id)?.is_some();
+    let previous = get_item(tx, kind, &id)?;
+    let exists = previous.is_some();
     if exists {
         tx.execute(
             &format!("UPDATE {table} SET name = ?2, data = ?3, is_demo = ?4, updated_at = ?5 WHERE id = ?1"),
@@ -180,6 +190,24 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
             ),
             params![id, name, next, demo as i64, data.to_string(), now],
         )?;
+    }
+
+    match kind {
+        // A new template is published as version 1 right away, so cards can use it.
+        SetupKind::Template if !exists => {
+            templates::publish_tx(tx, &id, "")?;
+        }
+        SetupKind::CardType => {
+            let ty: CardTypeData = serde_json::from_value(data.clone()).unwrap_or_default();
+            cards::sync_type_cards(tx, &id, &ty)?;
+            let before = previous
+                .and_then(|p| serde_json::from_value::<CardTypeData>(p.data).ok())
+                .and_then(|d| d.template_id);
+            if before != ty.template_id && (exists || ty.template_id.is_some()) {
+                templates::repin_type_cards(tx, &id, ty.template_id.as_deref())?;
+            }
+        }
+        _ => {}
     }
 
     // Every reference this item makes must resolve (cards are not needed for that).

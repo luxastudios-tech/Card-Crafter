@@ -475,3 +475,46 @@ pub fn import_cards(state: State<'_, AppState>, file: PathBuf, options: setup::c
     }
     state.with_project(|p| setup::card_io::import(p, &file, options))
 }
+
+// ---------------------------------------------------------------- templates
+
+#[tauri::command]
+pub fn publish_template(state: State<'_, AppState>, id: String, note: String) -> Cmd<u32> {
+    state.with_project(|p| setup::templates::publish(p, &id, &note))
+}
+
+#[tauri::command]
+pub fn template_versions(state: State<'_, AppState>, id: String) -> Cmd<Vec<setup::templates::VersionSummary>> {
+    state.with_project(|p| setup::templates::versions(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn get_template_version(state: State<'_, AppState>, id: String, version: u32) -> Cmd<setup::model::TemplateVersion> {
+    state.with_project(|p| setup::templates::get_version(p.db(), &id, version))
+}
+
+#[tauri::command]
+pub fn template_update_preview(state: State<'_, AppState>, id: String, version: u32) -> Cmd<setup::templates::UpdatePreview> {
+    state.with_project(|p| setup::templates::update_preview(p.db(), &id, version))
+}
+
+#[tauri::command]
+pub fn apply_template_version(state: State<'_, AppState>, id: String, version: u32, card_ids: Option<Vec<String>>) -> Cmd<usize> {
+    state.with_project(|p| setup::templates::apply_version(p, &id, version, card_ids.as_deref()))
+}
+
+#[tauri::command]
+pub fn restore_template_version(state: State<'_, AppState>, id: String, version: u32) -> Cmd<SetupItem> {
+    state.with_project(|p| setup::templates::restore_version(p, &id, version))
+}
+
+#[tauri::command]
+pub fn asset_data_url(state: State<'_, AppState>, id: String) -> Cmd<String> {
+    state.with_project(|p| cardforge_core::images::asset_data_url(p, &id))
+}
+
+#[tauri::command]
+pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool) -> Cmd<PathBuf> {
+    cardforge_core::images::write_png(&dest_file, &data, overwrite)?;
+    Ok(dest_file)
+}

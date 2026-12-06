@@ -43,6 +43,8 @@ pub struct FileCard {
     pub name: String,
     #[serde(default)]
     pub values: serde_json::Map<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,7 +90,18 @@ pub struct ImportReport {
 
 /// Build a rule set from the project's current setup (no cards).
 pub fn build(snapshot: &SetupSnapshot, name: &str) -> RulesetFile {
+    // Templates are shared as their latest published version.
+    let templates: Vec<SetupItem> = snapshot
+        .templates
+        .iter()
+        .map(|t| {
+            let latest = snapshot.template_info.iter().find(|i| i.id == t.id).map(|i| i.latest_version);
+            let published = snapshot.template_versions.iter().find(|v| v.template_id == t.id && Some(v.version) == latest);
+            SetupItem { data: published.map(|v| v.data.clone()).unwrap_or_else(|| t.data.clone()), ..t.clone() }
+        })
+        .collect();
     let items = [
+        &templates,
         &snapshot.rarities,
         &snapshot.resources,
         &snapshot.elements,
@@ -169,6 +182,27 @@ fn remap(v: &mut serde_json::Value, map: &HashMap<String, String>) {
 
 fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings: &mut Vec<String>) {
     let missing = |id: &serde_json::Value| id.as_str().is_some_and(|s| !assets.contains(s));
+    if item.kind == SetupKind::Template {
+        let mut dropped = 0;
+        if let Some(list) = item.data.get_mut("components").and_then(|c| c.as_array_mut()) {
+            for c in list {
+                if c.get("imageAssetId").is_some_and(missing) {
+                    c["imageAssetId"] = serde_json::Value::Null;
+                    dropped += 1;
+                }
+                if let Some(font) = c.get_mut("font") {
+                    if font.get("assetId").is_some_and(missing) {
+                        font["assetId"] = serde_json::Value::Null;
+                        dropped += 1;
+                    }
+                }
+            }
+        }
+        if dropped > 0 {
+            warnings.push(format!("template \"{}\": {dropped} image or font reference(s) removed (the files are not in this project)", item.name));
+        }
+        return;
+    }
     if let Some(icon) = item.data.get("iconAssetId") {
         if missing(icon) {
             item.data["iconAssetId"] = serde_json::Value::Null;
@@ -314,6 +348,13 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
         }
     }
 
+    // Imported or replaced templates get a published version for cards to use.
+    for (k, id) in &touched {
+        if *k == SetupKind::Template {
+            super::templates::publish_tx(tx, id, if demo { "" } else { "Imported" })?;
+        }
+    }
+
     // 6. Everything written must resolve.
     let state = State::load(tx)?;
     let broken: Vec<String> = refs::collect(&state)
@@ -351,6 +392,8 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
             name: c.name.clone(),
             values: values.as_object().cloned().unwrap_or_default(),
             parked: None,
+            template_id: c.template_id.as_ref().map(|t| Some(map.get(t).cloned().unwrap_or_else(|| t.clone()))),
+            layout: None,
         };
         tx.execute_batch("SAVEPOINT import_card")?;
         match cards::save_tx(tx, input, demo) {

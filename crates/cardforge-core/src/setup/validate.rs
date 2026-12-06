@@ -126,13 +126,141 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             color(&d.color, "rarity color")?;
             serde_json::to_value(d)
         }
+        SetupKind::Template => {
+            let d: TemplateData = typed(v, "template")?;
+            template(&d)?;
+            serde_json::to_value(d)
+        }
     };
     out.map_err(|e| CoreError::Other(e.to_string()))
+}
+
+const MAX_COMPONENTS: usize = 300;
+const MAX_CANVAS: u32 = 4000;
+const MIN_CANVAS: u32 = 100;
+
+fn paint(p: &Paint, what: &str) -> CoreResult<()> {
+    match p {
+        Paint::Fixed { color: c } => color(c, what),
+        Paint::Element { fallback, field } => {
+            if let Some(f) = field {
+                if !is_slug(f) {
+                    return Err(bad(format!("{what}: \"{f}\" is not a field key")));
+                }
+            }
+            color(fallback, what)
+        }
+        Paint::Rarity { fallback } | Paint::CardType { fallback } => color(fallback, what),
+    }
+}
+
+fn number(n: f64, min: f64, max: f64, what: &str) -> CoreResult<()> {
+    if n.is_finite() && n >= min && n <= max {
+        Ok(())
+    } else {
+        Err(bad(format!("{what} must be between {min} and {max}")))
+    }
+}
+
+fn crop(c: &Crop, what: &str) -> CoreResult<()> {
+    number(c.x, 0.0, 1.0, &format!("{what}: crop position"))?;
+    number(c.y, 0.0, 1.0, &format!("{what}: crop position"))?;
+    number(c.zoom, 1.0, 10.0, &format!("{what}: zoom"))
+}
+
+/// Component keys: letters, digits, `_` and `-`, up to 40.
+fn component_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+pub fn template(d: &TemplateData) -> CoreResult<()> {
+    text(&d.description, MAX_LONG_TEXT, "the description")?;
+    if !(MIN_CANVAS..=MAX_CANVAS).contains(&d.width) || !(MIN_CANVAS..=MAX_CANVAS).contains(&d.height) {
+        return Err(bad(format!("card width and height must be between {MIN_CANVAS} and {MAX_CANVAS}")));
+    }
+    number(d.corner_radius, 0.0, (d.width.min(d.height) / 2) as f64, "the corner radius")?;
+    if let Some(p) = &d.background {
+        paint(p, "background")?;
+    }
+    if d.components.len() > MAX_COMPONENTS {
+        return Err(bad(format!("a template can have at most {MAX_COMPONENTS} components")));
+    }
+    let mut ids = HashSet::new();
+    let limit = (MAX_CANVAS * 2) as f64;
+    for c in &d.components {
+        if !component_id(&c.id) {
+            return Err(bad(format!("component key \"{}\" may only use letters, digits, _ and - (up to 40)", c.id)));
+        }
+        if !ids.insert(c.id.as_str()) {
+            return Err(bad(format!("two components use the key \"{}\"", c.id)));
+        }
+        let what = if c.name.is_empty() { c.id.clone() } else { c.name.clone() };
+        if c.name.chars().count() > MAX_NAME {
+            return Err(bad(format!("component names can be at most {MAX_NAME} characters")));
+        }
+        number(c.x, -limit, limit, &format!("{what}: position"))?;
+        number(c.y, -limit, limit, &format!("{what}: position"))?;
+        number(c.w, 1.0, limit, &format!("{what}: width"))?;
+        number(c.h, 1.0, limit, &format!("{what}: height"))?;
+        number(c.rotation, -360.0, 360.0, &format!("{what}: rotation"))?;
+        number(c.opacity, 0.0, 1.0, &format!("{what}: opacity"))?;
+        number(c.stroke_width, 0.0, 200.0, &format!("{what}: border width"))?;
+        number(c.radius, 0.0, limit, &format!("{what}: corner radius"))?;
+        number(c.padding, 0.0, 500.0, &format!("{what}: padding"))?;
+        for p in [&c.fill, &c.stroke, &c.font.color].into_iter().flatten() {
+            paint(p, &what)?;
+        }
+        text(&c.text, MAX_LONG_TEXT, &format!("{what}: text"))?;
+        let f = &c.font;
+        if !matches!(f.family.as_str(), "sans" | "serif" | "mono") {
+            return Err(bad(format!("{what}: built-in font must be sans, serif or mono")));
+        }
+        number(f.size, 1.0, 1000.0, &format!("{what}: text size"))?;
+        number(f.min_size, 1.0, f.size.max(1.0), &format!("{what}: smallest text size"))?;
+        number(f.line_height, 0.5, 4.0, &format!("{what}: line height"))?;
+        if !(100..=900).contains(&f.weight) {
+            return Err(bad(format!("{what}: font weight must be between 100 and 900")));
+        }
+        for a in [&f.asset_id, &c.image_asset_id].into_iter().flatten() {
+            uuid(a)?;
+        }
+        for k in [&c.image_field, &c.field].into_iter().flatten() {
+            if !is_slug(k) {
+                return Err(bad(format!("{what}: \"{k}\" is not a field key")));
+            }
+        }
+        crop(&c.crop, &what)?;
+        if c.show_when.len() > 10 {
+            return Err(bad(format!("{what}: at most 10 show rules")));
+        }
+        for r in &c.show_when {
+            if r.field != "name" && !is_slug(&r.field) {
+                return Err(bad(format!("{what}: show rule field \"{}\" is not a field key", r.field)));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn layout_override(o: &LayoutOverride) -> CoreResult<()> {
+    if let Some(s) = o.font_size {
+        number(s, 1.0, 1000.0, "text size")?;
+    }
+    if let Some(c) = &o.crop {
+        crop(c, "artwork")?;
+    }
+    if let Some(t) = &o.text {
+        text(t, MAX_LONG_TEXT, "replacement text")?;
+    }
+    Ok(())
 }
 
 fn card_type(d: &CardTypeData) -> CoreResult<()> {
     if let Some(c) = &d.color {
         color(c, "card type color")?;
+    }
+    if let Some(t) = &d.template_id {
+        uuid(t)?;
     }
     text(&d.description, MAX_LONG_TEXT, "the description")?;
     if d.fields.len() > MAX_FIELDS {
@@ -170,6 +298,23 @@ fn card_type(d: &CardTypeData) -> CoreResult<()> {
         }
         if f.multiple && !matches!(f.kind, FieldKind::Choice | FieldKind::Element) {
             return Err(bad(format!("only choice and element fields can hold several values (field \"{}\")", f.label)));
+        }
+        if f.max_length.is_some() || f.recommended_length.is_some() {
+            let cap = match f.kind {
+                FieldKind::Text => MAX_TEXT,
+                FieldKind::LongText => MAX_LONG_TEXT,
+                _ => return Err(bad(format!("only text fields have a length limit (field \"{}\")", f.label))),
+            } as u32;
+            for n in [f.max_length, f.recommended_length].into_iter().flatten() {
+                if n == 0 || n > cap {
+                    return Err(bad(format!("field \"{}\": lengths must be between 1 and {cap}", f.label)));
+                }
+            }
+            if let (Some(m), Some(r)) = (f.max_length, f.recommended_length) {
+                if r > m {
+                    return Err(bad(format!("field \"{}\": the recommended length is above the maximum", f.label)));
+                }
+            }
         }
         if (f.min.is_some() || f.max.is_some()) && f.kind != FieldKind::Number {
             return Err(bad(format!("only number fields have a minimum and maximum (field \"{}\")", f.label)));
@@ -253,7 +398,10 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
     let one_or_many = |pred: &dyn Fn(&Value) -> bool| -> Result<(), String> {
         match v {
             Value::Array(a) if f.multiple => {
-                if a.iter().all(pred) {
+                let distinct: HashSet<String> = a.iter().map(|x| x.to_string()).collect();
+                if distinct.len() != a.len() {
+                    Err("lists the same value twice".into())
+                } else if a.iter().all(pred) {
                     Ok(())
                 } else {
                     Err("contains an invalid entry".into())
@@ -265,16 +413,14 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
         }
     };
     match f.kind {
-        FieldKind::Text => match v.as_str() {
-            Some(s) if s.chars().count() <= MAX_TEXT => Ok(()),
-            Some(_) => Err(format!("can be at most {MAX_TEXT} characters")),
-            None => Err("expects text".into()),
-        },
-        FieldKind::LongText => match v.as_str() {
-            Some(s) if s.chars().count() <= MAX_LONG_TEXT => Ok(()),
-            Some(_) => Err(format!("can be at most {MAX_LONG_TEXT} characters")),
-            None => Err("expects text".into()),
-        },
+        FieldKind::Text | FieldKind::LongText => {
+            let cap = f.max_length.map(|m| m as usize).unwrap_or(if f.kind == FieldKind::Text { MAX_TEXT } else { MAX_LONG_TEXT });
+            match v.as_str() {
+                Some(s) if s.chars().count() <= cap => Ok(()),
+                Some(_) => Err(format!("can be at most {cap} characters")),
+                None => Err("expects text".into()),
+            }
+        }
         FieldKind::Number => {
             let n = v.as_f64().ok_or("expects a number")?;
             if f.min.is_some_and(|m| n < m) || f.max.is_some_and(|m| n > m) {
@@ -315,6 +461,14 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
         FieldKind::Cost => match v.as_object() {
             Some(o) if o.iter().all(|(k, n)| uuid::Uuid::parse_str(k).is_ok() && n.as_i64().is_some_and(|n| n >= 0)) => Ok(()),
             _ => Err("expects whole, non-negative amounts per resource".into()),
+        },
+        FieldKind::ElementCost => match v.as_object() {
+            Some(o)
+                if o.iter().all(|(k, n)| (k == ANY_ELEMENT || uuid::Uuid::parse_str(k).is_ok()) && n.as_i64().is_some_and(|n| (0..=99).contains(&n))) =>
+            {
+                Ok(())
+            }
+            _ => Err("expects whole amounts from 0 to 99 per element".into()),
         },
     }
 }

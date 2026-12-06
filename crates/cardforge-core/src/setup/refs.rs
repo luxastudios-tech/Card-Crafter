@@ -50,6 +50,7 @@ impl Usage {
             "keyword" => "Keyword",
             "requirement" => "Summoning requirement",
             "rarity" => "Rarity",
+            "template" => "Template",
             _ => "Game rules",
         }
     }
@@ -77,6 +78,7 @@ pub fn kind_code(kind: SetupKind) -> &'static str {
         SetupKind::Keyword => "keyword",
         SetupKind::Requirement => "requirement",
         SetupKind::Rarity => "rarity",
+        SetupKind::Template => "template",
     }
 }
 
@@ -89,6 +91,9 @@ pub struct State {
     pub keywords: Vec<(SetupItem, KeywordData)>,
     pub requirements: Vec<(SetupItem, RequirementData)>,
     pub rarities: Vec<(SetupItem, RarityData)>,
+    pub templates: Vec<(SetupItem, TemplateData)>,
+    /// Published template versions: (template id, version, document).
+    pub template_versions: Vec<(String, u32, TemplateData)>,
     pub rules: GameRules,
     pub cards: Vec<Card>,
     pub assets: HashSet<String>,
@@ -132,6 +137,14 @@ impl State {
             keywords: parse(list_items(conn, SetupKind::Keyword)?, &mut problems),
             requirements: parse(list_items(conn, SetupKind::Requirement)?, &mut problems),
             rarities: parse(list_items(conn, SetupKind::Rarity)?, &mut problems),
+            templates: parse(list_items(conn, SetupKind::Template)?, &mut problems),
+            template_versions: {
+                let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u32, r.get::<_, String>(2)?)))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                rows.into_iter().filter_map(|(t, v, d)| serde_json::from_str(&d).ok().map(|d| (t, v, d))).collect()
+            },
             rules: match load_rules_row(conn) {
                 Ok(r) => r.unwrap_or_default(),
                 Err(e) => {
@@ -213,6 +226,10 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
             .as_object()
             .map(|o| o.keys().map(|k| Target::Item(SetupKind::Resource, k.clone())).collect())
             .unwrap_or_default(),
+        FieldKind::ElementCost => value
+            .as_object()
+            .map(|o| o.keys().filter(|k| k.as_str() != ANY_ELEMENT).map(|k| Target::Item(SetupKind::Element, k.clone())).collect())
+            .unwrap_or_default(),
         _ => vec![],
     }
 }
@@ -239,6 +256,18 @@ fn condition_refs(c: &Condition, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref
     }
 }
 
+/// Fonts and images a template uses.
+fn template_asset_refs(d: &TemplateData, from: &dyn Fn(String) -> Usage, out: &mut Vec<Ref>) {
+    for c in &d.components {
+        if let Some(a) = &c.image_asset_id {
+            out.push(Ref { from: from(format!("image of {}", c.name)), target: Target::Asset(a.clone()) });
+        }
+        if let Some(a) = &c.font.asset_id {
+            out.push(Ref { from: from(format!("font of {}", c.name)), target: Target::Asset(a.clone()) });
+        }
+    }
+}
+
 /// Every reference in the project.
 pub fn collect(s: &State) -> Vec<Ref> {
     let mut out = vec![];
@@ -257,6 +286,21 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 }
             }
         }
+    }
+    for (i, d) in &s.card_types {
+        if let Some(t) = &d.template_id {
+            out.push(Ref {
+                from: usage("cardType", &i.id, &i.name, "default template", true),
+                target: Target::Item(SetupKind::Template, t.clone()),
+            });
+        }
+    }
+    for (i, d) in &s.templates {
+        template_asset_refs(d, &|detail| usage("template", &i.id, &i.name, detail, true), &mut out);
+    }
+    for (t, v, d) in &s.template_versions {
+        let name = s.name_of(SetupKind::Template, t).unwrap_or("deleted template").to_string();
+        template_asset_refs(d, &|detail| usage("template", t, &name, format!("version {v}, {detail}"), true), &mut out);
     }
     for (i, d) in &s.elements {
         if let Some(a) = &d.icon_asset_id {
@@ -309,6 +353,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
             from: usage("card", &c.id, &c.name, format!("card type{trash}"), true),
             target: Target::Item(SetupKind::CardType, c.card_type_id.clone()),
         });
+        if let Some(t) = &c.template_id {
+            out.push(Ref {
+                from: usage("card", &c.id, &c.name, format!("template{trash}"), true),
+                target: Target::Item(SetupKind::Template, t.clone()),
+            });
+        }
         if let Some(t) = s.card_type(&c.card_type_id) {
             for f in &t.fields {
                 if let Some(v) = c.values.get(&f.id) {

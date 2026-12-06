@@ -41,11 +41,17 @@ pub struct FileCard {
     pub values: Map<String, Value>,
     #[serde(default)]
     pub parked: Map<String, Value>,
+    /// The card's own template choice (absent = its card type's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub layout: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NameTable {
+    pub templates: BTreeMap<String, String>,
     pub card_types: BTreeMap<String, String>,
     pub elements: BTreeMap<String, String>,
     pub keywords: BTreeMap<String, String>,
@@ -84,6 +90,7 @@ fn name_table(conn: &rusqlite::Connection, state: &State) -> CoreResult<NameTabl
         rarities: pairs(&state.rarities),
         resources: pairs(&state.resources),
         requirements: pairs(&state.requirements),
+        templates: pairs(&state.templates),
         assets,
     })
 }
@@ -109,6 +116,8 @@ pub fn export_json(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<
                     name: c.name.clone(),
                     values: c.values.clone(),
                     parked: c.parked.clone(),
+                    template_id: c.template_id.clone(),
+                    layout: c.layout.clone(),
                 })
                 .collect(),
         }
@@ -137,6 +146,10 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
         FieldKind::Cost => v
             .as_object()
             .map(|o| o.iter().map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k))).collect::<Vec<_>>().join("; "))
+            .unwrap_or_default(),
+        FieldKind::ElementCost => v
+            .as_object()
+            .map(|o| o.iter().map(|(k, n)| format!("{n} {}", cards::element_cost_name(s, k))).collect::<Vec<_>>().join("; "))
             .unwrap_or_default(),
         FieldKind::Boolean => match v.as_bool() {
             Some(true) => "yes".into(),
@@ -248,6 +261,8 @@ struct Incoming {
     values: Map<String, Value>,
     cells: Vec<(String, String)>,
     parked: Map<String, Value>,
+    template: Option<String>,
+    layout: Map<String, Value>,
 }
 
 struct Resolver<'a> {
@@ -266,6 +281,7 @@ impl Resolver<'_> {
             SetupKind::Keyword => s.keywords.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
             SetupKind::Requirement => s.requirements.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
             SetupKind::Rarity => s.rarities.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
+            SetupKind::Template => s.templates.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
         }
     }
 
@@ -278,6 +294,7 @@ impl Resolver<'_> {
             SetupKind::Keyword => &n.keywords,
             SetupKind::Requirement => &n.requirements,
             SetupKind::Rarity => &n.rarities,
+            SetupKind::Template => &n.templates,
         }
     }
 
@@ -325,12 +342,18 @@ impl Resolver<'_> {
             };
         }
         match field.kind {
-            FieldKind::Cost => {
-                let o = v.as_object().ok_or("expects amounts per resource")?;
+            FieldKind::Cost | FieldKind::ElementCost => {
+                let ck = if field.kind == FieldKind::Cost { SetupKind::Resource } else { SetupKind::Element };
+                let o = v.as_object().ok_or("expects amounts per item")?;
                 let mut out = Map::new();
                 for (k, n) in o {
-                    let id = self.resolve(SetupKind::Resource, k).ok_or_else(|| {
-                        format!("no resource matches \"{}\"", self.file_table(SetupKind::Resource).get(k).map(String::as_str).unwrap_or(k))
+                    let id = if ck == SetupKind::Element && k == ANY_ELEMENT {
+                        Some(k.clone())
+                    } else {
+                        self.resolve(ck, k)
+                    };
+                    let id = id.ok_or_else(|| {
+                        format!("no {} matches \"{}\"", ck.label(), self.file_table(ck).get(k).map(String::as_str).unwrap_or(k))
                     })?;
                     out.insert(id, n.clone());
                 }
@@ -387,7 +410,8 @@ impl Resolver<'_> {
             }
             FieldKind::Tags => Value::Array(parts(&[';', ',']).into_iter().map(Value::String).collect()),
             FieldKind::Image => Value::String(self.resolve_asset(cell).ok_or_else(|| format!("image \"{cell}\" is not in this project's assets"))?),
-            FieldKind::Cost => {
+            FieldKind::Cost | FieldKind::ElementCost => {
+                let elemental = field.kind == FieldKind::ElementCost;
                 let resources = self.items(SetupKind::Resource);
                 let mut out = Map::new();
                 for part in parts(&[';', ',']) {
@@ -399,7 +423,13 @@ impl Resolver<'_> {
                         }
                     };
                     let amount: i64 = num.parse().unwrap_or(0);
-                    let id = if rest.is_empty() {
+                    let id = if elemental {
+                        if rest.is_empty() || rest.eq_ignore_ascii_case(ANY_ELEMENT) {
+                            ANY_ELEMENT.to_string()
+                        } else {
+                            self.resolve(SetupKind::Element, &rest).ok_or_else(|| format!("no element named \"{rest}\""))?
+                        }
+                    } else if rest.is_empty() {
                         if resources.len() == 1 {
                             resources[0].0.to_string()
                         } else {
@@ -448,6 +478,8 @@ fn parse_json(bytes: &[u8], path: &Path) -> CoreResult<(Vec<Incoming>, NameTable
             values: c.values,
             cells: vec![],
             parked: c.parked,
+            template: c.template_id,
+            layout: c.layout,
         })
         .collect();
     Ok((incoming, f.names))
@@ -485,6 +517,8 @@ fn parse_csv(bytes: &[u8]) -> CoreResult<Vec<Incoming>> {
             values: Map::new(),
             cells,
             parked: Map::new(),
+            template: None,
+            layout: Map::new(),
         });
     }
     Ok(out)
@@ -597,7 +631,27 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
             // Replacing a trashed card brings it back.
             tx.execute("UPDATE cards SET deleted_at = NULL WHERE id = ?1", [id.as_deref().unwrap_or("")])?;
         }
-        let input = CardInput { id: id.clone(), card_type_id: type_id.clone(), name: inc.name.clone(), values, parked: None };
+        // A template the project does not have falls back to the type default.
+        let template = match &inc.template {
+            Some(t) => match resolver.resolve(SetupKind::Template, t) {
+                Some(id) => Some(Some(id)),
+                None => {
+                    report.warnings.push(format!("\"{}\": template {t} is not in this project; the card type's default is used", inc.name));
+                    Some(None)
+                }
+            },
+            None if format == "json" => Some(None),
+            None => None,
+        };
+        let input = CardInput {
+            id: id.clone(),
+            card_type_id: type_id.clone(),
+            name: inc.name.clone(),
+            values,
+            parked: None,
+            template_id: template,
+            layout: (format == "json").then(|| inc.layout.clone()),
+        };
         tx.execute_batch("SAVEPOINT import_card")?;
         // `demo = true` lets a new card keep the id from the file; the demo flag is cleared below.
         match cards::save_with_state(tx, &state, input, !exists && id.is_some()) {

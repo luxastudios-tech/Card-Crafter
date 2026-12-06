@@ -17,7 +17,7 @@ fn new_database_gets_latest_schema() {
     let (db, report) = Database::open(&d.path().join("game.db"), &d.path().join("backups")).unwrap();
     assert_eq!(db.schema_version().unwrap(), db::latest_version());
     assert_eq!(report.from_version, 0);
-    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string(), "0003_card_management".to_string()]);
+    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string(), "0003_card_management".to_string(), "0004_templates".to_string()]);
     assert!(report.pre_migration_backup.is_none(), "nothing to back up for a brand new database");
     let tables: Vec<String> = db
         .conn()
