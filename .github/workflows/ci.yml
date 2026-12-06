@@ -39,21 +39,26 @@ jobs:
       - name: Install npm packages
         run: |
           npm ci
-          npm --prefix e2e ci
+          cd ui
+          npm ci
+          cd ../e2e
+          npm ci
       - name: Core and app tests
         run: cargo test --workspace --locked --no-fail-fast
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: UI type check and tests
+        working-directory: ui
         run: |
-          npm --prefix ui run lint
-          npm --prefix ui test
+          npm run lint
+          npm test
       - name: Build app (debug)
         run: npx tauri build --debug --no-bundle
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked
       - name: End-to-end tests
-        run: xvfb-run -a -s "-screen 0 1400x900x24" npm --prefix e2e test
+        working-directory: e2e
+        run: xvfb-run -a -s "-screen 0 1400x900x24" npm test
         env:
           E2E_SCREENSHOTS: ${{ github.workspace }}/e2e-screenshots
       - uses: actions/upload-artifact@v4
@@ -81,11 +86,15 @@ jobs:
       - name: Install npm packages
         run: |
           npm ci
-          npm --prefix e2e ci
+          cd ui
+          npm ci
+          cd ../e2e
+          npm ci
       - name: Core tests on Windows
         run: cargo test -p cardforge-core --locked --no-fail-fast
       - name: UI tests
-        run: npm --prefix ui test
+        working-directory: ui
+        run: npm test
       - name: Build installer
         run: npx tauri build
       - name: Install, launch, reinstall and uninstall check
@@ -97,10 +106,11 @@ jobs:
         run: cargo install tauri-driver --locked
       - name: End-to-end tests
         shell: pwsh
+        working-directory: e2e
         run: |
           $env:NATIVE_DRIVER = Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe"
           $env:E2E_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "e2e-screenshots"
-          npm --prefix e2e test
+          npm test
       - uses: actions/upload-artifact@v4
         if: always()
         with:

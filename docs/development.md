@@ -11,7 +11,7 @@
 
 | Command | What it does |
 | --- | --- |
-| `npm install` | Installs the Tauri CLI and the `ui/` packages |
+| `npm run setup` | Installs the Tauri CLI and the `ui/` packages |
 | `npm run dev` | Starts the Vite dev server and launches CardForge with hot reload |
 | `npm test` | `cargo test --workspace` and the UI tests |
 | `npm run lint` | Clippy with warnings as errors, and the TypeScript check |
@@ -23,7 +23,7 @@
 | Layer | Location | Run with |
 | --- | --- | --- |
 | Core unit and integration tests (config, projects, database, assets, backups, extensions, Lua sandbox) | `crates/cardforge-core/src`, `crates/cardforge-core/tests` | `cargo test -p cardforge-core` |
-| UI component tests (navigation, project creation, settings, error states) | `ui/src/*.test.tsx` | `npm --prefix ui test` |
+| UI component tests (navigation, project creation, settings, error states) | `ui/src/*.test.tsx` | `cd ui && npm test` |
 | End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown) | `e2e/specs` | see below |
 | Windows install check (silent install, first launch, data outside install folder, reinstall, uninstall) | `scripts/windows-install-check.ps1` | CI, or locally after `npm run build` |
 
@@ -32,8 +32,8 @@
 ```bash
 cargo install tauri-driver --locked
 npx tauri build --debug --no-bundle
-npm --prefix e2e install
-npm --prefix e2e test            # Linux: wrap in xvfb-run -a when there is no display
+cd e2e && npm install
+npm test                       # Linux: wrap in xvfb-run -a when there is no display
 ```
 
 On Windows, also set `NATIVE_DRIVER` to an `msedgedriver.exe` that matches your WebView2 version. Each run uses a fresh temporary profile through `CARDFORGE_DATA_ROOT`, so your real projects and settings are never touched. Set `E2E_SCREENSHOTS=<folder>` to save screenshots.

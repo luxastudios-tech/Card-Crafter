@@ -17,7 +17,7 @@ Your projects are stored in `Documents\CardForge\Projects`. Settings and logs ar
 Requirements: Rust (stable), Node.js 22, and on Windows the WebView2 runtime (preinstalled on Windows 10 and 11).
 
 ```bash
-npm install          # also installs ui/ dependencies
+npm run setup        # installs the Tauri CLI and ui/ dependencies
 npm run dev          # launches CardForge with hot reload
 npm test             # Rust core tests + UI tests
 npm run build        # release build + Windows installer (target/release/bundle/nsis)
