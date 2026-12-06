@@ -1,0 +1,16 @@
+//! CardForge core: everything that is not UI.
+//!
+//! This crate has no dependency on Tauri or any windowing code, so it can be
+//! tested headlessly and reused later by a game server.
+
+pub mod assets;
+pub mod backup;
+pub mod config;
+pub mod db;
+pub mod error;
+pub mod extensions;
+pub mod fsutil;
+pub mod project;
+pub mod scripting;
+
+pub use error::{CoreError, CoreResult};

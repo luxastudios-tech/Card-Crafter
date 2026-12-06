@@ -1,0 +1,24 @@
+[package]
+name = "cardforge-core"
+description = "Headless CardForge core: projects, database, assets, configuration, extensions and Lua sandbox. No UI dependencies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
+hex = "0.4.3"
+mlua = { version = "0.12.3", features = ["lua54", "vendored", "serde"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+semver = { version = "1.0.28", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.3"
+thiserror.workspace = true
+tracing.workspace = true
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
