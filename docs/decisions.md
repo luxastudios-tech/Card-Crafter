@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-06 | Values that do not fit a card's new type are parked on the card, not dropped | No data loss on type change; the user decides what to put back or discard |
+| 2026-12-06 | Deleting a card moves it to a trash; permanent deletion only from the trash, with confirmation and an audit entry | Never delete user content without confirmation |
+| 2026-12-06 | Card search uses SQLite FTS5 kept in sync by triggers; filters and sorting run in Rust over the matches | Fast text search with no extra dependency; 10,000 cards filter and sort in about 70 ms. Revisit with generated columns if projects grow past roughly 50,000 cards |
+| 2026-12-06 | Card import always runs in a transaction; the preview is the same import rolled back | The preview report cannot differ from what the import does |
+| 2026-12-06 | Phase A approved by the project owner; Phase B (Card Management) started | Owner review |
 | 2026-12-06 | Phase order changed: Game Configuration (Phase A) before Card Management (Phase B), then templates, mechanics, decks, game, multiplayer | Requested by the project owner; card types and elements are defined before cards and templates are built on them |
 | 2026-12-06 | Six setup tables with an identical shape plus a typed JSON document per item | One generic code path for six kinds; the documents can evolve without schema changes |
 | 2026-12-06 | All cross-references found by one function (`setup::refs::collect`) | Save checks, delete checks, usage lists and the setup check cannot disagree |

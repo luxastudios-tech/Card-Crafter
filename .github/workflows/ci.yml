@@ -118,8 +118,25 @@ jobs:
         shell: pwsh
         working-directory: e2e
         run: |
-          $env:NATIVE_DRIVER = Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe"
+          # Edge WebDriver must match the WebView2 runtime the app uses, which can
+          # differ from the Edge browser the runner's preinstalled driver targets.
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $wv = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+          $preinstalled = Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe"
+          Write-Host "WebView2 runtime: $wv"
+          Write-Host "Preinstalled driver: $(& $preinstalled --version)"
+          $env:NATIVE_DRIVER = $preinstalled
+          if ($wv) {
+            try {
+              $zip = Join-Path $env:RUNNER_TEMP "edgedriver.zip"
+              Invoke-WebRequest "https://msedgedriver.microsoft.com/$wv/edgedriver_win64.zip" -OutFile $zip
+              Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP "edgedriver") -Force
+              $env:NATIVE_DRIVER = Join-Path $env:RUNNER_TEMP "edgedriver\msedgedriver.exe"
+              Write-Host "Using matching driver: $(& $env:NATIVE_DRIVER --version)"
+            } catch { Write-Host "Could not download a matching driver: $_" }
+          }
           $env:E2E_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "e2e-screenshots"
+          $env:E2E_PRINT_LOGS = "1"
           npm test
       - uses: actions/upload-artifact@v4
         if: always()

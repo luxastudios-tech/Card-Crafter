@@ -2,7 +2,9 @@ import { HashRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/ui";
 import { NAV_ITEMS } from "./nav";
+import { CardEditor } from "./routes/CardEditor";
 import { Cards } from "./routes/Cards";
+import { CardTrash } from "./routes/CardTrash";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
@@ -77,6 +79,9 @@ function Shell() {
               <Route path="/project" element={<ProjectWorkspace />} />
               <Route path="/setup" element={<GameSetup />} />
               <Route path="/cards" element={<Cards />} />
+              <Route path="/cards/new" element={<CardEditor />} />
+              <Route path="/cards/trash" element={<CardTrash />} />
+              <Route path="/cards/:id" element={<CardEditor />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

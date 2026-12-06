@@ -13,6 +13,7 @@
 //!   state before commit; a save that would leave a dangling reference is
 //!   rolled back with a readable message.
 
+pub mod card_io;
 pub mod cards;
 pub mod demo;
 pub mod model;
@@ -44,6 +45,7 @@ pub struct SetupSnapshot {
     pub rules: GameRules,
     pub rules_configured: bool,
     pub card_count: i64,
+    pub trash_count: i64,
     pub problems: Vec<Problem>,
 }
 
@@ -73,7 +75,8 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         Some(r) => (r, true),
         None => (GameRules::default(), false),
     };
-    let card_count: i64 = conn.query_row("SELECT count(*) FROM cards", [], |r| r.get(0))?;
+    let card_count: i64 = conn.query_row("SELECT count(*) FROM cards WHERE deleted_at IS NULL", [], |r| r.get(0))?;
+    let trash_count: i64 = conn.query_row("SELECT count(*) FROM cards WHERE deleted_at IS NOT NULL", [], |r| r.get(0))?;
     let state = State::load(&conn)?;
     Ok(SetupSnapshot {
         card_types: list(SetupKind::CardType)?,
@@ -85,6 +88,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         rules,
         rules_configured,
         card_count,
+        trash_count,
         problems: check(&state),
     })
 }
@@ -178,8 +182,8 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
         )?;
     }
 
-    // Every reference this item makes must resolve.
-    let state = State::load(tx)?;
+    // Every reference this item makes must resolve (cards are not needed for that).
+    let state = State::load_setup(tx)?;
     let broken: Vec<String> = refs::collect(&state)
         .into_iter()
         .filter(|r| r.from.is(kind, &id) && !state.resolves(&r.target))

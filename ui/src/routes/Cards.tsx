@@ -1,78 +1,292 @@
-// Card list: browse, search and filter the project's cards. Creating and
-// editing cards comes with the Card Management phase.
-import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
-import type { Card, CardTypeData, SetupItem, SetupSnapshot } from "../api/types";
-import { Modal, Notice, PageHeader } from "../components/ui";
+// Card library: browse, search, filter, sort and select the project's cards.
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { api, assetUrl, errorMessage } from "../api/client";
+import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, SetupItem, SetupSnapshot } from "../api/types";
+import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/modals";
+import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
+
+const PAGE_SIZE = 100;
+type View = "list" | "grid";
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
 
 function fieldValue(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
   const f = type?.data.fields.find((x) => x.kind === kind);
   return f ? formatFieldValue(f, card.values[f.id], snap) : "";
 }
 
+/** Fields across all card types, by key (for sorting and filtering). */
+function allFields(snap: SetupSnapshot): FieldDef[] {
+  const seen = new Map<string, FieldDef>();
+  snap.cardTypes.forEach((t) => t.data.fields.forEach((f) => !seen.has(f.id) && seen.set(f.id, f)));
+  return [...seen.values()];
+}
+
 export function Cards() {
   const { project } = useApp();
+  const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
-  const [cards, setCards] = useState<Card[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [page, setPage] = useState<{ cards: Card[]; total: number }>({ cards: [], total: 0 });
   const [search, setSearch] = useState("");
   const [typeId, setTypeId] = useState("");
+  const [elementId, setElementId] = useState("");
+  const [rarityId, setRarityId] = useState("");
+  const [keywordId, setKeywordId] = useState("");
+  const [filterField, setFilterField] = useState("");
+  const [filterOp, setFilterOp] = useState<FilterOp>("atLeast");
+  const [filterValue, setFilterValue] = useState("");
+  const [sortBy, setSortBy] = useState("name");
+  const [descending, setDescending] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [view, setView] = useState<View>(() => (localStorage.getItem("cards-view") as View) || "list");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Card | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | null>(null);
+  const [version, setVersion] = useState(0);
+  const debouncedSearch = useDebounced(search, 250);
+
+  const query = useMemo<CardQuery>(() => {
+    const q: CardQuery = { sort: { by: sortBy, descending }, offset, limit: PAGE_SIZE };
+    if (debouncedSearch.trim()) q.search = debouncedSearch;
+    if (typeId) q.cardTypeIds = [typeId];
+    if (elementId) q.elementIds = [elementId];
+    if (rarityId) q.rarityIds = [rarityId];
+    if (keywordId) q.keywordIds = [keywordId];
+    if (filterField) {
+      const needsValue = filterOp !== "isEmpty" && filterOp !== "notEmpty";
+      if (!needsValue || filterValue.trim()) {
+        const num = Number(filterValue);
+        q.fieldFilters = [{ field: filterField, op: filterOp, value: needsValue ? (filterValue.trim() !== "" && !Number.isNaN(num) ? num : filterValue) : undefined }];
+      }
+    }
+    return q;
+  }, [debouncedSearch, typeId, elementId, rarityId, keywordId, filterField, filterOp, filterValue, sortBy, descending, offset]);
+
+  const loadSetup = useCallback(async () => {
+    const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
+    setSnap(s);
+    setAssets(a);
+  }, []);
 
   useEffect(() => {
-    if (!project) return;
-    api.getSetup().then(setSnap, (e) => setError(errorMessage(e)));
-  }, [project]);
+    if (project) loadSetup().catch((e) => setError(errorMessage(e)));
+  }, [project, loadSetup, version]);
 
   useEffect(() => {
     if (!project) return;
     let stale = false;
-    api
-      .listCards({ search: search || undefined, cardTypeId: typeId || undefined })
-      .then((c) => !stale && setCards(c), (e) => setError(errorMessage(e)));
+    api.queryCards(query).then(
+      (p) => !stale && setPage(p),
+      (e) => !stale && setError(errorMessage(e)),
+    );
     return () => {
       stale = true;
     };
-  }, [project, search, typeId]);
+  }, [project, query, version]);
+
+  // Any change to the filters goes back to the first page.
+  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, keywordId, filterField, filterOp, filterValue, sortBy, descending]);
 
   if (!project) return <Navigate to="/projects" replace />;
+  const readOnly = project.readOnly;
+  const refresh = () => setVersion((v) => v + 1);
   const typeOf = (c: Card) => snap?.cardTypes.find((t) => t.id === c.cardTypeId);
+  const fields = snap ? allFields(snap) : [];
+  const selectedIds = [...selected];
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
+  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || keywordId || query.fieldFilters);
+
+  async function duplicateSelected() {
+    try {
+      const copies = await api.duplicateCards(selectedIds);
+      setNotice(`Duplicated ${copies.length} cards.`);
+      setSelected(new Set(copies.map((c) => c.id)));
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function trashSelected() {
+    setModal(null);
+    try {
+      const n = await api.trashCards(selectedIds);
+      setNotice(
+        <>
+          Moved {n} cards to the trash. <Link to="/cards/trash">Open the trash</Link> to restore them.
+        </>,
+      );
+      setSelected(new Set());
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
 
   return (
     <>
-      <PageHeader title="Cards" subtitle="Browse the cards in this project. Creating and editing cards arrives in the Card Management phase." />
-      {error && <Notice kind="error">{error}</Notice>}
-      <div className="row wrap">
-        <label className="grow">
-          Search
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Card name" />
-        </label>
-        <label>
-          Card type
-          <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-            <option value="">All types</option>
-            {snap?.cardTypes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <PageHeader
+        title="Cards"
+        subtitle={snap ? `${snap.cardCount} cards in this project` : undefined}
+        actions={
+          <>
+            <NewCardButton snap={snap} disabled={readOnly} onPick={(t) => navigate(`/cards/new?type=${t}`)} />
+            <button onClick={() => setModal("import")} disabled={readOnly || !snap?.cardTypes.length}>
+              Import…
+            </button>
+            <button onClick={() => setModal("export")} disabled={!snap?.cardCount}>
+              Export…
+            </button>
+            <Link className="button-link" to="/cards/trash">
+              Trash{snap && snap.trashCount > 0 ? ` (${snap.trashCount})` : ""}
+            </Link>
+          </>
+        }
+      />
+      {error && (
+        <Notice kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {notice && (
+        <Notice kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
+      )}
+
+      <div className="panel filters" aria-label="Filters">
+        <div className="row wrap">
+          <label className="grow">
+            Search
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Names and card text" />
+          </label>
+          <Select label="Card type" value={typeId} onChange={setTypeId} items={snap?.cardTypes} all="All types" />
+          <Select label="Element" value={elementId} onChange={setElementId} items={snap?.elements} all="Any element" />
+          <Select label="Rarity" value={rarityId} onChange={setRarityId} items={snap?.rarities} all="Any rarity" />
+          <Select label="Keyword" value={keywordId} onChange={setKeywordId} items={snap?.keywords} all="Any keyword" />
+        </div>
+        <div className="row wrap">
+          <label>
+            Field
+            <select value={filterField} onChange={(e) => setFilterField(e.target.value)}>
+              <option value="">No field filter</option>
+              {fields.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filterField && (
+            <>
+              <label>
+                Condition
+                <select value={filterOp} onChange={(e) => setFilterOp(e.target.value as FilterOp)}>
+                  <option value="atLeast">At least</option>
+                  <option value="atMost">At most</option>
+                  <option value="equals">Is</option>
+                  <option value="contains">Contains</option>
+                  <option value="notEmpty">Has a value</option>
+                  <option value="isEmpty">Is empty</option>
+                </select>
+              </label>
+              {filterOp !== "isEmpty" && filterOp !== "notEmpty" && (
+                <label>
+                  Value
+                  <input className="narrow-wide" value={filterValue} onChange={(e) => setFilterValue(e.target.value)} />
+                </label>
+              )}
+            </>
+          )}
+          <span className="spacer" />
+          <label>
+            Sort by
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="name">Name</option>
+              <option value="type">Card type</option>
+              <option value="updated">Last changed</option>
+              <option value="created">Date added</option>
+              {fields.map((f) => (
+                <option key={f.id} value={`field:${f.id}`}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={() => setDescending(!descending)} aria-label={descending ? "Sort descending" : "Sort ascending"} title="Change sort direction">
+            {descending ? "↓ Descending" : "↑ Ascending"}
+          </button>
+          <div className="segmented" role="group" aria-label="View">
+            <button type="button" aria-pressed={view === "list"} onClick={() => (setView("list"), localStorage.setItem("cards-view", "list"))}>
+              List
+            </button>
+            <button type="button" aria-pressed={view === "grid"} onClick={() => (setView("grid"), localStorage.setItem("cards-view", "grid"))}>
+              Grid
+            </button>
+          </div>
+        </div>
       </div>
+
+      {selected.size > 0 && (
+        <div className="bulk-bar" role="toolbar" aria-label="Selected cards">
+          <strong>{selected.size} selected</strong>
+          <button onClick={() => void duplicateSelected()} disabled={readOnly}>
+            Duplicate
+          </button>
+          <button onClick={() => setModal("bulk")} disabled={readOnly}>
+            Edit a field…
+          </button>
+          <button onClick={() => setModal("export")}>Export…</button>
+          <button className="danger-text" onClick={() => setModal("trash")} disabled={readOnly}>
+            Move to trash
+          </button>
+          <button className="link" onClick={() => setSelected(new Set())}>
+            Clear selection
+          </button>
+        </div>
+      )}
+
       <section className="panel">
         {snap && snap.cardCount === 0 ? (
           <p className="muted">
-            This project has no cards yet. You can add the demo cards from <Link to="/setup">Game setup</Link>.
+            No cards yet. Click <strong>New card</strong>, import a file, or add the demo cards from <Link to="/setup">Game setup</Link>.
           </p>
-        ) : cards.length === 0 ? (
-          <p className="muted">No cards match.</p>
-        ) : (
+        ) : page.cards.length === 0 ? (
+          <p className="muted">No cards match{filtersActive ? " these filters" : ""}.</p>
+        ) : view === "list" ? (
           <table className="table clickable" aria-label="Cards">
             <thead>
               <tr>
+                <th className="check-col">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all on this page"
+                    checked={allOnPage}
+                    onChange={() => {
+                      const next = new Set(selected);
+                      page.cards.forEach((c) => (allOnPage ? next.delete(c.id) : next.add(c.id)));
+                      setSelected(next);
+                    }}
+                  />
+                </th>
                 <th>Name</th>
                 <th>Type</th>
                 <th>Element</th>
@@ -82,13 +296,17 @@ export function Cards() {
             </thead>
             <tbody>
               {snap &&
-                cards.map((c) => {
+                page.cards.map((c) => {
                   const t = typeOf(c);
                   return (
-                    <tr key={c.id} onClick={() => setOpen(c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(c)}>
+                    <tr key={c.id} onClick={() => navigate(`/cards/${c.id}`)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && navigate(`/cards/${c.id}`)} className={selected.has(c.id) ? "selected" : ""}>
+                      <td className="check-col" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
+                      </td>
                       <td>
                         <strong>{c.name}</strong>
                         {c.isDemo && <span className="badge">Demo</span>}
+                        {Object.keys(c.parked ?? {}).length > 0 && <span className="badge warning" title="Has values kept aside after a type change">Kept aside</span>}
                       </td>
                       <td>
                         <span className="swatch" style={{ background: t?.data.color ?? "transparent" }} aria-hidden />
@@ -102,35 +320,176 @@ export function Cards() {
                 })}
             </tbody>
           </table>
+        ) : (
+          <ul className="card-grid" aria-label="Cards">
+            {snap &&
+              page.cards.map((c) => {
+                const t = typeOf(c);
+                const imageField = t?.data.fields.find((f) => f.kind === "image");
+                const image = imageField ? (c.values[imageField.id] as string | undefined) : undefined;
+                const hasImage = !!image && assets.some((a) => a.id === image);
+                return (
+                  <li key={c.id} className={`card-tile${selected.has(c.id) ? " selected" : ""}`}>
+                    <input type="checkbox" className="tile-check" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
+                    <button className="tile-body" onClick={() => navigate(`/cards/${c.id}`)}>
+                      <div className="tile-art" style={{ borderColor: t?.data.color ?? "var(--border)" }}>
+                        {hasImage ? <img src={assetUrl(image!)} alt="" /> : <span aria-hidden>{c.name.slice(0, 1)}</span>}
+                      </div>
+                      <strong>{c.name}</strong>
+                      <small className="muted">
+                        {nameOf(snap.cardTypes, c.cardTypeId)}
+                        {fieldValue(c, "element", t, snap) && ` · ${fieldValue(c, "element", t, snap)}`}
+                      </small>
+                      <small>{fieldValue(c, "cost", t, snap)}</small>
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
         )}
-        <p className="muted small">
-          {cards.length} of {snap?.cardCount ?? 0} cards
-        </p>
-      </section>
-      {open && snap && (
-        <Modal title={open.name} onClose={() => setOpen(null)}>
-          <dl className="facts">
-            <dt>Card type</dt>
-            <dd>{nameOf(snap.cardTypes, open.cardTypeId)}</dd>
-            {typeOf(open)?.data.fields.map((f) => (
-              <FragmentRow key={f.id} label={f.label} value={formatFieldValue(f, open.values[f.id], snap)} />
-            ))}
-          </dl>
-          <p className="muted small">Card artwork and layout come with the template designer.</p>
-          <div className="modal-actions">
-            <button onClick={() => setOpen(null)}>Close</button>
+        {page.total > 0 && (
+          <div className="row pager">
+            <span className="muted small">
+              {offset + 1}–{Math.min(offset + PAGE_SIZE, page.total)} of {page.total}
+            </span>
+            <span className="spacer" />
+            <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
+              Previous
+            </button>
+            <button disabled={offset + PAGE_SIZE >= page.total} onClick={() => setOffset(offset + PAGE_SIZE)}>
+              Next
+            </button>
           </div>
-        </Modal>
+        )}
+      </section>
+
+      {modal === "import" && (
+        <ImportCardsModal
+          onClose={() => setModal(null)}
+          onDone={(r) => {
+            setModal(null);
+            setNotice(`Imported ${r.added} cards${r.replaced ? `, replaced ${r.replaced}` : ""}${r.problems.length ? `, skipped ${r.problems.length} with problems` : ""}.`);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "export" && (
+        <ExportCardsModal
+          query={query}
+          filteredCount={page.total}
+          selected={selectedIds}
+          totalCount={snap?.cardCount ?? 0}
+          projectName={project.summary.name}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+          }}
+        />
+      )}
+      {modal === "bulk" && snap && (
+        <BulkEditCards
+          ids={selectedIds}
+          snap={snap}
+          assets={assets}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "trash" && (
+        <ConfirmDialog
+          title={`Move ${selected.size} cards to the trash?`}
+          confirmLabel="Move to trash"
+          message={<p>You can restore them from the trash later.</p>}
+          onConfirm={() => void trashSelected()}
+          onCancel={() => setModal(null)}
+        />
       )}
     </>
   );
 }
 
-function FragmentRow({ label, value }: { label: string; value: string }) {
+/** Loads every selected card (selection can span pages) before showing bulk edit. */
+function BulkEditCards({ ids, snap, assets, onClose, onDone }: { ids: string[]; snap: SetupSnapshot; assets: Asset[]; onClose: () => void; onDone: (m: ReactNode) => void }) {
+  const [cards, setCards] = useState<Card[] | null>(null);
+  useEffect(() => {
+    api.queryCards({ ids }).then((p) => setCards(p.cards), () => setCards([]));
+  }, [ids]);
+  if (!cards) return null;
   return (
-    <>
-      <dt>{label}</dt>
-      <dd>{value || <span className="muted">—</span>}</dd>
-    </>
+    <BulkEditModal
+      cards={cards}
+      snap={snap}
+      assets={assets}
+      onClose={onClose}
+      onDone={(r) =>
+        onDone(
+          <>
+            Updated {r.updated} cards.
+            {r.skipped.length > 0 && (
+              <>
+                {" "}
+                Left unchanged: <span className="small">{r.skipped.join("; ")}</span>
+              </>
+            )}
+          </>,
+        )
+      }
+    />
+  );
+}
+
+function Select({ label, value, onChange, items, all }: { label: string; value: string; onChange: (v: string) => void; items?: { id: string; name: string }[]; all: string }) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{all}</option>
+        {items?.map((i) => (
+          <option key={i.id} value={i.id}>
+            {i.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function NewCardButton({ snap, disabled, onPick }: { snap: SetupSnapshot | null; disabled: boolean; onPick: (typeId: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!snap || snap.cardTypes.length === 0)
+    return (
+      <button className="primary" disabled title="Create a card type in Game setup first">
+        New card
+      </button>
+    );
+  if (snap.cardTypes.length === 1)
+    return (
+      <button className="primary" disabled={disabled} onClick={() => onPick(snap.cardTypes[0].id)}>
+        New card
+      </button>
+    );
+  return (
+    <div className="menu-wrap">
+      <button className="primary" disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        New card ▾
+      </button>
+      {open && (
+        <ul className="menu" role="menu">
+          {snap.cardTypes.map((t) => (
+            <li key={t.id}>
+              <button role="menuitem" onClick={() => (setOpen(false), onPick(t.id))}>
+                <span className="swatch" style={{ background: t.data.color ?? "transparent" }} aria-hidden />
+                {t.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

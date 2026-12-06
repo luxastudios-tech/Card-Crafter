@@ -405,3 +405,73 @@ pub fn import_ruleset(state: State<'_, AppState>, file: PathBuf, options: rulese
 pub fn list_cards(state: State<'_, AppState>, query: cards::CardQuery) -> Cmd<Vec<Card>> {
     state.with_project(|p| cards::list(p.db(), &query))
 }
+
+// ---------------------------------------------------------- card management
+
+#[tauri::command]
+pub fn query_cards(state: State<'_, AppState>, query: cards::CardQuery) -> Cmd<cards::CardPage> {
+    state.with_project(|p| cards::query(p.db(), &query))
+}
+
+#[tauri::command]
+pub fn get_card(state: State<'_, AppState>, id: String) -> Cmd<Card> {
+    state.with_project(|p| cards::get(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn save_card(state: State<'_, AppState>, card: cards::CardInput) -> Cmd<Card> {
+    state.with_project(|p| cards::save(p, card))
+}
+
+#[tauri::command]
+pub fn duplicate_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<Vec<Card>> {
+    state.with_project(|p| cards::duplicate(p, &ids))
+}
+
+#[tauri::command]
+pub fn bulk_edit_cards(state: State<'_, AppState>, ids: Vec<String>, edit: cards::BulkEdit) -> Cmd<cards::BulkReport> {
+    state.with_project(|p| cards::bulk_edit(p, &ids, &edit))
+}
+
+#[tauri::command]
+pub fn trash_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
+    state.with_project(|p| cards::trash(p, &ids))
+}
+
+#[tauri::command]
+pub fn restore_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
+    state.with_project(|p| cards::restore(p, &ids))
+}
+
+#[tauri::command]
+pub fn delete_cards_forever(state: State<'_, AppState>, ids: Vec<String>, confirmed: bool) -> Cmd<usize> {
+    state.with_project(|p| cards::delete_forever(p, &ids, confirmed))
+}
+
+#[tauri::command]
+pub fn empty_card_trash(state: State<'_, AppState>, confirmed: bool) -> Cmd<usize> {
+    state.with_project(|p| cards::empty_trash(p, confirmed))
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum CardFileFormat {
+    Json,
+    Csv,
+}
+
+#[tauri::command]
+pub fn export_cards(state: State<'_, AppState>, query: cards::CardQuery, format: CardFileFormat, dest_file: PathBuf) -> Cmd<usize> {
+    state.with_project(|p| match format {
+        CardFileFormat::Json => setup::card_io::export_json(p, &query, &dest_file),
+        CardFileFormat::Csv => setup::card_io::export_csv(p, &query, &dest_file),
+    })
+}
+
+#[tauri::command]
+pub fn import_cards(state: State<'_, AppState>, file: PathBuf, options: setup::card_io::CardImportOptions, confirmed: bool) -> Cmd<setup::card_io::CardImportReport> {
+    if options.commit && options.on_conflict == setup::card_io::ConflictPolicy::Replace && !confirmed {
+        return Err(CoreError::Cancelled("replacing existing cards needs confirmation".into()));
+    }
+    state.with_project(|p| setup::card_io::import(p, &file, options))
+}

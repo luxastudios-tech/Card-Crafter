@@ -19,6 +19,7 @@ const mockApi = vi.hoisted(() => ({
   addDemoContent: vi.fn(),
   removeDemoContent: vi.fn(),
   listCards: vi.fn(),
+  queryCards: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 
@@ -48,6 +49,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   },
   rulesConfigured: false,
   cardCount: 0,
+  trashCount: 0,
   problems: [],
 });
 
@@ -185,32 +187,5 @@ describe("game setup", () => {
     mockApi.removeDemoContent.mockResolvedValue({ removed: ["x"], kept: [], rulesRemoved: true });
     await user.click(within(dialog).getByRole("button", { name: "Remove demo content" }));
     expect(mockApi.removeDemoContent).toHaveBeenCalledWith(true);
-  });
-});
-
-describe("card list", () => {
-  it("lists cards with their type, element, cost and rarity", async () => {
-    window.location.hash = "#/cards";
-    render(<App />);
-    const table = await screen.findByRole("table", { name: "Cards" });
-    const row = within(table).getByText("Ember Scout").closest("tr")!;
-    expect(row).toHaveTextContent("Unit");
-    expect(row).toHaveTextContent("Fire");
-    expect(row).toHaveTextContent("1 Energy");
-    expect(row).toHaveTextContent("Common");
-    expect(within(table).getAllByRole("row")).toHaveLength(9);
-  });
-
-  it("searches and filters through the core and opens card details", async () => {
-    const user = userEvent.setup();
-    window.location.hash = "#/cards";
-    render(<App />);
-    await screen.findByRole("table", { name: "Cards" });
-    await user.type(screen.getByLabelText("Search"), "fire");
-    expect(mockApi.listCards).toHaveBeenLastCalledWith({ search: "fire", cardTypeId: undefined });
-    await user.click(screen.getByText("Fireball"));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Deal 3 damage to a Unit.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Fire attunement")).toBeInTheDocument();
   });
 });

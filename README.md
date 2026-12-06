@@ -2,7 +2,7 @@
 
 CardForge is a desktop studio for designing and playtesting your own trading card games. It runs offline, and each game lives in its own portable project folder.
 
-**Status:** Phase 1 (Foundation) and Phase A (Game Configuration) are done: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, a Windows installer, and game setup (card types, elements, resources, keywords, summoning requirements, rarities and rules) with optional demo content and a read-only card list. Card editing comes next, in Phase B (Card Management).
+**Status:** Phase 1 (Foundation), Phase A (Game Configuration) and Phase B (Card Management) are built: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, a Windows installer, game setup (card types, elements, resources, keywords, summoning requirements, rarities and rules) with optional demo content, and a card editor and library with search, filters, bulk edit, trash, and JSON/CSV import and export. The Template Designer comes next.
 
 ## Quick start (Windows)
 
@@ -45,6 +45,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Project folder format | [docs/project-format.md](docs/project-format.md) |
 | Database | [docs/database.md](docs/database.md) |
 | Game setup (card types, elements, resources, keywords, requirements, rules, demo content, rule sets) | [docs/game-setup.md](docs/game-setup.md) |
+| Cards (editor, library, search, bulk edit, trash, JSON and CSV import and export) | [docs/cards.md](docs/cards.md) |
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |

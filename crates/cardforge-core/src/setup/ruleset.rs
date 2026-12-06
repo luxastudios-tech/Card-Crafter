@@ -350,6 +350,7 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
             card_type_id,
             name: c.name.clone(),
             values: values.as_object().cloned().unwrap_or_default(),
+            parked: None,
         };
         tx.execute_batch("SAVEPOINT import_card")?;
         match cards::save_tx(tx, input, demo) {

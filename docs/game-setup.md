@@ -88,7 +88,7 @@ Files from a newer format version are refused with a clear message.
 
 ## Cards
 
-Phase A stores cards and shows them in a read-only **Cards** list (search by name, filter by type, details on click). A card's values are checked against its type: required fields, unknown fields, value types and limits, and references. Default values fill in fields left empty when a card is created. Creating and editing cards in the UI is the Card Management phase.
+A card's values are checked against its type: required fields, unknown fields, value types and limits, and references. Default values fill in fields left empty when a card is created. Creating, editing, searching, importing and exporting cards is described in [cards.md](cards.md).
 
 ## What is not here yet
 

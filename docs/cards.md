@@ -1,0 +1,75 @@
+# Cards
+
+Cards live in **Cards** in the sidebar. The core code is in `crates/cardforge-core/src/setup/cards.rs` (editing, search, trash) and `crates/cardforge-core/src/setup/card_io.rs` (import and export). The screens are `ui/src/routes/Cards.tsx`, `CardEditor.tsx` and `CardTrash.tsx`.
+
+## The card editor
+
+- **New card** asks for a card type. The form is built from that type's fields (see [game-setup.md](game-setup.md)); there is no fixed list of card properties.
+- Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords, rarity, cost (one number per resource) and summoning requirements.
+- Problems are shown next to the field as you type (required, number limits, unknown choices). The core checks everything again on save, including references, so the UI cannot save an invalid card.
+- **Save and add another** keeps the type and opens a fresh form.
+- **Duplicate** makes a copy named "Name (copy)", then "(copy 2)" and so on.
+
+### Changing a card's type
+
+Values are never lost when a card changes type:
+
+- A value moves over when the new type has a field with the same key and a compatible kind.
+- Any other value is **kept aside** ("parked") on the card, with its label, the type it came from and when. Empty values are not kept. The editor lists what will be kept aside before you save.
+- Kept-aside values are shown under the form, each with **Put back into ...** (when the current type has a matching field) and **Discard**.
+- Changing back to the old type does not restore parked values on its own; use **Put back** for each one.
+- A card holds at most 200 parked values.
+
+## The card library
+
+- **List** and **grid** views; the choice is remembered.
+- **Search** covers the name and every text value of the card (rules text, tags, choice values) using SQLite full-text search (FTS5) with prefix matching.
+- **Filters:** card type, element, rarity, keyword, and one field filter with equals, contains, at least, at most, is empty or is not empty.
+- **Sort** by name, type, created, updated, or any field. Cards missing the sort field always go last.
+- Results come in pages of 100. A filtered, sorted query over 10,000 cards takes about 70 ms in a release build; a test fails if a debug build takes longer than 3 seconds.
+- Tick cards to **duplicate**, **bulk edit**, **export** or **move to trash** them together.
+
+### Bulk edit
+
+Pick one field and an action: **set** a value, **clear** it, or for list fields (tags, elements, keywords) **add** or **remove** an entry. Each card is checked against its own type; cards whose type lacks the field, or where the new value would be invalid, are skipped and counted in the report. Nothing else on the card changes.
+
+## Trash
+
+- **Move to trash** hides a card from the library, search and usage counts. Trashed cards cannot be edited.
+- The **Trash** screen restores cards, deletes selected cards permanently, or empties the trash. Permanent deletion always asks first, only works on cards already in the trash, and is written to the project's audit log.
+- A card in the trash still counts as using the setup items it names, so they cannot be deleted from under it; usage lists mark such cards "in trash".
+
+## Import and export
+
+### JSON (`cardforge.cards`)
+
+```json
+{
+  "format": "cardforge.cards",
+  "formatVersion": 1,
+  "names": { "<any setup or asset id>": "Its name" },
+  "cards": [
+    { "id": "…", "cardTypeId": "…", "cardTypeName": "Unit", "name": "Ember Pup",
+      "values": { "attack": 2, "element": "<element id>" }, "parked": {} }
+  ]
+}
+```
+
+The `names` table lets another project match references by name when the ids differ (for example cards shared between two games built from the same rule set).
+
+### CSV
+
+Columns: `id`, `name`, `type`, then one column per field key. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. On import, cells are read according to the field's kind; `id` may be empty.
+
+### Importing
+
+1. Choose a JSON or CSV file. CardForge first runs a **preview**: the whole import runs inside a database transaction that is then rolled back, so the report is exactly what a real import would do.
+2. The report lists cards to add, replace and skip, and a problem for each row that cannot be imported (unknown type, unknown element, invalid value, and so on) with its row number.
+3. Choose what to do with cards that already exist (same id): **skip**, **replace**, or **import as copies**. Replacing asks for confirmation.
+4. **Import** adds the valid rows. A bad row never affects the others.
+
+References are matched by id, then by name (case-insensitive) through the file's name table. Limits: 50 MB per file and 100,000 rows.
+
+## Where the data is
+
+`cards` table in the project database: `data` holds field values, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).

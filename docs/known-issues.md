@@ -16,4 +16,8 @@
 | Game setup | Keyword behaviors and summoning requirements are stored and validated but do nothing in play | Expected until the mechanics and game engines exist; the screens say so | Phase 5 and Phase 7 |
 | Game setup | Deck-building limits are stored but not checked | No decks exist yet | Deck Builder phase |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
-| Cards | The Cards list is read-only and searches names only | Creating and editing cards is the Card Management phase | Phase B |
+| Cards | Card previews in the library are text tiles, not rendered cards | Cards have no visual layout yet | Template Designer phase |
+| Cards | The library offers one field filter at a time | Combine with type, element, rarity, keyword and search filters | Add more if needed |
+| Cards | Search matches word prefixes, not parts of words (searching "pup" finds "Pup" but "up" does not) | Expected FTS5 behavior | None planned |
+| Cards | Filters and sorting run in memory over all matching cards | About 70 ms at 10,000 cards; would slow down for very large projects | Add indexed generated columns if needed |
+| Cards | Import cannot pick individual rows; every valid row is imported | Delete unwanted cards afterwards (they go to the trash) | Add row selection if needed |

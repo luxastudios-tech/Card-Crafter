@@ -23,8 +23,8 @@
 | Layer | Location | Run with |
 | --- | --- | --- |
 | Core unit and integration tests (config, projects, database, assets, backups, extensions, Lua sandbox, game setup and cards) | `crates/cardforge-core/src`, `crates/cardforge-core/tests` | `cargo test -p cardforge-core` |
-| UI component tests (navigation, project creation, settings, error states, game setup screens, card list) | `ui/src/*.test.tsx` | `cd ui && npm test` |
-| End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown) | `e2e/specs` | see below |
+| UI component tests (navigation, project creation, settings, error states, game setup screens, card library, card editor, trash, import and export) | `ui/src/*.test.tsx` | `cd ui && npm test` |
+| End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown, game setup, card editor, search, trash, card import and export) | `e2e/specs` | see below |
 | Windows install check (silent install, first launch, data outside install folder, reinstall, uninstall) | `scripts/windows-install-check.ps1` | CI, or locally after `npm run build` |
 
 ### End-to-end tests

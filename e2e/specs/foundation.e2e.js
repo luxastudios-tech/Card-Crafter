@@ -92,6 +92,67 @@ describe("CardForge foundation", () => {
     assert.equal(data.problems.length, 0, JSON.stringify(data.problems));
   });
 
+  it("creates a card in the editor, finds it by search and edits it", async () => {
+    await nav("Cards");
+    await heading("Cards");
+    await (await $("button*=New card")).click();
+    await (await $('button[role="menuitem"]*=Unit')).click();
+    await heading("New card");
+    const form = await $(".card-form");
+    await form.$("label=Name").$("input").setValue("Ash Drake");
+    await (await $('input[aria-label="Cost Energy"]')).setValue("5");
+    await (await $('select[aria-label="Element"]')).selectByVisibleText("Fire");
+    await (await $('input[aria-label="Attack"]')).setValue("5");
+    await (await $('input[aria-label="Health"]')).setValue("4");
+    await (await $('textarea[aria-label="Rules text"]')).setValue("Breathes embers when played.");
+    await (await $("button=Create card")).click();
+    await heading("Ash Drake");
+    await snap("card-editor");
+    await (await $("a*=Back to cards")).click();
+    await heading("Cards");
+    await (await $('input[type="search"]')).setValue("embers");
+    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 1, { timeoutMsg: "search by rules text" });
+    await (await $('table[aria-label="Cards"]')).$("strong=Ash Drake").waitForDisplayed();
+    // WebDriver's clearValue does not fire React's change event; erase like a user would.
+    const box = await $('input[type="search"]');
+    await box.click();
+    for (let i = 0; i < "embers".length; i++) await browser.keys("Backspace");
+    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 9, { timeoutMsg: "all cards back" });
+    await snap("cards-list");
+    await (await $("button=Grid")).click();
+    await (await $('ul[aria-label="Cards"]')).waitForDisplayed();
+    await snap("cards-grid");
+    await (await $("button=List")).click();
+  });
+
+  it("moves cards to the trash and restores them", async () => {
+    await nav("Cards");
+    await heading("Cards");
+    await (await $('input[aria-label="Select Ash Drake"]')).click();
+    await (await $('div[aria-label="Selected cards"]')).$("button=Move to trash").click();
+    await (await $('[role="dialog"]')).$("button=Move to trash").click();
+    await (await $("a*=Trash (1)")).click();
+    await heading("Trash");
+    await (await $('input[aria-label="Select Ash Drake"]')).click();
+    await (await $("button=Restore selected")).click();
+    await (await $("div*=Restored 1 cards.")).waitForDisplayed();
+  });
+
+  it("exports cards to CSV and JSON and previews an import of the CSV", async () => {
+    const csv = path.join(dataRoot, "cards.csv");
+    const json = path.join(dataRoot, "cards.json");
+    const invoke = (cmd, args) => browser.execute((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
+    assert.equal(await invoke("export_cards", { query: {}, format: "csv", destFile: csv }), 9);
+    assert.equal(await invoke("export_cards", { query: {}, format: "json", destFile: json }), 9);
+    assert.match(fs.readFileSync(csv, "utf8"), /Ash Drake/);
+    const preview = await invoke("import_cards", { file: csv, options: { onConflict: "copy", commit: false }, confirmed: false });
+    assert.equal(preview.added, 9, JSON.stringify(preview));
+    assert.equal(preview.problems.length, 0, JSON.stringify(preview.problems));
+    assert.equal(preview.committed, false);
+    const page = await invoke("query_cards", { query: {} });
+    assert.equal(page.total, 9, "the preview wrote nothing");
+  });
+
   it("imports an image asset and displays it through the asset protocol", async () => {
     // File pickers are native dialogs that WebDriver cannot drive, so the test
     // calls the same import command the "Import files…" button uses.

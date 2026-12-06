@@ -49,6 +49,17 @@ The six setup tables share one shape so the Rust code handles them generically; 
 
 Projects created with Phase 1 are upgraded automatically when opened, after a pre-migration copy is saved in `backups/`.
 
+## Schema version 3 (card management)
+
+```sql
+ALTER TABLE cards ADD COLUMN parked TEXT NOT NULL DEFAULT '{}'  -- values kept aside after a type change
+ALTER TABLE cards ADD COLUMN deleted_at TEXT                    -- set while the card is in the trash
+CREATE INDEX cards_deleted ON cards(deleted_at)
+CREATE VIRTUAL TABLE cards_fts USING fts5(card_id UNINDEXED, name, body)
+```
+
+`cards_fts` holds each card's name and every text value in its `data` (found with `json_tree`). Three triggers keep it in sync on insert, update of `name`/`data`, and delete; existing cards are indexed by the migration. See [cards.md](cards.md). Full DDL: [`0003_card_management.sql`](../crates/cardforge-core/migrations/0003_card_management.sql).
+
 ## Conventions for later phases
 
 Templates, effects, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:

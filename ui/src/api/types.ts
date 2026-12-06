@@ -297,6 +297,7 @@ export interface SetupSnapshot {
   rules: GameRules;
   rulesConfigured: boolean;
   cardCount: number;
+  trashCount: number;
   problems: Problem[];
 }
 
@@ -342,12 +343,84 @@ export interface RulesetImportOptions {
   replaceRules: boolean;
 }
 
+export interface ParkedValue {
+  label: string;
+  value: unknown;
+  fromTypeId: string;
+  fromTypeName: string;
+  parkedAt: string;
+}
+
 export interface Card {
   id: string;
   cardTypeId: string;
   name: string;
   isDemo: boolean;
   values: Record<string, unknown>;
+  parked: Record<string, ParkedValue>;
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface CardInput {
+  id: string | null;
+  cardTypeId: string;
+  name: string;
+  values: Record<string, unknown>;
+  parked?: Record<string, ParkedValue> | null;
+}
+
+export type FilterOp = "equals" | "contains" | "atLeast" | "atMost" | "isEmpty" | "notEmpty";
+export interface FieldFilter {
+  field: string;
+  op: FilterOp;
+  value?: unknown;
+}
+
+export interface CardQuery {
+  search?: string;
+  cardTypeIds?: string[];
+  elementIds?: string[];
+  rarityIds?: string[];
+  keywordIds?: string[];
+  fieldFilters?: FieldFilter[];
+  ids?: string[];
+  sort?: { by: string; descending: boolean };
+  trashed?: boolean;
+  offset?: number;
+  limit?: number;
+}
+
+export interface CardPage {
+  cards: Card[];
+  total: number;
+}
+
+export type BulkOp = "set" | "clear" | "add" | "remove";
+export interface BulkEdit {
+  field: string;
+  op: BulkOp;
+  value?: unknown;
+}
+export interface BulkReport {
+  updated: number;
+  skipped: string[];
+}
+
+export type ConflictPolicy = "skip" | "replace" | "copy";
+export interface CardImportOptions {
+  onConflict: ConflictPolicy;
+  commit: boolean;
+}
+export interface CardImportReport {
+  format: "json" | "csv";
+  total: number;
+  added: number;
+  replaced: number;
+  skipped: string[];
+  problems: { row: number; name: string; message: string }[];
+  warnings: string[];
+  committed: boolean;
+}
+export type CardFileFormat = "json" | "csv";

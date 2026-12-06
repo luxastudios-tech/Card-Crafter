@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+csv = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 dunce = "1.0.5"
 hex = "0.4.3"

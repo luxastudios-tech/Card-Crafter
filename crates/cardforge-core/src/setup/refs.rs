@@ -114,7 +114,16 @@ fn parse<T: serde::de::DeserializeOwned>(items: Vec<SetupItem>, problems: &mut V
 }
 
 impl State {
+    /// Setup, rules and assets without cards: enough to validate a card.
+    pub fn load_setup(conn: &Connection) -> CoreResult<State> {
+        Self::load_inner(conn, false)
+    }
+
     pub fn load(conn: &Connection) -> CoreResult<State> {
+        Self::load_inner(conn, true)
+    }
+
+    fn load_inner(conn: &Connection, with_cards: bool) -> CoreResult<State> {
         let mut problems = vec![];
         let mut s = State {
             card_types: parse(list_items(conn, SetupKind::CardType)?, &mut problems),
@@ -130,7 +139,7 @@ impl State {
                     GameRules::default()
                 }
             },
-            cards: super::cards::load_all(conn)?,
+            cards: if with_cards { super::cards::load_all(conn)? } else { vec![] },
             assets: {
                 let mut stmt = conn.prepare("SELECT id FROM assets")?;
                 let ids = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<HashSet<_>, _>>()?;
@@ -295,15 +304,16 @@ pub fn collect(s: &State) -> Vec<Ref> {
         });
     }
     for c in &s.cards {
+        let trash = if c.deleted_at.is_some() { ", in trash" } else { "" };
         out.push(Ref {
-            from: usage("card", &c.id, &c.name, "card type", true),
+            from: usage("card", &c.id, &c.name, format!("card type{trash}"), true),
             target: Target::Item(SetupKind::CardType, c.card_type_id.clone()),
         });
         if let Some(t) = s.card_type(&c.card_type_id) {
             for f in &t.fields {
                 if let Some(v) = c.values.get(&f.id) {
                     for target in field_value_targets(f, v) {
-                        out.push(Ref { from: usage("card", &c.id, &c.name, format!("field {}", f.label), true), target });
+                        out.push(Ref { from: usage("card", &c.id, &c.name, format!("field {}{trash}", f.label), true), target });
                     }
                 }
             }

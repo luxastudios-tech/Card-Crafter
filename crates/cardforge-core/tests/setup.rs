@@ -34,7 +34,7 @@ fn basic_rules() -> GameRules {
 #[test]
 fn migration_creates_setup_tables() {
     let (_d, p) = new_project();
-    assert_eq!(p.db().schema_version().unwrap(), 2);
+    assert_eq!(p.db().schema_version().unwrap(), 3);
     let snap = setup::snapshot(p.db()).unwrap();
     assert!(snap.card_types.is_empty() && !snap.rules_configured && snap.problems.is_empty());
 }
@@ -236,6 +236,7 @@ fn demo_removal_keeps_what_user_content_needs() {
                 .as_object()
                 .cloned()
                 .unwrap(),
+            parked: None,
         },
     )
     .unwrap();
@@ -336,6 +337,7 @@ fn cards_are_validated_against_their_type() {
         card_type_id: spell.clone(),
         name: "Test Spell".into(),
         values: values.as_object().cloned().unwrap(),
+        parked: None,
     };
     let err = cards::save(&p, input(json!({}))).unwrap_err().to_string();
     assert!(err.contains("Cost is required") && err.contains("Rules text is required"), "{err}");
@@ -350,17 +352,18 @@ fn cards_are_validated_against_their_type() {
     assert!(card.values.contains_key("rarity"), "default rarity applied");
     assert!(!card.is_demo);
 
-    let found = cards::list(p.db(), &CardQuery { search: Some("test".into()), card_type_id: None }).unwrap();
+    let found = cards::list(p.db(), &CardQuery { search: Some("test".into()), ..Default::default() }).unwrap();
     assert_eq!(found.len(), 1);
-    let spells = cards::list(p.db(), &CardQuery { search: None, card_type_id: Some(spell.clone()) }).unwrap();
+    let spells = cards::list(p.db(), &CardQuery { card_type_id: Some(spell.clone()), ..Default::default() }).unwrap();
     assert_eq!(spells.len(), 3);
-    let none = cards::list(p.db(), &CardQuery { search: Some("100%_".into()), card_type_id: None }).unwrap();
+    let none = cards::list(p.db(), &CardQuery { search: Some("100%_".into()), ..Default::default() }).unwrap();
     assert!(none.is_empty(), "LIKE wildcards are escaped");
 
     // A card type in use cannot be deleted.
     let err = setup::delete_item(&p, SetupKind::CardType, &spell, true).unwrap_err();
     assert!(err.to_string().contains("Test Spell"), "{err}");
     cards::delete(&p, &card.id, true).unwrap();
+    assert!(cards::get(p.db(), &card.id).unwrap().deleted_at.is_some(), "delete moves to the trash");
 }
 
 #[test]
@@ -384,7 +387,7 @@ fn version_one_projects_upgrade_with_a_backup() {
     let path = d.path().join("game.db");
     drop(Database::open_with(&path, d.path(), &MIGRATIONS[..1]).unwrap());
     let (db, report) = Database::open(&path, &d.path().join("backups")).unwrap();
-    assert_eq!((report.from_version, report.to_version), (1, 2));
+    assert_eq!((report.from_version, report.to_version), (1, 3));
     assert!(report.pre_migration_backup.is_some());
     assert!(setup::snapshot(&db).unwrap().problems.is_empty());
 }

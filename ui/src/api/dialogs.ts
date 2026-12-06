@@ -18,6 +18,14 @@ export const dialogs = {
   async saveProjectArchive(defaultName: string): Promise<string | null> {
     return save({ title: "Export project", defaultPath: defaultName, filters: [{ name: "CardForge project", extensions: ["cfproj"] }] });
   },
+  async pickCardFile(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Import cards", filters: [{ name: "Card files", extensions: ["json", "csv"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  async saveCardFile(defaultName: string, format: "json" | "csv"): Promise<string | null> {
+    const filters = format === "csv" ? [{ name: "CSV spreadsheet", extensions: ["csv"] }] : [{ name: "CardForge cards", extensions: ["json"] }];
+    return save({ title: "Export cards", defaultPath: defaultName, filters });
+  },
   async pickRuleset(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
     return typeof r === "string" ? r : null;

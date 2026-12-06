@@ -1,5 +1,6 @@
-//! Card storage. Phase A provides the store, validation against card types
-//! and a list query; the card editor and library screens build on it.
+//! Card storage and card management: create, edit (including safe type
+//! changes), duplicate, bulk edit, trash and restore, and the library query
+//! (full-text search, filters, sorting, paging).
 
 use super::model::*;
 use super::refs::{self, State};
@@ -9,48 +10,34 @@ use crate::error::{CoreError, CoreResult};
 use crate::fsutil::now_iso;
 use crate::project::Project;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
+const COLUMNS: &str = "id, card_type_id, name, is_demo, data, parked, deleted_at, created_at, updated_at";
+const MAX_PARKED: usize = 200;
 
 fn row_to_card(r: &rusqlite::Row<'_>) -> rusqlite::Result<Card> {
     let data: String = r.get(4)?;
+    let parked: String = r.get(5)?;
     Ok(Card {
         id: r.get(0)?,
         card_type_id: r.get(1)?,
         name: r.get(2)?,
         is_demo: r.get::<_, i64>(3)? != 0,
         values: serde_json::from_str(&data).unwrap_or_default(),
-        created_at: r.get(5)?,
-        updated_at: r.get(6)?,
+        parked: serde_json::from_str(&parked).unwrap_or_default(),
+        deleted_at: r.get(6)?,
+        created_at: r.get(7)?,
+        updated_at: r.get(8)?,
     })
 }
 
-const COLUMNS: &str = "id, card_type_id, name, is_demo, data, created_at, updated_at";
-
+/// Every card, including the trash.
 pub(crate) fn load_all(conn: &Connection) -> CoreResult<Vec<Card>> {
     let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM cards ORDER BY name COLLATE NOCASE"))?;
     let rows = stmt.query_map([], row_to_card)?.collect::<Result<Vec<_>, _>>()?;
-    Ok(rows)
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct CardQuery {
-    /// Case-insensitive match on the card name.
-    pub search: Option<String>,
-    pub card_type_id: Option<String>,
-}
-
-pub fn list(db: &Database, q: &CardQuery) -> CoreResult<Vec<Card>> {
-    let conn = db.conn();
-    let search = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let pattern = search.map(|s| format!("%{}%", s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")));
-    let mut stmt = conn.prepare(&format!(
-        "SELECT {COLUMNS} FROM cards
-         WHERE (?1 IS NULL OR name LIKE ?1 ESCAPE '\\')
-           AND (?2 IS NULL OR card_type_id = ?2)
-         ORDER BY name COLLATE NOCASE"
-    ))?;
-    let rows = stmt.query_map(params![pattern, q.card_type_id], row_to_card)?.collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -62,6 +49,257 @@ fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
     Ok(conn.query_row(&format!("SELECT {COLUMNS} FROM cards WHERE id = ?1"), [id], row_to_card).optional()?)
 }
 
+// --------------------------------------------------------------------- query
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterOp {
+    #[default]
+    Equals,
+    Contains,
+    AtLeast,
+    AtMost,
+    IsEmpty,
+    NotEmpty,
+}
+
+/// A condition on one field key, across every card type that has it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldFilter {
+    pub field: String,
+    #[serde(default)]
+    pub op: FilterOp,
+    #[serde(default)]
+    pub value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SortSpec {
+    /// "name" (default), "type", "created", "updated" or "field:<key>".
+    pub by: String,
+    pub descending: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CardQuery {
+    /// Words matched (as prefixes) against names and text fields.
+    pub search: Option<String>,
+    /// Kept for older callers; same as a one-entry `card_type_ids`.
+    pub card_type_id: Option<String>,
+    pub card_type_ids: Vec<String>,
+    /// Cards with any of these elements / rarities / keywords.
+    pub element_ids: Vec<String>,
+    pub rarity_ids: Vec<String>,
+    pub keyword_ids: Vec<String>,
+    pub field_filters: Vec<FieldFilter>,
+    /// Restrict to these ids (e.g. the current selection).
+    pub ids: Vec<String>,
+    pub sort: SortSpec,
+    /// List the trash instead of the library.
+    pub trashed: bool,
+    pub offset: usize,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardPage {
+    pub cards: Vec<Card>,
+    /// Matching cards before paging.
+    pub total: usize,
+}
+
+/// FTS5 expression from user input: each word becomes a quoted prefix term.
+fn fts_expression(search: &str) -> Option<String> {
+    let terms: Vec<String> = search
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .take(16)
+        .map(|t| format!("\"{t}\"*"))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
+}
+
+fn strings(v: &Value) -> Vec<&str> {
+    match v {
+        Value::String(s) => vec![s.as_str()],
+        Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect(),
+        _ => vec![],
+    }
+}
+
+fn is_empty_value(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Object(o)) => o.is_empty(),
+        _ => false,
+    }
+}
+
+/// Text used to compare and sort a field value (references by name).
+fn display(field: &FieldDef, v: &Value, s: &State) -> String {
+    let name = |k: SetupKind, id: &str| s.name_of(k, id).unwrap_or("").to_string();
+    match field.kind {
+        FieldKind::Element => strings(v).iter().map(|id| name(SetupKind::Element, id)).collect::<Vec<_>>().join(", "),
+        FieldKind::Keywords => strings(v).iter().map(|id| name(SetupKind::Keyword, id)).collect::<Vec<_>>().join(", "),
+        FieldKind::Requirements => strings(v).iter().map(|id| name(SetupKind::Requirement, id)).collect::<Vec<_>>().join(", "),
+        FieldKind::Rarity => strings(v).iter().map(|id| name(SetupKind::Rarity, id)).collect::<Vec<_>>().join(", "),
+        FieldKind::Cost => v
+            .as_object()
+            .map(|o| o.iter().map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k))).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default(),
+        _ => match v {
+            Value::String(x) => x.clone(),
+            Value::Array(a) => a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "),
+            Value::Bool(b) => if *b { "yes".into() } else { "no".into() },
+            other => other.to_string(),
+        },
+    }
+}
+
+/// Numeric view of a value for comparisons: numbers, or a cost's total.
+fn numeric(field: &FieldDef, v: &Value) -> Option<f64> {
+    match field.kind {
+        FieldKind::Number => v.as_f64(),
+        FieldKind::Cost => v.as_object().map(|o| o.values().filter_map(|n| n.as_f64()).sum()),
+        _ => None,
+    }
+}
+
+fn matches_filter(card: &Card, ty: &CardTypeData, f: &FieldFilter, s: &State) -> bool {
+    let Some(field) = ty.fields.iter().find(|d| d.id == f.field) else {
+        return false; // the card's type has no such field
+    };
+    let v = card.values.get(&f.field);
+    match f.op {
+        FilterOp::IsEmpty => is_empty_value(v),
+        FilterOp::NotEmpty => !is_empty_value(v),
+        _ if is_empty_value(v) => false,
+        op => {
+            let v = v.unwrap();
+            let want = f.value.clone().unwrap_or(Value::Null);
+            match op {
+                FilterOp::AtLeast | FilterOp::AtMost => match (numeric(field, v), want.as_f64()) {
+                    (Some(a), Some(b)) => if op == FilterOp::AtLeast { a >= b } else { a <= b },
+                    _ => false,
+                },
+                FilterOp::Contains => {
+                    let needle = want.as_str().map(str::to_lowercase).unwrap_or_else(|| want.to_string().to_lowercase());
+                    strings(v).contains(&needle.as_str()) || display(field, v, s).to_lowercase().contains(&needle)
+                }
+                _ => {
+                    // Equals: same JSON value, same referenced id, or same display text.
+                    v == &want
+                        || want.as_str().is_some_and(|w| strings(v).contains(&w) || display(field, v, s).eq_ignore_ascii_case(w))
+                        || (numeric(field, v).is_some() && numeric(field, v) == want.as_f64())
+                }
+            }
+        }
+    }
+}
+
+/// Ids referenced by fields of `kind` on a card.
+fn refs_of_kind<'a>(card: &'a Card, ty: &CardTypeData, kind: FieldKind) -> Vec<&'a str> {
+    ty.fields.iter().filter(|f| f.kind == kind).flat_map(|f| card.values.get(&f.id).map(strings).unwrap_or_default()).collect()
+}
+
+pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
+    let conn = db.conn();
+    let state = State::load_setup(&conn)?;
+    let fts = q.search.as_deref().and_then(fts_expression);
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM cards
+         WHERE (deleted_at IS NOT NULL) = ?1
+           AND (?2 IS NULL OR id IN (SELECT card_id FROM cards_fts WHERE cards_fts MATCH ?2))"
+    ))?;
+    let all = stmt.query_map(params![q.trashed, fts], row_to_card)?.collect::<Result<Vec<_>, _>>()?;
+
+    let mut types: Vec<&String> = q.card_type_ids.iter().collect();
+    if let Some(t) = &q.card_type_id {
+        types.push(t);
+    }
+    let ids: HashSet<&str> = q.ids.iter().map(String::as_str).collect();
+    let empty = CardTypeData::default();
+    let type_of = |c: &Card| state.card_type(&c.card_type_id).unwrap_or(&empty);
+    let any_of = |have: Vec<&str>, want: &Vec<String>| want.is_empty() || have.iter().any(|h| want.iter().any(|w| w == h));
+
+    let mut cards: Vec<Card> = all
+        .into_iter()
+        .filter(|c| ids.is_empty() || ids.contains(c.id.as_str()))
+        .filter(|c| types.is_empty() || types.iter().any(|t| **t == c.card_type_id))
+        .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Element), &q.element_ids))
+        .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Rarity), &q.rarity_ids))
+        .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Keywords), &q.keyword_ids))
+        .filter(|c| q.field_filters.iter().all(|f| matches_filter(c, type_of(c), f, &state)))
+        .collect();
+
+    sort_cards(&mut cards, &q.sort, &state);
+    let total = cards.len();
+    let page: Vec<Card> = cards.into_iter().skip(q.offset).take(q.limit.unwrap_or(usize::MAX)).collect();
+    Ok(CardPage { cards: page, total })
+}
+
+fn sort_cards(cards: &mut [Card], sort: &SortSpec, s: &State) {
+    let by_name = |a: &Card, b: &Card| a.name.to_lowercase().cmp(&b.name.to_lowercase());
+    let empty = CardTypeData::default();
+    match sort.by.as_str() {
+        "type" => cards.sort_by(|a, b| {
+            let (ta, tb) = (s.name_of(SetupKind::CardType, &a.card_type_id), s.name_of(SetupKind::CardType, &b.card_type_id));
+            ta.cmp(&tb).then_with(|| by_name(a, b))
+        }),
+        "created" => cards.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| by_name(a, b))),
+        "updated" => cards.sort_by(|a, b| a.updated_at.cmp(&b.updated_at).then_with(|| by_name(a, b))),
+        key if key.starts_with("field:") => {
+            let key = &key[6..];
+            // Precompute keys: (has value, number, text).
+            let keyed: HashMap<String, (bool, Option<f64>, String)> = cards
+                .iter()
+                .map(|c| {
+                    let ty = s.card_type(&c.card_type_id).unwrap_or(&empty);
+                    let k = match (ty.fields.iter().find(|f| f.id == key), c.values.get(key)) {
+                        (Some(f), Some(v)) if !is_empty_value(Some(v)) => (true, numeric(f, v), display(f, v, s).to_lowercase()),
+                        _ => (false, None, String::new()),
+                    };
+                    (c.id.clone(), k)
+                })
+                .collect();
+            cards.sort_by(|a, b| {
+                let (ka, kb) = (&keyed[&a.id], &keyed[&b.id]);
+                // Cards without the value always go last, whatever the direction.
+                match (ka.0, kb.0) {
+                    (true, false) => return if sort.descending { Ordering::Greater } else { Ordering::Less },
+                    (false, true) => return if sort.descending { Ordering::Less } else { Ordering::Greater },
+                    _ => {}
+                }
+                let primary = match (ka.1, kb.1) {
+                    (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+                    _ => ka.2.cmp(&kb.2),
+                };
+                primary.then_with(|| by_name(a, b))
+            });
+        }
+        _ => cards.sort_by(by_name),
+    }
+    if sort.descending {
+        cards.reverse();
+    }
+}
+
+/// Every matching card (no paging), for export.
+pub fn list(db: &Database, q: &CardQuery) -> CoreResult<Vec<Card>> {
+    let mut q = q.clone();
+    q.offset = 0;
+    q.limit = None;
+    Ok(query(db, &q)?.cards)
+}
+
+// ---------------------------------------------------------------------- save
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardInput {
@@ -69,38 +307,35 @@ pub struct CardInput {
     pub card_type_id: String,
     pub name: String,
     #[serde(default)]
-    pub values: serde_json::Map<String, serde_json::Value>,
+    pub values: Map<String, Value>,
+    /// The card's parked values after the user's choices. Only entries can be
+    /// removed (discarded or restored into a field); `None` keeps them as they are.
+    #[serde(default)]
+    pub parked: Option<Map<String, Value>>,
 }
 
 pub fn save(project: &Project, input: CardInput) -> CoreResult<Card> {
     project.db().with_transaction(|tx| save_tx(tx, input, false))
 }
 
-pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> CoreResult<Card> {
-    let name = validate::item_name(&input.name, "card")?;
-    let state = State::load(tx)?;
-    let ty = state
-        .card_type(&input.card_type_id)
-        .ok_or_else(|| CoreError::Validation("choose a card type that exists".into()))?
-        .clone();
-    let existing = match &input.id {
-        Some(id) => get_tx(tx, id)?,
-        None => None,
-    };
-    if input.id.is_some() && existing.is_none() && !demo {
-        return Err(CoreError::NotFound(format!("card {}", input.id.unwrap_or_default())));
-    }
-
-    let mut values = serde_json::Map::new();
+/// Check `values` against a card type. Returns the cleaned values (defaults
+/// applied when `apply_defaults`) or the list of problems.
+pub fn check_values(
+    state: &State,
+    ty: &CardTypeData,
+    input: &Map<String, Value>,
+    apply_defaults: bool,
+) -> Result<Map<String, Value>, Vec<String>> {
+    let mut values = Map::new();
     let mut problems = vec![];
-    for key in input.values.keys() {
+    for key in input.keys() {
         if !ty.fields.iter().any(|f| &f.id == key) {
             problems.push(format!("\"{key}\" is not a field of this card type"));
         }
     }
     for f in &ty.fields {
-        let mut v = input.values.get(&f.id).cloned().filter(|v| !v.is_null());
-        if v.is_none() && existing.is_none() {
+        let mut v = input.get(&f.id).cloned().filter(|v| !v.is_null());
+        if v.is_none() && apply_defaults {
             v = f.default.clone();
         }
         match v {
@@ -119,17 +354,80 @@ pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> Cor
             None => {}
         }
     }
-    if !problems.is_empty() {
-        return Err(CoreError::Validation(problems.join("; ")));
+    if problems.is_empty() {
+        Ok(values)
+    } else {
+        Err(problems)
+    }
+}
+
+pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> CoreResult<Card> {
+    let state = State::load_setup(tx)?;
+    save_with_state(tx, &state, input, demo)
+}
+
+pub(crate) fn save_with_state(tx: &Transaction<'_>, state: &State, input: CardInput, demo: bool) -> CoreResult<Card> {
+    let name = validate::item_name(&input.name, "card")?;
+    let ty = state.card_type(&input.card_type_id).ok_or_else(|| CoreError::Validation("choose a card type that exists".into()))?;
+    let existing = match &input.id {
+        Some(id) => get_tx(tx, id)?,
+        None => None,
+    };
+    if input.id.is_some() && existing.is_none() && !demo {
+        return Err(CoreError::NotFound(format!("card {}", input.id.clone().unwrap_or_default())));
+    }
+    if existing.as_ref().is_some_and(|c| c.deleted_at.is_some()) {
+        return Err(CoreError::Validation(format!("\"{name}\" is in the trash; restore it before editing")));
+    }
+
+    let values = check_values(state, ty, &input.values, existing.is_none()).map_err(|p| CoreError::Validation(p.join("; ")))?;
+
+    // Parked values: the user may only remove entries...
+    let mut parked = existing.as_ref().map(|c| c.parked.clone()).unwrap_or_default();
+    if let Some(wanted) = &input.parked {
+        if let Some(extra) = wanted.keys().find(|k| !parked.contains_key(*k)) {
+            return Err(CoreError::Validation(format!("parked value \"{extra}\" does not exist")));
+        }
+        parked.retain(|k, _| wanted.contains_key(k));
+    }
+    // ...and when the type changes, every old value without a home is parked.
+    if let Some(old) = existing.as_ref().filter(|c| c.card_type_id != input.card_type_id) {
+        let old_ty = state.card_type(&old.card_type_id);
+        let old_ty_name = state.name_of(SetupKind::CardType, &old.card_type_id).unwrap_or("deleted type").to_string();
+        for (k, v) in &old.values {
+            let carried = values.get(k).is_some_and(|nv| nv == v);
+            if carried || is_empty_value(Some(v)) {
+                continue;
+            }
+            let label = old_ty.and_then(|t| t.fields.iter().find(|f| &f.id == k)).map(|f| f.label.clone()).unwrap_or_else(|| k.clone());
+            let mut key = k.clone();
+            let mut n = 2;
+            while parked.contains_key(&key) {
+                key = format!("{k}_{n}");
+                n += 1;
+            }
+            let p = ParkedValue {
+                label,
+                value: v.clone(),
+                from_type_id: old.card_type_id.clone(),
+                from_type_name: old_ty_name.clone(),
+                parked_at: now_iso(),
+            };
+            parked.insert(key, serde_json::to_value(p).unwrap_or_default());
+        }
+    }
+    if parked.len() > MAX_PARKED {
+        return Err(CoreError::Validation(format!("a card can keep at most {MAX_PARKED} parked values; discard some first")));
     }
 
     let now = now_iso();
-    let data = serde_json::Value::Object(values).to_string();
+    let data = Value::Object(values).to_string();
+    let parked_json = Value::Object(parked).to_string();
     let id = match existing {
         Some(c) => {
             tx.execute(
-                "UPDATE cards SET card_type_id = ?2, name = ?3, data = ?4, is_demo = ?5, updated_at = ?6 WHERE id = ?1",
-                params![c.id, input.card_type_id, name, data, demo as i64, now],
+                "UPDATE cards SET card_type_id = ?2, name = ?3, data = ?4, parked = ?5, is_demo = ?6, updated_at = ?7 WHERE id = ?1",
+                params![c.id, input.card_type_id, name, data, parked_json, demo as i64, now],
             )?;
             c.id
         }
@@ -142,8 +440,8 @@ pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> Cor
                 None => uuid::Uuid::new_v4().to_string(),
             };
             tx.execute(
-                "INSERT INTO cards(id, card_type_id, name, is_demo, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                params![id, input.card_type_id, name, demo as i64, data, now],
+                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                params![id, input.card_type_id, name, demo as i64, data, parked_json, now],
             )?;
             id
         }
@@ -152,15 +450,206 @@ pub(crate) fn save_tx(tx: &Transaction<'_>, input: CardInput, demo: bool) -> Cor
     get_tx(tx, &id)?.ok_or_else(|| CoreError::NotFound(id))
 }
 
-/// Delete a card. The removed card is kept in the audit log.
+// ----------------------------------------------------------- bulk operations
+
+fn copy_name(tx: &Transaction<'_>, name: &str) -> CoreResult<String> {
+    // "Fireball (copy 2)" -> "Fireball"
+    let base = match name.rfind(" (copy") {
+        Some(i) if name.ends_with(')') && name[i + 6..name.len() - 1].trim().chars().all(|c| c.is_ascii_digit()) => &name[..i],
+        _ => name,
+    };
+    let taken = |n: &str| -> CoreResult<bool> {
+        Ok(tx.query_row("SELECT count(*) FROM cards WHERE name = ?1 COLLATE NOCASE", [n], |r| r.get::<_, i64>(0))? > 0)
+    };
+    let mut candidate = format!("{base} (copy)");
+    let mut n = 2;
+    while taken(&candidate)? {
+        candidate = format!("{base} (copy {n})");
+        n += 1;
+    }
+    Ok(candidate.chars().take(60).collect())
+}
+
+/// Copy cards. Copies are never demo cards and are not in the trash.
+pub fn duplicate(project: &Project, ids: &[String]) -> CoreResult<Vec<Card>> {
+    project.db().with_transaction(|tx| {
+        let mut out = vec![];
+        for id in ids {
+            let c = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))?;
+            let new_id = uuid::Uuid::new_v4().to_string();
+            let name = copy_name(tx, &c.name)?;
+            let now = now_iso();
+            tx.execute(
+                "INSERT INTO cards(id, card_type_id, name, is_demo, data, parked, created_at, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?6)",
+                params![new_id, c.card_type_id, name, Value::Object(c.values).to_string(), Value::Object(c.parked).to_string(), now],
+            )?;
+            Database::audit(tx, "card.duplicate", &format!("cards:{new_id}"), &serde_json::json!({ "from": id }))?;
+            out.push(get_tx(tx, &new_id)?.ok_or_else(|| CoreError::NotFound(new_id))?);
+        }
+        Ok(out)
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BulkOp {
+    /// Replace the value.
+    Set,
+    /// Remove the value (refused for required fields).
+    Clear,
+    /// Add entries to a list field (tags, keywords, requirements, multi-choice, multi-element).
+    Add,
+    /// Remove entries from a list field.
+    Remove,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkEdit {
+    pub field: String,
+    pub op: BulkOp,
+    #[serde(default)]
+    pub value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkReport {
+    pub updated: usize,
+    /// "Card name: reason" for every card that was left unchanged.
+    pub skipped: Vec<String>,
+}
+
+fn as_list(v: Option<&Value>) -> Vec<Value> {
+    match v {
+        Some(Value::Array(a)) => a.clone(),
+        Some(Value::Null) | None => vec![],
+        Some(other) => vec![other.clone()],
+    }
+}
+
+/// Apply one change to many cards. Cards whose type lacks the field, or for
+/// which the result would be invalid, are skipped and reported; the rest are saved.
+pub fn bulk_edit(project: &Project, ids: &[String], edit: &BulkEdit) -> CoreResult<BulkReport> {
+    project.db().with_transaction(|tx| {
+        let state = State::load_setup(tx)?;
+        let mut report = BulkReport::default();
+        for id in ids {
+            let card = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))?;
+            if card.deleted_at.is_some() {
+                report.skipped.push(format!("{}: in the trash", card.name));
+                continue;
+            }
+            let Some(field) = state.card_type(&card.card_type_id).and_then(|t| t.fields.iter().find(|f| f.id == edit.field)) else {
+                report.skipped.push(format!("{}: its card type has no field \"{}\"", card.name, edit.field));
+                continue;
+            };
+            let is_list = matches!(field.kind, FieldKind::Tags | FieldKind::Keywords | FieldKind::Requirements) || field.multiple;
+            let mut values = card.values.clone();
+            match edit.op {
+                BulkOp::Set => {
+                    values.insert(edit.field.clone(), edit.value.clone().unwrap_or(Value::Null));
+                }
+                BulkOp::Clear => {
+                    values.remove(&edit.field);
+                }
+                BulkOp::Add | BulkOp::Remove if !is_list => {
+                    report.skipped.push(format!("{}: \"{}\" is not a list field", card.name, field.label));
+                    continue;
+                }
+                BulkOp::Add => {
+                    let mut list = as_list(values.get(&edit.field));
+                    for v in as_list(edit.value.as_ref()) {
+                        if !list.contains(&v) {
+                            list.push(v);
+                        }
+                    }
+                    values.insert(edit.field.clone(), Value::Array(list));
+                }
+                BulkOp::Remove => {
+                    let remove = as_list(edit.value.as_ref());
+                    let list: Vec<Value> = as_list(values.get(&edit.field)).into_iter().filter(|v| !remove.contains(v)).collect();
+                    values.insert(edit.field.clone(), Value::Array(list));
+                }
+            }
+            let input = CardInput { id: Some(card.id.clone()), card_type_id: card.card_type_id.clone(), name: card.name.clone(), values, parked: None };
+            tx.execute_batch("SAVEPOINT bulk_card")?;
+            match save_with_state(tx, &state, input, false) {
+                Ok(_) => {
+                    tx.execute_batch("RELEASE bulk_card")?;
+                    report.updated += 1;
+                }
+                Err(e) => {
+                    tx.execute_batch("ROLLBACK TO bulk_card; RELEASE bulk_card")?;
+                    report.skipped.push(format!("{}: {}", card.name, e.to_string().trim_start_matches("validation failed: ")));
+                }
+            }
+        }
+        Ok(report)
+    })
+}
+
+// --------------------------------------------------------------------- trash
+
+/// Move cards to the trash. They keep all their data and can be restored.
+pub fn trash(project: &Project, ids: &[String]) -> CoreResult<usize> {
+    project.db().with_transaction(|tx| {
+        let now = now_iso();
+        let mut n = 0;
+        for id in ids {
+            n += tx.execute("UPDATE cards SET deleted_at = ?2 WHERE id = ?1 AND deleted_at IS NULL", params![id, now])?;
+        }
+        Database::audit(tx, "card.trash", "cards", &serde_json::json!({ "ids": ids }))?;
+        Ok(n)
+    })
+}
+
+pub fn restore(project: &Project, ids: &[String]) -> CoreResult<usize> {
+    project.db().with_transaction(|tx| {
+        let mut n = 0;
+        for id in ids {
+            n += tx.execute("UPDATE cards SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL", [id])?;
+        }
+        Database::audit(tx, "card.restore", "cards", &serde_json::json!({ "ids": ids }))?;
+        Ok(n)
+    })
+}
+
+/// Permanently delete cards that are in the trash. Each removed card is
+/// written in full to the audit log. Cards not in the trash are refused.
+pub fn delete_forever(project: &Project, ids: &[String], confirmed: bool) -> CoreResult<usize> {
+    if !confirmed {
+        return Err(CoreError::Cancelled("deleting cards permanently needs confirmation".into()));
+    }
+    project.db().with_transaction(|tx| {
+        let mut n = 0;
+        for id in ids {
+            let card = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))?;
+            if card.deleted_at.is_none() {
+                return Err(CoreError::Validation(format!("\"{}\" is not in the trash; move it to the trash first", card.name)));
+            }
+            tx.execute("DELETE FROM cards WHERE id = ?1", [id])?;
+            Database::audit(tx, "card.delete", &format!("cards:{id}"), &serde_json::to_value(&card).unwrap_or_default())?;
+            n += 1;
+        }
+        Ok(n)
+    })
+}
+
+pub fn empty_trash(project: &Project, confirmed: bool) -> CoreResult<usize> {
+    let ids: Vec<String> = {
+        let conn = project.db().conn();
+        let mut stmt = conn.prepare("SELECT id FROM cards WHERE deleted_at IS NOT NULL")?;
+        let ids = stmt.query_map([], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+        ids
+    };
+    delete_forever(project, &ids, confirmed)
+}
+
+/// Single-card delete used by older callers: moves the card to the trash.
 pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     if !confirmed {
         return Err(CoreError::Cancelled("deleting a card needs confirmation".into()));
     }
-    project.db().with_transaction(|tx| {
-        let card = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))?;
-        tx.execute("DELETE FROM cards WHERE id = ?1", [id])?;
-        Database::audit(tx, "card.delete", &format!("cards:{id}"), &serde_json::to_value(&card).unwrap_or_default())?;
-        Ok(())
-    })
+    trash(project, &[id.to_string()]).map(|_| ())
 }

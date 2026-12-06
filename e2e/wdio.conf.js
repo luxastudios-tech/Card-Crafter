@@ -43,4 +43,11 @@ export const config = {
   afterSession: () => {
     tauriDriver?.kill();
   },
+  // On CI, show CardForge's own log to help diagnose sessions that fail to start.
+  onComplete: () => {
+    if (!process.env.E2E_PRINT_LOGS) return;
+    const logs = path.join(dataRoot, "logs");
+    if (!fs.existsSync(logs)) return console.log(`No CardForge log folder at ${logs} (the app may never have started).`);
+    for (const f of fs.readdirSync(logs)) console.log(`--- ${f}\n${fs.readFileSync(path.join(logs, f), "utf8").slice(-4000)}`);
+  },
 };

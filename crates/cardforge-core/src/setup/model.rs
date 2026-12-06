@@ -444,8 +444,25 @@ pub struct Card {
     /// Field id -> value, as defined by the card type.
     #[serde(default)]
     pub values: serde_json::Map<String, serde_json::Value>,
+    /// Values kept aside after a type change: field key -> ParkedValue.
+    #[serde(default)]
+    pub parked: serde_json::Map<String, serde_json::Value>,
+    /// Set while the card is in the trash.
+    #[serde(default)]
+    pub deleted_at: Option<String>,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
+}
+
+/// A value kept aside because the card's new type has no field for it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkedValue {
+    pub label: String,
+    pub value: serde_json::Value,
+    pub from_type_id: String,
+    pub from_type_name: String,
+    pub parked_at: String,
 }
