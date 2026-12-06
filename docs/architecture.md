@@ -1,0 +1,50 @@
+# Architecture
+
+CardForge has three layers. The React interface only displays data and calls commands. The Tauri shell owns the window and turns those commands into calls on the core. The headless Rust core owns every file, the database, and the Lua sandbox.
+
+```
+React + TypeScript UI  (ui/)
+      │  invoke("command", args)            cfasset://<asset-id> for images
+      ▼
+Tauri shell            (crates/cardforge-app)   commands.rs, protocol.rs, state.rs
+      │  plain Rust calls
+      ▼
+cardforge-core         (crates/cardforge-core)  no Tauri, no UI dependencies
+  config      project      db      assets      backup      extensions      scripting
+      │
+      ▼
+User data on disk: config.json, project folders (project.json + game.db + assets/), CustomEffects/
+```
+
+## Rules the code follows
+
+- **The core has no UI dependency.** `cardforge-core` does not depend on Tauri. It is tested headlessly and can later run inside a multiplayer server.
+- **The UI never touches files.** Every read and write goes through a command in `crates/cardforge-app/src/commands.rs`. Images reach the WebView through the `cfasset` protocol, which only serves registered asset ids of the open project.
+- **Game rules are data.** Phase 1 hardcodes no game concepts. Future tables use a JSON column for user-defined properties next to indexed core columns, so card types can define their own fields without schema changes.
+- **Scripts request, the engine applies.** Lua effects queue actions through the `cardforge` API. Nothing changes unless the script finishes successfully. This keeps the engine authoritative, which hidden information and multiplayer will need.
+- **User content is never deleted silently.** Asset removal moves files to `backups/trash/`. Restoring a backup first saves the current state. Exports and imports never overwrite. Destructive commands require an explicit `confirmed: true`.
+
+## Core modules
+
+| Module | Responsibility | Docs |
+| --- | --- | --- |
+| `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |
+| `project` | Create, open, save, duplicate, list and validate projects; single-writer lock | [project-format.md](project-format.md) |
+| `db` | Per-project SQLite: connection, migrations, transactions, integrity checks | [database.md](database.md) |
+| `assets` | Import with content-type detection, dedupe, overwrite protection, trash, scan | [assets.md](assets.md) |
+| `backup` | Automatic and manual backups, restore, `.cfproj` export/import | [project-format.md](project-format.md) |
+| `extensions` | Effect manifest validation, three-source discovery, registry | [extensions.md](extensions.md) |
+| `scripting` | Lua 5.4 sandbox and scripting API v1 (proof of concept) | [scripting.md](scripting.md) |
+| `fsutil` | Atomic writes, safe names, hashing | |
+
+## UI structure
+
+- `ui/src/nav.ts` is the navigation registry. Sections planned for later phases (Cards, Templates, Game rules, Effects, Deck Builder, Game Studio) appear disabled with their phase number, never as empty screens. A later phase adds its route in `App.tsx` and sets `available: true`.
+- `ui/src/api/client.ts` is the only module that calls Tauri. Tests mock it.
+- `ui/src/state/AppContext.tsx` holds app info, configuration and the open project.
+
+## Future compatibility
+
+- **Game engine (Phase 7):** a new core module next to `scripting`, using the same action-queue model and the seeded RNG that the scripting API already uses.
+- **Multiplayer (Phase 8):** the core can be linked into a server binary unchanged. Hidden information will be enforced by the engine filtering state per player, not by the UI.
+- **Effect library growth:** effect ids are namespaced and permanent. An official effect can declare `replaces` to take over a custom effect's id without breaking cards.

@@ -442,7 +442,7 @@ pub fn validate(root: &Path) -> ValidationReport {
                     Err(e) => err(format!("database schema version unreadable: {e}")),
                 }
                 if let (Some(m), Ok(Some(id))) = (&manifest, db.get_meta("project_id")) {
-                    if &id != &m.id {
+                    if id != m.id {
                         err(format!("database project id {id} does not match project.json id {}", m.id));
                     }
                 }

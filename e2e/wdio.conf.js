@@ -1,0 +1,46 @@
+// End-to-end tests against the real CardForge binary via tauri-driver.
+// Build first: `npx tauri build --debug --no-bundle` (from the repo root).
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const exe = process.platform === "win32" ? "cardforge-app.exe" : "cardforge-app";
+const application = process.env.CARDFORGE_APP ?? path.resolve(here, "..", "target", "debug", exe);
+
+// Every run uses a fresh, isolated profile so tests never touch real user data.
+export const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cardforge-e2e-"));
+process.env.CARDFORGE_DATA_ROOT = dataRoot;
+
+let tauriDriver;
+
+export const config = {
+  runner: "local",
+  hostname: "127.0.0.1",
+  port: 4444,
+  specs: ["./specs/**/*.e2e.js"],
+  maxInstances: 1,
+  capabilities: [{ maxInstances: 1, "tauri:options": { application } }],
+  logLevel: "warn",
+  reporters: ["spec"],
+  framework: "mocha",
+  mochaOpts: { ui: "bdd", timeout: 120000 },
+  waitforTimeout: 15000,
+
+  onPrepare: () => {
+    if (!fs.existsSync(application)) {
+      throw new Error(`CardForge binary not found at ${application}. Run "npx tauri build --debug --no-bundle" first.`);
+    }
+    console.log(`Using isolated data root ${dataRoot}`);
+  },
+  beforeSession: () => {
+    const driver = process.env.TAURI_DRIVER ?? path.resolve(os.homedir(), ".cargo", "bin", process.platform === "win32" ? "tauri-driver.exe" : "tauri-driver");
+    const args = process.env.NATIVE_DRIVER ? ["--native-driver", process.env.NATIVE_DRIVER] : [];
+    tauriDriver = spawn(driver, args, { stdio: [null, process.stdout, process.stderr], env: { ...process.env, CARDFORGE_DATA_ROOT: dataRoot } });
+  },
+  afterSession: () => {
+    tauriDriver?.kill();
+  },
+};

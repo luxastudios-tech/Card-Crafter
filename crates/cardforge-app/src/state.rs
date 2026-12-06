@@ -1,0 +1,135 @@
+//! Application state: configuration, the open project, and well-known paths.
+
+use cardforge_core::config::{AppConfig, ConfigNotice, ConfigStore};
+use cardforge_core::project::Project;
+use cardforge_core::{CoreError, CoreResult};
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+use tauri::{AppHandle, Manager, Runtime, Window};
+
+pub struct Paths {
+    pub config_dir: PathBuf,
+    pub log_dir: PathBuf,
+    pub official_effects: PathBuf,
+}
+
+pub struct AppState {
+    pub paths: Paths,
+    store: ConfigStore,
+    config: Mutex<AppConfig>,
+    project: Mutex<Option<Project>>,
+    pub startup_notices: Vec<ConfigNotice>,
+    _log_guard: tracing_appender::non_blocking::WorkerGuard,
+}
+
+impl AppState {
+    pub fn initialize<R: Runtime>(app: &AppHandle<R>) -> Result<Self, Box<dyn std::error::Error>> {
+        let path = app.path();
+        // CARDFORGE_DATA_ROOT puts every user folder under one directory.
+        // Used by automated tests to run against an isolated, throwaway profile.
+        let (config_dir, log_dir, documents) = match std::env::var_os("CARDFORGE_DATA_ROOT") {
+            Some(root) if !root.is_empty() => {
+                let root = PathBuf::from(root);
+                (root.join("config"), root.join("logs"), root.join("Documents"))
+            }
+            _ => (
+                path.app_config_dir()?,
+                path.app_log_dir()?,
+                path.document_dir().or_else(|_| path.home_dir())?,
+            ),
+        };
+        let official_effects = path
+            .resource_dir()
+            .map(|d| d.join("builtin").join("effects"))
+            .unwrap_or_else(|_| PathBuf::from("builtin/effects"));
+        // Development builds read the effects straight from the repository.
+        let official_effects = if official_effects.exists() {
+            official_effects
+        } else {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects")
+        };
+
+        std::fs::create_dir_all(&log_dir)?;
+        let appender = tracing_appender::rolling::daily(&log_dir, "cardforge.log");
+        let (writer, guard) = tracing_appender::non_blocking(appender);
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+            )
+            .with_writer(writer)
+            .with_ansi(false)
+            .try_init();
+        std::panic::set_hook(Box::new(|info| {
+            tracing::error!(panic = %info, "unexpected panic");
+            eprintln!("{info}");
+        }));
+
+        let store = ConfigStore::new(&config_dir, &documents);
+        let (config, notices) = store.load();
+        for n in &notices {
+            tracing::info!(message = %n.message, kind = ?n.kind, "configuration notice");
+        }
+        for dir in [&config.projects_directory, &config.custom_effects_directory] {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                tracing::warn!(dir = %dir.display(), error = %e, "could not create user folder");
+            }
+        }
+        Ok(Self {
+            paths: Paths { config_dir, log_dir, official_effects },
+            store,
+            config: Mutex::new(config),
+            project: Mutex::new(None),
+            startup_notices: notices,
+            _log_guard: guard,
+        })
+    }
+
+    pub fn config(&self) -> MutexGuard<'_, AppConfig> {
+        self.config.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn project(&self) -> MutexGuard<'_, Option<Project>> {
+        self.project.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.store.path()
+    }
+
+    /// Apply a change to the configuration and persist it.
+    pub fn update_config(&self, f: impl FnOnce(&mut AppConfig)) -> CoreResult<AppConfig> {
+        let mut cfg = self.config();
+        let mut next = cfg.clone();
+        f(&mut next);
+        self.store.save(&next)?;
+        *cfg = next.clone();
+        Ok(next)
+    }
+
+    pub fn with_project<T>(&self, f: impl FnOnce(&mut Project) -> CoreResult<T>) -> CoreResult<T> {
+        let mut guard = self.project();
+        let p = guard.as_mut().ok_or_else(|| CoreError::Validation("no project is open".into()))?;
+        f(p)
+    }
+
+    pub fn remember_window<R: Runtime>(&self, window: &Window<R>) {
+        let maximized = window.is_maximized().unwrap_or(false);
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let size = window.inner_size().ok().map(|s| s.to_logical::<f64>(scale));
+        let _ = self.update_config(|c| {
+            c.ui.window.maximized = maximized;
+            if let (false, Some(s)) = (maximized, size) {
+                c.ui.window.width = s.width.round().max(900.0) as u32;
+                c.ui.window.height = s.height.round().max(600.0) as u32;
+            }
+        });
+    }
+
+    /// Close the open project cleanly (releases its lock).
+    pub fn shutdown(&self) {
+        if let Some(p) = self.project().take() {
+            tracing::info!(id = p.id(), "closing project on shutdown");
+        }
+        tracing::info!("CardForge shutting down");
+    }
+}

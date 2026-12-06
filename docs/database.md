@@ -1,0 +1,48 @@
+# Database
+
+Every project has its own SQLite database at `database/game.db`. There is no shared app database: settings live in `config.json`. SQLite is compiled into CardForge (`rusqlite` with the `bundled` feature), so nothing needs to be installed.
+
+## Connection
+
+- One write connection per open project, behind a mutex (`Database` in `crates/cardforge-core/src/db/mod.rs`).
+- Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`.
+- Read-only connections are used for validation, duplication and newer-than-app projects.
+
+## Transactions
+
+All writes go through `Database::with_transaction(|tx| ...)`. It commits when the closure returns `Ok` and rolls back on any error, including constraint violations. Tests cover a failure halfway through a multi-statement transaction.
+
+## Migrations
+
+- Numbered SQL files in `crates/cardforge-core/migrations/`, embedded into the binary and listed in `MIGRATIONS`.
+- The schema version is SQLite's `user_version` pragma.
+- Each migration runs in its own transaction, together with the `user_version` update. A failing migration leaves the database exactly at the previous version.
+- Before migrating a database that already has data, a consistent copy is written to `backups/pre-migration-v<N>-<stamp>-game.db`.
+- A database with a newer `user_version` than the app knows is never modified: the project opens read-only.
+- Released migrations are never edited. Changes go into a new file.
+
+Our own small runner is used instead of `rusqlite_migration` (named in the architecture proposal) because it needs to take the pre-migration backup and report what ran. It is about 60 lines and fully tested.
+
+## Schema version 1
+
+```sql
+meta(key TEXT PRIMARY KEY, value TEXT)                         -- project_id, created_with, duplicated_from, imported_from
+assets(id, kind, relative_path UNIQUE, original_filename,
+       sha256, size_bytes, mime, imported_at, updated_at)      -- see assets.md
+extension_refs(effect_id PRIMARY KEY, version, bundled, added_at)  -- used from Phase 5
+audit_log(id, at, action, subject, details JSON)               -- destructive actions
+```
+
+All tables are `STRICT`. Full DDL: [`0001_init.sql`](../crates/cardforge-core/migrations/0001_init.sql).
+
+## Conventions for later phases
+
+Cards, card types, templates, elements, keywords, effects, resources, rules, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:
+
+- `id TEXT PRIMARY KEY` holding a UUID;
+- `created_at` and `updated_at` as RFC 3339 UTC text;
+- user-configurable fields in a validated JSON column next to indexed core columns, with SQLite generated columns for custom fields that need fast filtering.
+
+## Integrity
+
+`PRAGMA quick_check` runs on every open and in **Check** on the Projects screen. A failure stops the open and points the user to `backups/`.

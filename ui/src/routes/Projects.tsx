@@ -1,0 +1,253 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
+import type { ListedProject, ValidationReport } from "../api/types";
+import { Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
+import { useApp } from "../state/AppContext";
+
+export function Projects() {
+  const { config, project, setProject, refresh } = useApp();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [projects, setProjects] = useState<ListedProject[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [creating, setCreating] = useState(params.get("new") === "1");
+  const [duplicating, setDuplicating] = useState<ListedProject | null>(null);
+  const [report, setReport] = useState<ValidationReport | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setProjects(await api.listProjects());
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(action: () => Promise<void>) {
+    setError(null);
+    setMessage(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const open = (path: string) =>
+    run(async () => {
+      setProject(await api.openProject(path));
+      await refresh();
+      navigate("/project");
+    });
+
+  const openOther = () =>
+    run(async () => {
+      const folder = await dialogs.pickFolder("Open a CardForge project folder");
+      if (folder) await open(folder);
+    });
+
+  const importArchive = () =>
+    run(async () => {
+      const file = await dialogs.pickProjectArchive();
+      if (!file) return;
+      const s = await api.importProject(file);
+      setMessage(`Imported "${s.name}".`);
+      await load();
+    });
+
+  return (
+    <>
+      <PageHeader
+        title="Projects"
+        subtitle={config ? <>Stored in {config.projectsDirectory}</> : undefined}
+        actions={
+          <>
+            <button className="primary" onClick={() => setCreating(true)}>
+              New project
+            </button>
+            <button onClick={() => void openOther()}>Open folder…</button>
+            <button onClick={() => void importArchive()}>Import .cfproj…</button>
+          </>
+        }
+      />
+      {error && <Notice kind="error">{error}</Notice>}
+      {message && <Notice kind="success">{message}</Notice>}
+
+      <Section title="Your projects" actions={<button onClick={() => void load()}>Refresh</button>}>
+        {projects === null ? (
+          <p className="muted">Loading…</p>
+        ) : projects.length === 0 ? (
+          <p className="muted">No projects yet. Create one to get started.</p>
+        ) : (
+          <ul className="list" aria-label="Projects">
+            {projects.map((p) => (
+              <li key={p.path} className="list-row">
+                <div>
+                  <strong>{p.summary?.name ?? p.path.split(/[\\/]/).pop()}</strong>
+                  {project?.summary.path === p.path && <span className="badge">Open</span>}
+                  {p.summary ? (
+                    <div className="muted small">
+                      {p.summary.description || "No description"} · modified {formatDate(p.summary.modifiedAt)}
+                    </div>
+                  ) : (
+                    <div className="error small">Cannot be read: {p.error}</div>
+                  )}
+                </div>
+                <div className="actions">
+                  <button onClick={() => void open(p.path)} disabled={!p.summary}>
+                    Open
+                  </button>
+                  <button onClick={() => setDuplicating(p)} disabled={!p.summary}>
+                    Duplicate
+                  </button>
+                  <button onClick={() => void run(async () => setReport(await api.validateProject(p.path)))}>Check</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {creating && (
+        <CreateProjectModal
+          onClose={() => {
+            setCreating(false);
+            if (params.has("new")) setParams({});
+          }}
+          onCreated={async () => {
+            setCreating(false);
+            await refresh();
+            navigate("/project");
+          }}
+        />
+      )}
+      {duplicating?.summary && (
+        <DuplicateModal
+          source={duplicating}
+          onClose={() => setDuplicating(null)}
+          onDone={async (name) => {
+            setDuplicating(null);
+            setMessage(`Created "${name}".`);
+            await load();
+          }}
+        />
+      )}
+      {report && <ValidationModal report={report} onClose={() => setReport(null)} />}
+    </>
+  );
+}
+
+function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => Promise<void> }) {
+  const { setProject } = useApp();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError("Give your project a name.");
+      return;
+    }
+    setBusy(true);
+    try {
+      setProject(await api.createProject(name.trim(), description.trim()));
+      await onCreated();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="New project" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)} className="stack">
+        <label>
+          Name
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="My Card Game" />
+        </label>
+        <label>
+          Description <span className="muted">(optional)</span>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? "Creating…" : "Create project"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DuplicateModal({ source, onClose, onDone }: { source: ListedProject; onClose: () => void; onDone: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(`${source.summary!.name} (copy)`);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const s = await api.duplicateProject(source.path, name.trim());
+      await onDone(s.name);
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Duplicate "${source.summary!.name}"`} onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)} className="stack">
+        <p className="muted">The copy gets its own id, database and folder. The original is not changed.</p>
+        <label>
+          Name of the copy
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+        </label>
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy || !name.trim()}>
+            Duplicate
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ValidationModal({ report, onClose }: { report: ValidationReport; onClose: () => void }) {
+  return (
+    <Modal title={report.ok ? "Project looks healthy" : "Problems found"} onClose={onClose}>
+      <p className="muted small">{report.path}</p>
+      {report.findings.length === 0 ? (
+        <p>No problems found.</p>
+      ) : (
+        <ul>
+          {report.findings.map((f, i) => (
+            <li key={i} className={f.severity === "error" ? "error" : "warning-text"}>
+              {f.severity === "error" ? "Error" : "Warning"}: {f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="modal-actions">
+        <button className="primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
+  );
+}

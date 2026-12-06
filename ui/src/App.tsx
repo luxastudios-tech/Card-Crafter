@@ -1,0 +1,94 @@
+import { HashRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Notice } from "./components/ui";
+import { NAV_ITEMS } from "./nav";
+import { Home } from "./routes/Home";
+import { ProjectWorkspace } from "./routes/ProjectWorkspace";
+import { Projects } from "./routes/Projects";
+import { Settings } from "./routes/Settings";
+import { AppProvider, useApp } from "./state/AppContext";
+
+function Sidebar() {
+  const { project } = useApp();
+  return (
+    <nav className="sidebar" aria-label="Main">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden>
+          ◆
+        </span>
+        CardForge
+      </div>
+      <ul>
+        {NAV_ITEMS.map((item) => {
+          const blockedByProject = item.requiresProject && !project;
+          if (!item.available) {
+            return (
+              <li key={item.id}>
+                <span className="nav-link disabled" title={`Planned for Phase ${item.phase}`} aria-disabled="true">
+                  {item.label}
+                  <small>Phase {item.phase}</small>
+                </span>
+              </li>
+            );
+          }
+          if (blockedByProject) return null;
+          return (
+            <li key={item.id}>
+              <NavLink to={item.path} end={item.path === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                {item.label}
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+      {project && (
+        <div className="sidebar-project" title={project.summary.path}>
+          <small className="muted">Open project</small>
+          <strong>{project.summary.name}</strong>
+          {project.readOnly && <small className="badge warning">Read-only</small>}
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function Shell() {
+  const { loading, startupError, refresh } = useApp();
+  return (
+    <div className="shell">
+      <Sidebar />
+      <main className="content">
+        {loading && <p className="muted">Loading…</p>}
+        {startupError && (
+          <Notice kind="error">
+            CardForge could not reach its core: {startupError}{" "}
+            <button className="link" onClick={() => void refresh()}>
+              Retry
+            </button>
+          </Notice>
+        )}
+        {!loading && !startupError && (
+          <ErrorBoundary>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/projects" element={<Projects />} />
+              <Route path="/project" element={<ProjectWorkspace />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </ErrorBoundary>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <AppProvider>
+      <HashRouter>
+        <Shell />
+      </HashRouter>
+    </AppProvider>
+  );
+}

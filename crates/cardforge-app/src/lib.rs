@@ -1,0 +1,72 @@
+//! CardForge desktop shell. Owns the window, logging and the bridge between
+//! the React UI and `cardforge-core`. No game or data logic lives here.
+
+mod commands;
+mod protocol;
+mod state;
+
+use state::AppState;
+use tauri::Manager;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let state = AppState::initialize(app.handle())?;
+            let window_state = state.config().ui.window.clone();
+            app.manage(state);
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_size(tauri::LogicalSize::new(window_state.width as f64, window_state.height as f64));
+                if window_state.maximized {
+                    let _ = w.maximize();
+                }
+                let _ = w.center();
+                let _ = w.show();
+            }
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "CardForge started");
+            Ok(())
+        })
+        .register_uri_scheme_protocol("cfasset", protocol::handle)
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if let Some(state) = window.try_state::<AppState>() {
+                    state.remember_window(window);
+                    state.shutdown();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_app_info,
+            commands::get_config,
+            commands::update_settings,
+            commands::list_projects,
+            commands::create_project,
+            commands::open_project,
+            commands::close_project,
+            commands::current_project,
+            commands::update_project,
+            commands::duplicate_project,
+            commands::validate_project,
+            commands::remove_recent,
+            commands::list_assets,
+            commands::import_assets,
+            commands::remove_asset,
+            commands::scan_assets,
+            commands::adopt_asset,
+            commands::list_backups,
+            commands::create_backup,
+            commands::restore_backup,
+            commands::export_project,
+            commands::import_project,
+            commands::discover_effects,
+            commands::reveal,
+            commands::log_frontend_error,
+        ])
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|e| {
+            tracing::error!(error = %e, "CardForge failed to start");
+            eprintln!("CardForge failed to start: {e}");
+            std::process::exit(1);
+        });
+}

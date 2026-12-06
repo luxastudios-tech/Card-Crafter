@@ -1,0 +1,323 @@
+//! Tauri commands: the only interface between the UI and the core.
+//! Every command returns `Result<T, CoreError>`; errors reach the UI as
+//! `{ code, message }`.
+
+use crate::state::AppState;
+use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
+use cardforge_core::backup;
+use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
+use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::project::{self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport};
+use cardforge_core::scripting::{Limits, Sandbox, API_VERSION};
+use cardforge_core::{CoreError, CoreResult};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::State;
+
+type Cmd<T> = Result<T, CoreError>;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    version: &'static str,
+    scripting_api_version: &'static str,
+    database_schema_version: u32,
+    project_format_version: u32,
+    config_path: PathBuf,
+    log_dir: PathBuf,
+    official_effects_dir: PathBuf,
+    startup_notices: Vec<ConfigNotice>,
+}
+
+#[tauri::command]
+pub fn get_app_info(state: State<'_, AppState>) -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        scripting_api_version: API_VERSION,
+        database_schema_version: cardforge_core::db::latest_version(),
+        project_format_version: project::FORMAT_VERSION,
+        config_path: state.config_path(),
+        log_dir: state.paths.log_dir.clone(),
+        official_effects_dir: state.paths.official_effects.clone(),
+        startup_notices: state.startup_notices.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn get_config(state: State<'_, AppState>) -> AppConfig {
+    state.config().clone()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPatch {
+    projects_directory: Option<PathBuf>,
+    custom_effects_directory: Option<PathBuf>,
+    theme: Option<Theme>,
+    backup_on_open: Option<bool>,
+    backups_keep: Option<u32>,
+}
+
+#[tauri::command]
+pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<AppConfig> {
+    for dir in [&patch.projects_directory, &patch.custom_effects_directory].into_iter().flatten() {
+        if dir.as_os_str().is_empty() || !dir.is_absolute() {
+            return Err(CoreError::Validation(format!("\"{}\" must be a full folder path", dir.display())));
+        }
+        std::fs::create_dir_all(dir).map_err(|e| CoreError::io(dir, e))?;
+    }
+    if let Some(k) = patch.backups_keep {
+        if !(1..=1000).contains(&k) {
+            return Err(CoreError::Validation("backups to keep must be between 1 and 1000".into()));
+        }
+    }
+    state.update_config(|c| {
+        if let Some(v) = patch.projects_directory {
+            c.projects_directory = v;
+        }
+        if let Some(v) = patch.custom_effects_directory {
+            c.custom_effects_directory = v;
+        }
+        if let Some(v) = patch.theme {
+            c.ui.theme = v;
+        }
+        if let Some(v) = patch.backup_on_open {
+            c.backups.on_open = v;
+        }
+        if let Some(v) = patch.backups_keep {
+            c.backups.keep = v;
+        }
+    })
+}
+
+#[tauri::command]
+pub fn list_projects(state: State<'_, AppState>) -> Cmd<Vec<project::ListedProject>> {
+    let dir = state.config().projects_directory.clone();
+    project::list(&dir)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectView {
+    summary: ProjectSummary,
+    read_only: bool,
+    open_report: ProjectOpenReport,
+    schema_version: u32,
+    created_at: String,
+    format_version: u32,
+}
+
+fn view(p: &Project) -> CoreResult<ProjectView> {
+    Ok(ProjectView {
+        summary: p.summary(),
+        read_only: p.is_read_only(),
+        open_report: p.open_report.clone(),
+        schema_version: p.db().schema_version()?,
+        created_at: p.manifest().created_at.clone(),
+        format_version: p.manifest().format_version,
+    })
+}
+
+fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
+    let v = view(&p)?;
+    let (id, root, name) = (p.id().to_string(), p.root().to_path_buf(), p.manifest().name.clone());
+    // Replacing the previous project drops it, which closes it and releases its lock.
+    *state.project() = Some(p);
+    state.update_config(|c| c.touch_recent(&id, &root, &name))?;
+    Ok(v)
+}
+
+#[tauri::command]
+pub fn create_project(state: State<'_, AppState>, name: String, description: String) -> Cmd<ProjectView> {
+    let dir = state.config().projects_directory.clone();
+    *state.project() = None;
+    let p = Project::create(&dir, &name, &description)?;
+    install_project(&state, p)
+}
+
+#[tauri::command]
+pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectView> {
+    let backups = state.config().backups.clone();
+    // Opening the project that is already open just returns it.
+    if let Some(p) = state.project().as_ref() {
+        if path.canonicalize().ok().as_deref() == Some(p.root()) {
+            return view(p);
+        }
+    }
+    *state.project() = None;
+    let p = Project::open(&path, OpenOptions { backup_on_open: backups.on_open, keep_backups: backups.keep })?;
+    install_project(&state, p)
+}
+
+#[tauri::command]
+pub fn close_project(state: State<'_, AppState>) {
+    *state.project() = None;
+}
+
+#[tauri::command]
+pub fn current_project(state: State<'_, AppState>) -> Cmd<Option<ProjectView>> {
+    state.project().as_ref().map(view).transpose()
+}
+
+#[tauri::command]
+pub fn update_project(state: State<'_, AppState>, name: Option<String>, description: Option<String>) -> Cmd<ProjectView> {
+    let v = state.with_project(|p| {
+        p.update_details(name.as_deref(), description.as_deref())?;
+        view(p)
+    })?;
+    let (id, root, name) = (v.summary.id.clone(), v.summary.path.clone(), v.summary.name.clone());
+    state.update_config(|c| {
+        if c.recent_projects.iter().any(|r| r.id == id) {
+            c.touch_recent(&id, &root, &name)
+        }
+    })?;
+    Ok(v)
+}
+
+#[tauri::command]
+pub fn duplicate_project(state: State<'_, AppState>, path: PathBuf, new_name: String) -> Cmd<ProjectSummary> {
+    let dir = state.config().projects_directory.clone();
+    project::duplicate(&path, &dir, &new_name)
+}
+
+#[tauri::command]
+pub fn validate_project(path: PathBuf) -> ValidationReport {
+    project::validate(&path)
+}
+
+#[tauri::command]
+pub fn remove_recent(state: State<'_, AppState>, id: String) -> Cmd<AppConfig> {
+    state.update_config(|c| c.remove_recent(&id))
+}
+
+#[tauri::command]
+pub fn list_assets(state: State<'_, AppState>) -> Cmd<Vec<assets::Asset>> {
+    state.with_project(|p| assets::list(p))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    source: PathBuf,
+    outcome: Option<ImportOutcome>,
+    error: Option<CoreError>,
+}
+
+#[tauri::command]
+pub fn import_assets(
+    state: State<'_, AppState>,
+    paths: Vec<PathBuf>,
+    kind: AssetKind,
+    on_conflict: ConflictPolicy,
+    allow_duplicate: bool,
+) -> Cmd<Vec<ImportResult>> {
+    state.with_project(|p| {
+        Ok(paths
+            .into_iter()
+            .map(|src| match assets::import(p, &src, kind, ImportOptions { on_conflict, allow_duplicate }) {
+                Ok(o) => ImportResult { source: src, outcome: Some(o), error: None },
+                Err(e) => ImportResult { source: src, outcome: None, error: Some(e) },
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+pub fn remove_asset(state: State<'_, AppState>, id: String, confirmed: bool) -> Cmd<PathBuf> {
+    state.with_project(|p| assets::remove(p, &id, confirmed))
+}
+
+#[tauri::command]
+pub fn scan_assets(state: State<'_, AppState>, deep: bool) -> Cmd<assets::ScanReport> {
+    state.with_project(|p| assets::scan(p, deep))
+}
+
+#[tauri::command]
+pub fn adopt_asset(state: State<'_, AppState>, relative_path: String) -> Cmd<assets::Asset> {
+    state.with_project(|p| assets::adopt(p, &relative_path))
+}
+
+#[tauri::command]
+pub fn list_backups(state: State<'_, AppState>) -> Cmd<Vec<backup::BackupEntry>> {
+    state.with_project(|p| backup::list_backups(p.root()))
+}
+
+#[tauri::command]
+pub fn create_backup(state: State<'_, AppState>) -> Cmd<PathBuf> {
+    state.with_project(|p| backup::create_backup(p, "manual"))
+}
+
+/// Restore the open project from one of its backups. The project is closed,
+/// restored (current data saved to a pre-restore backup first), then reopened.
+#[tauri::command]
+pub fn restore_backup(state: State<'_, AppState>, backup_path: PathBuf, confirmed: bool) -> Cmd<ProjectView> {
+    let root = state.with_project(|p| Ok(p.root().to_path_buf()))?;
+    if !backup_path.starts_with(root.join("backups")) {
+        return Err(CoreError::Validation("backup must be inside this project's backups folder".into()));
+    }
+    if !confirmed {
+        return Err(CoreError::Cancelled("restoring a backup needs confirmation".into()));
+    }
+    *state.project() = None;
+    let restore = backup::restore_backup(&root, &backup_path, true);
+    let reopened = Project::open(&root, OpenOptions { backup_on_open: false, keep_backups: 1 })?;
+    let v = install_project(&state, reopened)?;
+    restore?;
+    Ok(v)
+}
+
+#[tauri::command]
+pub fn export_project(state: State<'_, AppState>, dest_file: PathBuf) -> Cmd<PathBuf> {
+    state.with_project(|p| backup::export_project(p, &dest_file))
+}
+
+#[tauri::command]
+pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<ProjectSummary> {
+    let dir = state.config().projects_directory.clone();
+    let mut ids: Vec<String> = project::list(&dir)?.into_iter().filter_map(|l| l.summary.map(|s| s.id)).collect();
+    ids.extend(state.config().recent_projects.iter().map(|r| r.id.clone()));
+    backup::import_project(&archive, &dir, &ids)
+}
+
+#[tauri::command]
+pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
+    let mut sources = vec![(EffectSource::Official, state.paths.official_effects.clone())];
+    if let Some(p) = state.project().as_ref() {
+        sources.push((EffectSource::Project, p.root().join("effects")));
+    }
+    sources.push((EffectSource::Custom, state.config().custom_effects_directory.clone()));
+    let sandbox = Sandbox::new(Limits::default())?;
+    Ok(extensions::discover(&sources, &sandbox))
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum RevealTarget {
+    Project,
+    ProjectsDirectory,
+    CustomEffects,
+    Logs,
+    Config,
+}
+
+/// Open one of CardForge's known folders in the system file manager.
+#[tauri::command]
+pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealTarget) -> Cmd<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = match target {
+        RevealTarget::Project => state.with_project(|p| Ok(p.root().to_path_buf()))?,
+        RevealTarget::ProjectsDirectory => state.config().projects_directory.clone(),
+        RevealTarget::CustomEffects => state.config().custom_effects_directory.clone(),
+        RevealTarget::Logs => state.paths.log_dir.clone(),
+        RevealTarget::Config => state.paths.config_dir.clone(),
+    };
+    std::fs::create_dir_all(&path).map_err(|e| CoreError::io(&path, e))?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| CoreError::Other(format!("could not open folder: {e}")))
+}
+
+#[tauri::command]
+pub fn log_frontend_error(message: String, stack: Option<String>) {
+    tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+}

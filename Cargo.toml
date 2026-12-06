@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cardforge-core"]
+members = ["crates/cardforge-core", "crates/cardforge-app"]
 
 [workspace.package]
 version = "0.1.0"

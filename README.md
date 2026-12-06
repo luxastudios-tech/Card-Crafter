@@ -1,1 +1,53 @@
-# Card-Crafter
+# CardForge
+
+CardForge is a desktop studio for designing and playtesting your own trading card games. It runs offline, and each game lives in its own portable project folder.
+
+**Status:** Phase 1 (Foundation) is done: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, and a Windows installer. Card editing starts in Phase 2.
+
+## Quick start (Windows)
+
+1. Download `CardForge_x.y.z_x64-setup.exe` from the latest CI run (Actions, then **CardForge-windows-installer**) or a release.
+2. Run it. It installs for your user only, so no admin rights are needed. Windows SmartScreen may warn because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
+3. Start CardForge, open **Projects**, and click **New project**.
+
+Your projects are stored in `Documents\CardForge\Projects`. Settings and logs are stored in `%APPDATA%\com.cardforge.app`. Updating or uninstalling CardForge never touches either location.
+
+## Developing
+
+Requirements: Rust (stable), Node.js 22, and on Windows the WebView2 runtime (preinstalled on Windows 10 and 11).
+
+```bash
+npm install          # also installs ui/ dependencies
+npm run dev          # launches CardForge with hot reload
+npm test             # Rust core tests + UI tests
+npm run build        # release build + Windows installer (target/release/bundle/nsis)
+```
+
+See [docs/development.md](docs/development.md) for end-to-end tests and the install check.
+
+## Repository layout
+
+```
+crates/cardforge-core   headless Rust core: projects, database, assets, config, extensions, Lua
+crates/cardforge-app    Tauri desktop shell: window, commands, asset protocol
+ui/                     React + TypeScript interface
+builtin/effects/        official effects shipped with the app
+e2e/                    WebdriverIO tests against the real app
+scripts/                Windows install check
+docs/                   documentation (start with docs/architecture.md)
+```
+
+## Documentation
+
+| Topic | File |
+| --- | --- |
+| Architecture and modules | [docs/architecture.md](docs/architecture.md) |
+| Project folder format | [docs/project-format.md](docs/project-format.md) |
+| Database | [docs/database.md](docs/database.md) |
+| Assets | [docs/assets.md](docs/assets.md) |
+| Configuration | [docs/configuration.md](docs/configuration.md) |
+| Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
+| Lua scripting API and security | [docs/scripting.md](docs/scripting.md) |
+| Development, testing, packaging | [docs/development.md](docs/development.md) |
+| Decisions log | [docs/decisions.md](docs/decisions.md) |
+| Known issues | [docs/known-issues.md](docs/known-issues.md) |

@@ -1,0 +1,26 @@
+// Navigation registry. Later phases add their sections here by flipping
+// `available` and adding a route in App.tsx; the shell needs no other change.
+
+export interface NavItem {
+  id: string;
+  label: string;
+  path: string;
+  /** Needs an open project to be useful. */
+  requiresProject?: boolean;
+  /** False for sections planned in later phases (shown disabled, never as empty screens). */
+  available: boolean;
+  phase?: number;
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  { id: "home", label: "Home", path: "/", available: true },
+  { id: "projects", label: "Projects", path: "/projects", available: true },
+  { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true },
+  { id: "cards", label: "Cards", path: "/cards", available: false, phase: 2, requiresProject: true },
+  { id: "templates", label: "Templates", path: "/templates", available: false, phase: 3, requiresProject: true },
+  { id: "mechanics", label: "Game rules", path: "/rules", available: false, phase: 4, requiresProject: true },
+  { id: "effects", label: "Effects", path: "/effects", available: false, phase: 5, requiresProject: true },
+  { id: "decks", label: "Deck Builder", path: "/decks", available: false, phase: 6, requiresProject: true },
+  { id: "game", label: "Game Studio", path: "/game", available: false, phase: 7, requiresProject: true },
+  { id: "settings", label: "Settings", path: "/settings", available: true },
+];
