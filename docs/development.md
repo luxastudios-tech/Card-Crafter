@@ -43,7 +43,7 @@ On Windows, also set `NATIVE_DRIVER` to an `msedgedriver.exe` that matches your 
 `.github/workflows/ci.yml` runs on every push to `main`, on pull requests and on tags:
 
 - **Linux:** all Rust tests, Clippy, the UI type check and tests, a debug app build, and the end-to-end tests under Xvfb.
-- **Windows:** core tests, UI tests, the release installer build, the install check script, and the end-to-end tests with Edge WebDriver. The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
+- **Windows:** core tests, UI tests, the release installer build, the install check script, and the end-to-end tests with Edge WebDriver (non-blocking for now, see known issues). The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
 
 ## Packaging
 
