@@ -4,6 +4,12 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-06 | Phase order changed: Game Configuration (Phase A) before Card Management (Phase B), then templates, mechanics, decks, game, multiplayer | Requested by the project owner; card types and elements are defined before cards and templates are built on them |
+| 2026-12-06 | Six setup tables with an identical shape plus a typed JSON document per item | One generic code path for six kinds; the documents can evolve without schema changes |
+| 2026-12-06 | All cross-references found by one function (`setup::refs::collect`) | Save checks, delete checks, usage lists and the setup check cannot disagree |
+| 2026-12-06 | Deleting is refused while an item is in use; only element interactions and rarity copy limits are cleaned automatically | Never silently breaks user content |
+| 2026-12-06 | Demo content is a rule set file imported through the normal import path, flagged `is_demo`; editing an item clears the flag | One import path; demo removal never touches what the user changed |
+| 2026-12-06 | Element interactions are free labels, not fixed strong/weak values | What an interaction does belongs to effects and rules, not to the element |
 | 2026-12-06 | WebView2 delivered by the embedded bootstrapper, not the 127 MB offline installer | Windows 10 and 11 ship WebView2; keeps the installer small. Revisit if users report offline PCs without WebView2. |
 | 2026-12-06 | Own migration runner instead of `rusqlite_migration` | Needs pre-migration backups and a report of applied steps; about 60 tested lines |
 | 2026-12-06 | Effect manifests validated in Rust; JSON Schema shipped as an editor aid only | One authoritative validator; avoids a schema-engine dependency |

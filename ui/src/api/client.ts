@@ -8,15 +8,26 @@ import type {
   Asset,
   AssetKind,
   BackupEntry,
+  Card,
   CoreError,
+  DeleteReport,
+  DemoRemovalReport,
+  GameRules,
   EffectRegistry,
   ImportResult,
   ListedProject,
   ProjectSummary,
   ProjectView,
   RevealTarget,
+  RulesetImportOptions,
+  RulesetImportReport,
+  RulesetPreview,
   ScanReport,
   SettingsPatch,
+  SetupItem,
+  SetupKind,
+  SetupSnapshot,
+  Usage,
   ValidationReport,
 } from "./types";
 
@@ -38,7 +49,8 @@ export const api = {
   updateSettings: (patch: SettingsPatch) => call<AppConfig>("update_settings", { patch }),
 
   listProjects: () => call<ListedProject[]>("list_projects"),
-  createProject: (name: string, description: string) => call<ProjectView>("create_project", { name, description }),
+  createProject: (name: string, description: string, includeDemo = false) =>
+    call<ProjectView>("create_project", { name, description, includeDemo }),
   openProject: (path: string) => call<ProjectView>("open_project", { path }),
   closeProject: () => call<void>("close_project"),
   currentProject: () => call<ProjectView | null>("current_project"),
@@ -60,6 +72,22 @@ export const api = {
     call<ProjectView>("restore_backup", { backupPath, confirmed }),
   exportProject: (destFile: string) => call<string>("export_project", { destFile }),
   importProject: (archive: string) => call<ProjectSummary>("import_project", { archive }),
+
+  getSetup: () => call<SetupSnapshot>("get_setup"),
+  saveSetupItem: (kind: SetupKind, item: { id: string | null; name: string; data: unknown }) =>
+    call<SetupItem>("save_setup_item", { kind, item }),
+  setupItemUsages: (kind: SetupKind, id: string) => call<Usage[]>("setup_item_usages", { kind, id }),
+  deleteSetupItem: (kind: SetupKind, id: string, confirmed: boolean) =>
+    call<DeleteReport>("delete_setup_item", { kind, id, confirmed }),
+  reorderSetupItems: (kind: SetupKind, ids: string[]) => call<void>("reorder_setup_items", { kind, ids }),
+  saveRules: (rules: GameRules) => call<GameRules>("save_rules", { rules }),
+  addDemoContent: () => call<RulesetImportReport>("add_demo_content"),
+  removeDemoContent: (confirmed: boolean) => call<DemoRemovalReport>("remove_demo_content", { confirmed }),
+  exportRuleset: (destFile: string) => call<string>("export_ruleset", { destFile }),
+  previewRuleset: (file: string) => call<RulesetPreview>("preview_ruleset", { file }),
+  importRuleset: (file: string, options: RulesetImportOptions, confirmed: boolean) =>
+    call<RulesetImportReport>("import_ruleset", { file, options, confirmed }),
+  listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),
 
   discoverEffects: () => call<EffectRegistry>("discover_effects"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),

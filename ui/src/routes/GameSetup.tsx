@@ -1,0 +1,527 @@
+// Game setup: card types, elements, resources, keywords, summoning
+// requirements, rarities and rules for the open project.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Navigate } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
+import type { Asset, RulesetImportOptions, RulesetImportReport, RulesetPreview, SetupItem, SetupKind, SetupSnapshot, Usage } from "../api/types";
+import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
+import { Check, MoveButtons, moveItem } from "../setup/controls";
+import {
+  CardTypeEditor,
+  ElementEditor,
+  KeywordEditor,
+  RarityEditor,
+  RequirementEditor,
+  ResourceEditor,
+  emptyCardType,
+  emptyElement,
+  emptyKeyword,
+  emptyRarity,
+  emptyRequirement,
+  emptyResource,
+  type EditorProps,
+} from "../setup/editors";
+import { RulesEditor } from "../setup/RulesEditor";
+import { useApp } from "../state/AppContext";
+
+type Tab = SetupKind | "rules";
+
+interface KindConfig {
+  kind: SetupKind;
+  tab: string;
+  singular: string;
+  intro: string;
+  items: (s: SetupSnapshot) => SetupItem[];
+  empty: (s: SetupSnapshot) => unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  Editor: (p: EditorProps<any>) => ReactNode;
+  summary: (item: SetupItem, s: SetupSnapshot) => string;
+}
+
+const KINDS: KindConfig[] = [
+  {
+    kind: "cardType",
+    tab: "Card types",
+    singular: "card type",
+    intro: "Card types decide which fields a card has, what it needs to be played and where it can go.",
+    items: (s) => s.cardTypes,
+    empty: () => emptyCardType(),
+    Editor: CardTypeEditor,
+    summary: (i) => `${(i.data as { fields: unknown[] }).fields.length} fields`,
+  },
+  {
+    kind: "element",
+    tab: "Elements",
+    singular: "element",
+    intro: "Elements group cards and can interact with each other.",
+    items: (s) => s.elements,
+    empty: () => emptyElement(),
+    Editor: ElementEditor,
+    summary: (i) => `${Object.keys((i.data as { relations: object }).relations).length} interactions`,
+  },
+  {
+    kind: "resource",
+    tab: "Resources",
+    singular: "resource",
+    intro: "Anything players count: energy, gold, health, actions. Nothing assumes mana exists.",
+    items: (s) => s.resources,
+    empty: () => emptyResource(),
+    Editor: ResourceEditor,
+    summary: (i) => {
+      const d = i.data as { startingValue: number; generation: { perTurn: number } };
+      return `starts at ${d.startingValue}${d.generation.perTurn ? `, +${d.generation.perTurn} per turn` : ""}`;
+    },
+  },
+  {
+    kind: "keyword",
+    tab: "Keywords",
+    singular: "keyword",
+    intro: "Named abilities shown on cards.",
+    items: (s) => s.keywords,
+    empty: () => emptyKeyword(),
+    Editor: KeywordEditor,
+    summary: (i) => (i.data as { reminderText: string }).reminderText,
+  },
+  {
+    kind: "requirement",
+    tab: "Summoning",
+    singular: "summoning requirement",
+    intro: "Conditions a card must meet to be played. Attach them to card types, or to single cards with a Summoning requirements field.",
+    items: (s) => s.requirements,
+    empty: (s) => emptyRequirement(s),
+    Editor: RequirementEditor,
+    summary: (i) => (i.data as { description: string }).description,
+  },
+  {
+    kind: "rarity",
+    tab: "Rarities",
+    singular: "rarity",
+    intro: "Rarity levels, in order from most to least common.",
+    items: (s) => s.rarities,
+    empty: () => emptyRarity(),
+    Editor: RarityEditor,
+    summary: () => "",
+  },
+];
+
+export function GameSetup() {
+  const { project } = useApp();
+  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [version, setVersion] = useState(0);
+  const [tab, setTab] = useState<Tab>("cardType");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
+  const [importing, setImporting] = useState<{ file: string; preview: RulesetPreview } | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
+      setSnap(s);
+      setAssets(a);
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (project) void reload();
+  }, [project, reload]);
+
+  if (!project) return <Navigate to="/projects" replace />;
+  const readOnly = project.readOnly;
+  const hasDemo =
+    !!snap && [snap.cardTypes, snap.elements, snap.resources, snap.keywords, snap.requirements, snap.rarities].some((l) => l.some((i) => i.isDemo));
+
+  async function addDemo() {
+    setError(null);
+    try {
+      const r = await api.addDemoContent();
+      await reload();
+      setNotice(
+        r.added.length || r.cardsAdded
+          ? `Added ${r.added.length} demo setup items and ${r.cardsAdded} demo cards. ${r.rules}`
+          : "The demo content is already in this project.",
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function removeDemo() {
+    setConfirmRemoveDemo(false);
+    setError(null);
+    try {
+      const r = await api.removeDemoContent(true);
+      await reload();
+      setNotice(
+        <>
+          Removed {r.removed.length} demo items{r.rulesRemoved ? " and the demo game rules" : ""}.
+          {r.kept.length > 0 && <> Kept because your own content uses them: {r.kept.join(", ")}.</>}
+        </>,
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function exportRuleset() {
+    setError(null);
+    try {
+      const dest = await dialogs.saveRuleset(`${project!.summary.name} rules.json`);
+      if (dest) {
+        await api.exportRuleset(dest);
+        setNotice(`Rule set exported to ${dest}.`);
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function startImport() {
+    setError(null);
+    try {
+      const file = await dialogs.pickRuleset();
+      if (file) setImporting({ file, preview: await api.previewRuleset(file) });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Game setup"
+        subtitle="Define the building blocks of your game. Items marked Demo are examples you can edit or remove."
+        actions={
+          <>
+            <button onClick={() => void addDemo()} disabled={readOnly}>
+              Add demo content
+            </button>
+            <button onClick={() => setConfirmRemoveDemo(true)} disabled={readOnly || !hasDemo}>
+              Remove demo content
+            </button>
+            <button onClick={() => void exportRuleset()}>Export rule set…</button>
+            <button onClick={() => void startImport()} disabled={readOnly}>
+              Import rule set…
+            </button>
+          </>
+        }
+      />
+      {error && (
+        <Notice kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {notice && (
+        <Notice kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
+      )}
+      {snap && snap.problems.length > 0 && (
+        <Notice kind="warning">
+          The setup needs attention:
+          <ul>
+            {snap.problems.map((p, i) => (
+              <li key={i}>
+                {p.source}: {p.message}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+
+      <div className="tabs" role="tablist" aria-label="Setup sections">
+        {KINDS.map((k) => (
+          <button key={k.kind} role="tab" aria-selected={tab === k.kind} className={tab === k.kind ? "active" : ""} onClick={() => setTab(k.kind)}>
+            {k.tab}
+            {snap && <span className="count">{k.items(snap).length}</span>}
+          </button>
+        ))}
+        <button role="tab" aria-selected={tab === "rules"} className={tab === "rules" ? "active" : ""} onClick={() => setTab("rules")}>
+          Rules
+        </button>
+      </div>
+
+      {!snap && !error && <p className="muted">Loading…</p>}
+      {snap && tab === "rules" && (
+        <section className="panel" role="tabpanel" aria-label="Rules">
+          <RulesEditor key={version} snap={snap} onSaved={reload} disabled={readOnly} />
+        </section>
+      )}
+      {snap &&
+        KINDS.filter((k) => k.kind === tab).map((k) => (
+          <ItemTab key={`${k.kind}-${version}`} config={k} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
+        ))}
+
+      {confirmRemoveDemo && (
+        <ConfirmDialog
+          title="Remove demo content"
+          danger
+          confirmLabel="Remove demo content"
+          message={
+            <p>
+              This removes the demo cards and every demo setup item that your own content does not use. Demo items you have edited are yours now and are
+              kept. Removed items are recorded in the project&apos;s audit log, and you can add the demo content again at any time.
+            </p>
+          }
+          onConfirm={() => void removeDemo()}
+          onCancel={() => setConfirmRemoveDemo(false)}
+        />
+      )}
+      {importing && (
+        <ImportModal
+          file={importing.file}
+          preview={importing.preview}
+          rulesConfigured={snap?.rulesConfigured ?? false}
+          onClose={() => setImporting(null)}
+          onDone={async (r) => {
+            setImporting(null);
+            await reload();
+            setNotice(
+              <>
+                Imported {r.added.length} items{r.replaced.length ? `, replaced ${r.replaced.length}` : ""}. {r.rules}
+                {r.keptExisting.length > 0 && <> Already in this project, kept as they are: {r.keptExisting.join(", ")}.</>}
+                {r.warnings.length > 0 && <> {r.warnings.join(" ")}</>}
+              </>,
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ImportModal({
+  file,
+  preview,
+  rulesConfigured,
+  onClose,
+  onDone,
+}: {
+  file: string;
+  preview: RulesetPreview;
+  rulesConfigured: boolean;
+  onClose: () => void;
+  onDone: (r: RulesetImportReport) => Promise<void>;
+}) {
+  const [opts, setOpts] = useState<RulesetImportOptions>({ replaceExisting: false, includeRules: true, replaceRules: false });
+  const [error, setError] = useState<string | null>(null);
+  const replacing = opts.replaceExisting || opts.replaceRules;
+  async function run() {
+    setError(null);
+    try {
+      await onDone(await api.importRuleset(file, opts, replacing));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+  return (
+    <Modal title="Import rule set" onClose={onClose}>
+      <div className="stack">
+        <p>
+          <strong>{preview.name || "Unnamed rule set"}</strong> with {preview.itemCount} items{preview.hasRules ? " and game rules" : ""}.
+        </p>
+        <p className="muted small">Items with the same name as one in this project are not duplicated; the existing one is used.</p>
+        {preview.hasRules && !rulesConfigured && <Check label="Import the game rules" checked={opts.includeRules} onChange={(includeRules) => setOpts({ ...opts, includeRules })} />}
+        {preview.hasRules && rulesConfigured && (
+          <Check label="Replace this project's game rules" checked={opts.replaceRules} onChange={(replaceRules) => setOpts({ ...opts, replaceRules })} />
+        )}
+        <Check label="Replace items that came from this same rule set before" checked={opts.replaceExisting} onChange={(replaceExisting) => setOpts({ ...opts, replaceExisting })} />
+        {replacing && <Notice kind="warning">Replacing overwrites your current versions of those items. Make a backup first if you may want them back.</Notice>}
+        {error && <Notice kind="error">{error}</Notice>}
+        <div className="modal-actions">
+          <button onClick={onClose}>Cancel</button>
+          <button className={replacing ? "danger" : "primary"} onClick={() => void run()}>
+            {replacing ? "Import and replace" : "Import"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function ItemTab({ config, snap, assets, reload, readOnly }: { config: KindConfig; snap: SetupSnapshot; assets: Asset[]; reload: () => Promise<void>; readOnly: boolean }) {
+  const items = config.items(snap);
+  const [selected, setSelected] = useState<string | "new" | null>(items[0]?.id ?? null);
+  const current = selected && selected !== "new" ? items.find((i) => i.id === selected) ?? null : null;
+  const [name, setName] = useState(current?.name ?? "");
+  const [data, setData] = useState<unknown>(current?.data ?? null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [deleting, setDeleting] = useState<{ item: SetupItem; usages: Usage[] } | null>(null);
+  const [order, setOrder] = useState(items.map((i) => i.id));
+
+  function select(id: string | "new") {
+    setSelected(id);
+    setError(null);
+    setSaved(false);
+    if (id === "new") {
+      setName("");
+      setData(config.empty(snap));
+    } else {
+      const it = items.find((i) => i.id === id)!;
+      setName(it.name);
+      setData(it.data);
+    }
+  }
+
+  const dirty = selected === "new" || (current && (name !== current.name || JSON.stringify(data) !== JSON.stringify(current.data)));
+
+  async function save() {
+    setError(null);
+    try {
+      const it = await api.saveSetupItem(config.kind, { id: selected === "new" ? null : selected, name, data });
+      // Reloading remounts this tab; remember which item to show.
+      sessionStorage.setItem(`setup-selected-${config.kind}`, it.id);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  useEffect(() => {
+    const remembered = sessionStorage.getItem(`setup-selected-${config.kind}`);
+    if (remembered && items.some((i) => i.id === remembered)) {
+      sessionStorage.removeItem(`setup-selected-${config.kind}`);
+      select(remembered);
+      setSaved(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function askDelete(item: SetupItem) {
+    setError(null);
+    try {
+      setDeleting({ item, usages: await api.setupItemUsages(config.kind, item.id) });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function confirmDelete() {
+    const d = deleting!;
+    setDeleting(null);
+    try {
+      await api.deleteSetupItem(config.kind, d.item.id, true);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function move(from: number, to: number) {
+    const next = moveItem(order, from, to);
+    setOrder(next);
+    try {
+      await api.reorderSetupItems(config.kind, next);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const blocking = deleting?.usages.filter((u) => u.blocking) ?? [];
+  const soft = deleting?.usages.filter((u) => !u.blocking) ?? [];
+  const sorted = order.map((id) => items.find((i) => i.id === id)).filter((i): i is SetupItem => !!i);
+
+  return (
+    <section className="split" role="tabpanel" aria-label={config.tab}>
+      <div className="panel list-panel">
+        <div className="panel-head">
+          <h2>{config.tab}</h2>
+          <button className="primary" onClick={() => select("new")} disabled={readOnly}>
+            New {config.singular}
+          </button>
+        </div>
+        <p className="muted small">{config.intro}</p>
+        {items.length === 0 && <p className="muted">None yet. Create one, or add the demo content to see examples.</p>}
+        <ul className="item-list" aria-label={`${config.tab} list`}>
+          {sorted.map((it, i) => (
+            <li key={it.id} className={selected === it.id ? "selected" : ""}>
+              <button className="item-button" onClick={() => select(it.id)}>
+                <strong>{it.name}</strong>
+                {it.isDemo && <span className="badge">Demo</span>}
+                <small className="muted">{config.summary(it, snap)}</small>
+              </button>
+              <MoveButtons index={i} length={sorted.length} onMove={(a, b) => void move(a, b)} label={it.name} disabled={readOnly} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="panel editor-panel">
+        {selected === null && <p className="muted">Select an item to edit it.</p>}
+        {selected !== null && data !== null && (
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
+            }}
+          >
+            <div className="panel-head">
+              <h2>{selected === "new" ? `New ${config.singular}` : name || current?.name}</h2>
+              {current?.isDemo && <span className="badge">Demo: editing makes it yours</span>}
+            </div>
+            <label>
+              Name
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} disabled={readOnly} required />
+            </label>
+            <config.Editor data={data} onChange={(d: unknown) => setData(d)} snap={snap} assets={assets} selfId={current?.id ?? null} disabled={readOnly} />
+            {error && <Notice kind="error">{error}</Notice>}
+            {saved && !dirty && <Notice kind="success">Saved.</Notice>}
+            <div className="actions sticky-actions">
+              <button type="submit" className="primary" disabled={readOnly || !dirty}>
+                {selected === "new" ? `Create ${config.singular}` : "Save"}
+              </button>
+              {current && (
+                <button type="button" disabled={readOnly || !dirty} onClick={() => select(current.id)}>
+                  Discard changes
+                </button>
+              )}
+              {current && (
+                <button type="button" className="danger-text" disabled={readOnly} onClick={() => void askDelete(current)}>
+                  Delete
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+      {deleting && blocking.length > 0 && (
+        <Modal title={`Can't delete "${deleting.item.name}"`} onClose={() => setDeleting(null)}>
+          <p>It is still used by:</p>
+          <ul>
+            {blocking.map((u, i) => (
+              <li key={i}>
+                {u.sourceKind === "rules" ? "Game rules" : u.sourceName} <span className="muted">({u.detail})</span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">Remove those uses first, then delete it.</p>
+          <div className="modal-actions">
+            <button onClick={() => setDeleting(null)}>Close</button>
+          </div>
+        </Modal>
+      )}
+      {deleting && blocking.length === 0 && (
+        <ConfirmDialog
+          title={`Delete "${deleting.item.name}"?`}
+          danger
+          confirmLabel="Delete"
+          message={
+            <>
+              <p>The deleted {config.singular} is recorded in the project&apos;s audit log.</p>
+              {soft.length > 0 && <p>These references to it will be removed: {soft.map((u) => `${u.sourceName} (${u.detail})`).join(", ")}.</p>}
+            </>
+          }
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </section>
+  );
+}

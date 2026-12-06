@@ -145,3 +145,209 @@ export interface SettingsPatch {
 }
 
 export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "logs" | "config";
+
+// ---------------------------------------------------------------- game setup
+// Mirrors crates/cardforge-core/src/setup/model.rs.
+
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity";
+
+export interface SetupItem<D = unknown> {
+  id: string;
+  kind: SetupKind;
+  name: string;
+  sortOrder: number;
+  isDemo: boolean;
+  data: D;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type FieldKind =
+  | "text"
+  | "longText"
+  | "number"
+  | "boolean"
+  | "choice"
+  | "tags"
+  | "image"
+  | "element"
+  | "keywords"
+  | "rarity"
+  | "cost"
+  | "requirements";
+
+export interface FieldDef {
+  id: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  default?: unknown;
+  help?: string;
+  options?: string[];
+  multiple?: boolean;
+  min?: number | null;
+  max?: number | null;
+}
+
+export interface CardTypeData {
+  description: string;
+  color: string | null;
+  fields: FieldDef[];
+  requirementIds: string[];
+  restrictions: { maxCopiesPerDeck: number | null; playZones: string[] };
+}
+
+export interface ElementData {
+  description: string;
+  color: string;
+  iconAssetId: string | null;
+  relations: Record<string, string>;
+}
+
+export interface ResourceData {
+  description: string;
+  color: string;
+  iconAssetId: string | null;
+  startingValue: number;
+  minValue: number;
+  maxValue: number | null;
+  generation: { perTurn: number; phase: string; resetEachTurn: boolean };
+}
+
+export type KeywordKind = "passive" | "triggered" | "activated";
+export interface KeywordData {
+  description: string;
+  reminderText: string;
+  kind: KeywordKind;
+  behavior: null;
+}
+
+export type Owner = "self" | "opponent" | "any";
+export type Comparison = "atLeast" | "atMost" | "exactly";
+export type Condition =
+  | { type: "all"; conditions: Condition[] }
+  | { type: "any"; conditions: Condition[] }
+  | { type: "not"; condition: Condition }
+  | { type: "resourceCost"; resourceId: string; amount: number | null }
+  | { type: "resourceAtLeast"; resourceId: string; amount: number }
+  | {
+      type: "cardCount";
+      zone: string;
+      owner: Owner;
+      cardTypeId: string | null;
+      elementId: string | null;
+      comparison: Comparison;
+      count: number;
+    }
+  | { type: "custom"; description: string; effectId: string | null };
+
+export interface RequirementData {
+  description: string;
+  condition: Condition;
+}
+
+export interface RarityData {
+  color: string;
+}
+
+export type ZoneRole = "deck" | "hand" | "play" | "discard" | "other";
+export type Visibility = "public" | "owner" | "hidden";
+export interface Zone {
+  id: string;
+  name: string;
+  role: ZoneRole;
+  visibility: Visibility;
+  ordered: boolean;
+  shared: boolean;
+  maxCards: number | null;
+}
+export interface Phase {
+  id: string;
+  name: string;
+  description: string;
+}
+export type WinCondition =
+  | { type: "resourceAtOrBelow"; resourceId: string; value: number }
+  | { type: "resourceAtOrAbove"; resourceId: string; value: number }
+  | { type: "emptyZoneDraw"; zone: string }
+  | { type: "custom"; description: string };
+
+export interface GameRules {
+  players: number;
+  zones: Zone[];
+  phases: Phase[];
+  setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null };
+  winConditions: WinCondition[];
+  deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
+}
+
+export interface Problem {
+  source: string;
+  message: string;
+}
+
+export interface SetupSnapshot {
+  cardTypes: SetupItem<CardTypeData>[];
+  elements: SetupItem<ElementData>[];
+  resources: SetupItem<ResourceData>[];
+  keywords: SetupItem<KeywordData>[];
+  requirements: SetupItem<RequirementData>[];
+  rarities: SetupItem<RarityData>[];
+  rules: GameRules;
+  rulesConfigured: boolean;
+  cardCount: number;
+  problems: Problem[];
+}
+
+export interface Usage {
+  sourceKind: string;
+  sourceId: string;
+  sourceName: string;
+  detail: string;
+  blocking: boolean;
+}
+
+export interface DeleteReport {
+  deleted: string;
+  cleaned: string[];
+}
+
+export interface RulesetImportReport {
+  added: string[];
+  replaced: string[];
+  keptExisting: string[];
+  rules: string;
+  cardsAdded: number;
+  cardsSkipped: string[];
+  warnings: string[];
+}
+
+export interface DemoRemovalReport {
+  removed: string[];
+  kept: string[];
+  rulesRemoved: boolean;
+}
+
+export interface RulesetPreview {
+  name: string;
+  exportedWith: string;
+  itemCount: number;
+  hasRules: boolean;
+}
+
+export interface RulesetImportOptions {
+  replaceExisting: boolean;
+  includeRules: boolean;
+  replaceRules: boolean;
+}
+
+export interface Card {
+  id: string;
+  cardTypeId: string;
+  name: string;
+  isDemo: boolean;
+  values: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}

@@ -1,4 +1,4 @@
-# Known issues and limitations (Phase 1)
+# Known issues and limitations
 
 | Area | Issue | Impact | Plan |
 | --- | --- | --- | --- |
@@ -7,9 +7,13 @@
 | Lua | Wall-clock and instruction limits are checked between VM instructions; a single long C call (for example `table.concat` on a huge table) can overrun 250 ms slightly | Bounded by the 16 MB memory limit | Revisit with the real engine in Phase 5 |
 | Lua | Pattern functions limit subject size (8 KB) and repetition operators (2) | Rare legitimate patterns may be refused | Tune limits when real effects exist |
 | Lua | `xpcall` handlers run after the stack unwinds | No stack inspection in handlers (there is no debug library anyway) | None needed |
-| End-to-end tests | On the Windows CI runner, tauri-driver with Edge WebDriver fails to create a session ("DevToolsActivePort file doesn't exist"). The step runs as non-blocking. The same 8 end-to-end tests pass on Linux, and the Windows install check launches the installed app and verifies startup, settings and data locations | Windows UI flows are covered by Linux end-to-end tests and manual testing, not automated on Windows yet | Investigate WebView2 remote-debugging setup on the runner |
+| End-to-end tests | On the Windows CI runner, tauri-driver with Edge WebDriver fails to create a session ("DevToolsActivePort file doesn't exist"). The step runs as non-blocking. The same 10 end-to-end tests pass on Linux, and the Windows install check launches the installed app and verifies startup, settings and data locations | Windows UI flows are covered by Linux end-to-end tests and manual testing, not automated on Windows yet | Investigate WebView2 remote-debugging setup on the runner |
 | End-to-end tests | Native file dialogs cannot be driven by WebDriver; asset import is tested by calling the same command the button uses | The dialog wiring itself is covered only by manual testing | Manual checklist |
 | Projects | Renaming a project changes its display name, not its folder name | Folder and name can differ | By design (identity is the UUID) |
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
-| Backups | Pre-migration database copies are listed but can only be restored manually | Rare (only after a schema upgrade) | Add a restore button when the first schema upgrade ships |
+| Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older CardForge | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
+| Game setup | Keyword behaviors and summoning requirements are stored and validated but do nothing in play | Expected until the mechanics and game engines exist; the screens say so | Phase 5 and Phase 7 |
+| Game setup | Deck-building limits are stored but not checked | No decks exist yet | Deck Builder phase |
+| Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
+| Cards | The Cards list is read-only and searches names only | Creating and editing cards is the Card Management phase | Phase B |

@@ -55,6 +55,43 @@ describe("CardForge foundation", () => {
     assert.equal(manifest.name, "E2E Game");
   });
 
+  it("creates the project with demo game setup and cards", async () => {
+    await nav("Game setup");
+    await heading("Game setup");
+    const list = await $('ul[aria-label="Card types list"]');
+    await list.$("strong=Unit").waitForDisplayed();
+    await snap("game-setup-card-types");
+    await (await $('button[role="tab"]*=Summoning')).click();
+    await (await $('ul[aria-label="Summoning list"]')).$("strong=Fire attunement").click();
+    await snap("game-setup-summoning");
+    await (await $('button[role="tab"]=Rules')).click();
+    await (await $('input[aria-label="Zone name"]')).waitForDisplayed();
+    await snap("game-setup-rules");
+    await nav("Cards");
+    await heading("Cards");
+    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 8, {
+      timeoutMsg: "expected the 8 demo cards",
+    });
+    await snap("cards");
+  });
+
+  it("creates an element through the setup screen and stores it in the project database", async () => {
+    await nav("Game setup");
+    await heading("Game setup");
+    await (await $('button[role="tab"]*=Elements')).click();
+    await (await $("button=New element")).click();
+    const form = await $(".editor-panel form");
+    await form.$("label=Name").$("input").setValue("Air");
+    await form.$('input[aria-label="Interaction against Earth"]').setValue("strong");
+    await form.$("button=Create element").click();
+    await (await $('ul[aria-label="Elements list"]')).$("strong=Air").waitForDisplayed();
+    const data = await browser.execute(() => window.__TAURI_INTERNALS__.invoke("get_setup"));
+    const air = data.elements.find((e) => e.name === "Air");
+    assert.ok(air, "Air saved");
+    assert.equal(Object.values(air.data.relations)[0], "strong");
+    assert.equal(data.problems.length, 0, JSON.stringify(data.problems));
+  });
+
   it("imports an image asset and displays it through the asset protocol", async () => {
     // File pickers are native dialogs that WebDriver cannot drive, so the test
     // calls the same import command the "Import files…" button uses.

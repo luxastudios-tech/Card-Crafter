@@ -39,7 +39,7 @@ User data on disk: config.json, project folders (project.json + game.db + assets
 
 ## UI structure
 
-- `ui/src/nav.ts` is the navigation registry. Sections planned for later phases (Cards, Templates, Game rules, Effects, Deck Builder, Game Studio) appear disabled with their phase number, never as empty screens. A later phase adds its route in `App.tsx` and sets `available: true`.
+- `ui/src/nav.ts` is the navigation registry. Game setup and Cards are available. Sections planned for later phases (Templates, Effects, Deck Builder, Game Studio) appear disabled with their phase number, never as empty screens. A later phase adds its route in `App.tsx` and sets `available: true`.
 - `ui/src/api/client.ts` is the only module that calls Tauri. Tests mock it.
 - `ui/src/state/AppContext.tsx` holds app info, configuration and the open project.
 

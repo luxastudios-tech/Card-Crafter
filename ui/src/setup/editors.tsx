@@ -1,0 +1,425 @@
+// Editors for each kind of setup item. Each takes the item's data document
+// and reports changes; saving is handled by the surrounding tab.
+import type {
+  Asset,
+  CardTypeData,
+  ElementData,
+  FieldDef,
+  FieldKind,
+  KeywordData,
+  KeywordKind,
+  RarityData,
+  RequirementData,
+  ResourceData,
+  SetupSnapshot,
+} from "../api/types";
+import { ConditionEditor } from "./ConditionEditor";
+import { Check, ColorInput, IconPicker, MoveButtons, NumberInput, moveItem } from "./controls";
+import { FIELD_KIND_LABELS, slugify } from "./format";
+
+export interface EditorProps<D> {
+  data: D;
+  onChange: (d: D) => void;
+  snap: SetupSnapshot;
+  assets: Asset[];
+  selfId: string | null;
+  disabled?: boolean;
+}
+
+function Description({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  return (
+    <label>
+      Description
+      <textarea rows={2} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} maxLength={5000} />
+    </label>
+  );
+}
+
+// ------------------------------------------------------------------ rarity
+
+export const emptyRarity = (): RarityData => ({ color: "#8a8f98" });
+
+export function RarityEditor({ data, onChange, disabled }: EditorProps<RarityData>) {
+  return <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />;
+}
+
+// ----------------------------------------------------------------- element
+
+export const emptyElement = (): ElementData => ({ description: "", color: "#e4572e", iconAssetId: null, relations: {} });
+const RELATION_PRESETS = ["strong", "weak", "immune", "resists"];
+
+export function ElementEditor({ data, onChange, snap, assets, selfId, disabled }: EditorProps<ElementData>) {
+  const others = snap.elements.filter((e) => e.id !== selfId);
+  return (
+    <>
+      <div className="row wrap">
+        <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+        <IconPicker value={data.iconAssetId} assets={assets} onChange={(iconAssetId) => onChange({ ...data, iconAssetId })} disabled={disabled} />
+      </div>
+      <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <fieldset>
+        <legend>Interactions with other elements</legend>
+        <p className="muted small">
+          Describe how this element relates to others, for example &quot;strong&quot; or &quot;weak&quot;. What each word does in play is decided by your
+          effects and rules later. Leave blank for no interaction.
+        </p>
+        {others.length === 0 && <p className="muted small">Add more elements to set interactions.</p>}
+        <datalist id="relation-presets">
+          {RELATION_PRESETS.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <table className="table compact">
+          <tbody>
+            {others.map((o) => (
+              <tr key={o.id}>
+                <td>Against {o.name}</td>
+                <td>
+                  <input
+                    list="relation-presets"
+                    aria-label={`Interaction against ${o.name}`}
+                    value={data.relations[o.id] ?? ""}
+                    maxLength={24}
+                    disabled={disabled}
+                    onChange={(e) => {
+                      const relations = { ...data.relations };
+                      if (e.target.value.trim()) relations[o.id] = e.target.value;
+                      else delete relations[o.id];
+                      onChange({ ...data, relations });
+                    }}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </fieldset>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- resource
+
+export const emptyResource = (): ResourceData => ({
+  description: "",
+  color: "#3b82f6",
+  iconAssetId: null,
+  startingValue: 0,
+  minValue: 0,
+  maxValue: null,
+  generation: { perTurn: 0, phase: "", resetEachTurn: false },
+});
+
+export function ResourceEditor({ data, onChange, snap, assets, disabled }: EditorProps<ResourceData>) {
+  const gen = data.generation;
+  return (
+    <>
+      <div className="row wrap">
+        <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+        <IconPicker value={data.iconAssetId} assets={assets} onChange={(iconAssetId) => onChange({ ...data, iconAssetId })} disabled={disabled} />
+      </div>
+      <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <div className="row wrap">
+        <NumberInput label="Starting value" value={data.startingValue} disabled={disabled} onChange={(v) => onChange({ ...data, startingValue: v ?? 0 })} />
+        <NumberInput label="Minimum" value={data.minValue} disabled={disabled} onChange={(v) => onChange({ ...data, minValue: v ?? 0 })} />
+        <NumberInput label="Maximum" value={data.maxValue} allowEmpty disabled={disabled} onChange={(v) => onChange({ ...data, maxValue: v })} />
+      </div>
+      <fieldset>
+        <legend>Generation</legend>
+        <div className="row wrap">
+          <NumberInput label="Gained each turn" value={gen.perTurn} disabled={disabled} onChange={(v) => onChange({ ...data, generation: { ...gen, perTurn: v ?? 0 } })} />
+          <label>
+            During phase
+            <select value={gen.phase} disabled={disabled} onChange={(e) => onChange({ ...data, generation: { ...gen, phase: e.target.value } })}>
+              <option value="">First phase of the turn</option>
+              {snap.rules.phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {gen.phase && !snap.rules.phases.some((p) => p.id === gen.phase) && <option value={gen.phase}>{gen.phase} (missing)</option>}
+            </select>
+          </label>
+          <Check label="Unspent amount is lost each turn" checked={gen.resetEachTurn} disabled={disabled} onChange={(resetEachTurn) => onChange({ ...data, generation: { ...gen, resetEachTurn } })} />
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
+// ----------------------------------------------------------------- keyword
+
+export const emptyKeyword = (): KeywordData => ({ description: "", reminderText: "", kind: "passive", behavior: null });
+
+export function KeywordEditor({ data, onChange, disabled }: EditorProps<KeywordData>) {
+  return (
+    <>
+      <label>
+        Kind
+        <select value={data.kind} disabled={disabled} onChange={(e) => onChange({ ...data, kind: e.target.value as KeywordKind })}>
+          <option value="passive">Passive (always on)</option>
+          <option value="triggered">Triggered (reacts to an event)</option>
+          <option value="activated">Activated (the player uses it)</option>
+        </select>
+      </label>
+      <label>
+        Reminder text
+        <input value={data.reminderText} maxLength={200} disabled={disabled} onChange={(e) => onChange({ ...data, reminderText: e.target.value })} placeholder="Short text shown on cards" />
+      </label>
+      <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <p className="notice notice-info small">
+        Behavior: not connected yet. Keywords are saved and shown on cards now; what they do in play is added with the mechanics engine.
+      </p>
+    </>
+  );
+}
+
+// ------------------------------------------------------------- requirement
+
+export const emptyRequirement = (snap: SetupSnapshot): RequirementData => ({
+  description: "",
+  condition: { type: "resourceCost", resourceId: snap.resources[0]?.id ?? "", amount: null },
+});
+
+export function RequirementEditor({ data, onChange, snap, disabled }: EditorProps<RequirementData>) {
+  return (
+    <>
+      <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <ConditionEditor value={data.condition} snap={snap} disabled={disabled} onChange={(condition) => onChange({ ...data, condition })} />
+      <p className="muted small">Requirements are checked for mistakes now and enforced once the game engine can play cards.</p>
+    </>
+  );
+}
+
+// --------------------------------------------------------------- card type
+
+export const emptyCardType = (): CardTypeData => ({
+  description: "",
+  color: "#7c5cff",
+  fields: [{ id: "text", label: "Rules text", kind: "longText", required: false }],
+  requirementIds: [],
+  restrictions: { maxCopiesPerDeck: null, playZones: [] },
+});
+
+function newField(existing: FieldDef[]): FieldDef {
+  let n = existing.length + 1;
+  while (existing.some((f) => f.id === `field_${n}`)) n++;
+  return { id: `field_${n}`, label: `Field ${n}`, kind: "text", required: false };
+}
+
+function DefaultInput({ field, onChange, snap, disabled }: { field: FieldDef; onChange: (v: unknown) => void; snap: SetupSnapshot; disabled?: boolean }) {
+  const v = field.default;
+  const common = { "aria-label": `Default for ${field.label}`, disabled };
+  switch (field.kind) {
+    case "text":
+    case "longText":
+      return <input {...common} value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || undefined)} />;
+    case "number":
+      return <input {...common} type="number" className="narrow" value={typeof v === "number" ? v : ""} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />;
+    case "boolean":
+      return (
+        <select {...common} value={v === undefined ? "" : v ? "yes" : "no"} onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value === "yes")}>
+          <option value="">None</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      );
+    case "choice":
+      if (field.multiple) return <span className="muted small">None</span>;
+      return (
+        <select {...common} value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || undefined)}>
+          <option value="">None</option>
+          {(field.options ?? []).map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      );
+    case "rarity":
+    case "element": {
+      if (field.multiple) return <span className="muted small">None</span>;
+      const list = field.kind === "rarity" ? snap.rarities : snap.elements;
+      return (
+        <select {...common} value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || undefined)}>
+          <option value="">None</option>
+          {list.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    default:
+      return <span className="muted small">None</span>;
+  }
+}
+
+function FieldRow({
+  field,
+  index,
+  count,
+  onChange,
+  onMove,
+  onRemove,
+  snap,
+  disabled,
+}: {
+  field: FieldDef;
+  index: number;
+  count: number;
+  onChange: (f: FieldDef) => void;
+  onMove: (from: number, to: number) => void;
+  onRemove: () => void;
+  snap: SetupSnapshot;
+  disabled?: boolean;
+}) {
+  const setKind = (kind: FieldKind) => {
+    const f: FieldDef = { id: field.id, label: field.label, kind, required: field.required };
+    if (kind === "choice") f.options = ["Option 1"];
+    onChange(f);
+  };
+  return (
+    <div className="field-row">
+      <div className="row wrap">
+        <label>
+          Label
+          <input
+            value={field.label}
+            maxLength={60}
+            disabled={disabled}
+            onChange={(e) => {
+              const label = e.target.value;
+              const autoKey = field.id === slugify(field.label, "field") || /^field_\d+$/.test(field.id);
+              onChange({ ...field, label, id: autoKey ? slugify(label, "field") : field.id });
+            }}
+          />
+        </label>
+        <label>
+          Key
+          <input className="mono key-input" value={field.id} maxLength={40} disabled={disabled} onChange={(e) => onChange({ ...field, id: e.target.value })} />
+        </label>
+        <label>
+          Type
+          <select value={field.kind} disabled={disabled} onChange={(e) => setKind(e.target.value as FieldKind)}>
+            {(Object.keys(FIELD_KIND_LABELS) as FieldKind[]).map((k) => (
+              <option key={k} value={k}>
+                {FIELD_KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Default
+          <DefaultInput
+            field={field}
+            snap={snap}
+            disabled={disabled}
+            onChange={(v) => {
+              const f = { ...field };
+              if (v === undefined) delete f.default;
+              else f.default = v;
+              onChange(f);
+            }}
+          />
+        </label>
+        <Check label="Required" checked={!!field.required} disabled={disabled} onChange={(required) => onChange({ ...field, required })} />
+        {(field.kind === "choice" || field.kind === "element") && (
+          <Check label="Several values" checked={!!field.multiple} disabled={disabled} onChange={(multiple) => onChange({ ...field, multiple, default: undefined })} />
+        )}
+        <span className="spacer" />
+        <MoveButtons index={index} length={count} onMove={onMove} label={`field ${field.label}`} disabled={disabled} />
+        <button type="button" className="link danger-text" onClick={onRemove} disabled={disabled}>
+          Remove
+        </button>
+      </div>
+      {field.kind === "choice" && (
+        <label>
+          Options (comma separated)
+          <input
+            value={(field.options ?? []).join(", ")}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...field, options: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+          />
+        </label>
+      )}
+      {field.kind === "number" && (
+        <div className="row wrap">
+          <NumberInput label="Minimum" value={field.min ?? null} allowEmpty disabled={disabled} onChange={(min) => onChange({ ...field, min: min ?? undefined })} />
+          <NumberInput label="Maximum" value={field.max ?? null} allowEmpty disabled={disabled} onChange={(max) => onChange({ ...field, max: max ?? undefined })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<CardTypeData>) {
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const setFields = (fields: FieldDef[]) => onChange({ ...data, fields });
+  return (
+    <>
+      <ColorInput label="Color" value={data.color ?? "#7c5cff"} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+      <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <fieldset>
+        <legend>Fields</legend>
+        <p className="muted small">Every card of this type has these fields, in this order. Name is always included.</p>
+        {data.fields.map((f, i) => (
+          <FieldRow
+            key={i}
+            field={f}
+            index={i}
+            count={data.fields.length}
+            snap={snap}
+            disabled={disabled}
+            onChange={(nf) => setFields(data.fields.map((x, j) => (j === i ? nf : x)))}
+            onMove={(a, b) => setFields(moveItem(data.fields, a, b))}
+            onRemove={() => setFields(data.fields.filter((_, j) => j !== i))}
+          />
+        ))}
+        <div>
+          <button type="button" disabled={disabled} onClick={() => setFields([...data.fields, newField(data.fields)])}>
+            Add field
+          </button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Summoning requirements</legend>
+        {snap.requirements.length === 0 && <p className="muted small">No summoning requirements defined yet.</p>}
+        <div className="row wrap">
+          {snap.requirements.map((r) => (
+            <Check
+              key={r.id}
+              label={r.name}
+              checked={data.requirementIds.includes(r.id)}
+              disabled={disabled}
+              onChange={() => onChange({ ...data, requirementIds: toggle(data.requirementIds, r.id) })}
+            />
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Restrictions</legend>
+        <NumberInput
+          label="Copies allowed per deck (blank = game default)"
+          value={data.restrictions.maxCopiesPerDeck}
+          allowEmpty
+          min={0}
+          disabled={disabled}
+          onChange={(maxCopiesPerDeck) => onChange({ ...data, restrictions: { ...data.restrictions, maxCopiesPerDeck } })}
+        />
+        <p className="small">Can be played to {data.restrictions.playZones.length === 0 && <span className="muted">(any zone)</span>}</p>
+        <div className="row wrap">
+          {snap.rules.zones.map((z) => (
+            <Check
+              key={z.id}
+              label={z.name}
+              checked={data.restrictions.playZones.includes(z.id)}
+              disabled={disabled}
+              onChange={() => onChange({ ...data, restrictions: { ...data.restrictions, playZones: toggle(data.restrictions.playZones, z.id) } })}
+            />
+          ))}
+          {snap.rules.zones.length === 0 && <span className="muted small">Define zones in Rules first.</span>}
+        </div>
+      </fieldset>
+    </>
+  );
+}

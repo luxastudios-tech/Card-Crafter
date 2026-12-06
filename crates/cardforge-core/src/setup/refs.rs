@@ -1,0 +1,351 @@
+//! Cross-references between setup items, rules, cards and assets.
+//!
+//! [`collect`] lists every reference in a project. Everything that needs to
+//! know "what points at what" (save checks, delete checks, usage lists, the
+//! setup check) is built on it.
+
+use super::model::*;
+use super::{get_item, list_items, load_rules_row};
+use crate::error::CoreResult;
+use crate::fsutil::now_iso;
+use rusqlite::{params, Connection};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+
+/// What a reference points at.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Target {
+    Item(SetupKind, String),
+    Zone(String),
+    Phase(String),
+    Asset(String),
+}
+
+/// The thing holding a reference, described for people.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    /// "card", "cardType", "element", "resource", "keyword", "requirement", "rarity" or "rules".
+    pub source_kind: String,
+    pub source_id: String,
+    pub source_name: String,
+    /// Where inside the source, e.g. "field Element".
+    pub detail: String,
+    /// Blocking references prevent deleting the target. Soft ones are
+    /// cleaned up automatically when it is deleted.
+    pub blocking: bool,
+}
+
+impl Usage {
+    pub fn is(&self, kind: SetupKind, id: &str) -> bool {
+        self.source_kind == kind_code(kind) && self.source_id == id
+    }
+
+    pub fn source_label(&self) -> &'static str {
+        match self.source_kind.as_str() {
+            "card" => "Card",
+            "cardType" => "Card type",
+            "element" => "Element",
+            "resource" => "Resource",
+            "keyword" => "Keyword",
+            "requirement" => "Summoning requirement",
+            "rarity" => "Rarity",
+            _ => "Game rules",
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        if self.source_kind == "rules" {
+            format!("the game rules ({})", self.detail)
+        } else {
+            format!("{} \"{}\" ({})", self.source_label().to_lowercase(), self.source_name, self.detail)
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Ref {
+    pub from: Usage,
+    pub target: Target,
+}
+
+pub fn kind_code(kind: SetupKind) -> &'static str {
+    match kind {
+        SetupKind::CardType => "cardType",
+        SetupKind::Element => "element",
+        SetupKind::Resource => "resource",
+        SetupKind::Keyword => "keyword",
+        SetupKind::Requirement => "requirement",
+        SetupKind::Rarity => "rarity",
+    }
+}
+
+/// A parsed copy of a project's setup, rules, cards and asset ids.
+#[derive(Debug, Default)]
+pub struct State {
+    pub card_types: Vec<(SetupItem, CardTypeData)>,
+    pub elements: Vec<(SetupItem, ElementData)>,
+    pub resources: Vec<(SetupItem, ResourceData)>,
+    pub keywords: Vec<(SetupItem, KeywordData)>,
+    pub requirements: Vec<(SetupItem, RequirementData)>,
+    pub rarities: Vec<(SetupItem, RarityData)>,
+    pub rules: GameRules,
+    pub cards: Vec<Card>,
+    pub assets: HashSet<String>,
+    ids: HashMap<SetupKind, HashMap<String, String>>,
+    /// Stored documents that could not be read.
+    pub load_problems: Vec<super::Problem>,
+}
+
+fn parse<T: serde::de::DeserializeOwned>(items: Vec<SetupItem>, problems: &mut Vec<super::Problem>) -> Vec<(SetupItem, T)> {
+    items
+        .into_iter()
+        .filter_map(|i| match serde_json::from_value::<T>(i.data.clone()) {
+            Ok(d) => Some((i, d)),
+            Err(e) => {
+                problems.push(super::Problem {
+                    source: format!("{} \"{}\"", i.kind.label(), i.name),
+                    message: format!("its stored settings could not be read: {e}"),
+                });
+                None
+            }
+        })
+        .collect()
+}
+
+impl State {
+    pub fn load(conn: &Connection) -> CoreResult<State> {
+        let mut problems = vec![];
+        let mut s = State {
+            card_types: parse(list_items(conn, SetupKind::CardType)?, &mut problems),
+            elements: parse(list_items(conn, SetupKind::Element)?, &mut problems),
+            resources: parse(list_items(conn, SetupKind::Resource)?, &mut problems),
+            keywords: parse(list_items(conn, SetupKind::Keyword)?, &mut problems),
+            requirements: parse(list_items(conn, SetupKind::Requirement)?, &mut problems),
+            rarities: parse(list_items(conn, SetupKind::Rarity)?, &mut problems),
+            rules: match load_rules_row(conn) {
+                Ok(r) => r.unwrap_or_default(),
+                Err(e) => {
+                    problems.push(super::Problem { source: "Game rules".into(), message: e.to_string() });
+                    GameRules::default()
+                }
+            },
+            cards: super::cards::load_all(conn)?,
+            assets: {
+                let mut stmt = conn.prepare("SELECT id FROM assets")?;
+                let ids = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<HashSet<_>, _>>()?;
+                ids
+            },
+            ids: HashMap::new(),
+            load_problems: vec![],
+        };
+        // Items that failed to parse still exist; keep their ids resolvable.
+        for kind in SetupKind::ALL {
+            let all = list_items(conn, kind)?;
+            s.ids.insert(kind, all.into_iter().map(|i| (i.id, i.name)).collect());
+        }
+        s.load_problems = problems;
+        Ok(s)
+    }
+
+    pub fn exists(&self, kind: SetupKind, id: &str) -> bool {
+        self.ids.get(&kind).is_some_and(|m| m.contains_key(id))
+    }
+
+    pub fn name_of(&self, kind: SetupKind, id: &str) -> Option<&str> {
+        self.ids.get(&kind).and_then(|m| m.get(id)).map(|s| s.as_str())
+    }
+
+    pub fn card_type(&self, id: &str) -> Option<&CardTypeData> {
+        self.card_types.iter().find(|(i, _)| i.id == id).map(|(_, d)| d)
+    }
+
+    pub fn resolves(&self, t: &Target) -> bool {
+        match t {
+            Target::Item(k, id) => self.exists(*k, id),
+            Target::Zone(z) => self.rules.zones.iter().any(|x| &x.id == z),
+            Target::Phase(p) => self.rules.phases.iter().any(|x| &x.id == p),
+            Target::Asset(a) => self.assets.contains(a),
+        }
+    }
+
+    pub fn describe_missing(&self, t: &Target) -> String {
+        match t {
+            Target::Item(k, id) => format!("the {} it uses no longer exists ({id})", k.label()),
+            Target::Zone(z) => format!("zone \"{z}\" is not defined in the game rules"),
+            Target::Phase(p) => format!("phase \"{p}\" is not defined in the game rules"),
+            Target::Asset(a) => format!("asset {a} is missing from the project"),
+        }
+    }
+}
+
+fn usage(kind: &str, id: &str, name: &str, detail: impl Into<String>, blocking: bool) -> Usage {
+    Usage { source_kind: kind.into(), source_id: id.into(), source_name: name.into(), detail: detail.into(), blocking }
+}
+
+/// References held by one field value (image, element, keywords, rarity, cost).
+/// Malformed values are ignored here; value validation reports them.
+pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<Target> {
+    use serde_json::Value;
+    let strings = |v: &Value| -> Vec<String> {
+        match v {
+            Value::String(s) => vec![s.clone()],
+            Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+            _ => vec![],
+        }
+    };
+    match field.kind {
+        FieldKind::Image => strings(value).into_iter().map(Target::Asset).collect(),
+        FieldKind::Element => strings(value).into_iter().map(|s| Target::Item(SetupKind::Element, s)).collect(),
+        FieldKind::Keywords => strings(value).into_iter().map(|s| Target::Item(SetupKind::Keyword, s)).collect(),
+        FieldKind::Rarity => strings(value).into_iter().map(|s| Target::Item(SetupKind::Rarity, s)).collect(),
+        FieldKind::Requirements => strings(value).into_iter().map(|s| Target::Item(SetupKind::Requirement, s)).collect(),
+        FieldKind::Cost => value
+            .as_object()
+            .map(|o| o.keys().map(|k| Target::Item(SetupKind::Resource, k.clone())).collect())
+            .unwrap_or_default(),
+        _ => vec![],
+    }
+}
+
+fn condition_refs(c: &Condition, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref>) {
+    match c {
+        Condition::All { conditions } | Condition::Any { conditions } => {
+            conditions.iter().for_each(|c| condition_refs(c, from, out))
+        }
+        Condition::Not { condition } => condition_refs(condition, from, out),
+        Condition::ResourceCost { resource_id, .. } | Condition::ResourceAtLeast { resource_id, .. } => {
+            out.push(Ref { from: from("resource condition"), target: Target::Item(SetupKind::Resource, resource_id.clone()) })
+        }
+        Condition::CardCount { zone, card_type_id, element_id, .. } => {
+            out.push(Ref { from: from("card count zone"), target: Target::Zone(zone.clone()) });
+            if let Some(t) = card_type_id {
+                out.push(Ref { from: from("card count type filter"), target: Target::Item(SetupKind::CardType, t.clone()) });
+            }
+            if let Some(e) = element_id {
+                out.push(Ref { from: from("card count element filter"), target: Target::Item(SetupKind::Element, e.clone()) });
+            }
+        }
+        Condition::Custom { .. } => {}
+    }
+}
+
+/// Every reference in the project.
+pub fn collect(s: &State) -> Vec<Ref> {
+    let mut out = vec![];
+    for (i, d) in &s.card_types {
+        let u = |detail: String| usage("cardType", &i.id, &i.name, detail, true);
+        for r in &d.requirement_ids {
+            out.push(Ref { from: u("summoning requirements".into()), target: Target::Item(SetupKind::Requirement, r.clone()) });
+        }
+        for z in &d.restrictions.play_zones {
+            out.push(Ref { from: u("play zones".into()), target: Target::Zone(z.clone()) });
+        }
+        for f in &d.fields {
+            if let Some(def) = &f.default {
+                for t in field_value_targets(f, def) {
+                    out.push(Ref { from: u(format!("default of field {}", f.label)), target: t });
+                }
+            }
+        }
+    }
+    for (i, d) in &s.elements {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref { from: usage("element", &i.id, &i.name, "icon", true), target: Target::Asset(a.clone()) });
+        }
+        for other in d.relations.keys() {
+            out.push(Ref {
+                from: usage("element", &i.id, &i.name, "element interactions", false),
+                target: Target::Item(SetupKind::Element, other.clone()),
+            });
+        }
+    }
+    for (i, d) in &s.resources {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref { from: usage("resource", &i.id, &i.name, "icon", true), target: Target::Asset(a.clone()) });
+        }
+        if !d.generation.phase.is_empty() {
+            out.push(Ref {
+                from: usage("resource", &i.id, &i.name, "generation phase", true),
+                target: Target::Phase(d.generation.phase.clone()),
+            });
+        }
+    }
+    for (i, d) in &s.requirements {
+        let f = |detail: &str| usage("requirement", &i.id, &i.name, detail, true);
+        condition_refs(&d.condition, &f, &mut out);
+    }
+    for w in &s.rules.win_conditions {
+        match w {
+            WinCondition::ResourceAtOrBelow { resource_id, .. } | WinCondition::ResourceAtOrAbove { resource_id, .. } => out.push(Ref {
+                from: usage("rules", "rules", "Game rules", "win conditions", true),
+                target: Target::Item(SetupKind::Resource, resource_id.clone()),
+            }),
+            WinCondition::EmptyZoneDraw { zone } => out.push(Ref {
+                from: usage("rules", "rules", "Game rules", "win conditions", true),
+                target: Target::Zone(zone.clone()),
+            }),
+            WinCondition::Custom { .. } => {}
+        }
+    }
+    for r in s.rules.deck.max_copies_by_rarity.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "copy limits by rarity", false),
+            target: Target::Item(SetupKind::Rarity, r.clone()),
+        });
+    }
+    for c in &s.cards {
+        out.push(Ref {
+            from: usage("card", &c.id, &c.name, "card type", true),
+            target: Target::Item(SetupKind::CardType, c.card_type_id.clone()),
+        });
+        if let Some(t) = s.card_type(&c.card_type_id) {
+            for f in &t.fields {
+                if let Some(v) = c.values.get(&f.id) {
+                    for target in field_value_targets(f, v) {
+                        out.push(Ref { from: usage("card", &c.id, &c.name, format!("field {}", f.label), true), target });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every usage of `target`, one entry per (source, detail).
+pub fn usages_of(s: &State, target: &Target) -> Vec<Usage> {
+    let mut seen = HashSet::new();
+    collect(s)
+        .into_iter()
+        .filter(|r| &r.target == target)
+        .filter(|r| seen.insert((r.from.source_kind.clone(), r.from.source_id.clone(), r.from.detail.clone())))
+        .map(|r| r.from)
+        .collect()
+}
+
+/// Remove a soft reference (see [`Usage::blocking`]) to `target`.
+pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> CoreResult<()> {
+    match (u.source_kind.as_str(), target) {
+        ("element", Target::Item(SetupKind::Element, id)) => {
+            if let Some(item) = get_item(conn, SetupKind::Element, &u.source_id)? {
+                let mut d: ElementData = serde_json::from_value(item.data).unwrap_or_default();
+                d.relations.remove(id);
+                conn.execute(
+                    "UPDATE elements SET data = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![item.id, serde_json::to_string(&d).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
+        ("rules", Target::Item(SetupKind::Rarity, id)) => {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                rules.deck.max_copies_by_rarity.remove(id);
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}

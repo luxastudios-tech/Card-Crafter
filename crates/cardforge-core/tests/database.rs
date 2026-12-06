@@ -17,7 +17,7 @@ fn new_database_gets_latest_schema() {
     let (db, report) = Database::open(&d.path().join("game.db"), &d.path().join("backups")).unwrap();
     assert_eq!(db.schema_version().unwrap(), db::latest_version());
     assert_eq!(report.from_version, 0);
-    assert_eq!(report.applied, vec!["0001_init".to_string()]);
+    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string()]);
     assert!(report.pre_migration_backup.is_none(), "nothing to back up for a brand new database");
     let tables: Vec<String> = db
         .conn()
@@ -27,7 +27,7 @@ fn new_database_gets_latest_schema() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    for t in ["assets", "audit_log", "extension_refs", "meta"] {
+    for t in ["assets", "audit_log", "extension_refs", "meta", "card_types", "cards", "game_rules"] {
         assert!(tables.contains(&t.to_string()), "{t} missing from {tables:?}");
     }
     let fk: i64 = db.conn().pragma_query_value(None, "foreign_keys", |r| r.get(0)).unwrap();

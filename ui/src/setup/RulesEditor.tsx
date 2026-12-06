@@ -1,0 +1,272 @@
+// Editor for the project's game rules document.
+import { useState } from "react";
+import { api, errorMessage } from "../api/client";
+import type { GameRules, Phase, SetupSnapshot, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import { Notice } from "../components/ui";
+import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
+import { slugify } from "./format";
+
+const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
+const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
+
+export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; onSaved: () => Promise<void>; disabled?: boolean }) {
+  const [rules, setRules] = useState<GameRules>(snap.rules);
+  const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const dirty = JSON.stringify(rules) !== JSON.stringify(snap.rules);
+  const set = (patch: Partial<GameRules>) => setRules({ ...rules, ...patch });
+
+  async function save() {
+    setStatus(null);
+    try {
+      await api.saveRules(rules);
+      await onSaved();
+      setStatus({ kind: "success", text: "Rules saved." });
+    } catch (e) {
+      setStatus({ kind: "error", text: errorMessage(e) });
+    }
+  }
+
+  const setZone = (i: number, z: Zone) => set({ zones: rules.zones.map((x, j) => (j === i ? z : x)) });
+  const setPhase = (i: number, p: Phase) => set({ phases: rules.phases.map((x, j) => (j === i ? p : x)) });
+  const setWin = (i: number, w: WinCondition) => set({ winConditions: rules.winConditions.map((x, j) => (j === i ? w : x)) });
+  const autoKey = (oldKey: string, oldName: string, name: string, fallback: string) =>
+    oldKey === slugify(oldName, fallback) || oldKey === "" ? slugify(name, fallback) : oldKey;
+
+  return (
+    <div className="stack">
+      {!snap.rulesConfigured && <Notice kind="info">This project has no game rules yet. Fill these in, or add the demo content to start from an example.</Notice>}
+
+      <fieldset>
+        <legend>Players and turns</legend>
+        <div className="row wrap">
+          <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2 })} />
+          <NumberInput label="Starting hand" value={rules.setup.startingHand} min={0} disabled={disabled} onChange={(v) => set({ setup: { ...rules.setup, startingHand: v ?? 0 } })} />
+          <NumberInput label="Cards drawn each turn" value={rules.turn.drawPerTurn} min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, drawPerTurn: v ?? 0 } })} />
+          <NumberInput label="Maximum hand size" value={rules.turn.maxHandSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, maxHandSize: v } })} />
+          <label>
+            First player
+            <select value={rules.setup.firstPlayer} disabled={disabled} onChange={(e) => set({ setup: { ...rules.setup, firstPlayer: e.target.value as "random" | "choose" } })}>
+              <option value="random">Random</option>
+              <option value="choose">Players choose</option>
+            </select>
+          </label>
+          <Check label="First player draws on turn one" checked={rules.setup.firstTurnDraw} disabled={disabled} onChange={(firstTurnDraw) => set({ setup: { ...rules.setup, firstTurnDraw } })} />
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Zones</legend>
+        <p className="muted small">The places cards can be. Each player gets their own copy of a zone unless it is shared.</p>
+        <table className="table compact">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Key</th>
+              <th>Role</th>
+              <th>Who can see cards</th>
+              <th>Max cards</th>
+              <th>Options</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rules.zones.map((z, i) => (
+              <tr key={i}>
+                <td>
+                  <input aria-label="Zone name" value={z.name} disabled={disabled} maxLength={60} onChange={(e) => setZone(i, { ...z, name: e.target.value, id: autoKey(z.id, z.name, e.target.value, "zone") })} />
+                </td>
+                <td>
+                  <input aria-label="Zone key" className="mono key-input" value={z.id} disabled={disabled} maxLength={40} onChange={(e) => setZone(i, { ...z, id: e.target.value })} />
+                </td>
+                <td>
+                  <select aria-label="Zone role" value={z.role} disabled={disabled} onChange={(e) => setZone(i, { ...z, role: e.target.value as ZoneRole })}>
+                    {(Object.keys(ROLE_LABELS) as ZoneRole[]).map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select aria-label="Zone visibility" value={z.visibility} disabled={disabled} onChange={(e) => setZone(i, { ...z, visibility: e.target.value as Visibility })}>
+                    {(Object.keys(VIS_LABELS) as Visibility[]).map((r) => (
+                      <option key={r} value={r}>
+                        {VIS_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input aria-label="Zone max cards" type="number" className="narrow" min={0} value={z.maxCards ?? ""} placeholder="None" disabled={disabled} onChange={(e) => setZone(i, { ...z, maxCards: e.target.value === "" ? null : Number(e.target.value) })} />
+                </td>
+                <td>
+                  <Check label="Ordered" checked={z.ordered} disabled={disabled} onChange={(ordered) => setZone(i, { ...z, ordered })} />
+                  <Check label="Shared" checked={z.shared} disabled={disabled} onChange={(shared) => setZone(i, { ...z, shared })} />
+                </td>
+                <td className="nowrap">
+                  <MoveButtons index={i} length={rules.zones.length} onMove={(a, b) => set({ zones: moveItem(rules.zones, a, b) })} label={`zone ${z.name}`} disabled={disabled} />
+                  <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ zones: rules.zones.filter((_, j) => j !== i) })}>
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => set({ zones: [...rules.zones, { id: `zone_${rules.zones.length + 1}`, name: `Zone ${rules.zones.length + 1}`, role: "other", visibility: "public", ordered: false, shared: false, maxCards: null }] })}
+          >
+            Add zone
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Turn phases</legend>
+        {rules.phases.map((p, i) => (
+          <div className="row wrap" key={i}>
+            <label>
+              Name
+              <input value={p.name} maxLength={60} disabled={disabled} onChange={(e) => setPhase(i, { ...p, name: e.target.value, id: autoKey(p.id, p.name, e.target.value, "phase") })} />
+            </label>
+            <label>
+              Key
+              <input className="mono key-input" value={p.id} maxLength={40} disabled={disabled} onChange={(e) => setPhase(i, { ...p, id: e.target.value })} />
+            </label>
+            <label className="grow">
+              Description
+              <input value={p.description} maxLength={200} disabled={disabled} onChange={(e) => setPhase(i, { ...p, description: e.target.value })} />
+            </label>
+            <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
+            <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <div>
+          <button type="button" disabled={disabled} onClick={() => set({ phases: [...rules.phases, { id: `phase_${rules.phases.length + 1}`, name: `Phase ${rules.phases.length + 1}`, description: "" }] })}>
+            Add phase
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>How the game is won</legend>
+        {rules.winConditions.map((w, i) => (
+          <div className="row wrap" key={i}>
+            <label>
+              Condition
+              <select
+                value={w.type}
+                disabled={disabled}
+                onChange={(e) => {
+                  const t = e.target.value as WinCondition["type"];
+                  const resourceId = snap.resources[0]?.id ?? "";
+                  const zone = rules.zones.find((z) => z.role === "deck")?.id ?? rules.zones[0]?.id ?? "";
+                  setWin(
+                    i,
+                    t === "custom" ? { type: t, description: "" } : t === "emptyZoneDraw" ? { type: t, zone } : { type: t, resourceId, value: 0 },
+                  );
+                }}
+              >
+                <option value="resourceAtOrBelow">A player loses when a resource drops to</option>
+                <option value="resourceAtOrAbove">A player wins when a resource reaches</option>
+                <option value="emptyZoneDraw">A player loses when they must draw from an empty zone</option>
+                <option value="custom">Custom (described in words)</option>
+              </select>
+            </label>
+            {(w.type === "resourceAtOrBelow" || w.type === "resourceAtOrAbove") && (
+              <>
+                <label>
+                  Resource
+                  <select value={w.resourceId} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value })}>
+                    {!snap.resources.some((r) => r.id === w.resourceId) && <option value={w.resourceId}>Choose…</option>}
+                    {snap.resources.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <NumberInput label="Value" value={w.value} disabled={disabled} onChange={(value) => setWin(i, { ...w, value: value ?? 0 })} />
+              </>
+            )}
+            {w.type === "emptyZoneDraw" && (
+              <label>
+                Zone
+                <select value={w.zone} disabled={disabled} onChange={(e) => setWin(i, { ...w, zone: e.target.value })}>
+                  {!rules.zones.some((z) => z.id === w.zone) && <option value={w.zone}>Choose…</option>}
+                  {rules.zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {w.type === "custom" && (
+              <label className="grow">
+                Description
+                <input value={w.description} disabled={disabled} maxLength={200} onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
+              </label>
+            )}
+            <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ winConditions: rules.winConditions.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <div>
+          <button type="button" disabled={disabled} onClick={() => set({ winConditions: [...rules.winConditions, { type: "custom", description: "" }] })}>
+            Add win condition
+          </button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Deck building</legend>
+        <div className="row wrap">
+          <NumberInput label="Minimum deck size" value={rules.deck.minSize} min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, minSize: v ?? 0 } })} />
+          <NumberInput label="Maximum deck size" value={rules.deck.maxSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxSize: v } })} />
+          <NumberInput label="Copies of a card" value={rules.deck.maxCopies} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxCopies: v } })} />
+        </div>
+        {snap.rarities.length > 0 && (
+          <>
+            <p className="small">Copy limit by rarity (blank = use the general limit)</p>
+            <div className="row wrap">
+              {snap.rarities.map((r) => (
+                <NumberInput
+                  key={r.id}
+                  label={r.name}
+                  value={rules.deck.maxCopiesByRarity[r.id] ?? null}
+                  allowEmpty
+                  min={0}
+                  disabled={disabled}
+                  onChange={(v) => {
+                    const by = { ...rules.deck.maxCopiesByRarity };
+                    if (v === null) delete by[r.id];
+                    else by[r.id] = v;
+                    set({ deck: { ...rules.deck, maxCopiesByRarity: by } });
+                  }}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        <p className="muted small">Decks are checked against these limits when the Deck Builder arrives.</p>
+      </fieldset>
+
+      {status && <Notice kind={status.kind}>{status.text}</Notice>}
+      <div className="actions sticky-actions">
+        <button className="primary" disabled={disabled || !dirty} onClick={() => void save()}>
+          Save rules
+        </button>
+        <button disabled={disabled || !dirty} onClick={() => setRules(snap.rules)}>
+          Discard changes
+        </button>
+      </div>
+    </div>
+  );
+}

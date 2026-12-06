@@ -1,0 +1,593 @@
+{
+  "format": "cardforge.ruleset",
+  "formatVersion": 1,
+  "exportedWith": "0.1.0",
+  "name": "CardForge demo content",
+  "items": [
+    {
+      "id": "cf0de001-0000-4000-8000-000000000001",
+      "kind": "rarity",
+      "name": "Common",
+      "data": {
+        "color": "#8a8f98"
+      }
+    },
+    {
+      "id": "cf0de001-0000-4000-8000-000000000002",
+      "kind": "rarity",
+      "name": "Uncommon",
+      "data": {
+        "color": "#2f9e6b"
+      }
+    },
+    {
+      "id": "cf0de001-0000-4000-8000-000000000003",
+      "kind": "rarity",
+      "name": "Rare",
+      "data": {
+        "color": "#c08a1e"
+      }
+    },
+    {
+      "id": "cf0de002-0000-4000-8000-000000000001",
+      "kind": "resource",
+      "name": "Energy",
+      "data": {
+        "description": "Spent to play cards. Example: you gain 2 at the start of each of your turns, up to 10.",
+        "color": "#3b82f6",
+        "iconAssetId": null,
+        "startingValue": 0,
+        "minValue": 0,
+        "maxValue": 10,
+        "generation": {
+          "perTurn": 2,
+          "phase": "start",
+          "resetEachTurn": false
+        }
+      }
+    },
+    {
+      "id": "cf0de002-0000-4000-8000-000000000002",
+      "kind": "resource",
+      "name": "Health",
+      "data": {
+        "description": "Example: each player starts with 20. A player at 0 loses.",
+        "color": "#dc2626",
+        "iconAssetId": null,
+        "startingValue": 20,
+        "minValue": 0,
+        "maxValue": null,
+        "generation": {
+          "perTurn": 0,
+          "phase": "",
+          "resetEachTurn": false
+        }
+      }
+    },
+    {
+      "id": "cf0de003-0000-4000-8000-000000000001",
+      "kind": "element",
+      "name": "Fire",
+      "data": {
+        "description": "Example element. Strong against Earth.",
+        "color": "#e4572e",
+        "iconAssetId": null,
+        "relations": {
+          "cf0de003-0000-4000-8000-000000000003": "strong",
+          "cf0de003-0000-4000-8000-000000000002": "weak"
+        }
+      }
+    },
+    {
+      "id": "cf0de003-0000-4000-8000-000000000002",
+      "kind": "element",
+      "name": "Water",
+      "data": {
+        "description": "Example element. Strong against Fire.",
+        "color": "#2e86de",
+        "iconAssetId": null,
+        "relations": {
+          "cf0de003-0000-4000-8000-000000000001": "strong",
+          "cf0de003-0000-4000-8000-000000000003": "weak"
+        }
+      }
+    },
+    {
+      "id": "cf0de003-0000-4000-8000-000000000003",
+      "kind": "element",
+      "name": "Earth",
+      "data": {
+        "description": "Example element. Strong against Water.",
+        "color": "#6a994e",
+        "iconAssetId": null,
+        "relations": {
+          "cf0de003-0000-4000-8000-000000000002": "strong",
+          "cf0de003-0000-4000-8000-000000000001": "weak"
+        }
+      }
+    },
+    {
+      "id": "cf0de004-0000-4000-8000-000000000001",
+      "kind": "keyword",
+      "name": "Swift",
+      "data": {
+        "description": "Example keyword.",
+        "reminderText": "Can attack the turn it is played.",
+        "kind": "passive",
+        "behavior": null
+      }
+    },
+    {
+      "id": "cf0de004-0000-4000-8000-000000000002",
+      "kind": "keyword",
+      "name": "Guard",
+      "data": {
+        "description": "Example keyword.",
+        "reminderText": "Enemies must attack this first.",
+        "kind": "passive",
+        "behavior": null
+      }
+    },
+    {
+      "id": "cf0de004-0000-4000-8000-000000000003",
+      "kind": "keyword",
+      "name": "Ranged",
+      "data": {
+        "description": "Example keyword.",
+        "reminderText": "Takes no damage when it attacks.",
+        "kind": "passive",
+        "behavior": null
+      }
+    },
+    {
+      "id": "cf0de005-0000-4000-8000-000000000001",
+      "kind": "requirement",
+      "name": "Pay the Energy cost",
+      "data": {
+        "description": "Example: pay the card's own Energy cost.",
+        "condition": {
+          "type": "resourceCost",
+          "resourceId": "cf0de002-0000-4000-8000-000000000001",
+          "amount": null
+        }
+      }
+    },
+    {
+      "id": "cf0de005-0000-4000-8000-000000000002",
+      "kind": "requirement",
+      "name": "Control a Unit",
+      "data": {
+        "description": "Example board-state requirement.",
+        "condition": {
+          "type": "cardCount",
+          "zone": "field",
+          "owner": "self",
+          "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+          "elementId": null,
+          "comparison": "atLeast",
+          "count": 1
+        }
+      }
+    },
+    {
+      "id": "cf0de005-0000-4000-8000-000000000003",
+      "kind": "requirement",
+      "name": "Fire attunement",
+      "data": {
+        "description": "Example elemental requirement: control a Fire card and have at least 3 Energy.",
+        "condition": {
+          "type": "all",
+          "conditions": [
+            {
+              "type": "cardCount",
+              "zone": "field",
+              "owner": "self",
+              "cardTypeId": null,
+              "elementId": "cf0de003-0000-4000-8000-000000000001",
+              "comparison": "atLeast",
+              "count": 1
+            },
+            {
+              "type": "resourceAtLeast",
+              "resourceId": "cf0de002-0000-4000-8000-000000000001",
+              "amount": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cf0de006-0000-4000-8000-000000000001",
+      "kind": "cardType",
+      "name": "Unit",
+      "data": {
+        "description": "Example card type: a creature that stays on the field.",
+        "color": "#7c5cff",
+        "fields": [
+          {
+            "id": "cost",
+            "label": "Cost",
+            "kind": "cost",
+            "required": true
+          },
+          {
+            "id": "element",
+            "label": "Element",
+            "kind": "element",
+            "required": true
+          },
+          {
+            "id": "attack",
+            "label": "Attack",
+            "kind": "number",
+            "required": true,
+            "min": 0,
+            "max": 99
+          },
+          {
+            "id": "health",
+            "label": "Health",
+            "kind": "number",
+            "required": true,
+            "min": 1,
+            "max": 99
+          },
+          {
+            "id": "keywords",
+            "label": "Keywords",
+            "kind": "keywords",
+            "required": false
+          },
+          {
+            "id": "rarity",
+            "label": "Rarity",
+            "kind": "rarity",
+            "required": true,
+            "default": "cf0de001-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "requirements",
+            "label": "Extra requirements",
+            "kind": "requirements",
+            "required": false
+          },
+          {
+            "id": "text",
+            "label": "Rules text",
+            "kind": "longText",
+            "required": false
+          }
+        ],
+        "requirementIds": [
+          "cf0de005-0000-4000-8000-000000000001"
+        ],
+        "restrictions": {
+          "maxCopiesPerDeck": null,
+          "playZones": [
+            "field"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cf0de006-0000-4000-8000-000000000002",
+      "kind": "cardType",
+      "name": "Spell",
+      "data": {
+        "description": "Example card type: a one-time action.",
+        "color": "#0ea5a4",
+        "fields": [
+          {
+            "id": "cost",
+            "label": "Cost",
+            "kind": "cost",
+            "required": true
+          },
+          {
+            "id": "element",
+            "label": "Element",
+            "kind": "element",
+            "required": true
+          },
+          {
+            "id": "rarity",
+            "label": "Rarity",
+            "kind": "rarity",
+            "required": true,
+            "default": "cf0de001-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "requirements",
+            "label": "Extra requirements",
+            "kind": "requirements",
+            "required": false
+          },
+          {
+            "id": "text",
+            "label": "Rules text",
+            "kind": "longText",
+            "required": true
+          }
+        ],
+        "requirementIds": [
+          "cf0de005-0000-4000-8000-000000000001"
+        ],
+        "restrictions": {
+          "maxCopiesPerDeck": null,
+          "playZones": []
+        }
+      }
+    },
+    {
+      "id": "cf0de006-0000-4000-8000-000000000003",
+      "kind": "cardType",
+      "name": "Equipment",
+      "data": {
+        "description": "Example card type: attaches to a Unit you control.",
+        "color": "#a16207",
+        "fields": [
+          {
+            "id": "cost",
+            "label": "Cost",
+            "kind": "cost",
+            "required": true
+          },
+          {
+            "id": "attack_bonus",
+            "label": "Attack bonus",
+            "kind": "number",
+            "required": true,
+            "min": 0,
+            "max": 99
+          },
+          {
+            "id": "rarity",
+            "label": "Rarity",
+            "kind": "rarity",
+            "required": true,
+            "default": "cf0de001-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "text",
+            "label": "Rules text",
+            "kind": "longText",
+            "required": false
+          }
+        ],
+        "requirementIds": [
+          "cf0de005-0000-4000-8000-000000000001",
+          "cf0de005-0000-4000-8000-000000000002"
+        ],
+        "restrictions": {
+          "maxCopiesPerDeck": 2,
+          "playZones": [
+            "field"
+          ]
+        }
+      }
+    }
+  ],
+  "rules": {
+    "players": 2,
+    "zones": [
+      {
+        "id": "deck",
+        "name": "Deck",
+        "role": "deck",
+        "visibility": "hidden",
+        "ordered": true,
+        "shared": false,
+        "maxCards": null
+      },
+      {
+        "id": "hand",
+        "name": "Hand",
+        "role": "hand",
+        "visibility": "owner",
+        "ordered": false,
+        "shared": false,
+        "maxCards": null
+      },
+      {
+        "id": "field",
+        "name": "Field",
+        "role": "play",
+        "visibility": "public",
+        "ordered": false,
+        "shared": false,
+        "maxCards": 5
+      },
+      {
+        "id": "discard",
+        "name": "Discard pile",
+        "role": "discard",
+        "visibility": "public",
+        "ordered": true,
+        "shared": false,
+        "maxCards": null
+      }
+    ],
+    "phases": [
+      {
+        "id": "start",
+        "name": "Start",
+        "description": "Gain resources."
+      },
+      {
+        "id": "draw",
+        "name": "Draw",
+        "description": "Draw a card."
+      },
+      {
+        "id": "main",
+        "name": "Main",
+        "description": "Play cards and attack."
+      },
+      {
+        "id": "end",
+        "name": "End",
+        "description": "End of turn effects."
+      }
+    ],
+    "setup": {
+      "startingHand": 5,
+      "firstPlayer": "random",
+      "firstTurnDraw": false
+    },
+    "turn": {
+      "drawPerTurn": 1,
+      "maxHandSize": 10
+    },
+    "winConditions": [
+      {
+        "type": "resourceAtOrBelow",
+        "resourceId": "cf0de002-0000-4000-8000-000000000002",
+        "value": 0
+      },
+      {
+        "type": "emptyZoneDraw",
+        "zone": "deck"
+      }
+    ],
+    "deck": {
+      "minSize": 30,
+      "maxSize": 40,
+      "maxCopies": 3,
+      "maxCopiesByRarity": {
+        "cf0de001-0000-4000-8000-000000000003": 2
+      }
+    }
+  },
+  "cards": [
+    {
+      "id": "cf0de007-0000-4000-8000-000000000001",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Ember Scout",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": "cf0de003-0000-4000-8000-000000000001",
+        "attack": 1,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "A quick fighter for early turns."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000002",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Spark Archer",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": "cf0de003-0000-4000-8000-000000000001",
+        "attack": 2,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000003",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Tide Warden",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": "cf0de003-0000-4000-8000-000000000002",
+        "attack": 2,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000004",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Moss Golem",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": "cf0de003-0000-4000-8000-000000000003",
+        "attack": 1,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000005",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Stone Brute",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 4
+        },
+        "element": "cf0de003-0000-4000-8000-000000000003",
+        "attack": 4,
+        "health": 5,
+        "keywords": [],
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "text": "Can only be played while you control another Unit.",
+        "requirements": [
+          "cf0de005-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000006",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Fireball",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": "cf0de003-0000-4000-8000-000000000001",
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "requirements": [
+          "cf0de005-0000-4000-8000-000000000003"
+        ],
+        "text": "Deal 3 damage to a Unit."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000007",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Healing Rain",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": "cf0de003-0000-4000-8000-000000000002",
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Restore 3 Health to yourself."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000008",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000003",
+      "name": "Iron Blade",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "attack_bonus": 2,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Attach to a Unit you control."
+      }
+    }
+  ]
+}

@@ -376,6 +376,19 @@ pub fn remove(project: &Project, id: &str, confirmed: bool) -> CoreResult<PathBu
         return Err(CoreError::Cancelled("removing an asset needs confirmation".into()));
     }
     let (asset, path) = resolve(project, id)?;
+    let users = {
+        let conn = project.db().conn();
+        let state = crate::setup::refs::State::load(&conn)?;
+        crate::setup::refs::usages_of(&state, &crate::setup::refs::Target::Asset(id.to_string()))
+    };
+    if !users.is_empty() {
+        let names: Vec<String> = users.iter().take(10).map(|u| u.describe()).collect();
+        return Err(CoreError::Validation(format!(
+            "\"{}\" is still used by {}. Remove those uses first.",
+            asset.original_filename,
+            names.join(", ")
+        )));
+    }
     let trash_dir = project.root().join("backups").join("trash");
     fs::create_dir_all(&trash_dir).at(&trash_dir)?;
     let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| id.to_string());

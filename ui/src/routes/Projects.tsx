@@ -147,6 +147,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
   const { setProject } = useApp();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [includeDemo, setIncludeDemo] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -158,7 +159,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
     }
     setBusy(true);
     try {
-      setProject(await api.createProject(name.trim(), description.trim()));
+      setProject(await api.createProject(name.trim(), description.trim(), includeDemo));
       await onCreated();
     } catch (err) {
       setError(errorMessage(err));
@@ -176,6 +177,10 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
         <label>
           Description <span className="muted">(optional)</span>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
+          Include demo content (simple example card types, elements, rules and 8 cards you can edit or remove)
         </label>
         {error && <Notice kind="error">{error}</Notice>}
         <div className="modal-actions">

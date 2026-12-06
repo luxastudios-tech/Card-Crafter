@@ -12,5 +12,6 @@ pub mod extensions;
 pub mod fsutil;
 pub mod project;
 pub mod scripting;
+pub mod setup;
 
 pub use error::{CoreError, CoreResult};

@@ -1,0 +1,216 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { config, info, projectView } from "./test/fixtures";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
+import type { SetupSnapshot } from "./api/types";
+
+const mockApi = vi.hoisted(() => ({
+  getAppInfo: vi.fn(),
+  getConfig: vi.fn(),
+  currentProject: vi.fn(),
+  listAssets: vi.fn(),
+  getSetup: vi.fn(),
+  saveSetupItem: vi.fn(),
+  setupItemUsages: vi.fn(),
+  deleteSetupItem: vi.fn(),
+  reorderSetupItems: vi.fn(),
+  saveRules: vi.fn(),
+  addDemoContent: vi.fn(),
+  removeDemoContent: vi.fn(),
+  listCards: vi.fn(),
+  logFrontendError: vi.fn(),
+}));
+
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+vi.mock("./api/dialogs", () => ({ dialogs: { pickRuleset: vi.fn(), saveRuleset: vi.fn() } }));
+
+import { App } from "./App";
+
+const emptySnapshot = (): SetupSnapshot => ({
+  cardTypes: [],
+  elements: [],
+  resources: [],
+  keywords: [],
+  requirements: [],
+  rarities: [],
+  rules: {
+    players: 2,
+    zones: [],
+    phases: [],
+    setup: { startingHand: 5, firstPlayer: "random", firstTurnDraw: false },
+    turn: { drawPerTurn: 1, maxHandSize: null },
+    winConditions: [],
+    deck: { minSize: 0, maxSize: null, maxCopies: null, maxCopiesByRarity: {} },
+  },
+  rulesConfigured: false,
+  cardCount: 0,
+  problems: [],
+});
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  mockApi.getAppInfo.mockResolvedValue(info);
+  mockApi.getConfig.mockResolvedValue(config);
+  mockApi.currentProject.mockResolvedValue(projectView);
+  mockApi.listAssets.mockResolvedValue([]);
+  mockApi.getSetup.mockResolvedValue(demoSnapshot());
+  mockApi.listCards.mockResolvedValue(demoCards());
+  mockApi.logFrontendError.mockResolvedValue(undefined);
+});
+
+async function openSetup() {
+  window.location.hash = "#/setup";
+  render(<App />);
+  await screen.findByRole("heading", { name: "Game setup", level: 1 });
+}
+
+describe("game setup", () => {
+  it("lists demo card types with a Demo badge and shows the first one", async () => {
+    await openSetup();
+    const list = await screen.findByRole("list", { name: "Card types list" });
+    expect(within(list).getByText("Unit")).toBeInTheDocument();
+    expect(within(list).getAllByText("Demo")).toHaveLength(3);
+    expect(screen.getByDisplayValue("Unit")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Attack")).toBeInTheDocument();
+  });
+
+  it("has a tab for every setup category", async () => {
+    await openSetup();
+    const tabs = screen.getByRole("tablist", { name: "Setup sections" });
+    for (const t of ["Card types", "Elements", "Resources", "Keywords", "Summoning", "Rarities", "Rules"]) {
+      expect(within(tabs).getByRole("tab", { name: new RegExp(t) })).toBeInTheDocument();
+    }
+  });
+
+  it("creates a new element through the core", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Elements/ }));
+    await user.click(await screen.findByRole("button", { name: "New element" }));
+    await user.type(screen.getByLabelText("Name"), "Air");
+    await user.type(screen.getByLabelText("Interaction against Earth"), "strong");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "new-id", kind: "element", name: "Air" });
+    await user.click(screen.getByRole("button", { name: "Create element" }));
+    expect(mockApi.saveSetupItem).toHaveBeenCalledTimes(1);
+    const [kind, item] = mockApi.saveSetupItem.mock.calls[0];
+    expect(kind).toBe("element");
+    expect(item.id).toBeNull();
+    expect(item.name).toBe("Air");
+    const earth = demoSnapshot().elements.find((e) => e.name === "Earth")!;
+    expect(item.data.relations).toEqual({ [earth.id]: "strong" });
+  });
+
+  it("shows save errors from the core", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Rarities/ }));
+    await user.click(await screen.findByRole("button", { name: "New rarity" }));
+    await user.type(screen.getByLabelText("Name"), "Common");
+    mockApi.saveSetupItem.mockRejectedValue({ code: "already_exists", message: 'a rarity named "Common" already exists' });
+    await user.click(screen.getByRole("button", { name: "Create rarity" }));
+    expect(await screen.findByText(/already exists/)).toBeInTheDocument();
+  });
+
+  it("explains why an item in use cannot be deleted", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Resources/ }));
+    mockApi.setupItemUsages.mockResolvedValue([
+      { sourceKind: "requirement", sourceId: "x", sourceName: "Pay the Energy cost", detail: "resource condition", blocking: true },
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Can't delete "Energy"/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Pay the Energy cost")).toBeInTheDocument();
+    expect(mockApi.deleteSetupItem).not.toHaveBeenCalled();
+  });
+
+  it("asks before deleting an unused item", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Keywords/ }));
+    mockApi.setupItemUsages.mockResolvedValue([]);
+    mockApi.deleteSetupItem.mockResolvedValue({ deleted: "Swift", cleaned: [] });
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(mockApi.deleteSetupItem).toHaveBeenCalledWith("keyword", expect.any(String), true);
+  });
+
+  it("builds summoning conditions visually", async () => {
+    await openSetup();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Summoning/ }));
+    await user.click(await screen.findByRole("button", { name: /^Fire attunement/ }));
+    // The demo requirement is an "all of" group with two conditions.
+    const selects = screen.getAllByLabelText("Condition") as HTMLSelectElement[];
+    expect(selects.map((s) => s.value)).toEqual(["all", "cardCount", "resourceAtLeast"]);
+  });
+
+  it("edits and saves the game rules", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    const hand = await screen.findByLabelText("Starting hand");
+    await user.clear(hand);
+    await user.type(hand, "7");
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
+    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
+  });
+
+  it("adds demo content to an empty project", async () => {
+    const user = userEvent.setup();
+    mockApi.getSetup.mockResolvedValueOnce(emptySnapshot());
+    await openSetup();
+    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove demo content" })).toBeDisabled();
+    mockApi.addDemoContent.mockResolvedValue({ added: ["a", "b"], replaced: [], keptExisting: [], rules: "Game rules imported.", cardsAdded: 8, cardsSkipped: [], warnings: [] });
+    await user.click(screen.getByRole("button", { name: "Add demo content" }));
+    expect(await screen.findByText(/8 demo cards/)).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Card types list" })).toHaveTextContent("Unit");
+  });
+
+  it("removes demo content only after confirmation", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("button", { name: "Remove demo content" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(mockApi.removeDemoContent).not.toHaveBeenCalled();
+    mockApi.removeDemoContent.mockResolvedValue({ removed: ["x"], kept: [], rulesRemoved: true });
+    await user.click(within(dialog).getByRole("button", { name: "Remove demo content" }));
+    expect(mockApi.removeDemoContent).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("card list", () => {
+  it("lists cards with their type, element, cost and rarity", async () => {
+    window.location.hash = "#/cards";
+    render(<App />);
+    const table = await screen.findByRole("table", { name: "Cards" });
+    const row = within(table).getByText("Ember Scout").closest("tr")!;
+    expect(row).toHaveTextContent("Unit");
+    expect(row).toHaveTextContent("Fire");
+    expect(row).toHaveTextContent("1 Energy");
+    expect(row).toHaveTextContent("Common");
+    expect(within(table).getAllByRole("row")).toHaveLength(9);
+  });
+
+  it("searches and filters through the core and opens card details", async () => {
+    const user = userEvent.setup();
+    window.location.hash = "#/cards";
+    render(<App />);
+    await screen.findByRole("table", { name: "Cards" });
+    await user.type(screen.getByLabelText("Search"), "fire");
+    expect(mockApi.listCards).toHaveBeenLastCalledWith({ search: "fire", cardTypeId: undefined });
+    await user.click(screen.getByText("Fireball"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Deal 3 damage to a Unit.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Fire attunement")).toBeInTheDocument();
+  });
+});

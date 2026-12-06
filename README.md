@@ -2,7 +2,7 @@
 
 CardForge is a desktop studio for designing and playtesting your own trading card games. It runs offline, and each game lives in its own portable project folder.
 
-**Status:** Phase 1 (Foundation) is done: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, and a Windows installer. Card editing starts in Phase 2.
+**Status:** Phase 1 (Foundation) and Phase A (Game Configuration) are done: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, a Windows installer, and game setup (card types, elements, resources, keywords, summoning requirements, rarities and rules) with optional demo content and a read-only card list. Card editing comes next, in Phase B (Card Management).
 
 ## Quick start (Windows)
 
@@ -44,6 +44,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Architecture and modules | [docs/architecture.md](docs/architecture.md) |
 | Project folder format | [docs/project-format.md](docs/project-format.md) |
 | Database | [docs/database.md](docs/database.md) |
+| Game setup (card types, elements, resources, keywords, requirements, rules, demo content, rule sets) | [docs/game-setup.md](docs/game-setup.md) |
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |

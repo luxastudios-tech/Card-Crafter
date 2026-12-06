@@ -9,6 +9,7 @@ use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::project::{self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport};
 use cardforge_core::scripting::{Limits, Sandbox, API_VERSION};
+use cardforge_core::setup::{self, cards, model::{Card, GameRules, SetupItem, SetupKind}, refs::Usage, ruleset, ItemInput, SetupSnapshot};
 use cardforge_core::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -128,10 +129,17 @@ fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
 }
 
 #[tauri::command]
-pub fn create_project(state: State<'_, AppState>, name: String, description: String) -> Cmd<ProjectView> {
+pub fn create_project(state: State<'_, AppState>, name: String, description: String, include_demo: Option<bool>) -> Cmd<ProjectView> {
     let dir = state.config().projects_directory.clone();
     *state.project() = None;
-    let p = Project::create(&dir, &name, &description)?;
+    let mut p = Project::create(&dir, &name, &description)?;
+    if include_demo.unwrap_or(false) {
+        if let Err(e) = setup::demo::add(&p) {
+            // The project itself is fine; report the demo problem without failing creation.
+            tracing::warn!(error = %e, "could not add demo content");
+            p.open_report.warnings.push(format!("the demo content could not be added: {e}"));
+        }
+    }
     install_project(&state, p)
 }
 
@@ -320,4 +328,80 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
 #[tauri::command]
 pub fn log_frontend_error(message: String, stack: Option<String>) {
     tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+}
+
+// ------------------------------------------------------------- game setup
+
+#[tauri::command]
+pub fn get_setup(state: State<'_, AppState>) -> Cmd<SetupSnapshot> {
+    state.with_project(|p| setup::snapshot(p.db()))
+}
+
+#[tauri::command]
+pub fn save_setup_item(state: State<'_, AppState>, kind: SetupKind, item: ItemInput) -> Cmd<SetupItem> {
+    state.with_project(|p| setup::save_item(p, kind, item))
+}
+
+#[tauri::command]
+pub fn setup_item_usages(state: State<'_, AppState>, kind: SetupKind, id: String) -> Cmd<Vec<Usage>> {
+    state.with_project(|p| setup::usages(p.db(), kind, &id))
+}
+
+#[tauri::command]
+pub fn delete_setup_item(state: State<'_, AppState>, kind: SetupKind, id: String, confirmed: bool) -> Cmd<setup::DeleteReport> {
+    state.with_project(|p| setup::delete_item(p, kind, &id, confirmed))
+}
+
+#[tauri::command]
+pub fn reorder_setup_items(state: State<'_, AppState>, kind: SetupKind, ids: Vec<String>) -> Cmd<()> {
+    state.with_project(|p| setup::reorder(p, kind, &ids))
+}
+
+#[tauri::command]
+pub fn save_rules(state: State<'_, AppState>, rules: GameRules) -> Cmd<GameRules> {
+    state.with_project(|p| setup::save_rules(p, &rules))
+}
+
+#[tauri::command]
+pub fn add_demo_content(state: State<'_, AppState>) -> Cmd<ruleset::ImportReport> {
+    state.with_project(|p| setup::demo::add(p))
+}
+
+#[tauri::command]
+pub fn remove_demo_content(state: State<'_, AppState>, confirmed: bool) -> Cmd<setup::demo::RemovalReport> {
+    state.with_project(|p| setup::demo::remove(p, confirmed))
+}
+
+#[tauri::command]
+pub fn export_ruleset(state: State<'_, AppState>, dest_file: PathBuf) -> Cmd<PathBuf> {
+    state.with_project(|p| ruleset::export(p, &dest_file).map(|_| dest_file.clone()))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RulesetPreview {
+    name: String,
+    exported_with: String,
+    item_count: usize,
+    has_rules: bool,
+}
+
+#[tauri::command]
+pub fn preview_ruleset(file: PathBuf) -> Cmd<RulesetPreview> {
+    let f = ruleset::read_file(&file)?;
+    Ok(RulesetPreview { name: f.name, exported_with: f.exported_with, item_count: f.items.len(), has_rules: f.rules.is_some() })
+}
+
+#[tauri::command]
+pub fn import_ruleset(state: State<'_, AppState>, file: PathBuf, options: ruleset::ImportOptions, confirmed: bool) -> Cmd<ruleset::ImportReport> {
+    if (options.replace_existing || options.replace_rules) && !confirmed {
+        return Err(CoreError::Cancelled("replacing existing setup needs confirmation".into()));
+    }
+    let f = ruleset::read_file(&file)?;
+    state.with_project(|p| ruleset::import(p, &f, options))
+}
+
+#[tauri::command]
+pub fn list_cards(state: State<'_, AppState>, query: cards::CardQuery) -> Cmd<Vec<Card>> {
+    state.with_project(|p| cards::list(p.db(), &query))
 }

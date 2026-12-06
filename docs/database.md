@@ -35,9 +35,23 @@ audit_log(id, at, action, subject, details JSON)               -- destructive ac
 
 All tables are `STRICT`. Full DDL: [`0001_init.sql`](../crates/cardforge-core/migrations/0001_init.sql).
 
+## Schema version 2 (game setup)
+
+```sql
+card_types, elements, resources, keywords, requirements, rarities(
+    id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+game_rules(id = 1, is_demo, data JSON, updated_at)              -- one row
+cards(id, card_type_id REFERENCES card_types ON DELETE RESTRICT,
+      name, is_demo, data JSON, created_at, updated_at)        -- data: field key -> value
+```
+
+The six setup tables share one shape so the Rust code handles them generically; the structure of each `data` document is defined and validated in `src/setup/model.rs` and `src/setup/validate.rs`. See [game-setup.md](game-setup.md). Full DDL: [`0002_game_setup.sql`](../crates/cardforge-core/migrations/0002_game_setup.sql).
+
+Projects created with Phase 1 are upgraded automatically when opened, after a pre-migration copy is saved in `backups/`.
+
 ## Conventions for later phases
 
-Cards, card types, templates, elements, keywords, effects, resources, rules, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:
+Templates, effects, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:
 
 - `id TEXT PRIMARY KEY` holding a UUID;
 - `created_at` and `updated_at` as RFC 3339 UTC text;
