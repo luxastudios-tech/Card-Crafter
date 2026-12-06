@@ -138,7 +138,8 @@ impl Project {
 
     /// Open an existing project folder.
     pub fn open(root: &Path, opts: OpenOptions) -> CoreResult<Project> {
-        let root = root.canonicalize().at(root)?;
+        // dunce avoids Windows verbatim paths (\\?\C:\...) that would leak into the UI and recent list.
+        let root = dunce::canonicalize(root).at(root)?;
         let mut report = ProjectOpenReport::default();
 
         let (manifest, restored) = read_manifest_with_fallback(&root)?;

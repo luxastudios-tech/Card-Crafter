@@ -384,6 +384,7 @@ name = "cardforge-app"
 version = "0.1.0"
 dependencies = [
  "cardforge-core",
+ "dunce",
  "serde",
  "serde_json",
  "tauri",
@@ -400,6 +401,7 @@ name = "cardforge-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "dunce",
  "hex",
  "mlua",
  "rusqlite",

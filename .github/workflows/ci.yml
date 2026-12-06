@@ -41,7 +41,7 @@ jobs:
           npm ci
           npm --prefix e2e ci
       - name: Core and app tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: UI type check and tests
@@ -83,7 +83,7 @@ jobs:
           npm ci
           npm --prefix e2e ci
       - name: Core tests on Windows
-        run: cargo test -p cardforge-core --locked
+        run: cargo test -p cardforge-core --locked --no-fail-fast
       - name: UI tests
         run: npm --prefix ui test
       - name: Build installer

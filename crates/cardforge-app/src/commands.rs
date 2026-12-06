@@ -140,7 +140,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
     let backups = state.config().backups.clone();
     // Opening the project that is already open just returns it.
     if let Some(p) = state.project().as_ref() {
-        if path.canonicalize().ok().as_deref() == Some(p.root()) {
+        if dunce::canonicalize(&path).ok().as_deref() == Some(p.root()) {
             return view(p);
         }
     }
