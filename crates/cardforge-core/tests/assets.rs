@@ -59,7 +59,9 @@ fn reference_survives_project_reopen_and_move() {
     fs::rename(&root, &moved).unwrap();
     let p = Project::open(&moved, OpenOptions { backup_on_open: false, keep_backups: 1 }).unwrap();
     let (_, path) = assets::resolve(&p, &id).unwrap();
-    assert!(path.starts_with(&moved) && path.exists());
+    // Compare canonical forms: Windows temp dirs can use 8.3 short names.
+    let moved = dunce::canonicalize(&moved).unwrap();
+    assert!(path.starts_with(&moved) && path.exists(), "{} not under {}", path.display(), moved.display());
 }
 
 #[test]
