@@ -445,7 +445,7 @@ export interface GameRules {
   turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string };
   winConditions: WinCondition[];
   deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
-  /** Checked by the engine after every action. No editor screen yet. */
+  /** Checked by the engine after every action. */
   stateChecks?: StateCheck[];
   /** Default way element costs are paid; missing means element pools. */
   elementPayment?: ElementPayment;

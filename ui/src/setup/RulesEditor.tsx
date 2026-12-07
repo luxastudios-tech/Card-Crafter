@@ -1,7 +1,7 @@
 // Editor for the project's game rules document.
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { GameRules, Phase, SetupSnapshot, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import type { FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
@@ -15,6 +15,8 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const dirty = JSON.stringify(rules) !== JSON.stringify(snap.rules);
   const set = (patch: Partial<GameRules>) => setRules({ ...rules, ...patch });
+  const numberFields: FieldDef[] = [];
+  snap.cardTypes.forEach((t) => t.data.fields.forEach((f) => f.kind === "number" && !numberFields.some((x) => x.id === f.id) && numberFields.push(f)));
 
   async function save() {
     setStatus(null);
@@ -150,6 +152,76 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
         <div>
           <button type="button" disabled={disabled} onClick={() => set({ phases: [...rules.phases, { id: `phase_${rules.phases.length + 1}`, name: `Phase ${rules.phases.length + 1}`, description: "" }] })}>
             Add phase
+          </button>
+        </div>
+        <label>
+          Cards are drawn in
+          <select aria-label="Draw phase" value={rules.turn.drawPhase ?? ""} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawPhase: e.target.value || undefined } })}>
+            <option value="">The first phase</option>
+            {rules.phases.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Checks after every action</legend>
+        <p className="muted small">For example, Units with no Health left are destroyed. The match checks these after each action and each ability.</p>
+        {(rules.stateChecks ?? []).map((c, i) => {
+          const checks = rules.stateChecks ?? [];
+          const setCheck = (patch: Partial<StateCheck>) => set({ stateChecks: checks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+          return (
+            <div className="row wrap" key={i}>
+              <label>
+                When a card&apos;s
+                <select aria-label="Checked field" value={c.field} disabled={disabled} onChange={(e) => setCheck({ field: e.target.value })}>
+                  {!numberFields.some((f) => f.id === c.field) && <option value={c.field}>{c.field || "Choose…"}</option>}
+                  {numberFields.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <NumberInput label="is at or below" value={c.atOrBelow} disabled={disabled} onChange={(v) => setCheck({ atOrBelow: v ?? 0 })} />
+              <label>
+                it moves to
+                <select aria-label="Move to zone" value={c.moveTo} disabled={disabled} onChange={(e) => setCheck({ moveTo: e.target.value })}>
+                  {!rules.zones.some((z) => z.id === c.moveTo) && <option value={c.moveTo}>{c.moveTo || "Choose…"}</option>}
+                  {rules.zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grow">
+                Description
+                <input value={c.description} maxLength={200} disabled={disabled} onChange={(e) => setCheck({ description: e.target.value })} />
+              </label>
+              <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ stateChecks: checks.filter((_, j) => j !== i) })}>
+                Remove
+              </button>
+            </div>
+          );
+        })}
+        <div>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() =>
+              set({
+                stateChecks: [
+                  ...(rules.stateChecks ?? []),
+                  { description: "", field: numberFields[0]?.id ?? "", atOrBelow: 0, moveTo: rules.zones.find((z) => z.role === "discard")?.id ?? rules.zones[0]?.id ?? "" },
+                ],
+              })
+            }
+          >
+            Add check
           </button>
         </div>
       </fieldset>

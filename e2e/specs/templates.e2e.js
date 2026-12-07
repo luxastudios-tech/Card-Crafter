@@ -54,7 +54,7 @@ describe("CardForge templates", () => {
     await nav("Cards");
     await heading("Cards");
     await (await $("button=Grid")).click();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 8, { timeoutMsg: "8 cards drawn as SVG" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 23, { timeoutMsg: "23 cards drawn as SVG" });
     await snap("tpl-cards-grid");
   });
 
@@ -83,10 +83,10 @@ describe("CardForge templates", () => {
     await (await $('[role="dialog"]')).$("button=Publish").click();
     const update = await $('[aria-label="Update cards to version 2?"]');
     await update.waitForDisplayed();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards to update"] li')).length === 5, { timeoutMsg: "5 Unit cards listed" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards to update"] li')).length === 14, { timeoutMsg: "14 Unit cards listed" });
     await snap("tpl-update-preview");
-    await update.$("button=Update all 5").click();
-    await (await $("div*=5 cards updated to version 2")).waitForDisplayed();
+    await update.$("button=Update all 14").click();
+    await (await $("div*=14 cards updated to version 2")).waitForDisplayed();
     const r = await invoke("get_setup", {});
     const unit = r.ok.templates.find((t) => t.name === "Unit frame");
     const info = r.ok.templateInfo.find((i) => i.id === unit.id);

@@ -230,7 +230,7 @@ describe("game setup", () => {
   it("sets where a card type goes after it is played", async () => {
     const user = userEvent.setup();
     await openSetup();
-    await user.click(screen.getByRole("button", { name: /^Spell/ }));
+    await user.click(await screen.findByRole("button", { name: /^Spell/ }));
     const after = await screen.findByLabelText("After it is played");
     expect(after).toHaveValue("discard");
     await user.selectOptions(after, "It stays where it was played");
@@ -246,9 +246,16 @@ describe("game setup", () => {
     const hand = await screen.findByLabelText("Starting hand");
     await user.clear(hand);
     await user.type(hand, "7");
+    await user.selectOptions(screen.getByLabelText("Draw phase"), "Draw");
+    expect(screen.getByLabelText("Checked field")).toHaveValue("health");
+    await user.click(screen.getByRole("button", { name: "Add check" }));
+    const fields = screen.getAllByLabelText("Checked field");
+    await user.selectOptions(fields[1], "Attack");
     mockApi.saveRules.mockResolvedValue(undefined);
     await user.click(screen.getByRole("button", { name: "Save rules" }));
     expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
+    expect(mockApi.saveRules.mock.calls[0][0].turn.drawPhase).toBe("draw");
+    expect(mockApi.saveRules.mock.calls[0][0].stateChecks[1]).toEqual({ description: "", field: "attack", atOrBelow: 0, moveTo: "discard" });
     expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
   });
 
