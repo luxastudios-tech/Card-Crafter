@@ -1041,6 +1041,77 @@ export interface InstalledAddon {
   edited: number;
 }
 
+export type UpdateChoice = "keepMine" | "takeTheirs" | "keepBoth" | "remove" | "keep" | "addBack" | "skip";
+export type UpdateRowStatus = "updated" | "keptMine" | "conflict" | "added" | "removed" | "missing";
+
+export interface ItemCopy {
+  name: string;
+  data: unknown;
+}
+
+export interface UpdateRow {
+  key: string;
+  kind: string;
+  name: string;
+  status: UpdateRowStatus;
+  message: string;
+  choices: UpdateChoice[];
+  default?: UpdateChoice;
+  mine?: ItemCopy;
+  theirs?: ItemCopy;
+}
+
+export interface UpdateOptions {
+  choices: Record<string, UpdateChoice>;
+  includeNewCards?: boolean | null;
+  confirmed: boolean;
+}
+
+export interface UpdatePlan {
+  report: AddonReport;
+  fromVersion: string;
+  toVersion: string;
+  downgrade: boolean;
+  rows: UpdateRow[];
+  unchanged: number;
+  blockers: string[];
+}
+
+export interface UpdateReport {
+  addonId: string;
+  name: string;
+  fromVersion: string;
+  toVersion: string;
+  preview: boolean;
+  updated: string[];
+  kept: string[];
+  added: string[];
+  removed: string[];
+  detached: string[];
+  skipped: string[];
+  templatesPublished: string[];
+  effectsUpdated: string[];
+  effectsAdded: string[];
+  assetsAdded: number;
+  cardsUpdated: number;
+  cardsAdded: number;
+  rules: string;
+  warnings: string[];
+  backup?: string;
+}
+
+export interface RemovalReport {
+  addonId: string;
+  name: string;
+  preview: boolean;
+  removed: string[];
+  kept: string[];
+  rulesRemoved: boolean;
+  effectsRemoved: string[];
+  assetsRemoved: number;
+  backup?: string;
+}
+
 export interface AddonProjectView {
   project: ProjectView;
   install: InstallReport;

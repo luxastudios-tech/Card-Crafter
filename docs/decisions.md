@@ -4,6 +4,9 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Addon updates compare three copies (as installed, as now, the new version): untouched items update, items only the person changed are kept, items both changed default to keep mine with take theirs or keep both offered; items the new version drops are removed only if untouched and unused | An update never overwrites the user's work without a choice and a confirmation |
+| 2026-12-07 | An updated template is published as a new version; cards stay on their version until the person applies it (Review update) | An addon update never changes how existing cards look by itself |
+| 2026-12-07 | Removing an addon keeps every item the person changed or something still uses, as an ordinary project item, and says why; it is refused while another installed addon depends on it | Removal never deletes user work or breaks another addon |
 | 2026-12-07 | Phase 7 plan approved by the project owner: [plan](https://claude.ai/artifact/2aNcCPxMCZLKYN23Npfbu6). Responding, the game table, signed `.cfgame` publishing and a separate CardForge Player program with standalone export | Owner review |
 | 2026-12-07 | Responding is a rules setting, off by default; matches with it off run the old code path unchanged | Existing projects and tests keep their exact behavior and state hashes |
 | 2026-12-07 | Negate cancels the entry an ability responds to (recorded on the stack entry) instead of a new target kind for stack entries | Covers counters and negation without changing every effect that handles targets |

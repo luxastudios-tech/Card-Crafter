@@ -1,12 +1,14 @@
-// The Addons screen: addons installed in this project, and the install
-// wizard (Details → Choices → Preview → Install). Every step asks the core;
-// the preview runs the real install and rolls it back.
+// The Addons screen: addons installed in this project, the install wizard
+// (Details → Choices → Preview → Install), and Update / Remove for installed
+// addons. Every step asks the core; previews run the real operation and roll
+// it back. Choosing a file whose addon is already installed opens the update.
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { InstallOptions, InstallPlan, InstallReport, InstalledAddon, NameChoice } from "../api/types";
+import type { InstallOptions, InstallPlan, InstallReport, InstalledAddon, NameChoice, RemovalReport, UpdatePlan } from "../api/types";
 import { AddonDetails, InstallSummary } from "../addons/AddonDetails";
+import { RemoveAddonDialog, UpdateWizard } from "../addons/UpdateWizard";
 import { ConfirmDialog, Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { reloadEffectLibrary } from "../effects/library";
 import { useApp } from "../state/AppContext";
@@ -16,6 +18,9 @@ const CHOICE_LABELS: Record<NameChoice, string> = {
   useExisting: "Use the one already in this project",
   replace: "Replace the project's one with the addon's",
 };
+
+/** The built-in demo content; it is removed from Game setup, with its own preview. */
+const DEMO_ADDON_ID = "cardforge.demo";
 
 type Step = "details" | "choices" | "preview" | "done";
 
@@ -204,6 +209,8 @@ export function Addons() {
   const [installed, setInstalled] = useState<InstalledAddon[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wizard, setWizard] = useState<{ path: string; plan: InstallPlan } | null>(null);
+  const [updating, setUpdating] = useState<{ path: string; plan: UpdatePlan } | null>(null);
+  const [removing, setRemoving] = useState<RemovalReport | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -219,18 +226,62 @@ export function Addons() {
 
   if (!project) return <Navigate to="/projects" replace />;
 
+  const isInstalled = (id: string | undefined) => !!id && (installed ?? []).some((a) => a.id === id);
+
   const choose = async () => {
     setError(null);
     const path = await dialogs.pickAddon();
     if (!path) return;
     setBusy(true);
     try {
-      setWizard({ path, plan: await api.planAddonInstall(path) });
+      const plan = await api.planAddonInstall(path);
+      if (isInstalled(plan.report.manifest?.id)) {
+        setUpdating({ path, plan: await api.planAddonUpdate(path) });
+      } else {
+        setWizard({ path, plan });
+      }
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  const chooseUpdate = async (addon: InstalledAddon) => {
+    setError(null);
+    const path = await dialogs.pickAddon();
+    if (!path) return;
+    setBusy(true);
+    try {
+      const plan = await api.planAddonUpdate(path);
+      const id = plan.report.manifest?.id;
+      if (id && id !== addon.id) {
+        setError(`That file is ${plan.report.manifest?.name ?? id} (${id}), not ${addon.name}. Choose a newer file of ${addon.name}.`);
+      } else {
+        setUpdating({ path, plan });
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseRemove = async (addon: InstalledAddon) => {
+    setError(null);
+    setBusy(true);
+    try {
+      setRemoving(await api.addonRemovalPreview(addon.id));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changed = () => {
+    reloadEffectLibrary();
+    void load();
   };
 
   return (
@@ -268,6 +319,7 @@ export function Addons() {
                 <th>Kind</th>
                 <th>Items</th>
                 <th>Installed</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -285,6 +337,22 @@ export function Addons() {
                     {a.edited > 0 && <span className="muted"> ({a.edited} changed by you)</span>}
                   </td>
                   <td>{formatDate(a.installedAt)}</td>
+                  <td className="row">
+                    {a.id === DEMO_ADDON_ID ? (
+                      <Link to="/setup" className="small">
+                        Remove it in Game setup
+                      </Link>
+                    ) : (
+                      <>
+                        <button disabled={busy || project.readOnly} aria-label={`Update ${a.name}`} onClick={() => void chooseUpdate(a)}>
+                          Update…
+                        </button>
+                        <button disabled={busy || project.readOnly} aria-label={`Remove ${a.name}`} onClick={() => void chooseRemove(a)}>
+                          Remove…
+                        </button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -296,12 +364,11 @@ export function Addons() {
           path={wizard.path}
           plan={wizard.plan}
           onClose={() => setWizard(null)}
-          onInstalled={() => {
-            reloadEffectLibrary();
-            void load();
-          }}
+          onInstalled={changed}
         />
       )}
+      {updating && <UpdateWizard path={updating.path} plan={updating.plan} onClose={() => setUpdating(null)} onUpdated={changed} />}
+      {removing && <RemoveAddonDialog preview={removing} onClose={() => setRemoving(null)} onRemoved={changed} />}
     </>
   );
 }

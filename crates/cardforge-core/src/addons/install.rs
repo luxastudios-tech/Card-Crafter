@@ -131,14 +131,14 @@ pub struct InstalledInfo {
     pub edited: usize,
 }
 
-fn refuse(msg: impl Into<String>) -> CoreError {
+pub(crate) fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
 }
 
 /// Existing items of every kind: lowercase name -> (id, name, owning addon).
-type Existing = HashMap<SetupKind, HashMap<String, (String, String, Option<String>)>>;
+pub(crate) type Existing = HashMap<SetupKind, HashMap<String, (String, String, Option<String>)>>;
 
-fn existing_items(conn: &rusqlite::Connection) -> CoreResult<Existing> {
+pub(crate) fn existing_items(conn: &rusqlite::Connection) -> CoreResult<Existing> {
     let mut owners: HashMap<(String, String), String> = HashMap::new();
     {
         let mut stmt = conn.prepare("SELECT kind, item_id, addon_id FROM addon_items")?;
@@ -179,6 +179,17 @@ fn addon_name(conn: &rusqlite::Connection, id: &str) -> CoreResult<Option<String
 /// Check the package and compare it with the project: what must be chosen,
 /// and what stops the install.
 pub fn plan(project: &Project, pkg: &Package, sandbox: &Sandbox) -> CoreResult<InstallPlan> {
+    plan_with(project, pkg, sandbox, false)
+}
+
+/// `updating`: the package is a new version of an installed addon, so being
+/// installed already is expected and name clashes with its own items are not conflicts.
+pub(crate) fn plan_with(
+    project: &Project,
+    pkg: &Package,
+    sandbox: &Sandbox,
+    updating: bool,
+) -> CoreResult<InstallPlan> {
     let report = inspect_package(pkg, sandbox);
     let mut blockers = vec![];
     let mut conflicts = vec![];
@@ -201,10 +212,12 @@ pub fn plan(project: &Project, pkg: &Package, sandbox: &Sandbox) -> CoreResult<I
         })
         .optional()?
     {
-        blockers.push(format!(
-            "{} {v} is already installed in this project; updating an addon arrives in a later version of CardForge",
-            m.name
-        ));
+        if !updating {
+            blockers.push(format!(
+                "{} {v} is already installed in this project; choose Update on the Addons screen to install a new version",
+                m.name
+            ));
+        }
     }
     for c in &m.conflicts {
         if let Some(name) = addon_name(&conn, &c.id)? {
@@ -277,7 +290,7 @@ pub fn plan(project: &Project, pkg: &Package, sandbox: &Sandbox) -> CoreResult<I
             blockers.push("this pack needs a project with game rules (zones and phases); install a game addon or set up the rules first".into());
         }
         rules_conflict = report.has_rules && rules.is_some();
-        if let Ok((setup, _)) = content::parse(pkg) {
+        if let (false, Ok((setup, _))) = (updating, content::parse(pkg)) {
             let existing = existing_items(&conn)?;
             for it in &setup.items {
                 if let Some((_, name, owner)) =
@@ -452,7 +465,7 @@ pub(crate) fn install_as(
     Ok(report)
 }
 
-fn package_hash(pkg: &Package) -> String {
+pub(crate) fn package_hash(pkg: &Package) -> String {
     package::hash_bytes(pkg.text(MANIFEST_FILE).unwrap_or_default().as_bytes())
 }
 
@@ -466,14 +479,14 @@ struct Ctx<'a> {
     created: Vec<PathBuf>,
 }
 
-fn base_of(name: &str, data: &Value) -> (String, String) {
+pub(crate) fn base_of(name: &str, data: &Value) -> (String, String) {
     let base = json!({ "name": name, "data": data }).to_string();
     let hash = package::hash_bytes(base.as_bytes());
     (base, hash)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn record(
+pub(crate) fn record(
     tx: &Transaction<'_>,
     addon: &str,
     key: &str,
@@ -508,7 +521,7 @@ fn valid_free_id(tx: &Transaction<'_>, id: &str) -> CoreResult<bool> {
 }
 
 /// A name for a renamed item: "Fire (Five Realms)", shortened to fit and numbered if needed.
-fn renamed(name: &str, addon: &str, taken: &HashSet<String>) -> String {
+pub(crate) fn renamed(name: &str, addon: &str, taken: &HashSet<String>) -> String {
     let fit = |s: String| -> String { s.chars().take(MAX_NAME).collect() };
     let mut candidate = fit(format!("{name} ({addon})"));
     let mut n = 2;
@@ -1028,7 +1041,7 @@ impl Ctx<'_> {
 }
 
 /// Ids of the effects already in `<project>/effects/`.
-fn project_effect_ids(root: &Path) -> HashSet<String> {
+pub(crate) fn project_effect_ids(root: &Path) -> HashSet<String> {
     let mut out = HashSet::new();
     let Ok(dir) = std::fs::read_dir(root.join("effects")) else {
         return out;

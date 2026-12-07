@@ -50,7 +50,8 @@
 | Cards | Search matches word prefixes, not parts of words (searching "pup" finds "Pup" but "up" does not) | Expected FTS5 behavior | None planned |
 | Cards | Filters and sorting run in memory over all matching cards | About 70 ms at 10,000 cards; would slow down for very large projects | Add indexed generated columns if needed |
 | Cards | Import cannot pick individual rows; every valid row is imported | Delete unwanted cards afterwards (they go to the trash) | Add row selection if needed |
-| Addons | Addons can be installed and exported but not yet updated or removed; installing an addon that is already installed is refused | To try a newer version, restore the pre-addon backup first | Addons milestones 4 and 5 ([addons.md](addons.md)) |
+| Addons | An update compares the effect's `effect.json` to tell whether the person changed a bundled effect; an edit only to its `.lua` file is not noticed, and taking the new version replaces it (the old folder goes to `backups/trash/`) | Keep your own effect under a different id if you change its script | Revisit with dependencies (milestone 5) |
+| Addons | The update screen compares items field by field as stored, so references show as ids | The item names are listed beside each row | Show names in the compare (polish) |
 | Addons | Export has no cover image or preview pictures yet | The installed addon shows no picture | Milestone 6 |
 | Addons | There is no example addon to download yet | Export one from any project (for example one with the demo content) | Milestone 6 (an original example addon) |
 | Addons | Any text value in addon content that equals an item key exactly is treated as a reference | A description that is exactly `element.fire` would be read as a reference | Keys look like `kind.name`, so clashes are unlikely; revisit if it happens |

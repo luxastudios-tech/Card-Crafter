@@ -136,7 +136,7 @@ The report includes a plain summary of what the scripts may do, built from their
 
 In the app: **Addons → Install addon…**, choose a `.cfaddon` file, then the wizard steps through **Details → Choices → Preview → Install**. A game addon can also start a new project: **Projects → New project → Start from an addon…**.
 
-1. **Plan** (`install::plan`). The package is checked (above) and compared with the project. These block the install whatever is chosen: a failed check or incompatible version; the same addon already installed (updating comes in milestone 4); a conflict declared by this addon or by an installed one; a missing dependency or one with the wrong version; a pack that uses zones or phases the project does not have, or a pack that needs rules when the project has none.
+1. **Plan** (`install::plan`). The package is checked (above) and compared with the project. These block the install whatever is chosen: a failed check or incompatible version; the same addon already installed (the screen opens **Update** instead); a conflict declared by this addon or by an installed one; a missing dependency or one with the wrong version; a pack that uses zones or phases the project does not have, or a pack that needs rules when the project has none.
 2. **Choices.** For every item whose name is already used in the project (same kind, names compared without case), the person picks:
    - **Rename** (default): the addon's item is added as "Fire (Five Realms)";
    - **Use existing**: the project's item is used, and the addon's references point at it;
@@ -148,11 +148,42 @@ In the app: **Addons → Install addon…**, choose a `.cfaddon` file, then the 
 
 ### Provenance
 
-Migration 0006 adds two tables. `addons` holds one row per installed addon (id, version, name, type, manifest, package hash, install time). `addon_items` links each installed item to its addon by item key, with the item's id and a copy of its name and data as installed (`base_data`, plus a SHA-256 `base_hash`). An item counts as **changed by you** when its current name and data no longer match `base_hash`; updates in milestone 4 use this to keep the user's edits. `project.json` lists the installed addons (id, name, version) so the list can be read without opening the database.
+Migration 0006 adds two tables. `addons` holds one row per installed addon (id, version, name, type, manifest, package hash, install time). `addon_items` links each installed item to its addon by item key, with the item's id and a copy of its name and data as installed (`base_data`, plus a SHA-256 `base_hash`). An item counts as **changed by you** when its current name and data no longer match `base_hash`; updates use this to keep the user's edits. `project.json` lists the installed addons (id, name, version) so the list can be read without opening the database.
 
 ### The demo as an addon
 
 The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left.
+
+## Updating
+
+In the app: **Addons → Update…** on an installed addon, or **Install addon…** with a newer file of an addon that is already installed. The wizard steps through **Changes → Preview → Updated**.
+
+1. **Plan** (`update::plan`). The file must be the same addon id at a different version, and pass the same checks as an install (dependencies, conflicts, compatibility). The same version is refused. An older version is allowed, but needs confirmation.
+2. **Changes.** Every item is compared three ways: as the old version installed it (`addon_items.base_data`), as the project has it now, and as the new version has it.
+
+   | You changed it | The new version changed it | Result |
+   | --- | --- | --- |
+   | no | no | not listed |
+   | no | yes | **updated** |
+   | yes | no | **your changes kept** |
+   | yes | yes | you choose: **keep mine** (default), **take the new version** (needs confirmation), or **keep both** (the new version is added under a new name and becomes the addon's item) |
+
+   Also: an item that is **new** in this version is added (renamed if the name is taken). An item the new version **no longer has** is removed if you did not change it and nothing uses it; if you changed it, it is kept by default; a kept item becomes an ordinary project item. An item **you deleted** stays deleted unless you choose **add it back**. Rows with a choice can be opened side by side (**Compare**), showing only the fields that differ.
+3. **Templates.** An updated template is published as a new template version ("From Five Realms 1.1.0"). Cards stay on the version they use until you apply it with **Review update** on the Templates screen, so an update never changes how a card looks by itself.
+4. **Sample cards** follow the same table, except that the update never deletes a card. New sample cards are added only if the addon's sample cards were installed before.
+5. **Effects.** A bundled effect whose files differ is replaced as a whole folder. If you changed its `effect.json`, keep mine is the default. Replaced folders are moved to `backups/trash/`.
+6. **Preview and update.** As with installs, the preview is the real update in a transaction that is rolled back. The update writes `backups/pre-addon-update-<stamp>/` first and runs in one transaction with a reference check; new effect folders are staged and swapped in only after it commits. When you keep your version in a conflict, the new version becomes the base, so the item still counts as changed and the next update asks again.
+
+## Removing
+
+In the app: **Addons → Remove…**. A preview lists what will be removed and what will be kept, with the reason for each kept item ("you changed it", "still used by card "My card""). Removing writes `backups/pre-addon-remove-<stamp>/` first, then in one transaction:
+
+- sample cards you did not change are deleted; changed ones are kept;
+- setup items you did not change are deleted unless something still uses them (repeated until nothing more can go); the rest are kept as ordinary project items;
+- the game rules are deleted only if you did not change them and nothing kept still uses their zones or phases;
+- bundled effects that nothing uses and that you did not change are moved to `backups/trash/`; images and fonts the addon added are removed once nothing uses them.
+
+Removal is refused while another installed addon depends on it. The demo content is removed from **Game setup → Remove demo content**, which has its own preview.
 
 ## Exporting
 
@@ -181,6 +212,6 @@ The first export gives each item an item key from its kind and name (`element.fi
 | --- | --- |
 | 2 (done) | Install into a new or existing project with conflict choices, a preview, a backup and one transaction; provenance tables; the install wizard; demo content becomes the official `cardforge.demo` addon |
 | 3 (done) | Export as addon from any project, with automatic references, stable keys and a check install |
-| 4 | Updates (three-way, user edits kept by default) and removal |
+| 4 (done) | Updates (three-way, user edits kept by default) and removal |
 | 5 | Dependencies and the addon library folder |
 | 6 | An original example addon, an authoring guide, `.cfeffect` as an effects-only pack |
