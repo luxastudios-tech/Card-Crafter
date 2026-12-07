@@ -40,4 +40,7 @@ export const dialogs = {
     const r = await open({ multiple: false, title: "Choose an addon", filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
     return typeof r === "string" ? r : null;
   },
+  async saveAddon(defaultName: string): Promise<string | null> {
+    return save({ title: "Export addon", defaultPath: defaultName, filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
+  },
 };

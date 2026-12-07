@@ -4,6 +4,10 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Addon export follows only blocking references; soft links to items that are not exported (element interactions, rarity copy limits) are dropped from the file | Picking one element never pulls in the whole game, and the file stays valid |
+| 2026-12-07 | Exported item keys are stored per project (migration 0007) and never reused for another item; the addon id is fixed after the first export | Later exports update the same items, so addon updates (milestone 4) can keep users' edits |
+| 2026-12-07 | Items from other installed addons become a dependency (`^installed version`) unless the author copies them; demo items are always copied | Authors don't re-ship someone else's work by accident; the demo is everyone's starting point |
+| 2026-12-07 | An export is written only after it passes the full addon check, and never over an existing file | What an author shares is exactly what installs |
 | 2026-12-07 | Addon installs: name clashes default to rename ("Fire (Addon name)"), project rules are kept by default, sample cards are off by default, and replacing anything needs confirmation | Installing an addon never silently changes what the user already has |
 | 2026-12-07 | The install preview is the real install inside a rolled-back transaction; the install writes a pre-addon backup and removes copied files if it fails | The preview cannot differ from the install, and a failed install leaves the project as it was |
 | 2026-12-07 | Installed items are tracked in `addon_items` with a copy of the installed name and data and its SHA-256 | Updates (milestone 4) can tell user edits from addon content without a diff of every field |

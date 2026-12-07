@@ -95,6 +95,17 @@ CREATE INDEX addon_items_item ON addon_items(kind, item_id)
 
 Which addon an item came from, and what it looked like when installed. See [addons.md](addons.md). Full DDL: [`0006_addons.sql`](../crates/cardforge-core/migrations/0006_addons.sql).
 
+## Schema version 7 (addon exports)
+
+```sql
+addon_exports(id PRIMARY KEY, details JSON, last_version, exported_at)   -- the addon this project exports
+addon_export_keys(addon_id REFERENCES addon_exports ON DELETE CASCADE, kind, item_id, item_key,
+                  exported,                                  -- 1 if in the last export
+                  PRIMARY KEY (addon_id, kind, item_id), UNIQUE (addon_id, item_key))
+```
+
+The item keys an exported addon uses, kept so later exports reuse them. See [addons.md](addons.md#exporting). Full DDL: [`0007_addon_exports.sql`](../crates/cardforge-core/migrations/0007_addon_exports.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

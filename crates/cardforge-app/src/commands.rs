@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::export::{self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult};
 use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
@@ -540,6 +541,28 @@ pub fn install_addon(state: State<'_, AppState>, path: PathBuf, options: Install
 #[tauri::command]
 pub fn installed_addons(state: State<'_, AppState>) -> Cmd<Vec<InstalledInfo>> {
     state.with_project(|p| addon_install::installed(p))
+}
+
+/// Where the export screen starts: the last export's details and choices.
+#[tauri::command]
+pub fn addon_export_defaults(state: State<'_, AppState>) -> Cmd<ExportDefaults> {
+    state.with_project(|p| addon_export::defaults(p))
+}
+
+/// What an export of these choices contains and what stops it; writes nothing.
+#[tauri::command]
+pub fn plan_addon_export(state: State<'_, AppState>, request: ExportRequest) -> Cmd<ExportPlan> {
+    // The registry reads the open project's folder, so it is built before the project is locked.
+    let reg = registry(&state)?;
+    state.with_project(|p| addon_export::plan(p, &reg, &request))
+}
+
+/// Writes the addon (to the project's exports folder unless a file is chosen).
+#[tauri::command]
+pub fn export_addon(state: State<'_, AppState>, request: ExportRequest, dest_file: Option<PathBuf>) -> Cmd<ExportResult> {
+    let reg = registry(&state)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_export::export(p, &reg, &sandbox, &request, dest_file.as_deref()))
 }
 
 #[derive(Serialize)]
