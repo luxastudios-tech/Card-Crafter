@@ -17,10 +17,7 @@ pub fn run() {
             let window_state = state.config().ui.window.clone();
             app.manage(state);
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_size(tauri::LogicalSize::new(
-                    window_state.width as f64,
-                    window_state.height as f64,
-                ));
+                let _ = w.set_size(tauri::LogicalSize::new(window_state.width as f64, window_state.height as f64));
                 if window_state.maximized {
                     let _ = w.maximize();
                 }
@@ -51,6 +48,9 @@ pub fn run() {
             commands::preview_addon_install,
             commands::install_addon,
             commands::installed_addons,
+            commands::addon_export_defaults,
+            commands::plan_addon_export,
+            commands::export_addon,
             commands::open_project,
             commands::close_project,
             commands::current_project,

@@ -54,6 +54,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "addons",
         sql: include_str!("../../migrations/0006_addons.sql"),
     },
+    Migration {
+        version: 7,
+        name: "addon_exports",
+        sql: include_str!("../../migrations/0007_addon_exports.sql"),
+    },
 ];
 
 /// Latest schema version this build understands.

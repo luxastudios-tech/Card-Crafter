@@ -34,7 +34,8 @@ fn new_database_gets_latest_schema() {
             "0003_card_management".to_string(),
             "0004_templates".to_string(),
             "0005_decks".to_string(),
-            "0006_addons".to_string()
+            "0006_addons".to_string(),
+            "0007_addon_exports".to_string()
         ]
     );
     assert!(

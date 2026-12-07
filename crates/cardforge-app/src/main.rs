@@ -1,3 +1,1 @@
-fn main() {
-    cardforge_app_lib::run()
-}
+fn main() { cardforge_app_lib::run() }
