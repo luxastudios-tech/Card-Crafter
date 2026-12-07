@@ -83,6 +83,22 @@ describe("CardForge designer styles", () => {
     await snap("styles-designer-icon");
   });
 
+  it("blends up to 5 colors and follows every element of the card", async () => {
+    await (await $('ol[aria-label="Layers"]')).$("button=Frame").click();
+    const props = await $('aside[aria-label="Properties"]');
+    assert.equal(await props.$('select[aria-label="Fill source"]').getValue(), "elements");
+    await props.$("button*=Add another color").click();
+    await props.$("label*=Split into bands").$("input").click();
+    // Preview a two-element card: the frame shows both element colors.
+    await (await $('select[aria-label="Preview card"]')).selectByVisibleText("Tide Warden");
+    await browser.waitUntil(async () => (await $$('svg[aria-label="Template canvas"] [data-component="frame"] linearGradient stop')).length === 8, {
+      timeoutMsg: "water, earth, ink and the new color as 4 bands",
+    });
+    await snap("styles-multi-color");
+    await (await $("button=Undo")).click();
+    await (await $("button=Undo")).click();
+  });
+
   it("selects several layers, groups them, and copies them with the keyboard", async () => {
     const layers = await $('ol[aria-label="Layers"]');
     const before = (await layers.$$("li")).length;

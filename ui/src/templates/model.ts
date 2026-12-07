@@ -1,6 +1,6 @@
 // Helpers for the template designer: new components, starter layouts, card
 // sizes, the fields a template can show, and a sample card for previews.
-import type { CardTypeData, Component, ComponentKind, FieldDef, FontStyle, Paint, SetupItem, SetupSnapshot, TemplateData } from "../api/types";
+import type { CardTypeData, Component, ComponentKind, FieldDef, FontStyle, Gradient, Paint, SetupItem, SetupSnapshot, TemplateData } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import type { CardLike } from "../render/resolve";
 
@@ -14,6 +14,8 @@ export const SIZE_PRESETS: { id: string; label: string; width: number; height: n
 
 export const fixed = (color: string): Paint => ({ type: "fixed", color });
 export const ELEMENT_COLOR: Paint = { type: "element", fallback: "#8a8f98" };
+/** Every element of the card, blended (split cards show all their colors). */
+export const ELEMENT_COLORS: Paint = { type: "elements", fallback: "#8a8f98" };
 
 export function defaultFont(over: Partial<FontStyle> = {}): FontStyle {
   return {
@@ -180,7 +182,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
       c.name = `${fields.find((f) => f.id === c.field)?.label ?? "Stat"} badge`;
       c.shape = "shield";
       c.fill = ELEMENT_COLOR;
-      c.gradient = { to: fixed("#1d1d1f"), angle: 90 };
+      c.gradient = { stops: [fixed("#1d1d1f")], angle: 90, sharp: false };
       c.stroke = fixed("#ffffff");
       c.strokeWidth = 5;
       c.shadow = { color: fixed("#000000"), blur: 10, x: 0, y: 5, opacity: 0.45 };
@@ -281,12 +283,12 @@ function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardT
   const shadow = (blur: number, y: number, opacity = 0.45) => ({ color: fixed("#000000"), blur: r(blur), x: 0, y: r(y), opacity });
 
   if (style === "ornate") {
-    add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 120 }, radius: r(36) });
+    add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLORS, gradient: { stops: [fixed(INK)], angle: 120, sharp: false }, radius: r(36) });
     add({ kind: "shape", name: "Gold trim", x: r(16), y: r(16), w: W - r(32), h: H - r(32), stroke: fixed(GOLD), strokeWidth: r(4), radius: r(28) });
     const m = r(30);
-    add({ kind: "shape", name: "Parchment", x: m, y: m, w: W - 2 * m, h: H - 2 * m, fill: fixed("#f7f0de"), gradient: { to: fixed("#e3d3ae"), angle: 90 }, radius: r(20) });
+    add({ kind: "shape", name: "Parchment", x: m, y: m, w: W - 2 * m, h: H - 2 * m, fill: fixed("#f7f0de"), gradient: { stops: [fixed("#e3d3ae")], angle: 90, sharp: false }, radius: r(20) });
     const pad = r(44);
-    add({ kind: "shape", name: "Name banner", shape: "banner", x: r(20), y: pad, w: W - r(40), h: r(92), fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 90 }, stroke: fixed(GOLD), strokeWidth: r(4), shadow: shadow(10, 5) });
+    add({ kind: "shape", name: "Name banner", shape: "banner", x: r(20), y: pad, w: W - r(40), h: r(92), fill: ELEMENT_COLOR, gradient: { stops: [fixed(INK)], angle: 90, sharp: false }, stroke: fixed(GOLD), strokeWidth: r(4), shadow: shadow(10, 5) });
     add({ kind: "text", name: "Name", field: "name", x: r(80), y: pad, w: W - r(160) - (f.cost ? r(130) : 0), h: r(92), font: defaultFont({ family: "serif", size: r(46), weight: 700, valign: "center", color: fixed("#ffffff"), outline: fixed(INK), outlineWidth: r(2), minSize: r(22) }) });
     if (f.cost) add({ kind: "cost", name: f.cost.label, field: f.cost.id, x: W - r(80) - r(130), y: pad + r(14), w: r(130), h: r(64), font: defaultFont({ align: "end", weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 3) });
     let y = pad + r(108);
@@ -294,7 +296,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardT
     add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: pad, y, w: W - 2 * pad, h: artH, fill: fixed("#d9cfb8"), stroke: fixed(GOLD), strokeWidth: r(5), radius: r(10), shadow: shadow(12, 6, 0.4) });
     if (f.el) add({ kind: "elementIcons", name: "Element icons", field: f.el.id, x: pad + r(16), y: y + artH - r(66), w: r(300), h: r(52), font: defaultFont({ weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 2) });
     y += artH + r(14);
-    add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: pad, y, w: W - 2 * pad, h: r(54), fill: fixed("#2b2b2e"), gradient: { to: fixed("#0d0d0f"), angle: 90 }, stroke: fixed(GOLD), strokeWidth: r(2), radius: r(8), padding: r(18), font: defaultFont({ family: "serif", size: r(26), weight: 700, valign: "center", align: "center", color: fixed(GOLD), uppercase: true, letterSpacing: r(3), minSize: r(16) }) });
+    add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: pad, y, w: W - 2 * pad, h: r(54), fill: fixed("#2b2b2e"), gradient: { stops: [fixed("#0d0d0f")], angle: 90, sharp: false }, stroke: fixed(GOLD), strokeWidth: r(2), radius: r(8), padding: r(18), font: defaultFont({ family: "serif", size: r(26), weight: 700, valign: "center", align: "center", color: fixed(GOLD), uppercase: true, letterSpacing: r(3), minSize: r(16) }) });
     y += r(66);
     if (f.kw) {
       add({ kind: "keywords", name: f.kw.label, field: f.kw.id, x: pad + r(16), y, w: W - 2 * pad - r(32), h: r(44), font: defaultFont({ family: "serif", size: r(28), weight: 700, italic: true, color: fixed("#5b3a12"), minSize: r(16) }) });
@@ -316,7 +318,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardT
         w: badge,
         h: badge,
         fill: fixed(health ? "#15803d" : "#b91c1c"),
-        gradient: { to: fixed(health ? "#052e16" : "#450a0a"), angle: 90 },
+        gradient: { stops: [fixed(health ? "#052e16" : "#450a0a")], angle: 90, sharp: false },
         stroke: fixed(GOLD),
         strokeWidth: r(4),
         shadow: shadow(10, 5),
@@ -353,9 +355,9 @@ function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardT
     if (f.text) add({ kind: "text", name: f.text.label, field: f.text.id, x: ix, y, w: f.numbers.length ? iw : iw, h: Math.max(r(60), bottom - y), font: defaultFont({ size: r(30), color: fixed("#f5f5f7"), minSize: r(15) }) });
     f.numbers.forEach((n, i) => {
       const x = i === 0 ? pad - r(10) : W - pad + r(10) - badge;
-      add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - r(20) - badge, w: badge, h: badge, fill: ELEMENT_COLOR, gradient: { to: fixed(INK), angle: 90 }, stroke: fixed("#ffffff"), strokeWidth: r(4), shadow: shadow(10, 4, 0.6), font: defaultFont({ size: r(44), weight: 800, align: "center", valign: "center", color: fixed("#ffffff"), minSize: r(18) }) });
+      add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - r(20) - badge, w: badge, h: badge, fill: ELEMENT_COLOR, gradient: { stops: [fixed(INK)], angle: 90, sharp: false }, stroke: fixed("#ffffff"), strokeWidth: r(4), shadow: shadow(10, 4, 0.6), font: defaultFont({ size: r(44), weight: 800, align: "center", valign: "center", color: fixed("#ffffff"), minSize: r(18) }) });
     });
-    add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLOR, strokeWidth: r(12), radius: r(32) });
+    add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLORS, strokeWidth: r(12), radius: r(32) });
     if (f.rarity)
       add({ kind: "shape", name: "Rarity gem", shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
     return list;
@@ -401,7 +403,7 @@ export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: nu
   const doc = (): TemplateData => ({ description: "", width, height, cornerRadius: 0, background: null, components: list });
   const add = (c: Partial<Component> & Pick<Component, "kind" | "name">) => list.push(baseComponent({ ...c, id: freshId(doc(), c.name.toLowerCase().replace(/ /g, "_")) }));
   const m = r(24);
-  add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLOR, radius: r(36) });
+  add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLORS, radius: r(36) });
   add({ kind: "shape", name: "Inner panel", x: m, y: m, w: W - 2 * m, h: H - 2 * m, fill: fixed("#fbfaf7"), radius: r(24) });
   const pad = r(40);
   add({ kind: "shape", name: "Name bar", x: pad, y: pad, w: W - 2 * pad, h: r(84), fill: ELEMENT_COLOR, radius: r(16), opacity: 0.92 });
@@ -495,6 +497,12 @@ export const emptyTemplate = (width = 750, height = 1050): TemplateData => ({
 });
 
 /** Fill in defaults the core adds when it stores a template (for raw files such as the demo). */
+/** Read older gradients (one `to` color) as a list of stops. */
+export function normalizeGradient(g: Partial<Gradient>): Gradient {
+  const stops = g.stops?.length ? g.stops : g.to ? [g.to] : [];
+  return { stops, angle: g.angle ?? 90, sharp: g.sharp ?? false };
+}
+
 export function normalizeTemplate(raw: Partial<TemplateData>): TemplateData {
   const base = emptyTemplate(raw.width ?? 750, raw.height ?? 1050);
   return {
@@ -502,7 +510,9 @@ export function normalizeTemplate(raw: Partial<TemplateData>): TemplateData {
     ...raw,
     components: (raw.components ?? []).map((c) => {
       const b = baseComponent({ id: c.id, kind: c.kind ?? "text" });
-      return { ...b, ...c, font: { ...b.font, ...(c.font ?? {}) }, crop: { ...b.crop, ...(c.crop ?? {}) } } as Component;
+      const out = { ...b, ...c, font: { ...b.font, ...(c.font ?? {}) }, crop: { ...b.crop, ...(c.crop ?? {}) } } as Component;
+      if (out.gradient) out.gradient = normalizeGradient(out.gradient);
+      return out;
     }),
   } as TemplateData;
 }

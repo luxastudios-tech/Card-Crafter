@@ -1,7 +1,7 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { SHAPES, type Asset, type Component, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
@@ -27,14 +27,14 @@ function Num({ label, value, onChange, min, max, step, disabled }: { label: stri
 }
 
 /** A color: none, fixed, or taken from the card (element, rarity, card type). */
-export function PaintInput({ label, value, onChange, allowNone = true, disabled }: { label: string; value: Paint | null; onChange: (p: Paint | null) => void; allowNone?: boolean; disabled?: boolean }) {
+export function PaintInput({ label, value, onChange, allowNone = true, multi = true, disabled }: { label: string; value: Paint | null | undefined; onChange: (p: Paint | null) => void; allowNone?: boolean; multi?: boolean; disabled?: boolean }) {
   const type = value?.type ?? "none";
   const color = value ? (value.type === "fixed" ? value.color : value.fallback) : "#888888";
   const set = (t: string, c = color) => {
     const col = HEX.test(c) ? c : "#888888";
     if (t === "none") onChange(null);
     else if (t === "fixed") onChange({ type: "fixed", color: col });
-    else onChange({ type: t as "element" | "rarity" | "cardType", fallback: col });
+    else onChange({ type: t as "element" | "elements" | "rarity" | "cardType", fallback: col });
   };
   return (
     <fieldset className="paint-input">
@@ -44,12 +44,14 @@ export function PaintInput({ label, value, onChange, allowNone = true, disabled 
           {allowNone && <option value="none">None</option>}
           <option value="fixed">Color</option>
           <option value="element">Element color</option>
+          {multi && <option value="elements">All element colors</option>}
           <option value="rarity">Rarity color</option>
           <option value="cardType">Card type color</option>
         </select>
         {type !== "none" && <ColorInput label={type === "fixed" ? "Color" : "If the card has none"} value={color} disabled={disabled} onChange={(c) => set(type, c)} />}
       </div>
       {type === "element" && <small className="muted">Uses the card's first element.</small>}
+      {type === "elements" && <small className="muted">Each of the card's elements in order (up to 5), so a two-element card shows both colors. One element gives a plain color.</small>}
     </fieldset>
   );
 }
@@ -63,7 +65,7 @@ function ShadowInputs({ prefix, value, onChange, disabled }: { prefix: string; v
       <Check label={prefix} checked={!!value} disabled={disabled} onChange={(on) => onChange(on ? DEFAULT_SHADOW : null)} />
       {value && (
         <>
-          <PaintInput label={`${prefix} color`} value={value.color} allowNone={false} disabled={disabled} onChange={(color) => color && onChange({ ...value, color })} />
+          <PaintInput label={`${prefix} color`} value={value.color} allowNone={false} multi={false} disabled={disabled} onChange={(color) => color && onChange({ ...value, color })} />
           <div className="row wrap">
             <Num label={`${prefix} blur`} value={value.blur} min={0} max={200} disabled={disabled} onChange={(blur) => onChange({ ...value, blur })} />
             <Num label={`${prefix} offset X`} value={value.x} min={-500} max={500} disabled={disabled} onChange={(x) => onChange({ ...value, x })} />
@@ -207,6 +209,70 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
       <PaintInput label="Text outline" value={f.outline} disabled={disabled} onChange={(outline) => font({ outline, outlineWidth: outline && f.outlineWidth === 0 ? 3 : f.outlineWidth })} />
       {f.outline && <Num label="Text outline width" value={f.outlineWidth} min={0} max={50} step={0.5} disabled={disabled} onChange={(outlineWidth) => font({ outlineWidth })} />}
       <ShadowInputs prefix="Text shadow" value={f.shadow} disabled={disabled} onChange={(shadow) => font({ shadow })} />
+    </fieldset>
+  );
+}
+
+const DIRECTIONS: [number, string][] = [
+  [90, "Top to bottom"],
+  [0, "Left to right"],
+  [45, "Diagonal ↘"],
+  [135, "Diagonal ↙"],
+];
+
+/** Extra colors after the fill (5 in all), direction, and blend or bands. */
+function GradientInputs({ c, set, disabled }: { c: Component; set: (p: Partial<Component>) => void; disabled?: boolean }) {
+  const multi = c.fill?.type === "elements";
+  const g = c.gradient;
+  const update = (p: Partial<Gradient>) => set({ gradient: { ...(g ?? { stops: [], angle: 90, sharp: false }), ...p } });
+  const stops = g?.stops ?? [];
+  const room = MAX_PAINT_COLORS - 1 - stops.length;
+  return (
+    <fieldset>
+      <legend>Colors</legend>
+      {!multi && !g && (
+        <button type="button" disabled={disabled} onClick={() => update({ stops: [{ type: "fixed", color: "#000000" }] })}>
+          Add a color (gradient)
+        </button>
+      )}
+      {stops.map((p, i) => (
+        <div key={i} className="row wrap">
+          <PaintInput label={`Color ${i + 2}`} value={p} allowNone={false} multi={false} disabled={disabled} onChange={(np) => np && update({ stops: stops.map((x, j) => (j === i ? np : x)) })} />
+          <button type="button" className="icon" aria-label={`Remove color ${i + 2}`} disabled={disabled} onClick={() => (stops.length === 1 && !multi ? set({ gradient: null }) : update({ stops: stops.filter((_, j) => j !== i) }))}>
+            ×
+          </button>
+        </div>
+      ))}
+      {(g || multi) && (
+        <>
+          {room > 0 && (
+            <button type="button" disabled={disabled} onClick={() => update({ stops: [...stops, { type: "fixed", color: "#ffffff" }] })}>
+              {multi ? "Add another color after the element colors" : `Add another color (${stops.length + 2} of ${MAX_PAINT_COLORS})`}
+            </button>
+          )}
+          <div className="row wrap">
+            <label>
+              Direction
+              <select
+                aria-label="Gradient direction"
+                value={DIRECTIONS.some(([a]) => a === (g?.angle ?? 90)) ? String(g?.angle ?? 90) : "custom"}
+                disabled={disabled}
+                onChange={(e) => e.target.value !== "custom" && update({ angle: Number(e.target.value) })}
+              >
+                {DIRECTIONS.map(([a, l]) => (
+                  <option key={a} value={a}>
+                    {l}
+                  </option>
+                ))}
+                <option value="custom">Custom angle</option>
+              </select>
+            </label>
+            <Num label="Angle" value={g?.angle ?? 90} min={-360} max={360} step={15} disabled={disabled} onChange={(angle) => update({ angle })} />
+          </div>
+          <Check label="Split into bands (no blending)" checked={g?.sharp ?? false} disabled={disabled} onChange={(sharp) => update({ sharp })} />
+          <small className="muted">{multi ? "The card's element colors come first, in order, then any colors added here (5 colors at most)." : "Colors run from the fill to the last color."} 0° runs left to right, 90° top to bottom.</small>
+        </>
+      )}
     </fieldset>
   );
 }
@@ -444,18 +510,7 @@ export function ComponentProperties({
         </label>
         {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} onUpload={onUploadIcon} />}
         <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
-        {c.fill && (
-          <>
-            <Check label="Gradient" checked={!!c.gradient} disabled={disabled} onChange={(on) => set({ gradient: on ? { to: { type: "fixed", color: "#000000" }, angle: 90 } : null })} />
-            {c.gradient && (
-              <>
-                <PaintInput label="Gradient to" value={c.gradient.to} allowNone={false} disabled={disabled} onChange={(to) => to && set({ gradient: { ...c.gradient!, to } })} />
-                <Num label="Gradient angle" value={c.gradient.angle} min={-360} max={360} step={15} disabled={disabled} onChange={(angle) => set({ gradient: { ...c.gradient!, angle } })} />
-                <small className="muted">0° runs left to right, 90° top to bottom.</small>
-              </>
-            )}
-          </>
-        )}
+        {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
         {c.shape !== "custom" && (
           <>
             <PaintInput label="Border" value={c.stroke} disabled={disabled} onChange={(stroke) => set({ stroke, strokeWidth: stroke && c.strokeWidth === 0 ? 4 : c.strokeWidth })} />

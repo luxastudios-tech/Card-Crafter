@@ -3,7 +3,7 @@
 // export, so a card looks the same everywhere.
 import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
-import type { Component, Shadow, TemplateData } from "../api/types";
+import { MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
 import { gradientVector, ShapeOutline } from "./shapes";
 import {
   componentText,
@@ -14,6 +14,7 @@ import {
   isVisible,
   keywordNames,
   keywordSegments,
+  paintColors,
   resolvePaint,
   type CardLike,
   type RenderContext,
@@ -44,7 +45,8 @@ export function CardSvg({ template, card, ctx, width, className, title, children
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
   useEffect(() => ensureFonts(fontAssets(template)), [template]);
-  const bg = resolvePaint(template.background, card, ctx.snap);
+  const bgColors = paintColors(template.background, card, ctx.snap);
+  const bg = bgColors.length > 1 ? `url(#bg-${uid})` : (bgColors[0] ?? null);
   return (
     <svg
       ref={svgRef}
@@ -61,6 +63,7 @@ export function CardSvg({ template, card, ctx, width, className, title, children
     >
       {styleText && <style>{styleText}</style>}
       <defs>
+        {bgColors.length > 1 && <MultiGradient id={`bg-${uid}`} colors={bgColors} angle={90} sharp={false} />}
         <clipPath id={`card-${uid}`}>
           <rect x={0} y={0} width={template.width} height={template.height} rx={template.cornerRadius} />
         </clipPath>
@@ -88,11 +91,14 @@ interface ViewProps {
 }
 
 function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
-  const base = resolvePaint(c.fill, card, ctx.snap);
-  const gradTo = c.gradient && base ? resolvePaint(c.gradient.to, card, ctx.snap) : null;
-  const ids = { grad: `g-${uid}-${c.id}`, shadow: `s-${uid}-${c.id}`, mask: `m-${uid}-${c.id}` };
-  const fill = gradTo ? `url(#${ids.grad})` : base;
-  const stroke = c.strokeWidth > 0 && c.shape !== "custom" ? resolvePaint(c.stroke, card, ctx.snap) : null;
+  const ids = { grad: `g-${uid}-${c.id}`, strokeGrad: `sg-${uid}-${c.id}`, shadow: `s-${uid}-${c.id}`, mask: `m-${uid}-${c.id}` };
+  const extra = c.gradient ? (c.gradient.stops?.length ? c.gradient.stops : c.gradient.to ? [c.gradient.to] : []) : [];
+  const fillColors = c.fill ? [...paintColors(c.fill, card, ctx.snap), ...extra.flatMap((p) => paintColors(p, card, ctx.snap))].slice(0, MAX_PAINT_COLORS) : [];
+  const angle = c.gradient?.angle ?? 90;
+  const sharp = c.gradient?.sharp ?? false;
+  const fill = fillColors.length > 1 ? `url(#${ids.grad})` : (fillColors[0] ?? null);
+  const strokeColors = c.strokeWidth > 0 && c.shape !== "custom" ? paintColors(c.stroke, card, ctx.snap) : [];
+  const stroke = strokeColors.length > 1 ? `url(#${ids.strokeGrad})` : (strokeColors[0] ?? null);
   const shadowColor = c.shadow ? resolvePaint(c.shadow.color, card, ctx.snap) : null;
   const cx = c.x + c.w / 2;
   const cy = c.y + c.h / 2;
@@ -136,12 +142,8 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
       transform={c.rotation ? `rotate(${c.rotation} ${cx} ${cy})` : undefined}
     >
       <defs>
-        {gradTo && base && (
-          <linearGradient id={ids.grad} {...gradientVector(c.gradient!.angle)}>
-            <stop offset="0" stopColor={base} />
-            <stop offset="1" stopColor={gradTo} />
-          </linearGradient>
-        )}
+        {fillColors.length > 1 && <MultiGradient id={ids.grad} colors={fillColors} angle={angle} sharp={sharp} />}
+        {strokeColors.length > 1 && <MultiGradient id={ids.strokeGrad} colors={strokeColors} angle={angle} sharp={sharp} />}
         {c.shadow && shadowColor && <ShadowFilter id={ids.shadow} shadow={c.shadow} color={shadowColor} />}
         {iconHref && (
           <mask id={ids.mask} maskUnits="userSpaceOnUse" x={c.x} y={c.y} width={c.w} height={c.h} style={{ maskType: "alpha" }}>
@@ -164,6 +166,18 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
         )}
       </g>
     </g>
+  );
+}
+
+/** A gradient through several colors: blended, or split into even bands. */
+function MultiGradient({ id, colors, angle, sharp }: { id: string; colors: string[]; angle: number; sharp: boolean }) {
+  const n = colors.length;
+  return (
+    <linearGradient id={id} {...gradientVector(angle)}>
+      {sharp
+        ? colors.flatMap((col, i) => [<stop key={`${i}a`} offset={i / n} stopColor={col} />, <stop key={`${i}b`} offset={(i + 1) / n} stopColor={col} />])
+        : colors.map((col, i) => <stop key={i} offset={n === 1 ? 0 : i / (n - 1)} stopColor={col} />)}
+    </linearGradient>
   );
 }
 
@@ -198,7 +212,9 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
     { size, minSize: Math.min(f.minSize, size), autoShrink: f.autoShrink, lineHeight: f.lineHeight, width: w, height: h, font: { family, weight: f.weight, italic: f.italic }, uppercase: f.uppercase, letterSpacing: f.letterSpacing },
     measure,
   );
-  const color = resolvePaint(f.color, card, ctx.snap) ?? "#000000";
+  const textColors = paintColors(f.color, card, ctx.snap);
+  const textGradId = `tc-${uid}-${c.id}`;
+  const color = textColors.length > 1 ? `url(#${textGradId})` : (textColors[0] ?? "#000000");
   const outline = f.outline && f.outlineWidth > 0 ? resolvePaint(f.outline, card, ctx.snap) : null;
   const shadowColor = f.shadow ? resolvePaint(f.shadow.color, card, ctx.snap) : null;
   const shadowId = `ts-${uid}-${c.id}`;
@@ -208,6 +224,11 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   const x = f.align === "center" ? c.x + c.w / 2 : f.align === "end" ? c.x + c.w - pad : c.x + pad;
   return (
     <>
+    {textColors.length > 1 && (
+      <defs>
+        <MultiGradient id={textGradId} colors={textColors} angle={90} sharp={false} />
+      </defs>
+    )}
     {f.shadow && shadowColor && (
       <defs>
         <ShadowFilter id={shadowId} shadow={f.shadow} color={shadowColor} />

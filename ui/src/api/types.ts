@@ -450,7 +450,11 @@ export type Paint =
   | { type: "fixed"; color: string }
   | { type: "element"; fallback: string; field?: string | null }
   | { type: "rarity"; fallback: string }
-  | { type: "cardType"; fallback: string };
+  | { type: "cardType"; fallback: string }
+  | { type: "elements"; fallback: string; field?: string | null };
+
+/** Most colors a fill can blend or split. */
+export const MAX_PAINT_COLORS = 5;
 
 export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost";
 export type Align = "start" | "center" | "end";
@@ -478,8 +482,13 @@ export const SHAPES = ["rect", "ellipse", "triangle", "diamond", "hexagon", "oct
 export type ShapeKind = (typeof SHAPES)[number];
 
 export interface Gradient {
-  to: Paint;
+  /** Colors after the fill, up to 4 (5 colors in all). */
+  stops: Paint[];
+  /** Older templates: one second color, read as the first stop. */
+  to?: Paint | null;
   angle: number;
+  /** Even bands instead of a blend. */
+  sharp: boolean;
 }
 
 export interface Shadow {

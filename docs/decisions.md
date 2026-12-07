@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Fills blend or split up to 5 colors; a new "All element colors" paint expands to the card's elements in order | Requested by the project owner so multi-element cards show every element color automatically; older one-color gradients are read as the first stop |
 | 2026-12-06 | Designer upgrade approved by the project owner before the mechanics engine: gradients, shadows, text outlines, badge shapes, uploaded icons as shapes, frame styles, multi-select, groups, align and distribute, copy and paste | Owner asked for richer cards; all additions are optional template fields, so existing templates load unchanged |
 | 2026-12-06 | Custom shapes are drawn as an alpha mask of the icon filled with the component's paint | One icon works with element color, gradients and shadows; no recoloring of the file |
 | 2026-12-06 | Groups are a `group` key on each component, not nested layers | Keeps the flat component list (per-card adjustments, versions and rule sets need no change) |

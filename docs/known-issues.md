@@ -19,7 +19,7 @@
 | Templates | Picture crop focus and zoom are approximate for images whose aspect ratio is far from the box | The card editor preview shows the result live | Add a crop handle on the canvas if needed |
 | Templates | Text is measured with the WebView's fonts; a custom font that fails to load falls back to the family's default and may fit differently | Shrink-to-fit still keeps text in the box | Show a warning when a font asset is missing |
 | Templates | The demo game does not use element costs (it uses resource costs) | Try element cost by adding an "Element cost" field to a card type and a Cost component to its template | Add an example if wanted |
-| Templates | Gradients go between two solid colors; there is no transparency in a gradient | Use the component's opacity for see-through panels | Add color transparency if needed |
+| Templates | Gradient colors are solid; there is no transparency inside a gradient | Use the component's opacity for see-through panels | Add color transparency if needed |
 | Templates | Letter spacing is in pixels and does not shrink with shrink-to-fit | Small at most sizes | Scale with the text size if needed |
 | Templates | Copy and paste between templates uses CardForge's own clipboard, not the system clipboard | Cannot paste layers into other programs | By design |
 | Templates | Rotated components rotate around their center and are hit-tested by their unrotated box in the designer | Selecting a rotated layer near its corners can miss; use the Layers list | Rotated hit-testing if needed |

@@ -3,11 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
-import { SHAPES, type Asset, type CardQuery, type TemplateData } from "./api/types";
+import { SHAPES, type Asset, type CardQuery, type Component, type TemplateData } from "./api/types";
+import { paintColors } from "./render/resolve";
 import { CardSvg } from "./render/CardSvg";
 import { shapePath } from "./render/shapes";
 import { align, bounds, cloneInto, distribute, pasteInto, readClipboard, copyToClipboard, withGroup } from "./templates/arrange";
-import { FRAME_STYLES, baseComponent, emptyTemplate, fixed, sampleCard, starterLayout } from "./templates/model";
+import { FRAME_STYLES, baseComponent, emptyTemplate, fixed, normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -65,7 +66,7 @@ describe("richer drawing", () => {
     const t: TemplateData = {
       ...emptyTemplate(750, 1050),
       components: [
-        baseComponent({ id: "badge", kind: "shape", shape: "shield", fill: fixed("#ff0000"), gradient: { to: fixed("#000000"), angle: 90 }, shadow: { color: fixed("#000000"), blur: 8, x: 0, y: 4, opacity: 0.5 } }),
+        baseComponent({ id: "badge", kind: "shape", shape: "shield", fill: fixed("#ff0000"), gradient: { stops: [fixed("#000000")], angle: 90, sharp: false }, shadow: { color: fixed("#000000"), blur: 8, x: 0, y: 4, opacity: 0.5 } }),
         baseComponent({ id: "icon", kind: "shape", shape: "custom", shapeAssetId: "icon-1", fill: { type: "element", fallback: "#888888" } }),
         baseComponent({ id: "title", kind: "text", text: "Hello", font: { ...baseComponent({ id: "x", kind: "text" }).font, outline: fixed("#000000"), outlineWidth: 3, letterSpacing: 2 } }),
       ],
@@ -82,6 +83,27 @@ describe("richer drawing", () => {
     expect(text.getAttribute("stroke")).toBe("#000000");
     expect(text.getAttribute("paint-order")).toBe("stroke");
     expect(text.getAttribute("letter-spacing")).toBe("2");
+  });
+
+  it("blends or splits up to 5 colors, and follows every element of the card", () => {
+    const warden = cards.find((c) => c.name === "Tide Warden")!;
+    const water = snap.elements.find((e) => e.name === "Water")!.data.color;
+    const earth = snap.elements.find((e) => e.name === "Earth")!.data.color;
+    expect(paintColors({ type: "elements", fallback: "#000000" }, warden, snap)).toEqual([water, earth]);
+    expect(paintColors({ type: "elements", fallback: "#123456" }, cards.find((c) => c.name === "Iron Blade")!, snap)).toEqual(["#123456"]);
+    const t = (fill: Component["fill"], gradient: Component["gradient"]): TemplateData => ({ ...emptyTemplate(750, 1050), components: [baseComponent({ id: "bg", kind: "shape", fill, gradient })] });
+    const stops = (tpl: TemplateData, card = warden) => {
+      const { container, unmount } = render(<CardSvg template={tpl} card={card} ctx={ctx} />);
+      const out = [...container.querySelectorAll('[data-component="bg"] linearGradient stop')].map((s) => `${s.getAttribute("offset")}:${s.getAttribute("stop-color")}`);
+      unmount();
+      return out;
+    };
+    expect(stops(t({ type: "elements", fallback: "#000000" }, null))).toEqual([`0:${water}`, `1:${earth}`]);
+    expect(stops(t({ type: "elements", fallback: "#000000" }, { stops: [], angle: 90, sharp: true }))).toEqual([`0:${water}`, `0.5:${water}`, `0.5:${earth}`, `1:${earth}`]);
+    const five = [1, 2, 3, 4, 5, 6].map((n) => fixed(`#00000${n}`));
+    expect(stops(t(five[0], { stops: five.slice(1), angle: 90, sharp: false }))).toHaveLength(5);
+    // Older templates stored one "to" color.
+    expect(normalizeTemplate({ components: [{ id: "a", kind: "shape", gradient: { to: fixed("#ffffff"), angle: 45 } } as never] }).components[0].gradient).toEqual({ stops: [fixed("#ffffff")], angle: 45, sharp: false });
   });
 
   it("builds every frame style from a card type's fields", () => {

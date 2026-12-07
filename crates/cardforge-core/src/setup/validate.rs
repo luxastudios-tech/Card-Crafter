@@ -142,7 +142,7 @@ const MIN_CANVAS: u32 = 100;
 fn paint(p: &Paint, what: &str) -> CoreResult<()> {
     match p {
         Paint::Fixed { color: c } => color(c, what),
-        Paint::Element { fallback, field } => {
+        Paint::Element { fallback, field } | Paint::Elements { fallback, field } => {
             if let Some(f) = field {
                 if !is_slug(f) {
                     return Err(bad(format!("{what}: \"{f}\" is not a field key")));
@@ -216,7 +216,12 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
             paint(p, &what)?;
         }
         if let Some(g) = &c.gradient {
-            paint(&g.to, &what)?;
+            if g.stops.len() + 1 > MAX_PAINT_COLORS {
+                return Err(bad(format!("{what}: a gradient can have at most {MAX_PAINT_COLORS} colors")));
+            }
+            for p in g.stops.iter().chain(&g.to) {
+                paint(p, &what)?;
+            }
             number(g.angle, -360.0, 360.0, &format!("{what}: gradient angle"))?;
         }
         for sh in [&c.shadow, &c.font.shadow].into_iter().flatten() {

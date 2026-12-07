@@ -37,7 +37,7 @@ Templates are data like every other setup item: a template never contains game r
 | Rectangle, Circle, Shape | Shapes for boxes, bars, gems and badges: rectangle, ellipse, triangle, diamond, hexagon, octagon, star, shield, heart and banner. |
 | Icon shape | An uploaded icon used as a shape (see below). |
 
-Every component has position, size, rotation, opacity, a shape, a fill with an optional **gradient** (a second color and an angle), a border (color and width), corner radius, padding, a **shadow or glow** (color, blur, offset and strength; offset 0 gives a glow), lock and hide. Any component can use any shape, so a card field can sit on a hexagon and a picture box can be cut to a shield or an icon. Text has font, size, weight, italic, uppercase, letter spacing, alignment (horizontal and vertical), line height, color, an **outline** around the letters, a **text shadow or glow**, and shrink-to-fit with a minimum size.
+Every component has position, size, rotation, opacity, a shape, a fill that can blend or split **up to 5 colors** (see Colors), a border (color and width), corner radius, padding, a **shadow or glow** (color, blur, offset and strength; offset 0 gives a glow), lock and hide. Any component can use any shape, so a card field can sit on a hexagon and a picture box can be cut to a shield or an icon. Text has font, size, weight, italic, uppercase, letter spacing, alignment (horizontal and vertical), line height, color, an **outline** around the letters, a **text shadow or glow**, and shrink-to-fit with a minimum size.
 
 ### Uploaded icons as shapes
 
@@ -53,10 +53,15 @@ Every color (backgrounds, fills, outlines, text) has a **source**:
 
 - **Color**: a fixed color.
 - **Element color**: the color of the card's **first** element. A multi-element card uses the first element in its list; the card editor marks it "first".
+- **All element colors**: every element of the card in order, up to 5, so a Water and Earth card shows blue and green and a single-element card shows one plain color. It adjusts to each card automatically. Shadows use the first color.
 - **Rarity color** and **Card type color**: the color set for the card's rarity or type.
 - **None** (where it makes sense).
 
 Element, rarity and type colors have a fallback color for cards that have no value.
+
+**Several colors in one fill:** under **Colors**, **Add a color** turns the fill into a gradient, and more colors can be added up to 5 in all. With **All element colors**, the card's element colors come first and any added colors follow them (still 5 at most). **Direction** is top to bottom by default (or left to right, diagonal, or any angle), and **Split into bands** gives even, hard-edged stripes instead of a blend. Borders, text colors and the card background can use **All element colors** too.
+
+The demo templates' outer frames use **All element colors**, so multi-element demo cards like Tide Warden show both colors. The Classic, Ornate and Full art frame styles do the same.
 
 ### Placeholders
 

@@ -219,7 +219,7 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "element",
+              "type": "elements",
               "fallback": "#8a8f98"
             },
             "radius": 36
@@ -586,7 +586,7 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "element",
+              "type": "elements",
               "fallback": "#8a8f98"
             },
             "radius": 36
@@ -832,7 +832,7 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "element",
+              "type": "elements",
               "fallback": "#8a8f98"
             },
             "radius": 36

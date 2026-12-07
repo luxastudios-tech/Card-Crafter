@@ -2,16 +2,17 @@
 // template version applies, colors, visibility, text with placeholders and
 // keywords. No React, no DOM: the designer, the library, the card editor and
 // (later) the game table all draw cards through these.
-import type {
-  Card,
-  CardTypeData,
-  Component,
-  FieldDef,
-  Paint,
-  SetupItem,
-  SetupSnapshot,
-  ShowRule,
-  TemplateData,
+import {
+  MAX_PAINT_COLORS,
+  type Card,
+  type CardTypeData,
+  type Component,
+  type FieldDef,
+  type Paint,
+  type SetupItem,
+  type SetupSnapshot,
+  type ShowRule,
+  type TemplateData,
 } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { formatFieldValue } from "../setup/format";
@@ -91,7 +92,23 @@ export function resolvePaint(p: Paint | null | undefined, card: CardLike, snap: 
     }
     case "cardType":
       return cardType(snap, card.cardTypeId)?.data.color ?? p.fallback;
+    case "elements":
+      return paintColors(p, card, snap)[0];
   }
+}
+
+/** Every color a paint stands for: one, or each of the card's elements (up to 5) for "elements". */
+export function paintColors(p: Paint | null | undefined, card: CardLike, snap: SetupSnapshot): string[] {
+  if (!p) return [];
+  if (p.type !== "elements") {
+    const c = resolvePaint(p, card, snap);
+    return c ? [c] : [];
+  }
+  const colors = elementIds(card, snap, p.field)
+    .map((id) => snap.elements.find((e) => e.id === id)?.data.color)
+    .filter((c): c is string => !!c)
+    .slice(0, MAX_PAINT_COLORS);
+  return colors.length ? colors : [p.fallback];
 }
 
 const isEmpty = (v: unknown) =>

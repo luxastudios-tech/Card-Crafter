@@ -370,6 +370,17 @@ fn richer_components_are_saved_checked_and_count_their_icons() {
     let err = assets::remove(&d.p, &icon.id, true).unwrap_err().to_string();
     assert!(err.contains("still used"), "{err}");
 
+    // "All element colors" and up to 5 colors in a gradient.
+    let mut multi = data.clone();
+    let n = multi["components"].as_array().unwrap().len();
+    multi["components"][n - 2]["fill"] = json!({"type": "elements", "fallback": "#888888"});
+    multi["components"][n - 2]["gradient"] = json!({"stops": [{"type": "fixed", "color": "#000000"}, {"type": "elements", "fallback": "#111111"}], "angle": 90, "sharp": true});
+    let saved = d.save_template(&tpl, multi.clone());
+    assert_eq!(saved.data["components"][n - 2]["gradient"]["stops"].as_array().unwrap().len(), 2);
+    multi["components"][n - 2]["gradient"]["stops"] = Value::Array(vec![json!({"type": "fixed", "color": "#000000"}); 5]);
+    let r = setup::save_item(&d.p, SetupKind::Template, ItemInput { id: Some(tpl.id.clone()), name: tpl.name.clone(), data: multi });
+    assert!(r.unwrap_err().to_string().contains("at most 5 colors"));
+
     // Out-of-range effects and bad group keys are refused.
     for (path, value) in [("shadow", json!({"blur": 9999})), ("group", json!("no spaces")), ("gradient", json!({"to": {"type": "fixed", "color": "black"}}))] {
         let mut bad = data.clone();

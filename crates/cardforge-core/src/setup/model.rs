@@ -540,6 +540,14 @@ pub enum Paint {
     },
     Rarity { fallback: String },
     CardType { fallback: String },
+    /// Every element of the card, in order (up to 5), blended or split
+    /// like a gradient; one element gives a plain color.
+    #[serde(rename_all = "camelCase")]
+    Elements {
+        fallback: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -579,15 +587,25 @@ pub enum ShapeKind {
     Custom,
 }
 
-/// A second color the fill blends into, at an angle in degrees
-/// (0 = left to right, 90 = top to bottom).
+/// More colors after the fill (up to 5 colors in all), at an angle in
+/// degrees (0 = left to right, 90 = top to bottom). `sharp` splits the
+/// colors into even bands instead of blending them.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Gradient {
-    pub to: Paint,
+    #[serde(default)]
+    pub stops: Vec<Paint>,
+    /// Older templates: a single second color. Read as the first stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Paint>,
     #[serde(default)]
     pub angle: f64,
+    #[serde(default)]
+    pub sharp: bool,
 }
+
+/// Most colors a fill can blend or split.
+pub const MAX_PAINT_COLORS: usize = 5;
 
 /// A drop shadow, or a glow when the offset is zero.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
