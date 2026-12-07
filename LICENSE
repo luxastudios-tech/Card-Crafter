@@ -1,0 +1,35 @@
+CardForge
+Copyright (c) 2026 luxastudios-tech. All rights reserved.
+
+This repository is published so that people can read the source code. Making
+it public does not give you permission to copy, modify, merge, publish,
+distribute, sublicense or sell the software or any part of it, except as
+stated below.
+
+1. Using CardForge. You may download official CardForge releases from this
+   repository and use them, free of charge, to create, edit, share and play
+   your own games.
+
+2. Your content is yours. Games, projects, cards, templates, artwork, decks,
+   rules, addons (.cfaddon files), custom effects and Lua scripts that you
+   create with CardForge belong to you. This license makes no claim on them,
+   and you may use, share, license or sell them however you like. The owner
+   of CardForge does not need to be credited.
+
+3. Examples. The example effects in the "examples" folder, and the code
+   snippets in the documentation, may be copied and adapted freely to make
+   your own custom effects and addons.
+
+4. Viewing and contributing. You may view the source and fork it on GitHub
+   to propose changes back to this repository. A fork may not be used,
+   built or distributed for any other purpose.
+
+Any other use needs written permission from the copyright holder.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

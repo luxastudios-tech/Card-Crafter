@@ -98,3 +98,4 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-06 | `CARDFORGE_DATA_ROOT` environment override | Lets tests run against a throwaway profile; also a basis for a future portable mode |
 | 2026-12-06 | Code lives in the existing `luxastudios-tech/Card-Crafter` repository | Requested by the project owner |
 | 2026-12-06 | Phase 1 architecture approved | [Architecture proposal](https://claude.ai/artifact/VWsfn1D3FLHRcUjtKkSgpC): Tauri 2 + React/TypeScript + headless Rust core, per-project SQLite, Lua 5.4 via mlua, NSIS per-user installer built by GitHub Actions |
+| 2026-12-07 | Code is all rights reserved (source-available); user-made content is never claimed | The owner keeps every option open for later distribution; an open license can still be added later, but can never be withdrawn from shared copies |
