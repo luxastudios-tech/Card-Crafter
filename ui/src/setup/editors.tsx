@@ -19,6 +19,7 @@ import { ConditionEditor } from "./ConditionEditor";
 import { Check, ColorInput, IconPicker, MoveButtons, NumberInput, moveItem } from "./controls";
 import { FIELD_KIND_LABELS, SELECTABLE_FIELD_KINDS, slugify } from "./format";
 import { AbilityListEditor } from "../effects/AbilityEditor";
+import { PaymentEditor } from "./PaymentEditor";
 
 export interface EditorProps<D> {
   data: D;
@@ -53,6 +54,7 @@ const RELATION_PRESETS = ["strong", "weak", "immune", "resists"];
 
 export function ElementEditor({ data, onChange, snap, assets, selfId, disabled }: EditorProps<ElementData>) {
   const others = snap.elements.filter((e) => e.id !== selfId);
+  const pool = data.pool ?? { starting: 0, max: null };
   return (
     <>
       <div className="row wrap">
@@ -96,6 +98,40 @@ export function ElementEditor({ data, onChange, snap, assets, selfId, disabled }
             ))}
           </tbody>
         </table>
+      </fieldset>
+      <fieldset>
+        <legend>Element pool</legend>
+        <p className="muted small">
+          Used when element costs are paid from pools (see Element costs in Rules). Abilities fill pools with the &quot;Change an element pool&quot; effect.
+        </p>
+        <label>
+          Pay with
+          <select aria-label="Pay this element with" value={data.backingResourceId ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, backingResourceId: e.target.value || undefined })}>
+            <option value="">Its own pool</option>
+            {snap.resources.map((r) => (
+              <option key={r.id} value={r.id}>
+                The {r.name} resource
+              </option>
+            ))}
+          </select>
+        </label>
+        {!data.backingResourceId && (
+          <div className="row wrap">
+            <NumberInput label="Starting amount" value={pool.starting} min={0} disabled={disabled} onChange={(v) => onChange({ ...data, pool: { ...pool, starting: v ?? 0 } })} />
+            <NumberInput label="Maximum (blank = none)" value={pool.max} allowEmpty min={0} disabled={disabled} onChange={(max) => onChange({ ...data, pool: { ...pool, max } })} />
+            <label>
+              Empties
+              <select aria-label="Pool empties" value={pool.emptyAtPhase ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, pool: { ...pool, emptyAtPhase: e.target.value || undefined } })}>
+                <option value="">Never</option>
+                {snap.rules.phases.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    At the start of {p.name} (active player)
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
       </fieldset>
     </>
   );
@@ -533,7 +569,24 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
           ))}
           {snap.rules.zones.length === 0 && <span className="muted small">Define zones in Rules first.</span>}
         </div>
+        <label>
+          After it is played
+          <select aria-label="After it is played" value={data.afterPlay ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, afterPlay: e.target.value || undefined })}>
+            <option value="">It stays where it was played</option>
+            {snap.rules.zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                It moves to {z.name} (after its &quot;when played&quot; abilities)
+              </option>
+            ))}
+          </select>
+        </label>
       </fieldset>
+      {data.fields.some((f) => f.kind === "elementCost") && (
+        <fieldset>
+          <legend>Element costs</legend>
+          <PaymentEditor value={data.elementPayment} inherit="Game default (set in Rules)" snap={snap} disabled={disabled} onChange={(elementPayment) => onChange({ ...data, elementPayment })} />
+        </fieldset>
+      )}
     </>
   );
 }

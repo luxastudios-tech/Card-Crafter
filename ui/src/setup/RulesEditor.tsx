@@ -5,6 +5,7 @@ import type { GameRules, Phase, SetupSnapshot, Visibility, WinCondition, Zone, Z
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
+import { PaymentEditor } from "./PaymentEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -256,6 +257,12 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
           </>
         )}
         <p className="muted small">Decks are checked against these limits when the Deck Builder arrives.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Element costs</legend>
+        <p className="muted small">The default way element costs (a cost field with an amount per element) are paid. Each card type can choose its own way instead.</p>
+        <PaymentEditor value={rules.elementPayment} snap={snap} disabled={disabled} onChange={(elementPayment) => set({ elementPayment })} />
       </fieldset>
 
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
