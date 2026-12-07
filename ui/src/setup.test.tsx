@@ -259,6 +259,25 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
   });
 
+  it("sets deck-building limits and custom deck rules", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Fire" }));
+    await user.type(screen.getByLabelText("Most elements in one deck"), "2");
+    await user.click(screen.getByRole("button", { name: "Add deck rule" }));
+    const rule = screen.getByTestId("deck-rule");
+    await user.type(within(rule).getByLabelText("Name"), "Spells");
+    await user.selectOptions(within(rule).getByLabelText("Card type"), "Spell");
+    await user.type(within(rule).getByLabelText("At most"), "3");
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const deck = mockApi.saveRules.mock.calls[0][0].deck;
+    expect(deck.allowedElements).toEqual(["cf0de003-0000-4000-8000-000000000001"]);
+    expect(deck.maxElements).toBe(2);
+    expect(deck.custom).toEqual([{ name: "Spells", filter: { cardTypeId: "cf0de006-0000-4000-8000-000000000002" }, min: null, max: 3 }]);
+  });
+
   it("adds demo content to an empty project", async () => {
     const user = userEvent.setup();
     mockApi.getSetup.mockResolvedValueOnce(emptySnapshot());

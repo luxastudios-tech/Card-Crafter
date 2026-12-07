@@ -635,6 +635,37 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     for k in r.deck.max_copies_by_rarity.keys() {
         uuid(k)?;
     }
+    for e in &r.deck.allowed_elements {
+        uuid(e)?;
+    }
+    if r.deck.custom.len() > 30 {
+        return Err(bad("a game can have at most 30 deck rules"));
+    }
+    for d in &r.deck.custom {
+        if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
+            return Err(bad(format!("each deck rule needs a name of 1 to {MAX_NAME} characters")));
+        }
+        if d.min.is_none() && d.max.is_none() {
+            return Err(bad(format!("deck rule \"{}\" needs a minimum or a maximum", d.name)));
+        }
+        if let (Some(a), Some(b)) = (d.min, d.max) {
+            if b < a {
+                return Err(bad(format!("deck rule \"{}\": the maximum is below the minimum", d.name)));
+            }
+        }
+        let f = &d.filter;
+        for id in [&f.card_type_id, &f.element_id, &f.keyword_id, &f.rarity_id].into_iter().flatten() {
+            if id.is_empty() {
+                return Err(bad(format!("deck rule \"{}\": choose what it counts", d.name)));
+            }
+            uuid(id)?;
+        }
+        if let Some(t) = &f.tag {
+            if t.trim().is_empty() || t.chars().count() > 40 {
+                return Err(bad(format!("deck rule \"{}\": a tag needs 1 to 40 characters", d.name)));
+            }
+        }
+    }
     element_payment(&r.element_payment, "default element payment")?;
     if r.state_checks.len() > 20 {
         return Err(bad("a game can have at most 20 state checks"));

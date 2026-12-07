@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Decks are stored per project (migration 5) as card ids with counts; decks may be saved while they break the rules, and are checked against the game's deck rules when shown and before a match | Approved plan; works in progress should be saveable, and rule changes should not destroy decks |
+| 2026-12-07 | Copy limit precedence: the card type's limit, else the lowest matching rarity limit, else the game's limit | The most specific rule wins |
+| 2026-12-07 | Deck rules are data (sizes, copies, allowed elements, most elements, counted rules with a filter and a minimum/maximum), not scripts | Visual editing first; covers common limits without code |
+| 2026-12-07 | Deck files (`.cfdeck`, format `cardforge-deck` v1) carry card names next to ids; import matches by id, then by name | Decks can move between projects whose cards have other ids |
+| 2026-12-07 | The demo rules' minimum deck size is 15 (was 30) | Keeps the 15-card demo decks valid |
 | 2026-12-07 | Tapped and face down are engine card states (not fields or keywords), cleared on zone change; face-down identity is removed from other players' views by the engine | Approved by the project owner; hidden information must be enforced by the engine, and many card games use both states |
 | 2026-12-07 | A face-down card's abilities do not work until it is turned face up | Face-down cards are unknown to opponents, so their abilities cannot reveal them; `turnedFaceUp` covers "flip" effects |
 | 2026-12-07 | Coin flips are a step decided at resolution with the match's seeded generator | Replays and later multiplayer get the same result |

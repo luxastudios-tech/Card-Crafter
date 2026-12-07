@@ -7,6 +7,7 @@ pub mod assets;
 pub mod backup;
 pub mod config;
 pub mod db;
+pub mod decks;
 pub mod effects;
 pub mod engine;
 pub mod error;

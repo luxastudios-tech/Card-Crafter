@@ -384,6 +384,18 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Item(SetupKind::Rarity, r.clone()),
         });
     }
+    for e in &s.rules.deck.allowed_elements {
+        out.push(Ref { from: usage("rules", "rules", "Game rules", "elements allowed in decks", true), target: Target::Item(SetupKind::Element, e.clone()) });
+    }
+    for d in &s.rules.deck.custom {
+        let f = &d.filter;
+        let detail = format!("deck rule \"{}\"", d.name);
+        for (id, kind) in [(&f.card_type_id, SetupKind::CardType), (&f.element_id, SetupKind::Element), (&f.keyword_id, SetupKind::Keyword), (&f.rarity_id, SetupKind::Rarity)] {
+            if let Some(id) = id {
+                out.push(Ref { from: usage("rules", "rules", "Game rules", detail.clone(), true), target: Target::Item(kind, id.clone()) });
+            }
+        }
+    }
     for c in &s.cards {
         let trash = if c.deleted_at.is_some() { ", in trash" } else { "" };
         out.push(Ref {

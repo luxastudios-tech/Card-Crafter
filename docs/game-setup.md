@@ -12,7 +12,7 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters** and **behavior** | Behavior is a list of abilities the keyword gives a card, built with the visual ability editor; parameters (**Values per card**) are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
 | Rarities | Name, color, order | |
-| Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
+| Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity, allowed elements, most elements per deck, custom rules) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
 
@@ -62,7 +62,7 @@ New projects include demo content by default (a checkbox in **New project**). Ex
   - **Air, Birds:** fast and active. Birds spend Energy on activated abilities (Gale Hawk), Updraft returns a Unit to replay its "when played" ability, and Zephyra, Queen of Storms gives your other Birds Swift and pays Energy to strike enemy Units.
   - **Shadow, Undead:** Units that want to die. Death triggers (Grave Rat, Wailing Wraith), sacrifice for value (Dark Pact, Ghoul), Skeleton tokens (Bone Caller) and Raise Dead. Morvane, the Bone King gives your other Undead +1 Attack and makes a Skeleton whenever one of your Units is destroyed. The Skeleton card exists for tokens and is not in any deck.
 
-The decks are stored in [`crates/cardforge-core/demo/decks.json`](../crates/cardforge-core/demo/decks.json) and offered by the test bench; they become saved decks when the Deck Builder arrives (Phase 6). The decks are smaller than the demo rules' deck size (30 to 40), which the bench does not check. Every description starts with "Example" or "Demo" so it is easy to replace.
+The decks are stored in [`crates/cardforge-core/demo/decks.json`](../crates/cardforge-core/demo/decks.json). Adding the demo content also adds them as saved decks (flagged as demo), and removing the demo removes the demo decks the user has not edited. The demo rules allow 15 to 40 cards, so the demo decks are valid. Every description starts with "Example" or "Demo" so it is easy to replace.
 
 Demo items are ordinary project data with a demo flag:
 
@@ -105,6 +105,6 @@ A card's values are checked against its type: required fields, unknown fields, v
 ## What is not here yet
 
 - Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)); custom requirements run when they name a condition effect. Abilities and keyword behaviors run in matches (see [mechanics.md](mechanics.md)).
-- Deck limits are stored; the Deck Builder will check them.
+- Deck limits are checked against saved decks (see [decks.md](decks.md)).
 - Element pools are set on each element (starting amount, maximum, the phase when the active player's pool empties, or a resource that pays the element instead). How element costs are paid is set in Rules, and each card type with an element cost field can choose its own way, including a custom payment effect. A card type can also send its cards to a zone after they are played (spells to the discard pile). Rules also set the phase in which cards are drawn and the checks run after every action.
 - Card layouts are covered in [templates.md](templates.md).

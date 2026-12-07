@@ -1740,7 +1740,7 @@
       }
     ],
     "deck": {
-      "minSize": 30,
+      "minSize": 15,
       "maxSize": 40,
       "maxCopies": 3,
       "maxCopiesByRarity": {
