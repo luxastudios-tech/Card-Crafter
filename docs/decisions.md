@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Addons plan approved by the project owner: [plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn). New core module `addons`; addons start after Phase 5 and before the Deck Builder; packs cannot bring rules in version 1; `.cfeffect` becomes an effects-only addon; a global addon library folder; signing waits for Phase 9 | Owner review |
+| 2026-12-07 | Addon content is the rule set format with stable item keys (`element.fire`) in place of project ids; any text value equal to a key is a reference, assets are referenced by package path, dependency items as `addon:key` | Reuses the rule set data and remapping; keys survive renames, so updates can recognise items |
+| 2026-12-07 | Checking an addon installs its content into a throwaway in-memory database with the normal validators and reference checks | A package that passes cannot fail an install into an empty project for content reasons; no second validator to keep in step |
+| 2026-12-07 | Addon files are limited to 50 MB each (the plan said 200 MB) | Matches the asset import limit, so every packaged file can be installed |
+| 2026-12-07 | Effects bundled in an addon must use the addon's namespace (the first part of its id) | One author cannot ship effects under another author's ids |
 | 2026-12-07 | The demo's combat is a keyword (Fighter) made of ordinary activated and triggered abilities, not engine code | Combat stays a game rule the creator can change; the engine still has no built-in combat |
 | 2026-12-07 | Demo decks are a core data file offered by the test bench until the Deck Builder stores decks | Requested by the project owner; no deck model before Phase 6 |
 | 2026-12-07 | The test bench is one developer match per open project, held by the app and driven only by engine commands; a refused command returns the unchanged view with an error | The game table and multiplayer will use the same commands; the screen never falls out of step with the match |

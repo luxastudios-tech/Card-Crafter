@@ -106,4 +106,4 @@ The recorded version stays until it is accepted, so the warning does not disappe
 
 ## Packs (reserved)
 
-The `.cfeffect` extension is reserved for zipped effect folders. Not implemented in Phase 1.
+The `.cfeffect` extension is reserved. Effect packs will be addons of type `pack` that contain only effects; see [addons.md](addons.md).
