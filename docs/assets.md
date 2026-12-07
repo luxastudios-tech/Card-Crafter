@@ -22,6 +22,10 @@ The type is detected from the file's first bytes, not its extension. An `.exe` r
 
 The user's original file is never moved or changed.
 
+### Uploading from an image dropdown
+
+Every dropdown that picks an image (element and resource icons, card image fields, a template's fixed image, custom icon shapes) starts with **Upload image…**. It opens the file dialog, imports the chosen file through the same import as the **Assets** section of **Current project** (name clashes get a `-2` suffix; an identical file reuses the existing asset), selects it, and refreshes the asset lists on the page. Icons go into `icons`, card pictures and fixed images into `artwork`. The shared control is `ui/src/components/ImageSelect.tsx`.
+
 ## Removal
 
 Removal requires explicit confirmation. The file moves to `backups/trash/<stamp>-<name>` and the action is written to `audit_log`. If the database update fails, the file is moved back.

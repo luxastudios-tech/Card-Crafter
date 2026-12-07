@@ -2,6 +2,7 @@
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
 import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
@@ -278,42 +279,14 @@ function GradientInputs({ c, set, disabled }: { c: Component; set: (p: Partial<C
 }
 
 /** Pick an image asset as a custom shape, or upload a new icon. */
-function IconPicker({ value, images, onChange, onUpload, disabled }: { value: string | null; images: Asset[]; onChange: (id: string | null) => void; onUpload?: () => Promise<string | null>; disabled?: boolean }) {
-  const [error, setError] = useState<string | null>(null);
+function IconPicker({ value, images, onChange, disabled }: { value: string | null; images: Asset[]; onChange: (id: string | null) => void; disabled?: boolean }) {
   const sorted = [...images].sort((a, b) => Number(b.kind === "icons") - Number(a.kind === "icons") || a.originalFilename.localeCompare(b.originalFilename));
   return (
     <div className="stack tight">
-      <div className="row wrap">
-        <label>
-          Icon
-          <select aria-label="Shape icon" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
-            <option value="">Choose an icon…</option>
-            {sorted.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.originalFilename}
-              </option>
-            ))}
-          </select>
-        </label>
-        {onUpload && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={async () => {
-              setError(null);
-              try {
-                const id = await onUpload();
-                if (id) onChange(id);
-              } catch (e) {
-                setError(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
-              }
-            }}
-          >
-            Upload icon…
-          </button>
-        )}
-      </div>
-      {error && <small className="error-text">{error}</small>}
+      <label>
+        Icon
+        <ImageSelect label="Shape icon" kind="icons" value={value} images={sorted} disabled={disabled} showMissing={false} emptyLabel="Choose an icon…" onChange={onChange} />
+      </label>
       <small className="muted">PNG with a transparent background or SVG. With a fill, the icon's silhouette is painted in that color (element color works too); with no fill, the icon keeps its own colors.</small>
     </div>
   );
@@ -344,9 +317,7 @@ export function ComponentProperties({
   fields,
   assets,
   disabled,
-  onUploadIcon,
 }: {
-  onUploadIcon?: () => Promise<string | null>;
   c: Component;
   doc: TemplateData;
   onChange: (c: Component) => void;
@@ -419,14 +390,7 @@ export function ComponentProperties({
           {fieldSelect("Card image field", c.imageField, fields.filter((f) => f.kind === "image"), (imageField) => set({ imageField }), disabled, "None")}
           <label>
             {c.imageField ? "Image when the card has none" : "Image"}
-            <select aria-label="Fixed image" value={c.imageAssetId ?? ""} disabled={disabled} onChange={(e) => set({ imageAssetId: e.target.value || null })}>
-              <option value="">None</option>
-              {images.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.originalFilename}
-                </option>
-              ))}
-            </select>
+            <ImageSelect label="Fixed image" kind="artwork" value={c.imageAssetId} images={images} disabled={disabled} showMissing={false} onChange={(imageAssetId) => set({ imageAssetId })} />
           </label>
           <label>
             Fit
@@ -508,7 +472,7 @@ export function ComponentProperties({
             ))}
           </select>
         </label>
-        {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} onUpload={onUploadIcon} />}
+        {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} />}
         <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
         {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
         {c.shape !== "custom" && (

@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import { dialogs } from "../api/dialogs";
 import type { Asset, Card, Component, SetupItem, SetupSnapshot, TemplateData, VersionSummary } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader, formatDate } from "../components/ui";
+import { useAssetsRefresh } from "../components/ImageSelect";
 import { screenCtx } from "../render/CardFace";
 import type { CardLike } from "../render/resolve";
 import { DesignerCanvas } from "../templates/DesignerCanvas";
@@ -23,6 +23,7 @@ export function TemplateDesigner() {
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
+  useAssetsRefresh(setAssets);
   const [item, setItem] = useState<SetupItem<TemplateData> | null>(null);
   const [name, setName] = useState("");
   const [doc, setDoc] = useState<TemplateData | null>(null);
@@ -56,18 +57,6 @@ export function TemplateDesigner() {
     setItem(t);
     return { s, t };
   }, [id]);
-
-  /** Import one image as an icon asset and return its id. */
-  const uploadIcon = useCallback(async (): Promise<string | null> => {
-    const files = await dialogs.pickFiles("Upload an icon", ["png", "svg", "webp"]);
-    if (!files.length) return null;
-    const [r] = await api.importAssets(files.slice(0, 1), "icons", "rename", false);
-    if (r.error) throw new Error(r.error.message);
-    setAssets(await api.listAssets());
-    if (r.outcome?.status === "imported") return r.outcome.asset.id;
-    if (r.outcome?.status === "duplicate") return r.outcome.existing.id;
-    return null;
-  }, []);
 
   useEffect(() => {
     if (!project) return;
@@ -546,7 +535,6 @@ export function TemplateDesigner() {
               onChange={(c) => updateComponent(c, selected.id)}
               onRemove={() => remove([selected.id])}
               onDuplicate={() => duplicate([selected.id])}
-              onUploadIcon={uploadIcon}
             />
           ) : selection.length > 1 ? (
             <MultiProperties

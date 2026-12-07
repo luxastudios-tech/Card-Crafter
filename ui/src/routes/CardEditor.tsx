@@ -6,6 +6,7 @@ import type { Asset, Card, CardTypeData, FieldDef, LayoutOverride, ParkedValue, 
 import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { useAssetsRefresh } from "../components/ImageSelect";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 
@@ -58,6 +59,7 @@ export function CardEditor() {
 
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
+  useAssetsRefresh(setAssets);
   const [card, setCard] = useState<Card | null>(null);
   const [typeId, setTypeId] = useState("");
   const [name, setName] = useState("");

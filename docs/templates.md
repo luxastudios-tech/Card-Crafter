@@ -41,7 +41,7 @@ Every component has position, size, rotation, opacity, a shape, a fill that can 
 
 ### Uploaded icons as shapes
 
-Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an image from the asset library or press **Upload icon…**. Use a PNG with a transparent background, or an SVG. With a fill, the icon's silhouette is painted in that color, so element color, gradients and shadows work on it; with no fill, the icon is drawn with its own colors. Borders are not drawn around custom icons. An icon in use by a template cannot be removed from the project.
+Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an image from the asset library or choose **Upload image…** at the top of the dropdown. Use a PNG with a transparent background, or an SVG. With a fill, the icon's silhouette is painted in that color, so element color, gradients and shadows work on it; with no fill, the icon is drawn with its own colors. Borders are not drawn around custom icons. An icon in use by a template cannot be removed from the project.
 
 ### Starting frames
 

@@ -2,6 +2,7 @@
 // editor and by bulk edit.
 import { useState } from "react";
 import { assetUrl } from "../api/client";
+import { ImageSelect } from "../components/ImageSelect";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { scanKeywords } from "../render/resolve";
@@ -197,15 +198,7 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
       const id = typeof value === "string" ? value : "";
       return (
         <div className="row">
-          <select aria-label={name} value={id} disabled={disabled} onChange={(e) => opt(e.target.value)}>
-            <option value="">No image</option>
-            {images.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.originalFilename}
-              </option>
-            ))}
-            {id && !images.some((a) => a.id === id) && <option value={id}>(missing asset)</option>}
-          </select>
+          <ImageSelect label={name} kind="artwork" value={id || null} images={images} disabled={disabled} emptyLabel="No image" onChange={(v) => opt(v ?? "")} />
           {id && images.some((a) => a.id === id) && <img className="field-thumb" src={assetUrl(id)} alt="" />}
         </div>
       );
