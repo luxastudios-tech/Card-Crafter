@@ -491,3 +491,75 @@ fn games_bring_rules_and_packs_do_not() {
         .iter()
         .any(|e| e.contains("cannot bring game rules")));
 }
+
+#[test]
+fn an_asset_in_the_other_folder_is_packed_by_its_type() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = author_project(&d);
+    let file = a.root().join("odd.png");
+    std::fs::write(&file, support::PNG).unwrap();
+    cardforge_core::assets::import(
+        &a,
+        &file,
+        cardforge_core::assets::AssetKind::Other,
+        cardforge_core::assets::ImportOptions {
+            allow_duplicate: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let odd: String = a
+        .db()
+        .conn()
+        .query_row("SELECT id FROM assets WHERE kind = 'other'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let water = setup::list_items(&a.db().conn(), SetupKind::Element)
+        .unwrap()
+        .into_iter()
+        .find(|i| i.name == "Water")
+        .unwrap();
+    let mut data = water.data.clone();
+    data["iconAssetId"] = Value::String(odd.clone());
+    setup::save_item(
+        &a,
+        SetupKind::Element,
+        setup::ItemInput {
+            id: Some(water.id),
+            name: water.name,
+            data,
+        },
+    )
+    .unwrap();
+
+    let req = request(&a);
+    let reg = registry(&a);
+    let r = export::export(&mut a, &reg, &sandbox(), &req, None).unwrap();
+    assert_eq!(r.report.status, AddonStatus::Valid, "{:?}", r.report.errors);
+    let packed = r.plan.assets.iter().find(|x| x.id == odd).unwrap();
+    assert!(
+        packed.path.starts_with("assets/artwork/"),
+        "{}",
+        packed.path
+    );
+
+    let mut b = Project::create(&d.path().join("b"), "Fresh", "").unwrap();
+    install::install(&mut b, &read(&r.path), &sandbox(), &Default::default()).unwrap();
+    let icon = setup::list_items(&b.db().conn(), SetupKind::Element)
+        .unwrap()
+        .into_iter()
+        .find(|i| i.name == "Water")
+        .unwrap()
+        .data["iconAssetId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        count(
+            &b,
+            &format!("SELECT count(*) FROM assets WHERE id = '{icon}'")
+        ),
+        1
+    );
+}

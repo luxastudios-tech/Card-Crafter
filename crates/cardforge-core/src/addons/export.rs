@@ -709,14 +709,14 @@ fn build(
     let mut asset_files: Vec<(String, PathBuf)> = vec![];
     let mut used_paths: HashSet<String> = HashSet::new();
     for (id, needed) in &assets {
-        let row: Option<(String, String)> = conn
+        let row: Option<(String, String, String)> = conn
             .query_row(
-                "SELECT kind, relative_path FROM assets WHERE id = ?1",
+                "SELECT kind, relative_path, mime FROM assets WHERE id = ?1",
                 [id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        let Some((kind, rel)) = row else {
+        let Some((kind, rel, mime)) = row else {
             plan.errors.push(format!(
                 "an image used by {} is missing from the project",
                 needed.iter().next().cloned().unwrap_or_default()
@@ -738,6 +738,12 @@ fn build(
             } else {
                 s
             }
+        };
+        // Packages have no "other" folder: such a file goes with its type.
+        let kind = match kind.as_str() {
+            "other" if mime.starts_with("font/") => "fonts".to_string(),
+            "other" => "artwork".to_string(),
+            _ => kind,
         };
         let mut path = format!("assets/{kind}/{stem}{ext}");
         let mut n = 2;
