@@ -21,6 +21,112 @@ pub struct CardInstance {
     /// Values that replace the card's printed values (field key -> value).
     #[serde(default)]
     pub overrides: BTreeMap<String, Value>,
+    /// Changes from effects, applied on top of the values.
+    #[serde(default)]
+    pub modifiers: Vec<Modifier>,
+    #[serde(default)]
+    pub counters: BTreeMap<String, i64>,
+    /// The card this one is attached to (or placed under); it moves with it.
+    #[serde(default)]
+    pub attached_to: Option<InstanceId>,
+    /// Ids of once-per-turn abilities used this turn.
+    #[serde(default)]
+    pub used_this_turn: Vec<String>,
+    /// Created by an effect rather than coming from a deck.
+    #[serde(default)]
+    pub token: bool,
+}
+
+/// A change an effect made to a card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Modifier {
+    pub id: u64,
+    pub kind: ModKind,
+    pub until: Until,
+    pub origin: ModOrigin,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ModKind {
+    AddValue { field: String, amount: i64 },
+    SetValue { field: String, value: i64 },
+    /// Positive makes cards cost more, negative less. Neither resource nor
+    /// element set: every resource cost.
+    Cost { resource: Option<String>, element: Option<String>, amount: i64 },
+    GrantKeyword { keyword: String, values: serde_json::Map<String, Value> },
+    RemoveKeyword { keyword: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Until {
+    Permanent,
+    EndOfTurn { turn: u32 },
+    EndOfPhase { turn: u32, phase: usize },
+    /// Turn ends left before it expires.
+    TurnEnds { remaining: u32 },
+    WhileSourceIn { source: InstanceId, zone: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ModOrigin {
+    Effect { source: Option<InstanceId> },
+    /// Recomputed after every action from ongoing abilities.
+    Ongoing { source: InstanceId, ability: String },
+}
+
+/// A card or a player, as chosen for a target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TargetValue {
+    Card { instance: InstanceId },
+    Player { player: usize },
+}
+
+/// Where an ability came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum AbilityOrigin {
+    Card,
+    Keyword { keyword: String },
+}
+
+/// An ability waiting to resolve.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StackEntry {
+    pub id: u32,
+    pub controller: usize,
+    pub source: Option<InstanceId>,
+    pub origin: AbilityOrigin,
+    pub ability: crate::setup::model::Ability,
+    /// Keyword parameter values (for keyword behaviors).
+    #[serde(default)]
+    pub params: serde_json::Map<String, Value>,
+    pub trigger_card: Option<InstanceId>,
+    pub trigger_player: Option<usize>,
+    #[serde(default)]
+    pub targets: BTreeMap<String, Vec<TargetValue>>,
+    /// Set for the internal entry that moves a one-time card away after its
+    /// "when played" abilities resolved.
+    #[serde(default)]
+    pub after_play: Option<String>,
+}
+
+/// A target choice the engine is waiting for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingChoice {
+    pub player: usize,
+    pub prompt: String,
+    pub options: Vec<TargetValue>,
+    pub min: u32,
+    pub max: u32,
+    /// Target group being chosen.
+    pub key: String,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -94,6 +200,26 @@ pub struct MatchState {
     pub developer_mode: bool,
     pub rng: u64,
     pub log: Vec<LogEntry>,
+    /// Abilities waiting to resolve; the last entry resolves first.
+    #[serde(default)]
+    pub stack: Vec<StackEntry>,
+    /// Triggered abilities not yet put on the stack.
+    #[serde(default)]
+    pub pending_triggers: Vec<StackEntry>,
+    /// The entry whose targets are being chosen.
+    #[serde(default)]
+    pub building: Option<StackEntry>,
+    #[serde(default)]
+    pub choice: Option<PendingChoice>,
+    #[serde(default)]
+    pub next_id: u64,
+    /// Log entries already checked for triggers.
+    #[serde(default)]
+    pub scanned: usize,
+    /// Set when a turn has ended: the next turn starts (for this player)
+    /// once every ability waiting to resolve has resolved.
+    #[serde(default)]
+    pub next_turn: Option<usize>,
 }
 
 /// Where a moved card goes in an ordered zone.
@@ -116,9 +242,34 @@ pub enum Command {
     /// Go through the remaining phases and pass the turn.
     EndTurn,
     /// Play a card from the acting player's hand. `zone` defaults to the
-    /// first zone the card may be played to.
+    /// first zone the card may be played to. `onto` is the card it is placed
+    /// on (evolution), `payment` the cards used to pay an element cost
+    /// (sacrifice), and `poolPayment` how "any element" is paid from pools.
     #[serde(rename_all = "camelCase")]
-    PlayCard { instance: InstanceId, zone: Option<String> },
+    PlayCard {
+        instance: InstanceId,
+        #[serde(default)]
+        zone: Option<String>,
+        #[serde(default)]
+        onto: Option<InstanceId>,
+        #[serde(default)]
+        payment: Vec<InstanceId>,
+        #[serde(default)]
+        pool_payment: BTreeMap<String, i64>,
+    },
+    /// Use an activated ability.
+    #[serde(rename_all = "camelCase")]
+    Activate {
+        instance: InstanceId,
+        ability: String,
+        #[serde(default)]
+        payment: Vec<InstanceId>,
+        #[serde(default)]
+        pool_payment: BTreeMap<String, i64>,
+    },
+    /// Answer the pending choice with indexes into its options.
+    #[serde(rename_all = "camelCase")]
+    Choose { options: Vec<usize> },
     /// Discard from hand while it is over the maximum hand size.
     #[serde(rename_all = "camelCase")]
     Discard { instance: InstanceId },
@@ -144,6 +295,11 @@ pub enum Command {
 }
 
 impl Command {
+    /// Play a card with no placement or chosen payment.
+    pub fn play(instance: InstanceId, zone: Option<String>) -> Command {
+        Command::PlayCard { instance, zone, onto: None, payment: vec![], pool_payment: BTreeMap::new() }
+    }
+
     pub fn is_developer(&self) -> bool {
         matches!(
             self,
@@ -186,6 +342,28 @@ pub enum Event {
     #[serde(rename_all = "camelCase")]
     Note { text: String },
     #[serde(rename_all = "camelCase")]
+    TurnEnded { player: usize, turn: u32 },
+    #[serde(rename_all = "camelCase")]
+    AbilityTriggered { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    #[serde(rename_all = "camelCase")]
+    AbilityActivated { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    #[serde(rename_all = "camelCase")]
+    AbilityResolved { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    #[serde(rename_all = "camelCase")]
+    AbilityFizzled { source: Option<InstanceId>, card_id: Option<String>, ability: String, reason: String },
+    #[serde(rename_all = "camelCase")]
+    CounterChanged { instance: Option<InstanceId>, card_id: Option<String>, name: String, from: i64, to: i64 },
+    #[serde(rename_all = "camelCase")]
+    KeywordChanged { instance: Option<InstanceId>, card_id: Option<String>, keyword: String, gained: bool },
+    #[serde(rename_all = "camelCase")]
+    CardAttached { instance: Option<InstanceId>, card_id: Option<String>, to: InstanceId },
+    #[serde(rename_all = "camelCase")]
+    CardDetached { instance: Option<InstanceId>, card_id: Option<String> },
+    #[serde(rename_all = "camelCase")]
+    TokenCreated { instance: Option<InstanceId>, card_id: Option<String>, player: usize, to: ZoneRef },
+    #[serde(rename_all = "camelCase")]
+    ChoiceRequested { player: usize, prompt: String },
+    #[serde(rename_all = "camelCase")]
     PlayerLost { player: usize, reason: String },
     #[serde(rename_all = "camelCase")]
     PlayerWon { player: usize, reason: String },
@@ -202,6 +380,10 @@ pub enum MoveCause {
     Discard,
     StateCheck,
     Developer,
+    Effect,
+    Payment,
+    /// Moved along with the card it is attached to.
+    Attached,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]

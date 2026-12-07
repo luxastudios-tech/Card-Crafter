@@ -10,8 +10,6 @@ const MAX_NAME: usize = 60;
 const MAX_TEXT: usize = 200;
 const MAX_LONG_TEXT: usize = 5000;
 const MAX_FIELDS: usize = 100;
-const MAX_CONDITION_DEPTH: usize = 8;
-const MAX_CONDITION_NODES: usize = 64;
 
 fn bad(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -84,6 +82,15 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
                     return Err(bad("each element interaction needs a label of 1 to 24 characters"));
                 }
             }
+            if d.pool.starting < 0 || d.pool.max.is_some_and(|m| m < d.pool.starting) {
+                return Err(bad("an element pool starts at 0 or more, and its maximum is not below the start"));
+            }
+            if !d.pool.empty_at_phase.is_empty() && !is_slug(&d.pool.empty_at_phase) {
+                return Err(bad("the pool's emptying phase is not a phase key"));
+            }
+            if let Some(r) = &d.backing_resource_id {
+                uuid(r)?;
+            }
             let mut d = d;
             d.relations = d.relations.into_iter().map(|(k, l)| (k, l.trim().to_string())).collect();
             serde_json::to_value(d)
@@ -109,16 +116,17 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             let d: KeywordData = typed(v, "keyword")?;
             text(&d.description, MAX_LONG_TEXT, "the description")?;
             text(&d.reminder_text, MAX_TEXT, "reminder text")?;
-            if d.behavior.as_ref().is_some_and(|b| !b.is_null()) {
-                return Err(bad("keyword behaviors are added with the mechanics engine; leave behavior empty for now"));
+            keyword_params(&d.parameters)?;
+            if let Some(b) = &d.behavior {
+                crate::effects::validate_abilities(b, crate::effects::AbilityHome::Keyword(&d.parameters))
+                    .map_err(|e| bad(format!("behavior: {e}")))?;
             }
             serde_json::to_value(d)
         }
         SetupKind::Requirement => {
             let d: RequirementData = typed(v, "summoning requirement")?;
             text(&d.description, MAX_LONG_TEXT, "the description")?;
-            let mut nodes = 0;
-            condition(&d.condition, 1, &mut nodes)?;
+            condition(&d.condition)?;
             serde_json::to_value(d)
         }
         SetupKind::Rarity => {
@@ -361,6 +369,14 @@ fn card_type(d: &CardTypeData) -> CoreResult<()> {
             return Err(bad("a play zone is listed twice"));
         }
     }
+    if let Some(p) = &d.element_payment {
+        element_payment(p, "element payment")?;
+    }
+    if let Some(z) = &d.after_play {
+        if !is_slug(z) {
+            return Err(bad(format!("\"{z}\" is not a zone key")));
+        }
+    }
     let mut reqs = HashSet::new();
     for r in &d.requirement_ids {
         uuid(r)?;
@@ -371,52 +387,95 @@ fn card_type(d: &CardTypeData) -> CoreResult<()> {
     Ok(())
 }
 
-fn condition(c: &Condition, depth: usize, nodes: &mut usize) -> CoreResult<()> {
-    *nodes += 1;
-    if depth > MAX_CONDITION_DEPTH {
-        return Err(bad(format!("conditions can be nested at most {MAX_CONDITION_DEPTH} levels deep")));
-    }
-    if *nodes > MAX_CONDITION_NODES {
-        return Err(bad(format!("a requirement can have at most {MAX_CONDITION_NODES} conditions")));
-    }
-    match c {
-        Condition::All { conditions } | Condition::Any { conditions } => {
-            if conditions.is_empty() {
-                return Err(bad("an \"all of\" or \"any of\" group needs at least one condition"));
-            }
-            for x in conditions {
-                condition(x, depth + 1, nodes)?;
-            }
+fn condition(c: &Condition) -> CoreResult<()> {
+    crate::effects::check_requirement_condition(c).map_err(bad)
+}
+
+fn element_payment(p: &ElementPayment, what: &str) -> CoreResult<()> {
+    let zone = |z: &str| -> CoreResult<()> {
+        if is_slug(z) {
+            Ok(())
+        } else {
+            Err(bad(format!("{what}: \"{z}\" is not a zone key")))
         }
-        Condition::Not { condition: x } => condition(x, depth + 1, nodes)?,
-        Condition::ResourceCost { resource_id, amount } => {
-            uuid(resource_id)?;
-            if amount.is_some_and(|a| a < 0) {
-                return Err(bad("a cost cannot be negative"));
-            }
-        }
-        Condition::ResourceAtLeast { resource_id, .. } => uuid(resource_id)?,
-        Condition::CardCount { zone, card_type_id, element_id, .. } => {
-            if zone.is_empty() {
-                return Err(bad("a card count condition needs a zone"));
-            }
-            for id in [card_type_id, element_id].into_iter().flatten() {
-                uuid(id)?;
-            }
-        }
-        Condition::Custom { description, effect_id } => {
-            if description.trim().is_empty() {
-                return Err(bad("a custom condition needs a description"));
-            }
-            text(description, MAX_TEXT, "a custom condition's description")?;
-            if let Some(e) = effect_id {
-                if !crate::extensions::manifest::valid_effect_id(e) {
-                    return Err(bad(format!("custom condition effect id \"{e}\" is not a valid effect id")));
+    };
+    match p {
+        ElementPayment::Pool => Ok(()),
+        ElementPayment::Sacrifice { from_zone, to_zone, by_field } => {
+            zone(from_zone)?;
+            zone(to_zone)?;
+            if let Some(f) = by_field {
+                if !is_slug(f) {
+                    return Err(bad(format!("{what}: \"{f}\" is not a field key")));
                 }
             }
+            Ok(())
+        }
+        ElementPayment::Attached { to_zone, .. } => to_zone.as_deref().map(zone).unwrap_or(Ok(())),
+        ElementPayment::CountOnly { zone: z } => zone(z),
+        ElementPayment::Custom { description, effect_id } => {
+            if description.trim().is_empty() {
+                return Err(bad(format!("{what}: a custom payment needs a description")));
+            }
+            text(description, MAX_TEXT, "a custom payment description")?;
+            if let Some(e) = effect_id {
+                if !crate::extensions::manifest::valid_effect_id(e) {
+                    return Err(bad(format!("{what}: \"{e}\" is not a valid effect id")));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn keyword_params(params: &[KeywordParam]) -> CoreResult<()> {
+    if params.len() > 10 {
+        return Err(bad("a keyword can have at most 10 parameters"));
+    }
+    let mut keys = HashSet::new();
+    for p in params {
+        if !is_slug(&p.key) {
+            return Err(bad(format!("keyword parameter \"{}\" must use a-z, 0-9 and _", p.key)));
+        }
+        if !keys.insert(p.key.as_str()) {
+            return Err(bad(format!("two keyword parameters use the key \"{}\"", p.key)));
+        }
+        if p.label.chars().count() > MAX_NAME {
+            return Err(bad("a keyword parameter label can be at most 60 characters"));
+        }
+        if p.kind == KeywordParamKind::Choice && p.options.is_empty() {
+            return Err(bad(format!("choice parameter \"{}\" needs options", p.key)));
+        }
+        if let Some(d) = &p.default {
+            keyword_param_value(p, d).map_err(|e| bad(format!("default of parameter \"{}\": {e}", p.key)))?;
         }
     }
     Ok(())
+}
+
+/// Check one keyword parameter value.
+pub fn keyword_param_value(p: &KeywordParam, v: &Value) -> Result<(), String> {
+    match p.kind {
+        KeywordParamKind::Number => {
+            let n = v.as_i64().ok_or("expects a whole number")?;
+            if p.min.is_some_and(|m| n < m) || p.max.is_some_and(|m| n > m) {
+                return Err("is out of range".into());
+            }
+            Ok(())
+        }
+        KeywordParamKind::Text => match v.as_str() {
+            Some(s) if s.chars().count() <= MAX_TEXT => Ok(()),
+            _ => Err("expects short text".into()),
+        },
+        KeywordParamKind::Choice => match v.as_str() {
+            Some(s) if p.options.iter().any(|o| o == s) => Ok(()),
+            _ => Err(format!("must be one of: {}", p.options.join(", "))),
+        },
+        KeywordParamKind::Element | KeywordParamKind::Resource | KeywordParamKind::CardType => match v.as_str() {
+            Some(s) if uuid::Uuid::parse_str(s).is_ok() => Ok(()),
+            _ => Err("expects an id".into()),
+        },
+    }
 }
 
 /// Check one field value against its definition (structure only).
@@ -474,7 +533,24 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
             }
         }
         FieldKind::Element => one_or_many(&is_id),
-        FieldKind::Keywords | FieldKind::Requirements => match v.as_array() {
+        FieldKind::Abilities => {
+            let list: Vec<Ability> = serde_json::from_value(v.clone()).map_err(|e| format!("has an invalid ability: {e}"))?;
+            crate::effects::validate_abilities(&list, crate::effects::AbilityHome::Card)
+        }
+        FieldKind::Keywords => {
+            let Some(a) = v.as_array() else { return Err("expects a list of keywords".into()) };
+            let entries = keyword_entries(v);
+            if entries.len() != a.len() || entries.iter().any(|(id, values)| !is_id(&Value::String(id.clone())) || values.len() > 10) {
+                return Err("expects a list of keyword ids, each optionally with values".into());
+            }
+            let set: HashSet<_> = entries.iter().map(|(id, _)| id.as_str()).collect();
+            if set.len() == entries.len() {
+                Ok(())
+            } else {
+                Err("lists the same item twice".into())
+            }
+        }
+        FieldKind::Requirements => match v.as_array() {
             Some(a) if a.iter().all(is_id) => {
                 let set: HashSet<_> = a.iter().filter_map(|x| x.as_str()).collect();
                 if set.len() == a.len() {
@@ -559,6 +635,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     for k in r.deck.max_copies_by_rarity.keys() {
         uuid(k)?;
     }
+    element_payment(&r.element_payment, "default element payment")?;
     if r.state_checks.len() > 20 {
         return Err(bad("a game can have at most 20 state checks"));
     }

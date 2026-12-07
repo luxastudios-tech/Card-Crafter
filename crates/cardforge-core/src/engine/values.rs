@@ -1,0 +1,201 @@
+//! What a card instance is right now: its values with effects applied, its
+//! keywords (printed, written in text, granted and removed), its abilities
+//! and its costs.
+
+use super::def::{number, GameDef};
+use super::types::*;
+use crate::setup::cards::braced_tokens;
+use crate::setup::model::*;
+use serde_json::{Map, Value};
+
+/// The printed value, or the in-match replacement set by a developer
+/// command or a permanent change such as damage.
+pub fn base_value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<Value> {
+    if let Some(v) = inst.overrides.get(field) {
+        return Some(v.clone());
+    }
+    def.cards.get(&inst.card_id).and_then(|c| c.values.get(field)).cloned()
+}
+
+/// The current value: base, then "set" modifiers (latest wins), then
+/// "add" modifiers.
+pub fn value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<Value> {
+    let mut v = base_value(def, inst, field);
+    let mut add = 0i64;
+    let mut touched = false;
+    for m in &inst.modifiers {
+        match &m.kind {
+            ModKind::SetValue { field: f, value } if f == field => {
+                v = Some(Value::from(*value));
+            }
+            ModKind::AddValue { field: f, amount } if f == field => {
+                add += amount;
+                touched = true;
+            }
+            _ => {}
+        }
+    }
+    if touched {
+        let n = v.as_ref().and_then(number).unwrap_or(0);
+        v = Some(Value::from(n.saturating_add(add)));
+    }
+    v
+}
+
+pub fn number_value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<i64> {
+    value(def, inst, field).as_ref().and_then(number)
+}
+
+/// Fill in a keyword's default parameter values.
+fn with_defaults(kw: Option<&KeywordData>, mut values: Map<String, Value>) -> Map<String, Value> {
+    if let Some(k) = kw {
+        for p in &k.parameters {
+            if !values.contains_key(&p.key) {
+                if let Some(d) = &p.default {
+                    values.insert(p.key.clone(), d.clone());
+                }
+            }
+        }
+    }
+    values
+}
+
+/// Read the values written after a keyword in text, such as "2" in
+/// `{Cheaper 2}`, in the order of the keyword's parameters.
+fn text_values(def: &GameDef, kw: &KeywordData, rest: &str) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (p, word) in kw.parameters.iter().zip(rest.split_whitespace()) {
+        let v = match p.kind {
+            KeywordParamKind::Number => word.parse::<i64>().ok().map(Value::from),
+            KeywordParamKind::Text => Some(Value::from(word)),
+            KeywordParamKind::Choice => p.options.iter().find(|o| o.eq_ignore_ascii_case(word)).map(|o| Value::from(o.as_str())),
+            KeywordParamKind::Element => def.elements.iter().find(|(_, n)| n.eq_ignore_ascii_case(word)).map(|(id, _)| Value::from(id.as_str())),
+            KeywordParamKind::Resource => def.resources.iter().find(|r| r.name.eq_ignore_ascii_case(word)).map(|r| Value::from(r.id.as_str())),
+            KeywordParamKind::CardType => def.card_types.iter().find(|(_, (n, _))| n.eq_ignore_ascii_case(word)).map(|(id, _)| Value::from(id.as_str())),
+        };
+        if let Some(v) = v {
+            out.insert(p.key.clone(), v);
+        }
+    }
+    out
+}
+
+/// The card's keywords with their values: from its keyword fields, from
+/// `{Keyword}` in its text (the field's values win), granted by effects,
+/// minus removed ones.
+pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, Value>)> {
+    let mut out: Vec<(String, Map<String, Value>)> = vec![];
+    let Some(card) = def.cards.get(&inst.card_id) else { return out };
+    for v in def.fields_of(card, FieldKind::Keywords) {
+        for (id, values) in keyword_entries(v) {
+            if !out.iter().any(|(k, _)| *k == id) {
+                out.push((id, values));
+            }
+        }
+    }
+    let texts: Vec<&str> = [FieldKind::Text, FieldKind::LongText].iter().flat_map(|k| def.fields_of(card, *k)).filter_map(|v| v.as_str()).collect();
+    for text in texts {
+        for token in braced_tokens(text) {
+            let Some((i, rest)) = super::def::match_keyword_token(token, def.keywords.iter().map(|(_, n, _)| n.as_str())) else { continue };
+            let (id, _, kw) = &def.keywords[i];
+            match out.iter_mut().find(|(k, _)| k == id) {
+                Some((_, values)) => {
+                    for (k, v) in text_values(def, kw, rest) {
+                        values.entry(k).or_insert(v);
+                    }
+                }
+                None => out.push((id.clone(), text_values(def, kw, rest))),
+            }
+        }
+    }
+    for m in &inst.modifiers {
+        match &m.kind {
+            ModKind::GrantKeyword { keyword, values } => match out.iter_mut().find(|(k, _)| k == keyword) {
+                Some((_, v)) => {
+                    for (k, x) in values {
+                        v.insert(k.clone(), x.clone());
+                    }
+                }
+                None => out.push((keyword.clone(), values.clone())),
+            },
+            ModKind::RemoveKeyword { keyword } => out.retain(|(k, _)| k != keyword),
+            _ => {}
+        }
+    }
+    out.into_iter().map(|(id, v)| { let kw = def.keyword(&id); (id, with_defaults(kw, v)) }).collect()
+}
+
+pub fn has_keyword(def: &GameDef, inst: &CardInstance, keyword: &str) -> bool {
+    keywords(def, inst).iter().any(|(k, _)| k == keyword)
+}
+
+pub fn elements(def: &GameDef, inst: &CardInstance) -> Vec<String> {
+    def.cards.get(&inst.card_id).map(|c| def.elements_of(c)).unwrap_or_default()
+}
+
+/// One ability a card has right now, with where it came from.
+#[derive(Debug, Clone)]
+pub struct HeldAbility {
+    pub origin: AbilityOrigin,
+    pub ability: Ability,
+    pub params: Map<String, Value>,
+}
+
+/// The card's own abilities, then its keywords' behaviors.
+pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
+    let mut out = vec![];
+    if let Some(list) = def.card_abilities.get(&inst.card_id) {
+        for a in list {
+            out.push(HeldAbility { origin: AbilityOrigin::Card, ability: a.clone(), params: Map::new() });
+        }
+    }
+    for (id, values) in keywords(def, inst) {
+        if let Some(b) = def.keyword(&id).and_then(|k| k.behavior.as_ref()) {
+            for a in b {
+                out.push(HeldAbility { origin: AbilityOrigin::Keyword { keyword: id.clone() }, ability: a.clone(), params: values.clone() });
+            }
+        }
+    }
+    out
+}
+
+/// What the card costs in one resource, with cost changes applied (never below 0).
+pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 {
+    let Some(card) = def.cards.get(&inst.card_id) else { return 0 };
+    let printed = def.cost_of(card, resource);
+    let change: i64 = inst
+        .modifiers
+        .iter()
+        .filter_map(|m| match &m.kind {
+            ModKind::Cost { resource: r, element: None, amount } if r.as_deref().is_none_or(|r| r == resource) => Some(*amount),
+            _ => None,
+        })
+        .sum();
+    if printed == 0 && change <= 0 {
+        return 0;
+    }
+    (printed + change).max(0)
+}
+
+/// The card's element cost with cost changes applied; amounts of 0 are left out.
+pub fn element_cost(def: &GameDef, inst: &CardInstance) -> Vec<(String, i64)> {
+    let Some(card) = def.cards.get(&inst.card_id) else { return vec![] };
+    let mut cost = def.element_cost(card);
+    for m in &inst.modifiers {
+        if let ModKind::Cost { element: Some(e), amount, .. } = &m.kind {
+            match cost.iter_mut().find(|(k, _)| k == e) {
+                Some(x) => x.1 = (x.1 + amount).max(0),
+                None if *amount > 0 => cost.push((e.clone(), *amount)),
+                None => {}
+            }
+        }
+    }
+    cost.retain(|(_, n)| *n > 0);
+    cost
+}
+
+/// Tags in any of the card's tag fields.
+pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
+    let Some(card) = def.cards.get(&inst.card_id) else { return vec![] };
+    def.fields_of(card, FieldKind::Tags).flat_map(super::def::strings).collect()
+}

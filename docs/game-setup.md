@@ -9,14 +9,14 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Card types | Description, color, a **default template**, an ordered list of **fields**, summoning requirements, restrictions (copies per deck, zones it can be played to) | Fields decide what a card of this type has. Name is always present. |
 | Elements | Description, color, icon, **interactions** with other elements | An interaction is a label per other element ("strong", "weak", "immune" or any word up to 24 characters). What a label does in play is decided later by effects and rules. |
 | Resources | Description, color, icon, starting value, minimum, optional maximum, generation (amount per turn, the phase it happens in, whether unspent amounts are lost) | Health, gold, energy, actions: nothing assumes mana. |
-| Keywords | Kind (passive, triggered, activated), reminder text, description, **behavior** | Behavior is reserved for the mechanics engine and must be empty for now. The screen says so. |
+| Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters** and **behavior** | Behavior is a list of abilities the keyword gives a card; parameters are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). No editor yet: set them in rule set files. |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
 | Rarities | Name, color, order | |
 | Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
 
-Text, long text (both with an optional maximum and recommended length), number (optional minimum and maximum), yes/no, choice (with options, optionally several values), tags, image (an asset), element (one or several, in order; the first decides a template's element color), keywords, rarity, cost (an amount per resource), element cost (an amount per element, plus "Any", drawn with element icons) and summoning requirements.
+Text, long text (both with an optional maximum and recommended length), number (optional minimum and maximum), yes/no, choice (with options, optionally several values), tags, image (an asset), element (one or several, in order; the first decides a template's element color), keywords, rarity, cost (an amount per resource), element cost (an amount per element, plus "Any", drawn with element icons), summoning requirements and abilities (structured effects, see [mechanics.md](mechanics.md); not offered in the field list until the effect editor exists).
 
 Turning on "several values" for an element or choice field turns each card's single value into a one-entry list. Turning it off is refused while any card has more than one value, and the message names the cards. Each field has a stable key (`a-z`, digits and `_`, starting with a letter), a label, a required flag and an optional default.
 
@@ -94,6 +94,6 @@ A card's values are checked against its type: required fields, unknown fields, v
 
 ## What is not here yet
 
-- Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)), except custom requirements, which need custom effects. Keyword behaviors need the effect engine (Phase 5, milestone 2).
+- Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)), except custom requirements, which need custom effects (milestone 3). Abilities and keyword behaviors run in matches (see [mechanics.md](mechanics.md)).
 - Deck limits are stored; the Deck Builder will check them.
 - Card layouts are covered in [templates.md](templates.md).

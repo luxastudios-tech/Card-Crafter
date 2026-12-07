@@ -35,7 +35,8 @@ User data on disk: config.json, project folders (project.json + game.db + assets
 | `backup` | Automatic and manual backups, restore, `.cfproj` export/import | [project-format.md](project-format.md) |
 | `extensions` | Effect manifest validation, three-source discovery, registry | [extensions.md](extensions.md) |
 | `scripting` | Lua 5.4 sandbox and scripting API v1 (proof of concept) | [scripting.md](scripting.md) |
-| `engine` | Runs matches: zones, card instances, turns and phases, playing cards with requirements and costs, state checks, win conditions, per-player views, replays | [engine.md](engine.md) |
+| `engine` | Runs matches: zones, card instances, turns and phases, playing cards with requirements and costs, abilities and the stack, element payments, state checks, win conditions, per-player views, replays | [engine.md](engine.md), [mechanics.md](mechanics.md) |
+| `effects` | The built-in effect catalog (manifests) and ability validation, shared by the editor and the engine | [mechanics.md](mechanics.md) |
 | `fsutil` | Atomic writes, safe names, hashing | |
 
 ## UI structure
@@ -46,6 +47,6 @@ User data on disk: config.json, project folders (project.json + game.db + assets
 
 ## Future compatibility
 
-- **Game engine:** the `engine` module (Phase 5, milestone 1) uses a command and event model with a seeded generator. Effects (milestone 2) will reduce to engine actions, the same model the scripting API uses. The Phase 7 game table builds on its commands and views.
+- **Game engine:** the `engine` module (Phase 5, milestone 1) uses a command and event model with a seeded generator. Effects (milestone 2) run as engine actions inside the same command, the model the scripting API uses. The Phase 7 game table builds on its commands and views.
 - **Multiplayer (Phase 8):** the core can be linked into a server binary unchanged. Hidden information will be enforced by the engine filtering state per player, not by the UI.
 - **Effect library growth:** effect ids are namespaced and permanent. An official effect can declare `replaces` to take over a custom effect's id without breaking cards.

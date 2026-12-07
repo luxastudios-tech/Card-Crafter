@@ -129,19 +129,19 @@ fn playing_a_card_pays_its_cost() {
     let plan = g.check_play(0, scout, None).unwrap();
     assert_eq!(plan.payments.get(ENERGY), Some(&1));
     assert_eq!(plan.to, ZoneRef { zone: "field".into(), owner: Some(0) });
-    let events = g.apply(0, Command::PlayCard { instance: scout, zone: None }).unwrap();
+    let events = g.apply(0, Command::play(scout, None)).unwrap();
     assert!(events.iter().any(|e| matches!(e, Event::CardPlayed { player: 0, .. })));
     assert_eq!(res(&g, 0, ENERGY), 1);
     assert!(zone(&g, "field", 0).cards.contains(&scout));
     assert_eq!(zone(&g, "hand", 0).cards.len(), 4);
     // Cards can only go where their type allows.
     let other = hand_card(&g, 0, EMBER_SCOUT);
-    let err = g.apply(0, Command::PlayCard { instance: other, zone: Some("discard".into()) }).unwrap_err();
+    let err = g.apply(0, Command::play(other, Some("discard".into()))).unwrap_err();
     assert!(err.to_string().contains("can only be played to Field"), "{err}");
     // Only cards in your own hand.
-    assert!(g.apply(0, Command::PlayCard { instance: scout, zone: None }).is_err());
+    assert!(g.apply(0, Command::play(scout, None)).is_err());
     let theirs = zone(&g, "hand", 1).cards[0];
-    assert!(g.apply(0, Command::PlayCard { instance: theirs, zone: None }).unwrap_err().to_string().contains("control"));
+    assert!(g.apply(0, Command::play(theirs, None)).unwrap_err().to_string().contains("control"));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn unmet_requirements_explain_themselves_and_change_nothing() {
     let mut g = Game::new(f.def(), setup(deck(TIDE_WARDEN, 12), deck(EMBER_SCOUT, 12), false)).unwrap();
     let warden = hand_card(&g, 0, TIDE_WARDEN);
     let before = g.state_hash();
-    let err = g.apply(0, Command::PlayCard { instance: warden, zone: None }).unwrap_err();
+    let err = g.apply(0, Command::play(warden, None)).unwrap_err();
     match &err {
         EngineError::PlayRefused(reasons) => {
             assert_eq!(reasons.len(), 1);
@@ -177,11 +177,11 @@ fn board_state_and_combined_requirements() {
     }
     g.apply(0, Command::AdjustResource { player: 0, resource: ENERGY.into(), amount: 8 }).unwrap();
     let brute = hand_card(&g, 0, STONE_BRUTE);
-    let err = g.apply(0, Command::PlayCard { instance: brute, zone: None }).unwrap_err();
+    let err = g.apply(0, Command::play(brute, None)).unwrap_err();
     assert!(err.to_string().contains("needs at least 1 Unit card in your Field (there are 0)"), "{err}");
     let scout = hand_card(&g, 0, EMBER_SCOUT);
-    g.apply(0, Command::PlayCard { instance: scout, zone: None }).unwrap();
-    g.apply(0, Command::PlayCard { instance: brute, zone: None }).unwrap();
+    g.apply(0, Command::play(scout, None)).unwrap();
+    g.apply(0, Command::play(brute, None)).unwrap();
     // 10 Energy (capped at the resource maximum) minus 1 minus 4.
     assert_eq!(res(&g, 0, ENERGY), 5);
 }
@@ -203,7 +203,7 @@ fn elemental_requirement_counts_elements() {
     let err = g.check_play(0, fireball, None).unwrap_err().to_string();
     assert!(err.contains("Fire attunement") && err.contains("Fire card"), "{err}");
     let scout = hand_card(&g, 0, EMBER_SCOUT);
-    g.apply(0, Command::PlayCard { instance: scout, zone: None }).unwrap();
+    g.apply(0, Command::play(scout, None)).unwrap();
     // Now a Fire card is in play, but 2 Energy is short of both the
     // attunement's threshold and the cost; both are reported.
     let err = g.check_play(0, fireball, None).unwrap_err().to_string();
@@ -221,10 +221,10 @@ fn zone_limits_are_enforced() {
     g.apply(0, Command::Draw { player: 0, count: 1 }).unwrap();
     for _ in 0..5 {
         let id = hand_card(&g, 0, EMBER_SCOUT);
-        g.apply(0, Command::PlayCard { instance: id, zone: None }).unwrap();
+        g.apply(0, Command::play(id, None)).unwrap();
     }
     let id = hand_card(&g, 0, EMBER_SCOUT);
-    let err = g.apply(0, Command::PlayCard { instance: id, zone: None }).unwrap_err();
+    let err = g.apply(0, Command::play(id, None)).unwrap_err();
     assert!(err.to_string().contains("Field is full (5 cards)"), "{err}");
 }
 
@@ -236,7 +236,7 @@ fn state_checks_move_cards() {
     });
     let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), true)).unwrap();
     let scout = hand_card(&g, 0, EMBER_SCOUT);
-    g.apply(0, Command::PlayCard { instance: scout, zone: None }).unwrap();
+    g.apply(0, Command::play(scout, None)).unwrap();
     g.apply(0, Command::SetValue { instance: scout, field: "health".into(), value: json!(3) }).unwrap();
     assert!(zone(&g, "field", 0).cards.contains(&scout));
     let events = g.apply(0, Command::SetValue { instance: scout, field: "health".into(), value: json!(0) }).unwrap();
@@ -320,7 +320,7 @@ fn developer_commands_need_a_developer_match() {
     let mut d = Game::new(f.def(), setup(deck(EMBER_SCOUT, 12), deck(EMBER_SCOUT, 12), true)).unwrap();
     d.apply(1, Command::AdjustResource { player: 1, resource: ENERGY.into(), amount: 1 }).unwrap();
     let id = hand_card(&d, 1, EMBER_SCOUT);
-    d.apply(1, Command::PlayCard { instance: id, zone: None }).unwrap();
+    d.apply(1, Command::play(id, None)).unwrap();
     d.apply(0, Command::AdjustPool { player: 0, element: FIRE.into(), amount: 2 }).unwrap();
     assert_eq!(d.state().players[0].pools[FIRE], 2);
     d.apply(0, Command::Shuffle { zone: "deck".into(), owner: Some(0) }).unwrap();
@@ -379,7 +379,7 @@ fn played_cards_become_visible_to_everyone() {
     let f = Fixture::new();
     let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), false)).unwrap();
     let scout = hand_card(&g, 0, EMBER_SCOUT);
-    g.apply(0, Command::PlayCard { instance: scout, zone: None }).unwrap();
+    g.apply(0, Command::play(scout, None)).unwrap();
     let v = g.view(Viewer::Player(1)).unwrap();
     let field = v.zones.iter().find(|z| z.zone == "field" && z.owner == Some(0)).unwrap();
     assert_eq!(field.cards.as_ref().unwrap()[0].name, "Ember Scout");
@@ -397,7 +397,7 @@ fn same_seed_and_commands_replay_exactly() {
     for _ in 0..4 {
         let p = g.state().active_player;
         if let Some(id) = zone(&g, "hand", p).cards.iter().copied().find(|i| g.check_play(p, *i, None).is_ok()) {
-            g.apply(p, Command::PlayCard { instance: id, zone: None }).unwrap();
+            g.apply(p, Command::play(id, None)).unwrap();
         }
         g.apply(p, Command::Shuffle { zone: "deck".into(), owner: Some(p) }).unwrap();
         g.apply(p, Command::EndTurn).unwrap();
@@ -459,7 +459,7 @@ fn games_without_phases_or_resources_still_run() {
     let mut g = Game::new(def, MatchSetup { seed: 5, decks: vec![deck(&card.id, 4)], first_player: None, developer_mode: false }).unwrap();
     assert_eq!(g.view(Viewer::Player(0)).unwrap().phase.name, "Turn");
     let id = g.state().zones.iter().find(|z| z.zone_id == "hand").unwrap().cards[0];
-    g.apply(0, Command::PlayCard { instance: id, zone: None }).unwrap();
+    g.apply(0, Command::play(id, None)).unwrap();
     let table = g.state().zones.iter().find(|z| z.zone_id == "table").unwrap();
     assert_eq!((table.owner, table.cards.len()), (None, 1));
     g.apply(0, Command::EndTurn).unwrap();

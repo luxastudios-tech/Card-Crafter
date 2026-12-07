@@ -8,6 +8,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub use super::ability::*;
+
 /// The kinds of setup item that live in their own table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +96,13 @@ pub struct CardTypeData {
     /// Template new cards of this type are drawn with, unless a card picks
     /// another one.
     pub template_id: Option<String>,
+    /// How element costs of these cards are paid; `None` uses the rules' default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_payment: Option<ElementPayment>,
+    /// Zone a played card moves to once its "when played" abilities have
+    /// resolved (for one-time cards such as spells); `None` = it stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_play: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -123,6 +132,8 @@ pub enum FieldKind {
     Requirements,
     /// A cost paid in elements: element id (or "any") -> amount.
     ElementCost,
+    /// The card's abilities (effects as structured data).
+    Abilities,
 }
 
 /// Key of the generic ("any element") amount in an element cost.
@@ -171,6 +182,11 @@ pub struct ElementData {
     /// (for example "strong", "weak", "immune" or any custom word). What a
     /// label does in play is decided by effects and rules, not here.
     pub relations: BTreeMap<String, String>,
+    /// Each player's pool of this element.
+    pub pool: PoolSettings,
+    /// Pay this element with a resource instead of its pool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backing_resource_id: Option<String>,
 }
 
 // ----------------------------------------------------------------- resources
@@ -230,9 +246,11 @@ pub struct KeywordData {
     /// Short text shown on cards, e.g. "(Can act the turn it is played.)".
     pub reminder_text: String,
     pub kind: KeywordKind,
-    /// Reserved for the mechanics engine: the effect this keyword runs.
-    /// Stored as-is until effects exist; always `null` for now.
-    pub behavior: Option<serde_json::Value>,
+    /// Values the keyword takes per card, such as an amount ("Cheaper 2").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<KeywordParam>,
+    /// The abilities a card with this keyword has.
+    pub behavior: Option<Vec<Ability>>,
 }
 
 // -------------------------------------------------------------- requirements
@@ -291,6 +309,56 @@ pub enum Condition {
         comparison: Comparison,
         count: u32,
     },
+    /// A card's current number value (default subject: the ability's card).
+    ValueCompare {
+        #[serde(default = "this_ref")]
+        subject: String,
+        field: String,
+        #[serde(default)]
+        comparison: Comparison,
+        value: i64,
+    },
+    #[serde(rename_all = "camelCase")]
+    HasKeyword {
+        #[serde(default = "this_ref")]
+        subject: String,
+        keyword_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    HasElement {
+        #[serde(default = "this_ref")]
+        subject: String,
+        element_id: String,
+    },
+    InZone {
+        #[serde(default = "this_ref")]
+        subject: String,
+        zone: String,
+    },
+    /// Whose turn it is, relative to the ability's controller.
+    TurnOf {
+        #[serde(default)]
+        owner: Owner,
+    },
+    PhaseIs { phase: String },
+    #[serde(rename_all = "camelCase")]
+    PoolAtLeast { element_id: String, amount: i64 },
+    /// The element interaction label between two cards, for example Fire is
+    /// "strong" against Earth. Checks every pair of elements unless
+    /// `firstElementOnly` is set.
+    #[serde(rename_all = "camelCase")]
+    ElementRelation {
+        #[serde(default = "this_ref")]
+        from: String,
+        #[serde(default = "trigger_ref")]
+        to: String,
+        label: String,
+        #[serde(default)]
+        first_element_only: bool,
+    },
+    /// Summoning only: the card is played on top of a matching card in the
+    /// zone it goes to (evolution). The old card goes under it.
+    PlaceOn { filter: CardFilter },
     /// Anything the visual options cannot express. Becomes runnable when
     /// custom effects can be attached in the mechanics phase.
     #[serde(rename_all = "camelCase")]
@@ -299,6 +367,14 @@ pub enum Condition {
         #[serde(default)]
         effect_id: Option<String>,
     },
+}
+
+fn this_ref() -> String {
+    REF_THIS.into()
+}
+
+fn trigger_ref() -> String {
+    REF_TRIGGER.into()
 }
 
 // ------------------------------------------------------------------ rarities
@@ -324,6 +400,13 @@ pub struct GameRules {
     /// Checked by the engine after every action, e.g. "a card whose health
     /// is 0 or less moves to the discard pile".
     pub state_checks: Vec<StateCheck>,
+    /// Default way element costs are paid; card types can override it.
+    #[serde(skip_serializing_if = "is_pool")]
+    pub element_payment: ElementPayment,
+}
+
+fn is_pool(p: &ElementPayment) -> bool {
+    *p == ElementPayment::Pool
 }
 
 /// A rule the engine applies continuously to cards in play zones: when a
@@ -351,6 +434,7 @@ impl Default for GameRules {
             win_conditions: vec![],
             deck: DeckRules::default(),
             state_checks: vec![],
+            element_payment: ElementPayment::Pool,
         }
     }
 }

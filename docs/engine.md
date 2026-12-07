@@ -2,7 +2,7 @@
 
 The engine runs a match of the game a creator defined in Game setup. It lives in `crates/cardforge-core/src/engine/` and has no dependency on the interface, the card renderer or Tauri, so the same code will drive the test bench, the game table and later a multiplayer server.
 
-Status: **Phase 5, milestone 1** (game-state core). The engine is headless: there is no screen for it yet. Effects, keyword behaviors, element pool payments and custom Lua requirements come in the next milestones (see the [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
+Status: **Phase 5, milestone 2** (effects and resolution). The engine is headless: there is no screen for it yet. Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects and requirements come in milestone 3 (see the [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
 
 ## Model
 
@@ -17,9 +17,9 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
    └─ record() / replay()    ─► MatchRecord    (setup + commands; replays to the same state)
 ```
 
-- **Card instances.** Each copy of a card in a match is an instance with its own number. Instances keep the card's printed values and any in-match changes (`overrides`), plus owner and controller.
+- **Card instances.** Each copy of a card in a match is an instance with its own number. Instances keep the card's printed values, in-match changes (`overrides`, such as damage), changes from effects (`modifiers`, each with a duration), counters, the card it is attached to, and owner and controller. A card that changes zone starts fresh.
 - **Zones** come from the rules: one per player, or one shared zone. Index 0 is the top of a zone.
-- **Resources** start at their starting value and are kept between their minimum and maximum. **Element pools** exist for every element and start at 0; milestone 2 adds the ways to fill and spend them.
+- **Resources** start at their starting value and are kept between their minimum and maximum. **Element pools** exist for every element and start at the element's starting amount (default 0); see [mechanics.md](mechanics.md).
 - **Determinism.** Every shuffle and random choice uses the match's seeded generator, stored in the state. The same game definition, setup and commands always produce the same state; `state_hash()` (SHA-256 of the state) proves it in tests.
 - **Atomic commands.** A command runs on a copy of the state. If anything fails, nothing changes and the command is not recorded.
 
@@ -28,31 +28,34 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand.
 2. **Turn start:** the turn counter goes up (it counts every player's turns) and the first phase begins.
 3. **Entering a phase:** resources whose generation phase is this phase (or the first phase, when none is set) generate for the active player; a resource that loses unspent amounts first drops to its minimum. If this is the draw phase (`turn.drawPhase`, default the first phase), the active player draws, except on the match's first turn when `setup.firstTurnDraw` is off.
-4. **Next phase** moves on; after the last phase the turn passes to the next player who has not lost. **End turn** runs through the remaining phases (so their generation and draws happen) and passes.
+4. **Next phase** moves on; leaving a phase ends "until end of phase" changes. After the last phase the turn ends ("this turn" changes end, once-per-turn abilities reset, "end of turn" abilities resolve) and passes to the next player who has not lost. **End turn** runs through the remaining phases (so their generation, draws and abilities happen) and passes.
 5. **Maximum hand size:** ending the turn is refused while the hand is over the maximum. **Discard** is allowed only then.
 
 A game without phases has one unnamed phase called "Turn".
 
 ## Playing a card
 
-`PlayCard { instance, zone }` checks, in order:
+`PlayCard { instance, zone, onto, payment, poolPayment }` checks, in order:
 
 1. The acting player controls the card, it is in their hand zone, and it is their turn (developer matches skip the turn check).
-2. The target zone is allowed: the card type's play zones, or any zone with the Play role when the type sets none. The default is the first allowed zone. A full zone (its card limit reached) refuses.
+2. The target zone is allowed: the card type's play zones, or any zone with the Play role when the type sets none. The default is the first allowed zone. A full zone (its card limit reached) refuses, unless the card is placed on another (`onto`, evolution).
 3. **Summoning requirements**, from the card type and the card's own Summoning requirements field:
-   - *Pay a resource*: a fixed amount or the card's own cost (summed over its cost fields). Several payments of one resource add up, and the resource may not go below its minimum.
+   - *Pay a resource*: a fixed amount or the card's own cost (summed over its cost fields, with cost changes from effects). Several payments of one resource add up, and the resource may not go below its minimum.
    - *Have at least*: checked before paying.
    - *Count cards in a zone*: yours, an opponent's or anyone's, filtered by card type and element (any of the card's elements). In a shared zone, a card belongs to its controller.
    - *All / Any / Not*: an *Any* group pays for the first branch that succeeds.
+   - *Place on a card*: the card named by `onto` matches a filter (evolution).
    - *Custom*: not checked yet; the play goes ahead and the log says so.
-4. Element costs are not paid yet; the log says so.
+4. The **element cost**, paid the card type's way: pools, sacrifice, attached cards, count only or custom (see [mechanics.md](mechanics.md)).
 
-When something fails, the error lists every unmet condition in words, for example `Pay the Energy cost: needs 3 Energy to pay (has 2)` or `Control a Unit: needs at least 1 Unit card in your Field (there are 0)`. Otherwise the costs are paid, the card moves to the zone and a `CardPlayed` event follows.
+When something fails, the error lists every unmet condition in words, for example `Pay the Energy cost: needs 3 Energy to pay (has 2)` or `Control a Unit: needs at least 1 Unit card in your Field (there are 0)`. Otherwise the costs are paid, the card moves to the zone and a `CardPlayed` event follows. Its "when played" abilities then trigger, and a card type with *after play* moves the card on once they resolved.
 
 ## After every action
 
+Abilities, the stack and choices run here too; the full order is in [mechanics.md](mechanics.md#resolution).
+
 1. **State checks** (`stateChecks` in the rules): a card in a Play zone whose number field is at or below a value moves to a zone, for example "health at or below 0 moves to the discard pile". Checks repeat until nothing moves, at most 100 rounds.
-2. **Win conditions:** a resource at or below a value loses, at or above wins. Drawing from an empty deck loses when the rules have that condition (checked at the draw). Custom win conditions need effects and are not checked yet.
+2. **Win conditions:** a resource at or below a value loses, at or above wins. Drawing from an empty deck loses when the rules have that condition (checked at the draw). Custom win conditions need custom effects (milestone 3) and are not checked yet.
 3. **End of match:** when a player has won, when only one player is left in a game of two or more, or when no player is left.
 
 ## Developer test matches
@@ -66,6 +69,7 @@ Players only receive a `MatchView`, built by `engine::view`:
 - A zone's cards are listed only if the viewer may see them: public zones to everyone, owner-only zones to their owner, hidden zones to nobody. Otherwise only the count is given.
 - Log events about a card the viewer may not see lose the card's number and identity ("Player 2 drew a card.").
 - The random generator's state is never in a view, so future shuffles cannot be predicted.
+- The stack and a pending choice are shown with the same rules; only the chooser sees a choice's options.
 
 A test checks that no instance number or card identity from the opponent's hand or deck appears anywhere in a player's view.
 
@@ -75,4 +79,4 @@ Commands and events are tagged JSON (`{"type": "playCard", "instance": 12, "zone
 
 ## Tests
 
-`crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone.
+`crates/cardforge-core/tests/mechanics.rs` covers abilities (see [mechanics.md](mechanics.md)). `crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone.

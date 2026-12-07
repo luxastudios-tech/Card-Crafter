@@ -2,7 +2,12 @@
 import type { Comparison, Condition, Owner, SetupSnapshot } from "../api/types";
 import { NumberInput } from "./controls";
 
-const TYPE_LABELS: Record<Condition["type"], string> = {
+/** Condition types this editor can build. Other types (made for abilities,
+ * or such as "place on a card" for evolution) are kept as they are and get
+ * an editor with the visual effect editor. */
+type EditableType = "all" | "any" | "not" | "resourceCost" | "resourceAtLeast" | "cardCount" | "custom";
+
+const TYPE_LABELS: Record<EditableType, string> = {
   all: "All of these",
   any: "Any of these",
   not: "Not",
@@ -12,7 +17,7 @@ const TYPE_LABELS: Record<Condition["type"], string> = {
   custom: "Custom (described in words)",
 };
 
-export function defaultCondition(type: Condition["type"], snap: SetupSnapshot): Condition {
+export function defaultCondition(type: EditableType, snap: SetupSnapshot): Condition {
   const resourceId = snap.resources[0]?.id ?? "";
   const zone = snap.rules.zones.find((z) => z.role === "play")?.id ?? snap.rules.zones[0]?.id ?? "";
   switch (type) {
@@ -186,19 +191,23 @@ export function ConditionEditor({
             Description
             <input value={value.description} maxLength={200} disabled={disabled} onChange={(e) => onChange({ ...value, description: e.target.value })} placeholder="e.g. Discard a card from your hand" />
           </label>
-          <p className="muted small">Custom conditions are saved and shown, but only take part in play once effects can be attached (mechanics phase).</p>
+          <p className="muted small">Custom conditions are saved and shown. Matches do not check them yet (the match log says so); custom effects arrive in a later update.</p>
         </>
       );
       break;
+    default:
+      body = <p className="muted small">This condition ({value.type}) is kept as it is. It can be changed once the visual effect editor arrives.</p>;
   }
+  const editable = value.type in TYPE_LABELS;
 
   return (
     <div className="condition" data-depth={depth}>
       <div className="row wrap">
         <label>
           Condition
-          <select value={value.type} disabled={disabled} onChange={(e) => onChange(defaultCondition(e.target.value as Condition["type"], snap))}>
-            {(Object.keys(TYPE_LABELS) as Condition["type"][]).map((t) => (
+          <select value={value.type} disabled={disabled} onChange={(e) => onChange(defaultCondition(e.target.value as EditableType, snap))}>
+            {!editable && <option value={value.type}>Other (kept as is)</option>}
+            {(Object.keys(TYPE_LABELS) as EditableType[]).map((t) => (
               <option key={t} value={t}>
                 {TYPE_LABELS[t]}
               </option>

@@ -4,6 +4,13 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Triggered abilities are found by reading the event log after each action and queued active player first (APNAP), then put on the stack; targets are chosen as an ability goes on the stack and checked again when it resolves | One place finds triggers for every event; the order is the common TCG convention and repeatable |
+| 2026-12-07 | Ongoing abilities are rebuilt from scratch after every action and make no log entries | Their effect always matches the board; no bookkeeping to go stale |
+| 2026-12-07 | Any change to a card (damage, modifiers, counters) ends when it changes zone; attached cards move with their card and come off when it leaves play | Common rule across TCGs; keeps state small and predictable |
+| 2026-12-07 | At most 200 abilities resolve per command | Stops endless trigger loops without freezing the app |
+| 2026-12-07 | The turn passes only after "end of turn" abilities resolved (`nextTurn` in the state) | End-of-turn and start-of-turn abilities resolve in the right order |
+| 2026-12-07 | Payment cards for sacrifice are chosen by the player in the play command (`payment`); every chosen card must be needed. Pools pay "any element" automatically unless the player gives a split | Payment is explicit and checkable before anything changes |
+| 2026-12-07 | Card types can set an "after play" zone instead of the engine treating spells specially | No card type name is special; one-time cards are the creator's rule |
 | 2026-12-07 | Turn draw happens in a configurable phase (`turn.drawPhase`, default the first phase); state checks are a rules setting | No phase name is treated specially; "card at 0 health leaves play" is the creator's rule, not the engine's |
 | 2026-12-07 | Players only receive per-player views; hidden zones show counts, log events lose hidden card identities, and the random generator's state is never sent | Hidden information is enforced by the engine, as multiplayer will need |
 | 2026-12-07 | Instance numbers are assigned after the starting shuffle | Numbers reveal nothing about deck order or card identity |

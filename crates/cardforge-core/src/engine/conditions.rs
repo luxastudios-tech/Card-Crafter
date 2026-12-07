@@ -1,0 +1,328 @@
+//! Conditions and card filters, evaluated against the match state. Used by
+//! summoning requirements (where "this" is the card being played) and by
+//! abilities (where "this" is the ability's card).
+
+use super::def::GameDef;
+use super::types::*;
+use super::values;
+use crate::setup::model::*;
+use std::collections::BTreeMap;
+
+/// What names in a condition refer to.
+#[derive(Debug, Clone, Default)]
+pub struct Ctx<'a> {
+    pub controller: usize,
+    pub this: Option<InstanceId>,
+    pub trigger: Option<InstanceId>,
+    pub each: Option<TargetValue>,
+    pub targets: Option<&'a BTreeMap<String, Vec<TargetValue>>>,
+    /// The card a played card is placed on (evolution).
+    pub onto: Option<InstanceId>,
+}
+
+pub struct Eval<'a> {
+    pub def: &'a GameDef,
+    pub s: &'a MatchState,
+    pub ctx: Ctx<'a>,
+}
+
+fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
+    match cmp {
+        Comparison::AtLeast => n >= v,
+        Comparison::AtMost => n <= v,
+        Comparison::Exactly => n == v,
+    }
+}
+
+fn cmp_words(c: Comparison) -> &'static str {
+    match c {
+        Comparison::AtLeast => "at least",
+        Comparison::AtMost => "at most",
+        Comparison::Exactly => "exactly",
+    }
+}
+
+impl Eval<'_> {
+    /// Cards a name refers to: "this", "trigger", "each" or a target group.
+    pub fn subject(&self, name: &str) -> Vec<InstanceId> {
+        let card = |t: &TargetValue| match t {
+            TargetValue::Card { instance } => Some(*instance),
+            TargetValue::Player { .. } => None,
+        };
+        match name {
+            REF_THIS => self.ctx.this.into_iter().collect(),
+            REF_TRIGGER => self.ctx.trigger.into_iter().collect(),
+            REF_EACH => self.ctx.each.as_ref().and_then(card).into_iter().collect(),
+            key => self.ctx.targets.and_then(|t| t.get(key)).map(|v| v.iter().filter_map(card).collect()).unwrap_or_default(),
+        }
+    }
+
+    fn all_subjects(&self, name: &str, f: impl Fn(&CardInstance) -> bool) -> bool {
+        let ids = self.subject(name);
+        !ids.is_empty() && ids.iter().all(|id| self.s.instances.get(id).is_some_and(&f))
+    }
+
+    pub fn player_matches(&self, p: usize, who: FilterOwner) -> bool {
+        match who {
+            FilterOwner::Mine => p == self.ctx.controller,
+            FilterOwner::Opponent => p != self.ctx.controller,
+            FilterOwner::Any => true,
+        }
+    }
+
+    /// Whether a card matches a filter, relative to the controller and "this".
+    pub fn matches(&self, inst: &CardInstance, f: &CardFilter) -> bool {
+        if inst.attached_to.is_some() {
+            return false;
+        }
+        if f.exclude_self && Some(inst.id) == self.ctx.this {
+            return false;
+        }
+        let zone = &self.s.zones[inst.zone];
+        let in_zone = match &f.zone {
+            Some(z) => zone.zone_id == *z,
+            None => self.def.zone(&zone.zone_id).is_some_and(|z| z.role == ZoneRole::Play),
+        };
+        if !in_zone || !self.player_matches(inst.controller, f.owner) {
+            return false;
+        }
+        let Some(card) = self.def.cards.get(&inst.card_id) else { return false };
+        f.card_type_id.as_ref().is_none_or(|t| card.card_type_id == *t)
+            && f.card_id.as_ref().is_none_or(|c| inst.card_id == *c)
+            && f.element_id.as_ref().is_none_or(|e| values::elements(self.def, inst).contains(e))
+            && f.keyword_id.as_ref().is_none_or(|k| values::has_keyword(self.def, inst, k))
+            && f.tag.as_ref().is_none_or(|t| values::tags(self.def, inst).iter().any(|x| x.eq_ignore_ascii_case(t)))
+            && f.field.as_ref().is_none_or(|ft| values::number_value(self.def, inst, &ft.field).is_some_and(|n| compare(n, ft.comparison, ft.value)))
+    }
+
+    /// True when the condition holds. Payments it needs are added to `pay`;
+    /// unmet parts are described in `fails`, things not checked in `notes`.
+    pub fn eval(&self, c: &Condition, pay: &mut BTreeMap<String, i64>, fails: &mut Vec<String>, notes: &mut Vec<String>) -> bool {
+        let fail = |fails: &mut Vec<String>, text: String| {
+            fails.push(text);
+            false
+        };
+        match c {
+            Condition::All { conditions } => {
+                let mut ok = true;
+                for c in conditions {
+                    ok &= self.eval(c, pay, fails, notes);
+                }
+                ok
+            }
+            Condition::Any { conditions } => {
+                if conditions.is_empty() {
+                    return true;
+                }
+                let mut branch_fails = vec![];
+                for c in conditions {
+                    let mut p = pay.clone();
+                    let (mut f, mut n) = (vec![], vec![]);
+                    if self.eval(c, &mut p, &mut f, &mut n) {
+                        *pay = p;
+                        notes.extend(n);
+                        return true;
+                    }
+                    branch_fails.push(f.join(" and "));
+                }
+                fail(fails, format!("one of these is needed: {}", branch_fails.join(", or ")))
+            }
+            Condition::Not { condition } => {
+                let mut p = pay.clone();
+                let (mut f, mut n) = (vec![], vec![]);
+                if self.eval(condition, &mut p, &mut f, &mut n) {
+                    fail(fails, format!("must not be true: {}", self.describe(condition)))
+                } else {
+                    true
+                }
+            }
+            Condition::ResourceCost { resource_id, amount } => {
+                let amount = amount.unwrap_or_else(|| {
+                    self.ctx.this.and_then(|t| self.s.instances.get(&t)).map(|i| values::resource_cost(self.def, i, resource_id)).unwrap_or(0)
+                });
+                if amount <= 0 {
+                    return true;
+                }
+                let have = self.have(resource_id);
+                let planned = pay.get(resource_id).copied().unwrap_or(0);
+                let min = self.def.resource(resource_id).map(|r| r.data.min_value).unwrap_or(0);
+                if have - min >= planned + amount {
+                    *pay.entry(resource_id.clone()).or_insert(0) += amount;
+                    true
+                } else {
+                    fail(fails, format!("needs {amount} {} to pay (has {})", self.def.resource_name(resource_id), (have - planned).max(0)))
+                }
+            }
+            Condition::ResourceAtLeast { resource_id, amount } => {
+                let have = self.have(resource_id);
+                if have >= *amount {
+                    true
+                } else {
+                    fail(fails, format!("needs at least {amount} {} (has {have})", self.def.resource_name(resource_id)))
+                }
+            }
+            Condition::CardCount { zone, owner, card_type_id, element_id, comparison, count } => {
+                let n = self.count(zone, *owner, card_type_id.as_deref(), element_id.as_deref());
+                if compare(n as i64, *comparison, *count as i64) {
+                    true
+                } else {
+                    fail(fails, format!("needs {} (there are {n})", self.describe(c)))
+                }
+            }
+            Condition::ValueCompare { subject, field, comparison, value } => {
+                let ok = self.all_subjects(subject, |i| values::number_value(self.def, i, field).is_some_and(|n| compare(n, *comparison, *value)));
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::HasKeyword { subject, keyword_id } => {
+                let ok = self.all_subjects(subject, |i| values::has_keyword(self.def, i, keyword_id));
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::HasElement { subject, element_id } => {
+                let ok = self.all_subjects(subject, |i| values::elements(self.def, i).contains(element_id));
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::InZone { subject, zone } => {
+                let ok = self.all_subjects(subject, |i| self.s.zones[i.zone].zone_id == *zone);
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::TurnOf { owner } => {
+                let mine = self.s.active_player == self.ctx.controller;
+                let ok = match owner {
+                    Owner::Mine => mine,
+                    Owner::Opponent => !mine,
+                    Owner::Any => true,
+                };
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::PhaseIs { phase } => {
+                let ok = self.def.phase_ids().get(self.s.phase) == Some(phase);
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::PoolAtLeast { element_id, amount } => {
+                let have = self.s.players[self.ctx.controller].pools.get(element_id).copied().unwrap_or(0);
+                have >= *amount || fail(fails, format!("needs at least {amount} in the {} pool (has {have})", self.def.element_name(element_id)))
+            }
+            Condition::ElementRelation { from, to, label, first_element_only } => {
+                let ok = self.relation(from, to, label, *first_element_only);
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::PlaceOn { filter } => {
+                let ok = self.ctx.onto.and_then(|o| self.s.instances.get(&o)).is_some_and(|o| {
+                    // The zone is the one the card is played to; check the rest.
+                    let f = CardFilter { zone: Some(self.s.zones[o.zone].zone_id.clone()), owner: FilterOwner::Mine, ..filter.clone() };
+                    self.matches(o, &f)
+                });
+                ok || fail(fails, format!("must be placed on {}", self.describe_filter(filter)))
+            }
+            Condition::Custom { description, .. } => {
+                notes.push(format!("Custom condition \"{description}\" is not checked yet; custom effects arrive in a later milestone."));
+                true
+            }
+        }
+    }
+
+    fn relation(&self, from: &str, to: &str, label: &str, first_only: bool) -> bool {
+        let pick = |id: &InstanceId| -> Vec<String> {
+            let els = self.s.instances.get(id).map(|i| values::elements(self.def, i)).unwrap_or_default();
+            if first_only {
+                els.into_iter().take(1).collect()
+            } else {
+                els
+            }
+        };
+        let a: Vec<String> = self.subject(from).iter().flat_map(pick).collect();
+        let b: Vec<String> = self.subject(to).iter().flat_map(pick).collect();
+        a.iter().any(|x| {
+            self.def.element_data.get(x).is_some_and(|d| b.iter().any(|y| d.relations.get(y).is_some_and(|l| l.eq_ignore_ascii_case(label))))
+        })
+    }
+
+    fn have(&self, resource_id: &str) -> i64 {
+        self.s.players[self.ctx.controller].resources.get(resource_id).copied().unwrap_or(0)
+    }
+
+    fn count(&self, zone: &str, owner: Owner, type_id: Option<&str>, element_id: Option<&str>) -> usize {
+        let who = match owner {
+            Owner::Mine => FilterOwner::Mine,
+            Owner::Opponent => FilterOwner::Opponent,
+            Owner::Any => FilterOwner::Any,
+        };
+        let f = CardFilter {
+            zone: Some(zone.to_string()),
+            owner: who,
+            card_type_id: type_id.map(String::from),
+            element_id: element_id.map(String::from),
+            ..Default::default()
+        };
+        self.s.instances.values().filter(|i| self.matches(i, &f)).count()
+    }
+
+    pub fn describe_filter(&self, f: &CardFilter) -> String {
+        let mut what = vec![];
+        if let Some(e) = &f.element_id {
+            what.push(self.def.element_name(e));
+        }
+        if let Some(c) = &f.card_id {
+            what.push(self.def.card_name(c));
+        } else if let Some(t) = &f.card_type_id {
+            what.push(self.def.type_name(t));
+        }
+        what.push("card".into());
+        if let Some(k) = &f.keyword_id {
+            what.push(format!("with {}", self.def.keyword_name(k)));
+        }
+        if let Some(t) = &f.tag {
+            what.push(format!("tagged {t}"));
+        }
+        what.join(" ")
+    }
+
+    pub fn describe(&self, c: &Condition) -> String {
+        let subj = |s: &str| match s {
+            REF_THIS => "this card".to_string(),
+            REF_TRIGGER => "that card".to_string(),
+            REF_EACH => "each card".to_string(),
+            k => format!("the {k} target"),
+        };
+        match c {
+            Condition::All { conditions } => conditions.iter().map(|c| self.describe(c)).collect::<Vec<_>>().join(" and "),
+            Condition::Any { conditions } => conditions.iter().map(|c| self.describe(c)).collect::<Vec<_>>().join(" or "),
+            Condition::Not { condition } => format!("not ({})", self.describe(condition)),
+            Condition::ResourceCost { resource_id, amount } => match amount {
+                Some(a) => format!("pay {a} {}", self.def.resource_name(resource_id)),
+                None => format!("pay the card's {} cost", self.def.resource_name(resource_id)),
+            },
+            Condition::ResourceAtLeast { resource_id, amount } => format!("at least {amount} {}", self.def.resource_name(resource_id)),
+            Condition::CardCount { zone, owner, card_type_id, element_id, comparison, count } => {
+                let mut what = vec![];
+                if let Some(e) = element_id {
+                    what.push(self.def.element_name(e));
+                }
+                if let Some(t) = card_type_id {
+                    what.push(self.def.type_name(t));
+                }
+                what.push(if *count == 1 { "card".into() } else { "cards".into() });
+                let whose = match owner {
+                    Owner::Mine => "your",
+                    Owner::Opponent => "an opponent's",
+                    Owner::Any => "any player's",
+                };
+                format!("{} {count} {} in {whose} {}", cmp_words(*comparison), what.join(" "), self.def.zone_name(zone))
+            }
+            Condition::ValueCompare { subject, field, comparison, value } => format!("{}'s {field} to be {} {value}", subj(subject), cmp_words(*comparison)),
+            Condition::HasKeyword { subject, keyword_id } => format!("{} to have {}", subj(subject), self.def.keyword_name(keyword_id)),
+            Condition::HasElement { subject, element_id } => format!("{} to be {}", subj(subject), self.def.element_name(element_id)),
+            Condition::InZone { subject, zone } => format!("{} to be in {}", subj(subject), self.def.zone_name(zone)),
+            Condition::TurnOf { owner } => match owner {
+                Owner::Mine => "your turn".into(),
+                Owner::Opponent => "an opponent's turn".into(),
+                Owner::Any => "any turn".into(),
+            },
+            Condition::PhaseIs { phase } => format!("the {} phase", self.def.phase_name(phase)),
+            Condition::PoolAtLeast { element_id, amount } => format!("at least {amount} in the {} pool", self.def.element_name(element_id)),
+            Condition::ElementRelation { from, to, label, .. } => format!("{} to be \"{label}\" against {}", subj(from), subj(to)),
+            Condition::PlaceOn { filter } => format!("placed on {}", self.describe_filter(filter)),
+            Condition::Custom { description, .. } => description.clone(),
+        }
+    }
+}

@@ -139,7 +139,7 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
     };
     match field.kind {
         FieldKind::Element => list(v).iter().map(|id| name(SetupKind::Element, id)).collect::<Vec<_>>().join("; "),
-        FieldKind::Keywords => list(v).iter().map(|id| name(SetupKind::Keyword, id)).collect::<Vec<_>>().join("; "),
+        FieldKind::Keywords => keyword_entries(v).iter().map(|(id, _)| name(SetupKind::Keyword, id)).collect::<Vec<_>>().join("; "),
         FieldKind::Requirements => list(v).iter().map(|id| name(SetupKind::Requirement, id)).collect::<Vec<_>>().join("; "),
         FieldKind::Rarity => list(v).iter().map(|id| name(SetupKind::Rarity, id)).collect::<Vec<_>>().join("; "),
         FieldKind::Image => list(v).iter().map(|id| assets.get(id).cloned().unwrap_or_else(|| id.clone())).collect::<Vec<_>>().join("; "),

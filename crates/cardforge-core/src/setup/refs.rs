@@ -219,7 +219,7 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
     match field.kind {
         FieldKind::Image => strings(value).into_iter().map(Target::Asset).collect(),
         FieldKind::Element => strings(value).into_iter().map(|s| Target::Item(SetupKind::Element, s)).collect(),
-        FieldKind::Keywords => strings(value).into_iter().map(|s| Target::Item(SetupKind::Keyword, s)).collect(),
+        FieldKind::Keywords => keyword_entries(value).into_iter().map(|(s, _)| Target::Item(SetupKind::Keyword, s)).collect(),
         FieldKind::Rarity => strings(value).into_iter().map(|s| Target::Item(SetupKind::Rarity, s)).collect(),
         FieldKind::Requirements => strings(value).into_iter().map(|s| Target::Item(SetupKind::Requirement, s)).collect(),
         FieldKind::Cost => value
@@ -235,24 +235,28 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
 }
 
 fn condition_refs(c: &Condition, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref>) {
-    match c {
-        Condition::All { conditions } | Condition::Any { conditions } => {
-            conditions.iter().for_each(|c| condition_refs(c, from, out))
+    let mut found = vec![];
+    crate::effects::condition_refs(c, &mut found);
+    out.extend(found.into_iter().map(|r| Ref { from: from(&r.detail), target: r.target }));
+}
+
+fn abilities_refs(list: &[Ability], from: &dyn Fn(String) -> Usage, out: &mut Vec<Ref>) {
+    for a in list {
+        let name = if a.name.is_empty() { "an ability".to_string() } else { format!("ability {}", a.name) };
+        for r in crate::effects::ability_refs(a) {
+            out.push(Ref { from: from(format!("{name}, {}", r.detail)), target: r.target });
         }
-        Condition::Not { condition } => condition_refs(condition, from, out),
-        Condition::ResourceCost { resource_id, .. } | Condition::ResourceAtLeast { resource_id, .. } => {
-            out.push(Ref { from: from("resource condition"), target: Target::Item(SetupKind::Resource, resource_id.clone()) })
-        }
-        Condition::CardCount { zone, card_type_id, element_id, .. } => {
-            out.push(Ref { from: from("card count zone"), target: Target::Zone(zone.clone()) });
-            if let Some(t) = card_type_id {
-                out.push(Ref { from: from("card count type filter"), target: Target::Item(SetupKind::CardType, t.clone()) });
-            }
-            if let Some(e) = element_id {
-                out.push(Ref { from: from("card count element filter"), target: Target::Item(SetupKind::Element, e.clone()) });
-            }
-        }
-        Condition::Custom { .. } => {}
+    }
+}
+
+fn payment_refs(p: &ElementPayment, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref>) {
+    let zones: Vec<&String> = match p {
+        ElementPayment::Sacrifice { from_zone, to_zone, .. } => vec![from_zone, to_zone],
+        ElementPayment::Attached { to_zone: Some(z), .. } | ElementPayment::CountOnly { zone: z } => vec![z],
+        _ => vec![],
+    };
+    for z in zones {
+        out.push(Ref { from: from("element payment"), target: Target::Zone(z.clone()) });
     }
 }
 
@@ -282,6 +286,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
         for z in &d.restrictions.play_zones {
             out.push(Ref { from: u("play zones".into()), target: Target::Zone(z.clone()) });
         }
+        if let Some(z) = &d.after_play {
+            out.push(Ref { from: u("after play".into()), target: Target::Zone(z.clone()) });
+        }
+        if let Some(p) = &d.element_payment {
+            payment_refs(p, &|x| u(x.into()), &mut out);
+        }
         for f in &d.fields {
             if let Some(def) = &f.default {
                 for t in field_value_targets(f, def) {
@@ -308,6 +318,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
     for (i, d) in &s.elements {
         if let Some(a) = &d.icon_asset_id {
             out.push(Ref { from: usage("element", &i.id, &i.name, "icon", true), target: Target::Asset(a.clone()) });
+        }
+        if let Some(r) = &d.backing_resource_id {
+            out.push(Ref { from: usage("element", &i.id, &i.name, "paid with resource", true), target: Target::Item(SetupKind::Resource, r.clone()) });
+        }
+        if !d.pool.empty_at_phase.is_empty() {
+            out.push(Ref { from: usage("element", &i.id, &i.name, "pool empties in phase", true), target: Target::Phase(d.pool.empty_at_phase.clone()) });
         }
         for other in d.relations.keys() {
             out.push(Ref {
@@ -342,6 +358,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Zone(zone.clone()),
             }),
             WinCondition::Custom { .. } => {}
+        }
+    }
+    payment_refs(&s.rules.element_payment, &|x| usage("rules", "rules", "Game rules", x, true), &mut out);
+    for (i, d) in &s.keywords {
+        if let Some(b) = &d.behavior {
+            abilities_refs(b, &|detail| usage("keyword", &i.id, &i.name, format!("behavior, {detail}"), true), &mut out);
         }
     }
     if !s.rules.turn.draw_phase.is_empty() {
@@ -379,6 +401,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 if let Some(v) = c.values.get(&f.id) {
                     for target in field_value_targets(f, v) {
                         out.push(Ref { from: usage("card", &c.id, &c.name, format!("field {}{trash}", f.label), true), target });
+                    }
+                    if f.kind == FieldKind::Abilities {
+                        if let Ok(list) = serde_json::from_value::<Vec<Ability>>(v.clone()) {
+                            let label = f.label.clone();
+                            abilities_refs(&list, &|detail| usage("card", &c.id, &c.name, format!("{label}: {detail}{trash}"), true), &mut out);
+                        }
                     }
                 }
             }

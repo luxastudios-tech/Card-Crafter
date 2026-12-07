@@ -265,6 +265,14 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
         </div>
       );
     }
+    case "abilities": {
+      const n = Array.isArray(value) ? value.length : 0;
+      return (
+        <p className="muted small" aria-label={name}>
+          {n === 1 ? "1 ability" : `${n} abilities`}. Abilities are edited with the visual effect editor, which arrives in a later update; they are kept as they are and run in matches.
+        </p>
+      );
+    }
     case "elementCost": {
       const cost = (value && typeof value === "object" ? value : {}) as Record<string, number>;
       const entries = [{ id: ANY_ELEMENT, name: "Any", color: "#9a968e" }, ...snap.elements.map((e) => ({ id: e.id, name: e.name, color: e.data.color }))];
