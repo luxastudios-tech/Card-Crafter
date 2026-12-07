@@ -4,6 +4,8 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | The game table's look and zone placement live in the game rules (`rules.table`), drawn by one table renderer; a later table designer edits the same data | Requested by the project owner (custom table looks); one format for the editor preview, the Play screen and the published game |
+| 2026-12-07 | The game table runs its own match, separate from the test bench; hotseat matches use the engine's player views only, with a hand-over screen between players | Hidden information is enforced by the engine, not hidden visually; testing on the bench does not end a game in progress |
 | 2026-12-07 | Phase 7 plan approved by the project owner: [plan](https://claude.ai/artifact/2aNcCPxMCZLKYN23Npfbu6). Responding, the game table, signed `.cfgame` publishing and a separate CardForge Player program with standalone export | Owner review |
 | 2026-12-07 | Responding is a rules setting, off by default; matches with it off run the old code path unchanged | Existing projects and tests keep their exact behavior and state hashes |
 | 2026-12-07 | Negate cancels the entry an ability responds to (recorded on the stack entry) instead of a new target kind for stack entries | Covers counters and negation without changing every effect that handles targets |

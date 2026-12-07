@@ -542,7 +542,7 @@ export function GameTable() {
         <button type="button" disabled={busy || !!finished || !myTurn || !!view.priority || !!view.choice} onClick={() => act({ type: "endTurn" }, view.activePlayer)}>
           End turn
         </button>
-        <button type="button" disabled={busy || !!finished} onClick={() => act({ type: "concede" }, seat)}>
+        <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
           Concede
         </button>
         <button type="button" disabled={busy} title="Same decks, dealt again, with the project as it is now" onClick={() => void restart()}>

@@ -399,3 +399,6 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 @media (max-width: 1000px) { .table-editor { grid-template-columns: 1fr; } }
 .table-preview { min-height: 0; margin: 0; padding: 10px; border-radius: 10px; gap: 8px; }
 .table-preview .table-zone { min-height: 48px; }
+.game-table button:not(.table-card) { color: var(--text); }
+.game-table button.primary { color: var(--accent-text); }
+.game-table .table-side-head .badge.good { background: var(--t-accent); color: #1b1b1b; }

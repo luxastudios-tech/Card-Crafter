@@ -38,6 +38,9 @@
 | Demo | Guard has no behavior, and the demo combat lets an attacker pick any enemy Unit or the player | Guard is a label; attacks ignore it | Express Guard as a condition once a "count cards with a keyword" condition exists |
 | Demo | The demo decks have 15 cards (the demo rules allow 15 to 40), and a 15-card deck runs out after about ten turns (drawing from an empty deck loses) | Fine for testing | Make bigger demo decks if wanted |
 | Test bench | Paying an element cost with specific cards uses a pay-with list in the card details; the bench does not suggest which cards qualify | Leave it empty to let the match pick | Improve with the game table (Phase 7) |
+| Game table | Hotseat hand-over relies on the players not looking; a player could press "show my cards" for the other player | Expected for one shared device; the engine still never sends a hand to the wrong view | Online play (Phase 8) gives each player their own device |
+| Game table | Dragging plays a card with no picked payment cards and no "on top of" card | Use the card details for those plays | Ask for them on drop if wanted |
+| Game table | Table layout is set per zone in Rules; there is no free placement on a canvas yet | Zones sit in fixed areas (middle, side column, edge) | Table designer milestone |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
 | Templates | Picture crop focus and zoom are approximate for images whose aspect ratio is far from the box | The card editor preview shows the result live | Add a crop handle on the canvas if needed |
 | Templates | Text is measured with the WebView's fonts; a custom font that fails to load falls back to the family's default and may fit differently | Shrink-to-fit still keeps text in the box | Show a warning when a font asset is missing |

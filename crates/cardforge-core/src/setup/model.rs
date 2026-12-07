@@ -547,8 +547,18 @@ impl TableLayout {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct ZoneLayout {
+    #[serde(skip_serializing_if = "is_auto_area")]
     pub area: TableArea,
+    #[serde(skip_serializing_if = "is_auto_display")]
     pub display: ZoneDisplay,
+}
+
+fn is_auto_area(a: &TableArea) -> bool {
+    *a == TableArea::Auto
+}
+
+fn is_auto_display(d: &ZoneDisplay) -> bool {
+    *d == ZoneDisplay::Auto
 }
 
 /// Where a zone sits on each player's side of the table.
