@@ -36,4 +36,8 @@ export const dialogs = {
   async saveRuleset(defaultName: string): Promise<string | null> {
     return save({ title: "Export rule set", defaultPath: defaultName, filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
   },
+  async pickAddon(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Choose an addon", filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
+    return typeof r === "string" ? r : null;
+  },
 };

@@ -14,7 +14,10 @@ pub fn base_value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<Val
     if let Some(v) = inst.overrides.get(field) {
         return Some(v.clone());
     }
-    def.cards.get(&inst.card_id).and_then(|c| c.values.get(field)).cloned()
+    def.cards
+        .get(&inst.card_id)
+        .and_then(|c| c.values.get(field))
+        .cloned()
 }
 
 /// The current value: base, then "set" modifiers (latest wins), then
@@ -68,10 +71,26 @@ fn text_values(def: &GameDef, kw: &KeywordData, rest: &str) -> Map<String, Value
         let v = match p.kind {
             KeywordParamKind::Number => word.parse::<i64>().ok().map(Value::from),
             KeywordParamKind::Text => Some(Value::from(word)),
-            KeywordParamKind::Choice => p.options.iter().find(|o| o.eq_ignore_ascii_case(word)).map(|o| Value::from(o.as_str())),
-            KeywordParamKind::Element => def.elements.iter().find(|(_, n)| n.eq_ignore_ascii_case(word)).map(|(id, _)| Value::from(id.as_str())),
-            KeywordParamKind::Resource => def.resources.iter().find(|r| r.name.eq_ignore_ascii_case(word)).map(|r| Value::from(r.id.as_str())),
-            KeywordParamKind::CardType => def.card_types.iter().find(|(_, (n, _))| n.eq_ignore_ascii_case(word)).map(|(id, _)| Value::from(id.as_str())),
+            KeywordParamKind::Choice => p
+                .options
+                .iter()
+                .find(|o| o.eq_ignore_ascii_case(word))
+                .map(|o| Value::from(o.as_str())),
+            KeywordParamKind::Element => def
+                .elements
+                .iter()
+                .find(|(_, n)| n.eq_ignore_ascii_case(word))
+                .map(|(id, _)| Value::from(id.as_str())),
+            KeywordParamKind::Resource => def
+                .resources
+                .iter()
+                .find(|r| r.name.eq_ignore_ascii_case(word))
+                .map(|r| Value::from(r.id.as_str())),
+            KeywordParamKind::CardType => def
+                .card_types
+                .iter()
+                .find(|(_, (n, _))| n.eq_ignore_ascii_case(word))
+                .map(|(id, _)| Value::from(id.as_str())),
         };
         if let Some(v) = v {
             out.insert(p.key.clone(), v);
@@ -85,7 +104,9 @@ fn text_values(def: &GameDef, kw: &KeywordData, rest: &str) -> Map<String, Value
 /// minus removed ones.
 pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, Value>)> {
     let mut out: Vec<(String, Map<String, Value>)> = vec![];
-    let Some(card) = def.cards.get(&inst.card_id) else { return out };
+    let Some(card) = def.cards.get(&inst.card_id) else {
+        return out;
+    };
     for v in def.fields_of(card, FieldKind::Keywords) {
         for (id, values) in keyword_entries(v) {
             if !out.iter().any(|(k, _)| *k == id) {
@@ -93,10 +114,19 @@ pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, 
             }
         }
     }
-    let texts: Vec<&str> = [FieldKind::Text, FieldKind::LongText].iter().flat_map(|k| def.fields_of(card, *k)).filter_map(|v| v.as_str()).collect();
+    let texts: Vec<&str> = [FieldKind::Text, FieldKind::LongText]
+        .iter()
+        .flat_map(|k| def.fields_of(card, *k))
+        .filter_map(|v| v.as_str())
+        .collect();
     for text in texts {
         for token in braced_tokens(text) {
-            let Some((i, rest)) = super::def::match_keyword_token(token, def.keywords.iter().map(|(_, n, _)| n.as_str())) else { continue };
+            let Some((i, rest)) = super::def::match_keyword_token(
+                token,
+                def.keywords.iter().map(|(_, n, _)| n.as_str()),
+            ) else {
+                continue;
+            };
             let (id, _, kw) = &def.keywords[i];
             match out.iter_mut().find(|(k, _)| k == id) {
                 Some((_, values)) => {
@@ -110,19 +140,26 @@ pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, 
     }
     for m in &inst.modifiers {
         match &m.kind {
-            ModKind::GrantKeyword { keyword, values } => match out.iter_mut().find(|(k, _)| k == keyword) {
-                Some((_, v)) => {
-                    for (k, x) in values {
-                        v.insert(k.clone(), x.clone());
+            ModKind::GrantKeyword { keyword, values } => {
+                match out.iter_mut().find(|(k, _)| k == keyword) {
+                    Some((_, v)) => {
+                        for (k, x) in values {
+                            v.insert(k.clone(), x.clone());
+                        }
                     }
+                    None => out.push((keyword.clone(), values.clone())),
                 }
-                None => out.push((keyword.clone(), values.clone())),
-            },
+            }
             ModKind::RemoveKeyword { keyword } => out.retain(|(k, _)| k != keyword),
             _ => {}
         }
     }
-    out.into_iter().map(|(id, v)| { let kw = def.keyword(&id); (id, with_defaults(kw, v)) }).collect()
+    out.into_iter()
+        .map(|(id, v)| {
+            let kw = def.keyword(&id);
+            (id, with_defaults(kw, v))
+        })
+        .collect()
 }
 
 pub fn has_keyword(def: &GameDef, inst: &CardInstance, keyword: &str) -> bool {
@@ -130,7 +167,10 @@ pub fn has_keyword(def: &GameDef, inst: &CardInstance, keyword: &str) -> bool {
 }
 
 pub fn elements(def: &GameDef, inst: &CardInstance) -> Vec<String> {
-    def.cards.get(&inst.card_id).map(|c| def.elements_of(c)).unwrap_or_default()
+    def.cards
+        .get(&inst.card_id)
+        .map(|c| def.elements_of(c))
+        .unwrap_or_default()
 }
 
 /// One ability a card has right now, with where it came from.
@@ -150,13 +190,23 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     }
     if let Some(list) = def.card_abilities.get(&inst.card_id) {
         for a in list {
-            out.push(HeldAbility { origin: AbilityOrigin::Card, ability: a.clone(), params: Map::new() });
+            out.push(HeldAbility {
+                origin: AbilityOrigin::Card,
+                ability: a.clone(),
+                params: Map::new(),
+            });
         }
     }
     for (id, values) in keywords(def, inst) {
         if let Some(b) = def.keyword(&id).and_then(|k| k.behavior.as_ref()) {
             for a in b {
-                out.push(HeldAbility { origin: AbilityOrigin::Keyword { keyword: id.clone() }, ability: a.clone(), params: values.clone() });
+                out.push(HeldAbility {
+                    origin: AbilityOrigin::Keyword {
+                        keyword: id.clone(),
+                    },
+                    ability: a.clone(),
+                    params: values.clone(),
+                });
             }
         }
     }
@@ -165,13 +215,19 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
 
 /// What the card costs in one resource, with cost changes applied (never below 0).
 pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 {
-    let Some(card) = def.cards.get(&inst.card_id) else { return 0 };
+    let Some(card) = def.cards.get(&inst.card_id) else {
+        return 0;
+    };
     let printed = def.cost_of(card, resource);
     let change: i64 = inst
         .modifiers
         .iter()
         .filter_map(|m| match &m.kind {
-            ModKind::Cost { resource: r, element: None, amount } if r.as_deref().is_none_or(|r| r == resource) => Some(*amount),
+            ModKind::Cost {
+                resource: r,
+                element: None,
+                amount,
+            } if r.as_deref().is_none_or(|r| r == resource) => Some(*amount),
             _ => None,
         })
         .sum();
@@ -183,10 +239,17 @@ pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 
 
 /// The card's element cost with cost changes applied; amounts of 0 are left out.
 pub fn element_cost(def: &GameDef, inst: &CardInstance) -> Vec<(String, i64)> {
-    let Some(card) = def.cards.get(&inst.card_id) else { return vec![] };
+    let Some(card) = def.cards.get(&inst.card_id) else {
+        return vec![];
+    };
     let mut cost = def.element_cost(card);
     for m in &inst.modifiers {
-        if let ModKind::Cost { element: Some(e), amount, .. } = &m.kind {
+        if let ModKind::Cost {
+            element: Some(e),
+            amount,
+            ..
+        } = &m.kind
+        {
             match cost.iter_mut().find(|(k, _)| k == e) {
                 Some(x) => x.1 = (x.1 + amount).max(0),
                 None if *amount > 0 => cost.push((e.clone(), *amount)),
@@ -200,6 +263,10 @@ pub fn element_cost(def: &GameDef, inst: &CardInstance) -> Vec<(String, i64)> {
 
 /// Tags in any of the card's tag fields.
 pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
-    let Some(card) = def.cards.get(&inst.card_id) else { return vec![] };
-    def.fields_of(card, FieldKind::Tags).flat_map(super::def::strings).collect()
+    let Some(card) = def.cards.get(&inst.card_id) else {
+        return vec![];
+    };
+    def.fields_of(card, FieldKind::Tags)
+        .flat_map(super::def::strings)
+        .collect()
 }

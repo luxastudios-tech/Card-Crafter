@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
@@ -141,6 +142,7 @@ pub fn create_project(state: State<'_, AppState>, name: String, description: Str
             tracing::warn!(error = %e, "could not add demo content");
             p.open_report.warnings.push(format!("the demo content could not be added: {e}"));
         }
+        sync_addons(&mut p);
     }
     install_project(&state, p)
 }
@@ -476,6 +478,7 @@ pub fn add_demo_content(state: State<'_, AppState>) -> Cmd<ruleset::ImportReport
     state.with_project(|p| {
         let report = setup::demo::add(p)?;
         decks::add_demo(p)?;
+        sync_addons(p);
         Ok(report)
     })
 }
@@ -485,8 +488,103 @@ pub fn remove_demo_content(state: State<'_, AppState>, confirmed: bool) -> Cmd<s
     state.with_project(|p| {
         let report = setup::demo::remove(p, confirmed)?;
         decks::remove_demo(p)?;
+        sync_addons(p);
         Ok(report)
     })
+}
+
+/// Keeps project.json's list of addons in step with the database.
+fn sync_addons(p: &mut Project) {
+    if let Err(e) = p.sync_addons() {
+        tracing::warn!(error = %e, "could not update the addons list in project.json");
+    }
+}
+
+fn addon_sandbox() -> CoreResult<Sandbox> {
+    Sandbox::new(Limits::default())
+}
+
+fn read_addon(path: &std::path::Path) -> CoreResult<package::Package> {
+    package::read(path, package::Limits::default())
+}
+
+/// Checks an addon file without a project: identity, contents, scripts, problems.
+#[tauri::command]
+pub fn inspect_addon(path: PathBuf) -> Cmd<AddonReport> {
+    Ok(addons::inspect(&path, &addon_sandbox()?))
+}
+
+/// What installing the addon into the open project needs decided, and what blocks it.
+#[tauri::command]
+pub fn plan_addon_install(state: State<'_, AppState>, path: PathBuf) -> Cmd<InstallPlan> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_install::plan(p, &pkg, &sandbox))
+}
+
+/// Runs the install and rolls it back, so the person sees exactly what would change.
+#[tauri::command]
+pub fn preview_addon_install(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_install::preview(p, &pkg, &sandbox, &options))
+}
+
+#[tauri::command]
+pub fn install_addon(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_install::install(p, &pkg, &sandbox, &options))
+}
+
+#[tauri::command]
+pub fn installed_addons(state: State<'_, AppState>) -> Cmd<Vec<InstalledInfo>> {
+    state.with_project(|p| addon_install::installed(p))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonProjectView {
+    project: ProjectView,
+    install: InstallReport,
+}
+
+/// Creates a new project and installs a game addon into it. If the install
+/// fails, the new (still empty) project folder is removed again.
+#[tauri::command]
+pub fn create_project_from_addon(
+    state: State<'_, AppState>,
+    name: String,
+    description: String,
+    path: PathBuf,
+    options: InstallOptions,
+) -> Cmd<AddonProjectView> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    if pkg.manifest.kind != AddonType::Game {
+        return Err(CoreError::Validation(format!(
+            "{} is a content pack; a new project starts from a game addon, then packs are installed into it",
+            pkg.manifest.name
+        )));
+    }
+    // Anything else that blocks the install (a failed check, an incompatible
+    // version) is reported by the install itself, and the folder is removed.
+    let dir = state.config().projects_directory.clone();
+    *state.project() = None;
+    let mut p = Project::create(&dir, &name, &description)?;
+    let report = match addon_install::install(&mut p, &pkg, &sandbox, &options) {
+        Ok(r) => r,
+        Err(e) => {
+            let root = p.root().to_path_buf();
+            drop(p);
+            if let Err(rm) = std::fs::remove_dir_all(&root) {
+                tracing::warn!(error = %rm, path = %root.display(), "could not remove the unfinished project");
+            }
+            return Err(e);
+        }
+    };
+    let project = install_project(&state, p)?;
+    Ok(AddonProjectView { project, install: report })
 }
 
 #[tauri::command]

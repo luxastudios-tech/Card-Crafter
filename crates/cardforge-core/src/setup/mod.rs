@@ -13,11 +13,11 @@
 //!   state before commit; a save that would leave a dangling reference is
 //!   rolled back with a readable message.
 
+pub mod ability;
 pub mod card_io;
 pub mod cards;
 pub mod demo;
 pub mod model;
-pub mod ability;
 pub mod refs;
 pub mod ruleset;
 pub mod templates;
@@ -82,8 +82,16 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         Some(r) => (r, true),
         None => (GameRules::default(), false),
     };
-    let card_count: i64 = conn.query_row("SELECT count(*) FROM cards WHERE deleted_at IS NULL", [], |r| r.get(0))?;
-    let trash_count: i64 = conn.query_row("SELECT count(*) FROM cards WHERE deleted_at IS NOT NULL", [], |r| r.get(0))?;
+    let card_count: i64 = conn.query_row(
+        "SELECT count(*) FROM cards WHERE deleted_at IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    let trash_count: i64 = conn.query_row(
+        "SELECT count(*) FROM cards WHERE deleted_at IS NOT NULL",
+        [],
+        |r| r.get(0),
+    )?;
     let state = State::load(&conn)?;
     Ok(SetupSnapshot {
         card_types: list(SetupKind::CardType)?,
@@ -117,7 +125,12 @@ fn row_to_item(kind: SetupKind, r: &rusqlite::Row<'_>) -> rusqlite::Result<CoreR
     let data: String = r.get(4)?;
     let id: String = r.get(0)?;
     Ok(serde_json::from_str(&data)
-        .map_err(|e| CoreError::Validation(format!("stored {} {id} is not valid JSON: {e}", kind.label())))
+        .map_err(|e| {
+            CoreError::Validation(format!(
+                "stored {} {id} is not valid JSON: {e}",
+                kind.label()
+            ))
+        })
         .map(|data| SetupItem {
             id: id.clone(),
             kind,
@@ -130,12 +143,19 @@ fn row_to_item(kind: SetupKind, r: &rusqlite::Row<'_>) -> rusqlite::Result<CoreR
         }))
 }
 
-pub fn get_item(conn: &rusqlite::Connection, kind: SetupKind, id: &str) -> CoreResult<Option<SetupItem>> {
+pub fn get_item(
+    conn: &rusqlite::Connection,
+    kind: SetupKind,
+    id: &str,
+) -> CoreResult<Option<SetupItem>> {
     let sql = format!(
         "SELECT id, name, sort_order, is_demo, data, created_at, updated_at FROM {} WHERE id = ?1",
         kind.table()
     );
-    match conn.query_row(&sql, [id], |r| row_to_item(kind, r)).optional()? {
+    match conn
+        .query_row(&sql, [id], |r| row_to_item(kind, r))
+        .optional()?
+    {
         Some(r) => Ok(Some(r?)),
         None => Ok(None),
     }
@@ -144,10 +164,17 @@ pub fn get_item(conn: &rusqlite::Connection, kind: SetupKind, id: &str) -> CoreR
 /// Create or update an item. Editing a demo item makes it the user's own
 /// (it is no longer removed by "remove demo content").
 pub fn save_item(project: &Project, kind: SetupKind, input: ItemInput) -> CoreResult<SetupItem> {
-    project.db().with_transaction(|tx| save_item_tx(tx, kind, input, false))
+    project
+        .db()
+        .with_transaction(|tx| save_item_tx(tx, kind, input, false))
 }
 
-pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInput, demo: bool) -> CoreResult<SetupItem> {
+pub(crate) fn save_item_tx(
+    tx: &Transaction<'_>,
+    kind: SetupKind,
+    input: ItemInput,
+    demo: bool,
+) -> CoreResult<SetupItem> {
     let name = validate::item_name(&input.name, kind.label())?;
     let data = validate::item_data(kind, &input.data)?;
     let now = now_iso();
@@ -168,7 +195,10 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
         )
         .optional()?;
     if clash.is_some() {
-        return Err(CoreError::AlreadyExists(format!("a {} named \"{name}\" already exists", kind.label())));
+        return Err(CoreError::AlreadyExists(format!(
+            "a {} named \"{name}\" already exists",
+            kind.label()
+        )));
     }
 
     let previous = get_item(tx, kind, &id)?;
@@ -184,7 +214,11 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
             // rather than silently recreating it.
             return Err(CoreError::NotFound(format!("{} {id}", kind.label())));
         }
-        let next: i64 = tx.query_row(&format!("SELECT coalesce(max(sort_order), -1) + 1 FROM {table}"), [], |r| r.get(0))?;
+        let next: i64 = tx.query_row(
+            &format!("SELECT coalesce(max(sort_order), -1) + 1 FROM {table}"),
+            [],
+            |r| r.get(0),
+        )?;
         tx.execute(
             &format!(
                 "INSERT INTO {table}(id, name, sort_order, is_demo, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)"
@@ -221,7 +255,16 @@ pub(crate) fn save_item_tx(tx: &Transaction<'_>, kind: SetupKind, input: ItemInp
     if !broken.is_empty() {
         return Err(CoreError::Validation(broken.join("; ")));
     }
-    Database::audit(tx, if exists { "setup.update" } else { "setup.create" }, &format!("{}:{id}", kind.table()), &serde_json::json!({ "name": name }))?;
+    Database::audit(
+        tx,
+        if exists {
+            "setup.update"
+        } else {
+            "setup.create"
+        },
+        &format!("{}:{id}", kind.table()),
+        &serde_json::json!({ "name": name }),
+    )?;
     get_item(tx, kind, &id)?.ok_or_else(|| CoreError::NotFound(id))
 }
 
@@ -243,22 +286,41 @@ pub struct DeleteReport {
 /// Delete an item. Refused while anything still depends on it ("blocking"
 /// usages). Soft references (an element relation, a rarity copy limit) are
 /// removed automatically. The deleted item is kept in the audit log.
-pub fn delete_item(project: &Project, kind: SetupKind, id: &str, confirmed: bool) -> CoreResult<DeleteReport> {
+pub fn delete_item(
+    project: &Project,
+    kind: SetupKind,
+    id: &str,
+    confirmed: bool,
+) -> CoreResult<DeleteReport> {
     if !confirmed {
-        return Err(CoreError::Cancelled(format!("deleting a {} needs confirmation", kind.label())));
+        return Err(CoreError::Cancelled(format!(
+            "deleting a {} needs confirmation",
+            kind.label()
+        )));
     }
-    project.db().with_transaction(|tx| delete_item_tx(tx, kind, id))
+    project
+        .db()
+        .with_transaction(|tx| delete_item_tx(tx, kind, id))
 }
 
-pub(crate) fn delete_item_tx(tx: &Transaction<'_>, kind: SetupKind, id: &str) -> CoreResult<DeleteReport> {
-    let item = get_item(tx, kind, id)?.ok_or_else(|| CoreError::NotFound(format!("{} {id}", kind.label())))?;
+pub(crate) fn delete_item_tx(
+    tx: &Transaction<'_>,
+    kind: SetupKind,
+    id: &str,
+) -> CoreResult<DeleteReport> {
+    let item = get_item(tx, kind, id)?
+        .ok_or_else(|| CoreError::NotFound(format!("{} {id}", kind.label())))?;
     let state = State::load(tx)?;
     let target = Target::Item(kind, id.to_string());
     let users = refs::usages_of(&state, &target);
     let blocking: Vec<&Usage> = users.iter().filter(|u| u.blocking).collect();
     if !blocking.is_empty() {
         let names: Vec<String> = blocking.iter().take(10).map(|u| u.describe()).collect();
-        let more = if blocking.len() > 10 { format!(" and {} more", blocking.len() - 10) } else { String::new() };
+        let more = if blocking.len() > 10 {
+            format!(" and {} more", blocking.len() - 10)
+        } else {
+            String::new()
+        };
         return Err(CoreError::Validation(format!(
             "\"{}\" is still used by {}{more}. Remove those uses first.",
             item.name,
@@ -271,8 +333,16 @@ pub(crate) fn delete_item_tx(tx: &Transaction<'_>, kind: SetupKind, id: &str) ->
         cleaned.push(u.describe());
     }
     tx.execute(&format!("DELETE FROM {} WHERE id = ?1", kind.table()), [id])?;
-    Database::audit(tx, "setup.delete", &format!("{}:{id}", kind.table()), &serde_json::to_value(&item).unwrap_or_default())?;
-    Ok(DeleteReport { deleted: item.name, cleaned })
+    Database::audit(
+        tx,
+        "setup.delete",
+        &format!("{}:{id}", kind.table()),
+        &serde_json::to_value(&item).unwrap_or_default(),
+    )?;
+    Ok(DeleteReport {
+        deleted: item.name,
+        cleaned,
+    })
 }
 
 /// Set the display order of a kind's items. `ids` must list every item once.
@@ -284,10 +354,16 @@ pub fn reorder(project: &Project, kind: SetupKind, ids: &[String]) -> CoreResult
         a.sort();
         b.sort();
         if a != b {
-            return Err(CoreError::Validation(format!("the new order must list every {} exactly once", kind.label())));
+            return Err(CoreError::Validation(format!(
+                "the new order must list every {} exactly once",
+                kind.label()
+            )));
         }
         for (i, id) in ids.iter().enumerate() {
-            tx.execute(&format!("UPDATE {} SET sort_order = ?2 WHERE id = ?1", kind.table()), params![id, i as i64])?;
+            tx.execute(
+                &format!("UPDATE {} SET sort_order = ?2 WHERE id = ?1", kind.table()),
+                params![id, i as i64],
+            )?;
         }
         Ok(())
     })
@@ -296,9 +372,12 @@ pub fn reorder(project: &Project, kind: SetupKind, ids: &[String]) -> CoreResult
 // --------------------------------------------------------------------- rules
 
 pub(crate) fn load_rules_row(conn: &rusqlite::Connection) -> CoreResult<Option<GameRules>> {
-    let data: Option<String> = conn.query_row("SELECT data FROM game_rules WHERE id = 1", [], |r| r.get(0)).optional()?;
+    let data: Option<String> = conn
+        .query_row("SELECT data FROM game_rules WHERE id = 1", [], |r| r.get(0))
+        .optional()?;
     data.map(|d| {
-        serde_json::from_str(&d).map_err(|e| CoreError::Validation(format!("stored game rules are invalid: {e}")))
+        serde_json::from_str(&d)
+            .map_err(|e| CoreError::Validation(format!("stored game rules are invalid: {e}")))
     })
     .transpose()
 }
@@ -310,10 +389,16 @@ pub fn get_rules(db: &Database) -> CoreResult<GameRules> {
 /// Replace the game rules. Refused if it would break a reference elsewhere,
 /// for example removing a zone that a summoning requirement checks.
 pub fn save_rules(project: &Project, rules: &GameRules) -> CoreResult<GameRules> {
-    project.db().with_transaction(|tx| save_rules_tx(tx, rules, false))
+    project
+        .db()
+        .with_transaction(|tx| save_rules_tx(tx, rules, false))
 }
 
-pub(crate) fn save_rules_tx(tx: &Transaction<'_>, rules: &GameRules, demo: bool) -> CoreResult<GameRules> {
+pub(crate) fn save_rules_tx(
+    tx: &Transaction<'_>,
+    rules: &GameRules,
+    demo: bool,
+) -> CoreResult<GameRules> {
     validate::rules(rules)?;
     let before = State::load(tx)?;
     let broken_before: Vec<String> = refs::collect(&before)
@@ -332,7 +417,14 @@ pub(crate) fn save_rules_tx(tx: &Transaction<'_>, rules: &GameRules, demo: bool)
         .into_iter()
         .filter(|r| !after.resolves(&r.target))
         .filter(|r| r.from.source_kind == "rules" || !broken_before.contains(&format!("{:?}", r)))
-        .map(|r| format!("{} ({}): {}", r.from.source_name, r.from.detail, after.describe_missing(&r.target)))
+        .map(|r| {
+            format!(
+                "{} ({}): {}",
+                r.from.source_name,
+                r.from.detail,
+                after.describe_missing(&r.target)
+            )
+        })
         .collect();
     if !broken.is_empty() {
         return Err(CoreError::Validation(broken.join("; ")));

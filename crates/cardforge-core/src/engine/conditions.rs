@@ -3,8 +3,8 @@
 //! abilities (where "this" is the ability's card).
 
 use super::def::GameDef;
-use super::types::*;
 use super::scripts::{self, Call, LuaHost, ScriptCtx};
+use super::types::*;
 use super::values;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
@@ -56,13 +56,21 @@ impl Eval<'_> {
             REF_THIS => self.ctx.this.into_iter().collect(),
             REF_TRIGGER => self.ctx.trigger.into_iter().collect(),
             REF_EACH => self.ctx.each.as_ref().and_then(card).into_iter().collect(),
-            key => self.ctx.targets.and_then(|t| t.get(key)).map(|v| v.iter().filter_map(card).collect()).unwrap_or_default(),
+            key => self
+                .ctx
+                .targets
+                .and_then(|t| t.get(key))
+                .map(|v| v.iter().filter_map(card).collect())
+                .unwrap_or_default(),
         }
     }
 
     fn all_subjects(&self, name: &str, f: impl Fn(&CardInstance) -> bool) -> bool {
         let ids = self.subject(name);
-        !ids.is_empty() && ids.iter().all(|id| self.s.instances.get(id).is_some_and(&f))
+        !ids.is_empty()
+            && ids
+                .iter()
+                .all(|id| self.s.instances.get(id).is_some_and(&f))
     }
 
     pub fn player_matches(&self, p: usize, who: FilterOwner) -> bool {
@@ -84,25 +92,49 @@ impl Eval<'_> {
         let zone = &self.s.zones[inst.zone];
         let in_zone = match &f.zone {
             Some(z) => zone.zone_id == *z,
-            None => self.def.zone(&zone.zone_id).is_some_and(|z| z.role == ZoneRole::Play),
+            None => self
+                .def
+                .zone(&zone.zone_id)
+                .is_some_and(|z| z.role == ZoneRole::Play),
         };
         if !in_zone || !self.player_matches(inst.controller, f.owner) {
             return false;
         }
-        let Some(card) = self.def.cards.get(&inst.card_id) else { return false };
-        f.card_type_id.as_ref().is_none_or(|t| card.card_type_id == *t)
+        let Some(card) = self.def.cards.get(&inst.card_id) else {
+            return false;
+        };
+        f.card_type_id
+            .as_ref()
+            .is_none_or(|t| card.card_type_id == *t)
             && f.card_id.as_ref().is_none_or(|c| inst.card_id == *c)
-            && f.element_id.as_ref().is_none_or(|e| values::elements(self.def, inst).contains(e))
-            && f.keyword_id.as_ref().is_none_or(|k| values::has_keyword(self.def, inst, k))
-            && f.tag.as_ref().is_none_or(|t| values::tags(self.def, inst).iter().any(|x| x.eq_ignore_ascii_case(t)))
-            && f.field.as_ref().is_none_or(|ft| values::number_value(self.def, inst, &ft.field).is_some_and(|n| compare(n, ft.comparison, ft.value)))
+            && f.element_id
+                .as_ref()
+                .is_none_or(|e| values::elements(self.def, inst).contains(e))
+            && f.keyword_id
+                .as_ref()
+                .is_none_or(|k| values::has_keyword(self.def, inst, k))
+            && f.tag.as_ref().is_none_or(|t| {
+                values::tags(self.def, inst)
+                    .iter()
+                    .any(|x| x.eq_ignore_ascii_case(t))
+            })
+            && f.field.as_ref().is_none_or(|ft| {
+                values::number_value(self.def, inst, &ft.field)
+                    .is_some_and(|n| compare(n, ft.comparison, ft.value))
+            })
             && f.tapped.is_none_or(|t| inst.tapped == t)
             && f.face_down.is_none_or(|d| inst.face_down == d)
     }
 
     /// True when the condition holds. Payments it needs are added to `pay`;
     /// unmet parts are described in `fails`, things not checked in `notes`.
-    pub fn eval(&self, c: &Condition, pay: &mut BTreeMap<String, i64>, fails: &mut Vec<String>, notes: &mut Vec<String>) -> bool {
+    pub fn eval(
+        &self,
+        c: &Condition,
+        pay: &mut BTreeMap<String, i64>,
+        fails: &mut Vec<String>,
+        notes: &mut Vec<String>,
+    ) -> bool {
         let fail = |fails: &mut Vec<String>, text: String| {
             fails.push(text);
             false
@@ -130,43 +162,83 @@ impl Eval<'_> {
                     }
                     branch_fails.push(f.join(" and "));
                 }
-                fail(fails, format!("one of these is needed: {}", branch_fails.join(", or ")))
+                fail(
+                    fails,
+                    format!("one of these is needed: {}", branch_fails.join(", or ")),
+                )
             }
             Condition::Not { condition } => {
                 let mut p = pay.clone();
                 let (mut f, mut n) = (vec![], vec![]);
                 if self.eval(condition, &mut p, &mut f, &mut n) {
-                    fail(fails, format!("must not be true: {}", self.describe(condition)))
+                    fail(
+                        fails,
+                        format!("must not be true: {}", self.describe(condition)),
+                    )
                 } else {
                     true
                 }
             }
-            Condition::ResourceCost { resource_id, amount } => {
+            Condition::ResourceCost {
+                resource_id,
+                amount,
+            } => {
                 let amount = amount.unwrap_or_else(|| {
-                    self.ctx.this.and_then(|t| self.s.instances.get(&t)).map(|i| values::resource_cost(self.def, i, resource_id)).unwrap_or(0)
+                    self.ctx
+                        .this
+                        .and_then(|t| self.s.instances.get(&t))
+                        .map(|i| values::resource_cost(self.def, i, resource_id))
+                        .unwrap_or(0)
                 });
                 if amount <= 0 {
                     return true;
                 }
                 let have = self.have(resource_id);
                 let planned = pay.get(resource_id).copied().unwrap_or(0);
-                let min = self.def.resource(resource_id).map(|r| r.data.min_value).unwrap_or(0);
+                let min = self
+                    .def
+                    .resource(resource_id)
+                    .map(|r| r.data.min_value)
+                    .unwrap_or(0);
                 if have - min >= planned + amount {
                     *pay.entry(resource_id.clone()).or_insert(0) += amount;
                     true
                 } else {
-                    fail(fails, format!("needs {amount} {} to pay (has {})", self.def.resource_name(resource_id), (have - planned).max(0)))
+                    fail(
+                        fails,
+                        format!(
+                            "needs {amount} {} to pay (has {})",
+                            self.def.resource_name(resource_id),
+                            (have - planned).max(0)
+                        ),
+                    )
                 }
             }
-            Condition::ResourceAtLeast { resource_id, amount } => {
+            Condition::ResourceAtLeast {
+                resource_id,
+                amount,
+            } => {
                 let have = self.have(resource_id);
                 if have >= *amount {
                     true
                 } else {
-                    fail(fails, format!("needs at least {amount} {} (has {have})", self.def.resource_name(resource_id)))
+                    fail(
+                        fails,
+                        format!(
+                            "needs at least {amount} {} (has {have})",
+                            self.def.resource_name(resource_id)
+                        ),
+                    )
                 }
             }
-            Condition::CardCount { zone, owner, card_type_id, element_id, comparison, count } => {
+            Condition::CardCount {
+                zone,
+                owner,
+                card_type_id,
+                element_id,
+                comparison,
+                count,
+            } => {
                 let n = self.count(zone, *owner, card_type_id.as_deref(), element_id.as_deref());
                 if compare(n as i64, *comparison, *count as i64) {
                     true
@@ -174,16 +246,33 @@ impl Eval<'_> {
                     fail(fails, format!("needs {} (there are {n})", self.describe(c)))
                 }
             }
-            Condition::ValueCompare { subject, field, comparison, value } => {
-                let ok = self.all_subjects(subject, |i| values::number_value(self.def, i, field).is_some_and(|n| compare(n, *comparison, *value)));
+            Condition::ValueCompare {
+                subject,
+                field,
+                comparison,
+                value,
+            } => {
+                let ok = self.all_subjects(subject, |i| {
+                    values::number_value(self.def, i, field)
+                        .is_some_and(|n| compare(n, *comparison, *value))
+                });
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
-            Condition::HasKeyword { subject, keyword_id } => {
-                let ok = self.all_subjects(subject, |i| values::has_keyword(self.def, i, keyword_id));
+            Condition::HasKeyword {
+                subject,
+                keyword_id,
+            } => {
+                let ok =
+                    self.all_subjects(subject, |i| values::has_keyword(self.def, i, keyword_id));
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
-            Condition::HasElement { subject, element_id } => {
-                let ok = self.all_subjects(subject, |i| values::elements(self.def, i).contains(element_id));
+            Condition::HasElement {
+                subject,
+                element_id,
+            } => {
+                let ok = self.all_subjects(subject, |i| {
+                    values::elements(self.def, i).contains(element_id)
+                });
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::InZone { subject, zone } => {
@@ -199,7 +288,11 @@ impl Eval<'_> {
                 };
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
-            Condition::CardState { subject, state, value } => {
+            Condition::CardState {
+                subject,
+                state,
+                value,
+            } => {
                 let ok = self.all_subjects(subject, |i| card_state(i, *state) == *value);
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
@@ -208,28 +301,68 @@ impl Eval<'_> {
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::PoolAtLeast { element_id, amount } => {
-                let have = self.s.players[self.ctx.controller].pools.get(element_id).copied().unwrap_or(0);
-                have >= *amount || fail(fails, format!("needs at least {amount} in the {} pool (has {have})", self.def.element_name(element_id)))
+                let have = self.s.players[self.ctx.controller]
+                    .pools
+                    .get(element_id)
+                    .copied()
+                    .unwrap_or(0);
+                have >= *amount
+                    || fail(
+                        fails,
+                        format!(
+                            "needs at least {amount} in the {} pool (has {have})",
+                            self.def.element_name(element_id)
+                        ),
+                    )
             }
-            Condition::ElementRelation { from, to, label, first_element_only } => {
+            Condition::ElementRelation {
+                from,
+                to,
+                label,
+                first_element_only,
+            } => {
                 let ok = self.relation(from, to, label, *first_element_only);
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::PlaceOn { filter } => {
-                let ok = self.ctx.onto.and_then(|o| self.s.instances.get(&o)).is_some_and(|o| {
-                    // The zone is the one the card is played to; check the rest.
-                    let f = CardFilter { zone: Some(self.s.zones[o.zone].zone_id.clone()), owner: FilterOwner::Mine, ..filter.clone() };
-                    self.matches(o, &f)
-                });
-                ok || fail(fails, format!("must be placed on {}", self.describe_filter(filter)))
+                let ok = self
+                    .ctx
+                    .onto
+                    .and_then(|o| self.s.instances.get(&o))
+                    .is_some_and(|o| {
+                        // The zone is the one the card is played to; check the rest.
+                        let f = CardFilter {
+                            zone: Some(self.s.zones[o.zone].zone_id.clone()),
+                            owner: FilterOwner::Mine,
+                            ..filter.clone()
+                        };
+                        self.matches(o, &f)
+                    });
+                ok || fail(
+                    fails,
+                    format!("must be placed on {}", self.describe_filter(filter)),
+                )
             }
-            Condition::Custom { description, effect_id: None, .. } => {
+            Condition::Custom {
+                description,
+                effect_id: None,
+                ..
+            } => {
                 notes.push(format!("Custom condition \"{description}\" is only described, so it is not checked; give it a custom condition effect to check it."));
                 true
             }
-            Condition::Custom { description, effect_id: Some(id), params } => match self.custom_check(id, params) {
+            Condition::Custom {
+                description,
+                effect_id: Some(id),
+                params,
+            } => match self.custom_check(id, params) {
                 Ok((true, _)) => true,
-                Ok((false, reason)) => fail(fails, reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| description.clone())),
+                Ok((false, reason)) => fail(
+                    fails,
+                    reason
+                        .filter(|r| !r.trim().is_empty())
+                        .unwrap_or_else(|| description.clone()),
+                ),
                 Err(e) => fail(fails, format!("{description}: {e}")),
             },
         }
@@ -237,9 +370,18 @@ impl Eval<'_> {
 
     /// Run a custom condition effect. Read-only and repeatable: its random
     /// numbers come from the match's generator without advancing it.
-    fn custom_check(&self, id: &str, params: &serde_json::Map<String, serde_json::Value>) -> Result<(bool, Option<String>), String> {
-        let script = self.def.script(id).ok_or_else(|| format!("the custom effect \"{id}\" is not installed"))?;
-        let host = self.lua.ok_or_else(|| "custom conditions cannot be checked here".to_string())?;
+    fn custom_check(
+        &self,
+        id: &str,
+        params: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(bool, Option<String>), String> {
+        let script = self
+            .def
+            .script(id)
+            .ok_or_else(|| format!("the custom effect \"{id}\" is not installed"))?;
+        let host = self
+            .lua
+            .ok_or_else(|| "custom conditions cannot be checked here".to_string())?;
         let ctx = ScriptCtx {
             controller: self.ctx.controller,
             source: self.ctx.this,
@@ -248,13 +390,27 @@ impl Eval<'_> {
             groups: self.ctx.targets.cloned().unwrap_or_default(),
             ..Default::default()
         };
-        let out = scripts::run(host, self.def, self.s, script, Call::Check, params, &ctx, self.s.rng)?;
+        let out = scripts::run(
+            host,
+            self.def,
+            self.s,
+            script,
+            Call::Check,
+            params,
+            &ctx,
+            self.s.rng,
+        )?;
         Ok(out.verdict.unwrap_or((false, None)))
     }
 
     fn relation(&self, from: &str, to: &str, label: &str, first_only: bool) -> bool {
         let pick = |id: &InstanceId| -> Vec<String> {
-            let els = self.s.instances.get(id).map(|i| values::elements(self.def, i)).unwrap_or_default();
+            let els = self
+                .s
+                .instances
+                .get(id)
+                .map(|i| values::elements(self.def, i))
+                .unwrap_or_default();
             if first_only {
                 els.into_iter().take(1).collect()
             } else {
@@ -264,15 +420,31 @@ impl Eval<'_> {
         let a: Vec<String> = self.subject(from).iter().flat_map(pick).collect();
         let b: Vec<String> = self.subject(to).iter().flat_map(pick).collect();
         a.iter().any(|x| {
-            self.def.element_data.get(x).is_some_and(|d| b.iter().any(|y| d.relations.get(y).is_some_and(|l| l.eq_ignore_ascii_case(label))))
+            self.def.element_data.get(x).is_some_and(|d| {
+                b.iter().any(|y| {
+                    d.relations
+                        .get(y)
+                        .is_some_and(|l| l.eq_ignore_ascii_case(label))
+                })
+            })
         })
     }
 
     fn have(&self, resource_id: &str) -> i64 {
-        self.s.players[self.ctx.controller].resources.get(resource_id).copied().unwrap_or(0)
+        self.s.players[self.ctx.controller]
+            .resources
+            .get(resource_id)
+            .copied()
+            .unwrap_or(0)
     }
 
-    fn count(&self, zone: &str, owner: Owner, type_id: Option<&str>, element_id: Option<&str>) -> usize {
+    fn count(
+        &self,
+        zone: &str,
+        owner: Owner,
+        type_id: Option<&str>,
+        element_id: Option<&str>,
+    ) -> usize {
         let who = match owner {
             Owner::Mine => FilterOwner::Mine,
             Owner::Opponent => FilterOwner::Opponent,
@@ -285,7 +457,11 @@ impl Eval<'_> {
             element_id: element_id.map(String::from),
             ..Default::default()
         };
-        self.s.instances.values().filter(|i| self.matches(i, &f)).count()
+        self.s
+            .instances
+            .values()
+            .filter(|i| self.matches(i, &f))
+            .count()
     }
 
     pub fn describe_filter(&self, f: &CardFilter) -> String {
@@ -316,15 +492,39 @@ impl Eval<'_> {
             k => format!("the {k} target"),
         };
         match c {
-            Condition::All { conditions } => conditions.iter().map(|c| self.describe(c)).collect::<Vec<_>>().join(" and "),
-            Condition::Any { conditions } => conditions.iter().map(|c| self.describe(c)).collect::<Vec<_>>().join(" or "),
+            Condition::All { conditions } => conditions
+                .iter()
+                .map(|c| self.describe(c))
+                .collect::<Vec<_>>()
+                .join(" and "),
+            Condition::Any { conditions } => conditions
+                .iter()
+                .map(|c| self.describe(c))
+                .collect::<Vec<_>>()
+                .join(" or "),
             Condition::Not { condition } => format!("not ({})", self.describe(condition)),
-            Condition::ResourceCost { resource_id, amount } => match amount {
+            Condition::ResourceCost {
+                resource_id,
+                amount,
+            } => match amount {
                 Some(a) => format!("pay {a} {}", self.def.resource_name(resource_id)),
-                None => format!("pay the card's {} cost", self.def.resource_name(resource_id)),
+                None => format!(
+                    "pay the card's {} cost",
+                    self.def.resource_name(resource_id)
+                ),
             },
-            Condition::ResourceAtLeast { resource_id, amount } => format!("at least {amount} {}", self.def.resource_name(resource_id)),
-            Condition::CardCount { zone, owner, card_type_id, element_id, comparison, count } => {
+            Condition::ResourceAtLeast {
+                resource_id,
+                amount,
+            } => format!("at least {amount} {}", self.def.resource_name(resource_id)),
+            Condition::CardCount {
+                zone,
+                owner,
+                card_type_id,
+                element_id,
+                comparison,
+                count,
+            } => {
                 let mut what = vec![];
                 if let Some(e) = element_id {
                     what.push(self.def.element_name(e));
@@ -332,25 +532,63 @@ impl Eval<'_> {
                 if let Some(t) = card_type_id {
                     what.push(self.def.type_name(t));
                 }
-                what.push(if *count == 1 { "card".into() } else { "cards".into() });
+                what.push(if *count == 1 {
+                    "card".into()
+                } else {
+                    "cards".into()
+                });
                 let whose = match owner {
                     Owner::Mine => "your",
                     Owner::Opponent => "an opponent's",
                     Owner::Any => "any player's",
                 };
-                format!("{} {count} {} in {whose} {}", cmp_words(*comparison), what.join(" "), self.def.zone_name(zone))
+                format!(
+                    "{} {count} {} in {whose} {}",
+                    cmp_words(*comparison),
+                    what.join(" "),
+                    self.def.zone_name(zone)
+                )
             }
-            Condition::ValueCompare { subject, field, comparison, value } => format!("{}'s {field} to be {} {value}", subj(subject), cmp_words(*comparison)),
-            Condition::HasKeyword { subject, keyword_id } => format!("{} to have {}", subj(subject), self.def.keyword_name(keyword_id)),
-            Condition::HasElement { subject, element_id } => format!("{} to be {}", subj(subject), self.def.element_name(element_id)),
-            Condition::InZone { subject, zone } => format!("{} to be in {}", subj(subject), self.def.zone_name(zone)),
+            Condition::ValueCompare {
+                subject,
+                field,
+                comparison,
+                value,
+            } => format!(
+                "{}'s {field} to be {} {value}",
+                subj(subject),
+                cmp_words(*comparison)
+            ),
+            Condition::HasKeyword {
+                subject,
+                keyword_id,
+            } => format!(
+                "{} to have {}",
+                subj(subject),
+                self.def.keyword_name(keyword_id)
+            ),
+            Condition::HasElement {
+                subject,
+                element_id,
+            } => format!(
+                "{} to be {}",
+                subj(subject),
+                self.def.element_name(element_id)
+            ),
+            Condition::InZone { subject, zone } => {
+                format!("{} to be in {}", subj(subject), self.def.zone_name(zone))
+            }
             Condition::TurnOf { owner } => match owner {
                 Owner::Mine => "your turn".into(),
                 Owner::Opponent => "an opponent's turn".into(),
                 Owner::Any => "any turn".into(),
             },
             Condition::PhaseIs { phase } => format!("the {} phase", self.def.phase_name(phase)),
-            Condition::CardState { subject, state, value } => {
+            Condition::CardState {
+                subject,
+                state,
+                value,
+            } => {
                 let word = match (state, value) {
                     (CardStateKind::Tapped, true) => "tapped",
                     (CardStateKind::Tapped, false) => "untapped",
@@ -359,8 +597,13 @@ impl Eval<'_> {
                 };
                 format!("{} to be {word}", subj(subject))
             }
-            Condition::PoolAtLeast { element_id, amount } => format!("at least {amount} in the {} pool", self.def.element_name(element_id)),
-            Condition::ElementRelation { from, to, label, .. } => format!("{} to be \"{label}\" against {}", subj(from), subj(to)),
+            Condition::PoolAtLeast { element_id, amount } => format!(
+                "at least {amount} in the {} pool",
+                self.def.element_name(element_id)
+            ),
+            Condition::ElementRelation {
+                from, to, label, ..
+            } => format!("{} to be \"{label}\" against {}", subj(from), subj(to)),
             Condition::PlaceOn { filter } => format!("placed on {}", self.describe_filter(filter)),
             Condition::Custom { description, .. } => description.clone(),
         }

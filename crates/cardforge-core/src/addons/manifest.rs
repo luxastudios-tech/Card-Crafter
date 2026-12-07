@@ -128,6 +128,11 @@ impl AddonManifest {
     }
 
     pub fn validate(&self) -> Check {
+        self.validate_as(false)
+    }
+
+    /// `official`: built into CardForge, so the reserved namespace is allowed.
+    pub fn validate_as(&self, official: bool) -> Check {
         let mut c = Check::default();
         let mut err = |m: String| c.errors.push(m);
 
@@ -137,7 +142,7 @@ impl AddonManifest {
                 self.id
             ));
         }
-        if self.namespace() == RESERVED_NAMESPACE {
+        if self.namespace() == RESERVED_NAMESPACE && !official {
             err(format!(
                 "the \"{RESERVED_NAMESPACE}.\" namespace is reserved for official addons"
             ));

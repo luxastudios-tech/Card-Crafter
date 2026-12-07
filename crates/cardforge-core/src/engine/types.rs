@@ -57,32 +57,62 @@ pub struct Modifier {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ModKind {
-    AddValue { field: String, amount: i64 },
-    SetValue { field: String, value: i64 },
+    AddValue {
+        field: String,
+        amount: i64,
+    },
+    SetValue {
+        field: String,
+        value: i64,
+    },
     /// Positive makes cards cost more, negative less. Neither resource nor
     /// element set: every resource cost.
-    Cost { resource: Option<String>, element: Option<String>, amount: i64 },
-    GrantKeyword { keyword: String, values: serde_json::Map<String, Value> },
-    RemoveKeyword { keyword: String },
+    Cost {
+        resource: Option<String>,
+        element: Option<String>,
+        amount: i64,
+    },
+    GrantKeyword {
+        keyword: String,
+        values: serde_json::Map<String, Value>,
+    },
+    RemoveKeyword {
+        keyword: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Until {
     Permanent,
-    EndOfTurn { turn: u32 },
-    EndOfPhase { turn: u32, phase: usize },
+    EndOfTurn {
+        turn: u32,
+    },
+    EndOfPhase {
+        turn: u32,
+        phase: usize,
+    },
     /// Turn ends left before it expires.
-    TurnEnds { remaining: u32 },
-    WhileSourceIn { source: InstanceId, zone: usize },
+    TurnEnds {
+        remaining: u32,
+    },
+    WhileSourceIn {
+        source: InstanceId,
+        zone: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ModOrigin {
-    Effect { source: Option<InstanceId> },
+    Effect {
+        source: Option<InstanceId>,
+    },
     /// Recomputed after every action from ongoing abilities.
-    Ongoing { source: InstanceId, ability: String },
+    Ongoing {
+        source: InstanceId,
+        ability: String,
+    },
 }
 
 /// A card or a player, as chosen for a target.
@@ -304,38 +334,77 @@ pub enum Command {
     },
     /// Answer the pending choice with indexes into its options.
     #[serde(rename_all = "camelCase")]
-    Choose { options: Vec<usize> },
+    Choose {
+        options: Vec<usize>,
+    },
     /// Discard from hand while it is over the maximum hand size.
     #[serde(rename_all = "camelCase")]
-    Discard { instance: InstanceId },
+    Discard {
+        instance: InstanceId,
+    },
     Concede,
     /// Developer: a player draws cards.
     #[serde(rename_all = "camelCase")]
-    Draw { player: usize, count: u32 },
+    Draw {
+        player: usize,
+        count: u32,
+    },
     /// Developer: move a card to any zone.
     #[serde(rename_all = "camelCase")]
-    MoveCard { instance: InstanceId, zone: String, owner: Option<usize>, #[serde(default)] position: Position },
+    MoveCard {
+        instance: InstanceId,
+        zone: String,
+        owner: Option<usize>,
+        #[serde(default)]
+        position: Position,
+    },
     /// Developer: shuffle a zone.
     #[serde(rename_all = "camelCase")]
-    Shuffle { zone: String, owner: Option<usize> },
+    Shuffle {
+        zone: String,
+        owner: Option<usize>,
+    },
     /// Developer: add to (or, when negative, take from) a player's resource.
     #[serde(rename_all = "camelCase")]
-    AdjustResource { player: usize, resource: String, amount: i64 },
+    AdjustResource {
+        player: usize,
+        resource: String,
+        amount: i64,
+    },
     /// Developer: add to (or take from) a player's element pool.
     #[serde(rename_all = "camelCase")]
-    AdjustPool { player: usize, element: String, amount: i64 },
+    AdjustPool {
+        player: usize,
+        element: String,
+        amount: i64,
+    },
     /// Developer: tap or untap a card, or turn it face down or up.
     #[serde(rename_all = "camelCase")]
-    SetCardState { instance: InstanceId, state: crate::setup::model::CardStateKind, value: bool },
+    SetCardState {
+        instance: InstanceId,
+        state: crate::setup::model::CardStateKind,
+        value: bool,
+    },
     /// Developer: change a card's value in play (`null` restores the printed value).
     #[serde(rename_all = "camelCase")]
-    SetValue { instance: InstanceId, field: String, value: Value },
+    SetValue {
+        instance: InstanceId,
+        field: String,
+        value: Value,
+    },
 }
 
 impl Command {
     /// Play a card with no placement or chosen payment.
     pub fn play(instance: InstanceId, zone: Option<String>) -> Command {
-        Command::PlayCard { instance, zone, onto: None, payment: vec![], pool_payment: BTreeMap::new(), face_down: false }
+        Command::PlayCard {
+            instance,
+            zone,
+            onto: None,
+            payment: vec![],
+            pool_payment: BTreeMap::new(),
+            face_down: false,
+        }
     }
 
     pub fn is_developer(&self) -> bool {
@@ -384,11 +453,27 @@ pub enum Event {
         face_down: bool,
     },
     #[serde(rename_all = "camelCase")]
-    ResourceChanged { player: usize, resource: String, from: i64, to: i64 },
+    ResourceChanged {
+        player: usize,
+        resource: String,
+        from: i64,
+        to: i64,
+    },
     #[serde(rename_all = "camelCase")]
-    PoolChanged { player: usize, element: String, from: i64, to: i64 },
+    PoolChanged {
+        player: usize,
+        element: String,
+        from: i64,
+        to: i64,
+    },
     #[serde(rename_all = "camelCase")]
-    ValueChanged { instance: Option<InstanceId>, card_id: Option<String>, field: String, from: Value, to: Value },
+    ValueChanged {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        field: String,
+        from: Value,
+        to: Value,
+    },
     #[serde(rename_all = "camelCase")]
     Shuffled { zone: ZoneRef },
     #[serde(rename_all = "camelCase")]
@@ -399,26 +484,74 @@ pub enum Event {
     #[serde(rename_all = "camelCase")]
     TurnEnded { player: usize, turn: u32 },
     #[serde(rename_all = "camelCase")]
-    AbilityTriggered { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    AbilityTriggered {
+        source: Option<InstanceId>,
+        card_id: Option<String>,
+        controller: usize,
+        ability: String,
+    },
     #[serde(rename_all = "camelCase")]
-    AbilityActivated { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    AbilityActivated {
+        source: Option<InstanceId>,
+        card_id: Option<String>,
+        controller: usize,
+        ability: String,
+    },
     #[serde(rename_all = "camelCase")]
-    AbilityResolved { source: Option<InstanceId>, card_id: Option<String>, controller: usize, ability: String },
+    AbilityResolved {
+        source: Option<InstanceId>,
+        card_id: Option<String>,
+        controller: usize,
+        ability: String,
+    },
     #[serde(rename_all = "camelCase")]
-    AbilityFizzled { source: Option<InstanceId>, card_id: Option<String>, ability: String, reason: String },
+    AbilityFizzled {
+        source: Option<InstanceId>,
+        card_id: Option<String>,
+        ability: String,
+        reason: String,
+    },
     #[serde(rename_all = "camelCase")]
-    CounterChanged { instance: Option<InstanceId>, card_id: Option<String>, name: String, from: i64, to: i64 },
+    CounterChanged {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        name: String,
+        from: i64,
+        to: i64,
+    },
     #[serde(rename_all = "camelCase")]
-    KeywordChanged { instance: Option<InstanceId>, card_id: Option<String>, keyword: String, gained: bool },
+    KeywordChanged {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        keyword: String,
+        gained: bool,
+    },
     /// A card was tapped or untapped, or turned face down or up.
     #[serde(rename_all = "camelCase")]
-    CardStateChanged { instance: Option<InstanceId>, card_id: Option<String>, state: crate::setup::model::CardStateKind, value: bool },
+    CardStateChanged {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        state: crate::setup::model::CardStateKind,
+        value: bool,
+    },
     #[serde(rename_all = "camelCase")]
-    CardAttached { instance: Option<InstanceId>, card_id: Option<String>, to: InstanceId },
+    CardAttached {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        to: InstanceId,
+    },
     #[serde(rename_all = "camelCase")]
-    CardDetached { instance: Option<InstanceId>, card_id: Option<String> },
+    CardDetached {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
-    TokenCreated { instance: Option<InstanceId>, card_id: Option<String>, player: usize, to: ZoneRef },
+    TokenCreated {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        player: usize,
+        to: ZoneRef,
+    },
     #[serde(rename_all = "camelCase")]
     ChoiceRequested { player: usize, prompt: String },
     #[serde(rename_all = "camelCase")]

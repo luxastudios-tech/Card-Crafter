@@ -60,7 +60,13 @@ pub fn validate_abilities(list: &[Ability], home: AbilityHome<'_>) -> Result<(),
         if !ids.insert(a.id.as_str()) {
             return Err(format!("two abilities use the id \"{}\"", a.id));
         }
-        validate_ability(a, home).map_err(|e| if a.name.is_empty() { e } else { format!("ability \"{}\": {e}", a.name) })?;
+        validate_ability(a, home).map_err(|e| {
+            if a.name.is_empty() {
+                e
+            } else {
+                format!("ability \"{}\": {e}", a.name)
+            }
+        })?;
     }
     Ok(())
 }
@@ -76,7 +82,9 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         return Err("an ability name can be at most 60 characters".into());
     }
     if a.text.chars().count() > MAX_LONG_TEXT {
-        return Err(format!("ability text can be at most {MAX_LONG_TEXT} characters"));
+        return Err(format!(
+            "ability text can be at most {MAX_LONG_TEXT} characters"
+        ));
     }
     let ongoing = matches!(a.trigger, Trigger::Ongoing { .. });
     trigger(&a.trigger)?;
@@ -86,12 +94,18 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
     cost(&a.cost)?;
 
     if a.targets.len() > MAX_TARGET_SPECS {
-        return Err(format!("an ability can have at most {MAX_TARGET_SPECS} target groups"));
+        return Err(format!(
+            "an ability can have at most {MAX_TARGET_SPECS} target groups"
+        ));
     }
     let mut keys: HashSet<&str> = HashSet::new();
     for t in &a.targets {
         if !is_slug(&t.key) || RESERVED_REFS.contains(&t.key.as_str()) {
-            return Err(format!("target name \"{}\" must use a-z, 0-9 and _ and not be one of: {}", t.key, RESERVED_REFS.join(", ")));
+            return Err(format!(
+                "target name \"{}\" must use a-z, 0-9 and _ and not be one of: {}",
+                t.key,
+                RESERVED_REFS.join(", ")
+            ));
         }
         if !keys.insert(t.key.as_str()) {
             return Err(format!("two target groups are called \"{}\"", t.key));
@@ -100,7 +114,9 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
             return Err(format!("target group \"{}\": choose between 0 and {MAX_TARGET_COUNT}, with the minimum not above the maximum", t.key));
         }
         if ongoing && t.chooser != Chooser::All {
-            return Err("ongoing abilities cannot ask for choices; use \"all matching\" targets".into());
+            return Err(
+                "ongoing abilities cannot ask for choices; use \"all matching\" targets".into(),
+            );
         }
         if t.prompt.chars().count() > MAX_TEXT {
             return Err("a target prompt can be at most 200 characters".into());
@@ -108,7 +124,11 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         filter(&t.filter)?;
     }
 
-    let scope = Scope { keys: &keys, home, ongoing };
+    let scope = Scope {
+        keys: &keys,
+        home,
+        ongoing,
+    };
     if let Some(c) = &a.condition {
         let mut nodes = 0;
         validate_condition(c, &Ctx::Ability(&scope, false), 1, &mut nodes)?;
@@ -118,7 +138,17 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
     }
     let mut count = 0;
     let mut decisions = HashSet::new();
-    steps(&a.steps, &scope, Place { in_each: false, decide: true }, 1, &mut count, &mut decisions)
+    steps(
+        &a.steps,
+        &scope,
+        Place {
+            in_each: false,
+            decide: true,
+        },
+        1,
+        &mut count,
+        &mut decisions,
+    )
 }
 
 /// Where a list of steps is.
@@ -135,7 +165,13 @@ struct Place {
 const MAX_OPTIONS: usize = 6;
 const MAX_LABEL: usize = 60;
 
-fn decision(key: &str, prompt: &str, scope: &Scope<'_>, place: Place, seen: &mut HashSet<String>) -> Result<(), String> {
+fn decision(
+    key: &str,
+    prompt: &str,
+    scope: &Scope<'_>,
+    place: Place,
+    seen: &mut HashSet<String>,
+) -> Result<(), String> {
     if scope.ongoing {
         return Err("ongoing abilities cannot ask \"you may\" or \"choose one\"".into());
     }
@@ -143,7 +179,10 @@ fn decision(key: &str, prompt: &str, scope: &Scope<'_>, place: Place, seen: &mut
         return Err("\"you may\" and \"choose one\" cannot be inside \"if\" or \"for each\"; put the \"if\" inside them instead".into());
     }
     if !is_slug(key) || RESERVED_REFS.contains(&key) {
-        return Err(format!("decision name \"{key}\" must use a-z, 0-9 and _ and not be one of: {}", RESERVED_REFS.join(", ")));
+        return Err(format!(
+            "decision name \"{key}\" must use a-z, 0-9 and _ and not be one of: {}",
+            RESERVED_REFS.join(", ")
+        ));
     }
     if scope.keys.contains(key) || !seen.insert(key.to_string()) {
         return Err(format!("two targets or decisions are called \"{key}\""));
@@ -174,7 +213,10 @@ fn cost(c: &AbilityCost) -> Result<(), String> {
 
 fn trigger(t: &Trigger) -> Result<(), String> {
     match t {
-        Trigger::EntersZone { zone, .. } | Trigger::LeavesZone { zone, .. } | Trigger::Activated { zone, .. } | Trigger::Ongoing { zone } => {
+        Trigger::EntersZone { zone, .. }
+        | Trigger::LeavesZone { zone, .. }
+        | Trigger::Activated { zone, .. }
+        | Trigger::Ongoing { zone } => {
             if let Some(z) = zone {
                 need_zone(z)?;
             }
@@ -193,7 +235,11 @@ fn trigger(t: &Trigger) -> Result<(), String> {
         _ => {}
     }
     if let Some(s) = t.source() {
-        for (id, what) in [(&s.card_type_id, "card type"), (&s.element_id, "element"), (&s.keyword_id, "keyword")] {
+        for (id, what) in [
+            (&s.card_type_id, "card type"),
+            (&s.element_id, "element"),
+            (&s.keyword_id, "keyword"),
+        ] {
             if let Some(id) = id {
                 need_uuid(id, what)?;
             }
@@ -206,7 +252,12 @@ fn filter(f: &CardFilter) -> Result<(), String> {
     if let Some(z) = &f.zone {
         need_zone(z)?;
     }
-    for (id, what) in [(&f.card_type_id, "card type"), (&f.element_id, "element"), (&f.keyword_id, "keyword"), (&f.card_id, "card")] {
+    for (id, what) in [
+        (&f.card_type_id, "card type"),
+        (&f.element_id, "element"),
+        (&f.keyword_id, "keyword"),
+        (&f.card_id, "card"),
+    ] {
         if let Some(id) = id {
             need_uuid(id, what)?;
         }
@@ -250,10 +301,17 @@ pub(crate) fn validate_requirement_condition(c: &Condition) -> Result<(), String
     validate_condition(c, &Ctx::Requirement, 1, &mut nodes)
 }
 
-fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut usize) -> Result<(), String> {
+fn validate_condition(
+    c: &Condition,
+    ctx: &Ctx<'_>,
+    depth: usize,
+    nodes: &mut usize,
+) -> Result<(), String> {
     *nodes += 1;
     if depth > MAX_CONDITION_DEPTH {
-        return Err(format!("conditions can be nested at most {MAX_CONDITION_DEPTH} levels deep"));
+        return Err(format!(
+            "conditions can be nested at most {MAX_CONDITION_DEPTH} levels deep"
+        ));
     }
     if *nodes > MAX_CONDITION_NODES {
         return Err(format!("at most {MAX_CONDITION_NODES} conditions"));
@@ -272,14 +330,19 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
     match c {
         Condition::All { conditions } | Condition::Any { conditions } => {
             if conditions.is_empty() {
-                return Err("an \"all of\" or \"any of\" group needs at least one condition".into());
+                return Err(
+                    "an \"all of\" or \"any of\" group needs at least one condition".into(),
+                );
             }
             for x in conditions {
                 validate_condition(x, ctx, depth + 1, nodes)?;
             }
         }
         Condition::Not { condition } => validate_condition(condition, ctx, depth + 1, nodes)?,
-        Condition::ResourceCost { resource_id, amount } => {
+        Condition::ResourceCost {
+            resource_id,
+            amount,
+        } => {
             need_uuid(resource_id, "resource")?;
             if amount.is_some_and(|a| a < 0) {
                 return Err("a cost cannot be negative".into());
@@ -289,7 +352,12 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
             }
         }
         Condition::ResourceAtLeast { resource_id, .. } => need_uuid(resource_id, "resource")?,
-        Condition::CardCount { zone, card_type_id, element_id, .. } => {
+        Condition::CardCount {
+            zone,
+            card_type_id,
+            element_id,
+            ..
+        } => {
             if zone.is_empty() {
                 return Err("a card count condition needs a zone".into());
             }
@@ -297,17 +365,25 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
                 need_uuid(id, "filter")?;
             }
         }
-        Condition::ValueCompare { subject: s, field, .. } => {
+        Condition::ValueCompare {
+            subject: s, field, ..
+        } => {
             subject(s)?;
             if !is_slug(field) {
                 return Err(format!("\"{field}\" is not a field key"));
             }
         }
-        Condition::HasKeyword { subject: s, keyword_id } => {
+        Condition::HasKeyword {
+            subject: s,
+            keyword_id,
+        } => {
             subject(s)?;
             need_uuid(keyword_id, "keyword")?;
         }
-        Condition::HasElement { subject: s, element_id } => {
+        Condition::HasElement {
+            subject: s,
+            element_id,
+        } => {
             subject(s)?;
             need_uuid(element_id, "element")?;
         }
@@ -323,11 +399,15 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
             }
         }
         Condition::PoolAtLeast { element_id, .. } => need_uuid(element_id, "element")?,
-        Condition::ElementRelation { from, to, label, .. } => {
+        Condition::ElementRelation {
+            from, to, label, ..
+        } => {
             subject(from)?;
             subject(to)?;
             if label.trim().is_empty() || label.chars().count() > 24 {
-                return Err("an element interaction condition needs a label of 1 to 24 characters".into());
+                return Err(
+                    "an element interaction condition needs a label of 1 to 24 characters".into(),
+                );
             }
         }
         Condition::PlaceOn { filter: f } => {
@@ -336,16 +416,24 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
             }
             filter(f)?;
         }
-        Condition::Custom { description, effect_id, .. } => {
+        Condition::Custom {
+            description,
+            effect_id,
+            ..
+        } => {
             if description.trim().is_empty() {
                 return Err("a custom condition needs a description".into());
             }
             if description.chars().count() > MAX_TEXT {
-                return Err("a custom condition's description can be at most 200 characters".into());
+                return Err(
+                    "a custom condition's description can be at most 200 characters".into(),
+                );
             }
             if let Some(e) = effect_id {
                 if !valid_effect_id(e) {
-                    return Err(format!("custom condition effect id \"{e}\" is not a valid effect id"));
+                    return Err(format!(
+                        "custom condition effect id \"{e}\" is not a valid effect id"
+                    ));
                 }
             }
         }
@@ -353,11 +441,23 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
     Ok(())
 }
 
-fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &mut usize, seen: &mut HashSet<String>) -> Result<(), String> {
+fn steps(
+    list: &[Step],
+    scope: &Scope<'_>,
+    place: Place,
+    depth: usize,
+    count: &mut usize,
+    seen: &mut HashSet<String>,
+) -> Result<(), String> {
     let in_each = place.in_each;
-    let nested = Place { in_each, decide: false };
+    let nested = Place {
+        in_each,
+        decide: false,
+    };
     if depth > MAX_STEP_DEPTH {
-        return Err(format!("steps can be nested at most {MAX_STEP_DEPTH} levels deep"));
+        return Err(format!(
+            "steps can be nested at most {MAX_STEP_DEPTH} levels deep"
+        ));
     }
     for s in list {
         *count += 1;
@@ -365,18 +465,46 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
             return Err(format!("an ability can have at most {MAX_STEPS} steps"));
         }
         match s {
-            Step::Effect { effect, params, target } => effect_step(effect, params, target.as_deref(), scope, in_each)?,
-            Step::If { condition, then, otherwise } => {
+            Step::Effect {
+                effect,
+                params,
+                target,
+            } => effect_step(effect, params, target.as_deref(), scope, in_each)?,
+            Step::If {
+                condition,
+                then,
+                otherwise,
+            } => {
                 let mut nodes = 0;
                 validate_condition(condition, &Ctx::Ability(scope, in_each), 1, &mut nodes)?;
                 steps(then, scope, nested, depth + 1, count, seen)?;
                 steps(otherwise, scope, nested, depth + 1, count, seen)?;
             }
-            Step::ForEach { target, steps: inner } => {
-                if !scope.keys.contains(target.as_str()) && !matches!(target.as_str(), REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT) {
-                    return Err(format!("\"for each\" names \"{target}\", which is not a target group"));
+            Step::ForEach {
+                target,
+                steps: inner,
+            } => {
+                if !scope.keys.contains(target.as_str())
+                    && !matches!(
+                        target.as_str(),
+                        REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT
+                    )
+                {
+                    return Err(format!(
+                        "\"for each\" names \"{target}\", which is not a target group"
+                    ));
                 }
-                steps(inner, scope, Place { in_each: true, decide: false }, depth + 1, count, seen)?;
+                steps(
+                    inner,
+                    scope,
+                    Place {
+                        in_each: true,
+                        decide: false,
+                    },
+                    depth + 1,
+                    count,
+                    seen,
+                )?;
             }
             Step::CoinFlip { heads, tails } => {
                 if scope.ongoing {
@@ -388,7 +516,13 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
                 steps(heads, scope, nested, depth + 1, count, seen)?;
                 steps(tails, scope, nested, depth + 1, count, seen)?;
             }
-            Step::May { key, prompt, cost: c, steps: yes, otherwise } => {
+            Step::May {
+                key,
+                prompt,
+                cost: c,
+                steps: yes,
+                otherwise,
+            } => {
                 decision(key, prompt, scope, place, seen)?;
                 cost(c)?;
                 if yes.is_empty() && otherwise.is_empty() {
@@ -397,10 +531,17 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
                 steps(yes, scope, place, depth + 1, count, seen)?;
                 steps(otherwise, scope, place, depth + 1, count, seen)?;
             }
-            Step::ChooseOne { key, prompt, chooser, options } => {
+            Step::ChooseOne {
+                key,
+                prompt,
+                chooser,
+                options,
+            } => {
                 decision(key, prompt, scope, place, seen)?;
                 if *chooser == Chooser::All {
-                    return Err("\"choose one\" is chosen by a player or at random, not \"all\"".into());
+                    return Err(
+                        "\"choose one\" is chosen by a player or at random, not \"all\"".into(),
+                    );
                 }
                 if options.len() < 2 || options.len() > MAX_OPTIONS {
                     return Err(format!("\"choose one\" needs 2 to {MAX_OPTIONS} options"));
@@ -412,7 +553,9 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
                         return Err(format!("each option of \"choose one\" needs a label of 1 to {MAX_LABEL} characters"));
                     }
                     if !labels.insert(label.to_lowercase()) {
-                        return Err(format!("two options of \"choose one\" are called \"{label}\""));
+                        return Err(format!(
+                            "two options of \"choose one\" are called \"{label}\""
+                        ));
                     }
                     steps(&o.steps, scope, place, depth + 1, count, seen)?;
                 }
@@ -422,7 +565,13 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
     Ok(())
 }
 
-fn effect_step(id: &str, params: &serde_json::Map<String, Value>, target: Option<&str>, scope: &Scope<'_>, in_each: bool) -> Result<(), String> {
+fn effect_step(
+    id: &str,
+    params: &serde_json::Map<String, Value>,
+    target: Option<&str>,
+    scope: &Scope<'_>,
+    in_each: bool,
+) -> Result<(), String> {
     let Some(info) = builtin(id) else {
         if id.starts_with("cardforge.") {
             return Err(format!("there is no built-in effect \"{id}\""));
@@ -445,14 +594,19 @@ fn effect_step(id: &str, params: &serde_json::Map<String, Value>, target: Option
     }
     if let Some(t) = target {
         let known = scope.keys.contains(t)
-            || matches!(t, REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER)
+            || matches!(
+                t,
+                REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER
+            )
             || (t == REF_EACH && in_each);
         if !known {
             return Err(format!("{}: \"{t}\" is not a target group", info.name));
         }
         let player_ref = matches!(t, REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER);
         let card_ref = matches!(t, REF_THIS | REF_TRIGGER);
-        if (player_ref && info.targets == Targets::Cards) || (card_ref && info.targets == Targets::Players) {
+        if (player_ref && info.targets == Targets::Cards)
+            || (card_ref && info.targets == Targets::Players)
+        {
             return Err(format!("{} cannot act on \"{t}\"", info.name));
         }
     }
@@ -468,15 +622,29 @@ fn effect_step(id: &str, params: &serde_json::Map<String, Value>, target: Option
             }
             continue;
         };
-        param_value(p.kind, v, &p.options, p.min, scope, in_each).map_err(|e| format!("{}, {}: {e}", info.name, p.label))?;
+        param_value(p.kind, v, &p.options, p.min, scope, in_each)
+            .map_err(|e| format!("{}, {}: {e}", info.name, p.label))?;
     }
-    if matches!(id, "cardforge.damage" | "cardforge.heal") && !params.contains_key("field") && !params.contains_key("resource") {
-        return Err(format!("{} needs a card field or a player resource", info.name));
+    if matches!(id, "cardforge.damage" | "cardforge.heal")
+        && !params.contains_key("field")
+        && !params.contains_key("resource")
+    {
+        return Err(format!(
+            "{} needs a card field or a player resource",
+            info.name
+        ));
     }
     Ok(())
 }
 
-fn param_value(kind: ParamKind, v: &Value, options: &[&str], min: Option<i64>, scope: &Scope<'_>, in_each: bool) -> Result<(), String> {
+fn param_value(
+    kind: ParamKind,
+    v: &Value,
+    options: &[&str],
+    min: Option<i64>,
+    scope: &Scope<'_>,
+    in_each: bool,
+) -> Result<(), String> {
     // References to keyword parameters and card values.
     if let Some(o) = v.as_object() {
         if let Some(key) = o.get("$param") {
@@ -484,7 +652,9 @@ fn param_value(kind: ParamKind, v: &Value, options: &[&str], min: Option<i64>, s
             return match scope.home {
                 AbilityHome::Keyword(params) if params.iter().any(|p| p.key == key) => Ok(()),
                 AbilityHome::Keyword(_) => Err(format!("the keyword has no parameter \"{key}\"")),
-                AbilityHome::Card => Err("only keyword behaviors can use keyword parameters".into()),
+                AbilityHome::Card => {
+                    Err("only keyword behaviors can use keyword parameters".into())
+                }
             };
         }
         if let Some(field) = o.get("$field") {
@@ -495,19 +665,31 @@ fn param_value(kind: ParamKind, v: &Value, options: &[&str], min: Option<i64>, s
                 return Err("\"$field\" needs a field key".into());
             }
             let of = o.get("of").and_then(|x| x.as_str()).unwrap_or(REF_THIS);
-            return if scope.subject_ok(of, in_each) { Ok(()) } else { Err(format!("\"{of}\" does not name a card here")) };
+            return if scope.subject_ok(of, in_each) {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card here"))
+            };
         }
     }
     let ok = match kind {
-        ParamKind::Integer => v.as_i64().is_some_and(|n| min.is_none_or(|m| n >= m) && n.abs() <= 1_000_000),
+        ParamKind::Integer => v
+            .as_i64()
+            .is_some_and(|n| min.is_none_or(|m| n >= m) && n.abs() <= 1_000_000),
         ParamKind::Boolean => v.is_boolean(),
-        ParamKind::Text => v.as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= MAX_TEXT),
+        ParamKind::Text => v
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= MAX_TEXT),
         ParamKind::Choice => v.as_str().is_some_and(|s| options.contains(&s)),
         ParamKind::Field | ParamKind::Zone | ParamKind::Phase => v.as_str().is_some_and(is_slug),
-        ParamKind::Resource | ParamKind::Keyword | ParamKind::Card | ParamKind::CardType => v.as_str().is_some_and(is_uuid),
+        ParamKind::Resource | ParamKind::Keyword | ParamKind::Card | ParamKind::CardType => {
+            v.as_str().is_some_and(is_uuid)
+        }
         ParamKind::Element => v.as_str().is_some_and(|s| s == ANY_ELEMENT || is_uuid(s)),
         ParamKind::Duration => serde_json::from_value::<Duration>(v.clone()).is_ok(),
-        ParamKind::KeywordValues => v.as_object().is_some_and(|o| o.len() <= 10 && o.keys().all(|k| is_slug(k))),
+        ParamKind::KeywordValues => v
+            .as_object()
+            .is_some_and(|o| o.len() <= 10 && o.keys().all(|k| is_slug(k))),
         ParamKind::TargetRef => v.as_str().is_some_and(|s| scope.subject_ok(s, in_each)),
     };
     if ok {
@@ -529,7 +711,10 @@ pub struct AbilityRef {
 }
 
 fn push(out: &mut Vec<AbilityRef>, detail: &str, target: Target) {
-    out.push(AbilityRef { detail: detail.to_string(), target });
+    out.push(AbilityRef {
+        detail: detail.to_string(),
+        target,
+    });
 }
 
 fn filter_refs(f: &CardFilter, what: &str, out: &mut Vec<AbilityRef>) {
@@ -537,41 +722,83 @@ fn filter_refs(f: &CardFilter, what: &str, out: &mut Vec<AbilityRef>) {
         push(out, &format!("{what} zone"), Target::Zone(z.clone()));
     }
     if let Some(t) = &f.card_type_id {
-        push(out, &format!("{what} card type"), Target::Item(SetupKind::CardType, t.clone()));
+        push(
+            out,
+            &format!("{what} card type"),
+            Target::Item(SetupKind::CardType, t.clone()),
+        );
     }
     if let Some(e) = &f.element_id {
-        push(out, &format!("{what} element"), Target::Item(SetupKind::Element, e.clone()));
+        push(
+            out,
+            &format!("{what} element"),
+            Target::Item(SetupKind::Element, e.clone()),
+        );
     }
     if let Some(k) = &f.keyword_id {
-        push(out, &format!("{what} keyword"), Target::Item(SetupKind::Keyword, k.clone()));
+        push(
+            out,
+            &format!("{what} keyword"),
+            Target::Item(SetupKind::Keyword, k.clone()),
+        );
     }
 }
 
 /// Setup items, zones and phases a condition refers to.
 pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
     match c {
-        Condition::All { conditions } | Condition::Any { conditions } => conditions.iter().for_each(|c| condition_refs(c, out)),
-        Condition::Not { condition } => condition_refs(condition, out),
-        Condition::ResourceCost { resource_id, .. } | Condition::ResourceAtLeast { resource_id, .. } => {
-            push(out, "resource condition", Target::Item(SetupKind::Resource, resource_id.clone()))
+        Condition::All { conditions } | Condition::Any { conditions } => {
+            conditions.iter().for_each(|c| condition_refs(c, out))
         }
-        Condition::CardCount { zone, card_type_id, element_id, .. } => {
+        Condition::Not { condition } => condition_refs(condition, out),
+        Condition::ResourceCost { resource_id, .. }
+        | Condition::ResourceAtLeast { resource_id, .. } => push(
+            out,
+            "resource condition",
+            Target::Item(SetupKind::Resource, resource_id.clone()),
+        ),
+        Condition::CardCount {
+            zone,
+            card_type_id,
+            element_id,
+            ..
+        } => {
             push(out, "card count zone", Target::Zone(zone.clone()));
             if let Some(t) = card_type_id {
-                push(out, "card count type filter", Target::Item(SetupKind::CardType, t.clone()));
+                push(
+                    out,
+                    "card count type filter",
+                    Target::Item(SetupKind::CardType, t.clone()),
+                );
             }
             if let Some(e) = element_id {
-                push(out, "card count element filter", Target::Item(SetupKind::Element, e.clone()));
+                push(
+                    out,
+                    "card count element filter",
+                    Target::Item(SetupKind::Element, e.clone()),
+                );
             }
         }
-        Condition::HasKeyword { keyword_id, .. } => push(out, "keyword condition", Target::Item(SetupKind::Keyword, keyword_id.clone())),
+        Condition::HasKeyword { keyword_id, .. } => push(
+            out,
+            "keyword condition",
+            Target::Item(SetupKind::Keyword, keyword_id.clone()),
+        ),
         Condition::HasElement { element_id, .. } | Condition::PoolAtLeast { element_id, .. } => {
-            push(out, "element condition", Target::Item(SetupKind::Element, element_id.clone()))
+            push(
+                out,
+                "element condition",
+                Target::Item(SetupKind::Element, element_id.clone()),
+            )
         }
         Condition::InZone { zone, .. } => push(out, "zone condition", Target::Zone(zone.clone())),
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
-        Condition::ValueCompare { .. } | Condition::CardState { .. } | Condition::TurnOf { .. } | Condition::ElementRelation { .. } | Condition::Custom { .. } => {}
+        Condition::ValueCompare { .. }
+        | Condition::CardState { .. }
+        | Condition::TurnOf { .. }
+        | Condition::ElementRelation { .. }
+        | Condition::Custom { .. } => {}
     }
 }
 
@@ -582,30 +809,58 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
         Trigger::EntersZone { zone: Some(z), .. }
         | Trigger::LeavesZone { zone: Some(z), .. }
         | Trigger::Activated { zone: Some(z), .. }
-        | Trigger::Ongoing { zone: Some(z) } => push(&mut out, "trigger zone", Target::Zone(z.clone())),
-        Trigger::PhaseStarts { phase, .. } => push(&mut out, "trigger phase", Target::Phase(phase.clone())),
-        Trigger::ResourceChanged { resource_id, .. } => push(&mut out, "trigger resource", Target::Item(SetupKind::Resource, resource_id.clone())),
+        | Trigger::Ongoing { zone: Some(z) } => {
+            push(&mut out, "trigger zone", Target::Zone(z.clone()))
+        }
+        Trigger::PhaseStarts { phase, .. } => {
+            push(&mut out, "trigger phase", Target::Phase(phase.clone()))
+        }
+        Trigger::ResourceChanged { resource_id, .. } => push(
+            &mut out,
+            "trigger resource",
+            Target::Item(SetupKind::Resource, resource_id.clone()),
+        ),
         _ => {}
     }
     if let Some(s) = a.trigger.source() {
         if let Some(t) = &s.card_type_id {
-            push(&mut out, "trigger card type", Target::Item(SetupKind::CardType, t.clone()));
+            push(
+                &mut out,
+                "trigger card type",
+                Target::Item(SetupKind::CardType, t.clone()),
+            );
         }
         if let Some(e) = &s.element_id {
-            push(&mut out, "trigger element", Target::Item(SetupKind::Element, e.clone()));
+            push(
+                &mut out,
+                "trigger element",
+                Target::Item(SetupKind::Element, e.clone()),
+            );
         }
         if let Some(k) = &s.keyword_id {
-            push(&mut out, "trigger keyword", Target::Item(SetupKind::Keyword, k.clone()));
+            push(
+                &mut out,
+                "trigger keyword",
+                Target::Item(SetupKind::Keyword, k.clone()),
+            );
         }
     }
     if let Some(c) = &a.condition {
         condition_refs(c, &mut out);
     }
     for r in a.cost.resources.keys() {
-        push(&mut out, "cost", Target::Item(SetupKind::Resource, r.clone()));
+        push(
+            &mut out,
+            "cost",
+            Target::Item(SetupKind::Resource, r.clone()),
+        );
     }
     for e in a.cost.elements.keys().filter(|e| *e != ANY_ELEMENT) {
-        push(&mut out, "cost", Target::Item(SetupKind::Element, e.clone()));
+        push(
+            &mut out,
+            "cost",
+            Target::Item(SetupKind::Element, e.clone()),
+        );
     }
     for t in &a.targets {
         filter_refs(&t.filter, "target", &mut out);
@@ -618,15 +873,21 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
     for s in list {
         match s {
             Step::Effect { effect, params, .. } => {
-                let Some(info) = builtin(effect) else { continue };
+                let Some(info) = builtin(effect) else {
+                    continue;
+                };
                 for p in &info.params {
-                    let Some(id) = params.get(p.key).and_then(|v| v.as_str()) else { continue };
+                    let Some(id) = params.get(p.key).and_then(|v| v.as_str()) else {
+                        continue;
+                    };
                     let detail = format!("{}: {}", info.name, p.label);
                     let target = match p.kind {
                         ParamKind::Zone => Target::Zone(id.to_string()),
                         ParamKind::Phase => Target::Phase(id.to_string()),
                         ParamKind::Resource => Target::Item(SetupKind::Resource, id.to_string()),
-                        ParamKind::Element if id != ANY_ELEMENT => Target::Item(SetupKind::Element, id.to_string()),
+                        ParamKind::Element if id != ANY_ELEMENT => {
+                            Target::Item(SetupKind::Element, id.to_string())
+                        }
                         ParamKind::Keyword => Target::Item(SetupKind::Keyword, id.to_string()),
                         ParamKind::CardType => Target::Item(SetupKind::CardType, id.to_string()),
                         _ => continue,
@@ -634,23 +895,42 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                     push(out, &detail, target);
                 }
             }
-            Step::If { condition, then, otherwise } => {
+            Step::If {
+                condition,
+                then,
+                otherwise,
+            } => {
                 condition_refs(condition, out);
                 step_refs(then, out);
                 step_refs(otherwise, out);
             }
             Step::ForEach { steps, .. } => step_refs(steps, out),
-            Step::May { cost, steps, otherwise, .. } => {
+            Step::May {
+                cost,
+                steps,
+                otherwise,
+                ..
+            } => {
                 for r in cost.resources.keys() {
-                    push(out, "\"you may\" cost", Target::Item(SetupKind::Resource, r.clone()));
+                    push(
+                        out,
+                        "\"you may\" cost",
+                        Target::Item(SetupKind::Resource, r.clone()),
+                    );
                 }
                 for e in cost.elements.keys().filter(|e| *e != ANY_ELEMENT) {
-                    push(out, "\"you may\" cost", Target::Item(SetupKind::Element, e.clone()));
+                    push(
+                        out,
+                        "\"you may\" cost",
+                        Target::Item(SetupKind::Element, e.clone()),
+                    );
                 }
                 step_refs(steps, out);
                 step_refs(otherwise, out);
             }
-            Step::ChooseOne { options, .. } => options.iter().for_each(|o| step_refs(&o.steps, out)),
+            Step::ChooseOne { options, .. } => {
+                options.iter().for_each(|o| step_refs(&o.steps, out))
+            }
             Step::CoinFlip { heads, tails } => {
                 step_refs(heads, out);
                 step_refs(tails, out);

@@ -299,15 +299,27 @@ fn yes() -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Condition {
-    All { conditions: Vec<Condition> },
-    Any { conditions: Vec<Condition> },
-    Not { condition: Box<Condition> },
+    All {
+        conditions: Vec<Condition>,
+    },
+    Any {
+        conditions: Vec<Condition>,
+    },
+    Not {
+        condition: Box<Condition>,
+    },
     /// Pay an amount of a resource. `amount: null` means "the card's own cost".
     #[serde(rename_all = "camelCase")]
-    ResourceCost { resource_id: String, amount: Option<i64> },
+    ResourceCost {
+        resource_id: String,
+        amount: Option<i64>,
+    },
     /// Have at least `amount` of a resource, without paying it.
     #[serde(rename_all = "camelCase")]
-    ResourceAtLeast { resource_id: String, amount: i64 },
+    ResourceAtLeast {
+        resource_id: String,
+        amount: i64,
+    },
     #[serde(rename_all = "camelCase")]
     CardCount {
         zone: String,
@@ -352,7 +364,9 @@ pub enum Condition {
         #[serde(default)]
         owner: Owner,
     },
-    PhaseIs { phase: String },
+    PhaseIs {
+        phase: String,
+    },
     /// A card is tapped or face down (or, with `value: false`, is not).
     CardState {
         #[serde(default = "this_ref")]
@@ -362,7 +376,10 @@ pub enum Condition {
         value: bool,
     },
     #[serde(rename_all = "camelCase")]
-    PoolAtLeast { element_id: String, amount: i64 },
+    PoolAtLeast {
+        element_id: String,
+        amount: i64,
+    },
     /// The element interaction label between two cards, for example Fire is
     /// "strong" against Earth. Checks every pair of elements unless
     /// `firstElementOnly` is set.
@@ -378,7 +395,9 @@ pub enum Condition {
     },
     /// Summoning only: the card is played on top of a matching card in the
     /// zone it goes to (evolution). The old card goes under it.
-    PlaceOn { filter: CardFilter },
+    PlaceOn {
+        filter: CardFilter,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -533,7 +552,11 @@ pub struct SetupRules {
 
 impl Default for SetupRules {
     fn default() -> Self {
-        Self { starting_hand: 5, first_player: FirstPlayer::Random, first_turn_draw: false }
+        Self {
+            starting_hand: 5,
+            first_player: FirstPlayer::Random,
+            first_turn_draw: false,
+        }
     }
 }
 
@@ -551,7 +574,12 @@ pub struct TurnRules {
 
 impl Default for TurnRules {
     fn default() -> Self {
-        Self { draw_per_turn: 1, max_hand_size: None, draw_phase: String::new(), untap_each_turn: true }
+        Self {
+            draw_per_turn: 1,
+            max_hand_size: None,
+            draw_phase: String::new(),
+            untap_each_turn: true,
+        }
     }
 }
 
@@ -624,7 +652,6 @@ pub struct DeckCardFilter {
     pub tag: Option<String>,
 }
 
-
 // --------------------------------------------------------------------- cards
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -693,7 +720,9 @@ impl Default for TemplateData {
             width: 750,
             height: 1050,
             corner_radius: 36.0,
-            background: Some(Paint::Fixed { color: "#ffffff".into() }),
+            background: Some(Paint::Fixed {
+                color: "#ffffff".into(),
+            }),
             components: vec![],
         }
     }
@@ -704,7 +733,9 @@ impl Default for TemplateData {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Paint {
-    Fixed { color: String },
+    Fixed {
+        color: String,
+    },
     /// The first element of the card's first element field (or of `field`).
     #[serde(rename_all = "camelCase")]
     Element {
@@ -712,8 +743,12 @@ pub enum Paint {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<String>,
     },
-    Rarity { fallback: String },
-    CardType { fallback: String },
+    Rarity {
+        fallback: String,
+    },
+    CardType {
+        fallback: String,
+    },
     /// Every element of the card, in order (up to 5), blended or split
     /// like a gradient; one element gives a plain color.
     #[serde(rename_all = "camelCase")]
@@ -794,7 +829,15 @@ pub struct Shadow {
 
 impl Default for Shadow {
     fn default() -> Self {
-        Self { color: Paint::Fixed { color: "#000000".into() }, blur: 8.0, x: 0.0, y: 4.0, opacity: 0.5 }
+        Self {
+            color: Paint::Fixed {
+                color: "#000000".into(),
+            },
+            blur: 8.0,
+            x: 0.0,
+            y: 4.0,
+            opacity: 0.5,
+        }
     }
 }
 
@@ -853,7 +896,9 @@ impl Default for FontStyle {
             line_height: 1.2,
             align: Align::Start,
             valign: Align::Start,
-            color: Some(Paint::Fixed { color: "#111111".into() }),
+            color: Some(Paint::Fixed {
+                color: "#111111".into(),
+            }),
             auto_shrink: true,
             min_size: 14.0,
             uppercase: false,
@@ -876,7 +921,11 @@ pub struct Crop {
 
 impl Default for Crop {
     fn default() -> Self {
-        Self { x: 0.5, y: 0.5, zoom: 1.0 }
+        Self {
+            x: 0.5,
+            y: 0.5,
+            zoom: 1.0,
+        }
     }
 }
 

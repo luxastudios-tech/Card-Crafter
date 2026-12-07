@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Addon installs: name clashes default to rename ("Fire (Addon name)"), project rules are kept by default, sample cards are off by default, and replacing anything needs confirmation | Installing an addon never silently changes what the user already has |
+| 2026-12-07 | The install preview is the real install inside a rolled-back transaction; the install writes a pre-addon backup and removes copied files if it fails | The preview cannot differ from the install, and a failed install leaves the project as it was |
+| 2026-12-07 | Installed items are tracked in `addon_items` with a copy of the installed name and data and its SHA-256 | Updates (milestone 4) can tell user edits from addon content without a diff of every field |
+| 2026-12-07 | Demo content is the official addon `cardforge.demo`, built from `demo.json`; only official packages may keep their own ids | Saved demo decks keep working, and the demo goes through the same install path as any addon |
+| 2026-12-07 | Installing the same addon twice is refused until updates arrive in milestone 4 | No half-designed update path in the meantime |
 | 2026-12-07 | Decks are stored per project (migration 5) as card ids with counts; decks may be saved while they break the rules, and are checked against the game's deck rules when shown and before a match | Approved plan; works in progress should be saveable, and rule changes should not destroy decks |
 | 2026-12-07 | Copy limit precedence: the card type's limit, else the lowest matching rarity limit, else the game's limit | The most specific rule wins |
 | 2026-12-07 | Deck rules are data (sizes, copies, allowed elements, most elements, counted rules with a filter and a minimum/maximum), not scripts | Visual editing first; covers common limits without code |

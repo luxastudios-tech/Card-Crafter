@@ -75,10 +75,19 @@ pub struct ChoiceView {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum OptionView {
     #[serde(rename_all = "camelCase")]
-    Card { instance: InstanceId, card_id: Option<String>, name: Option<String> },
-    Player { player: usize },
+    Card {
+        instance: InstanceId,
+        card_id: Option<String>,
+        name: Option<String>,
+    },
+    Player {
+        player: usize,
+    },
     /// An answer to a "you may" or "choose one" decision.
-    Label { index: usize, label: String },
+    Label {
+        index: usize,
+        label: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -174,15 +183,27 @@ pub struct LogLine {
 
 /// Whether `viewer` may see the cards in a zone.
 pub fn can_see(def: &GameDef, zone: &ZoneState, viewer: Viewer, controller: Option<usize>) -> bool {
-    let Viewer::Player(p) = viewer else { return true };
-    match def.zone(&zone.zone_id).map(|z| z.visibility).unwrap_or(Visibility::Hidden) {
+    let Viewer::Player(p) = viewer else {
+        return true;
+    };
+    match def
+        .zone(&zone.zone_id)
+        .map(|z| z.visibility)
+        .unwrap_or(Visibility::Hidden)
+    {
         Visibility::Public => true,
         Visibility::Owner => zone.owner.or(controller) == Some(p),
         Visibility::Hidden => false,
     }
 }
 
-fn can_see_ref(def: &GameDef, s: &MatchState, z: &ZoneRef, viewer: Viewer, controller: Option<usize>) -> bool {
+fn can_see_ref(
+    def: &GameDef,
+    s: &MatchState,
+    z: &ZoneRef,
+    viewer: Viewer,
+    controller: Option<usize>,
+) -> bool {
     s.zones
         .iter()
         .find(|x| x.zone_id == z.zone && x.owner == z.owner)
@@ -201,16 +222,33 @@ pub(crate) fn build_board(def: &GameDef, s: &MatchState, viewer: Viewer) -> Matc
 fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> MatchView {
     let phases = def.phase_ids();
     let phase_id = phases.get(s.phase).cloned().unwrap_or_default();
-    let named = |m: &std::collections::BTreeMap<String, i64>, names: Vec<(String, String)>| -> Vec<Amount> {
-        names.into_iter().map(|(id, name)| Amount { value: m.get(&id).copied().unwrap_or(0), id, name }).collect()
+    let named = |m: &std::collections::BTreeMap<String, i64>,
+                 names: Vec<(String, String)>|
+     -> Vec<Amount> {
+        names
+            .into_iter()
+            .map(|(id, name)| Amount {
+                value: m.get(&id).copied().unwrap_or(0),
+                id,
+                name,
+            })
+            .collect()
     };
-    let resource_names: Vec<(String, String)> = def.resources.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+    let resource_names: Vec<(String, String)> = def
+        .resources
+        .iter()
+        .map(|r| (r.id.clone(), r.name.clone()))
+        .collect();
     MatchView {
         viewer,
         turn: s.turn,
         active_player: s.active_player,
         first_player: s.first_player,
-        phase: PhaseView { name: def.phase_name(&phase_id), id: phase_id, index: s.phase },
+        phase: PhaseView {
+            name: def.phase_name(&phase_id),
+            id: phase_id,
+            index: s.phase,
+        },
         status: s.status.clone(),
         developer_mode: s.developer_mode,
         players: s
@@ -233,7 +271,13 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     .iter()
                     .filter_map(|id| s.instances.get(id))
                     .filter(|i| can_see(def, z, viewer, Some(i.controller)))
-                    .map(|i| if i.face_down && !knows_face_down(viewer, Some(i.controller)) { hidden_view(i) } else { card_view(def, i) })
+                    .map(|i| {
+                        if i.face_down && !knows_face_down(viewer, Some(i.controller)) {
+                            hidden_view(i)
+                        } else {
+                            card_view(def, i)
+                        }
+                    })
                     .collect();
                 let all_visible = visible.len() == z.cards.len();
                 ZoneView {
@@ -244,7 +288,11 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     visibility: rule.map(|r| r.visibility).unwrap_or(Visibility::Hidden),
                     count: z.cards.len(),
                     // A shared owner-only zone shows each viewer their own cards.
-                    cards: if all_visible || !visible.is_empty() { Some(visible) } else { None },
+                    cards: if all_visible || !visible.is_empty() {
+                        Some(visible)
+                    } else {
+                        None
+                    },
                 }
             })
             .collect(),
@@ -257,10 +305,19 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     id: e.id,
                     controller: e.controller,
                     source: seen,
-                    card_id: seen.and_then(|id| s.instances.get(&id)).map(|i| i.card_id.clone()),
+                    card_id: seen
+                        .and_then(|id| s.instances.get(&id))
+                        .map(|i| i.card_id.clone()),
                     ability: e.ability.name.clone(),
                     text: e.ability.text.clone(),
-                    targets: e.targets.iter().map(|(k, v)| TargetView { key: k.clone(), values: v.iter().map(|t| option_view(def, s, t, viewer)).collect() }).collect(),
+                    targets: e
+                        .targets
+                        .iter()
+                        .map(|(k, v)| TargetView {
+                            key: k.clone(),
+                            values: v.iter().map(|t| option_view(def, s, t, viewer)).collect(),
+                        })
+                        .collect(),
                 }
             })
             .collect(),
@@ -271,9 +328,19 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             max: c.max,
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
                 if c.labels.is_empty() {
-                    c.options.iter().map(|t| option_view(def, s, t, viewer)).collect()
+                    c.options
+                        .iter()
+                        .map(|t| option_view(def, s, t, viewer))
+                        .collect()
                 } else {
-                    c.labels.iter().enumerate().map(|(index, label)| OptionView::Label { index, label: label.clone() }).collect()
+                    c.labels
+                        .iter()
+                        .enumerate()
+                        .map(|(index, label)| OptionView::Label {
+                            index,
+                            label: label.clone(),
+                        })
+                        .collect()
                 }
             } else {
                 vec![]
@@ -285,7 +352,12 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             .filter(|_| with_log)
             .map(|e| {
                 let event = redact(def, s, &e.event, viewer);
-                LogLine { seq: e.seq, turn: e.turn, text: describe(def, &event), event }
+                LogLine {
+                    seq: e.seq,
+                    turn: e.turn,
+                    text: describe(def, &event),
+                    event,
+                }
             })
             .collect(),
     }
@@ -294,9 +366,10 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
 /// Whether the viewer may see a card where it is now. A face-down card is
 /// seen only by its controller (and the developer view).
 pub(crate) fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
-    s.instances
-        .get(&id)
-        .is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)) && (!i.face_down || knows_face_down(viewer, Some(i.controller))))
+    s.instances.get(&id).is_some_and(|i| {
+        can_see(def, &s.zones[i.zone], viewer, Some(i.controller))
+            && (!i.face_down || knows_face_down(viewer, Some(i.controller)))
+    })
 }
 
 fn knows_face_down(viewer: Viewer, controller: Option<usize>) -> bool {
@@ -310,8 +383,16 @@ fn option_view(def: &GameDef, s: &MatchState, t: &TargetValue, viewer: Viewer) -
     match t {
         TargetValue::Player { player } => OptionView::Player { player: *player },
         TargetValue::Card { instance } => {
-            let card = s.instances.get(instance).filter(|_| visible(def, s, *instance, viewer)).map(|i| i.card_id.clone());
-            OptionView::Card { instance: *instance, name: card.as_ref().map(|c| def.card_name(c)), card_id: card }
+            let card = s
+                .instances
+                .get(instance)
+                .filter(|_| visible(def, s, *instance, viewer))
+                .map(|i| i.card_id.clone());
+            OptionView::Card {
+                instance: *instance,
+                name: card.as_ref().map(|c| def.card_name(c)),
+                card_id: card,
+            }
         }
     }
 }
@@ -351,22 +432,37 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
     let mut values = printed.clone();
     let mut changed = vec![];
     for k in keys {
-        let Some(v) = super::values::value(def, i, &k) else { continue };
+        let Some(v) = super::values::value(def, i, &k) else {
+            continue;
+        };
         if printed.get(&k) != Some(&v) {
             changed.push(k.clone());
         }
         values.insert(k, v);
     }
-    let keywords = super::values::keywords(def, i).into_iter().map(|(id, values)| KeywordView { name: def.keyword_name(&id), id, values }).collect();
+    let keywords = super::values::keywords(def, i)
+        .into_iter()
+        .map(|(id, values)| KeywordView {
+            name: def.keyword_name(&id),
+            id,
+            values,
+        })
+        .collect();
     let activated = super::values::abilities(def, i)
         .into_iter()
         .filter_map(|h| match &h.ability.trigger {
-            crate::setup::ability::Trigger::Activated { once_per_turn, .. } => Some(ActivatedView {
-                name: if h.ability.name.is_empty() { "Activate".into() } else { h.ability.name.clone() },
-                once_per_turn: *once_per_turn,
-                used_this_turn: i.used_this_turn.contains(&h.ability.id),
-                id: h.ability.id,
-            }),
+            crate::setup::ability::Trigger::Activated { once_per_turn, .. } => {
+                Some(ActivatedView {
+                    name: if h.ability.name.is_empty() {
+                        "Activate".into()
+                    } else {
+                        h.ability.name.clone()
+                    },
+                    once_per_turn: *once_per_turn,
+                    used_this_turn: i.used_this_turn.contains(&h.ability.id),
+                    id: h.ability.id,
+                })
+            }
             _ => None,
         })
         .collect();
@@ -392,26 +488,62 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
 
 /// Remove card identities the viewer may not know.
 fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
-    let controller = |id: &Option<InstanceId>| id.and_then(|i| s.instances.get(&i)).map(|i| i.controller);
+    let controller =
+        |id: &Option<InstanceId>| id.and_then(|i| s.instances.get(&i)).map(|i| i.controller);
     match e {
-        Event::CardMoved { instance, card_id: _, from, to, cause, face_down } => {
+        Event::CardMoved {
+            instance,
+            card_id: _,
+            from,
+            to,
+            cause,
+            face_down,
+        } => {
             let c = controller(instance);
-            let to_seen = can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c));
+            let to_seen =
+                can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c));
             if can_see_ref(def, s, from, viewer, c) || to_seen {
                 e.clone()
             } else {
                 // A card that arrives face down keeps its number, so it can be pointed at.
-                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) { *instance } else { None };
-                Event::CardMoved { instance: keep, card_id: None, from: from.clone(), to: to.clone(), cause: *cause, face_down: *face_down }
+                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) {
+                    *instance
+                } else {
+                    None
+                };
+                Event::CardMoved {
+                    instance: keep,
+                    card_id: None,
+                    from: from.clone(),
+                    to: to.clone(),
+                    cause: *cause,
+                    face_down: *face_down,
+                }
             }
         }
-        Event::CardPlayed { instance, player, to, face_down, .. } => {
+        Event::CardPlayed {
+            instance,
+            player,
+            to,
+            face_down,
+            ..
+        } => {
             let c = controller(instance);
             if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c)) {
                 e.clone()
             } else {
-                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) { *instance } else { None };
-                Event::CardPlayed { instance: keep, card_id: None, player: *player, to: to.clone(), face_down: *face_down }
+                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) {
+                    *instance
+                } else {
+                    None
+                };
+                Event::CardPlayed {
+                    instance: keep,
+                    card_id: None,
+                    player: *player,
+                    to: to.clone(),
+                    face_down: *face_down,
+                }
             }
         }
         Event::CardStateChanged { instance, .. } => {
@@ -425,39 +557,89 @@ fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
                 out
             }
         }
-        Event::ValueChanged { instance, field, from, to, .. } => {
+        Event::ValueChanged {
+            instance,
+            field,
+            from,
+            to,
+            ..
+        } => {
             let visible = instance
                 .and_then(|i| s.instances.get(&i))
                 .is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)));
             if visible {
                 e.clone()
             } else {
-                Event::ValueChanged { instance: None, card_id: None, field: field.clone(), from: from.clone(), to: to.clone() }
+                Event::ValueChanged {
+                    instance: None,
+                    card_id: None,
+                    field: field.clone(),
+                    from: from.clone(),
+                    to: to.clone(),
+                }
             }
         }
         Event::AbilityTriggered { source, .. }
         | Event::AbilityActivated { source, .. }
         | Event::AbilityResolved { source, .. }
         | Event::AbilityFizzled { source, .. }
-        | Event::CounterChanged { instance: source, .. }
-        | Event::KeywordChanged { instance: source, .. }
-        | Event::CardAttached { instance: source, .. }
-        | Event::CardDetached { instance: source, .. }
-        | Event::TokenCreated { instance: source, .. } => {
+        | Event::CounterChanged {
+            instance: source, ..
+        }
+        | Event::KeywordChanged {
+            instance: source, ..
+        }
+        | Event::CardAttached {
+            instance: source, ..
+        }
+        | Event::CardDetached {
+            instance: source, ..
+        }
+        | Event::TokenCreated {
+            instance: source, ..
+        } => {
             if source.is_none_or(|id| visible(def, s, id, viewer)) {
                 return e.clone();
             }
             let mut out = e.clone();
             match &mut out {
-                Event::AbilityTriggered { source, card_id, .. }
-                | Event::AbilityActivated { source, card_id, .. }
-                | Event::AbilityResolved { source, card_id, .. }
-                | Event::AbilityFizzled { source, card_id, .. }
-                | Event::CounterChanged { instance: source, card_id, .. }
-                | Event::KeywordChanged { instance: source, card_id, .. }
-                | Event::CardAttached { instance: source, card_id, .. }
-                | Event::CardDetached { instance: source, card_id, .. }
-                | Event::TokenCreated { instance: source, card_id, .. } => {
+                Event::AbilityTriggered {
+                    source, card_id, ..
+                }
+                | Event::AbilityActivated {
+                    source, card_id, ..
+                }
+                | Event::AbilityResolved {
+                    source, card_id, ..
+                }
+                | Event::AbilityFizzled {
+                    source, card_id, ..
+                }
+                | Event::CounterChanged {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::KeywordChanged {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::CardAttached {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::CardDetached {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::TokenCreated {
+                    instance: source,
+                    card_id,
+                    ..
+                } => {
                     *source = None;
                     *card_id = None;
                 }
@@ -482,25 +664,70 @@ fn zone_words(def: &GameDef, z: &ZoneRef) -> String {
 
 /// One log line in words.
 pub fn describe(def: &GameDef, e: &Event) -> String {
-    let card = |id: &Option<String>| id.as_deref().map(|c| def.card_name(c)).unwrap_or_else(|| "a card".into());
+    let card = |id: &Option<String>| {
+        id.as_deref()
+            .map(|c| def.card_name(c))
+            .unwrap_or_else(|| "a card".into())
+    };
     match e {
-        Event::MatchStarted { first_player } => format!("The match starts. {} goes first.", player(*first_player)),
+        Event::MatchStarted { first_player } => {
+            format!("The match starts. {} goes first.", player(*first_player))
+        }
         Event::TurnStarted { player: p, turn } => format!("Turn {turn}: {}.", player(*p)),
         Event::PhaseStarted { phase, .. } => format!("{} phase.", def.phase_name(phase)),
-        Event::CardMoved { card_id, from, to, cause, .. } => match cause {
+        Event::CardMoved {
+            card_id,
+            from,
+            to,
+            cause,
+            ..
+        } => match cause {
             MoveCause::Draw | MoveCause::Setup if from.zone == def.deck_zone => {
-                format!("{} drew {}.", player(from.owner.unwrap_or(0)), card(card_id))
+                format!(
+                    "{} drew {}.",
+                    player(from.owner.unwrap_or(0)),
+                    card(card_id)
+                )
             }
             MoveCause::Play => format!("{} moved to {}.", card(card_id), zone_words(def, to)),
-            MoveCause::Discard => format!("{} discarded {}.", player(from.owner.unwrap_or(0)), card(card_id)),
-            MoveCause::StateCheck => format!("{} was moved to {} by a state check.", card(card_id), zone_words(def, to)),
-            _ => format!("{} moved from {} to {}.", card(card_id), zone_words(def, from), zone_words(def, to)),
+            MoveCause::Discard => format!(
+                "{} discarded {}.",
+                player(from.owner.unwrap_or(0)),
+                card(card_id)
+            ),
+            MoveCause::StateCheck => format!(
+                "{} was moved to {} by a state check.",
+                card(card_id),
+                zone_words(def, to)
+            ),
+            _ => format!(
+                "{} moved from {} to {}.",
+                card(card_id),
+                zone_words(def, from),
+                zone_words(def, to)
+            ),
         },
-        Event::CardPlayed { card_id, player: p, to, face_down, .. } => {
+        Event::CardPlayed {
+            card_id,
+            player: p,
+            to,
+            face_down,
+            ..
+        } => {
             let how = if *face_down { " face down" } else { "" };
-            format!("{} played {}{how} to {}.", player(*p), card(card_id), def.zone_name(&to.zone))
+            format!(
+                "{} played {}{how} to {}.",
+                player(*p),
+                card(card_id),
+                def.zone_name(&to.zone)
+            )
         }
-        Event::CardStateChanged { card_id, state, value, .. } => {
+        Event::CardStateChanged {
+            card_id,
+            state,
+            value,
+            ..
+        } => {
             let what = match (state, value) {
                 (CardStateKind::Tapped, true) => "was tapped",
                 (CardStateKind::Tapped, false) => "was untapped",
@@ -509,45 +736,131 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             };
             format!("{} {what}.", card(card_id))
         }
-        Event::ResourceChanged { player: p, resource, from, to } => {
-            format!("{}'s {} went from {from} to {to}.", player(*p), def.resource_name(resource))
+        Event::ResourceChanged {
+            player: p,
+            resource,
+            from,
+            to,
+        } => {
+            format!(
+                "{}'s {} went from {from} to {to}.",
+                player(*p),
+                def.resource_name(resource)
+            )
         }
-        Event::PoolChanged { player: p, element, from, to } => {
-            format!("{}'s {} pool went from {from} to {to}.", player(*p), def.element_name(element))
+        Event::PoolChanged {
+            player: p,
+            element,
+            from,
+            to,
+        } => {
+            format!(
+                "{}'s {} pool went from {from} to {to}.",
+                player(*p),
+                def.element_name(element)
+            )
         }
-        Event::ValueChanged { card_id, field, from, to, .. } => {
-            format!("{}'s {field} changed from {} to {}.", card(card_id), plain(from), plain(to))
+        Event::ValueChanged {
+            card_id,
+            field,
+            from,
+            to,
+            ..
+        } => {
+            format!(
+                "{}'s {field} changed from {} to {}.",
+                card(card_id),
+                plain(from),
+                plain(to)
+            )
         }
         Event::Shuffled { zone } => format!("{} was shuffled.", zone_words(def, zone)),
-        Event::DrawFailed { player: p } => format!("{} could not draw: the {} is empty.", player(*p), def.zone_name(&def.deck_zone)),
+        Event::DrawFailed { player: p } => format!(
+            "{} could not draw: the {} is empty.",
+            player(*p),
+            def.zone_name(&def.deck_zone)
+        ),
         Event::Note { text } => text.clone(),
         Event::TurnEnded { player: p, turn } => format!("{}'s turn {turn} ends.", player(*p)),
-        Event::AbilityTriggered { card_id, controller, ability, .. } => {
-            format!("{} triggered ({}, {}).", ability, card(card_id), player(*controller))
+        Event::AbilityTriggered {
+            card_id,
+            controller,
+            ability,
+            ..
+        } => {
+            format!(
+                "{} triggered ({}, {}).",
+                ability,
+                card(card_id),
+                player(*controller)
+            )
         }
-        Event::AbilityActivated { card_id, controller, ability, .. } => {
-            format!("{} used {} of {}.", player(*controller), ability, card(card_id))
+        Event::AbilityActivated {
+            card_id,
+            controller,
+            ability,
+            ..
+        } => {
+            format!(
+                "{} used {} of {}.",
+                player(*controller),
+                ability,
+                card(card_id)
+            )
         }
         Event::AbilityResolved { ability, .. } => format!("{ability} resolved."),
-        Event::AbilityFizzled { ability, reason, .. } => format!("{ability} did nothing: {reason}."),
-        Event::CounterChanged { card_id, name, from, to, .. } => format!("{}'s {name} counters went from {from} to {to}.", card(card_id)),
-        Event::KeywordChanged { card_id, keyword, gained, .. } => {
+        Event::AbilityFizzled {
+            ability, reason, ..
+        } => format!("{ability} did nothing: {reason}."),
+        Event::CounterChanged {
+            card_id,
+            name,
+            from,
+            to,
+            ..
+        } => format!(
+            "{}'s {name} counters went from {from} to {to}.",
+            card(card_id)
+        ),
+        Event::KeywordChanged {
+            card_id,
+            keyword,
+            gained,
+            ..
+        } => {
             if *gained {
                 format!("{} gained {}.", card(card_id), def.keyword_name(keyword))
             } else {
                 format!("{} lost {}.", card(card_id), def.keyword_name(keyword))
             }
         }
-        Event::CardAttached { card_id, .. } => format!("{} was attached to another card.", card(card_id)),
+        Event::CardAttached { card_id, .. } => {
+            format!("{} was attached to another card.", card(card_id))
+        }
         Event::CardDetached { card_id, .. } => format!("{} was detached.", card(card_id)),
-        Event::TokenCreated { card_id, player: p, to, .. } => format!("{} got a {} token in {}.", player(*p), card(card_id), def.zone_name(&to.zone)),
-        Event::ChoiceRequested { player: p, prompt } => format!("{} must choose: {prompt}", player(*p)),
+        Event::TokenCreated {
+            card_id,
+            player: p,
+            to,
+            ..
+        } => format!(
+            "{} got a {} token in {}.",
+            player(*p),
+            card(card_id),
+            def.zone_name(&to.zone)
+        ),
+        Event::ChoiceRequested { player: p, prompt } => {
+            format!("{} must choose: {prompt}", player(*p))
+        }
         Event::PlayerLost { player: p, reason } => format!("{} lost: {reason}.", player(*p)),
         Event::PlayerWon { player: p, reason } => format!("{} won: {reason}.", player(*p)),
         Event::MatchEnded { winners, .. } => match winners.as_slice() {
             [] => "The match ended with no winner.".into(),
             [w] => format!("The match is over. {} wins.", player(*w)),
-            ws => format!("The match is over. Winners: {}.", ws.iter().map(|w| player(*w)).collect::<Vec<_>>().join(", ")),
+            ws => format!(
+                "The match is over. Winners: {}.",
+                ws.iter().map(|w| player(*w)).collect::<Vec<_>>().join(", ")
+            ),
         },
     }
 }

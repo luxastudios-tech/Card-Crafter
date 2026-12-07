@@ -298,7 +298,14 @@ pub const REF_OPPONENT: &str = "opponent";
 pub const REF_TRIGGER: &str = "trigger";
 pub const REF_TRIGGER_PLAYER: &str = "triggerPlayer";
 pub const REF_EACH: &str = "each";
-pub const RESERVED_REFS: [&str; 6] = [REF_THIS, REF_CONTROLLER, REF_OPPONENT, REF_TRIGGER, REF_TRIGGER_PLAYER, REF_EACH];
+pub const RESERVED_REFS: [&str; 6] = [
+    REF_THIS,
+    REF_CONTROLLER,
+    REF_OPPONENT,
+    REF_TRIGGER,
+    REF_TRIGGER_PLAYER,
+    REF_EACH,
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
@@ -376,7 +383,12 @@ pub struct StepOption {
 pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) -> Option<&'a Step> {
     for s in list {
         match s {
-            Step::May { key, steps, otherwise, .. } => match decided.get(key) {
+            Step::May {
+                key,
+                steps,
+                otherwise,
+                ..
+            } => match decided.get(key) {
                 None => return Some(s),
                 Some(0) => {
                     if let Some(x) = next_decision(steps, decided) {
@@ -392,7 +404,10 @@ pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) ->
             Step::ChooseOne { key, options, .. } => match decided.get(key) {
                 None => return Some(s),
                 Some(i) => {
-                    if let Some(x) = options.get(*i).and_then(|o| next_decision(&o.steps, decided)) {
+                    if let Some(x) = options
+                        .get(*i)
+                        .and_then(|o| next_decision(&o.steps, decided))
+                    {
                         return Some(x);
                     }
                 }
@@ -412,7 +427,9 @@ pub enum Duration {
     EndOfTurn,
     EndOfPhase,
     /// Until the end of this many turns (counting the current one).
-    Turns { turns: u32 },
+    Turns {
+        turns: u32,
+    },
     /// While the ability's card stays in the zone it is in now.
     WhileSourceInZone,
 }
@@ -457,7 +474,11 @@ pub fn keyword_entries(v: &Value) -> Vec<(String, Map<String, Value>)> {
             Value::String(s) => Some((s.clone(), Map::new())),
             Value::Object(o) => {
                 let id = o.get("id")?.as_str()?.to_string();
-                let values = o.get("values").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                let values = o
+                    .get("values")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                    .unwrap_or_default();
                 Some((id, values))
             }
             _ => None,

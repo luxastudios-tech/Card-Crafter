@@ -3,6 +3,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AddonProjectView,
+  AddonReport,
+  InstallOptions,
+  InstallPlan,
+  InstallReport,
+  InstalledAddon,
   Deck,
   DeckEntry,
   DeckImport,
@@ -74,6 +80,8 @@ export const api = {
   listProjects: () => call<ListedProject[]>("list_projects"),
   createProject: (name: string, description: string, includeDemo = false) =>
     call<ProjectView>("create_project", { name, description, includeDemo }),
+  createProjectFromAddon: (name: string, description: string, path: string, options: InstallOptions) =>
+    call<AddonProjectView>("create_project_from_addon", { name, description, path, options }),
   openProject: (path: string) => call<ProjectView>("open_project", { path }),
   closeProject: () => call<void>("close_project"),
   currentProject: () => call<ProjectView | null>("current_project"),
@@ -154,6 +162,11 @@ export const api = {
   testMatchCommand: (player: number, command: MatchCommand, viewer: Viewer) => call<BenchView>("test_match_command", { player, command, viewer }),
   restartTestMatch: (viewer: Viewer) => call<BenchView>("restart_test_match", { viewer }),
   endTestMatch: () => call<void>("end_test_match"),
+  inspectAddon: (path: string) => call<AddonReport>("inspect_addon", { path }),
+  planAddonInstall: (path: string) => call<InstallPlan>("plan_addon_install", { path }),
+  previewAddonInstall: (path: string, options: InstallOptions) => call<InstallReport>("preview_addon_install", { path, options }),
+  installAddon: (path: string, options: InstallOptions) => call<InstallReport>("install_addon", { path, options }),
+  installedAddons: () => call<InstalledAddon[]>("installed_addons"),
   demoDecks: () => call<DemoDeck[]>("demo_decks"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),
   logFrontendError: (message: string, stack?: string) => call<void>("log_frontend_error", { message, stack }),

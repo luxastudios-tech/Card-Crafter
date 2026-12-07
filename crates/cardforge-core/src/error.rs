@@ -26,7 +26,9 @@ pub enum CoreError {
     AlreadyExists(String),
     #[error("project is locked by another CardForge window: {0}")]
     Locked(PathBuf),
-    #[error("project was saved by a newer CardForge (needs {required}); this version is {current}")]
+    #[error(
+        "project was saved by a newer CardForge (needs {required}); this version is {current}"
+    )]
     TooNew { required: String, current: String },
     #[error("unsupported file type: {0}")]
     UnsupportedType(String),
@@ -40,7 +42,10 @@ pub enum CoreError {
 
 impl CoreError {
     pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
-        CoreError::Io { path: path.into(), source }
+        CoreError::Io {
+            path: path.into(),
+            source,
+        }
     }
 
     /// Stable identifier used by the UI and by tests.

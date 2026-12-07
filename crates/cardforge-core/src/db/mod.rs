@@ -29,6 +29,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration { version: 3, name: "card_management", sql: include_str!("../../migrations/0003_card_management.sql") },
     Migration { version: 4, name: "templates", sql: include_str!("../../migrations/0004_templates.sql") },
     Migration { version: 5, name: "decks", sql: include_str!("../../migrations/0005_decks.sql") },
+    Migration { version: 6, name: "addons", sql: include_str!("../../migrations/0006_addons.sql") },
 ];
 
 /// Latest schema version this build understands.
@@ -60,7 +61,10 @@ pub struct Database {
 
 impl std::fmt::Debug for Database {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Database").field("path", &self.path).field("mode", &self.mode).finish()
+        f.debug_struct("Database")
+            .field("path", &self.path)
+            .field("mode", &self.mode)
+            .finish()
     }
 }
 
@@ -73,14 +77,25 @@ impl Database {
     }
 
     /// Same as [`Database::open`] with an explicit migration list (used by tests).
-    pub fn open_with(path: &Path, backup_dir: &Path, migrations: &[Migration]) -> CoreResult<(Self, OpenReport)> {
+    pub fn open_with(
+        path: &Path,
+        backup_dir: &Path,
+        migrations: &[Migration],
+    ) -> CoreResult<(Self, OpenReport)> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).at(dir)?;
         }
         let mut conn = Connection::open(path)?;
         configure(&conn, OpenMode::ReadWrite)?;
         let report = migrate(&mut conn, path, backup_dir, migrations)?;
-        Ok((Self { conn: Mutex::new(conn), path: path.into(), mode: OpenMode::ReadWrite }, report))
+        Ok((
+            Self {
+                conn: Mutex::new(conn),
+                path: path.into(),
+                mode: OpenMode::ReadWrite,
+            },
+            report,
+        ))
     }
 
     /// Open without migrating or writing. Used for projects saved by a newer
@@ -89,9 +104,16 @@ impl Database {
         if !path.exists() {
             return Err(CoreError::NotFound(path.display().to_string()));
         }
-        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
         configure(&conn, OpenMode::ReadOnly)?;
-        Ok(Self { conn: Mutex::new(conn), path: path.into(), mode: OpenMode::ReadOnly })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path: path.into(),
+            mode: OpenMode::ReadOnly,
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -108,7 +130,10 @@ impl Database {
     }
 
     /// Run `f` in a transaction. Commits if `f` returns `Ok`, rolls back otherwise.
-    pub fn with_transaction<T>(&self, f: impl FnOnce(&Transaction<'_>) -> CoreResult<T>) -> CoreResult<T> {
+    pub fn with_transaction<T>(
+        &self,
+        f: impl FnOnce(&Transaction<'_>) -> CoreResult<T>,
+    ) -> CoreResult<T> {
         if self.mode == OpenMode::ReadOnly {
             return Err(CoreError::Validation("project is open read-only".into()));
         }
@@ -135,7 +160,9 @@ impl Database {
     pub fn integrity_problems(&self) -> CoreResult<Vec<String>> {
         let conn = self.conn();
         let mut stmt = conn.prepare("PRAGMA quick_check")?;
-        let rows: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        let rows: Vec<String> = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
         Ok(rows.into_iter().filter(|r| r != "ok").collect())
     }
 
@@ -163,10 +190,20 @@ impl Database {
     }
 
     /// Append an entry to the audit log inside an existing transaction.
-    pub fn audit(tx: &Transaction<'_>, action: &str, subject: &str, details: &serde_json::Value) -> CoreResult<()> {
+    pub fn audit(
+        tx: &Transaction<'_>,
+        action: &str,
+        subject: &str,
+        details: &serde_json::Value,
+    ) -> CoreResult<()> {
         tx.execute(
             "INSERT INTO audit_log(at, action, subject, details) VALUES (?1, ?2, ?3, ?4)",
-            rusqlite::params![crate::fsutil::now_iso(), action, subject, details.to_string()],
+            rusqlite::params![
+                crate::fsutil::now_iso(),
+                action,
+                subject,
+                details.to_string()
+            ],
         )?;
         Ok(())
     }
@@ -207,10 +244,19 @@ fn has_user_tables(conn: &Connection) -> CoreResult<bool> {
     Ok(n > 0)
 }
 
-fn migrate(conn: &mut Connection, path: &Path, backup_dir: &Path, migrations: &[Migration]) -> CoreResult<OpenReport> {
+fn migrate(
+    conn: &mut Connection,
+    path: &Path,
+    backup_dir: &Path,
+    migrations: &[Migration],
+) -> CoreResult<OpenReport> {
     let latest = migrations.last().map(|m| m.version).unwrap_or(0);
     let current = user_version(conn)?;
-    let mut report = OpenReport { from_version: current, to_version: current, ..Default::default() };
+    let mut report = OpenReport {
+        from_version: current,
+        to_version: current,
+        ..Default::default()
+    };
 
     if current > latest {
         return Err(CoreError::TooNew {
