@@ -286,7 +286,7 @@ pub fn braced_tokens(text: &str) -> Vec<&str> {
 }
 
 /// Ids referenced by fields of `kind` on a card.
-fn refs_of_kind<'a>(card: &'a Card, ty: &CardTypeData, kind: FieldKind) -> Vec<&'a str> {
+pub(crate) fn refs_of_kind<'a>(card: &'a Card, ty: &CardTypeData, kind: FieldKind) -> Vec<&'a str> {
     ty.fields.iter().filter(|f| f.kind == kind).flat_map(|f| card.values.get(&f.id).map(strings).unwrap_or_default()).collect()
 }
 

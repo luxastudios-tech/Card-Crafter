@@ -3,6 +3,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Deck,
+  DeckEntry,
+  DeckImport,
+  DeckInput,
+  DeckReport,
   AppConfig,
   AppInfo,
   Asset,
@@ -105,6 +110,16 @@ export const api = {
   previewRuleset: (file: string) => call<RulesetPreview>("preview_ruleset", { file }),
   importRuleset: (file: string, options: RulesetImportOptions, confirmed: boolean) =>
     call<RulesetImportReport>("import_ruleset", { file, options, confirmed }),
+  listDecks: () => call<Deck[]>("list_decks"),
+  getDeck: (id: string) => call<Deck>("get_deck", { id }),
+  saveDeck: (input: DeckInput) => call<Deck>("save_deck", { input }),
+  renameDeck: (id: string, name: string) => call<Deck>("rename_deck", { id, name }),
+  duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
+  deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
+  checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
+  checkDeckCards: (cards: DeckEntry[]) => call<DeckReport>("check_deck_cards", { cards }),
+  exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
+  importDeck: (file: string) => call<DeckImport>("import_deck", { file }),
   listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),
   queryCards: (query: CardQuery) => call<CardPage>("query_cards", { query }),
   getCard: (id: string) => call<Card>("get_card", { id }),

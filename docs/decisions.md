@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Decks are stored per project (migration 5) as card ids with counts; decks may be saved while they break the rules, and are checked against the game's deck rules when shown and before a match | Approved plan; works in progress should be saveable, and rule changes should not destroy decks |
+| 2026-12-07 | Copy limit precedence: the card type's limit, else the lowest matching rarity limit, else the game's limit | The most specific rule wins |
+| 2026-12-07 | Deck rules are data (sizes, copies, allowed elements, most elements, counted rules with a filter and a minimum/maximum), not scripts | Visual editing first; covers common limits without code |
+| 2026-12-07 | Deck files (`.cfdeck`, format `cardforge-deck` v1) carry card names next to ids; import matches by id, then by name | Decks can move between projects whose cards have other ids |
+| 2026-12-07 | The demo rules' minimum deck size is 15 (was 30) | Keeps the 15-card demo decks valid |
 | 2026-12-07 | Addons plan approved by the project owner: [plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn). New core module `addons`; addons start after Phase 5 and before the Deck Builder; packs cannot bring rules in version 1; `.cfeffect` becomes an effects-only addon; a global addon library folder; signing waits for Phase 9 | Owner review |
 | 2026-12-07 | Addon content is the rule set format with stable item keys (`element.fire`) in place of project ids; any text value equal to a key is a reference, assets are referenced by package path, dependency items as `addon:key` | Reuses the rule set data and remapping; keys survive renames, so updates can recognise items |
 | 2026-12-07 | Checking an addon installs its content into a throwaway in-memory database with the normal validators and reference checks | A package that passes cannot fail an install into an empty project for content reasons; no second validator to keep in step |

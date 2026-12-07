@@ -579,6 +579,49 @@ pub struct DeckRules {
     pub max_copies: Option<u32>,
     /// Rarity id -> copy limit, overriding `max_copies`.
     pub max_copies_by_rarity: BTreeMap<String, u32>,
+    /// Elements a deck may use; empty means any. Cards with no element are
+    /// always allowed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub allowed_elements: Vec<String>,
+    /// Most different elements one deck may mix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_elements: Option<u32>,
+    /// Creator-defined rules: how many cards matching a filter a deck must
+    /// or may have ("at most 3 Spells", "at least 1 Legendary").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<DeckRule>,
+}
+
+/// One creator-defined deck rule.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DeckRule {
+    /// Shown when the rule is broken, such as "Spells".
+    pub name: String,
+    pub filter: DeckCardFilter,
+    /// Fewest matching cards (counting copies).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    /// Most matching cards (counting copies).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+/// Which cards a deck rule counts. Unset parts match anything.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DeckCardFilter {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_type_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rarity_id: Option<String>,
+    /// A tag in any of the card's tag fields (case-insensitive).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
 }
 
 
