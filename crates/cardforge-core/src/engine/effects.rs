@@ -27,6 +27,8 @@ pub struct Exec {
     pub ongoing: Option<String>,
     /// Answers to the ability's "you may" and "choose one" steps.
     pub decisions: BTreeMap<String, usize>,
+    /// The stack entry this ability responds to (see `cardforge.negate`).
+    pub responds_to: Option<u32>,
 }
 
 fn int(v: Option<&Value>) -> i64 {
@@ -705,6 +707,7 @@ impl Runner<'_> {
                     phase,
                 });
             }
+            "cardforge.negate" => self.negate(p, ex),
             "cardforge.shuffle" => {
                 let Some(zone) = text(p.get("zone")) else {
                     return;
@@ -847,6 +850,61 @@ impl Runner<'_> {
                 instance: Some(id),
                 card_id,
             });
+        }
+    }
+}
+
+impl Runner<'_> {
+    /// `cardforge.negate`: cancel the stack entry this ability responds to.
+    fn negate(&mut self, p: &Map<String, Value>, ex: &Exec) {
+        let Some(target) = ex.responds_to else {
+            self.note("There was nothing to negate.");
+            return;
+        };
+        let Some(pos) = self.s.stack.iter().position(|e| e.id == target) else {
+            self.note(
+                "The ability it responded to has already resolved, so there was nothing to negate.",
+            );
+            return;
+        };
+        let e = self.s.stack[pos].clone();
+        let name = self.ability_name(&e);
+        if text(p.get("whose")).as_deref() != Some("any") && e.controller == ex.controller {
+            self.note(format!(
+                "{name} is not an opponent's, so it was not negated."
+            ));
+            return;
+        }
+        let card = e.source.and_then(|s| self.s.instances.get(&s)).cloned();
+        if let Some(t) = text(p.get("cardType")) {
+            let matches = card
+                .as_ref()
+                .and_then(|i| self.def.cards.get(&i.card_id))
+                .is_some_and(|c| c.card_type_id == t);
+            if !matches {
+                self.note(format!(
+                    "{name} is not from a {} card, so it was not negated.",
+                    self.def.type_name(&t)
+                ));
+                return;
+            }
+        }
+        self.s.stack.remove(pos);
+        self.emit(Event::AbilityFizzled {
+            source: e.source,
+            card_id: card.as_ref().map(|i| i.card_id.clone()),
+            ability: name,
+            reason: "it was negated".into(),
+        });
+        if let (Some(zone), Some(i)) = (text(p.get("moveTo")), card) {
+            let shared = self.def.zone(&zone).is_some_and(|z| z.shared);
+            let owner = if shared { None } else { Some(i.owner) };
+            if let Some(to) = self.zone_index(&zone, owner) {
+                if i.zone != to {
+                    self.detach(i.id);
+                    self.move_card(i.id, to, Position::Top, MoveCause::Effect);
+                }
+            }
         }
     }
 }

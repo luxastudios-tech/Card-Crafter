@@ -4,6 +4,9 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Phase 7 plan approved by the project owner: [plan](https://claude.ai/artifact/2aNcCPxMCZLKYN23Npfbu6). Responding, the game table, signed `.cfgame` publishing and a separate CardForge Player program with standalone export | Owner review |
+| 2026-12-07 | Responding is a rules setting, off by default; matches with it off run the old code path unchanged | Existing projects and tests keep their exact behavior and state hashes |
+| 2026-12-07 | Negate cancels the entry an ability responds to (recorded on the stack entry) instead of a new target kind for stack entries | Covers counters and negation without changing every effect that handles targets |
 | 2026-12-07 | Addon installs: name clashes default to rename ("Fire (Addon name)"), project rules are kept by default, sample cards are off by default, and replacing anything needs confirmation | Installing an addon never silently changes what the user already has |
 | 2026-12-07 | The install preview is the real install inside a rolled-back transaction; the install writes a pre-addon backup and removes copied files if it fails | The preview cannot differ from the install, and a failed install leaves the project as it was |
 | 2026-12-07 | Installed items are tracked in `addon_items` with a copy of the installed name and data and its SHA-256 | Updates (milestone 4) can tell user edits from addon content without a diff of every field |

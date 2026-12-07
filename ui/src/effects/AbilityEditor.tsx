@@ -167,6 +167,20 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
             <input type="checkbox" checked={!!value.oncePerTurn} disabled={disabled} onChange={(e) => onChange({ ...value, oncePerTurn: e.target.checked })} />
             Once per turn
           </label>
+          <Pick
+            label="Speed"
+            value={value.speed ?? "normal"}
+            options={[
+              { value: "normal", label: "Normal (your own turn)" },
+              { value: "response", label: "Response (also in response)" },
+            ]}
+            disabled={disabled}
+            onChange={(sp) => onChange({ ...value, speed: sp === "response" ? "response" : undefined })}
+          />
+          <label className="check" title="A trap: the card is set face down and this ability is used from there, which turns it face up">
+            <input type="checkbox" checked={!!value.fromFaceDown} disabled={disabled} onChange={(e) => onChange({ ...value, fromFaceDown: e.target.checked || undefined })} />
+            Can be used while face down (turns it face up)
+          </label>
         </>
       );
       break;

@@ -23,7 +23,7 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
@@ -97,7 +97,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-three official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -113,6 +113,7 @@ Twenty-three official effects, each described by the same kind of manifest a cus
 | `cardforge.modify-resource`, `cardforge.modify-pool` | Add to, subtract from or set a resource or an element pool |
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
+| `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.

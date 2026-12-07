@@ -155,6 +155,34 @@ pub struct StackEntry {
     /// index) steps, by step key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub decisions: BTreeMap<String, usize>,
+    /// With responses on: the entry that was on top of the stack when this
+    /// one was put there (what it responds to).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub responds_to: Option<u32>,
+    /// With responses on: every player has passed on this entry, so it may
+    /// resolve.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answered: bool,
+}
+
+/// With responses on: the player who may respond now, and who has passed
+/// in a row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Priority {
+    pub player: usize,
+    #[serde(default)]
+    pub passed: Vec<usize>,
+}
+
+/// What happens once a response window at the end of a phase closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Resume {
+    /// Move on to the next phase.
+    NextPhase { turn: u32 },
+    /// Keep ending the turn.
+    EndTurn { turn: u32 },
 }
 
 /// A target choice the engine is waiting for.
@@ -273,6 +301,17 @@ pub struct MatchState {
     /// every ability waiting to resolve has resolved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goto: Option<GoTo>,
+    /// With responses on: who may respond now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<Priority>,
+    /// With responses on: what to do once the current window closes with
+    /// nothing waiting (moving on from a phase that has a response window).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<Resume>,
+    /// The phase (turn, phase index) whose end-of-phase window has already
+    /// been offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_window: Option<(u32, usize)>,
 }
 
 /// Where "go to phase" is taking the turn.
@@ -332,6 +371,8 @@ pub enum Command {
         #[serde(default)]
         pool_payment: BTreeMap<String, i64>,
     },
+    /// Pass: do not respond (responses on).
+    Pass,
     /// Answer the pending choice with indexes into its options.
     #[serde(rename_all = "camelCase")]
     Choose {
@@ -481,6 +522,9 @@ pub enum Event {
     /// Something the engine could not do yet or chose to skip, in words.
     #[serde(rename_all = "camelCase")]
     Note { text: String },
+    /// A player chose not to respond.
+    #[serde(rename_all = "camelCase")]
+    Passed { player: usize },
     #[serde(rename_all = "camelCase")]
     TurnEnded { player: usize, turn: u32 },
     #[serde(rename_all = "camelCase")]

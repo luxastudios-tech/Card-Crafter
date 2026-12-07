@@ -7,7 +7,7 @@
 //! Nothing here knows about a particular game: zones, fields, resources and
 //! elements are all named by the creator's own keys and ids.
 
-use super::model::{Comparison, Condition, Owner};
+use super::model::{Comparison, Condition, Owner, Speed};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -135,6 +135,13 @@ pub enum Trigger {
         once_per_turn: bool,
         #[serde(default)]
         zone: Option<String>,
+        /// Response: may also be used in response (a "quick effect").
+        #[serde(default, skip_serializing_if = "Speed::is_normal")]
+        speed: Speed,
+        /// May be used while the card is face down (a trap); using it turns
+        /// the card face up first.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_face_down: bool,
     },
     /// No trigger: its steps apply continuously while the card is in `zone`
     /// (default: any Play zone). Only modifier effects are allowed.

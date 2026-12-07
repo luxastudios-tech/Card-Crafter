@@ -24,12 +24,36 @@ pub struct Migration {
 /// The migrations shipped with this build, in order. Never edit a released
 /// migration; add a new one.
 pub const MIGRATIONS: &[Migration] = &[
-    Migration { version: 1, name: "init", sql: include_str!("../../migrations/0001_init.sql") },
-    Migration { version: 2, name: "game_setup", sql: include_str!("../../migrations/0002_game_setup.sql") },
-    Migration { version: 3, name: "card_management", sql: include_str!("../../migrations/0003_card_management.sql") },
-    Migration { version: 4, name: "templates", sql: include_str!("../../migrations/0004_templates.sql") },
-    Migration { version: 5, name: "decks", sql: include_str!("../../migrations/0005_decks.sql") },
-    Migration { version: 6, name: "addons", sql: include_str!("../../migrations/0006_addons.sql") },
+    Migration {
+        version: 1,
+        name: "init",
+        sql: include_str!("../../migrations/0001_init.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "game_setup",
+        sql: include_str!("../../migrations/0002_game_setup.sql"),
+    },
+    Migration {
+        version: 3,
+        name: "card_management",
+        sql: include_str!("../../migrations/0003_card_management.sql"),
+    },
+    Migration {
+        version: 4,
+        name: "templates",
+        sql: include_str!("../../migrations/0004_templates.sql"),
+    },
+    Migration {
+        version: 5,
+        name: "decks",
+        sql: include_str!("../../migrations/0005_decks.sql"),
+    },
+    Migration {
+        version: 6,
+        name: "addons",
+        sql: include_str!("../../migrations/0006_addons.sql"),
+    },
 ];
 
 /// Latest schema version this build understands.

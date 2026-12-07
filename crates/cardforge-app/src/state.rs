@@ -32,7 +32,11 @@ impl AppState {
         let (config_dir, log_dir, documents) = match std::env::var_os("CARDFORGE_DATA_ROOT") {
             Some(root) if !root.is_empty() => {
                 let root = PathBuf::from(root);
-                (root.join("config"), root.join("logs"), root.join("Documents"))
+                (
+                    root.join("config"),
+                    root.join("logs"),
+                    root.join("Documents"),
+                )
             }
             _ => (
                 path.app_config_dir()?,
@@ -56,7 +60,8 @@ impl AppState {
         let (writer, guard) = tracing_appender::non_blocking(appender);
         let _ = tracing_subscriber::fmt()
             .with_env_filter(
-                tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "info".into()),
             )
             .with_writer(writer)
             .with_ansi(false)
@@ -77,7 +82,11 @@ impl AppState {
             }
         }
         Ok(Self {
-            paths: Paths { config_dir, log_dir, official_effects },
+            paths: Paths {
+                config_dir,
+                log_dir,
+                official_effects,
+            },
             store,
             config: Mutex::new(config),
             project: Mutex::new(None),
@@ -111,7 +120,9 @@ impl AppState {
 
     pub fn with_project<T>(&self, f: impl FnOnce(&mut Project) -> CoreResult<T>) -> CoreResult<T> {
         let mut guard = self.project();
-        let p = guard.as_mut().ok_or_else(|| CoreError::Validation("no project is open".into()))?;
+        let p = guard
+            .as_mut()
+            .ok_or_else(|| CoreError::Validation("no project is open".into()))?;
         f(p)
     }
 

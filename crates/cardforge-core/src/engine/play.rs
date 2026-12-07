@@ -56,8 +56,10 @@ impl Runner<'_> {
         if inst.controller != player {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
-        if player != self.s.active_player && !self.s.developer_mode {
-            return Err(EngineError::NotYourTurn);
+        if let Some(card) = self.def.cards.get(&inst.card_id) {
+            self.check_timing(player, self.card_speed(card))?;
+        } else {
+            self.check_timing(player, Default::default())?;
         }
         let hand = self.zone_index(&self.def.hand_zone, Some(player));
         if Some(inst.zone) != hand {
@@ -267,6 +269,8 @@ impl Runner<'_> {
                 targets: BTreeMap::new(),
                 after_play: Some(zone),
                 decisions: BTreeMap::new(),
+                responds_to: None,
+                answered: false,
             };
             self.s.stack.push(entry);
         }

@@ -18,6 +18,7 @@ mod def;
 mod effects;
 mod payment;
 mod play;
+mod priority;
 mod rng;
 mod scripts;
 mod types;
@@ -186,6 +187,9 @@ impl Game {
             next_turn: None,
             scratch: BTreeMap::new(),
             goto: None,
+            priority: None,
+            resume: None,
+            phase_window: None,
         };
         let mut game = Game {
             def,
@@ -336,12 +340,16 @@ pub(crate) struct Runner<'a> {
     pub resolved: usize,
     /// Lua state for custom effects, created when first needed.
     pub(crate) lua: scripts::LuaHost,
+    /// Stack entries that were there before this command (fewer once some
+    /// have resolved): what new entries respond to.
+    pub(crate) stack_base: usize,
 }
 
 impl<'a> Runner<'a> {
     fn new(def: &'a GameDef, s: MatchState) -> Runner<'a> {
         Runner {
             def,
+            stack_base: s.stack.len(),
             s,
             events: vec![],
             resolved: 0,
@@ -806,7 +814,34 @@ impl Runner<'_> {
                 )));
             }
         }
+        if let Some(p) = &self.s.priority {
+            if !matches!(
+                command,
+                Command::Pass
+                    | Command::PlayCard { .. }
+                    | Command::Activate { .. }
+                    | Command::Choose { .. }
+                    | Command::Concede
+            ) && !command.is_developer()
+            {
+                return Err(EngineError::Invalid(format!(
+                    "waiting for Player {} to respond or pass",
+                    p.player + 1
+                )));
+            }
+        }
         match command {
+            Command::Pass => self.pass(player),
+            Command::NextPhase if self.responses_on() => {
+                self.own_turn(player)?;
+                let turn = self.s.turn;
+                self.advance_phase(Resume::NextPhase { turn })
+            }
+            Command::EndTurn if self.responses_on() => {
+                self.own_turn(player)?;
+                let turn = self.s.turn;
+                self.advance_phase(Resume::EndTurn { turn })
+            }
             Command::NextPhase => {
                 self.own_turn(player)?;
                 self.next_phase(self.s.active_player)
@@ -849,6 +884,8 @@ impl Runner<'_> {
                 };
                 let plan = self.plan_play(player, *instance, args)?;
                 self.execute_play(player, *instance, plan, *face_down);
+                // A response: everyone gets to answer it, so passing starts over.
+                self.s.priority = None;
                 Ok(())
             }
             Command::Activate {
@@ -857,8 +894,12 @@ impl Runner<'_> {
                 payment,
                 pool_payment,
             } => {
-                self.own_turn(player)?;
-                self.activate(player, *instance, ability, payment, pool_payment)
+                if self.s.priority.is_none() {
+                    self.own_turn(player)?;
+                }
+                self.activate(player, *instance, ability, payment, pool_payment)?;
+                self.s.priority = None;
+                Ok(())
             }
             Command::Choose { options } => self.choose(player, options),
             Command::Discard { instance } => {
