@@ -20,8 +20,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "cards", label: "Cards", path: "/cards", available: true, requiresProject: true },
   { id: "templates", label: "Templates", path: "/templates", available: true, requiresProject: true },
   { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true },
+  { id: "decks", label: "Deck Builder", path: "/decks", available: true, requiresProject: true },
   { id: "bench", label: "Test bench", path: "/bench", available: true, requiresProject: true },
-  { id: "decks", label: "Deck Builder", path: "/decks", available: false, phase: 6, requiresProject: true },
   { id: "game", label: "Game Studio", path: "/game", available: false, phase: 7, requiresProject: true },
   { id: "settings", label: "Settings", path: "/settings", available: true },
 ];

@@ -26,7 +26,6 @@ import type {
   CardQuery,
   CoreError,
   DeleteReport,
-  DemoDeck,
   DemoRemovalReport,
   GameRules,
   EffectRegistry,
@@ -154,7 +153,7 @@ export const api = {
   testMatchCommand: (player: number, command: MatchCommand, viewer: Viewer) => call<BenchView>("test_match_command", { player, command, viewer }),
   restartTestMatch: (viewer: Viewer) => call<BenchView>("restart_test_match", { viewer }),
   endTestMatch: () => call<void>("end_test_match"),
-  demoDecks: () => call<DemoDeck[]>("demo_decks"),
+  addDemoDecks: () => call<number>("add_demo_decks"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),
   logFrontendError: (message: string, stack?: string) => call<void>("log_frontend_error", { message, stack }),
 };

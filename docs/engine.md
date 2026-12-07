@@ -64,7 +64,7 @@ Abilities, the stack and choices run here too; the full order is in [mechanics.m
 
 ## The test bench
 
-The **Test bench** screen runs one developer match on the open project (`engine::bench`). Pick a card list for each player (one copy per entry, with buttons for the demo decks when the project has their cards), optionally a seed and who goes first, and start. The app keeps one bench match per open project; closing the project ends it.
+The **Test bench** screen runs one developer match on the open project (`engine::bench`). Pick a saved deck for each player (made in the Deck Builder, see [decks.md](decks.md)), optionally a seed and who goes first, and start. Decks that break the deck rules are refused unless "Allow decks that break the rules (testing)" is ticked. The choices are remembered per project on this computer. The app keeps one bench match per open project; closing the project ends it.
 
 - **Acting as** picks the player whose commands the buttons send; **Switch side** flips it, and **Follow the turn** moves it to the active player (or the player who must choose) after each command.
 - **See everything** uses the developer view; **See as Player N** uses that player's own view, so hidden information can be checked exactly as a player would see it.
