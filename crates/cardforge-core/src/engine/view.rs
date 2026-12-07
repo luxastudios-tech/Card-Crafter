@@ -143,6 +143,17 @@ pub struct CardView {
     pub counters: std::collections::BTreeMap<String, i64>,
     pub attached_to: Option<InstanceId>,
     pub token: bool,
+    /// Abilities a player can activate on this card (by `Activate`).
+    pub activated: Vec<ActivatedView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivatedView {
+    pub id: String,
+    pub name: String,
+    pub once_per_turn: bool,
+    pub used_this_turn: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -304,6 +315,18 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         values.insert(k, v);
     }
     let keywords = super::values::keywords(def, i).into_iter().map(|(id, values)| KeywordView { name: def.keyword_name(&id), id, values }).collect();
+    let activated = super::values::abilities(def, i)
+        .into_iter()
+        .filter_map(|h| match &h.ability.trigger {
+            crate::setup::ability::Trigger::Activated { once_per_turn, .. } => Some(ActivatedView {
+                name: if h.ability.name.is_empty() { "Activate".into() } else { h.ability.name.clone() },
+                once_per_turn: *once_per_turn,
+                used_this_turn: i.used_this_turn.contains(&h.ability.id),
+                id: h.ability.id,
+            }),
+            _ => None,
+        })
+        .collect();
     CardView {
         instance: i.id,
         card_id: i.card_id.clone(),
@@ -317,6 +340,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         counters: i.counters.clone(),
         attached_to: i.attached_to,
         token: i.token,
+        activated,
     }
 }
 

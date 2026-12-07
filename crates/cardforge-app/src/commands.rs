@@ -160,6 +160,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
 
 #[tauri::command]
 pub fn close_project(state: State<'_, AppState>) {
+    *bench_guard(&state) = None;
     *state.project() = None;
 }
 
@@ -335,6 +336,74 @@ pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> 
         .cloned()
         .ok_or_else(|| CoreError::NotFound(format!("no effect folder {}", folder.display())))?;
     state.with_project(|p| deps::copy_into_project(p.root(), &effect))
+}
+
+// ------------------------------------------------------------- test bench
+
+use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
+use cardforge_core::engine::{Command, Viewer};
+
+fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+    state.bench.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Run `f` on the bench match of the open project.
+fn with_bench<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
+    state.with_project(|p| {
+        let mut guard = bench_guard(state);
+        match guard.as_mut() {
+            Some(b) if b.project_id == p.summary().id => f(b, p),
+            _ => Err(CoreError::NotFound("no test match is running; start one first".into())),
+        }
+    })
+}
+
+/// Start a developer (hotseat) match on the open project.
+#[tauri::command]
+pub fn start_test_match(state: State<'_, AppState>, setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let bench = state.with_project(|p| Bench::start(p, &reg, setup))?;
+    let view = bench.view(viewer, None)?;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
+}
+
+/// The running test match, or nothing.
+#[tauri::command]
+pub fn test_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Option<BenchView>> {
+    match with_bench(&state, |b, _| b.view(viewer, None)) {
+        Ok(v) => Ok(Some(v)),
+        Err(CoreError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Run a command for a player; a refused command comes back as `error`.
+#[tauri::command]
+pub fn test_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer) -> Cmd<BenchView> {
+    with_bench(&state, |b, _| b.apply(player, command, viewer))
+}
+
+/// Start the match again with the same decks and seed, using the project as it is now.
+#[tauri::command]
+pub fn restart_test_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    with_bench(&state, |b, p| {
+        b.restart(p, &reg)?;
+        b.view(viewer, None)
+    })
+}
+
+/// Ready-made card lists for the demo cards (the bench offers them when
+/// the project has those cards).
+#[tauri::command]
+pub fn demo_decks() -> Vec<cardforge_core::setup::demo::DemoDeck> {
+    cardforge_core::setup::demo::decks()
+}
+
+#[tauri::command]
+pub fn end_test_match(state: State<'_, AppState>) {
+    *bench_guard(&state) = None;
 }
 
 #[derive(Deserialize, Clone, Copy)]

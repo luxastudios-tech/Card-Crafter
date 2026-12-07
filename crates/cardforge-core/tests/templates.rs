@@ -63,7 +63,7 @@ fn demo_templates_are_published_and_used_by_card_types() {
     let s = d.snap();
     assert_eq!(s.templates.len(), 3);
     let unit = d.info("Unit frame");
-    assert_eq!((unit.latest_version, unit.has_draft_changes, unit.card_count, unit.outdated_count), (1, false, 5, 0));
+    assert_eq!((unit.latest_version, unit.has_draft_changes, unit.card_count, unit.outdated_count), (1, false, 14, 0));
     let unit_type: CardTypeData = serde_json::from_value(d.item(SetupKind::CardType, "Unit").data).unwrap();
     assert_eq!(unit_type.template_id.as_deref(), Some(d.id(SetupKind::Template, "Unit frame").as_str()));
     // Cards follow their type's default and are pinned to version 1.
@@ -91,11 +91,11 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     assert_eq!(templates::publish(&d.p, &tpl.id, "Removed rarity gem").unwrap(), 2);
     assert_eq!(templates::publish(&d.p, &tpl.id, "").unwrap(), 2, "nothing changed, no new version");
     let info = d.info("Unit frame");
-    assert_eq!((info.latest_version, info.has_draft_changes, info.outdated_count), (2, false, 5));
+    assert_eq!((info.latest_version, info.has_draft_changes, info.outdated_count), (2, false, 14));
     assert_eq!(d.card("Ember Scout").template_version, Some(1), "cards stay on version 1");
 
     let preview = templates::update_preview(d.p.db(), &tpl.id, 2).unwrap();
-    assert_eq!(preview.cards.len(), 5);
+    assert_eq!(preview.cards.len(), 14);
     let scout_update = preview.cards.iter().find(|c| c.name == "Ember Scout").unwrap();
     assert_eq!(scout_update.unused_adjustments, ["rarity"]);
 
@@ -106,12 +106,12 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     assert_eq!(scout.layout["art"]["crop"]["zoom"], json!(1.5), "per-card adjustments are never overwritten");
     assert!(scout.layout.contains_key("rarity"), "adjustments for removed components are kept");
     assert!(templates::apply_version(&d.p, &tpl.id, 2, Some(std::slice::from_ref(&scout.id))).is_err(), "already up to date");
-    assert_eq!(templates::apply_version(&d.p, &tpl.id, 2, None).unwrap(), 4);
+    assert_eq!(templates::apply_version(&d.p, &tpl.id, 2, None).unwrap(), 13);
     assert_eq!(d.info("Unit frame").outdated_count, 0);
 
     // Versions list and restore.
     let versions = templates::versions(d.p.db(), &tpl.id).unwrap();
-    assert_eq!(versions.iter().map(|v| (v.version, v.card_count)).collect::<Vec<_>>(), [(2, 5), (1, 0)]);
+    assert_eq!(versions.iter().map(|v| (v.version, v.card_count)).collect::<Vec<_>>(), [(2, 14), (1, 0)]);
     assert_eq!(versions[0].note, "Removed rarity gem");
     let restored = templates::restore_version(&d.p, &tpl.id, 1).unwrap();
     assert_eq!(restored.data, templates::get_version(d.p.db(), &tpl.id, 1).unwrap().data);
@@ -283,7 +283,7 @@ fn element_costs_and_text_limits() {
     // Element costs survive a CSV round trip by name.
     let csv = d.dir.path().join("spells.csv");
     let spell_id = d.id(SetupKind::CardType, "Spell");
-    card_io::export_csv(&d.p, &CardQuery { card_type_ids: vec![spell_id], ..Default::default() }, &csv).unwrap();
+    card_io::export_csv(&d.p, &CardQuery { card_type_ids: vec![spell_id], ids: vec![fb.id.clone()], ..Default::default() }, &csv).unwrap();
     let text = std::fs::read_to_string(&csv).unwrap();
     assert!(text.contains("2 Fire; 1 Any") || text.contains("1 Any; 2 Fire"), "{text}");
     let report = card_io::import(&d.p, &csv, CardImportOptions { on_conflict: card_io::ConflictPolicy::Copy, commit: true }).unwrap();

@@ -764,3 +764,127 @@ export interface UpdatePreview {
   cards: CardUpdate[];
   upToDate: number;
 }
+
+// ---------------------------------------------------------------- test bench
+// Mirrors crates/cardforge-core/src/engine/{view,types,bench}.rs.
+
+export type Viewer = { type: "player"; player: number } | { type: "developer" };
+export type MatchStatus = { type: "playing" } | { type: "finished"; winners: number[]; reason: string };
+export type MatchOutcome = { type: "won"; reason: string } | { type: "lost"; reason: string };
+
+export interface MatchAmount {
+  id: string;
+  name: string;
+  value: number;
+}
+export interface MatchPlayerView {
+  index: number;
+  resources: MatchAmount[];
+  pools: MatchAmount[];
+  outcome: MatchOutcome | null;
+}
+export interface MatchKeywordView {
+  id: string;
+  name: string;
+  values: Record<string, unknown>;
+}
+export interface ActivatedView {
+  id: string;
+  name: string;
+  oncePerTurn: boolean;
+  usedThisTurn: boolean;
+}
+export interface MatchCardView {
+  instance: number;
+  cardId: string;
+  name: string;
+  cardTypeId: string;
+  owner: number;
+  controller: number;
+  values: Record<string, unknown>;
+  changed: string[];
+  keywords: MatchKeywordView[];
+  counters: Record<string, number>;
+  attachedTo: number | null;
+  token: boolean;
+  activated: ActivatedView[];
+}
+export interface MatchZoneView {
+  zone: string;
+  name: string;
+  role: ZoneRole;
+  owner: number | null;
+  visibility: Visibility;
+  count: number;
+  cards: MatchCardView[] | null;
+}
+export type OptionView = { type: "card"; instance: number; cardId: string | null; name: string | null } | { type: "player"; player: number };
+export interface MatchChoiceView {
+  player: number;
+  prompt: string;
+  min: number;
+  max: number;
+  options: OptionView[];
+}
+export interface MatchStackView {
+  id: number;
+  controller: number;
+  source: number | null;
+  cardId: string | null;
+  ability: string;
+  text: string;
+  targets: { key: string; values: OptionView[] }[];
+}
+export interface MatchLogLine {
+  seq: number;
+  turn: number;
+  text: string;
+}
+export interface MatchView {
+  viewer: Viewer;
+  turn: number;
+  activePlayer: number;
+  firstPlayer: number;
+  phase: { id: string; name: string; index: number };
+  status: MatchStatus;
+  developerMode: boolean;
+  players: MatchPlayerView[];
+  zones: MatchZoneView[];
+  stack: MatchStackView[];
+  choice: MatchChoiceView | null;
+  log: MatchLogLine[];
+}
+export interface BenchView {
+  view: MatchView;
+  seed: number;
+  decks: string[][];
+  commands: number;
+  error?: string;
+}
+export interface BenchSetup {
+  decks: string[][];
+  seed?: number | null;
+  firstPlayer?: number | null;
+}
+export type Position = "top" | "bottom" | "random";
+export type MatchCommand =
+  | { type: "nextPhase" }
+  | { type: "endTurn" }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number> }
+  | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
+  | { type: "choose"; options: number[] }
+  | { type: "discard"; instance: number }
+  | { type: "concede" }
+  | { type: "draw"; player: number; count: number }
+  | { type: "moveCard"; instance: number; zone: string; owner: number | null; position?: Position }
+  | { type: "shuffle"; zone: string; owner: number | null }
+  | { type: "adjustResource"; player: number; resource: string; amount: number }
+  | { type: "adjustPool"; player: number; element: string; amount: number }
+  | { type: "setValue"; instance: number; field: string; value: unknown };
+
+export interface DemoDeck {
+  id: string;
+  name: string;
+  description: string;
+  cards: { cardId: string; count: number }[];
+}

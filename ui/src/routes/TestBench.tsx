@@ -1,0 +1,849 @@
+// The effect test bench: a developer (hotseat) match on the open project's
+// rules and cards. Pick a list of cards for each player, start, then act for
+// either player, answer target choices, and read the log. Every action goes
+// through the same engine commands the game table will use.
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Navigate } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import type {
+  BenchView,
+  Card,
+  DemoDeck,
+  EffectWarning,
+  MatchCardView,
+  MatchCommand,
+  MatchView,
+  MatchZoneView,
+  OptionView,
+  Position,
+  SetupSnapshot,
+  Viewer,
+} from "../api/types";
+import { Notice, PageHeader, Section } from "../components/ui";
+import { CardFace } from "../render/CardFace";
+import { useApp } from "../state/AppContext";
+
+type DeckList = Record<string, number>;
+interface SavedSetup {
+  decks: [DeckList, DeckList];
+  seed: string;
+  firstPlayer: string;
+}
+
+const EMPTY_SETUP: SavedSetup = { decks: [{}, {}], seed: "", firstPlayer: "" };
+const storageKey = (projectId: string) => `bench-setup:${projectId}`;
+
+function loadSetup(projectId: string): SavedSetup {
+  try {
+    const raw = localStorage.getItem(storageKey(projectId));
+    if (!raw) return EMPTY_SETUP;
+    const s = JSON.parse(raw) as SavedSetup;
+    if (!Array.isArray(s.decks) || s.decks.length !== 2) return EMPTY_SETUP;
+    return { decks: s.decks, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "" };
+  } catch {
+    return EMPTY_SETUP;
+  }
+}
+
+function expand(list: DeckList, cards: Card[]): string[] {
+  const live = new Set(cards.map((c) => c.id));
+  return Object.entries(list).flatMap(([id, n]) => (live.has(id) ? Array<string>(Math.max(0, n)).fill(id) : []));
+}
+
+const count = (list: DeckList) => Object.values(list).reduce((a, b) => a + b, 0);
+const playerName = (p: number) => `Player ${p + 1}`;
+
+/** What a player sees in an option list. */
+function optionLabel(o: OptionView): string {
+  return o.type === "player" ? playerName(o.player) : o.name ?? `Hidden card #${o.instance}`;
+}
+
+// ------------------------------------------------------------------ setup
+
+function DeckPicker({ index, cards, decks, list, onChange, onCopy }: { index: number; cards: Card[]; decks: DemoDeck[]; list: DeckList; onChange: (l: DeckList) => void; onCopy?: () => void }) {
+  const [search, setSearch] = useState("");
+  const live = new Set(cards.map((c) => c.id));
+  const usable = decks.filter((d) => d.cards.every((e) => live.has(e.cardId)));
+  const shown = cards.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const set = (id: string, n: number) => {
+    const next = { ...list };
+    if (n > 0) next[id] = Math.min(99, n);
+    else delete next[id];
+    onChange(next);
+  };
+  return (
+    <div className="panel bench-deck" aria-label={`${playerName(index)} cards`}>
+      <div className="panel-head">
+        <h3>
+          {playerName(index)} <span className="muted small">{count(list)} cards</span>
+        </h3>
+        <div className="row wrap">
+          <button type="button" onClick={() => onChange(Object.fromEntries(cards.map((c) => [c.id, 1])))}>
+            One of each
+          </button>
+          {onCopy && (
+            <button type="button" onClick={onCopy}>
+              Same as Player 1
+            </button>
+          )}
+          <button type="button" onClick={() => onChange({})}>
+            Clear
+          </button>
+        </div>
+      </div>
+      {usable.length > 0 && (
+        <div className="row wrap">
+          {usable.map((d) => (
+            <button key={d.id} type="button" title={d.description} onClick={() => onChange(Object.fromEntries(d.cards.map((e) => [e.cardId, e.count])))}>
+              {d.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <input type="search" placeholder="Search cards" aria-label={`Search cards for ${playerName(index)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <ul className="bench-deck-list">
+        {shown.map((c) => (
+          <li key={c.id} className="row">
+            <span className="grow">{c.name}</span>
+            <button type="button" aria-label={`Remove ${c.name} from ${playerName(index)}`} disabled={!list[c.id]} onClick={() => set(c.id, (list[c.id] ?? 0) - 1)}>
+              −
+            </button>
+            <span className="bench-count" aria-label={`${c.name} copies for ${playerName(index)}`}>
+              {list[c.id] ?? 0}
+            </span>
+            <button type="button" aria-label={`Add ${c.name} to ${playerName(index)}`} onClick={() => set(c.id, (list[c.id] ?? 0) + 1)}>
+              +
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && <li className="muted small">No cards match.</li>}
+      </ul>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ match
+
+interface Ctx {
+  snap: SetupSnapshot;
+  cards: Map<string, Card>;
+  view: MatchView;
+  seat: number;
+  selected: number | null;
+  choosing: Set<number> | null;
+  onSelect: (c: MatchCardView) => void;
+}
+
+function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
+  const printed = ctx.cards.get(c.cardId);
+  const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
+  const picked = ctx.choosing?.has(c.instance);
+  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : ""].join(" ");
+  return (
+    <li>
+      <button type="button" className={cls} aria-label={`${c.name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
+        {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{c.name}</span>} /> : <span className="bench-card-text">{c.name}</span>}
+        <span className="bench-card-caption small">
+          {c.name}
+          {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
+          {c.changed.length > 0 && (
+            <span className="badge warning" title={`Changed: ${c.changed.join(", ")}`}>
+              changed
+            </span>
+          )}
+          {c.attachedTo !== null && <span className="badge">on #{c.attachedTo}</span>}
+          {c.token && <span className="badge">token</span>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void }) {
+  const owner = z.owner;
+  return (
+    <section className={`bench-zone role-${z.role}`} aria-label={`${z.name}${owner === null ? "" : ` of ${playerName(owner)}`}`}>
+      <div className="row wrap bench-zone-head">
+        <strong>{z.name}</strong>
+        <span className="muted small">
+          {z.count} {z.count === 1 ? "card" : "cards"}
+          {z.visibility !== "public" ? ` · ${z.visibility === "owner" ? "owner only" : "hidden"}` : ""}
+        </span>
+        <span className="spacer" />
+        {z.role === "deck" && owner !== null && ctx.view.developerMode && (
+          <>
+            <button type="button" className="small" onClick={() => act({ type: "draw", player: owner, count: 1 })}>
+              Draw
+            </button>
+            <button type="button" className="small" onClick={() => act({ type: "shuffle", zone: z.zone, owner })}>
+              Shuffle
+            </button>
+          </>
+        )}
+      </div>
+      {z.cards === null ? (
+        <div className="bench-backs" aria-label={`${z.count} face-down cards`}>
+          {Array.from({ length: Math.min(z.count, 5) }, (_, i) => (
+            <span key={i} className="bench-back" />
+          ))}
+        </div>
+      ) : z.cards.length === 0 && z.count === 0 ? (
+        <p className="muted small">Empty</p>
+      ) : (
+        <ul className={`bench-cards${z.role === "deck" ? " deck" : ""}`}>
+          {(z.role === "deck" ? z.cards.slice(0, 1) : z.cards).map((c) => (
+            <CardTile key={c.instance} c={c} ctx={ctx} />
+          ))}
+          {z.role === "deck" && z.cards.length > 1 && <li className="muted small">top card of {z.cards.length}</li>}
+          {z.cards.length < z.count && <li className="muted small">{z.count - z.cards.length} hidden</li>}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
+  const { snap, view } = ctx;
+  const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
+  const printed = ctx.cards.get(c.cardId);
+  const ty = snap.cardTypes.find((t) => t.id === c.cardTypeId);
+  const playZones = snap.rules.zones.filter((z) => (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones.includes(z.id) : z.role === "play"));
+  const [playZone, setPlayZone] = useState("");
+  const [onto, setOnto] = useState("");
+  const [payment, setPayment] = useState<number[]>([]);
+  const [moveZone, setMoveZone] = useState("");
+  const [moveOwner, setMoveOwner] = useState(String(c.owner));
+  const [position, setPosition] = useState<Position>("top");
+  const [field, setField] = useState("");
+  const [value, setValue] = useState("");
+  useEffect(() => {
+    setPlayZone("");
+    setOnto("");
+    setPayment([]);
+    setMoveZone("");
+    setMoveOwner(String(c.owner));
+    setField("");
+    setValue("");
+  }, [c.instance, c.owner]);
+  const controllerCards = zones.filter((z) => z.role !== "deck").flatMap((z) => (z.cards ?? []).filter((x) => x.controller === c.controller && x.instance !== c.instance));
+  const inPlay = zones.filter((z) => z.role === "play").flatMap((z) => z.cards ?? []);
+  const inHand = zone?.role === "hand";
+  const numberFields = (ty?.data.fields ?? []).filter((f) => ["text", "longText", "number", "boolean", "choice"].includes(f.kind));
+  const moveTarget = snap.rules.zones.find((z) => z.id === moveZone);
+
+  function play() {
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
+  }
+  function setVal() {
+    if (!field) return;
+    const f = ty?.data.fields.find((x) => x.id === field);
+    let v: unknown = value;
+    if (value.trim() === "") v = null;
+    else if (f && (f.kind === "number")) v = Number(value);
+    else if (f?.kind === "boolean") v = value === "true";
+    act({ type: "setValue", instance: c.instance, field, value: v });
+  }
+
+  return (
+    <aside className="panel bench-inspector" aria-label="Card details">
+      <div className="panel-head">
+        <h3>{c.name}</h3>
+        <span className="muted small">
+          #{c.instance} · {zone?.name ?? "?"} · owner {playerName(c.owner)}
+          {c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
+        </span>
+      </div>
+      {printed && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
+      {c.keywords.length > 0 && (
+        <p className="small">
+          Keywords:{" "}
+          {c.keywords.map((k) => (
+            <span key={k.id} className="badge">
+              {k.name}
+              {Object.values(k.values).length ? ` ${Object.values(k.values).join(", ")}` : ""}
+            </span>
+          ))}
+        </p>
+      )}
+      {c.changed.length > 0 && (
+        <p className="small">
+          Changed this match:{" "}
+          {c.changed.map((k) => (
+            <span key={k} className="mono">
+              {(ty?.data.fields.find((f) => f.id === k)?.label ?? k) + " " + JSON.stringify(c.values[k] ?? null) + "  "}
+            </span>
+          ))}
+        </p>
+      )}
+      {Object.keys(c.counters).length > 0 && (
+        <p className="small">
+          Counters:{" "}
+          {Object.entries(c.counters).map(([k, n]) => (
+            <span key={k} className="badge">
+              {k} {n}
+            </span>
+          ))}
+        </p>
+      )}
+
+      {inHand && (
+        <div className="stack tight">
+          <h4>Play as {playerName(c.controller)}</h4>
+          <div className="row wrap">
+            <label>
+              To
+              <select aria-label="Play to zone" value={playZone} onChange={(e) => setPlayZone(e.target.value)}>
+                <option value="">Default</option>
+                {playZones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {inPlay.length > 0 && (
+              <label>
+                On top of
+                <select aria-label="Play on top of" value={onto} onChange={(e) => setOnto(e.target.value)}>
+                  <option value="">Nothing</option>
+                  {inPlay.map((x) => (
+                    <option key={x.instance} value={x.instance}>
+                      {x.name} (#{x.instance})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {controllerCards.length > 0 && (
+            <details>
+              <summary className="small">Pay with cards ({payment.length} picked)</summary>
+              <p className="muted small">Only needed when element costs are paid by giving up or using cards. Leave empty to let the match pick.</p>
+              <ul className="plain-list small">
+                {controllerCards.map((x) => (
+                  <li key={x.instance}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={payment.includes(x.instance)}
+                        onChange={(e) => setPayment(e.target.checked ? [...payment, x.instance] : payment.filter((p) => p !== x.instance))}
+                      />
+                      {x.name} (#{x.instance})
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <div className="row wrap">
+            <button type="button" className="primary" onClick={play}>
+              Play
+            </button>
+            <button type="button" onClick={() => act({ type: "discard", instance: c.instance }, c.controller)}>
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {c.activated.length > 0 && (
+        <div className="stack tight">
+          <h4>Abilities</h4>
+          <div className="row wrap">
+            {c.activated.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                disabled={a.oncePerTurn && a.usedThisTurn}
+                title={a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
+                onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment }, c.controller)}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {view.developerMode && (
+        <details>
+          <summary>Developer tools</summary>
+          <div className="stack tight">
+            <div className="row wrap">
+              <label>
+                Move to
+                <select aria-label="Move to zone" value={moveZone} onChange={(e) => setMoveZone(e.target.value)}>
+                  <option value="">Choose a zone</option>
+                  {snap.rules.zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {moveTarget && !moveTarget.shared && (
+                <label>
+                  Of
+                  <select aria-label="Move to player" value={moveOwner} onChange={(e) => setMoveOwner(e.target.value)}>
+                    {view.players.map((p) => (
+                      <option key={p.index} value={p.index}>
+                        {playerName(p.index)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {moveTarget?.ordered && (
+                <label>
+                  Where
+                  <select aria-label="Position" value={position} onChange={(e) => setPosition(e.target.value as Position)}>
+                    <option value="top">Top</option>
+                    <option value="bottom">Bottom</option>
+                    <option value="random">Random</option>
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                disabled={!moveTarget}
+                onClick={() => moveTarget && act({ type: "moveCard", instance: c.instance, zone: moveTarget.id, owner: moveTarget.shared ? null : Number(moveOwner), position })}
+              >
+                Move
+              </button>
+            </div>
+            {numberFields.length > 0 && (
+              <div className="row wrap">
+                <label>
+                  Set
+                  <select aria-label="Field to set" value={field} onChange={(e) => setField(e.target.value)}>
+                    <option value="">Choose a field</option>
+                    {numberFields.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  To
+                  <input aria-label="New value" placeholder="empty restores the printed value" value={value} onChange={(e) => setValue(e.target.value)} />
+                </label>
+                <button type="button" disabled={!field} onClick={setVal}>
+                  Set
+                </button>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
+    </aside>
+  );
+}
+
+function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void }) {
+  const choice = view.choice!;
+  const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : -1 - o.player);
+  const chosen = choice.options.map((o, i) => (picked.has(keyOf(o)) ? i : -1)).filter((i) => i >= 0);
+  const toggle = (o: OptionView) => {
+    const next = new Set(picked);
+    const k = keyOf(o);
+    if (next.has(k)) next.delete(k);
+    else {
+      if (choice.max === 1) next.clear();
+      next.add(k);
+    }
+    setPicked(next);
+  };
+  const ok = chosen.length >= choice.min && chosen.length <= choice.max;
+  return (
+    <div className="panel bench-choice" role="region" aria-label="Choice">
+      <strong>
+        {playerName(choice.player)}: {choice.prompt}
+      </strong>
+      <span className="muted small">
+        Pick {choice.min === choice.max ? choice.min : `${choice.min} to ${choice.max}`}. You can also click cards on the table.
+      </span>
+      {choice.options.length === 0 ? (
+        <p className="muted small">Only {playerName(choice.player)} can see the options. Switch to their view.</p>
+      ) : (
+        <div className="row wrap">
+          {choice.options.map((o) => (
+            <label key={keyOf(o)} className="check">
+              <input type={choice.max === 1 ? "radio" : "checkbox"} name="bench-choice" checked={picked.has(keyOf(o))} onChange={() => toggle(o)} />
+              {optionLabel(o)}
+              {o.type === "card" && <span className="muted small"> #{o.instance}</span>}
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <button type="button" className="primary" disabled={!ok} onClick={() => act({ type: "choose", options: chosen }, choice.player)}>
+          Confirm
+        </button>
+        {choice.min === 0 && (
+          <button type="button" onClick={() => act({ type: "choose", options: [] }, choice.player)}>
+            Choose none
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlayerPanel({ p, view, act, children }: { p: MatchView["players"][number]; view: MatchView; act: (cmd: MatchCommand, player?: number) => void; children: ReactNode }) {
+  const amount = (label: string, value: number, onAdjust: (n: number) => void) => (
+    <span className="bench-amount" key={label}>
+      {label} <strong aria-label={`${label} of ${playerName(p.index)}`}>{value}</strong>
+      {view.developerMode && (
+        <>
+          <button type="button" className="small" aria-label={`Lower ${label} of ${playerName(p.index)}`} onClick={() => onAdjust(-1)}>
+            −
+          </button>
+          <button type="button" className="small" aria-label={`Raise ${label} of ${playerName(p.index)}`} onClick={() => onAdjust(1)}>
+            +
+          </button>
+        </>
+      )}
+    </span>
+  );
+  return (
+    <section className={`panel bench-player${view.activePlayer === p.index ? " active" : ""}`} aria-label={playerName(p.index)}>
+      <div className="row wrap">
+        <h3>
+          {playerName(p.index)}
+          {view.activePlayer === p.index && <span className="badge good">their turn</span>}
+          {p.outcome && <span className={`badge ${p.outcome.type === "won" ? "good" : "bad"}`}>{p.outcome.type === "won" ? "won" : "lost"}</span>}
+        </h3>
+        {p.resources.map((r) => amount(r.name, r.value, (n) => act({ type: "adjustResource", player: p.index, resource: r.id, amount: n })))}
+        {p.pools
+          .filter((x) => x.value !== 0 || view.developerMode)
+          .map((x) => amount(`${x.name} pool`, x.value, (n) => act({ type: "adjustPool", player: p.index, element: x.id, amount: n })))}
+      </div>
+      <div className="bench-zones">{children}</div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ screen
+
+export function TestBench() {
+  const { project } = useApp();
+  const projectId = project?.summary.id ?? "";
+  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [decks, setDecks] = useState<DemoDeck[]>([]);
+  const [warnings, setWarnings] = useState<EffectWarning[]>([]);
+  const [setup, setSetup] = useState<SavedSetup>(EMPTY_SETUP);
+  const [bench, setBench] = useState<BenchView | null>(null);
+  const [seat, setSeat] = useState(0);
+  const [developerView, setDeveloperView] = useState(true);
+  const [followTurn, setFollowTurn] = useState(true);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
+
+  const load = useCallback(async () => {
+    if (!projectId) return;
+    setError(null);
+    try {
+      const [s, c, report, running, demo] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), api.testMatchView({ type: "developer" }), api.demoDecks()]);
+      setSnap(s);
+      setDecks(demo);
+      setCards(c);
+      setWarnings(report.warnings);
+      setSetup(loadSetup(projectId));
+      setBench(running);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoaded(true);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const saveSetup = (s: SavedSetup) => {
+    setSetup(s);
+    if (projectId) localStorage.setItem(storageKey(projectId), JSON.stringify(s));
+  };
+
+  const run = useCallback(async (f: () => Promise<BenchView | null>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const v = await f();
+      setBench(v);
+      setPicked(new Set());
+      if (v && selected !== null && !v.view.zones.some((z) => z.cards?.some((c) => c.instance === selected))) setSelected(null);
+      if (v && followTurn) setSeat(v.view.choice ? v.view.choice.player : v.view.activePlayer);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [selected, followTurn]);
+
+  // The view changes with the seat when viewing as a player.
+  useEffect(() => {
+    if (!bench) return;
+    void (async () => {
+      try {
+        setBench(await api.testMatchView(viewer));
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    })();
+  }, [seat, developerView]);
+
+  const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+
+  if (!project) return <Navigate to="/projects" replace />;
+  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+
+  const deckA = expand(setup.decks[0], cards);
+  const deckB = expand(setup.decks[1], cards);
+  const start = () =>
+    run(async () => {
+      // Pick up edits made since the screen opened.
+      const [c, report] = await Promise.all([api.listCards({}), api.customEffectReport()]);
+      setCards(c);
+      setWarnings(report.warnings);
+      const seed = setup.seed.trim() ? Number(setup.seed) : null;
+      return api.startTestMatch({ decks: [expand(setup.decks[0], c), expand(setup.decks[1], c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+    });
+  const restart = () =>
+    run(async () => {
+      const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
+      setSnap(s);
+      setCards(c);
+      setWarnings(report.warnings);
+      return api.restartTestMatch(viewer);
+    });
+  const act = (cmd: MatchCommand, player?: number) => void run(() => api.testMatchCommand(player ?? seat, cmd, viewer));
+  const endMatch = () =>
+    run(async () => {
+      await api.endTestMatch();
+      return null;
+    });
+
+  const warningBox = warnings.length > 0 && (
+    <Notice kind="warning">
+      Some abilities use effects that cannot run, so they will do nothing in a match:
+      <ul className="plain-list small">
+        {warnings.map((w, i) => (
+          <li key={i}>
+            <strong>{w.place}</strong>: {w.message} <span className="mono muted">{w.effectId}</span>
+          </li>
+        ))}
+      </ul>
+      See <a href="#/effects">Effects</a>.
+    </Notice>
+  );
+
+  if (!bench) {
+    return (
+      <div className="stack">
+        <PageHeader title="Test bench" subtitle="Play both sides of a match on this project's rules to try out cards and abilities. Nothing here changes the project." />
+        {!snap.rulesConfigured && <Notice kind="warning">This project has no game rules yet. Set up zones and phases in <a href="#/setup">Game setup</a> first.</Notice>}
+        {snap.problems.length > 0 && (
+          <Notice kind="warning">
+            Game setup has problems that may stop a match from starting:
+            <ul className="plain-list small">
+              {snap.problems.slice(0, 5).map((p, i) => (
+                <li key={i}>
+                  {p.source}: {p.message}
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+        {warningBox}
+        {cards.length === 0 ? (
+          <Notice>This project has no cards yet. Make some in <a href="#/cards">Cards</a>.</Notice>
+        ) : (
+          <div className="grid-2">
+            <DeckPicker index={0} cards={cards} decks={decks} list={setup.decks[0]} onChange={(l) => saveSetup({ ...setup, decks: [l, setup.decks[1]] })} />
+            <DeckPicker index={1} cards={cards} decks={decks} list={setup.decks[1]} onChange={(l) => saveSetup({ ...setup, decks: [setup.decks[0], l] })} onCopy={() => saveSetup({ ...setup, decks: [setup.decks[0], { ...setup.decks[0] }] })} />
+          </div>
+        )}
+        <Section title="Match">
+          <div className="row wrap">
+            <label>
+              Goes first
+              <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
+                <option value="">As the rules say</option>
+                <option value="0">Player 1</option>
+                <option value="1">Player 2</option>
+              </select>
+            </label>
+            <label>
+              Seed
+              <input aria-label="Seed" inputMode="numeric" placeholder="random" value={setup.seed} onChange={(e) => saveSetup({ ...setup, seed: e.target.value.replace(/\D/g, "") })} />
+            </label>
+            <button type="button" className="primary" disabled={busy || deckA.length === 0 || deckB.length === 0} onClick={() => void start()}>
+              Start match
+            </button>
+          </div>
+          <p className="muted small">The same seed and cards always deal the same match. Deck size limits are not checked here.</p>
+        </Section>
+        {error && <Notice kind="error">{error}</Notice>}
+      </div>
+    );
+  }
+
+  const view = bench.view;
+  const finished = view.status.type === "finished" ? view.status : null;
+  const ctx: Ctx = {
+    snap,
+    cards: cardMap,
+    view,
+    seat,
+    selected,
+    choosing: view.choice ? picked : null,
+    onSelect: (c) => {
+      if (view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance)) {
+        const next = new Set(picked);
+        if (next.has(c.instance)) next.delete(c.instance);
+        else {
+          if (view.choice.max === 1) next.clear();
+          next.add(c.instance);
+        }
+        setPicked(next);
+      }
+      setSelected(c.instance);
+    },
+  };
+  const selectedCard = view.zones.flatMap((z) => z.cards ?? []).find((c) => c.instance === selected) ?? null;
+  const zonesOf = (owner: number | null) => view.zones.filter((z) => z.owner === owner);
+  const shared = zonesOf(null);
+  const order = (zs: MatchZoneView[]) => {
+    const rank: Record<string, number> = { play: 0, hand: 1, deck: 2, discard: 3, other: 4 };
+    return [...zs].sort((a, b) => rank[a.role] - rank[b.role]);
+  };
+
+  return (
+    <div className="stack bench">
+      <PageHeader
+        title="Test bench"
+        subtitle={
+          <span>
+            Turn {view.turn} · {playerName(view.activePlayer)}'s turn · {view.phase.name}
+            <span className="muted small"> · seed {bench.seed}</span>
+          </span>
+        }
+        actions={
+          <div className="row wrap">
+            <button type="button" disabled={busy || !!finished} onClick={() => act({ type: "nextPhase" }, view.activePlayer)}>
+              Next phase
+            </button>
+            <button type="button" disabled={busy || !!finished} onClick={() => act({ type: "endTurn" }, view.activePlayer)}>
+              End turn
+            </button>
+            <button type="button" disabled={busy} title="Same cards and seed, with the project as it is now" onClick={() => void restart()}>
+              Restart
+            </button>
+            <button type="button" disabled={busy} onClick={() => void endMatch()}>
+              New match
+            </button>
+          </div>
+        }
+      />
+      <div className="row wrap bench-seat">
+        <span>Acting as</span>
+        <div className="segmented" role="group" aria-label="Acting player">
+          {view.players.map((p) => (
+            <button key={p.index} type="button" aria-pressed={seat === p.index} onClick={() => setSeat(p.index)}>
+              {playerName(p.index)}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setSeat((seat + 1) % view.players.length)}>
+          Switch side
+        </button>
+        <label className="check">
+          <input type="checkbox" checked={followTurn} onChange={(e) => setFollowTurn(e.target.checked)} />
+          Follow the turn
+        </label>
+        <span className="spacer" />
+        <div className="segmented" role="group" aria-label="View">
+          <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
+            See everything
+          </button>
+          <button type="button" aria-pressed={!developerView} onClick={() => setDeveloperView(false)}>
+            See as {playerName(seat)}
+          </button>
+        </div>
+      </div>
+      {warningBox}
+      {finished && (
+        <Notice kind="success">
+          Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
+        </Notice>
+      )}
+      {bench.error && <Notice kind="error">{bench.error}</Notice>}
+      {error && <Notice kind="error">{error}</Notice>}
+      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}
+
+      <div className="bench-layout">
+        <div className="stack">
+          {[...view.players].reverse().map((p) => (
+            <PlayerPanel key={p.index} p={p} view={view} act={act}>
+              {order(zonesOf(p.index)).map((z) => (
+                <ZoneBox key={`${z.zone}-${z.owner}`} z={z} ctx={ctx} act={act} />
+              ))}
+            </PlayerPanel>
+          ))}
+          {shared.length > 0 && (
+            <section className="panel" aria-label="Shared zones">
+              <h3>Shared</h3>
+              <div className="bench-zones">
+                {order(shared).map((z) => (
+                  <ZoneBox key={`${z.zone}-shared`} z={z} ctx={ctx} act={act} />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+        <div className="stack">
+          {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
+          <section className="panel" aria-label="Waiting to resolve">
+            <h3>Waiting to resolve</h3>
+            {view.stack.length === 0 ? (
+              <p className="muted small">Nothing.</p>
+            ) : (
+              <ol className="plain-list small">
+                {[...view.stack].reverse().map((e) => (
+                  <li key={e.id}>
+                    <strong>{e.ability}</strong> ({playerName(e.controller)}){e.text ? `: ${e.text}` : ""}
+                    {e.targets.map((t) => (
+                      <div key={t.key} className="muted">
+                        {t.key}: {t.values.map(optionLabel).join(", ") || "none"}
+                      </div>
+                    ))}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          <section className="panel" aria-label="Match log">
+            <h3>Log</h3>
+            <ol className="plain-list small bench-log" reversed>
+              {[...view.log].reverse().map((l) => (
+                <li key={l.seq}>
+                  <span className="muted">T{l.turn}</span> {l.text}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

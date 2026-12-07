@@ -15,6 +15,38 @@ use std::path::Path;
 
 pub const DEMO_JSON: &str = include_str!("../../demo/demo.json");
 
+pub const DEMO_DECKS_JSON: &str = include_str!("../../demo/decks.json");
+
+/// A ready-made card list for the demo cards (one per element), so the test
+/// bench can start a match straight away. Saved decks arrive with the deck
+/// builder (Phase 6); until then these are only offered by the bench.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DemoDeck {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub cards: Vec<DeckEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckEntry {
+    pub card_id: String,
+    pub count: u32,
+}
+
+impl DemoDeck {
+    /// One card id per copy.
+    pub fn card_ids(&self) -> Vec<String> {
+        self.cards.iter().flat_map(|e| std::iter::repeat_n(e.card_id.clone(), e.count as usize)).collect()
+    }
+}
+
+pub fn decks() -> Vec<DemoDeck> {
+    serde_json::from_str(DEMO_DECKS_JSON).expect("demo/decks.json is valid")
+}
+
 pub fn demo_file() -> CoreResult<ruleset::RulesetFile> {
     ruleset::parse(DEMO_JSON.as_bytes(), Path::new("demo.json"))
 }

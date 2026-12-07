@@ -6,6 +6,7 @@ import { CardEditor } from "./routes/CardEditor";
 import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
 import { Effects } from "./routes/Effects";
+import { TestBench } from "./routes/TestBench";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
@@ -88,6 +89,7 @@ function Shell() {
               <Route path="/templates" element={<Templates />} />
               <Route path="/templates/:id" element={<TemplateDesigner />} />
               <Route path="/effects" element={<Effects />} />
+              <Route path="/bench" element={<TestBench />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

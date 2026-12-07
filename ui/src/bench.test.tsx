@@ -1,0 +1,228 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import decks from "../../crates/cardforge-core/demo/decks.json";
+import type { BenchView, Card, MatchCardView, MatchView } from "./api/types";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
+import { config, info, projectView } from "./test/fixtures";
+
+const mockApi = vi.hoisted(() => ({
+  getAppInfo: vi.fn(),
+  getConfig: vi.fn(),
+  currentProject: vi.fn(),
+  getSetup: vi.fn(),
+  listCards: vi.fn(),
+  customEffectReport: vi.fn(),
+  testMatchView: vi.fn(),
+  startTestMatch: vi.fn(),
+  testMatchCommand: vi.fn(),
+  restartTestMatch: vi.fn(),
+  endTestMatch: vi.fn(),
+  demoDecks: vi.fn(),
+  logFrontendError: vi.fn(),
+}));
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+
+import { App } from "./App";
+
+const snap = demoSnapshot();
+const cards = demoCards();
+const byName = (n: string): Card => cards.find((c) => c.name === n)!;
+
+function inst(instance: number, name: string, owner: number): MatchCardView {
+  const c = byName(name);
+  return {
+    instance,
+    cardId: c.id,
+    name,
+    cardTypeId: c.cardTypeId,
+    owner,
+    controller: owner,
+    values: c.values,
+    changed: [],
+    keywords: [],
+    counters: {},
+    attachedTo: null,
+    token: false,
+    activated: c.cardTypeId === snap.cardTypes[0].id ? [{ id: "atk", name: "Attack the player", oncePerTurn: false, usedThisTurn: false }] : [],
+  };
+}
+
+function matchView(patch: Partial<MatchView> = {}): MatchView {
+  const zone = (zone: string, name: string, role: MatchView["zones"][number]["role"], owner: number, list: MatchCardView[] | null, count = list?.length ?? 0) => ({
+    zone,
+    name,
+    role,
+    owner,
+    visibility: role === "deck" ? ("hidden" as const) : role === "hand" ? ("owner" as const) : ("public" as const),
+    count,
+    cards: list,
+  });
+  return {
+    viewer: { type: "developer" },
+    turn: 1,
+    activePlayer: 0,
+    firstPlayer: 0,
+    phase: { id: "main", name: "Main", index: 2 },
+    status: { type: "playing" },
+    developerMode: true,
+    players: [0, 1].map((index) => ({
+      index,
+      resources: snap.resources.map((r) => ({ id: r.id, name: r.name, value: r.name === "Health" ? 20 : 2 })),
+      pools: [],
+      outcome: null,
+    })),
+    zones: [
+      zone("deck", "Deck", "deck", 0, null, 10),
+      zone("hand", "Hand", "hand", 0, [inst(1, "Fireball", 0), inst(2, "Ember Scout", 0)]),
+      zone("field", "Field", "play", 0, [inst(3, "Spark Archer", 0)]),
+      zone("discard", "Discard pile", "discard", 0, []),
+      zone("deck", "Deck", "deck", 1, null, 10),
+      zone("hand", "Hand", "hand", 1, [inst(4, "Moss Golem", 1)]),
+      zone("field", "Field", "play", 1, [inst(5, "Tide Warden", 1), inst(6, "Moss Golem", 1)]),
+      zone("discard", "Discard pile", "discard", 1, []),
+    ],
+    stack: [],
+    choice: null,
+    log: [{ seq: 1, turn: 1, text: "Player 1 played Ember Scout." }],
+    ...patch,
+  };
+}
+
+const bench = (view: MatchView, error?: string): BenchView => ({ view, seed: 42, decks: [[], []], commands: 0, error });
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  localStorage.clear();
+  mockApi.getAppInfo.mockResolvedValue(info);
+  mockApi.getConfig.mockResolvedValue(config);
+  mockApi.currentProject.mockResolvedValue(projectView);
+  mockApi.getSetup.mockResolvedValue(snap);
+  mockApi.listCards.mockResolvedValue(cards);
+  mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
+  mockApi.testMatchView.mockResolvedValue(null);
+  mockApi.demoDecks.mockResolvedValue(decks);
+  mockApi.logFrontendError.mockResolvedValue(undefined);
+});
+
+function go() {
+  window.location.hash = "#/bench";
+  render(<App />);
+}
+
+describe("test bench setup", () => {
+  it("loads demo decks into each player's list and starts a match with them", async () => {
+    const user = userEvent.setup();
+    mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
+    go();
+    const p1 = await screen.findByLabelText("Player 1 cards");
+    const p2 = screen.getByLabelText("Player 2 cards");
+    expect(screen.getByRole("button", { name: "Start match" })).toBeDisabled();
+    await user.click(within(p1).getByRole("button", { name: "Fire demo deck" }));
+    await user.click(within(p2).getByRole("button", { name: "Water demo deck" }));
+    expect(within(p1).getByText("15 cards")).toBeInTheDocument();
+    await user.click(within(p2).getByRole("button", { name: "Add Ember Scout to Player 2" }));
+    expect(within(p2).getByText("16 cards")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Seed"), "12a3");
+    await user.selectOptions(screen.getByLabelText("Goes first"), "1");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+    const [setup, viewer] = mockApi.startTestMatch.mock.lastCall!;
+    expect(setup.decks[0]).toHaveLength(15);
+    expect(setup.decks[1]).toHaveLength(16);
+    expect(setup.decks[1].filter((id: string) => id === byName("Ember Scout").id)).toHaveLength(1);
+    expect(setup.seed).toBe(123);
+    expect(setup.firstPlayer).toBe(1);
+    expect(viewer).toEqual({ type: "developer" });
+    expect(await screen.findByLabelText("Player 1")).toBeInTheDocument();
+    // The lists are remembered for next time.
+    expect(JSON.parse(localStorage.getItem("bench-setup:p1")!).seed).toBe("123");
+  });
+
+  it("warns about abilities whose effects cannot run", async () => {
+    mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [{ effectId: "my.burn", place: "Card \"Imp\"", message: "The effect is not installed." }] });
+    go();
+    expect(await screen.findByText(/cannot run/)).toBeInTheDocument();
+    expect(screen.getByText("my.burn")).toBeInTheDocument();
+  });
+});
+
+describe("test bench match", () => {
+  it("shows both players' zones and acts with a selected card", async () => {
+    const user = userEvent.setup();
+    mockApi.testMatchView.mockResolvedValue(bench(matchView()));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const p1 = await screen.findByLabelText("Player 1");
+    const p2 = screen.getByLabelText("Player 2");
+    expect(within(p2).getByRole("button", { name: "Tide Warden (#5)" })).toBeInTheDocument();
+    expect(within(p1).getByLabelText("10 face-down cards")).toBeInTheDocument();
+    expect(screen.getByText("Player 1 played Ember Scout.")).toBeInTheDocument();
+
+    await user.click(within(p1).getByRole("button", { name: "Ember Scout (#2)" }));
+    const details = screen.getByLabelText("Card details");
+    await user.click(within(details).getByRole("button", { name: "Play" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "playCard", instance: 2, zone: null, onto: null, payment: [] }, { type: "developer" });
+
+    // Units on the field show their activated abilities.
+    await user.click(within(p2).getByRole("button", { name: "Tide Warden (#5)" }));
+    await user.click(within(screen.getByLabelText("Card details")).getByRole("button", { name: "Attack the player" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(1, { type: "activate", instance: 5, ability: "atk", payment: [] }, { type: "developer" });
+
+    // Resources, drawing and turn controls.
+    await user.click(screen.getByRole("button", { name: "Raise Energy of Player 2" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "adjustResource", player: 1, resource: snap.resources.find((r) => r.name === "Energy")!.id, amount: 1 }, { type: "developer" });
+    await user.click(within(p2).getAllByRole("button", { name: "Draw" })[0]);
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "draw", player: 1, count: 1 }, { type: "developer" });
+    await user.click(screen.getByRole("button", { name: "End turn" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "endTurn" }, { type: "developer" });
+  });
+
+  it("answers a target choice for the choosing player, by list or by clicking cards", async () => {
+    const user = userEvent.setup();
+    const choice = {
+      player: 0,
+      prompt: "Choose a Unit to hit",
+      min: 1,
+      max: 1,
+      options: [
+        { type: "card" as const, instance: 5, cardId: byName("Tide Warden").id, name: "Tide Warden" },
+        { type: "card" as const, instance: 6, cardId: byName("Moss Golem").id, name: "Moss Golem" },
+      ],
+    };
+    mockApi.testMatchView.mockResolvedValue(bench(matchView({ choice })));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const panel = await screen.findByRole("region", { name: "Choice" });
+    expect(within(panel).getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await user.click(within(screen.getByLabelText("Player 2")).getByRole("button", { name: "Moss Golem (#6)" }));
+    expect(within(panel).getByRole("radio", { name: /Moss Golem/ })).toBeChecked();
+    await user.click(within(panel).getByRole("button", { name: "Confirm" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
+  });
+
+  it("shows refused commands, switches sides and views, and restarts", async () => {
+    const user = userEvent.setup();
+    mockApi.testMatchView.mockResolvedValue(bench(matchView()));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView(), "That card cannot be played now: not enough Energy."));
+    mockApi.restartTestMatch.mockResolvedValue(bench(matchView()));
+    mockApi.endTestMatch.mockResolvedValue(undefined);
+    go();
+    await screen.findByLabelText("Player 1");
+    await user.click(screen.getByRole("button", { name: "Next phase" }));
+    expect(await screen.findByText(/not enough Energy/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Switch side" }));
+    expect(within(screen.getByRole("group", { name: "Acting player" })).getByRole("button", { name: "Player 2" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "See as Player 2" }));
+    await waitFor(() => expect(mockApi.testMatchView).toHaveBeenLastCalledWith({ type: "player", player: 1 }));
+
+    await user.click(screen.getByRole("button", { name: "Restart" }));
+    await waitFor(() => expect(mockApi.restartTestMatch).toHaveBeenCalledWith({ type: "player", player: 1 }));
+    await user.click(screen.getByRole("button", { name: "New match" }));
+    expect(await screen.findByRole("button", { name: "Start match" })).toBeInTheDocument();
+  });
+});
