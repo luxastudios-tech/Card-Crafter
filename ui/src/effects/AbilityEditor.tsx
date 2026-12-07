@@ -1,7 +1,7 @@
 // The visual ability builder: When (trigger), If (condition), Choose
 // (targets) and Do (steps), with a plain-language preview. Used for card
 // Abilities fields and keyword behaviors.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Ability, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, TargetSpec, Trigger } from "../api/types";
 import { ConditionEditor, defaultCondition } from "../setup/ConditionEditor";
 import { MoveButtons, moveItem } from "../setup/controls";
@@ -25,6 +25,15 @@ import {
 } from "./controls";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
 import { useEffectLibrary } from "./library";
+
+/** A small "−" button that removes one row and goes back to the list. */
+export function MinusButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className="icon minus" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      −
+    </button>
+  );
+}
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
@@ -206,9 +215,7 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
               onChange={(k) => set(i, k === "player" ? { key: t.key, kind: "player", player: "opponent", chooser: t.chooser } : { key: t.key, kind: "card", filter: { owner: "opponent" }, count: { min: 1, max: 1 }, chooser: t.chooser })}
             />
             <Pick label="Who picks" value={ongoing ? "all" : (t.chooser ?? "controller")} options={CHOOSERS} disabled={disabled || ongoing} onChange={(c) => set(i, { ...t, chooser: c as TargetSpec["chooser"] })} />
-            <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              Remove target
-            </button>
+            <MinusButton label={`Remove target ${t.key}`} disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))} />
           </div>
           {t.kind === "player" ? (
             <Pick label="Player" value={t.player ?? "any"} options={OWNER_OPTIONS.map((o) => ({ ...o, label: o.value === "self" ? "You" : o.value === "opponent" ? "Your opponent" : "Any player" }))} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
@@ -252,7 +259,11 @@ interface StepScope {
   inEach: boolean;
   depth: number;
   ctx: DescribeContext;
+  /** Adds a target group to the ability and returns its name. */
+  addTarget: (t: Omit<TargetSpec, "key">) => string;
 }
+
+const NEW_TARGET = "__new_target";
 
 function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayers" | "none"): Option[] {
   const cards: Option[] = [
@@ -301,9 +312,23 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
               label="On"
               value={step.target ?? ""}
               empty={info.targets === "players" ? "You (default)" : "This card (default)"}
-              options={onOptions}
+              options={[
+                ...onOptions,
+                ...(scope.ongoing || info.targets === "players" || scope.targets.length >= 8 ? [] : [{ value: NEW_TARGET, label: "Other cards… (adds a target in Choose)" }]),
+              ]}
               disabled={disabled}
-              onChange={(t) => onChange({ ...step, target: t || undefined })}
+              onChange={(t) => {
+                if (t === NEW_TARGET) {
+                  const summonLike = step.effect === "cardforge.summon" || step.effect === "cardforge.move";
+                  const hand = scope.snap.rules.zones.find((z) => z.role === "hand")?.id;
+                  const key = scope.addTarget(
+                    summonLike
+                      ? { kind: "card", filter: { owner: "self", ...(hand ? { zone: hand } : {}) }, count: { min: 1, max: 1 }, chooser: "controller" }
+                      : { kind: "card", filter: { owner: "opponent" }, count: { min: 1, max: 1 }, chooser: "controller" },
+                  );
+                  onChange({ ...step, target: key });
+                } else onChange({ ...step, target: t || undefined });
+              }}
             />
           )}
         </div>
@@ -341,9 +366,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
       <div className="row wrap">
         <Pick label="Step" value={step.do} options={kinds} disabled={disabled} onChange={(k) => onChange(defaultStep(k as Step["do"], scope))} />
         <MoveButtons index={index} length={length} onMove={onMove} label="step" disabled={disabled} />
-        <button type="button" className="link danger-text" disabled={disabled} onClick={onRemove}>
-          Remove step
-        </button>
+        <MinusButton label="Remove step" disabled={disabled} onClick={onRemove} />
       </div>
       {body}
     </div>
@@ -417,7 +440,21 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
   const cards = useCardOptions();
   const ongoing = value.trigger.event === "ongoing";
   const targets = value.targets ?? [];
-  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, depth: 0, ctx };
+  // Several changes can happen in one click (a new target, then the step
+  // that uses it); each builds on the latest ability, not the rendered one.
+  const latest = useRef(value);
+  latest.current = value;
+  const commit = (a: Ability) => {
+    latest.current = a;
+    onChange(a);
+  };
+  const addTarget = (t: Omit<TargetSpec, "key">) => {
+    const list = latest.current.targets ?? [];
+    const key = nextKey(list);
+    commit({ ...latest.current, targets: [...list, { key, ...t }] });
+    return key;
+  };
+  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, depth: 0, ctx, addTarget };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (
@@ -460,7 +497,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       </fieldset>
       <fieldset className="ability-block">
         <legend>Do</legend>
-        <StepsEditor steps={value.steps} scope={scope} disabled={disabled} onChange={(steps) => onChange({ ...value, steps })} />
+        <StepsEditor steps={value.steps} scope={scope} disabled={disabled} onChange={(steps) => commit({ ...latest.current, steps })} />
       </fieldset>
       <div className="ability-preview">
         <p aria-label="Ability preview">{preview}</p>

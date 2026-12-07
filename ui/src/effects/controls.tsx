@@ -127,6 +127,10 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
           <Num label="Than" value={value.field.value} disabled={disabled} onChange={(n) => set({ field: { ...value.field!, value: n } })} />
         </>
       )}
+      <label>
+        Tag
+        <input className="narrow" value={value.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" onChange={(e) => set({ tag: e.target.value })} />
+      </label>
       {allowSelf && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />

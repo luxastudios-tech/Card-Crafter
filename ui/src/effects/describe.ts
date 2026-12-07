@@ -70,6 +70,7 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   const snap = ctx.snap;
   const noun = f?.cardTypeId ? typeName(snap, f.cardTypeId) : "card";
   const bits: string[] = [];
+  if (f?.tag) bits.push(f.tag);
   if (f?.elementId) bits.push(elementName(snap, f.elementId));
   const owner = f?.owner;
   const adj = owner === "opponent" ? "enemy " : "";
@@ -96,7 +97,6 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.field) s += ` with ${comparison(f.field.comparison, f.field.value)} ${fieldLabel(snap, f.field.field)}`;
   if (f?.excludeSelf) s += " other than this card";
   if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
-  if (f?.tag) s += ` tagged "${f.tag}"`;
   return s;
 }
 

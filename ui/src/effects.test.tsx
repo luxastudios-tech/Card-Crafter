@@ -158,6 +158,51 @@ describe("ability builder", () => {
   });
 });
 
+describe("editor feedback fixes", () => {
+  it("removes a target or a step with the minus button", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    render(<Harness initial={[{ ...example, id: "x" }]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    await user.click(screen.getByRole("button", { name: "Remove target target1" }));
+    expect(value[0].targets).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Remove step" }));
+    expect(value[0].steps).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove condition" }));
+    expect(value[0].condition).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Add target" })).toBeInTheDocument();
+  });
+
+  it("summons other cards by adding a target group from the On menu", async () => {
+    const summon = { id: "cardforge.summon", name: "Summon", description: "Puts cards into play.", version: "1.0.0", source: "builtin" as const, kind: "action" as const, targets: "cards" as const, modifier: false, params: [{ key: "to", label: "To zone", kind: "zone", required: false }] };
+    mockApi.effectLibrary.mockResolvedValue([...effectLibrary, summon]);
+    reloadEffectLibrary();
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const start: Ability = { id: "s", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "cardforge.summon", params: {} }] };
+    render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    await within(doBlock).findByRole("option", { name: /Other cards/ });
+    await user.selectOptions(within(doBlock).getByLabelText("On"), "__new_target");
+    await user.selectOptions(within(doBlock).getByLabelText("To zone (optional)"), "field");
+    expect(value[0].targets).toEqual([{ key: "target1", kind: "card", filter: { owner: "self", zone: "hand" }, count: { min: 1, max: 1 }, chooser: "controller" }]);
+    expect(value[0].steps[0]).toEqual({ do: "effect", effect: "cardforge.summon", params: { to: "field" }, target: "target1" });
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("summon one card in your Hand to the Field");
+  });
+
+  it("targets cards by tag", () => {
+    const SPELL = snap.cardTypes.find((t) => t.name === "Spell")!.id;
+    const a: Ability = {
+      id: "t",
+      trigger: { event: "ongoing", zone: "field" },
+      targets: [{ key: "spirits", kind: "card", filter: { owner: "self", cardTypeId: SPELL, tag: "Spirit" }, chooser: "all" }],
+      steps: [{ do: "effect", effect: "cardforge.modify-value", target: "spirits", params: { field: "attack", amount: 5 } }],
+    };
+    expect(describeAbility(a, ctx)).toBe("While this card is in the Field: give each Spirit Spell you control +5 Attack.");
+  });
+});
+
 describe("condition editor", () => {
   it("runs custom conditions through a condition effect with generated settings", async () => {
     const user = userEvent.setup();

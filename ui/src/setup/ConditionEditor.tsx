@@ -314,8 +314,8 @@ export function ConditionEditor({
           </select>
         </label>
         {onRemove && (
-          <button type="button" className="link danger-text" onClick={onRemove} disabled={disabled}>
-            Remove
+          <button type="button" className="icon minus" aria-label="Remove condition" title="Remove condition" onClick={onRemove} disabled={disabled}>
+            −
           </button>
         )}
       </div>
