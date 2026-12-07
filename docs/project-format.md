@@ -48,7 +48,7 @@ Missing standard folders are recreated when a project is opened, and reported to
 | `name` | 1 to 120 characters. |
 | `createdAt`, `modifiedAt` | RFC 3339 UTC. |
 | `compatibility.minAppVersion` | Semver. If newer than the running app, the project opens read-only. |
-| `extensions` | `{ id, version, bundled }` per effect the project depends on (used from Phase 5). |
+| `extensions` | `{ id, version, bundled }` per custom effect the project uses, kept up to date by CardForge (see [extensions.md](extensions.md)). `bundled` is true when the effect lives in the project's own `effects` folder. |
 | other fields | Preserved untouched on save, so a newer app's additions survive an older app. |
 
 The `meta` table in `game.db` repeats the project id. Opening fails if the two disagree, which catches a database copied from another project.

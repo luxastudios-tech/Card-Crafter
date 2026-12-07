@@ -413,7 +413,7 @@ fn element_payment(p: &ElementPayment, what: &str) -> CoreResult<()> {
         }
         ElementPayment::Attached { to_zone, .. } => to_zone.as_deref().map(zone).unwrap_or(Ok(())),
         ElementPayment::CountOnly { zone: z } => zone(z),
-        ElementPayment::Custom { description, effect_id } => {
+        ElementPayment::Custom { description, effect_id, .. } => {
             if description.trim().is_empty() {
                 return Err(bad(format!("{what}: a custom payment needs a description")));
             }

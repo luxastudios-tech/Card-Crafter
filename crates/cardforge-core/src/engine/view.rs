@@ -172,6 +172,15 @@ fn can_see_ref(def: &GameDef, s: &MatchState, z: &ZoneRef, viewer: Viewer, contr
 }
 
 pub(crate) fn build(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView {
+    build_with(def, s, viewer, true)
+}
+
+/// The view without the log (what scripts read).
+pub(crate) fn build_board(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView {
+    build_with(def, s, viewer, false)
+}
+
+fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> MatchView {
     let phases = def.phase_ids();
     let phase_id = phases.get(s.phase).cloned().unwrap_or_default();
     let named = |m: &std::collections::BTreeMap<String, i64>, names: Vec<(String, String)>| -> Vec<Amount> {
@@ -251,6 +260,7 @@ pub(crate) fn build(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView 
         log: s
             .log
             .iter()
+            .filter(|_| with_log)
             .map(|e| {
                 let event = redact(def, s, &e.event, viewer);
                 LogLine { seq: e.seq, turn: e.turn, text: describe(def, &event), event }
@@ -260,7 +270,7 @@ pub(crate) fn build(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView 
 }
 
 /// Whether the viewer may see a card where it is now.
-fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
+pub(crate) fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
     s.instances.get(&id).is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)))
 }
 

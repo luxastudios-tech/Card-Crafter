@@ -33,7 +33,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Version of the scripting API exposed as `cardforge.apiVersion`.
-pub const API_VERSION: &str = "1.0.0";
+pub const API_VERSION: &str = "1.1.0";
 
 const HOOK_INTERVAL: u32 = 1000;
 const LIMIT_MARKER: &str = "CARDFORGE_LIMIT:";
@@ -222,6 +222,11 @@ impl Sandbox {
     /// Load an effect chunk and run its top level. The chunk must return a
     /// table with an `execute` function.
     pub fn load_effect(&self, chunk_name: &str, source: &str, api: Table) -> Result<Table, ScriptError> {
+        self.load_module(chunk_name, source, api, &["execute"])
+    }
+
+    /// Load a chunk that must return a table with the named functions.
+    pub fn load_module(&self, chunk_name: &str, source: &str, api: Table, functions: &[&str]) -> Result<Table, ScriptError> {
         self.check_syntax(chunk_name, source)?;
         let env = self.environment(api).map_err(runtime)?;
         let f = self
@@ -234,10 +239,14 @@ impl Sandbox {
             .map_err(|e| ScriptError::Syntax { message: clean_message(&e) })?;
         let v: Value = self.call_limited(&f, MultiValue::new())?;
         match v {
-            Value::Table(t) => match t.raw_get::<Value>("execute") {
-                Ok(Value::Function(_)) => Ok(t),
-                _ => Err(ScriptError::InvalidEffect { message: "effect table has no execute function".into() }),
-            },
+            Value::Table(t) => {
+                for name in functions {
+                    if !matches!(t.raw_get::<Value>(*name), Ok(Value::Function(_))) {
+                        return Err(ScriptError::InvalidEffect { message: format!("effect table has no {name} function") });
+                    }
+                }
+                Ok(t)
+            }
             _ => Err(ScriptError::InvalidEffect { message: "effect script must return a table".into() }),
         }
     }

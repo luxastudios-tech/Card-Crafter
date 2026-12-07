@@ -18,11 +18,13 @@ mod effects;
 mod payment;
 mod play;
 mod rng;
+mod scripts;
 mod types;
 pub mod values;
 pub mod view;
 
 pub use def::{match_keyword_token, GameDef, NamedResource};
+pub use scripts::Script;
 pub use abilities::MAX_RESOLUTIONS;
 pub use play::PlayPlan;
 use play::PlayArgs;
@@ -154,6 +156,7 @@ impl Game {
             next_id: 0,
             scanned: 0,
             next_turn: None,
+            scratch: BTreeMap::new(),
         };
         let mut game = Game { def, state, record: MatchRecord { setup: setup.clone(), commands: vec![] } };
         game.start(&setup)?;
@@ -269,11 +272,13 @@ pub(crate) struct Runner<'a> {
     pub events: Vec<Event>,
     /// Abilities resolved during this command (see [`MAX_RESOLUTIONS`]).
     pub resolved: usize,
+    /// Lua state for custom effects, created when first needed.
+    pub(crate) lua: scripts::LuaHost,
 }
 
 impl<'a> Runner<'a> {
     fn new(def: &'a GameDef, s: MatchState) -> Runner<'a> {
-        Runner { def, s, events: vec![], resolved: 0 }
+        Runner { def, s, events: vec![], resolved: 0, lua: scripts::LuaHost::default() }
     }
 }
 

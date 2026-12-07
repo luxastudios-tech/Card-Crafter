@@ -5,6 +5,7 @@
 
 pub mod catalog;
 mod check;
+pub mod usage;
 
 pub use catalog::{builtin, builtins, EffectInfo, ParamInfo, ParamKind, Targets};
 pub use check::{ability_refs, condition_refs, validate_abilities, validate_ability, AbilityHome, AbilityRef};

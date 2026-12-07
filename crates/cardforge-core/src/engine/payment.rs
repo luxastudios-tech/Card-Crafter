@@ -5,6 +5,7 @@
 //! assumes one game's rules.
 
 use super::types::*;
+use super::scripts::{self, Call, ScriptCtx};
 use super::{values, Runner};
 use crate::setup::model::{ElementPayment, ZoneRole};
 use std::collections::BTreeMap;
@@ -22,6 +23,17 @@ pub struct ElementPlan {
     /// Cards moved to pay: (card, zone index). Attached cards are detached.
     pub moves: Vec<(InstanceId, usize)>,
     pub notes: Vec<String>,
+    /// A custom payment effect to run when paying.
+    pub custom: Option<CustomPay>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CustomPay {
+    pub effect_id: String,
+    pub params: serde_json::Map<String, serde_json::Value>,
+    pub cost: Vec<(String, i64)>,
+    pub card: InstanceId,
+    pub chosen: Vec<InstanceId>,
 }
 
 /// Who pays and with what.
@@ -56,7 +68,7 @@ impl Runner<'_> {
     pub(crate) fn plan_elements(&self, cost: &[(String, i64)], method: &ElementPayment, input: &PayInput<'_>) -> Result<ElementPlan, Vec<String>> {
         let mut plan = ElementPlan::default();
         if cost.is_empty() {
-            if !input.chosen.is_empty() {
+            if !input.chosen.is_empty() && !matches!(method, ElementPayment::Custom { .. }) {
                 return Err(vec!["no cards are needed to pay this cost".into()]);
             }
             return Ok(plan);
@@ -124,11 +136,26 @@ impl Runner<'_> {
                     return Err(fails);
                 }
             }
-            ElementPayment::Custom { description, .. } => {
+            ElementPayment::Custom { description, effect_id: None, .. } => {
                 plan.notes.push(format!(
-                    "Element cost ({}) is paid by the custom rule \"{description}\", which is not run yet; custom effects arrive in a later milestone.",
+                    "Element cost ({}) is paid by the custom rule \"{description}\", which is only described, so it is not checked; give it a custom payment effect to run it.",
                     self.cost_words(cost)
                 ));
+            }
+            ElementPayment::Custom { description, effect_id: Some(id), params } => {
+                let Some(script) = self.def.script(id) else {
+                    return Err(vec![format!("{description}: the custom payment effect \"{id}\" is not installed")]);
+                };
+                let ctx = ScriptCtx { controller: input.player, source: Some(input.card), cost: cost.to_vec(), payment: input.chosen.to_vec(), ..Default::default() };
+                match scripts::run(&self.lua, self.def, &self.s, script, Call::PayCheck, params, &ctx, self.s.rng) {
+                    Ok(out) => match out.verdict {
+                        Some((true, _)) => {}
+                        Some((false, reason)) => return Err(vec![reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| format!("{description}: cannot be paid now"))]),
+                        None => return Err(vec![format!("{description}: the payment effect gave no answer")]),
+                    },
+                    Err(e) => return Err(vec![format!("{description}: {e}")]),
+                }
+                plan.custom = Some(CustomPay { effect_id: id.clone(), params: params.clone(), cost: cost.to_vec(), card: input.card, chosen: input.chosen.to_vec() });
             }
         }
         Ok(plan)
@@ -299,6 +326,9 @@ impl Runner<'_> {
         for (r, n) in &plan.resources {
             let have = self.s.players[player].resources.get(r).copied().unwrap_or(0);
             self.set_resource(player, r, have - n);
+        }
+        if let Some(c) = &plan.custom {
+            self.run_custom_payment(player, c);
         }
         for (id, zone) in &plan.moves {
             let was_attached = self.s.instances.get(id).is_some_and(|i| i.attached_to.is_some());

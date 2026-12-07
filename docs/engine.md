@@ -2,7 +2,7 @@
 
 The engine runs a match of the game a creator defined in Game setup. It lives in `crates/cardforge-core/src/engine/` and has no dependency on the interface, the card renderer or Tauri, so the same code will drive the test bench, the game table and later a multiplayer server.
 
-Status: **Phase 5, milestone 2** (effects and resolution). The engine is headless: there is no screen for it yet. Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects and requirements come in milestone 3 (see the [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
+Status: **Phase 5, milestone 3** (Lua effects). The engine is headless: there is no screen for it yet. Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects, requirements and payments run since milestone 3 ([scripting.md](scripting.md), [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
 
 ## Model
 
@@ -55,7 +55,7 @@ When something fails, the error lists every unmet condition in words, for exampl
 Abilities, the stack and choices run here too; the full order is in [mechanics.md](mechanics.md#resolution).
 
 1. **State checks** (`stateChecks` in the rules): a card in a Play zone whose number field is at or below a value moves to a zone, for example "health at or below 0 moves to the discard pile". Checks repeat until nothing moves, at most 100 rounds.
-2. **Win conditions:** a resource at or below a value loses, at or above wins. Drawing from an empty deck loses when the rules have that condition (checked at the draw). Custom win conditions need custom effects (milestone 3) and are not checked yet.
+2. **Win conditions:** a resource at or below a value loses, at or above wins. Drawing from an empty deck loses when the rules have that condition (checked at the draw). Custom win conditions are not checked yet (see known issues).
 3. **End of match:** when a player has won, when only one player is left in a game of two or more, or when no player is left.
 
 ## Developer test matches

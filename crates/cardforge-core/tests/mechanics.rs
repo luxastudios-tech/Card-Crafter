@@ -512,7 +512,7 @@ fn count_only_and_custom_payments() {
     assert_eq!((zone_of(&g, i1), zone_of(&g, i2)), ("field".into(), "field".into()), "nothing is spent");
     let r = fetch(&mut g, 0, &ritual, "hand");
     g.apply(0, Command::play(r, None)).unwrap();
-    assert!(notes(&g).iter().any(|n| n.contains("Pay with blood") && n.contains("not run yet")));
+    assert!(notes(&g).iter().any(|n| n.contains("Pay with blood") && n.contains("only described")));
 }
 
 #[test]
@@ -575,7 +575,7 @@ fn turn_and_phase_triggers_with_conditions() {
 }
 
 #[test]
-fn custom_effects_are_noted() {
+fn missing_custom_effects_are_skipped_with_a_note() {
     let w = World::new();
     let odd = w.card(
         &w.unit,
@@ -585,7 +585,7 @@ fn custom_effects_are_noted() {
     let mut g = w.game(&[(&odd, 1)], &[(&odd, 1)]);
     let o = fetch(&mut g, 0, &odd, "hand");
     g.apply(0, Command::play(o, None)).unwrap();
-    assert!(notes(&g).iter().any(|n| n.contains("myteam.boom") && n.contains("not run yet")));
+    assert!(notes(&g).iter().any(|n| n.contains("myteam.boom") && n.contains("is not installed")));
 }
 
 #[test]

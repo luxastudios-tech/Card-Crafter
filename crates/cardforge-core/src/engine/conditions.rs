@@ -4,6 +4,7 @@
 
 use super::def::GameDef;
 use super::types::*;
+use super::scripts::{self, Call, LuaHost, ScriptCtx};
 use super::values;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
@@ -24,6 +25,8 @@ pub struct Eval<'a> {
     pub def: &'a GameDef,
     pub s: &'a MatchState,
     pub ctx: Ctx<'a>,
+    /// Runs custom condition effects; `None` where scripts cannot run.
+    pub lua: Option<&'a LuaHost>,
 }
 
 fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
@@ -214,11 +217,33 @@ impl Eval<'_> {
                 });
                 ok || fail(fails, format!("must be placed on {}", self.describe_filter(filter)))
             }
-            Condition::Custom { description, .. } => {
-                notes.push(format!("Custom condition \"{description}\" is not checked yet; custom effects arrive in a later milestone."));
+            Condition::Custom { description, effect_id: None, .. } => {
+                notes.push(format!("Custom condition \"{description}\" is only described, so it is not checked; give it a custom condition effect to check it."));
                 true
             }
+            Condition::Custom { description, effect_id: Some(id), params } => match self.custom_check(id, params) {
+                Ok((true, _)) => true,
+                Ok((false, reason)) => fail(fails, reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| description.clone())),
+                Err(e) => fail(fails, format!("{description}: {e}")),
+            },
         }
+    }
+
+    /// Run a custom condition effect. Read-only and repeatable: its random
+    /// numbers come from the match's generator without advancing it.
+    fn custom_check(&self, id: &str, params: &serde_json::Map<String, serde_json::Value>) -> Result<(bool, Option<String>), String> {
+        let script = self.def.script(id).ok_or_else(|| format!("the custom effect \"{id}\" is not installed"))?;
+        let host = self.lua.ok_or_else(|| "custom conditions cannot be checked here".to_string())?;
+        let ctx = ScriptCtx {
+            controller: self.ctx.controller,
+            source: self.ctx.this,
+            trigger_card: self.ctx.trigger,
+            targets: self.ctx.each.into_iter().collect(),
+            groups: self.ctx.targets.cloned().unwrap_or_default(),
+            ..Default::default()
+        };
+        let out = scripts::run(host, self.def, self.s, script, Call::Check, params, &ctx, self.s.rng)?;
+        Ok(out.verdict.unwrap_or((false, None)))
     }
 
     fn relation(&self, from: &str, to: &str, label: &str, first_only: bool) -> bool {

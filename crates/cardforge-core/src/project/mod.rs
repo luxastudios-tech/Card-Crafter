@@ -279,6 +279,13 @@ impl Project {
         self.save()
     }
 
+    /// Record the custom effects the project depends on, then save.
+    pub fn set_extensions(&mut self, deps: Vec<manifest::ExtensionDependency>) -> CoreResult<()> {
+        self.ensure_writable()?;
+        self.manifest.extensions = deps;
+        self.save()
+    }
+
     /// Persist the manifest (database writes are already durable per transaction).
     pub fn save(&mut self) -> CoreResult<()> {
         self.ensure_writable()?;

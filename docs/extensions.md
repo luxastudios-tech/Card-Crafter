@@ -28,8 +28,9 @@ Only direct subfolders are scanned. Symlinks and folders starting with `.` are i
   "description": "Deals damage that jumps between targets.",
   "version": "1.0.0",
   "author": "Pixxel",
-  "apiVersion": "^1.0",
+  "apiVersion": "^1.1",
   "entry": "main.lua",
+  "kind": "action",
   "parameters": [
     { "key": "amount", "type": "integer", "required": true, "min": 0 },
     { "key": "jumps", "type": "integer", "default": 2, "min": 1, "max": 5 },
@@ -47,6 +48,7 @@ Only direct subfolders are scanned. Symlinks and folders starting with `.` are i
 | `id` | Namespaced, lowercase: `author.effect-name` (letters, digits, hyphens, dot-separated, at least two parts, at most 100 characters). `cardforge.` is reserved for official effects. Ids are permanent. |
 | `version` | Semver, e.g. `1.0.0`. |
 | `apiVersion` | Semver requirement on the scripting API, e.g. `^1.0`. Not matching → **incompatible**. |
+| `kind` | `action` (default), `condition` or `payment`. Decides which functions the script provides and where the effect can be used; see [scripting.md](scripting.md). A `condition` effect may not ask for `game.modify`. |
 | `entry` | A `.lua` file inside the folder (no absolute paths, no `..`), at most 1 MB, UTF-8 text. |
 | `parameters` | Unique identifier keys. Types: `integer`, `number`, `string`, `boolean`, `choice` (needs `choices`). Optional `label`, `description`, `required`, `default` (checked against type and range), `min`, `max`. |
 | `targeting` | `kind` is `none`, `player`, `card` or `entity`; `count.min` ≤ `count.max`. |
@@ -78,6 +80,27 @@ If several valid effects share an id, one is chosen and the duplication is repor
 ## Promotion to official
 
 When a custom effect is adopted into the official library, the official manifest lists the old id in `replaces`. Lookups for the old id resolve to the official effect, so existing cards keep working.
+
+## Projects that use custom effects
+
+CardForge finds every place a project uses a custom effect: steps of card abilities and keyword behaviors, custom summoning requirements and conditions, and custom payment methods. It records each effect's id, version and source in the project database (`extension_refs`) and in `project.json` (`extensions`), so a shared project lists what it needs.
+
+The report (`custom_effect_report`) also lists warnings, which never stop the project from opening:
+
+| Warning | Meaning |
+| --- | --- |
+| not installed | No valid effect has this id; matches skip it with a log line |
+| incompatible or broken | The effect is installed but cannot run |
+| wrong kind | For example a condition effect used as an ability step |
+| unknown or invalid setting | A stored parameter no longer exists or no longer passes the manifest's rules |
+| missing required setting | A required parameter has no value and no default |
+| version changed | The installed major version differs from the one recorded; check the settings, then accept the new version (`accept_effect_versions`) |
+
+The recorded version stays until it is accepted, so the warning does not disappear on its own.
+
+## Copying an effect into a project
+
+`copy_effect_into_project` copies an installed custom effect folder into the project's own `effects` folder, so the project carries it when shared. Project effects win over custom ones with the same id (see Duplicate ids). The copy refuses official and project effects, folders over 200 files or 20 MB, and a name that already exists in the project; hidden files are skipped.
 
 ## Packs (reserved)
 

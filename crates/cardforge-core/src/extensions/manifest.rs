@@ -60,6 +60,40 @@ fn one() -> CountRange {
     CountRange { min: 1, max: 1 }
 }
 
+/// What an effect script is for.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum EffectKind {
+    /// A step in an ability: `execute(params, ctx)` queues actions.
+    #[default]
+    Action,
+    /// A custom condition or summoning requirement: `check(params, ctx)`
+    /// returns true or false (and optionally a reason). Read-only.
+    Condition,
+    /// A custom way to pay element costs: `check(cost, ctx)` says whether
+    /// it can be paid, `pay(cost, ctx)` queues the actions that pay it.
+    Payment,
+}
+
+impl EffectKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            EffectKind::Action => "action",
+            EffectKind::Condition => "condition",
+            EffectKind::Payment => "payment",
+        }
+    }
+
+    /// Functions the entry file's table must have.
+    pub fn functions(self) -> &'static [&'static str] {
+        match self {
+            EffectKind::Action => &["execute"],
+            EffectKind::Condition => &["check"],
+            EffectKind::Payment => &["check", "pay"],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct EffectManifest {
@@ -74,6 +108,9 @@ pub struct EffectManifest {
     /// Semver requirement on the scripting API, e.g. `^1.0`.
     pub api_version: String,
     pub entry: String,
+    /// Added in API 1.1; missing means `action`.
+    #[serde(default)]
+    pub kind: EffectKind,
     #[serde(default)]
     pub parameters: Vec<ParameterSpec>,
     #[serde(default)]
@@ -149,6 +186,9 @@ impl EffectManifest {
             if !KNOWN_PERMISSIONS.contains(&p.as_str()) {
                 err(format!("unknown permission \"{p}\" (known: {})", KNOWN_PERMISSIONS.join(", ")));
             }
+        }
+        if self.kind == EffectKind::Condition && self.permissions.iter().any(|p| p == "game.modify") {
+            err("condition effects only read the game; remove the \"game.modify\" permission".into());
         }
         for r in &self.replaces {
             if !valid_effect_id(r) {

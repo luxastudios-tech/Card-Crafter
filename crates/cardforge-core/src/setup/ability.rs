@@ -416,11 +416,14 @@ pub enum ElementPayment {
     },
     /// Have that many cards with the element in a zone, without spending them.
     CountOnly { zone: String },
-    /// Checked and paid by a custom effect (Lua, a later milestone).
+    /// Checked and paid by a custom effect (Lua, manifest kind "payment").
+    /// Without an effect id it is only described and not checked.
     #[serde(rename_all = "camelCase")]
     Custom {
         description: String,
         #[serde(default)]
         effect_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Map::is_empty")]
+        params: Map<String, Value>,
     },
 }

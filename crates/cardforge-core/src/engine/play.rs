@@ -82,7 +82,7 @@ impl Runner<'_> {
             }
         }
 
-        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), onto: args.onto, ..Default::default() } };
+        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), onto: args.onto, ..Default::default() }, lua: Some(&self.lua) };
         let mut payments = BTreeMap::new();
         let mut notes = vec![];
         for rid in self.def.requirement_ids(card) {
