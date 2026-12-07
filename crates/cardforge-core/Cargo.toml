@@ -3,7 +3,7 @@ name = "cardforge-core"
 description = "Headless CardForge core: projects, database, assets, configuration, extensions and Lua sandbox. No UI dependencies."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 
 [dependencies]

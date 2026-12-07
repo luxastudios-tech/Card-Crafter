@@ -55,3 +55,9 @@ docs/                   documentation (start with docs/architecture.md)
 | Development, testing, packaging | [docs/development.md](docs/development.md) |
 | Decisions log | [docs/decisions.md](docs/decisions.md) |
 | Known issues | [docs/known-issues.md](docs/known-issues.md) |
+
+## License
+
+CardForge's source code is **all rights reserved** (source-available). You can read it and use official releases to make and play your own games, but you can't copy or redistribute the code without permission. See [LICENSE](LICENSE).
+
+Anything you make with CardForge, such as games, cards, templates, artwork, decks, addons and custom Lua effects, belongs to you. The license makes no claim on it.
