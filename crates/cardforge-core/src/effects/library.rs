@@ -70,6 +70,7 @@ fn targets_word(t: Targets) -> &'static str {
         Targets::Cards => "cards",
         Targets::Players => "players",
         Targets::CardsOrPlayers => "cardsOrPlayers",
+        Targets::None => "none",
     }
 }
 

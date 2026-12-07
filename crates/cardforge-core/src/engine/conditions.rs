@@ -96,6 +96,8 @@ impl Eval<'_> {
             && f.keyword_id.as_ref().is_none_or(|k| values::has_keyword(self.def, inst, k))
             && f.tag.as_ref().is_none_or(|t| values::tags(self.def, inst).iter().any(|x| x.eq_ignore_ascii_case(t)))
             && f.field.as_ref().is_none_or(|ft| values::number_value(self.def, inst, &ft.field).is_some_and(|n| compare(n, ft.comparison, ft.value)))
+            && f.tapped.is_none_or(|t| inst.tapped == t)
+            && f.face_down.is_none_or(|d| inst.face_down == d)
     }
 
     /// True when the condition holds. Payments it needs are added to `pay`;
@@ -195,6 +197,10 @@ impl Eval<'_> {
                     Owner::Opponent => !mine,
                     Owner::Any => true,
                 };
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::CardState { subject, state, value } => {
+                let ok = self.all_subjects(subject, |i| card_state(i, *state) == *value);
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::PhaseIs { phase } => {
@@ -344,10 +350,27 @@ impl Eval<'_> {
                 Owner::Any => "any turn".into(),
             },
             Condition::PhaseIs { phase } => format!("the {} phase", self.def.phase_name(phase)),
+            Condition::CardState { subject, state, value } => {
+                let word = match (state, value) {
+                    (CardStateKind::Tapped, true) => "tapped",
+                    (CardStateKind::Tapped, false) => "untapped",
+                    (CardStateKind::FaceDown, true) => "face down",
+                    (CardStateKind::FaceDown, false) => "face up",
+                };
+                format!("{} to be {word}", subj(subject))
+            }
             Condition::PoolAtLeast { element_id, amount } => format!("at least {amount} in the {} pool", self.def.element_name(element_id)),
             Condition::ElementRelation { from, to, label, .. } => format!("{} to be \"{label}\" against {}", subj(from), subj(to)),
             Condition::PlaceOn { filter } => format!("placed on {}", self.describe_filter(filter)),
             Condition::Custom { description, .. } => description.clone(),
         }
+    }
+}
+
+/// Whether a card is in a state.
+pub(crate) fn card_state(i: &CardInstance, state: CardStateKind) -> bool {
+    match state {
+        CardStateKind::Tapped => i.tapped,
+        CardStateKind::FaceDown => i.face_down,
     }
 }

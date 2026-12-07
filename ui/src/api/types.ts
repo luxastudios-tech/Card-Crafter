@@ -323,6 +323,7 @@ export type Trigger =
   | { event: "leavesZone"; zone?: string | null; source?: SourceFilter }
   | { event: "drawn"; source?: SourceFilter }
   | { event: "destroyed"; source?: SourceFilter }
+  | { event: "turnedFaceUp"; source?: SourceFilter }
   | { event: "turnStarts"; whose?: Owner }
   | { event: "turnEnds"; whose?: Owner }
   | { event: "phaseStarts"; phase: string; whose?: Owner }
@@ -341,6 +342,8 @@ export interface CardFilter {
   tag?: string;
   field?: { field: string; comparison: Comparison; value: number };
   excludeSelf?: boolean;
+  tapped?: boolean;
+  faceDown?: boolean;
 }
 
 export interface TargetSpec {
@@ -356,7 +359,29 @@ export interface TargetSpec {
 export type Step =
   | { do: "effect"; effect: string; params?: Record<string, unknown>; target?: string }
   | { do: "if"; condition: Condition; then: Step[]; else?: Step[] }
-  | { do: "forEach"; target: string; steps: Step[] };
+  | { do: "forEach"; target: string; steps: Step[] }
+  | { do: "coinFlip"; heads: Step[]; tails: Step[] }
+  | {
+      do: "may";
+      key: string;
+      prompt?: string;
+      cost?: AbilityCost;
+      steps: Step[];
+      else?: Step[];
+    }
+  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] };
+
+export interface AbilityCost {
+  resources?: Record<string, number>;
+  elements?: Record<string, number>;
+  /** Tap the ability's card. */
+  tap?: boolean;
+}
+
+export interface StepOption {
+  label: string;
+  steps: Step[];
+}
 
 export type Duration =
   | { type: "permanent" }
@@ -371,7 +396,7 @@ export interface Ability {
   name?: string;
   trigger: Trigger;
   condition?: Condition;
-  cost?: { resources?: Record<string, number>; elements?: Record<string, number> };
+  cost?: AbilityCost;
   targets?: TargetSpec[];
   steps: Step[];
   text?: string;
@@ -400,6 +425,7 @@ export type Condition =
   | { type: "inZone"; subject?: string; zone: string }
   | { type: "turnOf"; owner: Owner }
   | { type: "phaseIs"; phase: string }
+  | { type: "cardState"; subject?: string; state: "tapped" | "faceDown"; value?: boolean }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
@@ -442,7 +468,7 @@ export interface GameRules {
   phases: Phase[];
   setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean };
   winConditions: WinCondition[];
   deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
   /** Checked by the engine after every action. */
@@ -808,6 +834,10 @@ export interface MatchCardView {
   attachedTo: number | null;
   token: boolean;
   activated: ActivatedView[];
+  tapped: boolean;
+  faceDown: boolean;
+  /** Face down and not the viewer's: cardId, name and cardTypeId are empty. */
+  hidden: boolean;
 }
 export interface MatchZoneView {
   zone: string;
@@ -818,7 +848,10 @@ export interface MatchZoneView {
   count: number;
   cards: MatchCardView[] | null;
 }
-export type OptionView = { type: "card"; instance: number; cardId: string | null; name: string | null } | { type: "player"; player: number };
+export type OptionView =
+  | { type: "card"; instance: number; cardId: string | null; name: string | null }
+  | { type: "player"; player: number }
+  | { type: "label"; index: number; label: string };
 export interface MatchChoiceView {
   player: number;
   prompt: string;
@@ -870,7 +903,7 @@ export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number> }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }
   | { type: "discard"; instance: number }
@@ -880,7 +913,8 @@ export type MatchCommand =
   | { type: "shuffle"; zone: string; owner: number | null }
   | { type: "adjustResource"; player: number; resource: string; amount: number }
   | { type: "adjustPool"; player: number; element: string; amount: number }
-  | { type: "setValue"; instance: number; field: string; value: unknown };
+  | { type: "setValue"; instance: number; field: string; value: unknown }
+  | { type: "setCardState"; instance: number; state: "tapped" | "faceDown"; value: boolean };
 
 export interface DemoDeck {
   id: string;

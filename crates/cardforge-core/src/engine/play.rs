@@ -132,7 +132,7 @@ impl Runner<'_> {
         })
     }
 
-    pub(crate) fn execute_play(&mut self, player: usize, id: InstanceId, plan: PlayPlan) {
+    pub(crate) fn execute_play(&mut self, player: usize, id: InstanceId, plan: PlayPlan, face_down: bool) {
         for n in &plan.notes {
             self.emit(Event::Note { text: n.clone() });
         }
@@ -141,7 +141,7 @@ impl Runner<'_> {
             self.set_resource(player, resource, have - amount);
         }
         self.pay_elements(player, &plan.elements);
-        self.move_card(id, plan.zone_index, Position::Bottom, MoveCause::Play);
+        self.move_card_as(id, plan.zone_index, Position::Bottom, MoveCause::Play, face_down);
         if let Some(onto) = plan.onto {
             // The old card goes under the new one; what was attached to it
             // now belongs to the new card.
@@ -154,7 +154,7 @@ impl Runner<'_> {
             self.attach(onto, id);
         }
         let card_id = self.s.instances.get(&id).map(|i| i.card_id.clone());
-        self.emit(Event::CardPlayed { instance: Some(id), card_id: card_id.clone(), player, to: plan.to });
+        self.emit(Event::CardPlayed { instance: Some(id), card_id: card_id.clone(), player, to: plan.to, face_down });
         let after = card_id.as_ref().and_then(|c| self.def.cards.get(c)).and_then(|c| self.def.after_play(c));
         if let Some(zone) = after {
             // Resolves after the card's "when played" abilities, which are
@@ -180,6 +180,7 @@ impl Runner<'_> {
                 trigger_player: Some(player),
                 targets: BTreeMap::new(),
                 after_play: Some(zone),
+                decisions: BTreeMap::new(),
             };
             self.s.stack.push(entry);
         }

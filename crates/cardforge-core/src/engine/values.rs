@@ -144,6 +144,10 @@ pub struct HeldAbility {
 /// The card's own abilities, then its keywords' behaviors.
 pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     let mut out = vec![];
+    // A face-down card's abilities do not work until it is turned face up.
+    if inst.face_down {
+        return out;
+    }
     if let Some(list) = def.card_abilities.get(&inst.card_id) {
         for a in list {
             out.push(HeldAbility { origin: AbilityOrigin::Card, ability: a.clone(), params: Map::new() });

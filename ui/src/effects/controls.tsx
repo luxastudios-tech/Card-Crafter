@@ -102,7 +102,7 @@ export function Num({ label, value, onChange, min, max, disabled, step }: { labe
 export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean }) {
   const set = (patch: Partial<CardFilter>) => {
     const next: CardFilter = { ...value, ...patch };
-    for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || next[k] === false) delete next[k];
+    for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || (k === "excludeSelf" && next[k] === false)) delete next[k];
     onChange(next);
   };
   const fields = numberFieldOptions(snap);
@@ -131,6 +131,28 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         Tag
         <input className="narrow" value={value.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" onChange={(e) => set({ tag: e.target.value })} />
       </label>
+      <Pick
+        label="State"
+        value={value.tapped === undefined ? "" : value.tapped ? "tapped" : "untapped"}
+        empty="Tapped or not"
+        options={[
+          { value: "tapped", label: "Tapped" },
+          { value: "untapped", label: "Untapped" },
+        ]}
+        disabled={disabled}
+        onChange={(v) => set({ tapped: v === "" ? undefined : v === "tapped" })}
+      />
+      <Pick
+        label="Face"
+        value={value.faceDown === undefined ? "" : value.faceDown ? "down" : "up"}
+        empty="Face up or down"
+        options={[
+          { value: "down", label: "Face down" },
+          { value: "up", label: "Face up" },
+        ]}
+        disabled={disabled}
+        onChange={(v) => set({ faceDown: v === "" ? undefined : v === "down" })}
+      />
       {allowSelf && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
@@ -279,6 +301,9 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         break;
       case "zone":
         input = <Pick label={label} value={str} empty={empty} options={zoneOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "phase":
+        input = <Pick label={label} value={str} empty={empty ?? "None"} options={phaseOptions(snap)} disabled={disabled} onChange={setStr} />;
         break;
       case "resource":
         input = <Pick label={label} value={str} empty={empty} options={resourceOptions(snap)} disabled={disabled} onChange={setStr} />;
