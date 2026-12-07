@@ -114,6 +114,10 @@ pub struct StackEntry {
     /// "when played" abilities resolved.
     #[serde(default)]
     pub after_play: Option<String>,
+    /// Answers to "you may" (0 = yes, 1 = no) and "choose one" (option
+    /// index) steps, by step key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub decisions: BTreeMap<String, usize>,
 }
 
 /// A target choice the engine is waiting for.
@@ -125,8 +129,12 @@ pub struct PendingChoice {
     pub options: Vec<TargetValue>,
     pub min: u32,
     pub max: u32,
-    /// Target group being chosen.
+    /// Target group being chosen, or the key of the decision step.
     pub key: String,
+    /// Set for a decision ("you may", "choose one"): the options in words.
+    /// `options` is empty then, and picks are indexes into `labels`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -224,6 +232,19 @@ pub struct MatchState {
     /// "<effect id>/<key>".
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub scratch: BTreeMap<String, Value>,
+    /// Set by "go to phase": move on to that phase (or end the turn) once
+    /// every ability waiting to resolve has resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goto: Option<GoTo>,
+}
+
+/// Where "go to phase" is taking the turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoTo {
+    pub turn: u32,
+    /// Phase index; `None` ends the turn.
+    pub phase: Option<usize>,
 }
 
 /// Where a moved card goes in an ordered zone.

@@ -75,6 +75,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `attach(cards, onto)`, `detach(cards, zone)` | `cardforge.attach`, `cardforge.detach` |
 | `summon(cards, options)`, `createToken(player, cardId, options)` | `cardforge.summon`, `cardforge.create-token` |
 | `shuffle(player, zone)`, `counter(cards, name, amount)` | `cardforge.shuffle`, `cardforge.counter` |
+| `goToPhase(phase)` (no phase: end the turn) | `cardforge.go-to-phase` |
 
 A duration is a name such as `"endOfTurn"` or a table such as `{ type = "turns", turns = 2 }`.
 

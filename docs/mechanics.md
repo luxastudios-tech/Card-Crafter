@@ -27,7 +27,7 @@ This is the example from the project instructions: when this card is played, if 
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources and elements. Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
-| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps) and `forEach` (run steps once per target, which the steps call `each`). |
+| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
 
 Names a step can use as its target: a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
 
@@ -63,9 +63,30 @@ A keyword can declare **parameters**: number, text, choice, element, resource or
 
 So "Cheaper" can be an ongoing ability in the hand that lowers the card's Mana cost by `amount`: one card with `{Cheaper 1}` costs 1 less, another with `{Cheaper 2}` costs 2 less.
 
+## Decisions: "you may" and "choose one"
+
+Two steps let a player decide what an ability does. Both are answered while the ability is being prepared, after its targets are chosen and before it goes on the stack, the same moment targets are chosen.
+
+```json
+{"do": "may", "key": "pay", "prompt": "Pay 2 to draw a card?",
+ "cost": {"resources": {"<mana id>": 2}},
+ "steps": [{"do": "effect", "effect": "cardforge.draw"}],
+ "else":  [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "declined", "amount": 1}}]}
+
+{"do": "chooseOne", "key": "mode", "chooser": "controller",
+ "options": [{"label": "Deal 2 damage", "steps": [...]}, {"label": "Draw a card", "steps": [...]}]}
+```
+
+- **`may`**: the controller answers yes or no. With a `cost` (resources and elements, like an activated ability's), yes pays it at once; when the cost cannot be paid the answer is no without asking, and the log says why. Element costs are paid the card type's way without choosing cards, so payment methods that need picked cards (sacrifice) count as unpayable here. `else` runs on no.
+- **`chooseOne`**: `chooser` is `controller` (default), `opponent` or `random` (seeded, logged). Only the chosen option's steps run. An option may have no steps ("do nothing").
+- `key` names the decision (a-z, 0-9, _). It must be unique in the ability and differ from target names; the editor fills it in.
+- Decisions can be nested inside each other (a "you may" inside an option is asked only if that option is chosen), but not inside `if` or `forEach`, because they are answered before the ability resolves. Put the `if` inside the decision instead. Ongoing abilities cannot ask.
+- In the match, a decision is a choice like a target choice (`Choose { options: [index] }`): for "you may", 0 is yes and 1 is no; for "choose one", the option's index. The chooser's view lists the options as labels.
+- Answers are stored on the stack entry, so replays and the state hash include them.
+
 ## Built-in effects
 
-Twenty official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-one official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -80,6 +101,7 @@ Twenty official effects, each described by the same kind of manifest a custom ef
 | `cardforge.add-keyword`, `cardforge.remove-keyword` | Give or take a keyword (with values) for a duration |
 | `cardforge.modify-resource`, `cardforge.modify-pool` | Add to, subtract from or set a resource or an element pool |
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
+| `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 

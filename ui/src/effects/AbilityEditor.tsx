@@ -2,7 +2,7 @@
 // (targets) and Do (steps), with a plain-language preview. Used for card
 // Abilities fields and keyword behaviors.
 import { useMemo, useRef, useState } from "react";
-import type { Ability, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, TargetSpec, Trigger } from "../api/types";
+import type { Ability, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, StepOption, TargetSpec, Trigger } from "../api/types";
 import { ConditionEditor, defaultCondition } from "../setup/ConditionEditor";
 import { MoveButtons, moveItem } from "../setup/controls";
 import {
@@ -257,10 +257,32 @@ interface StepScope {
   cards: Option[];
   ongoing: boolean;
   inEach: boolean;
+  /** "You may" and "choose one" are allowed here (top level and inside other decisions). */
+  decide: boolean;
   depth: number;
   ctx: DescribeContext;
   /** Adds a target group to the ability and returns its name. */
   addTarget: (t: Omit<TargetSpec, "key">) => string;
+  /** A decision name not used by any target or decision of the ability. */
+  newKey: (prefix: string) => string;
+}
+
+/** Every decision key in a list of steps. */
+export function decisionKeys(steps: Step[], out: string[] = []): string[] {
+  for (const s of steps) {
+    if (s.do === "may") {
+      out.push(s.key);
+      decisionKeys(s.steps, out);
+      decisionKeys(s.else ?? [], out);
+    } else if (s.do === "chooseOne") {
+      out.push(s.key);
+      for (const o of s.options) decisionKeys(o.steps, out);
+    } else if (s.do === "if") {
+      decisionKeys(s.then, out);
+      decisionKeys(s.else ?? [], out);
+    } else if (s.do === "forEach") decisionKeys(s.steps, out);
+  }
+  return out;
 }
 
 const NEW_TARGET = "__new_target";
@@ -287,6 +309,16 @@ function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayer
 function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "if") return { do: "if", condition: defaultCondition("cardCount", scope.snap), then: [] };
   if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? "", steps: [] };
+  if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
+  if (kind === "chooseOne")
+    return {
+      do: "chooseOne",
+      key: scope.newKey("choice"),
+      options: [
+        { label: "Option 1", steps: [] },
+        { label: "Option 2", steps: [] },
+      ],
+    };
   return { do: "effect", effect: scope.ongoing ? "cardforge.modify-value" : "cardforge.damage", params: {} };
 }
 
@@ -295,7 +327,12 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
     { value: "effect", label: "Do an effect" },
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
     ...(scope.ongoing || scope.targets.length === 0 ? [] : [{ value: "forEach", label: "For each target" }]),
+    ...(scope.ongoing || !scope.decide ? [] : [
+      { value: "may", label: "You may… (optional, can have a cost)" },
+      { value: "chooseOne", label: "Choose one…" },
+    ]),
   ];
+  const inner = { ...scope, depth: scope.depth + 1, decide: false };
   let body = null;
   if (step.do === "effect") {
     const offered = scope.effects.filter((e) => e.kind === "action" && (!scope.ongoing || (e.source === "builtin" && e.modifier)));
@@ -343,11 +380,64 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         <ConditionEditor value={step.condition} snap={scope.snap} disabled={disabled} mode="ability" subjects={refOptions(scope, "cards")} onChange={(condition) => onChange({ ...step, condition })} />
         <div className="step-branch">
           <strong className="small">Then</strong>
-          <StepsEditor steps={step.then} onChange={(then) => onChange({ ...step, then })} scope={{ ...scope, depth: scope.depth + 1 }} disabled={disabled} />
+          <StepsEditor steps={step.then} onChange={(then) => onChange({ ...step, then })} scope={inner} disabled={disabled} />
         </div>
         <div className="step-branch">
           <strong className="small">Otherwise</strong>
-          <StepsEditor steps={step.else ?? []} onChange={(e) => onChange({ ...step, else: e.length ? e : undefined })} scope={{ ...scope, depth: scope.depth + 1 }} disabled={disabled} />
+          <StepsEditor steps={step.else ?? []} onChange={(e) => onChange({ ...step, else: e.length ? e : undefined })} scope={inner} disabled={disabled} />
+        </div>
+      </>
+    );
+  } else if (step.do === "may") {
+    const branch = { ...scope, depth: scope.depth + 1 };
+    body = (
+      <>
+        <label>
+          Question (optional)
+          <input value={step.prompt ?? ""} maxLength={200} disabled={disabled} placeholder="Shown to the player, such as: Pay 2 to draw a card?" onChange={(e) => onChange({ ...step, prompt: e.target.value || undefined })} />
+        </label>
+        <p className="muted small">Cost if they say yes (optional). When it cannot be paid, the answer is no.</p>
+        <CostEditor value={step.cost} snap={scope.snap} disabled={disabled} onChange={(cost) => onChange({ ...step, cost })} />
+        <div className="step-branch">
+          <strong className="small">If they do</strong>
+          <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={branch} disabled={disabled} />
+        </div>
+        <div className="step-branch">
+          <strong className="small">If they don't</strong>
+          <StepsEditor steps={step.else ?? []} onChange={(e) => onChange({ ...step, else: e.length ? e : undefined })} scope={branch} disabled={disabled} />
+        </div>
+      </>
+    );
+  } else if (step.do === "chooseOne") {
+    const branch = { ...scope, depth: scope.depth + 1 };
+    const setOption = (i: number, o: StepOption) => onChange({ ...step, options: step.options.map((x, j) => (j === i ? o : x)) });
+    body = (
+      <>
+        <div className="row wrap">
+          <Pick label="Who picks" value={step.chooser ?? "controller"} options={CHOOSERS.filter((c) => c.value !== "all")} disabled={disabled} onChange={(c) => onChange({ ...step, chooser: c === "controller" ? undefined : (c as "opponent" | "random") })} />
+          {step.chooser !== "random" && (
+            <label>
+              Prompt (optional)
+              <input value={step.prompt ?? ""} maxLength={200} disabled={disabled} placeholder="Choose one" onChange={(e) => onChange({ ...step, prompt: e.target.value || undefined })} />
+            </label>
+          )}
+        </div>
+        {step.options.map((o, i) => (
+          <div key={i} className="step-branch">
+            <div className="row wrap">
+              <label>
+                Option {i + 1}
+                <input value={o.label} maxLength={60} disabled={disabled} aria-label={`Option ${i + 1} label`} onChange={(e) => setOption(i, { ...o, label: e.target.value })} />
+              </label>
+              <MinusButton label={`Remove option ${i + 1}`} disabled={disabled || step.options.length <= 2} onClick={() => onChange({ ...step, options: step.options.filter((_, j) => j !== i) })} />
+            </div>
+            <StepsEditor steps={o.steps} onChange={(steps) => setOption(i, { ...o, steps })} scope={branch} disabled={disabled} />
+          </div>
+        ))}
+        <div>
+          <button type="button" disabled={disabled || step.options.length >= 6} onClick={() => onChange({ ...step, options: [...step.options, { label: `Option ${step.options.length + 1}`, steps: [] }] })}>
+            Add option
+          </button>
         </div>
       </>
     );
@@ -356,7 +446,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
       <>
         <Pick label="For each of" value={step.target} options={scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` }))} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
         <div className="step-branch">
-          <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={{ ...scope, depth: scope.depth + 1, inEach: true }} disabled={disabled} />
+          <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={{ ...inner, inEach: true }} disabled={disabled} />
         </div>
       </>
     );
@@ -432,6 +522,23 @@ export function abilityHints(a: Ability): string[] {
     if (keys.has(t.key)) out.push(`Two targets are called "${t.key}".`);
     keys.add(t.key);
   }
+  for (const k of decisionKeys(a.steps)) {
+    if (keys.has(k)) out.push(`Two targets or decisions are called "${k}".`);
+    keys.add(k);
+  }
+  const labels = (steps: Step[]): void => {
+    for (const s of steps) {
+      if (s.do === "chooseOne") {
+        if (s.options.some((o) => !o.label.trim())) out.push("Every \"choose one\" option needs a label.");
+        s.options.forEach((o) => labels(o.steps));
+      } else if (s.do === "may") {
+        if (s.steps.length === 0 && !(s.else ?? []).length) out.push("A \"you may\" step needs at least one step.");
+        labels(s.steps);
+        labels(s.else ?? []);
+      }
+    }
+  };
+  labels(a.steps);
   return out;
 }
 
@@ -454,7 +561,13 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
     commit({ ...latest.current, targets: [...list, { key, ...t }] });
     return key;
   };
-  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, depth: 0, ctx, addTarget };
+  const newKey = (prefix: string) => {
+    const used = new Set([...(latest.current.targets ?? []).map((t) => t.key), ...decisionKeys(latest.current.steps)]);
+    let n = 1;
+    while (used.has(`${prefix}${n}`)) n++;
+    return `${prefix}${n}`;
+  };
+  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (

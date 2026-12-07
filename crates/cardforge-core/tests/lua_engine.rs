@@ -520,3 +520,18 @@ fn a_broken_copy_of_the_example_changes_nothing() {
     assert_eq!(values::number_value(g.def(), &g.state().instances[&u], "health").unwrap(), before, "the queued damage was dropped");
     assert!(notes(&g).iter().any(|n| n.contains("failed and changed nothing") && n.contains("oops")), "{:?}", notes(&g));
 }
+
+#[test]
+fn scripts_can_end_the_turn() {
+    let w = World::new();
+    w.effect(
+        "stop",
+        json!({"id": "pixxel.stop", "permissions": ["game.read", "game.modify"]}),
+        r#"return { execute = function(p, ctx) cardforge.actions.goToPhase() end }"#,
+    );
+    let spell = spell_with(&w, "Stop", "pixxel.stop", json!({}), false);
+    let mut g = w.game(&[(&spell, 2)], &[(&spell, 2)]);
+    let s = fetch(&mut g, 0, &spell, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!((g.state().active_player, g.state().turn), (1, 2), "{:?}", notes(&g));
+}

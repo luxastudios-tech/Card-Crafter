@@ -55,6 +55,7 @@ const playerName = (p: number) => `Player ${p + 1}`;
 
 /** What a player sees in an option list. */
 function optionLabel(o: OptionView): string {
+  if (o.type === "label") return o.label;
   return o.type === "player" ? playerName(o.player) : o.name ?? `Hidden card #${o.instance}`;
 }
 
@@ -443,7 +444,25 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
 
 function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void }) {
   const choice = view.choice!;
-  const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : -1 - o.player);
+  const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : o.type === "player" ? -1 - o.player : -1000 - o.index);
+  const labels = choice.options.length > 0 && choice.options.every((o) => o.type === "label");
+  if (labels) {
+    // "You may" and "choose one": one click answers.
+    return (
+      <div className="panel bench-choice" role="region" aria-label="Choice">
+        <strong>
+          {playerName(choice.player)}: {choice.prompt}
+        </strong>
+        <div className="row wrap">
+          {choice.options.map((o, i) => (
+            <button key={keyOf(o)} type="button" className={i === 0 ? "primary" : undefined} onClick={() => act({ type: "choose", options: [i] }, choice.player)}>
+              {optionLabel(o)}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
   const chosen = choice.options.map((o, i) => (picked.has(keyOf(o)) ? i : -1)).filter((i) => i >= 0);
   const toggle = (o: OptionView) => {
     const next = new Set(picked);

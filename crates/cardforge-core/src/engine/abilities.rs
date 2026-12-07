@@ -18,6 +18,27 @@ use super::{rng, Runner};
 use crate::setup::model::*;
 use std::collections::BTreeMap;
 
+/// Resources to spend and how element costs are paid.
+type CostPlan = (BTreeMap<String, i64>, Option<super::payment::ElementPlan>);
+
+/// The decision step with this key, anywhere in the steps.
+fn find_decision<'a>(list: &'a [Step], key: &str) -> Option<&'a Step> {
+    for s in list {
+        let inner: Vec<&[Step]> = match s {
+            Step::May { key: k, .. } | Step::ChooseOne { key: k, .. } if k == key => return Some(s),
+            Step::May { steps, otherwise, .. } => vec![steps, otherwise],
+            Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
+            Step::If { then, otherwise, .. } => vec![then, otherwise],
+            Step::ForEach { steps, .. } => vec![steps],
+            Step::Effect { .. } => vec![],
+        };
+        if let Some(x) = inner.into_iter().find_map(|l| find_decision(l, key)) {
+            return Some(x);
+        }
+    }
+    None
+}
+
 /// Most abilities that may resolve because of one command, as a guard
 /// against abilities that keep triggering each other.
 pub const MAX_RESOLUTIONS: usize = 200;
@@ -69,6 +90,19 @@ impl Runner<'_> {
                 }
                 self.resolved += 1;
                 self.resolve(e);
+                continue;
+            }
+            if let Some(g) = self.s.goto.take() {
+                if g.turn == self.s.turn && self.s.next_turn.is_none() {
+                    let what = match g.phase {
+                        Some(i) => self.def.phase_name(&self.def.phase_ids()[i]),
+                        None => "the end of the turn".into(),
+                    };
+                    self.note(format!("The turn moves on to {what}."));
+                    if let Err(err) = self.skip_to(g.phase) {
+                        self.note(format!("The turn could not move on: {err}."));
+                    }
+                }
                 continue;
             }
             if let Some(p) = self.s.next_turn.take() {
@@ -215,6 +249,7 @@ impl Runner<'_> {
                     trigger_player: player,
                     targets: BTreeMap::new(),
                     after_play: None,
+                    decisions: BTreeMap::new(),
                 });
             }
         }
@@ -272,7 +307,7 @@ impl Runner<'_> {
                 Chooser::Controller | Chooser::Opponent => {
                     let player = if spec.chooser == Chooser::Controller { e.controller } else { self.opponent_of(e.controller) };
                     let prompt = if spec.prompt.is_empty() { format!("Choose targets for {}", self.ability_name(&e)) } else { spec.prompt.clone() };
-                    self.s.choice = Some(PendingChoice { player, prompt: prompt.clone(), options, min: spec.count.min, max: max as u32, key: spec.key.clone() });
+                    self.s.choice = Some(PendingChoice { player, prompt: prompt.clone(), options, min: spec.count.min, max: max as u32, key: spec.key.clone(), labels: vec![] });
                     self.s.building = Some(e);
                     self.emit(Event::ChoiceRequested { player, prompt });
                     return;
@@ -280,12 +315,113 @@ impl Runner<'_> {
             };
             e.targets.insert(spec.key.clone(), picked);
         }
+        // Then the "you may" and "choose one" decisions, in order.
+        let steps = e.ability.steps.clone();
+        while let Some(step) = next_decision(&steps, &e.decisions) {
+            let name = self.ability_name(&e);
+            match step {
+                Step::May { key, prompt, cost, .. } => {
+                    let words = self.ability_cost_words(cost);
+                    if !cost.is_empty() {
+                        if let Err(why) = self.plan_ability_cost(&e, cost) {
+                            self.note(format!("{name}: {} cannot be paid ({}), so the answer is no.", words, why.join("; ")));
+                            e.decisions.insert(key.clone(), 1);
+                            continue;
+                        }
+                    }
+                    let player = e.controller;
+                    let prompt = if !prompt.is_empty() {
+                        prompt.clone()
+                    } else if cost.is_empty() {
+                        format!("{name}: do you want to use it?")
+                    } else {
+                        format!("{name}: pay {words}?")
+                    };
+                    let yes = if cost.is_empty() { "Yes".to_string() } else { format!("Pay {words}") };
+                    self.ask_decision(e, player, prompt, key.clone(), vec![yes, "No".into()]);
+                    return;
+                }
+                Step::ChooseOne { key, prompt, chooser, options } => {
+                    let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
+                    if *chooser == Chooser::Random || labels.len() < 2 {
+                        let i = rng::below(&mut self.s.rng, labels.len().max(1) as u64) as usize;
+                        if let Some(l) = labels.get(i) {
+                            self.note(format!("{name}: \"{l}\" was chosen at random."));
+                        }
+                        e.decisions.insert(key.clone(), i);
+                        continue;
+                    }
+                    let player = if *chooser == Chooser::Opponent { self.opponent_of(e.controller) } else { e.controller };
+                    let prompt = if prompt.is_empty() { format!("{name}: choose one") } else { prompt.clone() };
+                    self.ask_decision(e, player, prompt, key.clone(), labels);
+                    return;
+                }
+                _ => break,
+            }
+        }
         if !matches!(e.ability.trigger, Trigger::Activated { .. }) {
             let card_id = e.source.and_then(|s| self.s.instances.get(&s)).map(|i| i.card_id.clone());
             let ability = self.ability_name(&e);
             self.emit(Event::AbilityTriggered { source: e.source, card_id, controller: e.controller, ability });
         }
         self.s.stack.push(e);
+    }
+
+    fn ask_decision(&mut self, e: StackEntry, player: usize, prompt: String, key: String, labels: Vec<String>) {
+        self.s.choice = Some(PendingChoice { player, prompt: prompt.clone(), options: vec![], min: 1, max: 1, key, labels });
+        self.s.building = Some(e);
+        self.emit(Event::ChoiceRequested { player, prompt });
+    }
+
+    fn ability_cost_words(&self, cost: &AbilityCost) -> String {
+        let mut parts: Vec<String> = cost.resources.iter().filter(|(_, n)| **n > 0).map(|(r, n)| format!("{n} {}", self.def.resource_name(r))).collect();
+        let elements: Vec<(String, i64)> = cost.elements.iter().filter(|(_, n)| **n > 0).map(|(e, n)| (e.clone(), *n)).collect();
+        if !elements.is_empty() {
+            parts.push(self.cost_words(&elements));
+        }
+        if parts.is_empty() {
+            "nothing".into()
+        } else {
+            parts.join(", ")
+        }
+    }
+
+    /// Check an optional ("you may") cost. Element costs are paid the way the
+    /// ability's card pays them, without choosing cards.
+    fn plan_ability_cost(&self, e: &StackEntry, cost: &AbilityCost) -> Result<CostPlan, Vec<String>> {
+        let player = e.controller;
+        let mut reasons = vec![];
+        let mut resources = BTreeMap::new();
+        for (r, n) in cost.resources.iter().filter(|(_, n)| **n > 0) {
+            let have = self.s.players[player].resources.get(r).copied().unwrap_or(0);
+            let min = self.def.resource(r).map(|x| x.data.min_value).unwrap_or(0);
+            if have - min < *n {
+                reasons.push(format!("needs {n} {} (has {have})", self.def.resource_name(r)));
+            }
+            resources.insert(r.clone(), *n);
+        }
+        let elements: Vec<(String, i64)> = cost.elements.iter().filter(|(_, n)| **n > 0).map(|(e, n)| (e.clone(), *n)).collect();
+        let mut plan = None;
+        if !elements.is_empty() {
+            let card = e.source.and_then(|s| self.s.instances.get(&s)).and_then(|i| self.def.cards.get(&i.card_id).map(|c| (i.id, c)));
+            match card {
+                None => reasons.push("there is no card to pay an element cost with".into()),
+                Some((id, c)) => {
+                    let method = self.def.element_payment(c);
+                    let none = BTreeMap::new();
+                    let input = PayInput { player, card: id, host: Some(id), chosen: &[], pool_split: &none, planned_resources: &resources };
+                    match self.plan_elements(&elements, &method, &input) {
+                        Ok(p) => plan = Some(p),
+                        Err(f) => reasons.extend(f),
+                    }
+                }
+            }
+        }
+        if reasons.is_empty() {
+            Ok((resources, plan))
+        } else {
+            Err(reasons)
+        }
     }
 
     fn ability_name(&self, e: &StackEntry) -> String {
@@ -311,6 +447,41 @@ impl Runner<'_> {
         };
         if player != c.player && !self.s.developer_mode {
             return Err(EngineError::Invalid(format!("Player {} has to make this choice", c.player + 1)));
+        }
+        if !c.labels.is_empty() {
+            let [i] = picks else {
+                return Err(EngineError::Invalid("choose exactly 1".into()));
+            };
+            let label = c.labels.get(*i).ok_or_else(|| EngineError::Invalid(format!("there is no option {i}")))?.clone();
+            self.s.choice = None;
+            let Some(mut b) = self.s.building.take() else { return Ok(()) };
+            let mut answer = *i;
+            if let Some(Step::May { cost, .. }) = find_decision(&b.ability.steps, &c.key) {
+                if answer == 0 && !cost.is_empty() {
+                    let cost = cost.clone();
+                    match self.plan_ability_cost(&b, &cost) {
+                        Ok((resources, plan)) => {
+                            for (r, n) in &resources {
+                                let have = self.s.players[b.controller].resources.get(r).copied().unwrap_or(0);
+                                self.set_resource(b.controller, r, have - n);
+                            }
+                            if let Some(plan) = plan {
+                                self.pay_elements(b.controller, &plan);
+                            }
+                        }
+                        Err(why) => {
+                            self.note(format!("The cost cannot be paid ({}), so the answer is no.", why.join("; ")));
+                            answer = 1;
+                        }
+                    }
+                }
+            }
+            if answer == *i {
+                self.note(format!("Player {} chose \"{label}\".", player + 1));
+            }
+            b.decisions.insert(c.key, answer);
+            self.s.building = Some(b);
+            return Ok(());
         }
         let n = picks.len() as u32;
         if n < c.min || n > c.max {
@@ -379,6 +550,7 @@ impl Runner<'_> {
             params: e.params.clone(),
             each: None,
             ongoing: None,
+            decisions: e.decisions.clone(),
         };
         let steps = e.ability.steps.clone();
         self.exec_steps(&steps, &ex);
@@ -448,6 +620,7 @@ impl Runner<'_> {
             trigger_player: Some(player),
             targets: BTreeMap::new(),
             after_play: None,
+                    decisions: BTreeMap::new(),
         };
         for spec in &h.ability.targets {
             if spec.chooser != Chooser::All && (self.candidates(&entry, spec).len() as u32) < spec.count.min {
@@ -513,6 +686,7 @@ impl Runner<'_> {
                 trigger_player: None,
                 targets: BTreeMap::new(),
                 after_play: None,
+                    decisions: BTreeMap::new(),
             };
             for spec in &h.ability.targets {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));
@@ -533,6 +707,7 @@ impl Runner<'_> {
                 params: h.params.clone(),
                 each: None,
                 ongoing: Some(h.ability.id.clone()),
+                decisions: BTreeMap::new(),
             };
             self.exec_steps(&h.ability.steps, &ex);
         }

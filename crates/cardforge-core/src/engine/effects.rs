@@ -25,6 +25,8 @@ pub struct Exec {
     /// Set when running an ongoing ability (its id): changes are rebuilt
     /// after every action and make no log entries.
     pub ongoing: Option<String>,
+    /// Answers to the ability's "you may" and "choose one" steps.
+    pub decisions: BTreeMap<String, usize>,
 }
 
 fn int(v: Option<&Value>) -> i64 {
@@ -60,6 +62,15 @@ impl Runner<'_> {
                     for v in self.resolve_ref(target, ex) {
                         let inner = Exec { each: Some(v), ..ex.clone() };
                         self.exec_steps(steps, &inner);
+                    }
+                }
+                Step::May { key, steps, otherwise, .. } => {
+                    let yes = ex.decisions.get(key) == Some(&0);
+                    self.exec_steps(if yes { steps } else { otherwise }, ex);
+                }
+                Step::ChooseOne { key, options, .. } => {
+                    if let Some(o) = ex.decisions.get(key).and_then(|i| options.get(*i)) {
+                        self.exec_steps(&o.steps, ex);
                     }
                 }
             }
@@ -417,6 +428,27 @@ impl Runner<'_> {
                     };
                     self.set_pool(pl, &e, next);
                 }
+            }
+            "cardforge.go-to-phase" => {
+                if self.s.next_turn.is_some() {
+                    self.note("The turn is already ending, so \"go to phase\" did nothing.");
+                    return;
+                }
+                let phase = match text(p.get("phase")) {
+                    None => None,
+                    Some(id) => match self.def.phase_ids().iter().position(|x| *x == id) {
+                        Some(i) if i > self.s.phase => Some(i),
+                        Some(_) => {
+                            self.note(format!("The turn is already past {}, so \"go to phase\" did nothing.", self.def.phase_name(&id)));
+                            return;
+                        }
+                        None => {
+                            self.note(format!("There is no phase \"{id}\" in this game, so \"go to phase\" did nothing."));
+                            return;
+                        }
+                    },
+                };
+                self.s.goto = Some(GoTo { turn: self.s.turn, phase });
             }
             "cardforge.shuffle" => {
                 let Some(zone) = text(p.get("zone")) else { return };

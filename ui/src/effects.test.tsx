@@ -228,3 +228,60 @@ describe("condition editor", () => {
     expect(value).toEqual({ type: "custom", description: "Even turns", effectId: "pixxel.even-turn", params: { offset: 1 } });
   });
 });
+
+describe("optional costs, choose one and go to phase", () => {
+  it("describes them in plain language", () => {
+    const a: Ability = {
+      id: "m",
+      trigger: { event: "played", source: { who: "this" } },
+      steps: [
+        { do: "may", key: "may1", cost: { resources: { [ENERGY]: 2 } }, steps: [{ do: "effect", effect: "cardforge.draw", params: { count: 1 } }], else: [{ do: "effect", effect: "cardforge.go-to-phase", params: {} }] },
+        {
+          do: "chooseOne",
+          key: "choice1",
+          options: [
+            { label: "Draw", steps: [{ do: "effect", effect: "cardforge.draw", params: { count: 2 } }] },
+            { label: "Skip", steps: [] },
+          ],
+        },
+      ],
+    };
+    expect(describeAbility(a, ctx)).toBe(
+      'When this card is played: you may pay 2 Energy; if you do, you draw 1 card; if you don\'t, end the turn, then choose one — "Draw": you draw 2 cards; or "Skip": do nothing.',
+    );
+  });
+
+  it("adds a you-may step with a cost and a choose-one step with options", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const start: Ability = { id: "c", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "cardforge.draw", params: {} }] };
+    render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    await user.selectOptions(within(doBlock).getAllByLabelText("Step")[0], "may");
+    expect(value[0].steps[0]).toEqual({ do: "may", key: "may1", steps: [] });
+    await user.type(within(doBlock).getByLabelText("Energy"), "2");
+    expect(value[0].steps[0]).toMatchObject({ do: "may", cost: { resources: { [ENERGY]: 2 } } });
+    // A second top-level step becomes "choose one"; its key differs.
+    await user.click(within(doBlock).getAllByRole("button", { name: "Add step" }).at(-1)!);
+    const kinds = within(doBlock).getAllByLabelText("Step");
+    await user.selectOptions(kinds[kinds.length - 1], "chooseOne");
+    expect(value[0].steps[1]).toMatchObject({ do: "chooseOne", key: "choice1" });
+    await user.click(within(doBlock).getByRole("button", { name: "Add option" }));
+    await user.clear(within(doBlock).getByLabelText("Option 3 label"));
+    await user.type(within(doBlock).getByLabelText("Option 3 label"), "Rest");
+    const step = value[0].steps[1];
+    expect(step.do === "chooseOne" && step.options.map((o) => o.label)).toEqual(["Option 1", "Option 2", "Rest"]);
+    expect(screen.queryByRole("list", { name: "Ability problems" })).toHaveTextContent("needs at least one step");
+  });
+
+  it("does not offer decisions inside if or for each", async () => {
+    const user = userEvent.setup();
+    const start: Ability = { id: "i", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "if", condition: { type: "turnOf", owner: "self" }, then: [{ do: "effect", effect: "cardforge.draw", params: {} }] }] };
+    render(<Harness initial={[start]} onValue={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const [outer, inner] = within(screen.getByRole("group", { name: "Do" })).getAllByLabelText("Step");
+    expect(within(outer).queryByRole("option", { name: /You may/ })).toBeInTheDocument();
+    expect(within(inner).queryByRole("option", { name: /You may/ })).not.toBeInTheDocument();
+  });
+});

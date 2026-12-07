@@ -61,6 +61,11 @@ fn step_uses(steps: &[Step], place: &str, out: &mut Vec<CustomUse>) {
                 step_uses(otherwise, place, out);
             }
             Step::ForEach { steps, .. } => step_uses(steps, place, out),
+            Step::May { steps, otherwise, .. } => {
+                step_uses(steps, place, out);
+                step_uses(otherwise, place, out);
+            }
+            Step::ChooseOne { options, .. } => options.iter().for_each(|o| step_uses(&o.steps, place, out)),
         }
     }
 }

@@ -280,6 +280,9 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
       case "zone":
         input = <Pick label={label} value={str} empty={empty} options={zoneOptions(snap)} disabled={disabled} onChange={setStr} />;
         break;
+      case "phase":
+        input = <Pick label={label} value={str} empty={empty ?? "None"} options={phaseOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
       case "resource":
         input = <Pick label={label} value={str} empty={empty} options={resourceOptions(snap)} disabled={disabled} onChange={setStr} />;
         break;

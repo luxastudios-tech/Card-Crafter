@@ -22,6 +22,9 @@
 | Engine | Abilities that trigger at the same moment for one player go on the stack in card order; the player cannot reorder them | Order is fixed and repeatable | Add an ordering choice if wanted |
 | Engine | There is no priority passing: the stack resolves on its own, so players cannot respond to an ability with another | Matches what hotseat testing needs | Revisit with the game table and multiplayer |
 | Engine | Ongoing abilities are applied in one pass: a keyword granted by an ongoing ability does not run that keyword's own ongoing behavior | Rare | Repeat the pass if needed |
+| Engine | "You may" and "choose one" are answered before the ability goes on the stack, not when it resolves, and cannot be inside "if" or "for each" | "If X, you may…" is written as "you may: if X…", so the question is asked even when X turns out false | Ask at resolution if needed |
+| Engine | A "you may" element cost is paid automatically; payment methods that need picked cards (sacrifice) count as unpayable there | Use resource costs or pool/attached element costs for optional payments | Let the player pick payment cards if wanted |
+| Engine | "Go to phase" only moves forward; there are no extra phases or repeated phases | "Take an extra combat phase" cannot be built yet | Add if a game needs it |
 | Engine | Tokens that leave play stay in their new zone as cards | Creators can move or ignore them | Add a "tokens cease to exist" rule if wanted |
 | Game setup | Deck-building limits are stored but not checked | No decks exist yet | Deck Builder phase |
 | Demo | Guard has no behavior, and the demo combat lets an attacker pick any enemy Unit or the player | Guard is a label; attacks ignore it | Express Guard as a condition once a "count cards with a keyword" condition exists |

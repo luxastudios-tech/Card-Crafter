@@ -356,7 +356,21 @@ export interface TargetSpec {
 export type Step =
   | { do: "effect"; effect: string; params?: Record<string, unknown>; target?: string }
   | { do: "if"; condition: Condition; then: Step[]; else?: Step[] }
-  | { do: "forEach"; target: string; steps: Step[] };
+  | { do: "forEach"; target: string; steps: Step[] }
+  | {
+      do: "may";
+      key: string;
+      prompt?: string;
+      cost?: { resources?: Record<string, number>; elements?: Record<string, number> };
+      steps: Step[];
+      else?: Step[];
+    }
+  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] };
+
+export interface StepOption {
+  label: string;
+  steps: Step[];
+}
 
 export type Duration =
   | { type: "permanent" }
@@ -818,7 +832,10 @@ export interface MatchZoneView {
   count: number;
   cards: MatchCardView[] | null;
 }
-export type OptionView = { type: "card"; instance: number; cardId: string | null; name: string | null } | { type: "player"; player: number };
+export type OptionView =
+  | { type: "card"; instance: number; cardId: string | null; name: string | null }
+  | { type: "player"; player: number }
+  | { type: "label"; index: number; label: string };
 export interface MatchChoiceView {
   player: number;
   prompt: string;

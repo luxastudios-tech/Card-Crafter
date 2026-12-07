@@ -204,6 +204,28 @@ describe("test bench match", () => {
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
   });
 
+  it("answers a you-may or choose-one decision with one click", async () => {
+    const user = userEvent.setup();
+    const choice = {
+      player: 1,
+      prompt: "Raid: pay 2 Energy?",
+      min: 1,
+      max: 1,
+      options: [
+        { type: "label" as const, index: 0, label: "Pay 2 Energy" },
+        { type: "label" as const, index: 1, label: "No" },
+      ],
+    };
+    mockApi.testMatchView.mockResolvedValue(bench(matchView({ choice })));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const panel = await screen.findByRole("region", { name: "Choice" });
+    expect(within(panel).getByText(/Raid: pay 2 Energy\?/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "No" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(1, { type: "choose", options: [1] }, { type: "developer" });
+  });
+
   it("shows refused commands, switches sides and views, and restarts", async () => {
     const user = userEvent.setup();
     mockApi.testMatchView.mockResolvedValue(bench(matchView()));

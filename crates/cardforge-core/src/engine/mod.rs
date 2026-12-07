@@ -158,6 +158,7 @@ impl Game {
             scanned: 0,
             next_turn: None,
             scratch: BTreeMap::new(),
+            goto: None,
         };
         let mut game = Game { def, state, record: MatchRecord { setup: setup.clone(), commands: vec![] } };
         game.start(&setup)?;
@@ -500,6 +501,25 @@ impl Runner<'_> {
             self.enter_phase(self.s.phase + 1);
             return Ok(());
         }
+        self.end_turn_now(player)
+    }
+
+    /// "Go to phase": jump forward to a later phase of this turn, skipping
+    /// the phases between, or (with `None`) end the turn.
+    fn skip_to(&mut self, phase: Option<usize>) -> Result<(), EngineError> {
+        match phase {
+            Some(i) if i > self.s.phase && i < self.def.phase_ids().len() => {
+                self.expire_phase(self.s.phase);
+                self.enter_phase(i);
+                Ok(())
+            }
+            Some(_) => Ok(()),
+            None => self.end_turn_now(self.s.active_player),
+        }
+    }
+
+    /// End the active player's turn from whatever phase it is in.
+    fn end_turn_now(&mut self, player: usize) -> Result<(), EngineError> {
         if let Some(max) = self.def.rules.turn.max_hand_size {
             let hand = self.player_zone(&self.def.hand_zone.clone(), player)?;
             let n = self.s.zones[hand].cards.len();

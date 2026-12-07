@@ -180,6 +180,7 @@ impl Runner<'_> {
                 trigger_player: Some(player),
                 targets: BTreeMap::new(),
                 after_play: Some(zone),
+                decisions: BTreeMap::new(),
             };
             self.s.stack.push(entry);
         }

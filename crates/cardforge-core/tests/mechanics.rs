@@ -622,3 +622,174 @@ fn matches_with_abilities_and_choices_replay_exactly() {
     assert_eq!(again.state_hash(), g.state_hash());
     let _ = (&w.pay, &w.earth);
 }
+
+// ------------------------------------------------- optional costs, choose one, go to phase
+
+fn labels(g: &Game) -> Vec<String> {
+    let c = g.view(Viewer::Player(g.state().choice.as_ref().unwrap().player)).unwrap().choice.unwrap();
+    c.options.iter().map(|o| match o { view::OptionView::Label { label, .. } => label.clone(), other => panic!("not a label: {other:?}") }).collect()
+}
+
+fn counter(g: &Game, id: InstanceId, name: &str) -> i64 {
+    g.state().instances[&id].counters.get(name).copied().unwrap_or(0)
+}
+
+#[test]
+fn you_may_pay_an_optional_cost() {
+    let w = World::new();
+    let raider = w.card(
+        &w.unit,
+        "Raider",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "raid",
+            "name": "Raid",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "may", "key": "pay", "cost": {"resources": {&w.mana: 2}},
+                       "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 2, "resource": w.life}, "target": "opponent"}],
+                       "else": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "declined", "amount": 1}}]}]
+        }]}),
+    );
+    let mut g = w.game(&[(&raider, 3)], &[(&raider, 1)]);
+    let a = fetch(&mut g, 0, &raider, "hand");
+    g.apply(0, Command::play(a, None)).unwrap();
+    assert_eq!(labels(&g), vec!["Pay 2 Mana", "No"]);
+    assert!(g.view(Viewer::Player(1)).unwrap().choice.unwrap().options.is_empty(), "only the chooser sees the options");
+    assert!(g.apply(0, Command::Choose { options: vec![0, 1] }).is_err());
+    assert!(g.apply(0, Command::Choose { options: vec![2] }).is_err());
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!((res(&g, 0, &w.mana), res(&g, 1, &w.life)), (7, 18), "paid 1 to play and 2 for the option");
+    assert_eq!(counter(&g, a, "declined"), 0);
+
+    let b = fetch(&mut g, 0, &raider, "hand");
+    g.apply(0, Command::play(b, None)).unwrap();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!((res(&g, 0, &w.mana), res(&g, 1, &w.life)), (6, 18), "no: nothing paid");
+    assert_eq!(counter(&g, b, "declined"), 1, "the \"else\" steps ran");
+
+    // With too little left the answer is no, without asking.
+    g.apply(0, Command::AdjustResource { player: 0, resource: w.mana.clone(), amount: -4 }).unwrap();
+    let c = fetch(&mut g, 0, &raider, "hand");
+    g.apply(0, Command::play(c, None)).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(counter(&g, c, "declined"), 1);
+    assert!(notes(&g).iter().any(|n| n.contains("cannot be paid")), "{:?}", notes(&g));
+}
+
+#[test]
+fn choose_one_runs_only_the_chosen_option() {
+    let w = World::new();
+    let charm = |who: &str| {
+        w.card(
+            &w.unit,
+            &format!("Charm {who}"),
+            json!({"abilities": [{
+                "id": "charm",
+                "trigger": {"event": "played"},
+                "steps": [{"do": "chooseOne", "key": "mode", "prompt": "Pick a blessing", "chooser": who, "options": [
+                    {"label": "Strength", "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "strength", "amount": 1}}]},
+                    {"label": "Wisdom", "steps": [
+                        {"do": "effect", "effect": "cardforge.counter", "params": {"name": "wisdom", "amount": 1}},
+                        {"do": "may", "key": "extra", "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "wisdom", "amount": 1}}]}
+                    ]},
+                    {"label": "Nothing", "steps": []}
+                ]}]
+            }]}),
+        )
+    };
+    let mine = charm("controller");
+    let theirs = charm("opponent");
+    let random = charm("random");
+    let mut g = w.game(&[(&mine, 2), (&theirs, 1), (&random, 1)], &[(&mine, 1)]);
+    let a = fetch(&mut g, 0, &mine, "hand");
+    g.apply(0, Command::play(a, None)).unwrap();
+    assert_eq!(g.state().choice.as_ref().unwrap().prompt, "Pick a blessing");
+    assert_eq!(labels(&g), vec!["Strength", "Wisdom", "Nothing"]);
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    // The "you may" inside the chosen option is asked next.
+    assert_eq!(labels(&g), vec!["Yes", "No"]);
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!((counter(&g, a, "strength"), counter(&g, a, "wisdom")), (0, 2));
+
+    let b = fetch(&mut g, 0, &mine, "hand");
+    g.apply(0, Command::play(b, None)).unwrap();
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert!(g.state().choice.is_none(), "the other option's \"you may\" is not asked");
+    assert_eq!((counter(&g, b, "strength"), counter(&g, b, "wisdom")), (1, 0));
+
+    let c = fetch(&mut g, 0, &theirs, "hand");
+    g.apply(0, Command::play(c, None)).unwrap();
+    assert_eq!(g.state().choice.as_ref().unwrap().player, 1, "the opponent chooses");
+    g.apply(1, Command::Choose { options: vec![2] }).unwrap();
+    assert_eq!((counter(&g, c, "strength"), counter(&g, c, "wisdom")), (0, 0));
+
+    let d = fetch(&mut g, 0, &random, "hand");
+    g.apply(0, Command::play(d, None)).unwrap();
+    assert!(g.state().choice.is_none() || g.state().choice.as_ref().unwrap().labels == vec!["Yes", "No"], "random needs no choice");
+    assert!(notes(&g).iter().any(|n| n.contains("was chosen at random")));
+
+    let again = Game::replay(w.def(), g.record()).unwrap();
+    assert_eq!(again.state_hash(), g.state_hash(), "decisions replay exactly");
+}
+
+#[test]
+fn go_to_phase_skips_ahead_or_ends_the_turn() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.phases = serde_json::from_value(json!([
+        {"id": "main", "name": "Main"}, {"id": "combat", "name": "Combat"}, {"id": "end", "name": "End"}
+    ]))
+    .unwrap();
+    setup::save_rules(&w.p, &rules).unwrap();
+    let jumper = w.card(
+        &w.unit,
+        "Jumper",
+        json!({"abilities": [
+            {"id": "to-end", "trigger": {"event": "activated"}, "steps": [{"do": "effect", "effect": "cardforge.go-to-phase", "params": {"phase": "end"}}]},
+            {"id": "to-main", "trigger": {"event": "activated"}, "steps": [{"do": "effect", "effect": "cardforge.go-to-phase", "params": {"phase": "main"}}]},
+            {"id": "stop", "trigger": {"event": "activated"}, "steps": [{"do": "effect", "effect": "cardforge.go-to-phase"}]},
+            {"id": "combat", "trigger": {"event": "phaseStarts", "phase": "combat"}, "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "combat", "amount": 1}}]},
+            {"id": "end", "trigger": {"event": "phaseStarts", "phase": "end"}, "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "end", "amount": 1}}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&jumper, 1)], &[(&jumper, 1)]);
+    let j = fetch(&mut g, 0, &jumper, "field");
+    let act = |a: &str| Command::Activate { instance: j, ability: a.into(), payment: vec![], pool_payment: BTreeMap::new() };
+    g.apply(0, act("to-end")).unwrap();
+    assert_eq!(g.state().phase, 2);
+    assert_eq!((counter(&g, j, "combat"), counter(&g, j, "end")), (0, 1), "combat was skipped; end started");
+    g.apply(0, act("to-main")).unwrap();
+    assert_eq!(g.state().phase, 2);
+    assert!(notes(&g).iter().any(|n| n.contains("already past Main")));
+    g.apply(0, act("stop")).unwrap();
+    assert_eq!((g.state().active_player, g.state().phase), (1, 0), "the turn ended");
+}
+
+#[test]
+fn decisions_are_validated() {
+    let w = World::new();
+    let base = |steps: Value| -> Result<(), String> {
+        let a: Ability = serde_json::from_value(json!({"id": "x", "trigger": {"event": "played"}, "targets": [{"key": "foe", "kind": "player", "player": "opponent"}], "steps": steps})).map_err(|e| e.to_string())?;
+        cardforge_core::effects::validate_ability(&a, cardforge_core::effects::AbilityHome::Card)
+    };
+    let draw = json!({"do": "effect", "effect": "cardforge.draw", "params": {"count": 1}, "target": "controller"});
+    let opts = json!([{"label": "A", "steps": [draw]}, {"label": "B", "steps": []}]);
+    assert!(base(json!([{"do": "may", "key": "pay", "cost": {"resources": {&w.mana: 1}}, "steps": [draw]}])).is_ok());
+    assert!(base(json!([{"do": "chooseOne", "key": "mode", "options": opts}])).is_ok());
+    let err = |steps: Value, want: &str| {
+        let e = base(steps).unwrap_err();
+        assert!(e.contains(want), "{e} should mention {want}");
+    };
+    err(json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "steps": [draw]}]}]), "cannot be inside");
+    err(json!([{"do": "may", "key": "a", "steps": [draw]}, {"do": "may", "key": "a", "steps": [draw]}]), "two targets or decisions");
+    err(json!([{"do": "may", "key": "foe", "steps": [draw]}]), "two targets or decisions");
+    err(json!([{"do": "may", "key": "this", "steps": [draw]}]), "decision name");
+    err(json!([{"do": "may", "key": "a"}]), "at least one step");
+    err(json!([{"do": "may", "key": "a", "cost": {"resources": {&w.mana: -1}}, "steps": [draw]}]), "negative");
+    err(json!([{"do": "chooseOne", "key": "m", "options": [{"label": "A", "steps": []}]}]), "2 to 6 options");
+    err(json!([{"do": "chooseOne", "key": "m", "chooser": "all", "options": opts}]), "not \"all\"");
+    err(json!([{"do": "chooseOne", "key": "m", "options": [{"label": "A", "steps": []}, {"label": "a", "steps": []}]}]), "two options");
+    err(json!([{"do": "chooseOne", "key": "m", "options": [{"label": " ", "steps": []}, {"label": "B", "steps": []}]}]), "needs a label");
+    err(json!([{"do": "effect", "effect": "cardforge.go-to-phase", "params": {"phase": "Not A Key"}}]), "invalid value");
+    let ongoing: Ability = serde_json::from_value(json!({"id": "x", "trigger": {"event": "ongoing"}, "steps": [{"do": "may", "key": "a", "steps": []}]})).unwrap();
+    assert!(cardforge_core::effects::validate_ability(&ongoing, cardforge_core::effects::AbilityHome::Card).unwrap_err().contains("ongoing"));
+}

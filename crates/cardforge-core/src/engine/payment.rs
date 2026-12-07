@@ -60,7 +60,7 @@ impl Runner<'_> {
         }
     }
 
-    fn cost_words(&self, cost: &[(String, i64)]) -> String {
+    pub(crate) fn cost_words(&self, cost: &[(String, i64)]) -> String {
         cost.iter().map(|(e, n)| format!("{n} {}", self.element_label(e))).collect::<Vec<_>>().join(", ")
     }
 

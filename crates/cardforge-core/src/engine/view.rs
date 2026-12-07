@@ -77,6 +77,8 @@ pub enum OptionView {
     #[serde(rename_all = "camelCase")]
     Card { instance: InstanceId, card_id: Option<String>, name: Option<String> },
     Player { player: usize },
+    /// An answer to a "you may" or "choose one" decision.
+    Label { index: usize, label: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -263,7 +265,11 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             min: c.min,
             max: c.max,
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
-                c.options.iter().map(|t| option_view(def, s, t, viewer)).collect()
+                if c.labels.is_empty() {
+                    c.options.iter().map(|t| option_view(def, s, t, viewer)).collect()
+                } else {
+                    c.labels.iter().enumerate().map(|(index, label)| OptionView::Label { index, label: label.clone() }).collect()
+                }
             } else {
                 vec![]
             },

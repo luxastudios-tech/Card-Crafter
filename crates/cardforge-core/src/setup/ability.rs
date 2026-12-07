@@ -307,6 +307,78 @@ pub enum Step {
     },
     /// Run the steps once per target in `target`, which the steps call "each".
     ForEach { target: String, steps: Vec<Step> },
+    /// "You may (pay a cost to) do this": the controller says yes or no
+    /// before the ability goes on the stack, and pays the cost on yes. When
+    /// the cost cannot be paid the answer is no. `else` runs on no.
+    May {
+        /// Stable name for the decision within the ability (a-z, 0-9, _).
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        #[serde(default, skip_serializing_if = "AbilityCost::is_empty")]
+        cost: AbilityCost,
+        #[serde(default)]
+        steps: Vec<Step>,
+        #[serde(default, rename = "else", skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Step>,
+    },
+    /// "Choose one": a player picks one option before the ability goes on
+    /// the stack, and only that option's steps run.
+    ChooseOne {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        /// Controller, opponent or random (not "all").
+        #[serde(default, skip_serializing_if = "is_controller")]
+        chooser: Chooser,
+        options: Vec<StepOption>,
+    },
+}
+
+fn is_controller(c: &Chooser) -> bool {
+    *c == Chooser::Controller
+}
+
+/// One option of a "choose one" step.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StepOption {
+    pub label: String,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+}
+
+/// The "you may" and "choose one" steps a player still has to decide, in
+/// order, following branches that are already decided. Decisions are only
+/// allowed at the top level of an ability and inside other decisions.
+pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) -> Option<&'a Step> {
+    for s in list {
+        match s {
+            Step::May { key, steps, otherwise, .. } => match decided.get(key) {
+                None => return Some(s),
+                Some(0) => {
+                    if let Some(x) = next_decision(steps, decided) {
+                        return Some(x);
+                    }
+                }
+                Some(_) => {
+                    if let Some(x) = next_decision(otherwise, decided) {
+                        return Some(x);
+                    }
+                }
+            },
+            Step::ChooseOne { key, options, .. } => match decided.get(key) {
+                None => return Some(s),
+                Some(i) => {
+                    if let Some(x) = options.get(*i).and_then(|o| next_decision(&o.steps, decided)) {
+                        return Some(x);
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+    None
 }
 
 /// How long a change made by an effect lasts.

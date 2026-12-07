@@ -245,6 +245,18 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
   if (s.do === "forEach") {
     return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, refs, defaultTarget)}`;
   }
+  if (s.do === "may") {
+    const cost = costParts(s.cost, ctx);
+    const yes = stepsText(s.steps, ctx, refs, defaultTarget);
+    const head = cost.length ? `you may pay ${cost.join(" and ")}; if you do, ${yes}` : `you may ${yes}`;
+    const no = s.else && s.else.length ? `; if you don't, ${stepsText(s.else, ctx, refs, defaultTarget)}` : "";
+    return head + no;
+  }
+  if (s.do === "chooseOne") {
+    const who = s.chooser === "opponent" ? "your opponent chooses one" : s.chooser === "random" ? "one at random" : "choose one";
+    const opts = s.options.map((o) => `"${o.label}": ${stepsText(o.steps, ctx, refs, defaultTarget)}`);
+    return `${who} — ${opts.join("; or ")}`;
+  }
   const info = ctx.library.find((e) => e.id === s.effect);
   const p = s.params ?? {};
   const v = (k: string) => valueText(p[k] ?? info?.params.find((x) => x.key === k)?.default, ctx, refs);
@@ -307,6 +319,8 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     }
     case "cardforge.shuffle":
       return `shuffle ${possessive(t)} ${zoneName(snap, String(p.zone ?? ""))}`;
+    case "cardforge.go-to-phase":
+      return p.phase ? `go to the ${phaseName(snap, String(p.phase))} phase` : "end the turn";
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;
@@ -327,10 +341,15 @@ function stepsText(steps: Step[], ctx: DescribeContext, refs: Record<string, str
   return steps.map((s) => stepText(s, ctx, refs, defaultTarget)).join(", then ");
 }
 
-function costText(a: Ability, ctx: DescribeContext): string {
+function costParts(cost: Ability["cost"], ctx: DescribeContext): string[] {
   const parts: string[] = [];
-  for (const [id, n] of Object.entries(a.cost?.resources ?? {})) if (n) parts.push(`${n} ${resourceName(ctx.snap, id)}`);
-  for (const [id, n] of Object.entries(a.cost?.elements ?? {})) if (n) parts.push(`${n} ${elementName(ctx.snap, id)}`);
+  for (const [id, n] of Object.entries(cost?.resources ?? {})) if (n) parts.push(`${n} ${resourceName(ctx.snap, id)}`);
+  for (const [id, n] of Object.entries(cost?.elements ?? {})) if (n) parts.push(`${n} ${elementName(ctx.snap, id)}`);
+  return parts;
+}
+
+function costText(a: Ability, ctx: DescribeContext): string {
+  const parts = costParts(a.cost, ctx);
   return parts.length ? ` (pay ${parts.join(" and ")})` : "";
 }
 
