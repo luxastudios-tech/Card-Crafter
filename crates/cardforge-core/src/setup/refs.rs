@@ -507,13 +507,7 @@ pub fn collect(s: &State) -> Vec<Ref> {
             );
         }
     }
-    if let Some(a) = &s.rules.table.card_back_asset_id {
-        out.push(Ref {
-            from: usage("rules", "rules", "Game rules", "card back", true),
-            target: Target::Asset(a.clone()),
-        });
-    }
-    for (what, a) in s.rules.table.theme.assets() {
+    for (what, a) in s.rules.table.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),
             target: Target::Asset(a.to_string()),

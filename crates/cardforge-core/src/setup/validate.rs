@@ -738,6 +738,109 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
     }
 }
 
+fn table_box(b: &TableBox, what: &str) -> CoreResult<()> {
+    let ok = [b.x, b.y, b.w, b.h].iter().all(|v| v.is_finite())
+        && (-50.0..=150.0).contains(&b.x)
+        && (-50.0..=150.0).contains(&b.y)
+        && b.w > 0.0
+        && b.h > 0.0
+        && b.w <= 200.0
+        && b.h <= 200.0;
+    if ok {
+        Ok(())
+    } else {
+        Err(bad(format!("{what}: the box is outside the table or has no size")))
+    }
+}
+
+fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
+    if t.zones.len() > 64 {
+        return Err(bad("the table can lay out at most 64 zones"));
+    }
+    for (id, z) in &t.zones {
+        let name = r
+            .zones
+            .iter()
+            .find(|x| &x.id == id)
+            .map(|x| x.name.as_str())
+            .unwrap_or(id.as_str());
+        let what = format!("table zone \"{name}\"");
+        if let Some(b) = &z.area_box {
+            table_box(b, &what)?;
+        }
+        if let Some(b) = &z.opponent_box {
+            table_box(b, &what)?;
+        }
+        if let Some(c) = z.card_size {
+            if !(c.is_finite() && (2.0..=60.0).contains(&c)) {
+                return Err(bad(format!("{what}: card size must be 2 to 60 percent of the table")));
+            }
+        }
+        if let Some(l) = &z.label {
+            text(l, MAX_NAME, &format!("{what} label"))?;
+        }
+        for c in [&z.frame.fill, &z.frame.border].into_iter().flatten() {
+            color(c, &format!("{what} frame color"))?;
+        }
+        if let Some(rad) = z.frame.radius {
+            if !(rad.is_finite() && (0.0..=200.0).contains(&rad)) {
+                return Err(bad(format!("{what}: corner rounding must be 0 to 200")));
+            }
+        }
+        if let Some(o) = z.frame.opacity {
+            if !(o.is_finite() && (0.0..=1.0).contains(&o)) {
+                return Err(bad(format!("{what}: opacity must be 0 to 1")));
+            }
+        }
+    }
+    if t.layers.len() > 200 {
+        return Err(bad("the table can have at most 200 layers"));
+    }
+    let mut ids = HashSet::new();
+    for l in &t.layers {
+        let what = format!("table layer \"{}\"", if l.name.is_empty() { &l.id } else { &l.name });
+        if l.id.is_empty() || l.id.len() > 40 || !ids.insert(l.id.as_str()) {
+            return Err(bad(format!("{what}: needs a unique id of 1 to 40 characters")));
+        }
+        text(&l.name, MAX_NAME, &format!("{what} name"))?;
+        table_box(&l.area, &what)?;
+        if !(l.opacity.is_finite() && (0.0..=1.0).contains(&l.opacity)) {
+            return Err(bad(format!("{what}: opacity must be 0 to 1")));
+        }
+        if !(l.rotation.is_finite() && (-360.0..=360.0).contains(&l.rotation)) {
+            return Err(bad(format!("{what}: rotation must be -360 to 360 degrees")));
+        }
+        match &l.kind {
+            LayerKind::Image { asset_id, .. } => {
+                if asset_id.is_empty() {
+                    return Err(bad(format!("{what}: choose an image")));
+                }
+            }
+            LayerKind::Text { text: t, size, color: c, .. } => {
+                text(t, 500, &format!("{what} text"))?;
+                if !(size.is_finite() && (0.5..=50.0).contains(size)) {
+                    return Err(bad(format!("{what}: text size must be 0.5 to 50")));
+                }
+                if let Some(c) = c {
+                    color(c, &format!("{what} color"))?;
+                }
+            }
+            LayerKind::Shape { fill, border, radius, .. } => {
+                for c in [fill, border].into_iter().flatten() {
+                    color(c, &format!("{what} color"))?;
+                }
+                if !(radius.is_finite() && (0.0..=50.0).contains(radius)) {
+                    return Err(bad(format!("{what}: corner rounding must be 0 to 50")));
+                }
+            }
+        }
+    }
+    if let Some(b) = &t.player_info {
+        table_box(b, "player info")?;
+    }
+    Ok(())
+}
+
 pub fn rules(r: &GameRules) -> CoreResult<()> {
     let t = &r.table.theme;
     for (c, what) in [
@@ -758,9 +861,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("table font: use only the font's name"));
         }
     }
-    if r.table.zones.len() > 64 {
-        return Err(bad("the table can lay out at most 64 zones"));
-    }
+    table(&r.table, r)?;
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));
     }
