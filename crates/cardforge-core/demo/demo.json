@@ -424,7 +424,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -791,7 +791,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -1037,7 +1037,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -1173,6 +1173,21 @@
         "color": "#7c5cff",
         "fields": [
           {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
+          {
             "id": "art",
             "label": "Artwork",
             "kind": "image",
@@ -1260,6 +1275,21 @@
         "color": "#0ea5a4",
         "fields": [
           {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
+          {
             "id": "art",
             "label": "Artwork",
             "kind": "image",
@@ -1323,6 +1353,21 @@
         "description": "Example card type: attaches to a Unit you control.",
         "color": "#a16207",
         "fields": [
+          {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
           {
             "id": "art",
             "label": "Artwork",
@@ -1559,7 +1604,10 @@
         "keywords": [
           "cf0de004-0000-4000-8000-000000000002"
         ],
-        "rarity": "cf0de001-0000-4000-8000-000000000001"
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Golem"
+        ]
       }
     },
     {
@@ -1580,6 +1628,10 @@
         "text": "{Rally 2}. Can only be played while you control another Unit.",
         "requirements": [
           "cf0de005-0000-4000-8000-000000000002"
+        ],
+        "supertype": "Legendary",
+        "subtypes": [
+          "Giant"
         ]
       }
     },
@@ -1678,6 +1730,9 @@
               }
             ]
           }
+        ],
+        "subtypes": [
+          "Spirit"
         ]
       }
     },

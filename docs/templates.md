@@ -65,7 +65,7 @@ The demo templates' outer frames use **All element colors**, so multi-element de
 
 ### Placeholders
 
-In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing.
+In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing. Put optional parts in square brackets: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Spell - Spirit", or just "Spell" when the card has no supertype or subtypes. A bracketed part appears only when every placeholder inside it has a value.
 
 ### Keywords in text
 

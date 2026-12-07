@@ -177,14 +177,26 @@ export function componentText(c: Component, card: CardLike, snap: SetupSnapshot)
   const value = c.field ? fieldText(card, c.field, snap) : "";
   const pattern = c.text || (c.field ? "{value}" : "");
   if (c.field && value === "" && /^\s*[^{}]*\{value\}[^{}]*\s*$/.test(pattern)) return "";
-  return pattern.replace(/\{([a-z][a-z0-9_]*)\}/g, (all, key: string) => {
+  const token = (all: string, key: string): string => {
     if (key === "value") return value;
     if (key === "name" || key === "type" || key === "element") {
       if (key === "element") return elementIds(card, snap).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
       return fieldText(card, key, snap);
     }
     return cardType(snap, card.cardTypeId)?.data.fields.some((f) => f.id === key) ? fieldText(card, key, snap) : all;
+  };
+  const TOKEN = /\{([a-z][a-z0-9_]*)\}/g;
+  // "[ - {subtypes}]" is shown only when every placeholder inside has a value.
+  const optional = pattern.replace(/\[([^[\]]*\{[a-z][a-z0-9_]*\}[^[\]]*)\]/g, (_all, inner: string) => {
+    let empty = false;
+    const out = inner.replace(TOKEN, (all, key: string) => {
+      const v = token(all, key);
+      if (v === "" || v === all) empty = true;
+      return v;
+    });
+    return empty ? "" : out;
   });
+  return optional.replace(TOKEN, token);
 }
 
 /** A run of text drawn in one style. */

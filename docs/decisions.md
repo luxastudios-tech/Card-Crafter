@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Editable type lines use ordinary fields (a Supertype text field and a Subtypes tags field) and optional `[...]` parts in template text; effects find cards by tag | Chosen by the project owner; no data model change, and any game can name and use these fields its own way |
 | 2026-12-07 | The plain-language preview is generated in the interface from the ability data, not stored | It always matches the ability; the creator's own card text is stored separately and never overwritten |
 | 2026-12-07 | One effect library command (`effect_library`) describes built-in and Lua effects in the same shape | The editor generates every settings form the same way and cannot tell official and custom effects apart |
 | 2026-12-07 | The condition editor is shared by summoning requirements and ability conditions, offering only the types each place accepts | One editor to learn; the core still validates each place |

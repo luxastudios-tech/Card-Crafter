@@ -78,6 +78,11 @@ describe("card rendering rules", () => {
     expect(componentText(bonus, blade, snap)).toBe("+2");
     const typeLine = equip.components.find((c) => c.id === "type_line")!;
     expect(componentText(typeLine, byName("Tide Warden"), snap)).toBe("Unit  ·  Water / Earth");
+    // Optional parts in [brackets] appear only when their fields have values.
+    expect(componentText(typeLine, byName("Stone Brute"), snap)).toBe("Legendary Unit - Giant  ·  Earth");
+    expect(componentText(typeLine, byName("Healing Rain"), snap)).toBe("Spell - Spirit  ·  Water");
+    const spirit = { ...byName("Healing Rain"), values: { ...byName("Healing Rain").values, supertype: "Legendary" } };
+    expect(componentText(typeLine, spirit, snap)).toBe("Legendary Spell - Spirit  ·  Water");
     const gem = equip.components.find((c) => c.id === "rarity")!;
     expect(isVisible(gem, blade, snap)).toBe(true);
     expect(isVisible(gem, { ...blade, values: { ...blade.values, rarity: undefined } }, snap)).toBe(false);
