@@ -4,36 +4,22 @@
 import type { Asset, BackgroundFit, GameRules, TableArea, TableLayout, TableTheme, ZoneDisplay, ZoneLayout } from "../api/types";
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
-import { themeStyle, zoneArea, zoneDisplay } from "../routes/GameTable";
+import { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { ColorInput } from "./controls";
+import { cleanTable } from "../table/designModel";
+
+export { cleanTable };
 
 const AREA_LABELS: Record<TableArea, string> = { auto: "By role", main: "Middle", side: "Side column", edge: "Player's edge" };
 const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan" };
 const FIT_LABELS: Record<BackgroundFit, string> = { cover: "Fill the table", contain: "Show the whole image", tile: "Repeat" };
 
-/** Drop empty values so an untouched table stays out of the rules file. */
-export function cleanTable(t: TableLayout): TableLayout | undefined {
-  const theme: TableTheme = {};
-  for (const [k, v] of Object.entries(t.theme ?? {}) as [keyof TableTheme, string | undefined][]) {
-    if (v !== undefined && v !== "" && !(k === "backgroundFit" && v === "cover")) (theme as Record<string, string>)[k] = v;
-  }
-  const zones: Record<string, ZoneLayout> = {};
-  for (const [id, z] of Object.entries(t.zones ?? {})) {
-    const area = z.area && z.area !== "auto" ? z.area : undefined;
-    const display = z.display && z.display !== "auto" ? z.display : undefined;
-    if (area || display) zones[id] = { ...(area ? { area } : {}), ...(display ? { display } : {}) };
-  }
-  const out: TableLayout = {};
-  if (t.cardBackAssetId) out.cardBackAssetId = t.cardBackAssetId;
-  if (Object.keys(zones).length) out.zones = zones;
-  if (Object.keys(theme).length) out.theme = theme;
-  return Object.keys(out).length ? out : undefined;
-}
-
-export function TableEditor({ rules, assets, disabled, onChange }: { rules: GameRules; assets: Asset[]; disabled?: boolean; onChange: (table: TableLayout | undefined) => void }) {
+export function TableEditor({ rules, assets, disabled, inDesigner, onChange }: { rules: GameRules; assets: Asset[]; disabled?: boolean; inDesigner?: boolean; onChange: (table: TableLayout | undefined) => void }) {
   const table = rules.table ?? {};
   const theme = table.theme ?? {};
   const images = assets.filter((a) => a.mime.startsWith("image/"));
+  // Font files travel with the game; import them under Game files > Assets.
+  const fonts = assets.filter((a) => a.kind === "fonts" || a.mime.startsWith("font/"));
   const set = (patch: Partial<TableLayout>) => onChange(cleanTable({ ...table, ...patch }));
   const setTheme = (patch: Partial<TableTheme>) => set({ theme: { ...theme, ...patch } });
   const setZone = (id: string, patch: Partial<ZoneLayout>) => set({ zones: { ...(table.zones ?? {}), [id]: { ...(table.zones?.[id] ?? {}), ...patch } } });
@@ -48,6 +34,26 @@ export function TableEditor({ rules, assets, disabled, onChange }: { rules: Game
   return (
     <div className="stack">
       <p className="muted small">How the table looks when the game is played. Everything is optional: leave a field empty to use CardForge's own look.</p>
+      <div className="row wrap">
+        <div className="segmented" role="group" aria-label="Table layout">
+          <button type="button" aria-pressed={table.mode !== "free"} disabled={disabled} onClick={() => set({ mode: "auto" })}>
+            Automatic layout
+          </button>
+          <button type="button" aria-pressed={table.mode === "free"} disabled={disabled} onClick={() => set({ mode: "free" })}>
+            Designed layout
+          </button>
+        </div>
+        {!inDesigner && (
+          <a className="button-link" href="#/table-designer">
+            Open the table designer
+          </a>
+        )}
+      </div>
+      <p className="muted small">
+        {table.mode === "free"
+          ? "Zones, playmats and decorations sit where they were placed in the table designer. Save the rules before opening the designer to keep changes made here."
+          : "Zones are placed by the settings below. Use the table designer to place them freely and add decorations."}
+      </p>
       <div className="table-editor">
         <div className="stack">
           <div className="row wrap">
@@ -76,9 +82,20 @@ export function TableEditor({ rules, assets, disabled, onChange }: { rules: Game
               Font
               <input aria-label="Table font" placeholder="CardForge's font" maxLength={60} value={theme.fontFamily ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontFamily: e.target.value })} />
             </label>
+            <label>
+              Font file
+              <select aria-label="Table font file" value={theme.fontAssetId ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontAssetId: e.target.value || undefined })}>
+                <option value="">None (use the font name)</option>
+                {fonts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.originalFilename}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
-        <div className="table-preview game-table" style={themeStyle(table)} aria-label="Table preview">
+        {!inDesigner && <div className="table-preview game-table" style={themeStyle(table)} aria-label="Table preview">
           <div className="table-side far">
             <div className="table-mat">
               <div className="table-main">
@@ -107,9 +124,9 @@ export function TableEditor({ rules, assets, disabled, onChange }: { rules: Game
               </div>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
-      {rules.zones.length > 0 && (
+      {rules.zones.length > 0 && !inDesigner && (
         <table className="table compact" aria-label="Zone placement">
           <thead>
             <tr>
