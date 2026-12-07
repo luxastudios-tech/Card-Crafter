@@ -1,0 +1,513 @@
+//! Running ability steps and the official built-in effects. Each built-in
+//! is described in [`crate::effects::catalog`] the same way a custom effect
+//! describes itself, so parameters arrive here already checked. Custom
+//! effects (Lua) are recognised but not run yet.
+
+use super::conditions::{Ctx, Eval};
+use super::types::*;
+use super::{values, MoveCause, Runner};
+use crate::effects::catalog;
+use crate::setup::model::*;
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+/// What the steps of one ability are running with.
+#[derive(Debug, Clone)]
+pub struct Exec {
+    pub controller: usize,
+    pub source: Option<InstanceId>,
+    pub trigger_card: Option<InstanceId>,
+    pub trigger_player: Option<usize>,
+    pub targets: BTreeMap<String, Vec<TargetValue>>,
+    /// Keyword parameter values.
+    pub params: Map<String, Value>,
+    pub each: Option<TargetValue>,
+    /// Set when running an ongoing ability (its id): changes are rebuilt
+    /// after every action and make no log entries.
+    pub ongoing: Option<String>,
+}
+
+fn int(v: Option<&Value>) -> i64 {
+    v.and_then(super::def::number).unwrap_or(0)
+}
+
+fn text(v: Option<&Value>) -> Option<String> {
+    v.and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(String::from)
+}
+
+impl Runner<'_> {
+    pub(crate) fn exec_steps(&mut self, steps: &[Step], ex: &Exec) {
+        for step in steps {
+            if self.s.status != Status::Playing {
+                return;
+            }
+            match step {
+                Step::Effect { effect, params, target } => {
+                    let targets = self.resolve_ref(target.as_deref().unwrap_or_else(|| catalog::builtin(effect).map(|e| e.default_target()).unwrap_or(REF_THIS)), ex);
+                    let params = self.resolve_params(effect, params, ex);
+                    self.run_effect(effect, &params, &targets, ex);
+                }
+                Step::If { condition, then, otherwise } => {
+                    let ok = {
+                        let ctx = Ctx { controller: ex.controller, this: ex.source, trigger: ex.trigger_card, each: ex.each, targets: Some(&ex.targets), onto: None };
+                        let eval = Eval { def: self.def, s: &self.s, ctx };
+                        let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
+                        eval.eval(condition, &mut p, &mut f, &mut n)
+                    };
+                    self.exec_steps(if ok { then } else { otherwise }, ex);
+                }
+                Step::ForEach { target, steps } => {
+                    for v in self.resolve_ref(target, ex) {
+                        let inner = Exec { each: Some(v), ..ex.clone() };
+                        self.exec_steps(steps, &inner);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What a name in a step refers to.
+    pub(crate) fn resolve_ref(&self, name: &str, ex: &Exec) -> Vec<TargetValue> {
+        let card = |i: Option<InstanceId>| i.filter(|i| self.s.instances.contains_key(i)).map(|instance| TargetValue::Card { instance }).into_iter().collect();
+        match name {
+            REF_THIS => card(ex.source),
+            REF_TRIGGER => card(ex.trigger_card),
+            REF_CONTROLLER => vec![TargetValue::Player { player: ex.controller }],
+            REF_OPPONENT => (0..self.s.players.len())
+                .filter(|p| *p != ex.controller && self.s.players[*p].outcome.is_none())
+                .map(|player| TargetValue::Player { player })
+                .collect(),
+            REF_TRIGGER_PLAYER => ex.trigger_player.map(|player| TargetValue::Player { player }).into_iter().collect(),
+            REF_EACH => ex.each.into_iter().collect(),
+            key => ex.targets.get(key).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// Fill in `$param` and `$field` references and the effect's defaults.
+    fn resolve_params(&self, effect: &str, params: &Map<String, Value>, ex: &Exec) -> Map<String, Value> {
+        let mut out = Map::new();
+        for (k, v) in params {
+            let resolved = match v.as_object() {
+                Some(o) if o.contains_key("$param") => o.get("$param").and_then(|p| p.as_str()).and_then(|p| ex.params.get(p)).cloned(),
+                Some(o) if o.contains_key("$field") => {
+                    let field = o.get("$field").and_then(|f| f.as_str()).unwrap_or_default();
+                    let of = o.get("of").and_then(|f| f.as_str()).unwrap_or(REF_THIS);
+                    self.resolve_ref(of, ex)
+                        .iter()
+                        .find_map(|t| match t {
+                            TargetValue::Card { instance } => self.s.instances.get(instance),
+                            TargetValue::Player { .. } => None,
+                        })
+                        .and_then(|i| values::number_value(self.def, i, field))
+                        .map(Value::from)
+                }
+                _ => Some(v.clone()),
+            };
+            if let Some(r) = resolved {
+                out.insert(k.clone(), r);
+            }
+        }
+        if let Some(info) = catalog::builtin(effect) {
+            for p in &info.params {
+                if !out.contains_key(p.key) {
+                    if let Some(d) = &p.default {
+                        out.insert(p.key.to_string(), d.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn cards(t: &[TargetValue]) -> Vec<InstanceId> {
+        t.iter().filter_map(|t| if let TargetValue::Card { instance } = t { Some(*instance) } else { None }).collect()
+    }
+
+    fn players(t: &[TargetValue]) -> Vec<usize> {
+        t.iter().filter_map(|t| if let TargetValue::Player { player } = t { Some(*player) } else { None }).collect()
+    }
+
+    fn add_modifier(&mut self, id: InstanceId, kind: ModKind, p: &Map<String, Value>, ex: &Exec) {
+        let (until, origin, mid) = match &ex.ongoing {
+            Some(ability) => (Until::Permanent, ModOrigin::Ongoing { source: ex.source.unwrap_or(0), ability: ability.clone() }, 0),
+            None => {
+                let d: Duration = p.get("duration").and_then(|d| serde_json::from_value(d.clone()).ok()).unwrap_or_default();
+                (self.until(d, ex.source), ModOrigin::Effect { source: ex.source }, self.next_modifier_id())
+            }
+        };
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.modifiers.push(Modifier { id: mid, kind, until, origin });
+        }
+    }
+
+    /// Add a modifier that changes a value, with a log entry when it shows.
+    fn modify_value(&mut self, id: InstanceId, field: &str, kind: ModKind, p: &Map<String, Value>, ex: &Exec) {
+        let Some(inst) = self.s.instances.get(&id) else { return };
+        let from = values::value(self.def, inst, field).unwrap_or(Value::Null);
+        self.add_modifier(id, kind, p, ex);
+        if ex.ongoing.is_none() {
+            self.value_changed(id, field, from);
+        }
+    }
+
+    pub(crate) fn value_changed(&mut self, id: InstanceId, field: &str, from: Value) {
+        let Some(inst) = self.s.instances.get(&id) else { return };
+        let to = values::value(self.def, inst, field).unwrap_or(Value::Null);
+        if from != to {
+            let card_id = Some(inst.card_id.clone());
+            self.emit(Event::ValueChanged { instance: Some(id), card_id, field: field.to_string(), from, to });
+        }
+    }
+
+    /// Change a card's base value (damage and healing last until it leaves play).
+    fn change_base(&mut self, id: InstanceId, field: &str, delta: i64, cap: bool) {
+        let Some(inst) = self.s.instances.get(&id) else { return };
+        let from = values::value(self.def, inst, field).unwrap_or(Value::Null);
+        let base = values::base_value(self.def, inst, field).as_ref().and_then(super::def::number).unwrap_or(0);
+        let printed = self.def.cards.get(&inst.card_id).and_then(|c| c.values.get(field)).and_then(super::def::number);
+        let mut next = base.saturating_add(delta);
+        if cap && delta > 0 {
+            if let Some(p) = printed {
+                next = next.min(p.max(base));
+            }
+        }
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            if printed == Some(next) {
+                i.overrides.remove(field);
+            } else {
+                i.overrides.insert(field.to_string(), Value::from(next));
+            }
+        }
+        self.value_changed(id, field, from);
+    }
+
+    fn zone_for(&self, zone: Option<&str>, player: usize) -> Option<usize> {
+        zone.and_then(|z| self.zone_index(z, Some(player)))
+    }
+
+    fn discard_of(&self, id: InstanceId) -> Option<usize> {
+        let owner = self.s.instances.get(&id)?.owner;
+        self.discard_zone(owner).ok()
+    }
+
+    fn put(&mut self, id: InstanceId, zone: usize, pos: Position) {
+        if self.s.instances.get(&id).is_some_and(|i| i.attached_to.is_some()) {
+            self.detach(id);
+        }
+        self.move_card(id, zone, pos, MoveCause::Effect);
+    }
+
+    fn run_effect(&mut self, effect: &str, p: &Map<String, Value>, targets: &[TargetValue], ex: &Exec) {
+        let cards = Self::cards(targets);
+        let players = Self::players(targets);
+        let amount = int(p.get("amount"));
+        match effect {
+            "cardforge.damage" | "cardforge.heal" => {
+                let heal = effect == "cardforge.heal";
+                let delta = if heal { amount.max(0) } else { -amount.max(0) };
+                let cap = heal && p.get("cap").and_then(|c| c.as_bool()).unwrap_or(true);
+                match text(p.get("field")) {
+                    Some(f) => cards.iter().for_each(|c| self.change_base(*c, &f, delta, cap)),
+                    None if !cards.is_empty() => self.note("An effect could not change a card: it names no card field."),
+                    None => {}
+                }
+                match text(p.get("resource")) {
+                    Some(r) => {
+                        for pl in &players {
+                            let have = self.s.players[*pl].resources.get(&r).copied().unwrap_or(0);
+                            self.set_resource(*pl, &r, have.saturating_add(delta));
+                        }
+                    }
+                    None if !players.is_empty() => self.note("An effect could not change a player: it names no resource."),
+                    None => {}
+                }
+            }
+            "cardforge.modify-value" => {
+                let Some(f) = text(p.get("field")) else { return };
+                for c in cards {
+                    self.modify_value(c, &f, ModKind::AddValue { field: f.clone(), amount }, p, ex);
+                }
+            }
+            "cardforge.set-value" => {
+                let Some(f) = text(p.get("field")) else { return };
+                let value = int(p.get("value"));
+                for c in cards {
+                    self.modify_value(c, &f, ModKind::SetValue { field: f.clone(), value }, p, ex);
+                }
+            }
+            "cardforge.modify-cost" => {
+                let signed = if text(p.get("mode")).as_deref() == Some("increase") { amount } else { -amount };
+                let kind = ModKind::Cost { resource: text(p.get("resource")), element: text(p.get("element")), amount: signed };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
+            "cardforge.draw" => {
+                let count = int(p.get("count")).clamp(0, 100) as u32;
+                for pl in players {
+                    self.draw(pl, count, MoveCause::Draw);
+                }
+            }
+            "cardforge.discard" => {
+                for c in cards {
+                    if let Some(z) = self.discard_of(c) {
+                        self.put(c, z, Position::Top);
+                    }
+                }
+                let count = int(p.get("count")).clamp(0, 100) as usize;
+                for pl in players {
+                    let (Some(hand), Ok(discard)) = (self.zone_index(&self.def.hand_zone, Some(pl)), self.discard_zone(pl)) else { continue };
+                    for _ in 0..count {
+                        let n = self.s.zones[hand].cards.len();
+                        if n == 0 {
+                            break;
+                        }
+                        let k = super::rng::below(&mut self.s.rng, n as u64) as usize;
+                        let id = self.s.zones[hand].cards[k];
+                        self.move_card(id, discard, Position::Top, MoveCause::Discard);
+                    }
+                }
+            }
+            "cardforge.move" => {
+                let pos = match text(p.get("position")).as_deref() {
+                    Some("bottom") => Position::Bottom,
+                    Some("random") => Position::Random,
+                    _ => Position::Top,
+                };
+                let by_controller = text(p.get("side")).as_deref() == Some("controller");
+                for c in cards {
+                    let Some(i) = self.s.instances.get(&c) else { continue };
+                    let side = if by_controller { i.controller } else { i.owner };
+                    if let Some(z) = self.zone_for(text(p.get("to")).as_deref(), side) {
+                        self.put(c, z, pos);
+                    }
+                }
+            }
+            "cardforge.destroy" => {
+                for c in cards {
+                    if let Some(z) = self.discard_of(c) {
+                        self.put(c, z, Position::Top);
+                    }
+                }
+            }
+            "cardforge.sacrifice" => {
+                for c in cards {
+                    let Some(i) = self.s.instances.get(&c) else { continue };
+                    if i.controller != ex.controller {
+                        continue;
+                    }
+                    let owner = i.owner;
+                    let z = match text(p.get("to")) {
+                        Some(z) => self.zone_index(&z, Some(owner)),
+                        None => self.discard_of(c),
+                    };
+                    if let Some(z) = z {
+                        self.put(c, z, Position::Top);
+                    }
+                }
+            }
+            "cardforge.attach" => {
+                let onto = text(p.get("onto")).map(|r| Self::cards(&self.resolve_ref(&r, ex))).unwrap_or_default();
+                let Some(&host) = onto.first() else {
+                    self.note("An attach effect found no card to attach to.");
+                    return;
+                };
+                for c in cards {
+                    if c == host || self.s.instances.get(&host).is_some_and(|h| h.attached_to == Some(c)) {
+                        continue;
+                    }
+                    self.attach(c, host);
+                }
+            }
+            "cardforge.detach" => {
+                for c in cards {
+                    if self.s.instances.get(&c).is_none_or(|i| i.attached_to.is_none()) {
+                        continue;
+                    }
+                    self.detach(c);
+                    let owner = self.s.instances[&c].owner;
+                    let z = match text(p.get("to")) {
+                        Some(z) => self.zone_index(&z, Some(owner)),
+                        None => self.discard_of(c),
+                    };
+                    if let Some(z) = z {
+                        self.move_card(c, z, Position::Top, MoveCause::Effect);
+                    }
+                }
+            }
+            "cardforge.summon" => {
+                let check = p.get("checkRequirements").and_then(|v| v.as_bool()).unwrap_or(false);
+                for c in cards {
+                    self.summon(c, text(p.get("to")).as_deref(), check, ex.controller);
+                }
+            }
+            "cardforge.create-token" => {
+                let Some(card_id) = text(p.get("card")) else { return };
+                let Some(card) = self.def.cards.get(&card_id) else {
+                    self.note("A token effect names a card that no longer exists.");
+                    return;
+                };
+                let zone = text(p.get("zone")).or_else(|| self.def.play_zones(card).first().cloned());
+                let count = int(p.get("count")).clamp(1, 20);
+                for pl in players {
+                    let Some(z) = self.zone_for(zone.as_deref(), pl) else { continue };
+                    for _ in 0..count {
+                        let id = self.s.next_instance;
+                        self.s.next_instance += 1;
+                        self.s.instances.insert(
+                            id,
+                            CardInstance {
+                                id,
+                                card_id: card_id.clone(),
+                                owner: pl,
+                                controller: pl,
+                                zone: z,
+                                overrides: BTreeMap::new(),
+                                modifiers: vec![],
+                                counters: BTreeMap::new(),
+                                attached_to: None,
+                                used_this_turn: vec![],
+                                token: true,
+                            },
+                        );
+                        self.s.zones[z].cards.push(id);
+                        let to = self.zone_ref(z);
+                        self.emit(Event::TokenCreated { instance: Some(id), card_id: Some(card_id.clone()), player: pl, to });
+                    }
+                }
+            }
+            "cardforge.add-keyword" | "cardforge.remove-keyword" => {
+                let Some(keyword) = text(p.get("keyword")) else { return };
+                let gained = effect == "cardforge.add-keyword";
+                let kind = if gained {
+                    ModKind::GrantKeyword { keyword: keyword.clone(), values: p.get("values").and_then(|v| v.as_object()).cloned().unwrap_or_default() }
+                } else {
+                    ModKind::RemoveKeyword { keyword: keyword.clone() }
+                };
+                for c in cards {
+                    let Some(i) = self.s.instances.get(&c) else { continue };
+                    let had = values::has_keyword(self.def, i, &keyword);
+                    self.add_modifier(c, kind.clone(), p, ex);
+                    if ex.ongoing.is_none() && had != gained {
+                        let card_id = Some(self.s.instances[&c].card_id.clone());
+                        self.emit(Event::KeywordChanged { instance: Some(c), card_id, keyword: keyword.clone(), gained });
+                    }
+                }
+            }
+            "cardforge.modify-resource" => {
+                let Some(r) = text(p.get("resource")) else { return };
+                for pl in players {
+                    let have = self.s.players[pl].resources.get(&r).copied().unwrap_or(0);
+                    let next = match text(p.get("mode")).as_deref() {
+                        Some("subtract") => have.saturating_sub(amount),
+                        Some("set") => amount,
+                        _ => have.saturating_add(amount),
+                    };
+                    self.set_resource(pl, &r, next);
+                }
+            }
+            "cardforge.modify-pool" => {
+                let Some(e) = text(p.get("element")) else { return };
+                for pl in players {
+                    let have = self.s.players[pl].pools.get(&e).copied().unwrap_or(0);
+                    let next = match text(p.get("mode")).as_deref() {
+                        Some("subtract") => have.saturating_sub(amount),
+                        Some("set") => amount,
+                        _ => have.saturating_add(amount),
+                    };
+                    self.set_pool(pl, &e, next);
+                }
+            }
+            "cardforge.shuffle" => {
+                let Some(zone) = text(p.get("zone")) else { return };
+                for pl in players {
+                    if let Some(z) = self.zone_index(&zone, Some(pl)) {
+                        self.shuffle(z);
+                    }
+                }
+            }
+            "cardforge.counter" => {
+                let Some(name) = text(p.get("name")) else { return };
+                for c in cards {
+                    let Some(i) = self.s.instances.get_mut(&c) else { continue };
+                    let from = i.counters.get(&name).copied().unwrap_or(0);
+                    let to = from.saturating_add(amount).max(0);
+                    if to == 0 {
+                        i.counters.remove(&name);
+                    } else {
+                        i.counters.insert(name.clone(), to);
+                    }
+                    if from != to {
+                        let card_id = Some(i.card_id.clone());
+                        self.emit(Event::CounterChanged { instance: Some(c), card_id, name: name.clone(), from, to });
+                    }
+                }
+            }
+            other => {
+                if ex.ongoing.is_none() {
+                    self.note(format!("Custom effect \"{other}\" is not run yet; custom effects arrive in a later milestone."));
+                }
+            }
+        }
+    }
+
+    /// Put a card into play without playing it.
+    fn summon(&mut self, id: InstanceId, zone: Option<&str>, check: bool, controller: usize) {
+        let Some(inst) = self.s.instances.get(&id).cloned() else { return };
+        let Some(card) = self.def.cards.get(&inst.card_id) else { return };
+        let Some(zone_id) = zone.map(String::from).or_else(|| self.def.play_zones(card).first().cloned()) else { return };
+        let Some(z) = self.zone_index(&zone_id, Some(controller)) else { return };
+        if z == inst.zone {
+            return;
+        }
+        let mut pay = BTreeMap::new();
+        if check {
+            let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(id), ..Default::default() } };
+            let (mut fails, mut notes) = (vec![], vec![]);
+            for rid in self.def.requirement_ids(card) {
+                if let Some((name, req)) = self.def.requirements.get(&rid) {
+                    let mut f = vec![];
+                    if !eval.eval(&req.condition, &mut pay, &mut f, &mut notes) {
+                        fails.push(format!("{name}: {}", f.join("; ")));
+                    }
+                }
+            }
+            if !fails.is_empty() {
+                let name = self.def.card_name(&inst.card_id);
+                self.note(format!("{name} could not be summoned: {}.", fails.join("; ")));
+                return;
+            }
+        }
+        for (r, n) in pay {
+            let have = self.s.players[controller].resources.get(&r).copied().unwrap_or(0);
+            self.set_resource(controller, &r, have - n);
+        }
+        if inst.attached_to.is_some() {
+            self.detach(id);
+        }
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.controller = controller;
+        }
+        self.move_card(id, z, Position::Bottom, MoveCause::Effect);
+    }
+
+    /// Attach a card to another; it moves to the host's zone and with it.
+    pub(crate) fn attach(&mut self, id: InstanceId, host: InstanceId) {
+        let Some(hz) = self.s.instances.get(&host).map(|h| h.zone) else { return };
+        if self.s.instances.get(&id).is_some_and(|i| i.zone != hz) {
+            self.move_card(id, hz, Position::Bottom, MoveCause::Attached);
+        }
+        let Some(i) = self.s.instances.get_mut(&id) else { return };
+        i.attached_to = Some(host);
+        let card_id = Some(i.card_id.clone());
+        self.emit(Event::CardAttached { instance: Some(id), card_id, to: host });
+    }
+
+    pub(crate) fn detach(&mut self, id: InstanceId) {
+        let Some(i) = self.s.instances.get_mut(&id) else { return };
+        if i.attached_to.take().is_some() {
+            let card_id = Some(i.card_id.clone());
+            self.emit(Event::CardDetached { instance: Some(id), card_id });
+        }
+    }
+}

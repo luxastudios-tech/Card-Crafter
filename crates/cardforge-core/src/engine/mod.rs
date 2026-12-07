@@ -11,14 +11,21 @@
 //! exactly. Nothing in this module knows about a particular game: zones,
 //! phases, resources, costs and win conditions all come from the project.
 
+mod abilities;
+mod conditions;
 mod def;
+mod effects;
+mod payment;
 mod play;
 mod rng;
 mod types;
+pub mod values;
 pub mod view;
 
-pub use def::{GameDef, NamedResource};
+pub use def::{match_keyword_token, GameDef, NamedResource};
+pub use abilities::MAX_RESOLUTIONS;
 pub use play::PlayPlan;
+use play::PlayArgs;
 pub use types::*;
 pub use view::{MatchView, Viewer};
 
@@ -117,7 +124,15 @@ impl Game {
                 .map(|index| PlayerState {
                     index,
                     resources: def.resources.iter().map(|r| (r.id.clone(), clamp(&r.data, r.data.starting_value))).collect(),
-                    pools: def.elements.iter().map(|(id, _)| (id.clone(), 0)).collect(),
+                    pools: def
+                        .elements
+                        .iter()
+                        .map(|(id, _)| {
+                            let p = def.element_data.get(id).map(|d| d.pool.clone()).unwrap_or_default();
+                            let start = p.starting.max(0);
+                            (id.clone(), p.max.map_or(start, |m| start.min(m.max(0))))
+                        })
+                        .collect(),
                     outcome: None,
                 })
                 .collect(),
@@ -132,6 +147,13 @@ impl Game {
             developer_mode: setup.developer_mode,
             rng: rng::seed(setup.seed),
             log: vec![],
+            stack: vec![],
+            pending_triggers: vec![],
+            building: None,
+            choice: None,
+            next_id: 0,
+            scanned: 0,
+            next_turn: None,
         };
         let mut game = Game { def, state, record: MatchRecord { setup: setup.clone(), commands: vec![] } };
         game.start(&setup)?;
@@ -182,8 +204,24 @@ impl Game {
 
     /// Check whether `player` could play a card now, without playing it.
     pub fn check_play(&self, player: usize, instance: InstanceId, zone: Option<&str>) -> Result<PlayPlan, EngineError> {
-        let mut scratch = Runner { def: &self.def, s: self.state.clone(), events: vec![] };
-        scratch.plan_play(player, instance, zone)
+        self.check_play_with(player, instance, zone, None, &[])
+    }
+
+    /// Like [`Game::check_play`], with the card it is placed on and the
+    /// cards chosen to pay its element cost.
+    pub fn check_play_with(
+        &self,
+        player: usize,
+        instance: InstanceId,
+        zone: Option<&str>,
+        onto: Option<InstanceId>,
+        payment: &[InstanceId],
+    ) -> Result<PlayPlan, EngineError> {
+        if self.state.choice.is_some() {
+            return Err(EngineError::Invalid("a choice has to be made first".into()));
+        }
+        let mut scratch = Runner::new(&self.def, self.state.clone());
+        scratch.plan_play(player, instance, PlayArgs { zone, onto, payment, pool_payment: None })
     }
 
     /// Apply a command for `player`. On error nothing changes. Accepted
@@ -198,7 +236,7 @@ impl Game {
         if command.is_developer() && !self.state.developer_mode {
             return Err(EngineError::DeveloperOnly);
         }
-        let mut r = Runner { def: &self.def, s: self.state.clone(), events: vec![] };
+        let mut r = Runner::new(&self.def, self.state.clone());
         r.command(player, &command)?;
         r.after_action();
         let Runner { s, events, .. } = r;
@@ -208,7 +246,7 @@ impl Game {
     }
 
     fn start(&mut self, setup: &MatchSetup) -> Result<(), EngineError> {
-        let mut r = Runner { def: &self.def, s: self.state.clone(), events: vec![] };
+        let mut r = Runner::new(&self.def, self.state.clone());
         r.setup(setup)?;
         r.after_action();
         self.state = r.s;
@@ -229,6 +267,14 @@ pub(crate) struct Runner<'a> {
     pub def: &'a GameDef,
     pub s: MatchState,
     pub events: Vec<Event>,
+    /// Abilities resolved during this command (see [`MAX_RESOLUTIONS`]).
+    pub resolved: usize,
+}
+
+impl<'a> Runner<'a> {
+    fn new(def: &'a GameDef, s: MatchState) -> Runner<'a> {
+        Runner { def, s, events: vec![], resolved: 0 }
+    }
 }
 
 impl Runner<'_> {
@@ -238,7 +284,7 @@ impl Runner<'_> {
         self.events.push(event);
     }
 
-    fn note(&mut self, text: impl Into<String>) {
+    pub(crate) fn note(&mut self, text: impl Into<String>) {
         self.emit(Event::Note { text: text.into() });
     }
 
@@ -280,10 +326,29 @@ impl Runner<'_> {
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
+            if from != to {
+                // A card that changes zone starts fresh.
+                inst.overrides.clear();
+                inst.modifiers.clear();
+                inst.counters.clear();
+                inst.used_this_turn.clear();
+            }
             inst.card_id.clone()
         };
-        let (from, to) = (self.zone_ref(from), self.zone_ref(to));
-        self.emit(Event::CardMoved { instance: Some(id), card_id: Some(card_id), from, to, cause });
+        let (from_ref, to_ref) = (self.zone_ref(from), self.zone_ref(to));
+        self.emit(Event::CardMoved { instance: Some(id), card_id: Some(card_id), from: from_ref, to: to_ref, cause });
+        if from == to {
+            return;
+        }
+        // Attached cards go with their card; outside play they come off.
+        let attached: Vec<InstanceId> = self.s.instances.values().filter(|i| i.attached_to == Some(id)).map(|i| i.id).collect();
+        let stays_attached = self.is_play_zone(to);
+        for a in attached {
+            if !stays_attached {
+                self.detach(a);
+            }
+            self.move_card(a, to, Position::Bottom, MoveCause::Attached);
+        }
     }
 
     fn shuffle(&mut self, zone: usize) {
@@ -305,7 +370,10 @@ impl Runner<'_> {
     }
 
     fn set_pool(&mut self, player: usize, element: &str, value: i64) {
-        let value = value.max(0);
+        let mut value = value.max(0);
+        if let Some(m) = self.def.element_data.get(element).and_then(|d| d.pool.max) {
+            value = value.min(m.max(0));
+        }
         let from = self.s.players[player].pools.get(element).copied().unwrap_or(0);
         if from == value {
             return;
@@ -314,12 +382,9 @@ impl Runner<'_> {
         self.emit(Event::PoolChanged { player, element: element.to_string(), from, to: value });
     }
 
-    /// A card's current value for a field: its override, else its printed value.
+    /// A card's current value for a field, with effects applied.
     pub fn value(&self, inst: &CardInstance, field: &str) -> Option<Value> {
-        if let Some(v) = inst.overrides.get(field) {
-            return Some(v.clone());
-        }
-        self.def.cards.get(&inst.card_id).and_then(|c| c.values.get(field)).cloned()
+        values::value(self.def, inst, field)
     }
 
     // ------------------------------------------------------------ setup and turns
@@ -337,7 +402,19 @@ impl Runner<'_> {
                 self.s.next_instance += 1;
                 self.s.instances.insert(
                     id,
-                    CardInstance { id, card_id, owner: p, controller: p, zone, overrides: BTreeMap::new() },
+                    CardInstance {
+                        id,
+                        card_id,
+                        owner: p,
+                        controller: p,
+                        zone,
+                        overrides: BTreeMap::new(),
+                        modifiers: vec![],
+                        counters: BTreeMap::new(),
+                        attached_to: None,
+                        used_this_turn: vec![],
+                        token: false,
+                    },
                 );
                 self.s.zones[zone].cards.push(id);
             }
@@ -375,6 +452,17 @@ impl Runner<'_> {
         self.emit(Event::PhaseStarted { player, phase: phase.clone() });
         let matches = |p: &str| p == phase || (p.is_empty() && index == 0);
 
+        let empty: Vec<String> = self
+            .def
+            .elements
+            .iter()
+            .filter(|(id, _)| self.def.element_data.get(id).is_some_and(|d| !d.pool.empty_at_phase.is_empty() && d.pool.empty_at_phase == phase))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for e in empty {
+            self.set_pool(player, &e, 0);
+        }
+
         for r in &self.def.resources {
             let g = &r.data.generation;
             if !matches(&g.phase) || (g.per_turn == 0 && !g.reset_each_turn) {
@@ -398,7 +486,11 @@ impl Runner<'_> {
 
     fn next_phase(&mut self, player: usize) -> Result<(), EngineError> {
         let count = self.def.phase_ids().len();
+        if self.s.next_turn.is_some() {
+            return Err(EngineError::Invalid("the turn is already ending".into()));
+        }
         if self.s.phase + 1 < count {
+            self.expire_phase(self.s.phase);
             self.enter_phase(self.s.phase + 1);
             return Ok(());
         }
@@ -419,7 +511,11 @@ impl Runner<'_> {
                 break;
             }
         }
-        self.start_turn(next);
+        self.expire_phase(self.s.phase);
+        self.emit(Event::TurnEnded { player: self.s.active_player, turn: self.s.turn });
+        self.expire_turn();
+        // The next turn starts once "end of turn" abilities have resolved.
+        self.s.next_turn = Some(next);
         Ok(())
     }
 
@@ -465,6 +561,11 @@ impl Runner<'_> {
     }
 
     fn command(&mut self, player: usize, command: &Command) -> Result<(), EngineError> {
+        if let Some(c) = &self.s.choice {
+            if !matches!(command, Command::Choose { .. } | Command::Concede) {
+                return Err(EngineError::Invalid(format!("waiting for Player {} to choose: {}", c.player + 1, c.prompt)));
+            }
+        }
         match command {
             Command::NextPhase => {
                 self.own_turn(player)?;
@@ -474,16 +575,33 @@ impl Runner<'_> {
                 self.own_turn(player)?;
                 let turn = self.s.turn;
                 let active = self.s.active_player;
-                while self.s.turn == turn {
+                // Abilities that trigger in each phase resolve as it starts.
+                // If one needs a choice, the turn stops there.
+                loop {
                     self.next_phase(active)?;
+                    self.settle();
+                    if self.s.turn != turn || self.s.choice.is_some() || self.s.status != Status::Playing {
+                        break;
+                    }
                 }
                 Ok(())
             }
-            Command::PlayCard { instance, zone } => {
-                let plan = self.plan_play(player, *instance, zone.as_deref())?;
+            Command::PlayCard { instance, zone, onto, payment, pool_payment } => {
+                let args = PlayArgs {
+                    zone: zone.as_deref(),
+                    onto: *onto,
+                    payment,
+                    pool_payment: if pool_payment.is_empty() { None } else { Some(pool_payment) },
+                };
+                let plan = self.plan_play(player, *instance, args)?;
                 self.execute_play(player, *instance, plan);
                 Ok(())
             }
+            Command::Activate { instance, ability, payment, pool_payment } => {
+                self.own_turn(player)?;
+                self.activate(player, *instance, ability, payment, pool_payment)
+            }
+            Command::Choose { options } => self.choose(player, options),
             Command::Discard { instance } => {
                 self.own_turn(player)?;
                 let inst = self.instance(*instance)?.clone();
@@ -516,6 +634,7 @@ impl Runner<'_> {
                 let z = self.def.zone(zone).ok_or_else(|| EngineError::Invalid(format!("zone \"{zone}\" is not part of this game")))?;
                 let owner = if z.shared { None } else { Some(owner.unwrap_or(self.s.instances[instance].owner)) };
                 let to = self.zone_index(zone, owner).ok_or_else(|| EngineError::Invalid(format!("zone \"{zone}\" is not part of this game")))?;
+                self.detach(*instance);
                 self.move_card(*instance, to, *position, MoveCause::Developer);
                 Ok(())
             }
@@ -585,14 +704,10 @@ impl Runner<'_> {
 
     // ------------------------------------------------------------ after each action
 
-    /// State checks, then win conditions, then the end of the match.
+    /// Everything that follows an action: ongoing abilities, state checks,
+    /// triggered abilities and the stack, win conditions.
     fn after_action(&mut self) {
-        if self.s.status != Status::Playing {
-            return;
-        }
-        self.state_checks();
-        self.win_conditions();
-        self.finish_if_decided();
+        self.settle();
     }
 
     fn state_checks(&mut self) {
@@ -604,7 +719,7 @@ impl Runner<'_> {
             let mut moves: Vec<(InstanceId, usize)> = vec![];
             for (id, inst) in &self.s.instances {
                 let zone = &self.s.zones[inst.zone];
-                if self.def.zone(&zone.zone_id).map(|z| z.role) != Some(ZoneRole::Play) {
+                if inst.attached_to.is_some() || self.def.zone(&zone.zone_id).map(|z| z.role) != Some(ZoneRole::Play) {
                     continue;
                 }
                 for c in &checks {

@@ -30,7 +30,61 @@ pub struct MatchView {
     pub developer_mode: bool,
     pub players: Vec<PlayerView>,
     pub zones: Vec<ZoneView>,
+    /// Abilities waiting to resolve; the last one resolves first.
+    pub stack: Vec<StackView>,
+    /// A target choice the match is waiting for. Only the chooser (and the
+    /// developer view) gets the options.
+    pub choice: Option<ChoiceView>,
     pub log: Vec<LogLine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StackView {
+    pub id: u32,
+    pub controller: usize,
+    /// `None` when the viewer may not see the card.
+    pub source: Option<InstanceId>,
+    pub card_id: Option<String>,
+    pub ability: String,
+    pub text: String,
+    pub targets: Vec<TargetView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetView {
+    pub key: String,
+    pub values: Vec<OptionView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceView {
+    pub player: usize,
+    pub prompt: String,
+    pub min: u32,
+    pub max: u32,
+    /// Empty for viewers other than the chooser.
+    pub options: Vec<OptionView>,
+}
+
+/// A card or player in a choice or target list. Cards the viewer may not
+/// see keep their instance id (to point at them) but not their identity.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum OptionView {
+    #[serde(rename_all = "camelCase")]
+    Card { instance: InstanceId, card_id: Option<String>, name: Option<String> },
+    Player { player: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeywordView {
+    pub id: String,
+    pub name: String,
+    pub values: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -84,6 +138,11 @@ pub struct CardView {
     pub values: Map<String, Value>,
     /// Field keys whose value differs from the printed card.
     pub changed: Vec<String>,
+    /// Keywords right now, with their values.
+    pub keywords: Vec<KeywordView>,
+    pub counters: std::collections::BTreeMap<String, i64>,
+    pub attached_to: Option<InstanceId>,
+    pub token: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -162,6 +221,33 @@ pub(crate) fn build(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView 
                 }
             })
             .collect(),
+        stack: s
+            .stack
+            .iter()
+            .map(|e| {
+                let seen = e.source.filter(|id| visible(def, s, *id, viewer));
+                StackView {
+                    id: e.id,
+                    controller: e.controller,
+                    source: seen,
+                    card_id: seen.and_then(|id| s.instances.get(&id)).map(|i| i.card_id.clone()),
+                    ability: e.ability.name.clone(),
+                    text: e.ability.text.clone(),
+                    targets: e.targets.iter().map(|(k, v)| TargetView { key: k.clone(), values: v.iter().map(|t| option_view(def, s, t, viewer)).collect() }).collect(),
+                }
+            })
+            .collect(),
+        choice: s.choice.as_ref().map(|c| ChoiceView {
+            player: c.player,
+            prompt: c.prompt.clone(),
+            min: c.min,
+            max: c.max,
+            options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
+                c.options.iter().map(|t| option_view(def, s, t, viewer)).collect()
+            } else {
+                vec![]
+            },
+        }),
         log: s
             .log
             .iter()
@@ -173,16 +259,41 @@ pub(crate) fn build(def: &GameDef, s: &MatchState, viewer: Viewer) -> MatchView 
     }
 }
 
+/// Whether the viewer may see a card where it is now.
+fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
+    s.instances.get(&id).is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)))
+}
+
+fn option_view(def: &GameDef, s: &MatchState, t: &TargetValue, viewer: Viewer) -> OptionView {
+    match t {
+        TargetValue::Player { player } => OptionView::Player { player: *player },
+        TargetValue::Card { instance } => {
+            let card = s.instances.get(instance).filter(|_| visible(def, s, *instance, viewer)).map(|i| i.card_id.clone());
+            OptionView::Card { instance: *instance, name: card.as_ref().map(|c| def.card_name(c)), card_id: card }
+        }
+    }
+}
+
 fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
     let card = def.cards.get(&i.card_id);
-    let mut values = card.map(|c| c.values.clone()).unwrap_or_default();
+    let printed = card.map(|c| c.values.clone()).unwrap_or_default();
+    let mut keys: std::collections::BTreeSet<String> = printed.keys().cloned().collect();
+    keys.extend(i.overrides.keys().cloned());
+    for m in &i.modifiers {
+        if let ModKind::AddValue { field, .. } | ModKind::SetValue { field, .. } = &m.kind {
+            keys.insert(field.clone());
+        }
+    }
+    let mut values = printed.clone();
     let mut changed = vec![];
-    for (k, v) in &i.overrides {
-        if values.get(k) != Some(v) {
+    for k in keys {
+        let Some(v) = super::values::value(def, i, &k) else { continue };
+        if printed.get(&k) != Some(&v) {
             changed.push(k.clone());
         }
-        values.insert(k.clone(), v.clone());
+        values.insert(k, v);
     }
+    let keywords = super::values::keywords(def, i).into_iter().map(|(id, values)| KeywordView { name: def.keyword_name(&id), id, values }).collect();
     CardView {
         instance: i.id,
         card_id: i.card_id.clone(),
@@ -192,6 +303,10 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         controller: i.controller,
         values,
         changed,
+        keywords,
+        counters: i.counters.clone(),
+        attached_to: i.attached_to,
+        token: i.token,
     }
 }
 
@@ -223,6 +338,36 @@ fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
             } else {
                 Event::ValueChanged { instance: None, card_id: None, field: field.clone(), from: from.clone(), to: to.clone() }
             }
+        }
+        Event::AbilityTriggered { source, .. }
+        | Event::AbilityActivated { source, .. }
+        | Event::AbilityResolved { source, .. }
+        | Event::AbilityFizzled { source, .. }
+        | Event::CounterChanged { instance: source, .. }
+        | Event::KeywordChanged { instance: source, .. }
+        | Event::CardAttached { instance: source, .. }
+        | Event::CardDetached { instance: source, .. }
+        | Event::TokenCreated { instance: source, .. } => {
+            if source.is_none_or(|id| visible(def, s, id, viewer)) {
+                return e.clone();
+            }
+            let mut out = e.clone();
+            match &mut out {
+                Event::AbilityTriggered { source, card_id, .. }
+                | Event::AbilityActivated { source, card_id, .. }
+                | Event::AbilityResolved { source, card_id, .. }
+                | Event::AbilityFizzled { source, card_id, .. }
+                | Event::CounterChanged { instance: source, card_id, .. }
+                | Event::KeywordChanged { instance: source, card_id, .. }
+                | Event::CardAttached { instance: source, card_id, .. }
+                | Event::CardDetached { instance: source, card_id, .. }
+                | Event::TokenCreated { instance: source, card_id, .. } => {
+                    *source = None;
+                    *card_id = None;
+                }
+                _ => {}
+            }
+            out
         }
         _ => e.clone(),
     }
@@ -270,6 +415,27 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         Event::Shuffled { zone } => format!("{} was shuffled.", zone_words(def, zone)),
         Event::DrawFailed { player: p } => format!("{} could not draw: the {} is empty.", player(*p), def.zone_name(&def.deck_zone)),
         Event::Note { text } => text.clone(),
+        Event::TurnEnded { player: p, turn } => format!("{}'s turn {turn} ends.", player(*p)),
+        Event::AbilityTriggered { card_id, controller, ability, .. } => {
+            format!("{} triggered ({}, {}).", ability, card(card_id), player(*controller))
+        }
+        Event::AbilityActivated { card_id, controller, ability, .. } => {
+            format!("{} used {} of {}.", player(*controller), ability, card(card_id))
+        }
+        Event::AbilityResolved { ability, .. } => format!("{ability} resolved."),
+        Event::AbilityFizzled { ability, reason, .. } => format!("{ability} did nothing: {reason}."),
+        Event::CounterChanged { card_id, name, from, to, .. } => format!("{}'s {name} counters went from {from} to {to}.", card(card_id)),
+        Event::KeywordChanged { card_id, keyword, gained, .. } => {
+            if *gained {
+                format!("{} gained {}.", card(card_id), def.keyword_name(keyword))
+            } else {
+                format!("{} lost {}.", card(card_id), def.keyword_name(keyword))
+            }
+        }
+        Event::CardAttached { card_id, .. } => format!("{} was attached to another card.", card(card_id)),
+        Event::CardDetached { card_id, .. } => format!("{} was detached.", card(card_id)),
+        Event::TokenCreated { card_id, player: p, to, .. } => format!("{} got a {} token in {}.", player(*p), card(card_id), def.zone_name(&to.zone)),
+        Event::ChoiceRequested { player: p, prompt } => format!("{} must choose: {prompt}", player(*p)),
         Event::PlayerLost { player: p, reason } => format!("{} lost: {reason}.", player(*p)),
         Event::PlayerWon { player: p, reason } => format!("{} won: {reason}.", player(*p)),
         Event::MatchEnded { winners, .. } => match winners.as_slice() {

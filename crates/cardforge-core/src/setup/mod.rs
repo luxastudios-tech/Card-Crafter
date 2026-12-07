@@ -17,6 +17,7 @@ pub mod card_io;
 pub mod cards;
 pub mod demo;
 pub mod model;
+pub mod ability;
 pub mod refs;
 pub mod ruleset;
 pub mod templates;

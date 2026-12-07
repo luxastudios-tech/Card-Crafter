@@ -1,0 +1,426 @@
+//! Abilities: effects as structured data, attached to cards (through an
+//! Abilities field) and to keywords (as their behavior).
+//!
+//! An ability says when it happens (trigger), whether it happens
+//! (condition), what it costs (activated abilities), what it affects
+//! (targets) and what it does (steps that call effects from the registry).
+//! Nothing here knows about a particular game: zones, fields, resources and
+//! elements are all named by the creator's own keys and ids.
+
+use super::model::{Comparison, Condition, Owner};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+pub const ABILITY_VERSION: u32 = 1;
+
+fn version_one() -> u32 {
+    ABILITY_VERSION
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ability {
+    #[serde(default = "version_one")]
+    pub ability_version: u32,
+    /// Stable within the card or keyword (the editor uses a UUID).
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub trigger: Trigger,
+    /// Checked when the ability triggers or is activated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    /// Activated abilities only.
+    #[serde(default, skip_serializing_if = "AbilityCost::is_empty")]
+    pub cost: AbilityCost,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<TargetSpec>,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    /// Optional rules text written by the creator.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
+/// Which cards an event must be about. `who` is relative to the ability's
+/// card ("this") and its controller.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SourceFilter {
+    pub who: SourceWho,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_type_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SourceWho {
+    /// The ability's own card.
+    #[default]
+    This,
+    /// Any card the ability's controller controls (including this one).
+    Mine,
+    /// Any card an opponent controls.
+    Opponents,
+    Any,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "event", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Trigger {
+    /// A card is played (by default: this card).
+    Played {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    EntersZone {
+        #[serde(default)]
+        zone: Option<String>,
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    LeavesZone {
+        #[serde(default)]
+        zone: Option<String>,
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    Drawn {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    /// Moves from a Play zone to a Discard zone.
+    Destroyed {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    TurnStarts {
+        #[serde(default)]
+        whose: Owner,
+    },
+    TurnEnds {
+        #[serde(default)]
+        whose: Owner,
+    },
+    PhaseStarts {
+        phase: String,
+        #[serde(default)]
+        whose: Owner,
+    },
+    ValueChanged {
+        field: String,
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    #[serde(rename_all = "camelCase")]
+    ResourceChanged {
+        resource_id: String,
+        #[serde(default)]
+        whose: Owner,
+    },
+    /// A player uses it. Works while the card is in `zone` (default: any Play zone).
+    #[serde(rename_all = "camelCase")]
+    Activated {
+        #[serde(default)]
+        once_per_turn: bool,
+        #[serde(default)]
+        zone: Option<String>,
+    },
+    /// No trigger: its steps apply continuously while the card is in `zone`
+    /// (default: any Play zone). Only modifier effects are allowed.
+    Ongoing {
+        #[serde(default)]
+        zone: Option<String>,
+    },
+}
+
+impl Trigger {
+    pub fn source(&self) -> Option<&SourceFilter> {
+        match self {
+            Trigger::Played { source }
+            | Trigger::EntersZone { source, .. }
+            | Trigger::LeavesZone { source, .. }
+            | Trigger::Drawn { source }
+            | Trigger::Destroyed { source }
+            | Trigger::ValueChanged { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct AbilityCost {
+    /// Resource id -> amount.
+    pub resources: BTreeMap<String, i64>,
+    /// Element id (or "any") -> amount, paid with the card type's payment method.
+    pub elements: BTreeMap<String, i64>,
+}
+
+impl AbilityCost {
+    pub fn is_empty(&self) -> bool {
+        self.resources.is_empty() && self.elements.is_empty()
+    }
+}
+
+/// Which cards a filter matches. Unset parts match anything.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardFilter {
+    /// Zone key; unset means any Play zone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
+    /// Whose cards, relative to the ability's controller.
+    #[serde(skip_serializing_if = "is_any")]
+    pub owner: FilterOwner,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_type_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyword_id: Option<String>,
+    /// A specific card from the project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_id: Option<String>,
+    /// A tag in any of the card's tag fields (case-insensitive).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<FieldTest>,
+    /// Leave out the ability's own card.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exclude_self: bool,
+}
+
+fn is_any(o: &FilterOwner) -> bool {
+    *o == FilterOwner::Any
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilterOwner {
+    #[serde(rename = "self")]
+    Mine,
+    Opponent,
+    #[default]
+    Any,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FieldTest {
+    pub field: String,
+    #[serde(default)]
+    pub comparison: Comparison,
+    pub value: i64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TargetKind {
+    #[default]
+    Card,
+    Player,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Chooser {
+    /// The ability's controller picks.
+    #[default]
+    Controller,
+    /// An opponent picks.
+    Opponent,
+    /// The engine picks at random (seeded).
+    Random,
+    /// Every matching card or player, no choice.
+    All,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CountRange {
+    pub min: u32,
+    pub max: u32,
+}
+
+impl Default for CountRange {
+    fn default() -> Self {
+        CountRange { min: 1, max: 1 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TargetSpec {
+    /// Name steps use to refer to these targets (a-z, 0-9, _).
+    pub key: String,
+    #[serde(default)]
+    pub kind: TargetKind,
+    /// Card targets.
+    #[serde(default)]
+    pub filter: CardFilter,
+    /// Player targets.
+    #[serde(default)]
+    pub player: FilterOwner,
+    #[serde(default)]
+    pub count: CountRange,
+    #[serde(default)]
+    pub chooser: Chooser,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prompt: String,
+}
+
+/// Names a step can use for what it acts on, besides target keys.
+pub const REF_THIS: &str = "this";
+pub const REF_CONTROLLER: &str = "controller";
+pub const REF_OPPONENT: &str = "opponent";
+pub const REF_TRIGGER: &str = "trigger";
+pub const REF_TRIGGER_PLAYER: &str = "triggerPlayer";
+pub const REF_EACH: &str = "each";
+pub const RESERVED_REFS: [&str; 6] = [REF_THIS, REF_CONTROLLER, REF_OPPONENT, REF_TRIGGER, REF_TRIGGER_PLAYER, REF_EACH];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "do", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Step {
+    /// Run an effect from the registry. Parameter values may be literals,
+    /// `{"$param": "key"}` (a keyword parameter) or
+    /// `{"$field": "key", "of": "this"}` (a card's current value).
+    Effect {
+        effect: String,
+        #[serde(default)]
+        params: Map<String, Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
+    If {
+        condition: Condition,
+        #[serde(default)]
+        then: Vec<Step>,
+        #[serde(default, rename = "else", skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Step>,
+    },
+    /// Run the steps once per target in `target`, which the steps call "each".
+    ForEach { target: String, steps: Vec<Step> },
+}
+
+/// How long a change made by an effect lasts.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Duration {
+    #[default]
+    Permanent,
+    EndOfTurn,
+    EndOfPhase,
+    /// Until the end of this many turns (counting the current one).
+    Turns { turns: u32 },
+    /// While the ability's card stays in the zone it is in now.
+    WhileSourceInZone,
+}
+
+// ------------------------------------------------------------- keyword params
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KeywordParamKind {
+    #[default]
+    Number,
+    Text,
+    Choice,
+    Element,
+    Resource,
+    CardType,
+}
+
+/// A value a keyword takes per card, such as the 2 in "Cheaper 2".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeywordParam {
+    pub key: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub kind: KeywordParamKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<i64>,
+}
+
+/// One keyword entry in a card's keyword field: an id, or an id with values.
+pub fn keyword_entries(v: &Value) -> Vec<(String, Map<String, Value>)> {
+    let entry = |x: &Value| -> Option<(String, Map<String, Value>)> {
+        match x {
+            Value::String(s) => Some((s.clone(), Map::new())),
+            Value::Object(o) => {
+                let id = o.get("id")?.as_str()?.to_string();
+                let values = o.get("values").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                Some((id, values))
+            }
+            _ => None,
+        }
+    };
+    match v {
+        Value::Array(a) => a.iter().filter_map(entry).collect(),
+        other => entry(other).into_iter().collect(),
+    }
+}
+
+// ------------------------------------------------------------- element pools
+
+/// How a player fills and empties their pool of one element.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PoolSettings {
+    pub starting: i64,
+    pub max: Option<i64>,
+    /// Phase id at which the active player's pool empties; empty = never.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub empty_at_phase: String,
+}
+
+/// How element costs are paid. Set per card type, with a project default in
+/// the rules.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "method", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ElementPayment {
+    /// Spend from the player's element pools (or an element's backing resource).
+    #[default]
+    Pool,
+    /// Move cards with the element from one zone to another, one per point,
+    /// or as many points as a number field (such as level) says.
+    #[serde(rename_all = "camelCase")]
+    Sacrifice {
+        from_zone: String,
+        to_zone: String,
+        #[serde(default)]
+        by_field: Option<String>,
+    },
+    /// Cards with the element attached to the card (for abilities) or to the
+    /// card it is placed on (for playing); optionally moved away.
+    #[serde(rename_all = "camelCase")]
+    Attached {
+        #[serde(default)]
+        consume: bool,
+        #[serde(default)]
+        to_zone: Option<String>,
+    },
+    /// Have that many cards with the element in a zone, without spending them.
+    CountOnly { zone: String },
+    /// Checked and paid by a custom effect (Lua, a later milestone).
+    #[serde(rename_all = "camelCase")]
+    Custom {
+        description: String,
+        #[serde(default)]
+        effect_id: Option<String>,
+    },
+}

@@ -15,7 +15,7 @@ import type {
 } from "../api/types";
 import { ConditionEditor } from "./ConditionEditor";
 import { Check, ColorInput, IconPicker, MoveButtons, NumberInput, moveItem } from "./controls";
-import { FIELD_KIND_LABELS, slugify } from "./format";
+import { FIELD_KIND_LABELS, SELECTABLE_FIELD_KINDS, slugify } from "./format";
 
 export interface EditorProps<D> {
   data: D;
@@ -301,7 +301,7 @@ function FieldRow({
         <label>
           Type
           <select value={field.kind} disabled={disabled} onChange={(e) => setKind(e.target.value as FieldKind)}>
-            {(Object.keys(FIELD_KIND_LABELS) as FieldKind[]).map((k) => (
+            {(field.kind === "abilities" ? [...SELECTABLE_FIELD_KINDS, field.kind] : SELECTABLE_FIELD_KINDS).map((k) => (
               <option key={k} value={k}>
                 {FIELD_KIND_LABELS[k]}
               </option>

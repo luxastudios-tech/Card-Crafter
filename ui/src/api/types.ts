@@ -175,7 +175,8 @@ export type FieldKind =
   | "rarity"
   | "cost"
   | "requirements"
-  | "elementCost";
+  | "elementCost"
+  | "abilities";
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
@@ -202,6 +203,17 @@ export interface CardTypeData {
   requirementIds: string[];
   restrictions: { maxCopiesPerDeck: number | null; playZones: string[] };
   templateId?: string | null;
+  /** How element costs of these cards are paid; missing = the rules' default. */
+  elementPayment?: ElementPayment;
+  /** Zone a played card moves to after its "when played" abilities resolve. */
+  afterPlay?: string;
+}
+
+export interface PoolSettings {
+  starting: number;
+  max: number | null;
+  /** Phase id at which the active player's pool empties; missing = never. */
+  emptyAtPhase?: string;
 }
 
 export interface ElementData {
@@ -209,7 +221,16 @@ export interface ElementData {
   color: string;
   iconAssetId: string | null;
   relations: Record<string, string>;
+  pool?: PoolSettings;
+  backingResourceId?: string;
 }
+
+export type ElementPayment =
+  | { method: "pool" }
+  | { method: "sacrifice"; fromZone: string; toZone: string; byField?: string | null }
+  | { method: "attached"; consume?: boolean; toZone?: string | null }
+  | { method: "countOnly"; zone: string }
+  | { method: "custom"; description: string; effectId?: string | null };
 
 export interface ResourceData {
   description: string;
@@ -226,7 +247,91 @@ export interface KeywordData {
   description: string;
   reminderText: string;
   kind: KeywordKind;
-  behavior: null;
+  /** Values the keyword takes per card, such as the 2 in "Cheaper 2". */
+  parameters?: KeywordParam[];
+  behavior: Ability[] | null;
+}
+
+export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";
+export interface KeywordParam {
+  key: string;
+  label: string;
+  kind: KeywordParamKind;
+  default?: unknown;
+  options?: string[];
+  min?: number;
+  max?: number;
+}
+
+// Abilities: mirrors crates/cardforge-core/src/setup/ability.rs. There is
+// no editor for them yet (milestone 4); the engine runs them.
+
+export type SourceWho = "this" | "mine" | "opponents" | "any";
+export interface SourceFilter {
+  who?: SourceWho;
+  cardTypeId?: string;
+  elementId?: string;
+  keywordId?: string;
+}
+
+export type Trigger =
+  | { event: "played"; source?: SourceFilter }
+  | { event: "entersZone"; zone?: string | null; source?: SourceFilter }
+  | { event: "leavesZone"; zone?: string | null; source?: SourceFilter }
+  | { event: "drawn"; source?: SourceFilter }
+  | { event: "destroyed"; source?: SourceFilter }
+  | { event: "turnStarts"; whose?: Owner }
+  | { event: "turnEnds"; whose?: Owner }
+  | { event: "phaseStarts"; phase: string; whose?: Owner }
+  | { event: "valueChanged"; field: string; source?: SourceFilter }
+  | { event: "resourceChanged"; resourceId: string; whose?: Owner }
+  | { event: "activated"; oncePerTurn?: boolean; zone?: string | null }
+  | { event: "ongoing"; zone?: string | null };
+
+export interface CardFilter {
+  zone?: string;
+  owner?: Owner;
+  cardTypeId?: string;
+  elementId?: string;
+  keywordId?: string;
+  cardId?: string;
+  tag?: string;
+  field?: { field: string; comparison: Comparison; value: number };
+  excludeSelf?: boolean;
+}
+
+export interface TargetSpec {
+  key: string;
+  kind?: "card" | "player";
+  filter?: CardFilter;
+  player?: Owner;
+  count?: { min: number; max: number };
+  chooser?: "controller" | "opponent" | "random" | "all";
+  prompt?: string;
+}
+
+export type Step =
+  | { do: "effect"; effect: string; params?: Record<string, unknown>; target?: string }
+  | { do: "if"; condition: Condition; then: Step[]; else?: Step[] }
+  | { do: "forEach"; target: string; steps: Step[] };
+
+export type Duration =
+  | { type: "permanent" }
+  | { type: "endOfTurn" }
+  | { type: "endOfPhase" }
+  | { type: "turns"; turns: number }
+  | { type: "whileSourceInZone" };
+
+export interface Ability {
+  abilityVersion?: number;
+  id: string;
+  name?: string;
+  trigger: Trigger;
+  condition?: Condition;
+  cost?: { resources?: Record<string, number>; elements?: Record<string, number> };
+  targets?: TargetSpec[];
+  steps: Step[];
+  text?: string;
 }
 
 export type Owner = "self" | "opponent" | "any";
@@ -246,6 +351,15 @@ export type Condition =
       comparison: Comparison;
       count: number;
     }
+  | { type: "valueCompare"; subject?: string; field: string; comparison: Comparison; value: number }
+  | { type: "hasKeyword"; subject?: string; keywordId: string }
+  | { type: "hasElement"; subject?: string; elementId: string }
+  | { type: "inZone"; subject?: string; zone: string }
+  | { type: "turnOf"; owner: Owner }
+  | { type: "phaseIs"; phase: string }
+  | { type: "poolAtLeast"; elementId: string; amount: number }
+  | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
+  | { type: "placeOn"; filter: CardFilter }
   | { type: "custom"; description: string; effectId: string | null };
 
 export interface RequirementData {
@@ -290,6 +404,8 @@ export interface GameRules {
   deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
   /** Checked by the engine after every action. No editor screen yet. */
   stateChecks?: StateCheck[];
+  /** Default way element costs are paid; missing means element pools. */
+  elementPayment?: ElementPayment;
 }
 
 export interface StateCheck {

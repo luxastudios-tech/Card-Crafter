@@ -1,0 +1,590 @@
+//! Abilities in a match: finding triggered abilities in the event log,
+//! choosing their targets, putting them on the stack and resolving it,
+//! activated abilities, ongoing abilities and how long changes last.
+//!
+//! Order of play after every action (see [`Runner::settle`]): ongoing
+//! abilities are recomputed, expired changes removed, state checks run,
+//! new events are checked for triggers, win conditions are checked, and
+//! then one thing happens: a target is chosen, a triggered ability is put
+//! on the stack, or the top of the stack resolves. This repeats until
+//! nothing is left, a player has to choose, or the match ends.
+
+use super::conditions::{Ctx, Eval};
+use super::effects::Exec;
+use super::payment::PayInput;
+use super::types::*;
+use super::values::{self, HeldAbility};
+use super::{rng, Runner};
+use crate::setup::model::*;
+use std::collections::BTreeMap;
+
+/// Most abilities that may resolve because of one command, as a guard
+/// against abilities that keep triggering each other.
+pub const MAX_RESOLUTIONS: usize = 200;
+
+impl Runner<'_> {
+    pub(crate) fn next_entry_id(&mut self) -> u32 {
+        self.s.next_id += 1;
+        self.s.next_id as u32
+    }
+
+    pub(crate) fn next_modifier_id(&mut self) -> u64 {
+        self.s.next_id += 1;
+        self.s.next_id
+    }
+
+    /// Run everything that follows from the last action. Stops when nothing
+    /// is left to do, a player must choose, or the match is over.
+    pub(crate) fn settle(&mut self) {
+        loop {
+            if self.s.status != Status::Playing {
+                return;
+            }
+            self.refresh_ongoing();
+            self.expire_while_source();
+            self.state_checks();
+            self.collect_triggers();
+            self.win_conditions();
+            self.finish_if_decided();
+            if self.s.status != Status::Playing || self.s.choice.is_some() {
+                return;
+            }
+            if self.s.building.is_some() {
+                self.continue_building();
+                continue;
+            }
+            if !self.s.pending_triggers.is_empty() {
+                let e = self.s.pending_triggers.remove(0);
+                self.s.building = Some(e);
+                continue;
+            }
+            if let Some(e) = self.s.stack.pop() {
+                if self.resolved >= MAX_RESOLUTIONS {
+                    self.s.stack.clear();
+                    self.s.pending_triggers.clear();
+                    self.note(format!(
+                        "Stopped after {MAX_RESOLUTIONS} abilities resolved in one action; the rest were removed. Check for abilities that keep triggering each other."
+                    ));
+                    continue;
+                }
+                self.resolved += 1;
+                self.resolve(e);
+                continue;
+            }
+            if let Some(p) = self.s.next_turn.take() {
+                self.start_turn(p);
+                continue;
+            }
+            return;
+        }
+    }
+
+    // ------------------------------------------------------------ triggers
+
+    /// Whether a card's abilities work where it is now.
+    fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
+        match zone {
+            Some(z) => self.s.zones[inst.zone].zone_id == *z,
+            None => self.is_play_zone(inst.zone),
+        }
+    }
+
+    fn source_matches(&self, holder: &CardInstance, f: &SourceFilter, card: InstanceId) -> bool {
+        let Some(x) = self.s.instances.get(&card) else { return false };
+        let who = match f.who {
+            SourceWho::This => x.id == holder.id,
+            SourceWho::Mine => x.controller == holder.controller,
+            SourceWho::Opponents => x.controller != holder.controller,
+            SourceWho::Any => true,
+        };
+        let Some(c) = self.def.cards.get(&x.card_id) else { return false };
+        who && f.card_type_id.as_ref().is_none_or(|t| c.card_type_id == *t)
+            && f.element_id.as_ref().is_none_or(|e| values::elements(self.def, x).contains(e))
+            && f.keyword_id.as_ref().is_none_or(|k| values::has_keyword(self.def, x, k))
+    }
+
+    fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
+        match w {
+            Owner::Mine => player == holder.controller,
+            Owner::Opponent => player != holder.controller,
+            Owner::Any => true,
+        }
+    }
+
+    /// Which triggered abilities an event sets off: (holder, ability, card
+    /// the event is about, player it is about).
+    fn triggers_for(&self, e: &Event) -> Vec<(InstanceId, HeldAbility, Option<InstanceId>, Option<usize>)> {
+        let mut out = vec![];
+        for holder in self.s.instances.values() {
+            let held = values::abilities(self.def, holder);
+            if held.is_empty() {
+                continue;
+            }
+            for h in held {
+                let t = &h.ability.trigger;
+                let mut about: Option<(Option<InstanceId>, Option<usize>)> = None;
+                match (t, e) {
+                    (Trigger::Played { source }, Event::CardPlayed { instance: Some(i), player, .. }) => {
+                        if self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), Some(*player)));
+                        }
+                    }
+                    (Trigger::EntersZone { zone, source }, Event::CardMoved { instance: Some(i), from, to, cause, .. }) => {
+                        if *cause != MoveCause::Setup && from != to && zone.as_ref().is_none_or(|z| *z == to.zone) && self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                        }
+                    }
+                    (Trigger::LeavesZone { zone, source }, Event::CardMoved { instance: Some(i), from, to, cause, .. }) => {
+                        if *cause != MoveCause::Setup && from != to && zone.as_ref().is_none_or(|z| *z == from.zone) && self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                        }
+                    }
+                    (Trigger::Drawn { source }, Event::CardMoved { instance: Some(i), cause, from, to, .. }) => {
+                        let drawn = *cause != MoveCause::Setup && from.zone == self.def.deck_zone && to.zone == self.def.hand_zone;
+                        if drawn && self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), to.owner));
+                        }
+                    }
+                    (Trigger::Destroyed { source }, Event::CardMoved { instance: Some(i), from, to, .. }) => {
+                        let role = |z: &ZoneRef| self.def.zone(&z.zone).map(|x| x.role);
+                        if role(from) == Some(ZoneRole::Play) && role(to) == Some(ZoneRole::Discard) && self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), from.owner));
+                        }
+                    }
+                    (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. }) | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
+                        if self.whose(holder, *whose, *player) {
+                            about = Some((None, Some(*player)));
+                        }
+                    }
+                    (Trigger::PhaseStarts { phase, whose }, Event::PhaseStarted { player, phase: p }) => {
+                        if phase == p && self.whose(holder, *whose, *player) {
+                            about = Some((None, Some(*player)));
+                        }
+                    }
+                    (Trigger::ValueChanged { field, source }, Event::ValueChanged { instance: Some(i), field: f, .. }) => {
+                        if field == f && self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                        }
+                    }
+                    (Trigger::ResourceChanged { resource_id, whose }, Event::ResourceChanged { player, resource, .. })
+                        if resource_id == resource && self.whose(holder, *whose, *player) =>
+                    {
+                        about = Some((None, Some(*player)));
+                    }
+                    _ => {}
+                }
+                let Some((card, player)) = about else { continue };
+                // A card's abilities about itself work wherever it is; the
+                // rest only while it is in a play zone.
+                let about_itself = t.source().is_some_and(|s| s.who == SourceWho::This);
+                if !about_itself && !self.is_play_zone(holder.zone) {
+                    continue;
+                }
+                out.push((holder.id, h, card, player));
+            }
+        }
+        out
+    }
+
+    /// Check new log entries for triggered abilities and queue them, the
+    /// active player's first (so the other players' resolve first).
+    fn collect_triggers(&mut self) {
+        let mut found: Vec<StackEntry> = vec![];
+        while self.s.scanned < self.s.log.len() {
+            let event = self.s.log[self.s.scanned].event.clone();
+            self.s.scanned += 1;
+            for (holder, h, card, player) in self.triggers_for(&event) {
+                let controller = self.s.instances[&holder].controller;
+                if let Some(c) = &h.ability.condition {
+                    let ctx = Ctx { controller, this: Some(holder), trigger: card, ..Default::default() };
+                    let eval = Eval { def: self.def, s: &self.s, ctx };
+                    let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
+                    if !eval.eval(c, &mut p, &mut f, &mut n) {
+                        continue;
+                    }
+                }
+                let id = self.next_entry_id();
+                found.push(StackEntry {
+                    id,
+                    controller,
+                    source: Some(holder),
+                    origin: h.origin,
+                    ability: h.ability,
+                    params: h.params,
+                    trigger_card: card,
+                    trigger_player: player,
+                    targets: BTreeMap::new(),
+                    after_play: None,
+                });
+            }
+        }
+        let n = self.s.players.len().max(1);
+        let active = self.s.active_player;
+        found.sort_by_key(|e| (e.controller + n - active) % n);
+        self.s.pending_triggers.extend(found);
+    }
+
+    // ------------------------------------------------------------ targets
+
+    fn opponent_of(&self, p: usize) -> usize {
+        let n = self.s.players.len();
+        (1..n).map(|k| (p + k) % n).find(|q| self.s.players[*q].outcome.is_none()).unwrap_or(p)
+    }
+
+    /// What a target spec may pick right now.
+    fn candidates(&self, e: &StackEntry, spec: &TargetSpec) -> Vec<TargetValue> {
+        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: e.controller, this: e.source, trigger: e.trigger_card, targets: Some(&e.targets), ..Default::default() } };
+        match spec.kind {
+            TargetKind::Card => self.s.instances.values().filter(|i| eval.matches(i, &spec.filter)).map(|i| TargetValue::Card { instance: i.id }).collect(),
+            TargetKind::Player => (0..self.s.players.len())
+                .filter(|p| self.s.players[*p].outcome.is_none() && eval.player_matches(*p, spec.player))
+                .map(|player| TargetValue::Player { player })
+                .collect(),
+        }
+    }
+
+    /// Choose the next target group of the entry being built, or put it on
+    /// the stack when all are chosen.
+    fn continue_building(&mut self) {
+        let Some(mut e) = self.s.building.take() else { return };
+        let specs = e.ability.targets.clone();
+        for spec in &specs {
+            if e.targets.contains_key(&spec.key) {
+                continue;
+            }
+            let options = self.candidates(&e, spec);
+            if (options.len() as u32) < spec.count.min {
+                self.fizzle(&e, "there are not enough targets");
+                return;
+            }
+            let max = (spec.count.max as usize).min(options.len());
+            let picked = match spec.chooser {
+                Chooser::All => options,
+                Chooser::Random => {
+                    let mut o = options;
+                    rng::shuffle(&mut self.s.rng, &mut o);
+                    o.truncate(max);
+                    o
+                }
+                Chooser::Controller | Chooser::Opponent if options.len() as u32 <= spec.count.min || max == 0 => {
+                    options.into_iter().take(max).collect()
+                }
+                Chooser::Controller | Chooser::Opponent => {
+                    let player = if spec.chooser == Chooser::Controller { e.controller } else { self.opponent_of(e.controller) };
+                    let prompt = if spec.prompt.is_empty() { format!("Choose targets for {}", self.ability_name(&e)) } else { spec.prompt.clone() };
+                    self.s.choice = Some(PendingChoice { player, prompt: prompt.clone(), options, min: spec.count.min, max: max as u32, key: spec.key.clone() });
+                    self.s.building = Some(e);
+                    self.emit(Event::ChoiceRequested { player, prompt });
+                    return;
+                }
+            };
+            e.targets.insert(spec.key.clone(), picked);
+        }
+        if !matches!(e.ability.trigger, Trigger::Activated { .. }) {
+            let card_id = e.source.and_then(|s| self.s.instances.get(&s)).map(|i| i.card_id.clone());
+            let ability = self.ability_name(&e);
+            self.emit(Event::AbilityTriggered { source: e.source, card_id, controller: e.controller, ability });
+        }
+        self.s.stack.push(e);
+    }
+
+    fn ability_name(&self, e: &StackEntry) -> String {
+        if !e.ability.name.is_empty() {
+            return e.ability.name.clone();
+        }
+        match &e.origin {
+            AbilityOrigin::Keyword { keyword } => self.def.keyword_name(keyword),
+            AbilityOrigin::Card => e.source.and_then(|s| self.s.instances.get(&s)).map(|i| format!("{}'s ability", self.def.card_name(&i.card_id))).unwrap_or_else(|| "an ability".into()),
+        }
+    }
+
+    fn fizzle(&mut self, e: &StackEntry, reason: &str) {
+        let card_id = e.source.and_then(|s| self.s.instances.get(&s)).map(|i| i.card_id.clone());
+        let ability = self.ability_name(e);
+        self.emit(Event::AbilityFizzled { source: e.source, card_id, ability, reason: reason.into() });
+    }
+
+    /// Answer the pending choice.
+    pub(crate) fn choose(&mut self, player: usize, picks: &[usize]) -> Result<(), EngineError> {
+        let Some(c) = self.s.choice.clone() else {
+            return Err(EngineError::Invalid("there is nothing to choose right now".into()));
+        };
+        if player != c.player && !self.s.developer_mode {
+            return Err(EngineError::Invalid(format!("Player {} has to make this choice", c.player + 1)));
+        }
+        let n = picks.len() as u32;
+        if n < c.min || n > c.max {
+            return Err(EngineError::Invalid(if c.min == c.max { format!("choose exactly {}", c.min) } else { format!("choose from {} to {}", c.min, c.max) }));
+        }
+        let mut chosen = vec![];
+        for i in picks {
+            let v = *c.options.get(*i).ok_or_else(|| EngineError::Invalid(format!("there is no option {i}")))?;
+            if chosen.contains(&v) {
+                return Err(EngineError::Invalid("the same option was chosen twice".into()));
+            }
+            chosen.push(v);
+        }
+        self.s.choice = None;
+        if let Some(b) = self.s.building.as_mut() {
+            b.targets.insert(c.key, chosen);
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ resolving
+
+    fn resolve(&mut self, mut e: StackEntry) {
+        if let Some(zone) = &e.after_play {
+            if let Some(i) = e.source.and_then(|s| self.s.instances.get(&s)) {
+                if self.is_play_zone(i.zone) {
+                    let (id, owner) = (i.id, i.owner);
+                    if let Some(z) = self.zone_index(zone, Some(owner)) {
+                        self.move_card(id, z, Position::Top, MoveCause::Effect);
+                    }
+                }
+            }
+            return;
+        }
+        // Chosen card targets that no longer qualify are dropped; "all"
+        // targets are looked up again.
+        let mut had = false;
+        let mut left = false;
+        for spec in e.ability.targets.clone() {
+            if spec.chooser == Chooser::All {
+                let now = self.candidates(&e, &spec);
+                e.targets.insert(spec.key.clone(), now);
+                continue;
+            }
+            let options = self.candidates(&e, &spec);
+            if let Some(list) = e.targets.get_mut(&spec.key) {
+                if !list.is_empty() && spec.count.min > 0 {
+                    had = true;
+                }
+                list.retain(|t| options.contains(t));
+                if !list.is_empty() {
+                    left = true;
+                }
+            }
+        }
+        if had && !left {
+            self.fizzle(&e, "its targets are no longer there");
+            return;
+        }
+        let ex = Exec {
+            controller: e.controller,
+            source: e.source,
+            trigger_card: e.trigger_card,
+            trigger_player: e.trigger_player,
+            targets: e.targets.clone(),
+            params: e.params.clone(),
+            each: None,
+            ongoing: None,
+        };
+        let steps = e.ability.steps.clone();
+        self.exec_steps(&steps, &ex);
+        let card_id = e.source.and_then(|s| self.s.instances.get(&s)).map(|i| i.card_id.clone());
+        let ability = self.ability_name(&e);
+        self.emit(Event::AbilityResolved { source: e.source, card_id, controller: e.controller, ability });
+    }
+
+    // ------------------------------------------------------------ activated
+
+    pub(crate) fn activate(&mut self, player: usize, id: InstanceId, ability_id: &str, payment: &[InstanceId], pool_payment: &BTreeMap<String, i64>) -> Result<(), EngineError> {
+        let inst = self.s.instances.get(&id).ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?.clone();
+        if inst.controller != player {
+            return Err(EngineError::Invalid("you do not control this card".into()));
+        }
+        let held = values::abilities(self.def, &inst).into_iter().find(|h| h.ability.id == ability_id);
+        let Some(h) = held else {
+            return Err(EngineError::Invalid("this card has no such ability".into()));
+        };
+        let Trigger::Activated { once_per_turn, zone } = &h.ability.trigger else {
+            return Err(EngineError::Invalid("this ability is not one a player uses".into()));
+        };
+        let mut reasons = vec![];
+        if !self.works_in(&inst, zone) {
+            let place = zone.as_ref().map(|z| self.def.zone_name(z)).unwrap_or_else(|| "play".into());
+            reasons.push(format!("it can only be used while the card is in {place}"));
+        }
+        if *once_per_turn && inst.used_this_turn.iter().any(|u| u == ability_id) {
+            reasons.push("it was already used this turn".into());
+        }
+        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), ..Default::default() } };
+        let (mut p, mut notes) = (BTreeMap::new(), vec![]);
+        if let Some(c) = &h.ability.condition {
+            let mut f = vec![];
+            if !eval.eval(c, &mut p, &mut f, &mut notes) {
+                reasons.push(f.join("; "));
+            }
+        }
+        let mut resources = BTreeMap::new();
+        for (r, n) in &h.ability.cost.resources {
+            let have = self.s.players[player].resources.get(r).copied().unwrap_or(0);
+            let min = self.def.resource(r).map(|x| x.data.min_value).unwrap_or(0);
+            if have - min < *n {
+                reasons.push(format!("needs {n} {} (has {have})", self.def.resource_name(r)));
+            }
+            resources.insert(r.clone(), *n);
+        }
+        let cost: Vec<(String, i64)> = h.ability.cost.elements.iter().filter(|(_, n)| **n > 0).map(|(e, n)| (e.clone(), *n)).collect();
+        let card = self.def.cards.get(&inst.card_id).ok_or_else(|| EngineError::Invalid("this card no longer exists in the project".into()))?;
+        let method = self.def.element_payment(card);
+        let input = PayInput { player, card: id, host: Some(id), chosen: payment, pool_split: pool_payment, planned_resources: &resources };
+        let plan = match self.plan_elements(&cost, &method, &input) {
+            Ok(p) => Some(p),
+            Err(f) => {
+                reasons.push(format!("element cost: {}", f.join("; ")));
+                None
+            }
+        };
+        let entry = StackEntry {
+            id: 0,
+            controller: player,
+            source: Some(id),
+            origin: h.origin.clone(),
+            ability: h.ability.clone(),
+            params: h.params.clone(),
+            trigger_card: None,
+            trigger_player: Some(player),
+            targets: BTreeMap::new(),
+            after_play: None,
+        };
+        for spec in &h.ability.targets {
+            if spec.chooser != Chooser::All && (self.candidates(&entry, spec).len() as u32) < spec.count.min {
+                reasons.push("there are not enough targets".into());
+                break;
+            }
+        }
+        if !reasons.is_empty() {
+            return Err(EngineError::PlayRefused(reasons));
+        }
+        for n in notes {
+            self.note(n);
+        }
+        for (r, n) in &resources {
+            let have = self.s.players[player].resources.get(r).copied().unwrap_or(0);
+            self.set_resource(player, r, have - n);
+        }
+        if let Some(plan) = plan {
+            self.pay_elements(player, &plan);
+        }
+        if *once_per_turn {
+            if let Some(i) = self.s.instances.get_mut(&id) {
+                i.used_this_turn.push(ability_id.to_string());
+            }
+        }
+        let card_id = Some(inst.card_id.clone());
+        let name = if h.ability.name.is_empty() { format!("{}'s ability", self.def.card_name(&inst.card_id)) } else { h.ability.name.clone() };
+        self.emit(Event::AbilityActivated { source: Some(id), card_id, controller: player, ability: name });
+        let id = self.next_entry_id();
+        self.s.building = Some(StackEntry { id, ..entry });
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ ongoing and durations
+
+    /// Remove every change from ongoing abilities and apply them again.
+    fn refresh_ongoing(&mut self) {
+        // Ongoing changes carry id 0: they are rebuilt every time, so the
+        // state (and its hash) only changes when the board does.
+        for i in self.s.instances.values_mut() {
+            i.modifiers.retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
+        }
+        let mut work = vec![];
+        for holder in self.s.instances.values() {
+            for h in values::abilities(self.def, holder) {
+                let Trigger::Ongoing { zone } = &h.ability.trigger else { continue };
+                if !self.works_in(holder, zone) {
+                    continue;
+                }
+                work.push((holder.id, holder.controller, h));
+            }
+        }
+        for (holder, controller, h) in work {
+            let mut targets = BTreeMap::new();
+            let entry = StackEntry {
+                id: 0,
+                controller,
+                source: Some(holder),
+                origin: h.origin.clone(),
+                ability: h.ability.clone(),
+                params: h.params.clone(),
+                trigger_card: None,
+                trigger_player: None,
+                targets: BTreeMap::new(),
+                after_play: None,
+            };
+            for spec in &h.ability.targets {
+                targets.insert(spec.key.clone(), self.candidates(&entry, spec));
+            }
+            if let Some(c) = &h.ability.condition {
+                let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(holder), targets: Some(&targets), ..Default::default() } };
+                let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
+                if !eval.eval(c, &mut p, &mut f, &mut n) {
+                    continue;
+                }
+            }
+            let ex = Exec {
+                controller,
+                source: Some(holder),
+                trigger_card: None,
+                trigger_player: None,
+                targets,
+                params: h.params.clone(),
+                each: None,
+                ongoing: Some(h.ability.id.clone()),
+            };
+            self.exec_steps(&h.ability.steps, &ex);
+        }
+    }
+
+    fn expire_while_source(&mut self) {
+        let zones: BTreeMap<InstanceId, usize> = self.s.instances.values().map(|i| (i.id, i.zone)).collect();
+        for i in self.s.instances.values_mut() {
+            i.modifiers.retain(|m| match m.until {
+                Until::WhileSourceIn { source, zone } => zones.get(&source) == Some(&zone),
+                _ => true,
+            });
+        }
+    }
+
+    /// Remove changes that last until the end of the phase being left.
+    pub(crate) fn expire_phase(&mut self, phase: usize) {
+        let turn = self.s.turn;
+        for i in self.s.instances.values_mut() {
+            i.modifiers.retain(|m| !matches!(m.until, Until::EndOfPhase { turn: t, phase: p } if t == turn && p == phase));
+        }
+    }
+
+    /// At the end of a turn: remove "this turn" changes and count down
+    /// changes that last some turns.
+    pub(crate) fn expire_turn(&mut self) {
+        let turn = self.s.turn;
+        for i in self.s.instances.values_mut() {
+            i.modifiers.retain_mut(|m| match &mut m.until {
+                Until::EndOfTurn { turn: t } => *t > turn,
+                Until::EndOfPhase { turn: t, .. } => *t > turn,
+                Until::TurnEnds { remaining } => {
+                    *remaining = remaining.saturating_sub(1);
+                    *remaining > 0
+                }
+                _ => true,
+            });
+            i.used_this_turn.clear();
+        }
+    }
+
+    /// When a lasting change made now ends.
+    pub(crate) fn until(&self, d: Duration, source: Option<InstanceId>) -> Until {
+        match d {
+            Duration::Permanent => Until::Permanent,
+            Duration::EndOfTurn => Until::EndOfTurn { turn: self.s.turn },
+            Duration::EndOfPhase => Until::EndOfPhase { turn: self.s.turn, phase: self.s.phase },
+            Duration::Turns { turns } => Until::TurnEnds { remaining: turns.max(1) },
+            Duration::WhileSourceInZone => match source.and_then(|s| self.s.instances.get(&s)) {
+                Some(i) => Until::WhileSourceIn { source: i.id, zone: i.zone },
+                None => Until::Permanent,
+            },
+        }
+    }
+}

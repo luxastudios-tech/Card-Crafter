@@ -15,7 +15,12 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   cost: "Cost",
   requirements: "Summoning requirements",
   elementCost: "Element cost",
+  abilities: "Abilities",
 };
+
+/** Field kinds the card type editor offers. Abilities have no editor yet
+ * (they arrive with the visual effect editor), so they are not offered. */
+export const SELECTABLE_FIELD_KINDS = (Object.keys(FIELD_KIND_LABELS) as FieldKind[]).filter((k) => k !== "abilities");
 
 /** Lowercase key from a label: "Attack Bonus" -> "attack_bonus". */
 export function slugify(label: string, fallback = "item"): string {
@@ -42,7 +47,20 @@ export function formatFieldValue(field: FieldDef, value: unknown, snap: SetupSna
     case "element":
       return many(value).map((v) => nameOf(snap.elements, v)).join(", ");
     case "keywords":
-      return many(value).map((v) => nameOf(snap.keywords, v)).join(", ");
+      return many(value)
+        .map((v) => {
+          if (v && typeof v === "object" && "id" in v) {
+            const entry = v as { id: unknown; values?: Record<string, unknown> };
+            const vals = Object.values(entry.values ?? {}).map(String);
+            return [nameOf(snap.keywords, entry.id), ...vals].join(" ");
+          }
+          return nameOf(snap.keywords, v);
+        })
+        .join(", ");
+    case "abilities": {
+      const n = Array.isArray(value) ? value.length : 0;
+      return n === 1 ? "1 ability" : `${n} abilities`;
+    }
     case "requirements":
       return many(value).map((v) => nameOf(snap.requirements, v)).join(", ");
     case "rarity":

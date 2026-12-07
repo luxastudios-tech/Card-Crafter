@@ -13,10 +13,14 @@
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
 | Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older CardForge | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
-| Game setup | Keyword behaviors are stored and validated but do nothing in play | Expected until the effect engine exists; the screen says so | Phase 5, milestone 2 |
-| Engine | The engine has no screen yet; matches run in tests only | Nothing to try in the app for milestone 1 | Effect test bench (Phase 5, milestone 5) |
-| Engine | Custom summoning requirements and custom win conditions are not checked; element costs are not paid | The log says so when it happens | Milestones 2 and 3 (element pools, Lua conditions) |
-| Engine | Cards without play zones (such as the demo Spell) go to the first Play zone and stay there | Spells do not resolve and leave yet | Effects (milestone 2) |
+| Engine | The engine has no screen yet; matches run in tests only | Nothing to try in the app for milestones 1 and 2 | Effect test bench (Phase 5, milestone 5) |
+| Engine | Custom summoning requirements, custom win conditions, custom effects and the custom element payment are not run | The log says so when it happens | Milestone 3 (Lua) |
+| Abilities | There is no editor for abilities, keyword parameters, element pool settings, payment methods or "after play" yet; they can be set in rule set files and through the core. The card editor shows how many abilities a card has and keeps them; the requirement editor keeps condition types it cannot edit | Creators cannot build abilities in the app yet | Visual effect editor (milestone 4) |
+| Engine | The demo Spell type has no "after play" zone, so demo spells stay in play | Set "after play" on a card type to move one-time cards away | Update the demo with the effect editor |
+| Engine | Abilities that trigger at the same moment for one player go on the stack in card order; the player cannot reorder them | Order is fixed and repeatable | Add an ordering choice if wanted |
+| Engine | There is no priority passing: the stack resolves on its own, so players cannot respond to an ability with another | Matches what hotseat testing needs | Revisit with the game table and multiplayer |
+| Engine | Ongoing abilities are applied in one pass: a keyword granted by an ongoing ability does not run that keyword's own ongoing behavior | Rare | Repeat the pass if needed |
+| Engine | Tokens that leave play stay in their new zone as cards | Creators can move or ignore them | Add a "tokens cease to exist" rule if wanted |
 | Rules | The draw phase and state checks can be set in rule set files and through the core, but the Rules screen has no controls for them yet | Default behavior (draw in the first phase, no state checks) applies until edited | Add controls with the test bench |
 | Game setup | Deck-building limits are stored but not checked | No decks exist yet | Deck Builder phase |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |

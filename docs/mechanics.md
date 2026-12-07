@@ -1,0 +1,108 @@
+# Mechanics: abilities, effects and element costs
+
+Status: **Phase 5, milestone 2** (effects and resolution). Abilities run in matches. There is no visual editor for them yet (milestone 4), so for now they are written as JSON, in rule set files or through the core. Custom (Lua) effects are recognised and logged but not run until milestone 3.
+
+Code: `crates/cardforge-core/src/setup/ability.rs` (the data), `src/effects/` (the built-in effect catalog and validation), `src/engine/{abilities,effects,conditions,values,payment}.rs` (running them). Tests: `crates/cardforge-core/tests/mechanics.rs`.
+
+## Abilities
+
+An ability is structured data, never text. It lives on a card (a field of the new **Abilities** kind) or on a keyword (its **behavior**).
+
+```json
+{
+  "id": "zap",
+  "name": "Zap",
+  "trigger": {"event": "played"},
+  "condition": {"type": "cardCount", "zone": "field", "owner": "opponent", "cardTypeId": "<unit type id>", "count": 1},
+  "targets": [{"key": "victim", "filter": {"owner": "opponent", "cardTypeId": "<unit type id>"}}],
+  "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 3, "field": "health"}, "target": "victim"}]
+}
+```
+
+This is the example from the project instructions: when this card is played, if the opponent controls a Unit, deal 3 damage to one enemy Unit.
+
+| Part | What it does |
+| --- | --- |
+| `trigger` | When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
+| `cost` | Activated abilities only: resources and elements. Elements are paid the card type's way (see below). |
+| `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
+| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps) and `forEach` (run steps once per target, which the steps call `each`). |
+
+Names a step can use as its target: a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
+
+Parameter values can be numbers or text, `{"$param": "amount"}` (a keyword's value on this card) or `{"$field": "power", "of": "this"}` (a card's current value).
+
+Validation runs when a card or keyword is saved: unknown effects, wrong parameter types, unknown target names, missing references and limits (20 abilities per card, 50 steps, 6 levels of nesting, 6 target groups, at most 20 targets per group) are refused with a message. Ongoing abilities may only use effects that make lasting changes and cannot ask for choices.
+
+## Keywords with values
+
+A keyword can declare **parameters**: number, text, choice, element, resource or card type, each with an optional default, minimum and maximum. Its behavior uses them through `{"$param": key}`. A card gives the values in two ways:
+
+- in a keyword field, as `{"id": "<keyword id>", "values": {"amount": 2}}` (a plain id uses the defaults), or
+- in its text, after the keyword's name: `{Cheaper 2}`. Values are read in the order of the parameters.
+
+So "Cheaper" can be an ongoing ability in the hand that lowers the card's Mana cost by `amount`: one card with `{Cheaper 1}` costs 1 less, another with `{Cheaper 2}` costs 2 less.
+
+## Built-in effects
+
+Twenty official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+
+| Effect | Does |
+| --- | --- |
+| `cardforge.damage`, `cardforge.heal` | Lower or raise a card's number field (healing stops at the printed value unless `cap` is off) or a player's resource |
+| `cardforge.modify-value`, `cardforge.set-value` | Add to or set a card's number for a duration |
+| `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, or every resource cost |
+| `cardforge.draw`, `cardforge.discard` | Players draw; cards are discarded, or players discard at random |
+| `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` | Move cards to a zone (top, bottom or random; owner's or controller's side), to the discard zone, or sacrifice your own |
+| `cardforge.attach`, `cardforge.detach` | Attach cards to another card (they move with it) or take them off |
+| `cardforge.summon` | Put cards into play without playing them, optionally checking and paying their summoning requirements |
+| `cardforge.create-token` | Create copies of a project card that come from no deck |
+| `cardforge.add-keyword`, `cardforge.remove-keyword` | Give or take a keyword (with values) for a duration |
+| `cardforge.modify-resource`, `cardforge.modify-pool` | Add to, subtract from or set a resource or an element pool |
+| `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
+
+**Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Resolution
+
+After every action the engine repeats, until nothing is left:
+
+1. Recompute ongoing abilities (their changes are rebuilt from scratch, so they always match the board).
+2. Remove changes whose card left its zone.
+3. Run state checks.
+4. Look at new log entries for triggered abilities. All triggered abilities of one action are queued with the active player's first.
+5. Check win conditions.
+6. Then one step: choose the next target group of the ability being prepared, put the next queued ability on the **stack**, or resolve the top of the stack (last in, first out). Because the active player's abilities go on first, the other players' resolve first.
+
+When a player must choose targets, the match waits: only `Choose { options }` (indexes into the offered options) and `Concede` are accepted. Only the chooser's view lists the options; cards the chooser may not see are offered by number only.
+
+When an ability resolves, chosen targets that no longer qualify are dropped; if all of them are gone, the ability does nothing ("fizzles"). "All matching" targets are looked up again at resolution.
+
+**Loop protection:** at most 200 abilities resolve because of one command. Then the rest are removed and the log says so.
+
+A card type can set **after play**: a zone the card moves to once its "when played" abilities have resolved, for one-time cards such as spells.
+
+The turn passes only after "end of turn" abilities resolved. If an ability in the middle of **End turn** needs a choice, the turn stops in that phase; send End turn again after choosing.
+
+## Element pools and paying element costs
+
+Every player has a pool per element. An element's settings say how much the pool starts with, its maximum, and a phase at which the active player's pool empties (for "use it this turn" systems). Effects fill and drain pools (`cardforge.modify-pool`): a land that adds 1 Fire when played, a spell that adds Water, a sacrifice that fuels the pool.
+
+An element can instead be **backed by a resource**: its cost is paid with that resource (the original "resource-backed" idea).
+
+How an element cost is paid is set per card type, with a default for the whole game in the rules:
+
+| Method | How it pays | Example systems |
+| --- | --- | --- |
+| Pool (default) | Spend from the player's pools; "any element" is taken from pools in display order, or split as the player chooses (`poolPayment`) | Lands and mana |
+| Sacrifice | The player picks cards in a zone (`payment`) with the element; each gives 1 point or its number field (such as Level). Every picked card must be needed | Tributes, levels |
+| Attached | Cards with the element attached to the card (abilities) or to the card it is placed on (playing); optionally used up and moved away | Energy |
+| Count only | Have that many cards with the element in a zone, without spending them | Devotion, thresholds |
+| Custom | Described in words; checked by a custom effect (milestone 3) | Anything else |
+
+**Evolution:** a summoning requirement can say "place on a card" (with a filter, such as a specific card). The player names the card with `onto`; the new card takes its place, the old one goes under it, and what was attached to the old card moves to the new one. Attached cards do not count as cards in their zone and move with their card; when it leaves play they come off.
+
+## Hidden information
+
+The match view adds the stack and the pending choice. Log entries about abilities, counters, keywords, attachments and tokens lose the card's number and identity for players who may not see that card. A test checks that a card drawn into a hand and setting off a "when drawn" ability is not revealed to the opponent.

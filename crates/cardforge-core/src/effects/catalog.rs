@@ -1,0 +1,219 @@
+//! The official built-in effects. Each one is described the same way a
+//! custom effect's manifest describes it (id, name, description, version,
+//! parameters, targets), so the editor and the engine treat them alike.
+//! The engine implements them in `engine::effects`.
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::sync::OnceLock;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ParamKind {
+    Integer,
+    Boolean,
+    Text,
+    Choice,
+    /// A card field key.
+    Field,
+    Zone,
+    Resource,
+    /// An element id, or "any" where the effect allows it.
+    Element,
+    Keyword,
+    /// A card from the project.
+    Card,
+    CardType,
+    Duration,
+    /// Values for a keyword's parameters (an object).
+    KeywordValues,
+    /// A target key or reference name ("this", "trigger", ...).
+    TargetRef,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Targets {
+    Cards,
+    Players,
+    CardsOrPlayers,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParamInfo {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub kind: ParamKind,
+    pub required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<i64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub version: &'static str,
+    pub params: Vec<ParamInfo>,
+    pub targets: Targets,
+    /// Creates a lasting change on a card, so ongoing abilities may use it.
+    pub modifier: bool,
+    pub official: bool,
+}
+
+impl EffectInfo {
+    pub fn param(&self, key: &str) -> Option<&ParamInfo> {
+        self.params.iter().find(|p| p.key == key)
+    }
+
+    /// What a step acts on when it names no target.
+    pub fn default_target(&self) -> &'static str {
+        match self.targets {
+            Targets::Players => super::super::setup::model::REF_CONTROLLER,
+            _ => super::super::setup::model::REF_THIS,
+        }
+    }
+}
+
+fn p(key: &'static str, label: &'static str, kind: ParamKind) -> ParamInfo {
+    ParamInfo { key, label, kind, required: false, default: None, min: None, options: vec![] }
+}
+
+trait ParamExt {
+    fn req(self) -> Self;
+    fn def(self, v: Value) -> Self;
+    fn min(self, m: i64) -> Self;
+    fn opts(self, o: &[&'static str]) -> Self;
+}
+
+impl ParamExt for ParamInfo {
+    fn req(mut self) -> Self {
+        self.required = true;
+        self
+    }
+    fn def(mut self, v: Value) -> Self {
+        self.default = Some(v);
+        self
+    }
+    fn min(mut self, m: i64) -> Self {
+        self.min = Some(m);
+        self
+    }
+    fn opts(mut self, o: &[&'static str]) -> Self {
+        self.options = o.to_vec();
+        self
+    }
+}
+
+fn e(id: &'static str, name: &'static str, description: &'static str, targets: Targets, modifier: bool, params: Vec<ParamInfo>) -> EffectInfo {
+    EffectInfo { id, name, description, version: "1.0.0", params, targets, modifier, official: true }
+}
+
+use ParamKind::*;
+
+fn build() -> Vec<EffectInfo> {
+    let duration = || p("duration", "Duration", Duration).def(json!({"type": "permanent"}));
+    vec![
+        e("cardforge.damage", "Deal damage", "Lowers a number field of target cards, or a resource of target players.", Targets::CardsOrPlayers, false, vec![
+            p("amount", "Amount", Integer).req().min(0),
+            p("field", "Card field", Field),
+            p("resource", "Player resource", Resource),
+        ]),
+        e("cardforge.heal", "Heal", "Raises a number field of target cards, or a resource of target players. With a cap, a card is not raised above its printed value.", Targets::CardsOrPlayers, false, vec![
+            p("amount", "Amount", Integer).req().min(0),
+            p("field", "Card field", Field),
+            p("resource", "Player resource", Resource),
+            p("cap", "Not above the printed value", Boolean).def(json!(true)),
+        ]),
+        e("cardforge.modify-value", "Modify a value", "Adds to (or, with a negative amount, subtracts from) a number field of target cards for a duration.", Targets::Cards, true, vec![
+            p("field", "Field", Field).req(),
+            p("amount", "Amount", Integer).req(),
+            duration(),
+        ]),
+        e("cardforge.set-value", "Set a value", "Sets a number field of target cards for a duration.", Targets::Cards, true, vec![
+            p("field", "Field", Field).req(),
+            p("value", "Value", Integer).req(),
+            duration(),
+        ]),
+        e("cardforge.modify-cost", "Change a cost", "Makes target cards cost less or more to play: one resource, one element, or (when neither is set) every resource cost.", Targets::Cards, true, vec![
+            p("amount", "Amount", Integer).req().min(0),
+            p("mode", "Cheaper or more expensive", Choice).def(json!("reduce")).opts(&["reduce", "increase"]),
+            p("resource", "Resource", Resource),
+            p("element", "Element", Element),
+            duration(),
+        ]),
+        e("cardforge.draw", "Draw cards", "Target players draw cards.", Targets::Players, false, vec![
+            p("count", "Cards", Integer).def(json!(1)).min(0),
+        ]),
+        e("cardforge.discard", "Discard", "Moves target cards to their owner's discard zone, or makes target players discard at random from their hand.", Targets::CardsOrPlayers, false, vec![
+            p("count", "Cards (for players)", Integer).def(json!(1)).min(0),
+        ]),
+        e("cardforge.move", "Move cards", "Moves target cards to a zone.", Targets::Cards, false, vec![
+            p("to", "To zone", Zone).req(),
+            p("position", "Position", Choice).def(json!("top")).opts(&["top", "bottom", "random"]),
+            p("side", "Whose zone", Choice).def(json!("owner")).opts(&["owner", "controller"]),
+        ]),
+        e("cardforge.destroy", "Destroy", "Moves target cards to their owner's discard zone.", Targets::Cards, false, vec![]),
+        e("cardforge.sacrifice", "Sacrifice", "The controller moves target cards they control to a zone (default: discard).", Targets::Cards, false, vec![
+            p("to", "To zone", Zone),
+        ]),
+        e("cardforge.attach", "Attach", "Attaches target cards to another card; they move with it.", Targets::Cards, false, vec![
+            p("onto", "Onto", TargetRef).req(),
+        ]),
+        e("cardforge.detach", "Detach", "Detaches target cards and moves them to a zone (default: discard).", Targets::Cards, false, vec![
+            p("to", "To zone", Zone),
+        ]),
+        e("cardforge.summon", "Summon", "Puts target cards into a play zone without playing them, optionally checking and paying their summoning requirements.", Targets::Cards, false, vec![
+            p("to", "To zone", Zone),
+            p("checkRequirements", "Check summoning requirements", Boolean).def(json!(false)),
+        ]),
+        e("cardforge.create-token", "Create a token", "Creates copies of a card from the project for target players (not from a deck).", Targets::Players, false, vec![
+            p("card", "Card", Card).req(),
+            p("zone", "Zone", Zone),
+            p("count", "Copies", Integer).def(json!(1)).min(1),
+        ]),
+        e("cardforge.add-keyword", "Give a keyword", "Gives target cards a keyword, with its values, for a duration.", Targets::Cards, true, vec![
+            p("keyword", "Keyword", Keyword).req(),
+            p("values", "Keyword values", KeywordValues),
+            duration(),
+        ]),
+        e("cardforge.remove-keyword", "Remove a keyword", "Removes a keyword from target cards for a duration.", Targets::Cards, true, vec![
+            p("keyword", "Keyword", Keyword).req(),
+            duration(),
+        ]),
+        e("cardforge.modify-resource", "Change a resource", "Adds to, subtracts from or sets a resource of target players.", Targets::Players, false, vec![
+            p("resource", "Resource", Resource).req(),
+            p("amount", "Amount", Integer).req(),
+            p("mode", "How", Choice).def(json!("add")).opts(&["add", "subtract", "set"]),
+        ]),
+        e("cardforge.modify-pool", "Change an element pool", "Adds to, subtracts from or sets an element pool of target players.", Targets::Players, false, vec![
+            p("element", "Element", Element).req(),
+            p("amount", "Amount", Integer).req(),
+            p("mode", "How", Choice).def(json!("add")).opts(&["add", "subtract", "set"]),
+        ]),
+        e("cardforge.shuffle", "Shuffle", "Shuffles a zone of target players.", Targets::Players, false, vec![
+            p("zone", "Zone", Zone).req(),
+        ]),
+        e("cardforge.counter", "Counters", "Adds (or, with a negative amount, removes) named counters on target cards.", Targets::Cards, false, vec![
+            p("name", "Counter name", Text).req(),
+            p("amount", "Amount", Integer).req(),
+        ]),
+    ]
+}
+
+/// Every built-in effect, in display order.
+pub fn builtins() -> &'static [EffectInfo] {
+    static CATALOG: OnceLock<Vec<EffectInfo>> = OnceLock::new();
+    CATALOG.get_or_init(build)
+}
+
+pub fn builtin(id: &str) -> Option<&'static EffectInfo> {
+    builtins().iter().find(|e| e.id == id)
+}

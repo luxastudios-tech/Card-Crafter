@@ -25,6 +25,11 @@ pub struct GameDef {
     /// (id, name) in the project's display order.
     pub elements: Vec<(String, String)>,
     pub requirements: HashMap<String, (String, RequirementData)>,
+    pub element_data: HashMap<String, ElementData>,
+    /// Keyword id -> (name, settings), in display order.
+    pub keywords: Vec<(String, String, KeywordData)>,
+    /// Card id -> abilities from its Abilities fields.
+    pub card_abilities: HashMap<String, Vec<Ability>>,
     pub deck_zone: String,
     pub hand_zone: String,
 }
@@ -42,8 +47,28 @@ impl GameDef {
         if rules.players == 0 {
             return Err(EngineError::Setup("the game rules need at least one player".into()));
         }
+        let card_types: HashMap<String, (String, CardTypeData)> =
+            s.card_types.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect();
+        let mut card_abilities = HashMap::new();
+        for c in s.cards.iter().filter(|c| c.deleted_at.is_none()) {
+            let Some((_, t)) = card_types.get(&c.card_type_id) else { continue };
+            let mut list: Vec<Ability> = vec![];
+            for f in t.fields.iter().filter(|f| f.kind == FieldKind::Abilities) {
+                if let Some(v) = c.values.get(&f.id) {
+                    if let Ok(mut a) = serde_json::from_value::<Vec<Ability>>(v.clone()) {
+                        list.append(&mut a);
+                    }
+                }
+            }
+            if !list.is_empty() {
+                card_abilities.insert(c.id.clone(), list);
+            }
+        }
         Ok(GameDef {
-            card_types: s.card_types.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect(),
+            element_data: s.elements.iter().map(|(i, d)| (i.id.clone(), d.clone())).collect(),
+            keywords: s.keywords.iter().map(|(i, d)| (i.id.clone(), i.name.clone(), d.clone())).collect(),
+            card_abilities,
+            card_types,
             cards: s.cards.iter().filter(|c| c.deleted_at.is_none()).map(|c| (c.id.clone(), c.clone())).collect(),
             resources: s
                 .resources
@@ -99,7 +124,27 @@ impl GameDef {
         self.rules.phases.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_else(|| "Turn".into())
     }
 
-    fn fields_of<'a>(&'a self, card: &'a Card, kind: FieldKind) -> impl Iterator<Item = &'a Value> + 'a {
+    pub fn keyword(&self, id: &str) -> Option<&KeywordData> {
+        self.keywords.iter().find(|(k, _, _)| k == id).map(|(_, _, d)| d)
+    }
+
+    pub fn keyword_name(&self, id: &str) -> String {
+        self.keywords.iter().find(|(k, _, _)| k == id).map(|(_, n, _)| n.clone()).unwrap_or_else(|| "an unknown keyword".into())
+    }
+
+    /// How element costs of this card are paid.
+    pub fn element_payment(&self, card: &Card) -> ElementPayment {
+        self.card_types
+            .get(&card.card_type_id)
+            .and_then(|(_, t)| t.element_payment.clone())
+            .unwrap_or_else(|| self.rules.element_payment.clone())
+    }
+
+    pub fn after_play(&self, card: &Card) -> Option<String> {
+        self.card_types.get(&card.card_type_id).and_then(|(_, t)| t.after_play.clone())
+    }
+
+    pub(crate) fn fields_of<'a>(&'a self, card: &'a Card, kind: FieldKind) -> impl Iterator<Item = &'a Value> + 'a {
         let fields = self.card_types.get(&card.card_type_id).map(|(_, t)| t.fields.as_slice()).unwrap_or(&[]);
         fields.iter().filter(move |f| f.kind == kind).filter_map(move |f| card.values.get(&f.id))
     }
@@ -176,4 +221,23 @@ pub(crate) fn strings(v: &Value) -> Vec<String> {
         Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
         _ => vec![],
     }
+}
+
+/// Match a `{...}` token against keyword names: the longest name that is
+/// the whole token or followed by a space. Returns the keyword's index and
+/// the rest of the token (its values, such as "2" in "Cheaper 2").
+pub fn match_keyword_token<'a, 'n>(token: &'a str, names: impl Iterator<Item = &'n str>) -> Option<(usize, &'a str)> {
+    let t = token.trim();
+    let mut best: Option<(usize, usize)> = None;
+    for (i, name) in names.enumerate() {
+        let n = name.trim();
+        if n.is_empty() || t.len() < n.len() || !t.is_char_boundary(n.len()) {
+            continue;
+        }
+        let (head, rest) = t.split_at(n.len());
+        if head.eq_ignore_ascii_case(n) && (rest.is_empty() || rest.starts_with(' ')) && best.is_none_or(|(_, l)| n.len() > l) {
+            best = Some((i, n.len()));
+        }
+    }
+    best.map(|(i, l)| (i, t[l..].trim()))
 }

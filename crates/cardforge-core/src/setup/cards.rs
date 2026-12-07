@@ -150,7 +150,18 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
     let name = |k: SetupKind, id: &str| s.name_of(k, id).unwrap_or("").to_string();
     match field.kind {
         FieldKind::Element => strings(v).iter().map(|id| name(SetupKind::Element, id)).collect::<Vec<_>>().join(", "),
-        FieldKind::Keywords => strings(v).iter().map(|id| name(SetupKind::Keyword, id)).collect::<Vec<_>>().join(", "),
+        FieldKind::Keywords => keyword_entries(v)
+            .iter()
+            .map(|(id, vals)| {
+                let mut t = name(SetupKind::Keyword, id);
+                for x in vals.values() {
+                    t.push(' ');
+                    t.push_str(&x.as_str().map(String::from).unwrap_or_else(|| x.to_string()));
+                }
+                t
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
         FieldKind::Requirements => strings(v).iter().map(|id| name(SetupKind::Requirement, id)).collect::<Vec<_>>().join(", "),
         FieldKind::Rarity => strings(v).iter().map(|id| name(SetupKind::Rarity, id)).collect::<Vec<_>>().join(", "),
         FieldKind::Cost => v
@@ -230,14 +241,26 @@ pub fn text_keywords(state: &State, card: &Card, ty: &CardTypeData) -> Vec<Strin
     for f in ty.fields.iter().filter(|f| matches!(f.kind, FieldKind::Text | FieldKind::LongText)) {
         let Some(text) = card.values.get(&f.id).and_then(|v| v.as_str()) else { continue };
         for token in braced_tokens(text) {
-            if let Some((item, _)) = state.keywords.iter().find(|(k, _)| k.name.eq_ignore_ascii_case(token.trim())) {
-                if !out.contains(&item.id) {
-                    out.push(item.id.clone());
+            // `{Name}` or `{Name values}`, such as `{Cheaper 2}`.
+            if let Some((i, _)) = crate::engine::match_keyword_token(token, state.keywords.iter().map(|(k, _)| k.name.as_str())) {
+                let id = &state.keywords[i].0.id;
+                if !out.contains(id) {
+                    out.push(id.clone());
                 }
             }
         }
     }
     out
+}
+
+/// Keyword ids listed in a card's keyword fields (entries may carry values).
+pub fn keyword_ids(card: &Card, ty: &CardTypeData) -> Vec<String> {
+    ty.fields
+        .iter()
+        .filter(|f| f.kind == FieldKind::Keywords)
+        .filter_map(|f| card.values.get(&f.id))
+        .flat_map(|v| keyword_entries(v).into_iter().map(|(id, _)| id))
+        .collect()
 }
 
 /// Every `{...}` token in a text (without braces). Tokens are at most 60
@@ -295,7 +318,7 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
         .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::Rarity), &q.rarity_ids))
         .filter(|c| {
             q.keyword_ids.is_empty() || {
-                let mut have: Vec<String> = refs_of_kind(c, type_of(c), FieldKind::Keywords).into_iter().map(String::from).collect();
+                let mut have: Vec<String> = keyword_ids(c, type_of(c));
                 have.extend(text_keywords(&state, c, type_of(c)));
                 have.iter().any(|h| q.keyword_ids.contains(h))
             }
