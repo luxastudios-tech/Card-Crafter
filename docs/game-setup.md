@@ -52,13 +52,15 @@ Two kinds of reference are **soft**: an element interaction pointing at another 
 
 ## Demo content
 
-New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), three elements (Fire, Water, Earth), six keywords, three summoning requirements, three card types (Unit, Spell, Equipment, each with Supertype and Subtypes fields shown in the type line, for example "Legendary Unit - Giant", and an Abilities field; spells go to the discard pile after play), example rules (Units with no Health left are destroyed) and 23 cards without artwork.
+New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), five elements (Fire, Water, Earth, Air, Shadow), six keywords, three summoning requirements, three card types (Unit, Spell, Equipment, each with Supertype and Subtypes fields shown in the type line, for example "Legendary Unit - Giant", and an Abilities field; spells go to the discard pile after play), example rules (Units with no Health left are destroyed) and 38 cards without artwork.
 
 - **Fighter** is the demo's combat, built from ordinary abilities so it can be changed like anything else: once per turn in your Main phase a Unit can attack an enemy Unit (both deal damage equal to their Attack; a Ranged attacker takes none back) or the enemy player. A Unit cannot attack the turn it is played unless it has **Swift**. **Exhausted** marks a Unit that has attacked or just arrived, until the end of the turn. **Rally** takes a value: your other Units get +N Attack this turn. **Guard** is still only a label.
-- Three **demo decks** of 15 cards, each built around a subtype with a legendary Unit that boosts it:
+- Five **demo decks** of 15 cards, each built around a subtype with a legendary Unit that boosts it:
   - **Fire, Imps:** fast Units and burn. Pyra, the Undying Flame gives your other Imps +1 Attack and deals 1 damage to the enemy whenever you play a Fire Spell. Kindle gives your Imps +2 Attack this turn.
   - **Earth, Golems:** sturdy Units that grow together. Stone Brute gives your other Golems +1 Attack and +1 Health. Stoneskin gives your Golems +2 Health.
   - **Water, Spirits:** card draw and healing. Nerissa, Tide Queen gives your other Spirits +1 Attack and +1 Health, and heals you and draws a card at the start of your turn.
+  - **Air, Birds:** fast and active. Birds spend Energy on activated abilities (Gale Hawk), Updraft returns a Unit to replay its "when played" ability, and Zephyra, Queen of Storms gives your other Birds Swift and pays Energy to strike enemy Units.
+  - **Shadow, Undead:** Units that want to die. Death triggers (Grave Rat, Wailing Wraith), sacrifice for value (Dark Pact, Ghoul), Skeleton tokens (Bone Caller) and Raise Dead. Morvane, the Bone King gives your other Undead +1 Attack and makes a Skeleton whenever one of your Units is destroyed. The Skeleton card exists for tokens and is not in any deck.
 
 The decks are stored in [`crates/cardforge-core/demo/decks.json`](../crates/cardforge-core/demo/decks.json) and offered by the test bench; they become saved decks when the Deck Builder arrives (Phase 6). The decks are smaller than the demo rules' deck size (30 to 40), which the bench does not check. Every description starts with "Example" or "Demo" so it is easy to replace.
 

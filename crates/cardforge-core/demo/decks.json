@@ -111,5 +111,75 @@
         "count": 1
       }
     ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000004",
+    "name": "Air demo deck",
+    "description": "Fast Birds that spend Energy on abilities and replay their \"when played\" cards. Legendary: Zephyra, Queen of Storms, who gives your other Birds Swift and can pay Energy to strike enemy Units.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000024",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000025",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000026",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000027",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000028",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000029",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000030",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000005",
+    "name": "Shadow demo deck",
+    "description": "Undead that want to die: sacrifice, death triggers, Skeleton tokens and bringing cards back. Legendary: Morvane, the Bone King, who gives your other Undead +1 Attack and makes a Skeleton whenever one of your Units is destroyed.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000031",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000032",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000033",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000034",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000035",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000036",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000038",
+        "count": 1
+      }
+    ]
   }
 ]
