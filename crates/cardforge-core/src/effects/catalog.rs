@@ -87,7 +87,15 @@ impl EffectInfo {
 }
 
 fn p(key: &'static str, label: &'static str, kind: ParamKind) -> ParamInfo {
-    ParamInfo { key, label, kind, required: false, default: None, min: None, options: vec![] }
+    ParamInfo {
+        key,
+        label,
+        kind,
+        required: false,
+        default: None,
+        min: None,
+        options: vec![],
+    }
 }
 
 trait ParamExt {
@@ -116,8 +124,24 @@ impl ParamExt for ParamInfo {
     }
 }
 
-fn e(id: &'static str, name: &'static str, description: &'static str, targets: Targets, modifier: bool, params: Vec<ParamInfo>) -> EffectInfo {
-    EffectInfo { id, name, description, version: "1.0.0", params, targets, modifier, official: true }
+fn e(
+    id: &'static str,
+    name: &'static str,
+    description: &'static str,
+    targets: Targets,
+    modifier: bool,
+    params: Vec<ParamInfo>,
+) -> EffectInfo {
+    EffectInfo {
+        id,
+        name,
+        description,
+        version: "1.0.0",
+        params,
+        targets,
+        modifier,
+        official: true,
+    }
 }
 
 use ParamKind::*;

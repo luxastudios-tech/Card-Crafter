@@ -50,17 +50,36 @@ fn engine(e: EngineError) -> CoreError {
 /// The game definition for the open project, with its Lua effects.
 pub fn game_def(project: &Project, registry: &Registry) -> CoreResult<Arc<GameDef>> {
     let state = State::load(&project.db().conn())?;
-    Ok(Arc::new(GameDef::from_state(&state).map_err(engine)?.with_scripts(registry)))
+    Ok(Arc::new(
+        GameDef::from_state(&state)
+            .map_err(engine)?
+            .with_scripts(registry),
+    ))
 }
 
 impl Bench {
     pub fn start(project: &Project, registry: &Registry, setup: BenchSetup) -> CoreResult<Bench> {
         let def = game_def(project, registry)?;
         let seed = setup.seed.unwrap_or_else(|| {
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(1)
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(1)
         });
-        let game = Game::new(def, MatchSetup { seed, decks: setup.decks, first_player: setup.first_player, developer_mode: true }).map_err(engine)?;
-        Ok(Bench { project_id: project.summary().id.clone(), game })
+        let game = Game::new(
+            def,
+            MatchSetup {
+                seed,
+                decks: setup.decks,
+                first_player: setup.first_player,
+                developer_mode: true,
+            },
+        )
+        .map_err(engine)?;
+        Ok(Bench {
+            project_id: project.summary().id.clone(),
+            game,
+        })
     }
 
     /// Start again with the same decks and seed, on the project as it is now
@@ -84,8 +103,17 @@ impl Bench {
 
     /// Run a command for a player. A refused command is reported in the
     /// view's `error`, not as a failure, so the screen always stays current.
-    pub fn apply(&mut self, player: usize, command: Command, viewer: Viewer) -> CoreResult<BenchView> {
-        let error = self.game.apply(player, command).err().map(|e| e.to_string());
+    pub fn apply(
+        &mut self,
+        player: usize,
+        command: Command,
+        viewer: Viewer,
+    ) -> CoreResult<BenchView> {
+        let error = self
+            .game
+            .apply(player, command)
+            .err()
+            .map(|e| e.to_string());
         self.view(viewer, error)
     }
 

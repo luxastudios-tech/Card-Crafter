@@ -7,6 +7,7 @@ import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
+import { Addons } from "./routes/Addons";
 import { TestBench } from "./routes/TestBench";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
@@ -92,6 +93,7 @@ function Shell() {
               <Route path="/effects" element={<Effects />} />
               <Route path="/decks" element={<DeckBuilder />} />
               <Route path="/decks/:id" element={<DeckBuilder />} />
+              <Route path="/addons" element={<Addons />} />
               <Route path="/bench" element={<TestBench />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />

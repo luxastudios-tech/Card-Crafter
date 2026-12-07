@@ -101,11 +101,17 @@ impl FileType {
     }
 
     pub fn is_image(self) -> bool {
-        matches!(self, FileType::Png | FileType::Jpeg | FileType::Webp | FileType::Svg)
+        matches!(
+            self,
+            FileType::Png | FileType::Jpeg | FileType::Webp | FileType::Svg
+        )
     }
 
     pub fn is_font(self) -> bool {
-        matches!(self, FileType::Ttf | FileType::Otf | FileType::Woff | FileType::Woff2)
+        matches!(
+            self,
+            FileType::Ttf | FileType::Otf | FileType::Woff | FileType::Woff2
+        )
     }
 }
 
@@ -196,9 +202,13 @@ pub struct ImportOptions {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ImportOutcome {
-    Imported { asset: Asset },
+    Imported {
+        asset: Asset,
+    },
     /// An identical file already exists; nothing was copied.
-    Duplicate { existing: Asset },
+    Duplicate {
+        existing: Asset,
+    },
 }
 
 fn ensure_writable(p: &Project) -> CoreResult<()> {
@@ -210,11 +220,19 @@ fn ensure_writable(p: &Project) -> CoreResult<()> {
 }
 
 /// Import a file into the project's assets.
-pub fn import(project: &Project, src: &Path, kind: AssetKind, opts: ImportOptions) -> CoreResult<ImportOutcome> {
+pub fn import(
+    project: &Project,
+    src: &Path,
+    kind: AssetKind,
+    opts: ImportOptions,
+) -> CoreResult<ImportOutcome> {
     ensure_writable(project)?;
     let meta = fs::metadata(src).at(src)?;
     if !meta.is_file() {
-        return Err(CoreError::Validation(format!("{} is not a file", src.display())));
+        return Err(CoreError::Validation(format!(
+            "{} is not a file",
+            src.display()
+        )));
     }
     if meta.len() > MAX_ASSET_BYTES {
         return Err(CoreError::Validation(format!(
@@ -248,7 +266,10 @@ pub fn import(project: &Project, src: &Path, kind: AssetKind, opts: ImportOption
         }
     }
 
-    let original = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "asset".into());
+    let original = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "asset".into());
     let file_name = normalized_file_name(&original, ftype);
     let dir = project.root().join("assets").join(kind.as_str());
     fs::create_dir_all(&dir).at(&dir)?;
@@ -256,14 +277,20 @@ pub fn import(project: &Project, src: &Path, kind: AssetKind, opts: ImportOption
     if target.exists() {
         match opts.on_conflict {
             ConflictPolicy::Cancel => {
-                return Err(CoreError::AlreadyExists(format!("assets/{}/{file_name}", kind.as_str())))
+                return Err(CoreError::AlreadyExists(format!(
+                    "assets/{}/{file_name}",
+                    kind.as_str()
+                )))
             }
             ConflictPolicy::Rename => target = unique_path(&target),
         }
     }
 
     // Copy into a temp file inside the project, then move into place.
-    let tmp = project.root().join(".cardforge").join(format!("import-{}.tmp", uuid::Uuid::new_v4().simple()));
+    let tmp = project
+        .root()
+        .join(".cardforge")
+        .join(format!("import-{}.tmp", uuid::Uuid::new_v4().simple()));
     fs::copy(src, &tmp).at(src)?;
     if target.exists() {
         let _ = fs::remove_file(&tmp);
@@ -310,7 +337,10 @@ pub fn import(project: &Project, src: &Path, kind: AssetKind, opts: ImportOption
 }
 
 fn normalized_file_name(original: &str, t: FileType) -> String {
-    let stem = Path::new(original).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = Path::new(original)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     let mut stem = crate::fsutil::safe_folder_name(&stem);
     if stem == "Untitled" && original.trim().is_empty() {
         stem = "asset".into();
@@ -328,7 +358,11 @@ fn relative_string(root: &Path, p: &Path) -> CoreResult<String> {
 pub fn find_by_hash(db: &Database, hash: &str) -> CoreResult<Option<Asset>> {
     Ok(db
         .conn()
-        .query_row("SELECT * FROM assets WHERE sha256 = ?1 ORDER BY imported_at LIMIT 1", [hash], Asset::from_row)
+        .query_row(
+            "SELECT * FROM assets WHERE sha256 = ?1 ORDER BY imported_at LIMIT 1",
+            [hash],
+            Asset::from_row,
+        )
         .optional()?)
 }
 
@@ -344,7 +378,9 @@ pub fn get(project: &Project, id: &str) -> CoreResult<Asset> {
 pub fn list(project: &Project) -> CoreResult<Vec<Asset>> {
     let conn = project.db().conn();
     let mut stmt = conn.prepare("SELECT * FROM assets ORDER BY kind, relative_path")?;
-    let rows = stmt.query_map([], Asset::from_row)?.collect::<Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], Asset::from_row)?
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -353,10 +389,19 @@ pub fn list(project: &Project) -> CoreResult<Vec<Asset>> {
 pub fn safe_resolve(project_root: &Path, relative: &str) -> CoreResult<PathBuf> {
     let rel = Path::new(relative);
     if rel.is_absolute() || rel.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(CoreError::Validation(format!("asset path \"{relative}\" is not a safe relative path")));
+        return Err(CoreError::Validation(format!(
+            "asset path \"{relative}\" is not a safe relative path"
+        )));
     }
-    if rel.components().next().map(|c| c.as_os_str() != "assets").unwrap_or(true) {
-        return Err(CoreError::Validation(format!("asset path \"{relative}\" is outside assets/")));
+    if rel
+        .components()
+        .next()
+        .map(|c| c.as_os_str() != "assets")
+        .unwrap_or(true)
+    {
+        return Err(CoreError::Validation(format!(
+            "asset path \"{relative}\" is outside assets/"
+        )));
     }
     Ok(project_root.join(rel))
 }
@@ -373,7 +418,9 @@ pub fn resolve(project: &Project, id: &str) -> CoreResult<(Asset, PathBuf)> {
 pub fn remove(project: &Project, id: &str, confirmed: bool) -> CoreResult<PathBuf> {
     ensure_writable(project)?;
     if !confirmed {
-        return Err(CoreError::Cancelled("removing an asset needs confirmation".into()));
+        return Err(CoreError::Cancelled(
+            "removing an asset needs confirmation".into(),
+        ));
     }
     let (asset, path) = resolve(project, id)?;
     let users = {
@@ -391,7 +438,10 @@ pub fn remove(project: &Project, id: &str, confirmed: bool) -> CoreResult<PathBu
     }
     let trash_dir = project.root().join("backups").join("trash");
     fs::create_dir_all(&trash_dir).at(&trash_dir)?;
-    let file_name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| id.to_string());
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| id.to_string());
     let trashed = unique_path(&trash_dir.join(format!("{}-{file_name}", now_stamp())));
     let moved = if path.exists() {
         fs::rename(&path, &trashed).at(&path)?;
@@ -479,14 +529,20 @@ pub fn scan(project: &Project, deep: bool) -> CoreResult<ScanReport> {
 pub fn adopt(project: &Project, relative: &str) -> CoreResult<Asset> {
     ensure_writable(project)?;
     let path = safe_resolve(project.root(), relative)?;
-    let kind_str = Path::new(relative).components().nth(1).map(|c| c.as_os_str().to_string_lossy().to_string());
+    let kind_str = Path::new(relative)
+        .components()
+        .nth(1)
+        .map(|c| c.as_os_str().to_string_lossy().to_string());
     let kind = AssetKind::parse(kind_str.as_deref().unwrap_or("other"))?;
     let mut head = vec![0u8; 4096];
     let n = fs::File::open(&path).at(&path)?.read(&mut head).at(&path)?;
     head.truncate(n);
     let ftype = detect_type(&head).ok_or_else(|| CoreError::UnsupportedType(relative.into()))?;
     if !kind.accepts(ftype) {
-        return Err(CoreError::UnsupportedType(format!("{relative} does not belong in {}", kind.as_str())));
+        return Err(CoreError::UnsupportedType(format!(
+            "{relative} does not belong in {}",
+            kind.as_str()
+        )));
     }
     let meta = fs::metadata(&path).at(&path)?;
     let now = now_iso();
@@ -494,7 +550,11 @@ pub fn adopt(project: &Project, relative: &str) -> CoreResult<Asset> {
         id: uuid::Uuid::new_v4().to_string(),
         kind,
         relative_path: relative.replace('\\', "/"),
-        original_filename: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
+        original_filename: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string(),
         sha256: sha256_file(&path)?,
         size_bytes: meta.len(),
         mime: ftype.mime().into(),
@@ -518,10 +578,16 @@ mod tests {
 
     #[test]
     fn detects_types_from_content() {
-        assert_eq!(detect_type(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]), Some(FileType::Png));
+        assert_eq!(
+            detect_type(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]),
+            Some(FileType::Png)
+        );
         assert_eq!(detect_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some(FileType::Jpeg));
         assert_eq!(detect_type(b"RIFF\0\0\0\0WEBPVP8 "), Some(FileType::Webp));
-        assert_eq!(detect_type(b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>"), Some(FileType::Svg));
+        assert_eq!(
+            detect_type(b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            Some(FileType::Svg)
+        );
         assert_eq!(detect_type(b"OTTO\0\0"), Some(FileType::Otf));
         assert_eq!(detect_type(&[0, 1, 0, 0, 0]), Some(FileType::Ttf));
         assert_eq!(detect_type(b"wOF2...."), Some(FileType::Woff2));

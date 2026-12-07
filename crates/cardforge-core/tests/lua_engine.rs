@@ -27,7 +27,17 @@ struct World {
 }
 
 fn item(p: &Project, kind: SetupKind, name: &str, data: Value) -> String {
-    setup::save_item(p, kind, ItemInput { id: None, name: name.into(), data }).unwrap_or_else(|e| panic!("{name}: {e}")).id
+    setup::save_item(
+        p,
+        kind,
+        ItemInput {
+            id: None,
+            name: name.into(),
+            data,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{name}: {e}"))
+    .id
 }
 
 fn fields() -> Value {
@@ -57,13 +67,36 @@ impl World {
         }))
         .unwrap();
         setup::save_rules(&p, &rules).unwrap();
-        let life = item(&p, SetupKind::Resource, "Life", json!({"color": "#ff3333", "startingValue": 20}));
+        let life = item(
+            &p,
+            SetupKind::Resource,
+            "Life",
+            json!({"color": "#ff3333", "startingValue": 20}),
+        );
         let fire = item(&p, SetupKind::Element, "Fire", json!({"color": "#ff0000"}));
-        let unit = item(&p, SetupKind::CardType, "Unit", json!({"fields": fields(), "restrictions": {"playZones": ["field"]}}));
-        let spell = item(&p, SetupKind::CardType, "Spell", json!({"fields": fields(), "restrictions": {"playZones": ["field"]}, "afterPlay": "grave"}));
+        let unit = item(
+            &p,
+            SetupKind::CardType,
+            "Unit",
+            json!({"fields": fields(), "restrictions": {"playZones": ["field"]}}),
+        );
+        let spell = item(
+            &p,
+            SetupKind::CardType,
+            "Spell",
+            json!({"fields": fields(), "restrictions": {"playZones": ["field"]}, "afterPlay": "grave"}),
+        );
         let effects = dir.path().join("CustomEffects");
         std::fs::create_dir_all(&effects).unwrap();
-        World { dir, p, effects, life, fire, unit, spell }
+        World {
+            dir,
+            p,
+            effects,
+            life,
+            fire,
+            unit,
+            spell,
+        }
     }
 
     /// Write an effect folder into the custom effects folder.
@@ -74,47 +107,100 @@ impl World {
         for (k, v) in manifest.as_object().unwrap() {
             m[k] = v.clone();
         }
-        std::fs::write(d.join("effect.json"), serde_json::to_vec_pretty(&m).unwrap()).unwrap();
+        std::fs::write(
+            d.join("effect.json"),
+            serde_json::to_vec_pretty(&m).unwrap(),
+        )
+        .unwrap();
         std::fs::write(d.join("main.lua"), lua).unwrap();
     }
 
     fn registry(&self) -> Registry {
         let sb = Sandbox::new(Limits::default()).unwrap();
-        extensions::discover(&[(EffectSource::Project, self.p.root().join("effects")), (EffectSource::Custom, self.effects.clone())], &sb)
+        extensions::discover(
+            &[
+                (EffectSource::Project, self.p.root().join("effects")),
+                (EffectSource::Custom, self.effects.clone()),
+            ],
+            &sb,
+        )
     }
 
     fn card(&self, ty: &str, name: &str, values: Value) -> String {
         let values = values.as_object().cloned().unwrap_or_default();
-        cards::save(&self.p, CardInput::values_only(None, ty.to_string(), name.into(), values)).unwrap_or_else(|e| panic!("{name}: {e}")).id
+        cards::save(
+            &self.p,
+            CardInput::values_only(None, ty.to_string(), name.into(), values),
+        )
+        .unwrap_or_else(|e| panic!("{name}: {e}"))
+        .id
     }
 
     fn def(&self) -> Arc<GameDef> {
         let state = State::load(&self.p.db().conn()).unwrap();
         let reg = self.registry();
         for e in &reg.effects {
-            assert_eq!(e.status, EffectStatus::Valid, "{:?}: {:?}", e.folder, e.errors);
+            assert_eq!(
+                e.status,
+                EffectStatus::Valid,
+                "{:?}: {:?}",
+                e.folder,
+                e.errors
+            );
         }
         Arc::new(GameDef::from_state(&state).unwrap().with_scripts(&reg))
     }
 
     fn game(&self, a: &[(&str, usize)], b: &[(&str, usize)]) -> Game {
-        let list = |d: &[(&str, usize)]| d.iter().flat_map(|(c, n)| vec![c.to_string(); *n]).collect::<Vec<_>>();
-        Game::new(self.def(), MatchSetup { seed: 11, decks: vec![list(a), list(b)], first_player: Some(0), developer_mode: true }).unwrap()
+        let list = |d: &[(&str, usize)]| {
+            d.iter()
+                .flat_map(|(c, n)| vec![c.to_string(); *n])
+                .collect::<Vec<_>>()
+        };
+        Game::new(
+            self.def(),
+            MatchSetup {
+                seed: 11,
+                decks: vec![list(a), list(b)],
+                first_player: Some(0),
+                developer_mode: true,
+            },
+        )
+        .unwrap()
     }
 }
 
 fn zone<'a>(g: &'a Game, id: &str, owner: usize) -> &'a ZoneState {
-    g.state().zones.iter().find(|z| z.zone_id == id && z.owner == Some(owner)).unwrap()
+    g.state()
+        .zones
+        .iter()
+        .find(|z| z.zone_id == id && z.owner == Some(owner))
+        .unwrap()
 }
 
 fn fetch(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
-    let id = *zone(g, "deck", p).cards.iter().find(|i| g.state().instances[i].card_id == card).expect("card in deck");
-    g.apply(p, Command::MoveCard { instance: id, zone: to.into(), owner: None, position: Position::Top }).unwrap();
+    let id = *zone(g, "deck", p)
+        .cards
+        .iter()
+        .find(|i| g.state().instances[i].card_id == card)
+        .expect("card in deck");
+    g.apply(
+        p,
+        Command::MoveCard {
+            instance: id,
+            zone: to.into(),
+            owner: None,
+            position: Position::Top,
+        },
+    )
+    .unwrap();
     id
 }
 
 fn zone_of(g: &Game, id: InstanceId) -> String {
-    g.state().zones[g.state().instances[&id].zone].zone_id.clone()
+    g.state().zones[g.state().instances[&id].zone]
+        .zone_id
+        .clone()
 }
 
 fn res(g: &Game, p: usize, r: &str) -> i64 {
@@ -122,7 +208,17 @@ fn res(g: &Game, p: usize, r: &str) -> i64 {
 }
 
 fn notes(g: &Game) -> Vec<String> {
-    g.state().log.iter().filter_map(|e| if let Event::Note { text } = &e.event { Some(text.clone()) } else { None }).collect()
+    g.state()
+        .log
+        .iter()
+        .filter_map(|e| {
+            if let Event::Note { text } = &e.event {
+                Some(text.clone())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// A spell that runs one custom effect on a chosen enemy unit (or nothing).
@@ -134,7 +230,8 @@ fn spell_with(w: &World, name: &str, effect: &str, params: Value, targeted: bool
         "steps": [{"do": "effect", "effect": effect, "params": params}]
     });
     if targeted {
-        ability["targets"] = json!([{"key": "victim", "filter": {"owner": "opponent", "cardTypeId": w.unit}}]);
+        ability["targets"] =
+            json!([{"key": "victim", "filter": {"owner": "opponent", "cardTypeId": w.unit}}]);
         ability["steps"][0]["target"] = json!("victim");
     }
     w.card(&w.spell, name, json!({"abilities": [ability]}))
@@ -167,7 +264,13 @@ fn burn_manifest() -> Value {
 fn custom_action_effects_run_on_their_targets() {
     let w = World::new();
     w.effect("burn", burn_manifest(), BURN);
-    let spell = spell_with(&w, "Burn", "pixxel.burn", json!({"amount": 3, "life": w.life}), true);
+    let spell = spell_with(
+        &w,
+        "Burn",
+        "pixxel.burn",
+        json!({"amount": 3, "life": w.life}),
+        true,
+    );
     let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
     let mut g = w.game(&[(&spell, 1)], &[(&grunt, 1)]);
     let target = fetch(&mut g, 1, &grunt, "field");
@@ -175,7 +278,11 @@ fn custom_action_effects_run_on_their_targets() {
     g.apply(0, Command::play(s, None)).unwrap();
     assert_eq!(zone_of(&g, target), "grave", "3 damage on 2 health");
     assert_eq!(res(&g, 0, &w.life), 21);
-    assert!(notes(&g).iter().any(|n| n == "burn: burned 1 on turn 1"), "{:?}", notes(&g));
+    assert!(
+        notes(&g).iter().any(|n| n == "burn: burned 1 on turn 1"),
+        "{:?}",
+        notes(&g)
+    );
 }
 
 #[test]
@@ -189,24 +296,44 @@ fn a_failing_script_changes_nothing() {
              error("boom")
            end }"#,
     );
-    w.effect("loop", json!({"id": "pixxel.loop"}), "return { execute = function() while true do end end }");
+    w.effect(
+        "loop",
+        json!({"id": "pixxel.loop"}),
+        "return { execute = function() while true do end end }",
+    );
     let oops = spell_with(&w, "Oops", "pixxel.oops", json!({"life": w.life}), false);
     let spin = spell_with(&w, "Spin", "pixxel.loop", json!({}), false);
     let mut g = w.game(&[(&oops, 1), (&spin, 1)], &[(&oops, 1)]);
     let a = fetch(&mut g, 0, &oops, "hand");
     g.apply(0, Command::play(a, None)).unwrap();
     assert_eq!(res(&g, 0, &w.life), 20);
-    assert!(notes(&g).iter().any(|n| n.contains("oops failed and changed nothing") && n.contains("boom")), "{:?}", notes(&g));
+    assert!(
+        notes(&g)
+            .iter()
+            .any(|n| n.contains("oops failed and changed nothing") && n.contains("boom")),
+        "{:?}",
+        notes(&g)
+    );
     let b = fetch(&mut g, 0, &spin, "hand");
     g.apply(0, Command::play(b, None)).unwrap();
-    assert!(notes(&g).iter().any(|n| n.contains("instruction limit")), "{:?}", notes(&g));
+    assert!(
+        notes(&g).iter().any(|n| n.contains("instruction limit")),
+        "{:?}",
+        notes(&g)
+    );
     // Missing required parameters are refused before the script runs.
     let bare = spell_with(&w, "Bare", "pixxel.burn", json!({}), false);
     w.effect("burn", burn_manifest(), BURN);
     let mut g = w.game(&[(&bare, 1)], &[(&bare, 1)]);
     let c = fetch(&mut g, 0, &bare, "hand");
     g.apply(0, Command::play(c, None)).unwrap();
-    assert!(notes(&g).iter().any(|n| n.contains("parameter \"amount\" is required")), "{:?}", notes(&g));
+    assert!(
+        notes(&g)
+            .iter()
+            .any(|n| n.contains("parameter \"amount\" is required")),
+        "{:?}",
+        notes(&g)
+    );
 }
 
 #[test]
@@ -236,8 +363,15 @@ fn scripts_only_see_what_their_controller_sees() {
     g.apply(0, Command::play(s, None)).unwrap();
     let n = notes(&g);
     assert!(n.contains(&"peek: hand true 2".to_string()), "{n:?}");
-    assert!(n.contains(&"peek: copy 1".to_string()), "changing the returned view changes nothing: {n:?}");
-    assert!(n.iter().any(|x| x.contains("cannot use; that action was skipped")), "{n:?}");
+    assert!(
+        n.contains(&"peek: copy 1".to_string()),
+        "changing the returned view changes nothing: {n:?}"
+    );
+    assert!(
+        n.iter()
+            .any(|x| x.contains("cannot use; that action was skipped")),
+        "{n:?}"
+    );
     assert_eq!(zone_of(&g, a), "hand");
     assert_eq!(zone_of(&g, b), "hand");
 }
@@ -245,9 +379,21 @@ fn scripts_only_see_what_their_controller_sees() {
 #[test]
 fn permissions_are_enforced() {
     let w = World::new();
-    w.effect("sneaky", json!({"id": "pixxel.sneaky", "permissions": ["game.read"]}), "return { execute = function(p, ctx) cardforge.actions.draw(ctx.controller, 1) end }");
-    w.effect("blind", json!({"id": "pixxel.blind", "permissions": []}), "return { execute = function() return cardforge.game.view() end }");
-    w.effect("tamper", json!({"id": "pixxel.tamper", "permissions": ["game.modify"]}), "return { execute = function() cardforge.actions.draw = nil end }");
+    w.effect(
+        "sneaky",
+        json!({"id": "pixxel.sneaky", "permissions": ["game.read"]}),
+        "return { execute = function(p, ctx) cardforge.actions.draw(ctx.controller, 1) end }",
+    );
+    w.effect(
+        "blind",
+        json!({"id": "pixxel.blind", "permissions": []}),
+        "return { execute = function() return cardforge.game.view() end }",
+    );
+    w.effect(
+        "tamper",
+        json!({"id": "pixxel.tamper", "permissions": ["game.modify"]}),
+        "return { execute = function() cardforge.actions.draw = nil end }",
+    );
     let a = spell_with(&w, "Sneaky", "pixxel.sneaky", json!({}), false);
     let b = spell_with(&w, "Blind", "pixxel.blind", json!({}), false);
     let c = spell_with(&w, "Tamper", "pixxel.tamper", json!({}), false);
@@ -257,9 +403,21 @@ fn permissions_are_enforced() {
         g.apply(0, Command::play(id, None)).unwrap();
     }
     let n = notes(&g);
-    assert!(n.iter().any(|x| x.contains("sneaky failed") && x.contains("permission denied: game.modify")), "{n:?}");
-    assert!(n.iter().any(|x| x.contains("blind failed") && x.contains("permission denied: game.read")), "{n:?}");
-    assert!(n.iter().any(|x| x.contains("tamper failed") && x.contains("read-only")), "{n:?}");
+    assert!(
+        n.iter()
+            .any(|x| x.contains("sneaky failed") && x.contains("permission denied: game.modify")),
+        "{n:?}"
+    );
+    assert!(
+        n.iter()
+            .any(|x| x.contains("blind failed") && x.contains("permission denied: game.read")),
+        "{n:?}"
+    );
+    assert!(
+        n.iter()
+            .any(|x| x.contains("tamper failed") && x.contains("read-only")),
+        "{n:?}"
+    );
     assert_eq!(zone(&g, "hand", 0).cards.len(), 0, "nothing was drawn");
 }
 
@@ -274,10 +432,30 @@ fn condition_effects_decide_custom_requirements() {
              return "only on even turns"
            end }"#,
     );
-    let req = item(&w.p, SetupKind::Requirement, "Even turns", json!({"condition": {"type": "custom", "description": "Even turns only", "effectId": "pixxel.even-turn"}}));
-    let missing = item(&w.p, SetupKind::Requirement, "Missing", json!({"condition": {"type": "custom", "description": "Needs a missing effect", "effectId": "pixxel.nowhere"}}));
-    let picky = item(&w.p, SetupKind::CardType, "Picky", json!({"fields": fields(), "requirementIds": [req], "restrictions": {"playZones": ["field"]}}));
-    let broken = item(&w.p, SetupKind::CardType, "Broken", json!({"fields": fields(), "requirementIds": [missing], "restrictions": {"playZones": ["field"]}}));
+    let req = item(
+        &w.p,
+        SetupKind::Requirement,
+        "Even turns",
+        json!({"condition": {"type": "custom", "description": "Even turns only", "effectId": "pixxel.even-turn"}}),
+    );
+    let missing = item(
+        &w.p,
+        SetupKind::Requirement,
+        "Missing",
+        json!({"condition": {"type": "custom", "description": "Needs a missing effect", "effectId": "pixxel.nowhere"}}),
+    );
+    let picky = item(
+        &w.p,
+        SetupKind::CardType,
+        "Picky",
+        json!({"fields": fields(), "requirementIds": [req], "restrictions": {"playZones": ["field"]}}),
+    );
+    let broken = item(
+        &w.p,
+        SetupKind::CardType,
+        "Broken",
+        json!({"fields": fields(), "requirementIds": [missing], "restrictions": {"playZones": ["field"]}}),
+    );
     let owl = w.card(&picky, "Owl", json!({}));
     let ghost = w.card(&broken, "Ghost", json!({}));
     let mut g = w.game(&[(&owl, 1), (&ghost, 1)], &[(&owl, 1)]);
@@ -323,7 +501,15 @@ return {
     let a = fetch(&mut g, 0, &pact, "hand");
     g.apply(0, Command::play(a, None)).unwrap();
     assert_eq!(res(&g, 0, &w.life), 14);
-    g.apply(0, Command::AdjustResource { player: 0, resource: w.life.clone(), amount: -9 }).unwrap();
+    g.apply(
+        0,
+        Command::AdjustResource {
+            player: 0,
+            resource: w.life.clone(),
+            amount: -9,
+        },
+    )
+    .unwrap();
     let b = fetch(&mut g, 0, &pact, "hand");
     let err = g.check_play(0, b, None).unwrap_err().to_string();
     assert!(err.contains("needs more than 6 Life"), "{err}");
@@ -394,13 +580,24 @@ fn a_hundred_scripted_triggers_resolve_quickly() {
     let mut g = w.game(&[(&ticker, 100)], &[(&ticker, 1)]);
     let ids: Vec<InstanceId> = zone(&g, "deck", 0).cards.clone();
     for id in &ids {
-        g.apply(0, Command::MoveCard { instance: *id, zone: "field".into(), owner: None, position: Position::Top }).unwrap();
+        g.apply(
+            0,
+            Command::MoveCard {
+                instance: *id,
+                zone: "field".into(),
+                owner: None,
+                position: Position::Top,
+            },
+        )
+        .unwrap();
     }
     let start = std::time::Instant::now();
     g.apply(0, Command::EndTurn).unwrap();
     let took = start.elapsed();
     eprintln!("100 scripted triggers resolved in {took:?}");
-    assert!(ids.iter().all(|i| g.state().instances[i].counters["ticks"] == 1));
+    assert!(ids
+        .iter()
+        .all(|i| g.state().instances[i].counters["ticks"] == 1));
     assert!(took < std::time::Duration::from_secs(20), "took {took:?}");
 }
 
@@ -408,8 +605,18 @@ fn a_hundred_scripted_triggers_resolve_quickly() {
 fn project_reports_and_records_custom_effects() {
     let mut w = World::new();
     w.effect("burn", burn_manifest(), BURN);
-    w.effect("even", json!({"id": "pixxel.even-turn", "kind": "condition", "permissions": ["game.read"]}), "return { check = function() return true end }");
-    spell_with(&w, "Burn", "pixxel.burn", json!({"amount": 2, "life": w.life, "bogus": 1}), false);
+    w.effect(
+        "even",
+        json!({"id": "pixxel.even-turn", "kind": "condition", "permissions": ["game.read"]}),
+        "return { check = function() return true end }",
+    );
+    spell_with(
+        &w,
+        "Burn",
+        "pixxel.burn",
+        json!({"amount": 2, "life": w.life, "bogus": 1}),
+        false,
+    );
     spell_with(&w, "Gone", "pixxel.gone", json!({}), false);
     spell_with(&w, "Wrong kind", "pixxel.even-turn", json!({}), false);
     let reg = w.registry();
@@ -417,14 +624,38 @@ fn project_reports_and_records_custom_effects() {
     let ids: Vec<&str> = r.dependencies.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, vec!["pixxel.burn", "pixxel.even-turn", "pixxel.gone"]);
     assert_eq!(r.dependencies[0].version, "1.0.0");
-    let has = |text: &str, place: &str| r.warnings.iter().any(|x| x.message.contains(text) && x.place.contains(place));
-    assert!(has("\"pixxel.gone\" is not installed", "card \"Gone\""), "{:?}", r.warnings);
-    assert!(has("no parameter \"bogus\"", "card \"Burn\""), "{:?}", r.warnings);
-    assert!(has("is a condition effect, but this place needs a action effect", "Wrong kind") || has("is a condition effect", "Wrong kind"), "{:?}", r.warnings);
+    let has = |text: &str, place: &str| {
+        r.warnings
+            .iter()
+            .any(|x| x.message.contains(text) && x.place.contains(place))
+    };
+    assert!(
+        has("\"pixxel.gone\" is not installed", "card \"Gone\""),
+        "{:?}",
+        r.warnings
+    );
+    assert!(
+        has("no parameter \"bogus\"", "card \"Burn\""),
+        "{:?}",
+        r.warnings
+    );
+    assert!(
+        has(
+            "is a condition effect, but this place needs a action effect",
+            "Wrong kind"
+        ) || has("is a condition effect", "Wrong kind"),
+        "{:?}",
+        r.warnings
+    );
     // Recorded in the database and in project.json.
-    let rows: i64 = w.p.db().conn().query_row("SELECT COUNT(*) FROM extension_refs", [], |r| r.get(0)).unwrap();
+    let rows: i64 =
+        w.p.db()
+            .conn()
+            .query_row("SELECT COUNT(*) FROM extension_refs", [], |r| r.get(0))
+            .unwrap();
     assert_eq!(rows, 3);
-    let manifest: Value = serde_json::from_slice(&std::fs::read(w.p.root().join("project.json")).unwrap()).unwrap();
+    let manifest: Value =
+        serde_json::from_slice(&std::fs::read(w.p.root().join("project.json")).unwrap()).unwrap();
     assert_eq!(manifest["extensions"][0]["id"], "pixxel.burn");
 
     // A new major version of an effect is reported until accepted.
@@ -433,11 +664,28 @@ fn project_reports_and_records_custom_effects() {
     w.effect("burn", m, BURN);
     let reg = w.registry();
     let r = deps::report(&mut w.p, &reg).unwrap();
-    assert!(r.warnings.iter().any(|x| x.message.contains("changed from version 1.0.0 to 2.0.0")), "{:?}", r.warnings);
+    assert!(
+        r.warnings
+            .iter()
+            .any(|x| x.message.contains("changed from version 1.0.0 to 2.0.0")),
+        "{:?}",
+        r.warnings
+    );
     let r = deps::report(&mut w.p, &reg).unwrap();
-    assert!(r.warnings.iter().any(|x| x.message.contains("changed from version")), "still reported until accepted");
+    assert!(
+        r.warnings
+            .iter()
+            .any(|x| x.message.contains("changed from version")),
+        "still reported until accepted"
+    );
     let r = deps::accept_versions(&mut w.p, &reg, &["pixxel.burn".into()]).unwrap();
-    assert!(!r.warnings.iter().any(|x| x.message.contains("changed from version")), "{:?}", r.warnings);
+    assert!(
+        !r.warnings
+            .iter()
+            .any(|x| x.message.contains("changed from version")),
+        "{:?}",
+        r.warnings
+    );
     assert_eq!(r.dependencies[0].version, "2.0.0");
 }
 
@@ -445,23 +693,38 @@ fn project_reports_and_records_custom_effects() {
 fn custom_effects_can_be_copied_into_the_project() {
     let mut w = World::new();
     w.effect("burn", burn_manifest(), BURN);
-    spell_with(&w, "Burn", "pixxel.burn", json!({"amount": 2, "life": w.life}), false);
+    spell_with(
+        &w,
+        "Burn",
+        "pixxel.burn",
+        json!({"amount": 2, "life": w.life}),
+        false,
+    );
     let reg = w.registry();
     let custom = reg.resolve("pixxel.burn").unwrap().clone();
     assert_eq!(custom.source, EffectSource::Custom);
     let dest = deps::copy_into_project(w.p.root(), &custom).unwrap();
     assert!(dest.join("effect.json").exists() && dest.join("main.lua").exists());
-    let err = deps::copy_into_project(w.p.root(), &custom).unwrap_err().to_string();
+    let err = deps::copy_into_project(w.p.root(), &custom)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("already has an effect folder"), "{err}");
     // The project copy wins over the custom one and is marked as bundled.
     let reg = w.registry();
-    assert_eq!(reg.resolve("pixxel.burn").unwrap().source, EffectSource::Project);
+    assert_eq!(
+        reg.resolve("pixxel.burn").unwrap().source,
+        EffectSource::Project
+    );
     let r = deps::report(&mut w.p, &reg).unwrap();
     assert!(r.dependencies[0].bundled);
     // It still works with the custom folder gone.
     std::fs::remove_dir_all(w.effects.join("burn")).unwrap();
     let reg = w.registry();
-    assert!(GameDef::from_state(&State::load(&w.p.db().conn()).unwrap()).unwrap().with_scripts(&reg).script("pixxel.burn").is_some());
+    assert!(GameDef::from_state(&State::load(&w.p.db().conn()).unwrap())
+        .unwrap()
+        .with_scripts(&reg)
+        .script("pixxel.burn")
+        .is_some());
     let _ = Path::new(w.dir.path());
 }
 
@@ -482,26 +745,64 @@ fn the_example_effect_installs_shows_a_form_and_runs() {
     install_example(&w);
     let reg = w.registry();
     let lib = cardforge_core::effects::library::build(&reg);
-    let e = lib.iter().find(|e| e.id == "example.chain-lightning").expect("listed after discovery");
-    let keys: Vec<_> = e.params.iter().map(|p| (p.key.as_str(), p.required)).collect();
-    assert_eq!(keys, [("amount", true), ("jumps", false), ("field", false)], "the editor builds its form from these");
+    let e = lib
+        .iter()
+        .find(|e| e.id == "example.chain-lightning")
+        .expect("listed after discovery");
+    let keys: Vec<_> = e
+        .params
+        .iter()
+        .map(|p| (p.key.as_str(), p.required))
+        .collect();
+    assert_eq!(
+        keys,
+        [("amount", true), ("jumps", false), ("field", false)],
+        "the editor builds its form from these"
+    );
 
-    let spell = spell_with(&w, "Zap", "example.chain-lightning", json!({"amount": 3, "jumps": 2}), true);
+    let spell = spell_with(
+        &w,
+        "Zap",
+        "example.chain-lightning",
+        json!({"amount": 3, "jumps": 2}),
+        true,
+    );
     let grunt = w.card(&w.unit, "Grunt", json!({"health": 5}));
     let mut g = w.game(&[(&spell, 1)], &[(&grunt, 3)]);
     let units: Vec<_> = (0..3).map(|_| fetch(&mut g, 1, &grunt, "field")).collect();
     let s = fetch(&mut g, 0, &spell, "hand");
     g.apply(0, Command::play(s, None)).unwrap();
     // Three Units qualify, so the player picks the first target.
-    let choice = g.view(Viewer::Player(0)).unwrap().choice.expect("choose a target");
-    let first = choice.options.iter().position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == units[0])).unwrap();
-    g.apply(0, Command::Choose { options: vec![first] }).unwrap();
-    let health = |g: &Game, id| values::number_value(g.def(), &g.state().instances[&id], "health").unwrap();
+    let choice = g
+        .view(Viewer::Player(0))
+        .unwrap()
+        .choice
+        .expect("choose a target");
+    let first = choice
+        .options
+        .iter()
+        .position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == units[0]))
+        .unwrap();
+    g.apply(
+        0,
+        Command::Choose {
+            options: vec![first],
+        },
+    )
+    .unwrap();
+    let health =
+        |g: &Game, id| values::number_value(g.def(), &g.state().instances[&id], "health").unwrap();
     let mut got: Vec<i64> = units.iter().map(|u| health(&g, *u)).collect();
     assert_eq!(got[0], 2, "3 damage to the target");
     got.sort();
     assert_eq!(got, [2, 3, 4], "then 2 and 1 to the other two: {got:?}");
-    assert!(notes(&g).iter().any(|n| n.starts_with("Chain Lightning: hit Grunt, Grunt, Grunt")), "{:?}", notes(&g));
+    assert!(
+        notes(&g)
+            .iter()
+            .any(|n| n.starts_with("Chain Lightning: hit Grunt, Grunt, Grunt")),
+        "{:?}",
+        notes(&g)
+    );
 }
 
 #[test]
@@ -509,16 +810,39 @@ fn a_broken_copy_of_the_example_changes_nothing() {
     let w = World::new();
     let dir = install_example(&w);
     let lua = std::fs::read_to_string(dir.join("main.lua")).unwrap();
-    std::fs::write(dir.join("main.lua"), lua.replace("cardforge.log(\"hit \"", "error(\"oops\") cardforge.log(\"hit \"")).unwrap();
-    let spell = spell_with(&w, "Zap", "example.chain-lightning", json!({"amount": 3}), true);
+    std::fs::write(
+        dir.join("main.lua"),
+        lua.replace(
+            "cardforge.log(\"hit \"",
+            "error(\"oops\") cardforge.log(\"hit \"",
+        ),
+    )
+    .unwrap();
+    let spell = spell_with(
+        &w,
+        "Zap",
+        "example.chain-lightning",
+        json!({"amount": 3}),
+        true,
+    );
     let grunt = w.card(&w.unit, "Grunt", json!({"health": 5}));
     let mut g = w.game(&[(&spell, 1)], &[(&grunt, 1)]);
     let u = fetch(&mut g, 1, &grunt, "field");
     let s = fetch(&mut g, 0, &spell, "hand");
     let before = values::number_value(g.def(), &g.state().instances[&u], "health").unwrap();
     g.apply(0, Command::play(s, None)).unwrap();
-    assert_eq!(values::number_value(g.def(), &g.state().instances[&u], "health").unwrap(), before, "the queued damage was dropped");
-    assert!(notes(&g).iter().any(|n| n.contains("failed and changed nothing") && n.contains("oops")), "{:?}", notes(&g));
+    assert_eq!(
+        values::number_value(g.def(), &g.state().instances[&u], "health").unwrap(),
+        before,
+        "the queued damage was dropped"
+    );
+    assert!(
+        notes(&g)
+            .iter()
+            .any(|n| n.contains("failed and changed nothing") && n.contains("oops")),
+        "{:?}",
+        notes(&g)
+    );
 }
 
 #[test]
@@ -533,5 +857,10 @@ fn scripts_can_end_the_turn() {
     let mut g = w.game(&[(&spell, 2)], &[(&spell, 2)]);
     let s = fetch(&mut g, 0, &spell, "hand");
     g.apply(0, Command::play(s, None)).unwrap();
-    assert_eq!((g.state().active_player, g.state().turn), (1, 2), "{:?}", notes(&g));
+    assert_eq!(
+        (g.state().active_player, g.state().turn),
+        (1, 2),
+        "{:?}",
+        notes(&g)
+    );
 }

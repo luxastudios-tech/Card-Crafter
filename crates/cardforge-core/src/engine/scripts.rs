@@ -61,7 +61,11 @@ impl Script {
     pub fn prepare_params(&self, given: &Map<String, Value>) -> Result<Map<String, Value>, String> {
         let mut out = Map::new();
         for p in &self.parameters {
-            match given.get(&p.key).filter(|v| !v.is_null()).or(p.default.as_ref()) {
+            match given
+                .get(&p.key)
+                .filter(|v| !v.is_null())
+                .or(p.default.as_ref())
+            {
                 Some(v) => {
                     check_value(p, v).map_err(|e| format!("parameter \"{}\" {e}", p.key))?;
                     out.insert(p.key.clone(), v.clone());
@@ -82,7 +86,10 @@ pub(crate) struct LuaHost {
 
 impl LuaHost {
     fn get(&self) -> Result<&Sandbox, String> {
-        self.cell.get_or_init(|| Sandbox::new(Limits::default()).map_err(|e| e.to_string())).as_ref().map_err(|e| e.clone())
+        self.cell
+            .get_or_init(|| Sandbox::new(Limits::default()).map_err(|e| e.to_string()))
+            .as_ref()
+            .map_err(|e| e.clone())
     }
 }
 
@@ -159,7 +166,9 @@ fn rt(msg: impl Into<String>) -> mlua::Error {
 }
 
 fn opts() -> SerializeOptions {
-    SerializeOptions::new().serialize_none_to_null(false).serialize_unit_to_null(false)
+    SerializeOptions::new()
+        .serialize_none_to_null(false)
+        .serialize_unit_to_null(false)
 }
 
 fn to_lua(lua: &Lua, v: &Value) -> mlua::Result<LuaValue> {
@@ -177,20 +186,32 @@ fn target_json(t: &TargetValue) -> Value {
 /// `{kind, id}` table, or a list of those.
 fn parse_targets(v: &LuaValue, out: &mut Vec<TargetValue>, depth: usize) -> mlua::Result<()> {
     match v {
-        LuaValue::Integer(i) if *i >= 0 => out.push(TargetValue::Card { instance: *i as InstanceId }),
-        LuaValue::Number(n) if *n >= 0.0 && n.fract() == 0.0 => out.push(TargetValue::Card { instance: *n as InstanceId }),
+        LuaValue::Integer(i) if *i >= 0 => out.push(TargetValue::Card {
+            instance: *i as InstanceId,
+        }),
+        LuaValue::Number(n) if *n >= 0.0 && n.fract() == 0.0 => out.push(TargetValue::Card {
+            instance: *n as InstanceId,
+        }),
         LuaValue::Table(t) => {
             let kind: Option<String> = t.raw_get("kind")?;
             match kind.as_deref() {
-                Some("card") => out.push(TargetValue::Card { instance: t.raw_get::<i64>("id")?.max(0) as InstanceId }),
-                Some("player") => out.push(TargetValue::Player { player: t.raw_get::<i64>("id")?.max(0) as usize }),
+                Some("card") => out.push(TargetValue::Card {
+                    instance: t.raw_get::<i64>("id")?.max(0) as InstanceId,
+                }),
+                Some("player") => out.push(TargetValue::Player {
+                    player: t.raw_get::<i64>("id")?.max(0) as usize,
+                }),
                 Some(other) => return Err(rt(format!("unknown target kind \"{other}\""))),
                 None if depth < 2 => {
                     for item in t.clone().sequence_values::<LuaValue>() {
                         parse_targets(&item?, out, depth + 1)?;
                     }
                 }
-                None => return Err(rt("targets can be a card number, {kind, id} or a list of those")),
+                None => {
+                    return Err(rt(
+                        "targets can be a card number, {kind, id} or a list of those",
+                    ))
+                }
             }
         }
         LuaValue::Nil => {}
@@ -201,9 +222,13 @@ fn parse_targets(v: &LuaValue, out: &mut Vec<TargetValue>, depth: usize) -> mlua
 
 fn parse_player(v: &LuaValue) -> mlua::Result<TargetValue> {
     match v {
-        LuaValue::Integer(i) if *i >= 0 => Ok(TargetValue::Player { player: *i as usize }),
+        LuaValue::Integer(i) if *i >= 0 => Ok(TargetValue::Player {
+            player: *i as usize,
+        }),
         LuaValue::Table(t) if t.raw_get::<Option<String>>("kind")?.as_deref() == Some("player") => {
-            Ok(TargetValue::Player { player: t.raw_get::<i64>("id")?.max(0) as usize })
+            Ok(TargetValue::Player {
+                player: t.raw_get::<i64>("id")?.max(0) as usize,
+            })
         }
         _ => Err(rt("expected a player number")),
     }
@@ -232,14 +257,28 @@ fn table_map(lua: &Lua, v: &LuaValue) -> mlua::Result<Map<String, Value>> {
 
 /// Run one call of a custom effect. Nothing in the match changes here.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script, call: Call, params: &Map<String, Value>, ctx: &ScriptCtx, seed: u64) -> Result<Outcome, String> {
+pub(crate) fn run(
+    host: &LuaHost,
+    def: &GameDef,
+    s: &MatchState,
+    script: &Script,
+    call: Call,
+    params: &Map<String, Value>,
+    ctx: &ScriptCtx,
+    seed: u64,
+) -> Result<Outcome, String> {
     let expected = match call {
         Call::Execute => EffectKind::Action,
         Call::Check => EffectKind::Condition,
         Call::PayCheck | Call::Pay => EffectKind::Payment,
     };
     if script.kind != expected {
-        return Err(format!("\"{}\" is a {} effect, but this place needs a {} effect", script.name, script.kind.word(), expected.word()));
+        return Err(format!(
+            "\"{}\" is a {} effect, but this place needs a {} effect",
+            script.name,
+            script.kind.word(),
+            expected.word()
+        ));
     }
     let params = script.prepare_params(params)?;
     let sb = host.get()?;
@@ -249,7 +288,9 @@ pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script
     let session = Rc::new(Session {
         controller: ctx.controller,
         view: if can_read {
-            let mut v = serde_json::to_value(view::build_board(def, s, Viewer::Player(ctx.controller))).unwrap_or(Value::Null);
+            let mut v =
+                serde_json::to_value(view::build_board(def, s, Viewer::Player(ctx.controller)))
+                    .unwrap_or(Value::Null);
             if let Some(o) = v.as_object_mut() {
                 o.remove("log");
             }
@@ -257,16 +298,24 @@ pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script
         } else {
             None
         },
-        scratch: s.scratch.iter().filter(|(k, _)| k.starts_with(&prefix)).map(|(k, v)| (k.clone(), v.clone())).collect(),
+        scratch: s
+            .scratch
+            .iter()
+            .filter(|(k, _)| k.starts_with(&prefix))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
         prefix,
         writes: RefCell::new(vec![]),
         actions: RefCell::new(vec![]),
         logs: RefCell::new(vec![]),
         rng: Cell::new(seed),
     });
-    let api = build_api(sb, session.clone(), can_read, can_modify).map_err(|e| format!("could not prepare the script: {e}"))?;
+    let api = build_api(sb, session.clone(), can_read, can_modify)
+        .map_err(|e| format!("could not prepare the script: {e}"))?;
     let chunk = format!("{}/{}", script.id, script.entry);
-    let module = sb.load_module(&chunk, &script.source, api, script.kind.functions()).map_err(|e| e.to_string())?;
+    let module = sb
+        .load_module(&chunk, &script.source, api, script.kind.functions())
+        .map_err(|e| e.to_string())?;
     let lua = sb.lua();
     let mut ctx_json = json!({
         "controller": ctx.controller,
@@ -287,19 +336,29 @@ pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script
     let first = if matches!(call, Call::PayCheck | Call::Pay) {
         o.insert("params".into(), Value::Object(params.clone()));
         o.insert("payment".into(), json!(ctx.payment));
-        Value::Object(ctx.cost.iter().map(|(e, n)| (e.clone(), json!(n))).collect())
+        Value::Object(
+            ctx.cost
+                .iter()
+                .map(|(e, n)| (e.clone(), json!(n)))
+                .collect(),
+        )
     } else {
         Value::Object(params)
     };
     let err = |e: mlua::Error| format!("could not prepare the script: {e}");
-    let args = MultiValue::from_vec(vec![to_lua(lua, &first).map_err(err)?, to_lua(lua, &ctx_json).map_err(err)?]);
+    let args = MultiValue::from_vec(vec![
+        to_lua(lua, &first).map_err(err)?,
+        to_lua(lua, &ctx_json).map_err(err)?,
+    ]);
     let name = match call {
         Call::Execute => "execute",
         Call::Check | Call::PayCheck => "check",
         Call::Pay => "pay",
     };
     let f: mlua::Function = module.raw_get(name).map_err(|e| e.to_string())?;
-    let result = sb.call_limited(&f, args).map_err(|e: ScriptError| e.to_string())?;
+    let result = sb
+        .call_limited(&f, args)
+        .map_err(|e: ScriptError| e.to_string())?;
     let verdict = if matches!(call, Call::Check | Call::PayCheck) {
         // call_limited keeps only the first value; a reason comes from a
         // table result {ok, reason} or a string (false with a reason).
@@ -307,11 +366,20 @@ pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script
             LuaValue::Boolean(b) => Some((b, None)),
             LuaValue::String(r) => Some((false, Some(r.to_string_lossy()))),
             LuaValue::Table(t) => {
-                let ok: bool = t.raw_get::<Option<bool>>("ok").ok().flatten().unwrap_or(false);
+                let ok: bool = t
+                    .raw_get::<Option<bool>>("ok")
+                    .ok()
+                    .flatten()
+                    .unwrap_or(false);
                 let reason: Option<String> = t.raw_get::<Option<String>>("reason").ok().flatten();
                 Some((ok, reason))
             }
-            other => return Err(format!("check must return true or false, not {}", other.type_name())),
+            other => {
+                return Err(format!(
+                    "check must return true or false, not {}",
+                    other.type_name()
+                ))
+            }
         }
     } else {
         None
@@ -325,7 +393,12 @@ pub(crate) fn run(host: &LuaHost, def: &GameDef, s: &MatchState, script: &Script
     Ok(out)
 }
 
-fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: bool) -> mlua::Result<Table> {
+fn build_api(
+    sb: &Sandbox,
+    session: Rc<Session>,
+    can_read: bool,
+    can_modify: bool,
+) -> mlua::Result<Table> {
     let lua = sb.lua();
     let api = lua.create_table()?;
     api.raw_set("apiVersion", crate::scripting::API_VERSION)?;
@@ -375,7 +448,14 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
                 return Err(d.deny("game.read"));
             }
             let full = format!("{}{key}", s.prefix);
-            let v = s.writes.borrow().iter().rev().find(|(k, _)| *k == full).map(|(_, v)| v.clone()).or_else(|| s.scratch.get(&full).cloned());
+            let v = s
+                .writes
+                .borrow()
+                .iter()
+                .rev()
+                .find(|(k, _)| *k == full)
+                .map(|(_, v)| v.clone())
+                .or_else(|| s.scratch.get(&full).cloned());
             match v {
                 Some(v) => to_lua(lua, &v),
                 None => Ok(LuaValue::Nil),
@@ -390,8 +470,16 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
                 return Err(d.deny("game.modify"));
             }
             let v: Value = match value {
-                LuaValue::Boolean(_) | LuaValue::Integer(_) | LuaValue::Number(_) | LuaValue::String(_) => lua.from_value(value)?,
-                other => return Err(rt(format!("state.set: value must be a number, string or boolean, not {}", other.type_name()))),
+                LuaValue::Boolean(_)
+                | LuaValue::Integer(_)
+                | LuaValue::Number(_)
+                | LuaValue::String(_) => lua.from_value(value)?,
+                other => {
+                    return Err(rt(format!(
+                        "state.set: value must be a number, string or boolean, not {}",
+                        other.type_name()
+                    )))
+                }
             };
             if key.len() > 100 {
                 return Err(rt("state.set: keys can be at most 100 characters"));
@@ -414,7 +502,10 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
             if !can_read {
                 return Err(d.deny("game.read"));
             }
-            let view = s.view.as_ref().ok_or_else(|| rt("the game cannot be read here"))?;
+            let view = s
+                .view
+                .as_ref()
+                .ok_or_else(|| rt("the game cannot be read here"))?;
             f(lua, view, args)
         })
     };
@@ -432,25 +523,50 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         }
     };
     fn find_card(view: &Value, id: i64) -> Option<&Value> {
-        view["zones"].as_array()?.iter().filter_map(|z| z["cards"].as_array()).flatten().find(|c| c["instance"].as_i64() == Some(id))
+        view["zones"]
+            .as_array()?
+            .iter()
+            .filter_map(|z| z["cards"].as_array())
+            .flatten()
+            .find(|c| c["instance"].as_i64() == Some(id))
     }
     game.raw_set("view", reader(Box::new(|lua, v, _| to_lua(lua, v)))?)?;
     let me = session.controller;
-    game.raw_set("me", reader(Box::new(move |_, _, _| Ok(LuaValue::Integer(me as i64))))?)?;
-    game.raw_set("turn", reader(Box::new(|_, v, _| Ok(LuaValue::Integer(v["turn"].as_i64().unwrap_or(0)))))?)?;
-    game.raw_set("activePlayer", reader(Box::new(|_, v, _| Ok(LuaValue::Integer(v["activePlayer"].as_i64().unwrap_or(0)))))?)?;
-    game.raw_set("phase", reader(Box::new(|lua, v, _| to_lua(lua, &v["phase"]["id"])))?)?;
+    game.raw_set(
+        "me",
+        reader(Box::new(move |_, _, _| Ok(LuaValue::Integer(me as i64))))?,
+    )?;
+    game.raw_set(
+        "turn",
+        reader(Box::new(|_, v, _| {
+            Ok(LuaValue::Integer(v["turn"].as_i64().unwrap_or(0)))
+        }))?,
+    )?;
+    game.raw_set(
+        "activePlayer",
+        reader(Box::new(|_, v, _| {
+            Ok(LuaValue::Integer(v["activePlayer"].as_i64().unwrap_or(0)))
+        }))?,
+    )?;
+    game.raw_set(
+        "phase",
+        reader(Box::new(|lua, v, _| to_lua(lua, &v["phase"]["id"])))?,
+    )?;
     game.raw_set(
         "card",
-        reader(Box::new(move |lua, v, args| match arg_int(&args, 0).and_then(|id| find_card(v, id)) {
-            Some(c) => to_lua(lua, c),
-            None => Ok(LuaValue::Nil),
+        reader(Box::new(move |lua, v, args| {
+            match arg_int(&args, 0).and_then(|id| find_card(v, id)) {
+                Some(c) => to_lua(lua, c),
+                None => Ok(LuaValue::Nil),
+            }
         }))?,
     )?;
     game.raw_set(
         "value",
         reader(Box::new(move |lua, v, args| {
-            let (Some(id), Some(field)) = (arg_int(&args, 0), arg_str(&args, 1)) else { return Ok(LuaValue::Nil) };
+            let (Some(id), Some(field)) = (arg_int(&args, 0), arg_str(&args, 1)) else {
+                return Ok(LuaValue::Nil);
+            };
             match find_card(v, id).and_then(|c| c["values"].get(&field)) {
                 Some(x) => to_lua(lua, x),
                 None => Ok(LuaValue::Nil),
@@ -460,8 +576,12 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
     game.raw_set(
         "hasKeyword",
         reader(Box::new(move |_, v, args| {
-            let (Some(id), Some(kw)) = (arg_int(&args, 0), arg_str(&args, 1)) else { return Ok(LuaValue::Boolean(false)) };
-            let has = find_card(v, id).and_then(|c| c["keywords"].as_array()).is_some_and(|k| k.iter().any(|x| x["id"].as_str() == Some(kw.as_str())));
+            let (Some(id), Some(kw)) = (arg_int(&args, 0), arg_str(&args, 1)) else {
+                return Ok(LuaValue::Boolean(false));
+            };
+            let has = find_card(v, id)
+                .and_then(|c| c["keywords"].as_array())
+                .is_some_and(|k| k.iter().any(|x| x["id"].as_str() == Some(kw.as_str())));
             Ok(LuaValue::Boolean(has))
         }))?,
     )?;
@@ -470,7 +590,17 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         let owner = arg_int(args, 1);
         v["zones"]
             .as_array()
-            .map(|z| z.iter().filter(|z| z["zone"].as_str() == Some(zone.as_str()) && (owner.is_none() || z["owner"].as_i64() == owner || z["owner"].is_null())).cloned().collect())
+            .map(|z| {
+                z.iter()
+                    .filter(|z| {
+                        z["zone"].as_str() == Some(zone.as_str())
+                            && (owner.is_none()
+                                || z["owner"].as_i64() == owner
+                                || z["owner"].is_null())
+                    })
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default()
     };
     game.raw_set(
@@ -480,27 +610,47 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
             if zones.iter().all(|z| z["cards"].is_null()) {
                 return Ok(LuaValue::Nil);
             }
-            let cards: Vec<Value> = zones.iter().filter_map(|z| z["cards"].as_array()).flatten().cloned().collect();
+            let cards: Vec<Value> = zones
+                .iter()
+                .filter_map(|z| z["cards"].as_array())
+                .flatten()
+                .cloned()
+                .collect();
             to_lua(lua, &Value::Array(cards))
         }))?,
     )?;
     game.raw_set(
         "count",
-        reader(Box::new(move |_, v, args| Ok(LuaValue::Integer(zones_of(v, &args).iter().map(|z| z["count"].as_i64().unwrap_or(0)).sum()))))?,
+        reader(Box::new(move |_, v, args| {
+            Ok(LuaValue::Integer(
+                zones_of(v, &args)
+                    .iter()
+                    .map(|z| z["count"].as_i64().unwrap_or(0))
+                    .sum(),
+            ))
+        }))?,
     )?;
     game.raw_set(
         "player",
-        reader(Box::new(move |lua, v, args| match arg_int(&args, 0).and_then(|p| v["players"].get(p as usize)) {
-            Some(p) => to_lua(lua, p),
-            None => Ok(LuaValue::Nil),
+        reader(Box::new(move |lua, v, args| {
+            match arg_int(&args, 0).and_then(|p| v["players"].get(p as usize)) {
+                Some(p) => to_lua(lua, p),
+                None => Ok(LuaValue::Nil),
+            }
         }))?,
     )?;
     for (name, list) in [("resource", "resources"), ("pool", "pools")] {
         game.raw_set(
             name,
             reader(Box::new(move |_, v, args| {
-                let (Some(p), Some(id)) = (arg_int(&args, 0), arg_str(&args, 1)) else { return Ok(LuaValue::Nil) };
-                let n = v["players"].get(p as usize).and_then(|x| x[list].as_array()).and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id.as_str()))).and_then(|x| x["value"].as_i64());
+                let (Some(p), Some(id)) = (arg_int(&args, 0), arg_str(&args, 1)) else {
+                    return Ok(LuaValue::Nil);
+                };
+                let n = v["players"]
+                    .get(p as usize)
+                    .and_then(|x| x[list].as_array())
+                    .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id.as_str())))
+                    .and_then(|x| x["value"].as_i64());
                 Ok(n.map(LuaValue::Integer).unwrap_or(LuaValue::Nil))
             }))?,
         )?;
@@ -515,8 +665,14 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         ("heal", "cardforge.heal", |lua, a| amount_opts(lua, a)),
         ("modify", "cardforge.modify-value", |lua, a| {
             let mut p = Map::new();
-            p.insert("field".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            p.insert("amount".into(), lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?);
+            p.insert(
+                "field".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            p.insert(
+                "amount".into(),
+                lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?,
+            );
             if let Some(d) = duration(lua, a.get(3).unwrap_or(&LuaValue::Nil))? {
                 p.insert("duration".into(), d);
             }
@@ -524,8 +680,14 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         }),
         ("setValue", "cardforge.set-value", |lua, a| {
             let mut p = Map::new();
-            p.insert("field".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            p.insert("value".into(), lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?);
+            p.insert(
+                "field".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            p.insert(
+                "value".into(),
+                lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?,
+            );
             if let Some(d) = duration(lua, a.get(3).unwrap_or(&LuaValue::Nil))? {
                 p.insert("duration".into(), d);
             }
@@ -533,8 +695,14 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         }),
         ("addKeyword", "cardforge.add-keyword", |lua, a| {
             let mut p = Map::new();
-            p.insert("keyword".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            p.insert("values".into(), Value::Object(table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?));
+            p.insert(
+                "keyword".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            p.insert(
+                "values".into(),
+                Value::Object(table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?),
+            );
             if let Some(d) = duration(lua, a.get(3).unwrap_or(&LuaValue::Nil))? {
                 p.insert("duration".into(), d);
             }
@@ -542,22 +710,37 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         }),
         ("removeKeyword", "cardforge.remove-keyword", |lua, a| {
             let mut p = Map::new();
-            p.insert("keyword".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
+            p.insert(
+                "keyword".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
             if let Some(d) = duration(lua, a.get(2).unwrap_or(&LuaValue::Nil))? {
                 p.insert("duration".into(), d);
             }
             Ok((cards(a)?, p, None))
         }),
-        ("gainResource", "cardforge.modify-resource", |lua, a| player_amount(lua, a, "resource", "add")),
-        ("setResource", "cardforge.modify-resource", |lua, a| player_amount(lua, a, "resource", "set")),
-        ("gainPool", "cardforge.modify-pool", |lua, a| player_amount(lua, a, "element", "add")),
-        ("setPool", "cardforge.modify-pool", |lua, a| player_amount(lua, a, "element", "set")),
+        ("gainResource", "cardforge.modify-resource", |lua, a| {
+            player_amount(lua, a, "resource", "add")
+        }),
+        ("setResource", "cardforge.modify-resource", |lua, a| {
+            player_amount(lua, a, "resource", "set")
+        }),
+        ("gainPool", "cardforge.modify-pool", |lua, a| {
+            player_amount(lua, a, "element", "add")
+        }),
+        ("setPool", "cardforge.modify-pool", |lua, a| {
+            player_amount(lua, a, "element", "set")
+        }),
         ("draw", "cardforge.draw", |lua, a| {
             let mut p = Map::new();
             if let Some(c) = a.get(1).filter(|v| !v.is_nil()) {
                 p.insert("count".into(), lua.from_value(c.clone())?);
             }
-            Ok((vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?], p, None))
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
         }),
         ("discard", "cardforge.discard", |lua, a| {
             let mut p = Map::new();
@@ -568,26 +751,55 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
         }),
         ("move", "cardforge.move", |lua, a| {
             let mut p = table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?;
-            p.insert("to".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
+            p.insert(
+                "to".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
             Ok((cards(a)?, p, None))
         }),
-        ("destroy", "cardforge.destroy", |_, a| Ok((cards(a)?, Map::new(), None))),
-        ("sacrifice", "cardforge.sacrifice", |lua, a| zone_opt(lua, a, "to")),
-        ("detach", "cardforge.detach", |lua, a| zone_opt(lua, a, "to")),
+        ("destroy", "cardforge.destroy", |_, a| {
+            Ok((cards(a)?, Map::new(), None))
+        }),
+        ("sacrifice", "cardforge.sacrifice", |lua, a| {
+            zone_opt(lua, a, "to")
+        }),
+        ("detach", "cardforge.detach", |lua, a| {
+            zone_opt(lua, a, "to")
+        }),
         ("shuffle", "cardforge.shuffle", |lua, a| {
             let mut p = Map::new();
-            p.insert("zone".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            Ok((vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?], p, None))
+            p.insert(
+                "zone".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
         }),
         ("createToken", "cardforge.create-token", |lua, a| {
             let mut p = table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?;
-            p.insert("card".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            Ok((vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?], p, None))
+            p.insert(
+                "card".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
         }),
         ("counter", "cardforge.counter", |lua, a| {
             let mut p = Map::new();
-            p.insert("name".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-            p.insert("amount".into(), lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?);
+            p.insert(
+                "name".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            p.insert(
+                "amount".into(),
+                lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?,
+            );
             Ok((cards(a)?, p, None))
         }),
         ("tap", "cardforge.tap", |lua, a| {
@@ -611,11 +823,19 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
             }
             Ok((vec![], p, None))
         }),
-        ("summon", "cardforge.summon", |lua, a| Ok((cards(a)?, table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?, None))),
+        ("summon", "cardforge.summon", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("attach", "cardforge.attach", |_, a| {
             let mut onto = vec![];
             parse_targets(a.get(1).unwrap_or(&LuaValue::Nil), &mut onto, 0)?;
-            let Some(TargetValue::Card { instance }) = onto.first().copied() else { return Err(rt("attach: give the card to attach to")) };
+            let Some(TargetValue::Card { instance }) = onto.first().copied() else {
+                return Err(rt("attach: give the card to attach to"));
+            };
             let mut p = Map::new();
             p.insert("onto".into(), json!(ONTO_KEY));
             Ok((cards(a)?, p, Some(instance)))
@@ -629,12 +849,18 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
                 if !can_modify {
                     return Err(d.deny("game.modify"));
                 }
-                let (targets, params, onto) = build(lua, &args).map_err(|e| rt(format!("actions.{name}: {}", clean(&e))))?;
+                let (targets, params, onto) =
+                    build(lua, &args).map_err(|e| rt(format!("actions.{name}: {}", clean(&e))))?;
                 let mut list = s.actions.borrow_mut();
                 if list.len() >= MAX_ACTIONS {
                     return Err(rt("too many actions requested"));
                 }
-                list.push(QueuedAction { effect, params, targets, onto });
+                list.push(QueuedAction {
+                    effect,
+                    params,
+                    targets,
+                    onto,
+                });
                 Ok(())
             })?,
         )?;
@@ -672,16 +898,29 @@ fn any_targets(a: &MultiValue) -> mlua::Result<Vec<TargetValue>> {
 
 fn amount_opts(lua: &Lua, a: &MultiValue) -> mlua::Result<ActionArgs> {
     let mut p = table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?;
-    p.insert("amount".into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
+    p.insert(
+        "amount".into(),
+        lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+    );
     Ok((any_targets(a)?, p, None))
 }
 
 fn player_amount(lua: &Lua, a: &MultiValue, key: &str, mode: &str) -> mlua::Result<ActionArgs> {
     let mut p = Map::new();
-    p.insert(key.into(), lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?);
-    p.insert("amount".into(), lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?);
+    p.insert(
+        key.into(),
+        lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+    );
+    p.insert(
+        "amount".into(),
+        lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?,
+    );
     p.insert("mode".into(), json!(mode));
-    Ok((vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?], p, None))
+    Ok((
+        vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+        p,
+        None,
+    ))
 }
 
 fn zone_opt(lua: &Lua, a: &MultiValue, key: &str) -> mlua::Result<ActionArgs> {
@@ -700,9 +939,17 @@ use super::{rng, Runner};
 
 impl Runner<'_> {
     /// Run an action effect from an ability step.
-    pub(crate) fn run_custom(&mut self, id: &str, params: &Map<String, Value>, targets: &[TargetValue], ex: &Exec) {
+    pub(crate) fn run_custom(
+        &mut self,
+        id: &str,
+        params: &Map<String, Value>,
+        targets: &[TargetValue],
+        ex: &Exec,
+    ) {
         let Some(script) = self.def.script(id).cloned() else {
-            self.note(format!("Custom effect \"{id}\" is not installed, so it was skipped."));
+            self.note(format!(
+                "Custom effect \"{id}\" is not installed, so it was skipped."
+            ));
             return;
         };
         let ctx = ScriptCtx {
@@ -715,19 +962,48 @@ impl Runner<'_> {
             ..Default::default()
         };
         let seed = rng::next(&mut self.s.rng);
-        match run(&self.lua, self.def, &self.s, &script, Call::Execute, params, &ctx, seed) {
+        match run(
+            &self.lua,
+            self.def,
+            &self.s,
+            &script,
+            Call::Execute,
+            params,
+            &ctx,
+            seed,
+        ) {
             Ok(out) => self.apply_outcome(&script, out, &ctx),
             Err(e) => self.note(format!("{} failed and changed nothing: {e}", script.name)),
         }
     }
 
     pub(crate) fn run_custom_payment(&mut self, player: usize, c: &CustomPay) {
-        let Some(script) = self.def.script(&c.effect_id).cloned() else { return };
-        let ctx = ScriptCtx { controller: player, source: Some(c.card), cost: c.cost.clone(), payment: c.chosen.clone(), ..Default::default() };
+        let Some(script) = self.def.script(&c.effect_id).cloned() else {
+            return;
+        };
+        let ctx = ScriptCtx {
+            controller: player,
+            source: Some(c.card),
+            cost: c.cost.clone(),
+            payment: c.chosen.clone(),
+            ..Default::default()
+        };
         let seed = rng::next(&mut self.s.rng);
-        match run(&self.lua, self.def, &self.s, &script, Call::Pay, &c.params, &ctx, seed) {
+        match run(
+            &self.lua,
+            self.def,
+            &self.s,
+            &script,
+            Call::Pay,
+            &c.params,
+            &ctx,
+            seed,
+        ) {
             Ok(out) => self.apply_outcome(&script, out, &ctx),
-            Err(e) => self.note(format!("{} failed while paying and changed nothing: {e}", script.name)),
+            Err(e) => self.note(format!(
+                "{} failed while paying and changed nothing: {e}",
+                script.name
+            )),
         }
     }
 
@@ -741,15 +1017,38 @@ impl Runner<'_> {
         for (k, v) in out.scratch {
             self.s.scratch.insert(k, v);
         }
-        let mut given: Vec<InstanceId> = ctx.targets.iter().chain(ctx.groups.values().flatten()).filter_map(|t| if let TargetValue::Card { instance } = t { Some(*instance) } else { None }).collect();
+        let mut given: Vec<InstanceId> = ctx
+            .targets
+            .iter()
+            .chain(ctx.groups.values().flatten())
+            .filter_map(|t| {
+                if let TargetValue::Card { instance } = t {
+                    Some(*instance)
+                } else {
+                    None
+                }
+            })
+            .collect();
         given.extend(ctx.source);
         given.extend(ctx.trigger_card);
         given.extend(ctx.payment.iter().copied());
         for a in out.actions {
-            let cards = a.targets.iter().filter_map(|t| if let TargetValue::Card { instance } = t { Some(*instance) } else { None }).chain(a.onto);
+            let cards = a
+                .targets
+                .iter()
+                .filter_map(|t| {
+                    if let TargetValue::Card { instance } = t {
+                        Some(*instance)
+                    } else {
+                        None
+                    }
+                })
+                .chain(a.onto);
             let mut ok = true;
             for c in cards {
-                let allowed = self.s.instances.contains_key(&c) && (given.contains(&c) || view::visible(self.def, &self.s, c, Viewer::Player(ctx.controller)));
+                let allowed = self.s.instances.contains_key(&c)
+                    && (given.contains(&c)
+                        || view::visible(self.def, &self.s, c, Viewer::Player(ctx.controller)));
                 if !allowed {
                     ok = false;
                 }
@@ -759,7 +1058,10 @@ impl Runner<'_> {
                 TargetValue::Card { .. } => true,
             });
             if !ok || !players_ok {
-                self.note(format!("{} named a card or player it cannot use; that action was skipped.", script.name));
+                self.note(format!(
+                    "{} named a card or player it cannot use; that action was skipped.",
+                    script.name
+                ));
                 continue;
             }
             let mut groups = ctx.groups.clone();

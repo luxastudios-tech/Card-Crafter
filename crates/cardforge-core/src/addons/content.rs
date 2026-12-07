@@ -39,6 +39,9 @@ const MAX_JSON_DEPTH: usize = 64;
 #[serde(rename_all = "camelCase")]
 pub struct ContentItem {
     pub key: String,
+    /// Optional preferred project id, used when it is free (keeps the demo's ids stable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub kind: SetupKind,
     pub name: String,
     pub data: Value,
@@ -60,6 +63,9 @@ pub struct SetupFile {
 #[serde(rename_all = "camelCase")]
 pub struct ContentCard {
     pub key: String,
+    /// Optional preferred card id; only official addons' card ids are kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// Item key of the card's type.
     pub card_type: String,
     pub name: String,
@@ -175,14 +181,23 @@ fn check_format(found: &str, version: u32, expected: &str, path: &str, errors: &
 }
 
 /// Replaces item keys and asset paths with ids, and notes dependency references.
-struct Mapper<'a> {
-    ids: &'a HashMap<String, String>,
-    deps: BTreeSet<String>,
-    assets_used: HashSet<String>,
-    missing_assets: BTreeSet<String>,
+pub(crate) struct Mapper<'a> {
+    pub ids: &'a HashMap<String, String>,
+    pub deps: BTreeSet<String>,
+    pub assets_used: HashSet<String>,
+    pub missing_assets: BTreeSet<String>,
 }
 
-impl Mapper<'_> {
+impl<'a> Mapper<'a> {
+    pub fn new(ids: &'a HashMap<String, String>) -> Self {
+        Mapper {
+            ids,
+            deps: BTreeSet::new(),
+            assets_used: HashSet::new(),
+            missing_assets: BTreeSet::new(),
+        }
+    }
+
     fn string(&mut self, s: &str) -> Option<String> {
         if let Some(id) = self.ids.get(s) {
             if s.starts_with("assets/") {
@@ -198,7 +213,7 @@ impl Mapper<'_> {
         None
     }
 
-    fn value(&mut self, v: &mut Value) {
+    pub fn value(&mut self, v: &mut Value) {
         match v {
             Value::String(s) => {
                 if let Some(n) = self.string(s) {
@@ -223,7 +238,7 @@ fn label(kind: SetupKind) -> &'static str {
     kind.label()
 }
 
-fn plural(kind: SetupKind) -> String {
+pub(crate) fn plural(kind: SetupKind) -> String {
     let l = label(kind);
     match l.strip_suffix('y') {
         Some(stem) => format!("{stem}ies"),
@@ -231,7 +246,7 @@ fn plural(kind: SetupKind) -> String {
     }
 }
 
-fn content_key(kind: SetupKind) -> &'static str {
+pub(crate) fn content_key(kind: SetupKind) -> &'static str {
     match kind {
         SetupKind::CardType => "cardTypes",
         SetupKind::Element => "elements",
@@ -243,12 +258,9 @@ fn content_key(kind: SetupKind) -> &'static str {
     }
 }
 
-/// Validate the content of a package. Effects are checked separately
-/// (`super::check_effects`); their uses are reported here.
-pub fn check(pkg: &Package) -> ContentReport {
-    let mut r = ContentReport::default();
-    let m = &pkg.manifest;
-
+/// Read and parse the content files (missing files mean empty content).
+pub fn parse(pkg: &Package) -> Result<(SetupFile, CardsFile), Vec<String>> {
+    let mut errors = vec![];
     let setup: SetupFile = match pkg.text(SETUP_FILE) {
         None => SetupFile {
             format: SETUP_FORMAT.into(),
@@ -256,9 +268,9 @@ pub fn check(pkg: &Package) -> ContentReport {
             items: vec![],
             rules: None,
         },
-        Some(t) => match parse_json(t, SETUP_FILE, &mut r.errors) {
+        Some(t) => match parse_json(t, SETUP_FILE, &mut errors) {
             Some(s) => s,
-            None => return r,
+            None => return Err(errors),
         },
     };
     check_format(
@@ -266,26 +278,46 @@ pub fn check(pkg: &Package) -> ContentReport {
         setup.format_version,
         SETUP_FORMAT,
         SETUP_FILE,
-        &mut r.errors,
+        &mut errors,
     );
-    let cards_file: CardsFile = match pkg.text(CARDS_FILE) {
+    let cards: CardsFile = match pkg.text(CARDS_FILE) {
         None => CardsFile {
             format: CARDS_FORMAT.into(),
             format_version: 1,
             cards: vec![],
         },
-        Some(t) => match parse_json(t, CARDS_FILE, &mut r.errors) {
+        Some(t) => match parse_json(t, CARDS_FILE, &mut errors) {
             Some(c) => c,
-            None => return r,
+            None => return Err(errors),
         },
     };
     check_format(
-        &cards_file.format,
-        cards_file.format_version,
+        &cards.format,
+        cards.format_version,
         CARDS_FORMAT,
         CARDS_FILE,
-        &mut r.errors,
+        &mut errors,
     );
+    if errors.is_empty() {
+        Ok((setup, cards))
+    } else {
+        Err(errors)
+    }
+}
+
+/// Validate the content of a package. Effects are checked separately
+/// (`super::check_effects`); their uses are reported here.
+pub fn check(pkg: &Package) -> ContentReport {
+    let mut r = ContentReport::default();
+    let m = &pkg.manifest;
+
+    let (setup, cards_file) = match parse(pkg) {
+        Ok(x) => x,
+        Err(e) => {
+            r.errors.extend(e);
+            return r;
+        }
+    };
     if setup.items.len() > MAX_ITEMS {
         r.errors.push(format!("at most {MAX_ITEMS} setup items"));
     }
@@ -362,12 +394,7 @@ pub fn check(pkg: &Package) -> ContentReport {
     }
     let reverse: HashMap<String, String> =
         ids.iter().map(|(k, v)| (v.clone(), k.clone())).collect();
-    let mut mapper = Mapper {
-        ids: &ids,
-        deps: BTreeSet::new(),
-        assets_used: HashSet::new(),
-        missing_assets: BTreeSet::new(),
-    };
+    let mut mapper = Mapper::new(&ids);
     let mut items = setup.items.clone();
     for i in items.iter_mut() {
         mapper.value(&mut i.data);
@@ -425,7 +452,7 @@ pub fn check(pkg: &Package) -> ContentReport {
 }
 
 /// Put back item keys and asset paths in a message that names ids.
-fn keyed(msg: String, reverse: &HashMap<String, String>) -> String {
+pub(crate) fn keyed(msg: String, reverse: &HashMap<String, String>) -> String {
     let mut out = msg;
     for (id, key) in reverse {
         if out.contains(id.as_str()) {

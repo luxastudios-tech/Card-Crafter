@@ -136,7 +136,8 @@ pub fn valid_effect_id(id: &str) -> bool {
         && parts.len() >= 2
         && parts.iter().all(|p| {
             !p.is_empty()
-                && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                && p.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
                 && p.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
         })
 }
@@ -144,7 +145,9 @@ pub fn valid_effect_id(id: &str) -> bool {
 fn valid_param_key(k: &str) -> bool {
     !k.is_empty()
         && k.len() <= 64
-        && k.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && k.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
@@ -154,7 +157,10 @@ impl EffectManifest {
         let mut err = |m: String| c.errors.push(m);
 
         if self.manifest_version != MANIFEST_VERSION {
-            err(format!("manifestVersion {} is not supported (expected {MANIFEST_VERSION})", self.manifest_version));
+            err(format!(
+                "manifestVersion {} is not supported (expected {MANIFEST_VERSION})",
+                self.manifest_version
+            ));
         }
         if !valid_effect_id(&self.id) {
             err(format!(
@@ -164,17 +170,22 @@ impl EffectManifest {
         }
         let reserved = self.id.split('.').next() == Some(RESERVED_NAMESPACE);
         match source {
-            EffectSource::Official if !reserved => err(format!("official effect ids must start with \"{RESERVED_NAMESPACE}.\"")),
-            EffectSource::Project | EffectSource::Custom if reserved => {
-                err(format!("the \"{RESERVED_NAMESPACE}.\" namespace is reserved for official effects"))
-            }
+            EffectSource::Official if !reserved => err(format!(
+                "official effect ids must start with \"{RESERVED_NAMESPACE}.\""
+            )),
+            EffectSource::Project | EffectSource::Custom if reserved => err(format!(
+                "the \"{RESERVED_NAMESPACE}.\" namespace is reserved for official effects"
+            )),
             _ => {}
         }
         if self.name.trim().is_empty() {
             err("name must not be empty".into());
         }
         if semver::Version::parse(&self.version).is_err() {
-            err(format!("version \"{}\" is not a semantic version like 1.0.0", self.version));
+            err(format!(
+                "version \"{}\" is not a semantic version like 1.0.0",
+                self.version
+            ));
         }
         if !self.entry.ends_with(".lua") {
             err(format!("entry \"{}\" must be a .lua file", self.entry));
@@ -184,11 +195,18 @@ impl EffectManifest {
         }
         for p in &self.permissions {
             if !KNOWN_PERMISSIONS.contains(&p.as_str()) {
-                err(format!("unknown permission \"{p}\" (known: {})", KNOWN_PERMISSIONS.join(", ")));
+                err(format!(
+                    "unknown permission \"{p}\" (known: {})",
+                    KNOWN_PERMISSIONS.join(", ")
+                ));
             }
         }
-        if self.kind == EffectKind::Condition && self.permissions.iter().any(|p| p == "game.modify") {
-            err("condition effects only read the game; remove the \"game.modify\" permission".into());
+        if self.kind == EffectKind::Condition && self.permissions.iter().any(|p| p == "game.modify")
+        {
+            err(
+                "condition effects only read the game; remove the \"game.modify\" permission"
+                    .into(),
+            );
         }
         for r in &self.replaces {
             if !valid_effect_id(r) {
@@ -198,7 +216,10 @@ impl EffectManifest {
         let mut seen = std::collections::HashSet::new();
         for p in &self.parameters {
             if !valid_param_key(&p.key) {
-                err(format!("parameter key \"{}\" must be an identifier (letters, digits, underscore)", p.key));
+                err(format!(
+                    "parameter key \"{}\" must be an identifier (letters, digits, underscore)",
+                    p.key
+                ));
             }
             if !seen.insert(p.key.clone()) {
                 err(format!("parameter \"{}\" is declared twice", p.key));
@@ -209,7 +230,10 @@ impl EffectManifest {
                 }
             }
             if p.kind == ParamType::Choice && p.choices.is_empty() {
-                err(format!("parameter \"{}\": choice parameters need a non-empty choices list", p.key));
+                err(format!(
+                    "parameter \"{}\": choice parameters need a non-empty choices list",
+                    p.key
+                ));
             }
             if let Some(d) = &p.default {
                 if let Err(e) = check_value(p, d) {
@@ -219,14 +243,20 @@ impl EffectManifest {
         }
         if let Some(t) = &self.targeting {
             if !["none", "player", "card", "entity"].contains(&t.kind.as_str()) {
-                err(format!("targeting.kind \"{}\" is not one of none, player, card, entity", t.kind));
+                err(format!(
+                    "targeting.kind \"{}\" is not one of none, player, card, entity",
+                    t.kind
+                ));
             }
             if t.count.min > t.count.max {
                 err("targeting.count.min is greater than max".into());
             }
         }
         match semver::VersionReq::parse(&self.api_version) {
-            Err(_) => err(format!("apiVersion \"{}\" is not a semver requirement like ^1.0", self.api_version)),
+            Err(_) => err(format!(
+                "apiVersion \"{}\" is not a semver requirement like ^1.0",
+                self.api_version
+            )),
             Ok(req) => {
                 let current = semver::Version::parse(API_VERSION).expect("API_VERSION is semver");
                 if !req.matches(&current) {
@@ -259,8 +289,14 @@ pub fn check_value(p: &ParameterSpec, v: &Value) -> Result<(), String> {
             Some(n) => num(n),
             None => Err("must be a number".into()),
         },
-        ParamType::String => v.as_str().map(|_| ()).ok_or_else(|| "must be a string".into()),
-        ParamType::Boolean => v.as_bool().map(|_| ()).ok_or_else(|| "must be true or false".into()),
+        ParamType::String => v
+            .as_str()
+            .map(|_| ())
+            .ok_or_else(|| "must be a string".into()),
+        ParamType::Boolean => v
+            .as_bool()
+            .map(|_| ())
+            .ok_or_else(|| "must be true or false".into()),
         ParamType::Choice => match v.as_str() {
             Some(s) if p.choices.iter().any(|c| c == s) => Ok(()),
             _ => Err(format!("must be one of {}", p.choices.join(", "))),
@@ -271,8 +307,13 @@ pub fn check_value(p: &ParameterSpec, v: &Value) -> Result<(), String> {
 /// Resolve `entry` inside `folder`, refusing absolute paths and `..`.
 pub fn safe_entry_path(folder: &Path, entry: &str) -> Result<PathBuf, String> {
     let p = Path::new(entry);
-    if entry.is_empty() || p.is_absolute() || p.components().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(format!("entry \"{entry}\" must be a relative path inside the effect folder"));
+    if entry.is_empty()
+        || p.is_absolute()
+        || p.components().any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(format!(
+            "entry \"{entry}\" must be a relative path inside the effect folder"
+        ));
     }
     Ok(folder.join(p))
 }

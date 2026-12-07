@@ -27,7 +27,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> CoreResult<()> {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "file".into());
-    let tmp = dir.join(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4().simple()));
+    let tmp = dir.join(format!(
+        ".{file_name}.{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
     {
         let mut f = fs::File::create(&tmp).at(&tmp)?;
         f.write_all(bytes).at(&tmp)?;
@@ -42,8 +45,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> CoreResult<()> {
 
 /// Serialize `value` as pretty JSON and write it atomically.
 pub fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> CoreResult<()> {
-    let mut bytes = serde_json::to_vec_pretty(value)
-        .map_err(|e| CoreError::Json { path: path.into(), message: e.to_string() })?;
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| CoreError::Json {
+        path: path.into(),
+        message: e.to_string(),
+    })?;
     bytes.push(b'\n');
     atomic_write(path, &bytes)
 }
@@ -51,8 +56,10 @@ pub fn write_json_atomic<T: serde::Serialize>(path: &Path, value: &T) -> CoreRes
 /// Read and parse a JSON file.
 pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> CoreResult<T> {
     let bytes = fs::read(path).at(path)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| CoreError::Json { path: path.into(), message: e.to_string() })
+    serde_json::from_slice(&bytes).map_err(|e| CoreError::Json {
+        path: path.into(),
+        message: e.to_string(),
+    })
 }
 
 /// Recursively copy a directory. Skips entries for which `skip` returns true
@@ -95,8 +102,14 @@ pub fn unique_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
     }
-    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     (2..)
         .map(|n| dir.join(format!("{stem}-{n}{ext}")))

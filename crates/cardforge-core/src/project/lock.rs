@@ -18,14 +18,27 @@ impl ProjectLock {
         let dir = project_root.join(".cardforge");
         std::fs::create_dir_all(&dir).at(&dir)?;
         let path = dir.join("lock");
-        let mut file = OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&path).at(&path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .at(&path)?;
         match file.try_lock() {
             Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => return Err(CoreError::Locked(project_root.into())),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(CoreError::Locked(project_root.into()))
+            }
             Err(std::fs::TryLockError::Error(e)) => return Err(CoreError::io(&path, e)),
         }
         file.set_len(0).at(&path)?;
-        let _ = writeln!(file, "pid={}\nopened={}", std::process::id(), crate::fsutil::now_iso());
+        let _ = writeln!(
+            file,
+            "pid={}\nopened={}",
+            std::process::id(),
+            crate::fsutil::now_iso()
+        );
         let _ = file.sync_all();
         Ok(Self { file, path })
     }

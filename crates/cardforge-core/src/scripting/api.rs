@@ -20,7 +20,10 @@ const MAX_ACTIONS: usize = 1000;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Action {
-    SetValue { key: String, value: serde_json::Value },
+    SetValue {
+        key: String,
+        value: serde_json::Value,
+    },
 }
 
 /// Result of a successful effect run.
@@ -86,7 +89,9 @@ fn build_api(sb: &Sandbox, perms: &Permissions, session: Rc<Session>) -> mlua::R
         "random",
         lua.create_function(move |_, (lo, hi): (i64, i64)| {
             if hi < lo {
-                return Err(mlua::Error::RuntimeError("random: max is less than min".into()));
+                return Err(mlua::Error::RuntimeError(
+                    "random: max is less than min".into(),
+                ));
             }
             let span = (hi - lo) as u64 + 1;
             Ok(lo + (next_random(&s.rng) % span) as i64)
@@ -119,7 +124,9 @@ fn build_api(sb: &Sandbox, perms: &Permissions, session: Rc<Session>) -> mlua::R
                 return Err(denier.deny("game.modify"));
             }
             let v: serde_json::Value = match value {
-                Value::Boolean(_) | Value::Integer(_) | Value::Number(_) | Value::String(_) => lua.from_value(value)?,
+                Value::Boolean(_) | Value::Integer(_) | Value::Number(_) | Value::String(_) => {
+                    lua.from_value(value)?
+                }
                 other => {
                     return Err(mlua::Error::RuntimeError(format!(
                         "state.set: value must be a number, string or boolean, not {}",
@@ -129,7 +136,9 @@ fn build_api(sb: &Sandbox, perms: &Permissions, session: Rc<Session>) -> mlua::R
             };
             let mut actions = s.actions.borrow_mut();
             if actions.len() >= MAX_ACTIONS {
-                return Err(mlua::Error::RuntimeError("too many actions requested".into()));
+                return Err(mlua::Error::RuntimeError(
+                    "too many actions requested".into(),
+                ));
             }
             actions.push(Action::SetValue { key, value: v });
             Ok(())
@@ -165,7 +174,11 @@ pub fn run_effect(
     used += sb.instructions_used();
     let actions = session.actions.borrow().clone();
     let logs = session.logs.borrow().clone();
-    Ok(EffectRun { actions, logs, instructions_used: used })
+    Ok(EffectRun {
+        actions,
+        logs,
+        instructions_used: used,
+    })
 }
 
 /// Run a bare chunk with the API available (tests and diagnostics).

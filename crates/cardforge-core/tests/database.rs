@@ -3,8 +3,16 @@
 use cardforge_core::db::{self, Database, Migration};
 use cardforge_core::CoreError;
 
-const V1: Migration = Migration { version: 1, name: "one", sql: "CREATE TABLE a(id TEXT PRIMARY KEY, n INTEGER NOT NULL);" };
-const V2: Migration = Migration { version: 2, name: "two", sql: "ALTER TABLE a ADD COLUMN label TEXT NOT NULL DEFAULT '';" };
+const V1: Migration = Migration {
+    version: 1,
+    name: "one",
+    sql: "CREATE TABLE a(id TEXT PRIMARY KEY, n INTEGER NOT NULL);",
+};
+const V2: Migration = Migration {
+    version: 2,
+    name: "two",
+    sql: "ALTER TABLE a ADD COLUMN label TEXT NOT NULL DEFAULT '';",
+};
 const V3_BROKEN: Migration = Migration {
     version: 3,
     name: "broken",
@@ -14,10 +22,11 @@ const V3_BROKEN: Migration = Migration {
 #[test]
 fn new_database_gets_latest_schema() {
     let d = tempfile::tempdir().unwrap();
-    let (db, report) = Database::open(&d.path().join("game.db"), &d.path().join("backups")).unwrap();
+    let (db, report) =
+        Database::open(&d.path().join("game.db"), &d.path().join("backups")).unwrap();
     assert_eq!(db.schema_version().unwrap(), db::latest_version());
     assert_eq!(report.from_version, 0);
-    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string(), "0003_card_management".to_string(), "0004_templates".to_string(), "0005_decks".to_string()]);
+    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string(), "0003_card_management".to_string(), "0004_templates".to_string(), "0005_decks".to_string(), "0006_addons".to_string()]);
     assert!(report.pre_migration_backup.is_none(), "nothing to back up for a brand new database");
     let tables: Vec<String> = db
         .conn()
@@ -27,12 +36,18 @@ fn new_database_gets_latest_schema() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    for t in ["assets", "audit_log", "extension_refs", "meta", "card_types", "cards", "game_rules", "decks"] {
+    for t in ["assets", "audit_log", "extension_refs", "meta", "card_types", "cards", "game_rules", "decks", "addons", "addon_items"] {
         assert!(tables.contains(&t.to_string()), "{t} missing from {tables:?}");
     }
-    let fk: i64 = db.conn().pragma_query_value(None, "foreign_keys", |r| r.get(0)).unwrap();
+    let fk: i64 = db
+        .conn()
+        .pragma_query_value(None, "foreign_keys", |r| r.get(0))
+        .unwrap();
     assert_eq!(fk, 1);
-    let mode: String = db.conn().pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+    let mode: String = db
+        .conn()
+        .pragma_query_value(None, "journal_mode", |r| r.get(0))
+        .unwrap();
     assert_eq!(mode, "wal");
 }
 
@@ -61,14 +76,22 @@ fn upgrade_backs_up_then_migrates_and_keeps_data() {
     let (db, report) = Database::open_with(&p, &backups, &[V1, V2]).unwrap();
     assert_eq!(report.from_version, 1);
     assert_eq!(report.to_version, 2);
-    let backup = report.pre_migration_backup.expect("backup before migrating existing data");
+    let backup = report
+        .pre_migration_backup
+        .expect("backup before migrating existing data");
     assert!(backup.exists());
-    let n: i64 = db.conn().query_row("SELECT n FROM a WHERE id='x'", [], |r| r.get(0)).unwrap();
+    let n: i64 = db
+        .conn()
+        .query_row("SELECT n FROM a WHERE id='x'", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 5);
     // The backup is a usable v1 database with the same data.
     let old = Database::open_read_only(&backup).unwrap();
     assert_eq!(old.schema_version().unwrap(), 1);
-    let n: i64 = old.conn().query_row("SELECT n FROM a WHERE id='x'", [], |r| r.get(0)).unwrap();
+    let n: i64 = old
+        .conn()
+        .query_row("SELECT n FROM a WHERE id='x'", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 5);
 }
 
@@ -83,10 +106,17 @@ fn failed_migration_rolls_back_completely() {
     assert_eq!(db.schema_version().unwrap(), 2, "version unchanged");
     let b_exists: i64 = db
         .conn()
-        .query_row("SELECT count(*) FROM sqlite_schema WHERE name='b'", [], |r| r.get(0))
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name='b'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
     assert_eq!(b_exists, 0, "partial schema changes rolled back");
-    let rows: i64 = db.conn().query_row("SELECT count(*) FROM a", [], |r| r.get(0)).unwrap();
+    let rows: i64 = db
+        .conn()
+        .query_row("SELECT count(*) FROM a", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(rows, 0, "partial data changes rolled back");
 }
 
@@ -98,7 +128,13 @@ fn newer_schema_is_refused_for_writing() {
     let err = Database::open_with(&p, d.path(), &[V1]).unwrap_err();
     assert!(matches!(err, CoreError::TooNew { .. }), "{err:?}");
     // ...but it can still be read.
-    assert_eq!(Database::open_read_only(&p).unwrap().schema_version().unwrap(), 2);
+    assert_eq!(
+        Database::open_read_only(&p)
+            .unwrap()
+            .schema_version()
+            .unwrap(),
+        2
+    );
 }
 
 #[test]

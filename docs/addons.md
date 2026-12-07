@@ -2,9 +2,9 @@
 
 An addon is one `.cfaddon` file that sets up a game in a project: card types, elements, resources, keywords, summoning requirements, rarities, templates, game rules, the assets they use, Lua effects and optional sample cards. Someone builds a game with CardForge's normal editors and exports it; anyone else imports the file. Every installed item will remember which addon and version it came from, so an addon can be updated and removed without losing the user's own edits.
 
-Status: **milestone 1 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). CardForge can read and fully check an addon file (`addons::inspect`). Installing into a project, exporting, updates, dependencies and the Addons screen come in milestones 2 to 6, so there is no screen yet.
+Status: **milestone 2 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). CardForge can check an addon file, install it into an open project from the **Addons** screen, and start a new project from a game addon. The demo content is now the official `cardforge.demo` addon. Exporting, updates, removal and the addon library folder come in milestones 3 to 6.
 
-Code: `crates/cardforge-core/src/addons/` (`manifest.rs`, `package.rs`, `content.rs`, `mod.rs`). Tests: `crates/cardforge-core/tests/addons.rs`.
+Code: `crates/cardforge-core/src/addons/` (`manifest.rs`, `package.rs`, `content.rs`, `install.rs`, `demo.rs`, `mod.rs`). Tests: `crates/cardforge-core/tests/addons.rs` (checking) and `tests/addon_install.rs` (installing); UI: `ui/src/routes/Addons.tsx`, `ui/src/addons.test.tsx`.
 
 An addon carries data and sandboxed Lua only. Nothing in a package runs outside the [Lua sandbox](scripting.md), and checking a package never runs its scripts.
 
@@ -132,6 +132,28 @@ The report includes a plain summary of what the scripts may do, built from their
 3. **Effects** (above).
 4. **Content.** Keys, formats, counts and asset references are checked, then the whole content is installed into a throwaway in-memory database with the same validators and reference checks a real project uses: every item, the rules, every template (published), every card. Error messages name items by key. A `pack` may refer to zones and phases it does not define; they are reported as the zones and phases the project must have. Content that uses a dependency's items is checked fully at install, when the dependency is present, and the report says so.
 
+## Installing
+
+In the app: **Addons → Install addon…**, choose a `.cfaddon` file, then the wizard steps through **Details → Choices → Preview → Install**. A game addon can also start a new project: **Projects → New project → Start from an addon…**.
+
+1. **Plan** (`install::plan`). The package is checked (above) and compared with the project. These block the install whatever is chosen: a failed check or incompatible version; the same addon already installed (updating comes in milestone 4); a conflict declared by this addon or by an installed one; a missing dependency or one with the wrong version; a pack that uses zones or phases the project does not have, or a pack that needs rules when the project has none.
+2. **Choices.** For every item whose name is already used in the project (same kind, names compared without case), the person picks:
+   - **Rename** (default): the addon's item is added as "Fire (Five Realms)";
+   - **Use existing**: the project's item is used, and the addon's references point at it;
+   - **Replace**: the project's item is overwritten (needs confirmation).
+
+   If the addon has rules and the project already has rules, the project's rules are **kept** by default; replacing them needs confirmation. Sample cards are **off** by default.
+3. **Preview** (`install::preview`). The real install runs inside a transaction that is rolled back, so the preview cannot differ from the install. No files are copied.
+4. **Install** (`install::install`). A safety backup is written first (`backups/pre-addon-<stamp>/`). Then, in one database transaction: the addon's row, items, rules, templates (published as version 1), effects, cards and asset records, followed by a reference check of the whole project. Asset files are copied under unique names (an identical file already in the project is reused). If anything fails, the transaction is rolled back, the copied files are removed, and the message starts with "nothing was installed". Bundled effects are copied to the project's `effects/` folder unless the project already has an effect with that id.
+
+### Provenance
+
+Migration 0006 adds two tables. `addons` holds one row per installed addon (id, version, name, type, manifest, package hash, install time). `addon_items` links each installed item to its addon by item key, with the item's id and a copy of its name and data as installed (`base_data`, plus a SHA-256 `base_hash`). An item counts as **changed by you** when its current name and data no longer match `base_hash`; updates in milestone 4 use this to keep the user's edits. `project.json` lists the installed addons (id, name, version) so the list can be read without opening the database.
+
+### The demo as an addon
+
+The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left.
+
 ## Relation to other formats
 
 - **Rule set files** stay as they are: a one-time copy with no provenance. An addon is the tracked, updatable form.
@@ -142,7 +164,7 @@ The report includes a plain summary of what the scripts may do, built from their
 
 | Milestone | Adds |
 | --- | --- |
-| 2 | Install into a new or existing project with conflict choices, a preview, a backup and one transaction; provenance tables; the install wizard; demo content becomes the official `cardforge.demo` addon |
+| 2 (done) | Install into a new or existing project with conflict choices, a preview, a backup and one transaction; provenance tables; the install wizard; demo content becomes the official `cardforge.demo` addon |
 | 3 | Export as addon from any project, with automatic references, stable keys and a check install |
 | 4 | Updates (three-way, user edits kept by default) and removal |
 | 5 | Dependencies and the addon library folder |

@@ -12,6 +12,8 @@
 //! outside the Lua sandbox, and checking a package never runs its scripts.
 
 pub mod content;
+pub mod demo;
+pub mod install;
 pub mod manifest;
 pub mod package;
 
@@ -101,17 +103,24 @@ pub fn inspect(path: &Path, sandbox: &Sandbox) -> AddonReport {
 }
 
 pub fn inspect_with(path: &Path, sandbox: &Sandbox, limits: Limits) -> AddonReport {
-    let pkg = match package::read(path, limits) {
-        Ok(p) => p,
-        Err(e) => {
-            let msg = match e {
-                crate::CoreError::Validation(m) => m,
-                other => other.to_string(),
-            };
-            return AddonReport::refused(path, msg);
-        }
-    };
-    let mcheck = pkg.manifest.validate();
+    match package::read(path, limits) {
+        Ok(p) => inspect_package(&p, sandbox),
+        Err(e) => AddonReport::refused(path, message(e)),
+    }
+}
+
+/// The message of a refusal, without the "validation failed:" prefix.
+pub(crate) fn message(e: crate::CoreError) -> String {
+    match e {
+        crate::CoreError::Validation(m) => m,
+        other => other.to_string(),
+    }
+}
+
+/// Check a package that was already read safely.
+pub fn inspect_package(pkg: &Package, sandbox: &Sandbox) -> AddonReport {
+    let path = pkg.source.as_path();
+    let mcheck = pkg.manifest.validate_as(pkg.official);
     let mut report = AddonReport::refused(path, String::new());
     report.errors = mcheck
         .errors
@@ -121,7 +130,7 @@ pub fn inspect_with(path: &Path, sandbox: &Sandbox, limits: Limits) -> AddonRepo
     report.incompatible = mcheck.incompatible;
     report.manifest = Some(pkg.manifest.clone());
 
-    report.effects = check_effects(&pkg, sandbox);
+    report.effects = check_effects(pkg, sandbox);
     for e in &report.effects {
         for msg in &e.errors {
             report
@@ -138,7 +147,7 @@ pub fn inspect_with(path: &Path, sandbox: &Sandbox, limits: Limits) -> AddonRepo
     report.scripts = script_summary(&report.effects);
 
     if report.errors.is_empty() {
-        let c = content::check(&pkg);
+        let c = content::check(pkg);
         report.errors.extend(c.errors);
         report.warnings.extend(c.warnings);
         report.counts = c.counts;
@@ -199,7 +208,11 @@ pub fn check_effects(pkg: &Package, sandbox: &Sandbox) -> Vec<BundledEffect> {
         b.version = Some(m.version.clone());
         b.kind = Some(m.kind);
         b.permissions = m.permissions.clone();
-        let check = m.validate(EffectSource::Project);
+        let check = m.validate(if pkg.official {
+            EffectSource::Official
+        } else {
+            EffectSource::Project
+        });
         b.errors.extend(check.errors);
         b.incompatible = check.incompatible;
         if m.id.split('.').next() != Some(namespace.as_str()) {

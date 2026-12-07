@@ -916,6 +916,113 @@ export type MatchCommand =
   | { type: "setValue"; instance: number; field: string; value: unknown }
   | { type: "setCardState"; instance: number; state: "tapped" | "faceDown"; value: boolean };
 
+// ---- Addons (.cfaddon packages) ----
+
+export type AddonType = "game" | "pack";
+export type AddonStatus = "valid" | "incompatible" | "invalid";
+export type NameChoice = "useExisting" | "rename" | "replace";
+export type RulesChoice = "keep" | "replace";
+
+export interface AddonManifest {
+  manifestVersion: number;
+  id: string;
+  name: string;
+  version: string;
+  type: AddonType;
+  author: string;
+  description: string;
+  license: string;
+  tags: string[];
+  cover?: string;
+  compatibility: { minAppVersion: string; contentFormat: number; scriptingApi?: string };
+  dependencies: { id: string; version: string; optional: boolean }[];
+  conflicts: { id: string; reason: string }[];
+  contents: Record<string, number>;
+}
+
+export interface BundledEffect {
+  folder: string;
+  id: string | null;
+  name: string | null;
+  version: string | null;
+  permissions: string[];
+  errors: string[];
+  incompatible: string | null;
+}
+
+export interface AddonReport {
+  path: string;
+  status: AddonStatus;
+  manifest?: AddonManifest;
+  errors: string[];
+  incompatible: string[];
+  warnings: string[];
+  counts: Record<string, number>;
+  hasRules: boolean;
+  effects: BundledEffect[];
+  scripts: string;
+}
+
+export interface AddonConflict {
+  itemKey: string;
+  kind: string;
+  name: string;
+  message: string;
+  choices: NameChoice[];
+  default: NameChoice;
+}
+
+export interface InstallPlan {
+  report: AddonReport;
+  conflicts: AddonConflict[];
+  rulesConflict: boolean;
+  blockers: string[];
+}
+
+export interface InstallOptions {
+  includeCards: boolean;
+  rules: RulesChoice;
+  names: Record<string, NameChoice>;
+  confirmed: boolean;
+}
+
+export interface InstallReport {
+  addonId: string;
+  name: string;
+  version: string;
+  preview: boolean;
+  added: string[];
+  replaced: string[];
+  usedExisting: string[];
+  renamed: string[];
+  assetsAdded: number;
+  assetsReused: number;
+  effectsAdded: string[];
+  effectsKept: string[];
+  cardsAdded: number;
+  cardsSkipped: string[];
+  rules: string;
+  warnings: string[];
+  backup?: string;
+}
+
+export interface InstalledAddon {
+  id: string;
+  name: string;
+  version: string;
+  type: AddonType;
+  author: string;
+  description: string;
+  installedAt: string;
+  items: number;
+  edited: number;
+}
+
+export interface AddonProjectView {
+  project: ProjectView;
+  install: InstallReport;
+}
+
 // ---------------------------------------------------------------- decks
 
 export interface DeckCardFilter {

@@ -2,14 +2,14 @@
 //! rules, card types, cards, resources, elements and requirements, with the
 //! lookups the engine needs. Nothing here is specific to one game.
 
+use super::scripts::Script;
 use super::EngineError;
+use crate::extensions::Registry;
 use crate::setup::model::*;
 use crate::setup::refs::State;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use super::scripts::Script;
-use crate::extensions::Registry;
 
 #[derive(Debug, Clone)]
 pub struct NamedResource {
@@ -44,19 +44,38 @@ impl GameDef {
     /// the rules cannot run a match (for example, no deck or hand zone).
     pub fn from_state(s: &State) -> Result<GameDef, EngineError> {
         let rules = s.rules.clone();
-        let zone_of = |role: ZoneRole| rules.zones.iter().find(|z| z.role == role).map(|z| z.id.clone());
-        let deck_zone = zone_of(ZoneRole::Deck)
-            .ok_or_else(|| EngineError::Setup("the game rules need a zone with the Deck role to start a match".into()))?;
-        let hand_zone = zone_of(ZoneRole::Hand)
-            .ok_or_else(|| EngineError::Setup("the game rules need a zone with the Hand role to start a match".into()))?;
+        let zone_of = |role: ZoneRole| {
+            rules
+                .zones
+                .iter()
+                .find(|z| z.role == role)
+                .map(|z| z.id.clone())
+        };
+        let deck_zone = zone_of(ZoneRole::Deck).ok_or_else(|| {
+            EngineError::Setup(
+                "the game rules need a zone with the Deck role to start a match".into(),
+            )
+        })?;
+        let hand_zone = zone_of(ZoneRole::Hand).ok_or_else(|| {
+            EngineError::Setup(
+                "the game rules need a zone with the Hand role to start a match".into(),
+            )
+        })?;
         if rules.players == 0 {
-            return Err(EngineError::Setup("the game rules need at least one player".into()));
+            return Err(EngineError::Setup(
+                "the game rules need at least one player".into(),
+            ));
         }
-        let card_types: HashMap<String, (String, CardTypeData)> =
-            s.card_types.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect();
+        let card_types: HashMap<String, (String, CardTypeData)> = s
+            .card_types
+            .iter()
+            .map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone())))
+            .collect();
         let mut card_abilities = HashMap::new();
         for c in s.cards.iter().filter(|c| c.deleted_at.is_none()) {
-            let Some((_, t)) = card_types.get(&c.card_type_id) else { continue };
+            let Some((_, t)) = card_types.get(&c.card_type_id) else {
+                continue;
+            };
             let mut list: Vec<Ability> = vec![];
             for f in t.fields.iter().filter(|f| f.kind == FieldKind::Abilities) {
                 if let Some(v) = c.values.get(&f.id) {
@@ -70,19 +89,44 @@ impl GameDef {
             }
         }
         Ok(GameDef {
-            element_data: s.elements.iter().map(|(i, d)| (i.id.clone(), d.clone())).collect(),
-            keywords: s.keywords.iter().map(|(i, d)| (i.id.clone(), i.name.clone(), d.clone())).collect(),
+            element_data: s
+                .elements
+                .iter()
+                .map(|(i, d)| (i.id.clone(), d.clone()))
+                .collect(),
+            keywords: s
+                .keywords
+                .iter()
+                .map(|(i, d)| (i.id.clone(), i.name.clone(), d.clone()))
+                .collect(),
             card_abilities,
             scripts: HashMap::new(),
             card_types,
-            cards: s.cards.iter().filter(|c| c.deleted_at.is_none()).map(|c| (c.id.clone(), c.clone())).collect(),
+            cards: s
+                .cards
+                .iter()
+                .filter(|c| c.deleted_at.is_none())
+                .map(|c| (c.id.clone(), c.clone()))
+                .collect(),
             resources: s
                 .resources
                 .iter()
-                .map(|(i, d)| NamedResource { id: i.id.clone(), name: i.name.clone(), data: d.clone() })
+                .map(|(i, d)| NamedResource {
+                    id: i.id.clone(),
+                    name: i.name.clone(),
+                    data: d.clone(),
+                })
                 .collect(),
-            elements: s.elements.iter().map(|(i, _)| (i.id.clone(), i.name.clone())).collect(),
-            requirements: s.requirements.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect(),
+            elements: s
+                .elements
+                .iter()
+                .map(|(i, _)| (i.id.clone(), i.name.clone()))
+                .collect(),
+            requirements: s
+                .requirements
+                .iter()
+                .map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone())))
+                .collect(),
             rules,
             deck_zone,
             hand_zone,
@@ -94,8 +138,12 @@ impl GameDef {
     pub fn with_scripts(mut self, registry: &Registry) -> GameDef {
         for e in registry.available() {
             let Some(m) = &e.manifest else { continue };
-            let Ok(path) = crate::extensions::manifest::safe_entry_path(&e.folder, &m.entry) else { continue };
-            let Ok(source) = std::fs::read_to_string(&path) else { continue };
+            let Ok(path) = crate::extensions::manifest::safe_entry_path(&e.folder, &m.entry) else {
+                continue;
+            };
+            let Ok(source) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             self.add_script(Script::from_manifest(m, source), &m.replaces);
         }
         self
@@ -124,23 +172,37 @@ impl GameDef {
     }
 
     pub fn resource_name(&self, id: &str) -> String {
-        self.resource(id).map(|r| r.name.clone()).unwrap_or_else(|| "an unknown resource".into())
+        self.resource(id)
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| "an unknown resource".into())
     }
 
     pub fn element_name(&self, id: &str) -> String {
-        self.elements.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| "an unknown element".into())
+        self.elements
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, n)| n.clone())
+            .unwrap_or_else(|| "an unknown element".into())
     }
 
     pub fn type_name(&self, id: &str) -> String {
-        self.card_types.get(id).map(|(n, _)| n.clone()).unwrap_or_else(|| "an unknown card type".into())
+        self.card_types
+            .get(id)
+            .map(|(n, _)| n.clone())
+            .unwrap_or_else(|| "an unknown card type".into())
     }
 
     pub fn zone_name(&self, id: &str) -> String {
-        self.zone(id).map(|z| z.name.clone()).unwrap_or_else(|| id.to_string())
+        self.zone(id)
+            .map(|z| z.name.clone())
+            .unwrap_or_else(|| id.to_string())
     }
 
     pub fn card_name(&self, id: &str) -> String {
-        self.cards.get(id).map(|c| c.name.clone()).unwrap_or_else(|| "an unknown card".into())
+        self.cards
+            .get(id)
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "an unknown card".into())
     }
 
     /// Phase ids in order. A game without phases has one unnamed phase.
@@ -153,15 +215,27 @@ impl GameDef {
     }
 
     pub fn phase_name(&self, id: &str) -> String {
-        self.rules.phases.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_else(|| "Turn".into())
+        self.rules
+            .phases
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| "Turn".into())
     }
 
     pub fn keyword(&self, id: &str) -> Option<&KeywordData> {
-        self.keywords.iter().find(|(k, _, _)| k == id).map(|(_, _, d)| d)
+        self.keywords
+            .iter()
+            .find(|(k, _, _)| k == id)
+            .map(|(_, _, d)| d)
     }
 
     pub fn keyword_name(&self, id: &str) -> String {
-        self.keywords.iter().find(|(k, _, _)| k == id).map(|(_, n, _)| n.clone()).unwrap_or_else(|| "an unknown keyword".into())
+        self.keywords
+            .iter()
+            .find(|(k, _, _)| k == id)
+            .map(|(_, n, _)| n.clone())
+            .unwrap_or_else(|| "an unknown keyword".into())
     }
 
     /// How element costs of this card are paid.
@@ -173,17 +247,33 @@ impl GameDef {
     }
 
     pub fn after_play(&self, card: &Card) -> Option<String> {
-        self.card_types.get(&card.card_type_id).and_then(|(_, t)| t.after_play.clone())
+        self.card_types
+            .get(&card.card_type_id)
+            .and_then(|(_, t)| t.after_play.clone())
     }
 
-    pub(crate) fn fields_of<'a>(&'a self, card: &'a Card, kind: FieldKind) -> impl Iterator<Item = &'a Value> + 'a {
-        let fields = self.card_types.get(&card.card_type_id).map(|(_, t)| t.fields.as_slice()).unwrap_or(&[]);
-        fields.iter().filter(move |f| f.kind == kind).filter_map(move |f| card.values.get(&f.id))
+    pub(crate) fn fields_of<'a>(
+        &'a self,
+        card: &'a Card,
+        kind: FieldKind,
+    ) -> impl Iterator<Item = &'a Value> + 'a {
+        let fields = self
+            .card_types
+            .get(&card.card_type_id)
+            .map(|(_, t)| t.fields.as_slice())
+            .unwrap_or(&[]);
+        fields
+            .iter()
+            .filter(move |f| f.kind == kind)
+            .filter_map(move |f| card.values.get(&f.id))
     }
 
     /// The card's cost in one resource, summed over its cost fields.
     pub fn cost_of(&self, card: &Card, resource_id: &str) -> i64 {
-        self.fields_of(card, FieldKind::Cost).filter_map(|v| v.get(resource_id)).filter_map(number).sum()
+        self.fields_of(card, FieldKind::Cost)
+            .filter_map(|v| v.get(resource_id))
+            .filter_map(number)
+            .sum()
     }
 
     /// Element cost (element id or "any" -> amount), summed over fields.
@@ -221,8 +311,11 @@ impl GameDef {
 
     /// Summoning requirements: the card type's, then the card's own.
     pub fn requirement_ids(&self, card: &Card) -> Vec<String> {
-        let mut out: Vec<String> =
-            self.card_types.get(&card.card_type_id).map(|(_, t)| t.requirement_ids.clone()).unwrap_or_default();
+        let mut out: Vec<String> = self
+            .card_types
+            .get(&card.card_type_id)
+            .map(|(_, t)| t.requirement_ids.clone())
+            .unwrap_or_default();
         for v in self.fields_of(card, FieldKind::Requirements) {
             for s in strings(v) {
                 if !out.contains(&s) {
@@ -235,11 +328,20 @@ impl GameDef {
 
     /// Zones a card may be played to; empty means any play-role zone.
     pub fn play_zones(&self, card: &Card) -> Vec<String> {
-        let allowed = self.card_types.get(&card.card_type_id).map(|(_, t)| t.restrictions.play_zones.clone()).unwrap_or_default();
+        let allowed = self
+            .card_types
+            .get(&card.card_type_id)
+            .map(|(_, t)| t.restrictions.play_zones.clone())
+            .unwrap_or_default();
         if !allowed.is_empty() {
             return allowed;
         }
-        self.rules.zones.iter().filter(|z| z.role == ZoneRole::Play).map(|z| z.id.clone()).collect()
+        self.rules
+            .zones
+            .iter()
+            .filter(|z| z.role == ZoneRole::Play)
+            .map(|z| z.id.clone())
+            .collect()
     }
 }
 
@@ -250,7 +352,10 @@ pub(crate) fn number(v: &Value) -> Option<i64> {
 pub(crate) fn strings(v: &Value) -> Vec<String> {
     match v {
         Value::String(s) => vec![s.clone()],
-        Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect(),
         _ => vec![],
     }
 }
@@ -258,7 +363,10 @@ pub(crate) fn strings(v: &Value) -> Vec<String> {
 /// Match a `{...}` token against keyword names: the longest name that is
 /// the whole token or followed by a space. Returns the keyword's index and
 /// the rest of the token (its values, such as "2" in "Cheaper 2").
-pub fn match_keyword_token<'a, 'n>(token: &'a str, names: impl Iterator<Item = &'n str>) -> Option<(usize, &'a str)> {
+pub fn match_keyword_token<'a, 'n>(
+    token: &'a str,
+    names: impl Iterator<Item = &'n str>,
+) -> Option<(usize, &'a str)> {
     let t = token.trim();
     let mut best: Option<(usize, usize)> = None;
     for (i, name) in names.enumerate() {
@@ -267,7 +375,10 @@ pub fn match_keyword_token<'a, 'n>(token: &'a str, names: impl Iterator<Item = &
             continue;
         }
         let (head, rest) = t.split_at(n.len());
-        if head.eq_ignore_ascii_case(n) && (rest.is_empty() || rest.starts_with(' ')) && best.is_none_or(|(_, l)| n.len() > l) {
+        if head.eq_ignore_ascii_case(n)
+            && (rest.is_empty() || rest.starts_with(' '))
+            && best.is_none_or(|(_, l)| n.len() > l)
+        {
             best = Some((i, n.len()));
         }
     }

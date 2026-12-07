@@ -82,6 +82,19 @@ decks(id, name UNIQUE NOCASE, description, is_demo, data JSON, created_at, updat
 
 A deck lists card ids with counts. Decks do not block deleting cards: a deck that names a card no longer in the project reports it as a problem when it is checked. See [decks.md](decks.md). Full DDL: [`0005_decks.sql`](../crates/cardforge-core/migrations/0005_decks.sql).
 
+## Schema version 6 (addons)
+
+```sql
+addons(id PRIMARY KEY, version, name, type CHECK (type IN ('game','pack')), manifest JSON, package_hash,
+       installed_at, updated_at)
+addon_items(addon_id REFERENCES addons ON DELETE CASCADE, item_key, kind, item_id,
+            base_version, base_hash, base_data JSON,       -- name and data as installed, and their SHA-256
+            PRIMARY KEY (addon_id, item_key))
+CREATE INDEX addon_items_item ON addon_items(kind, item_id)
+```
+
+Which addon an item came from, and what it looked like when installed. See [addons.md](addons.md). Full DDL: [`0006_addons.sql`](../crates/cardforge-core/migrations/0006_addons.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

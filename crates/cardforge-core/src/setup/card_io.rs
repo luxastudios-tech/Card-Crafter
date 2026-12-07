@@ -79,10 +79,14 @@ pub struct CardsFile {
 
 fn name_table(conn: &rusqlite::Connection, state: &State) -> CoreResult<NameTable> {
     fn pairs<T>(v: &[(SetupItem, T)]) -> BTreeMap<String, String> {
-        v.iter().map(|(i, _)| (i.id.clone(), i.name.clone())).collect()
+        v.iter()
+            .map(|(i, _)| (i.id.clone(), i.name.clone()))
+            .collect()
     }
     let mut stmt = conn.prepare("SELECT id, original_filename FROM assets")?;
-    let assets = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<_, _>>()?;
+    let assets = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<_, _>>()?;
     Ok(NameTable {
         card_types: pairs(&state.card_types),
         elements: pairs(&state.elements),
@@ -112,7 +116,10 @@ pub fn export_json(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<
                 .map(|c| FileCard {
                     id: Some(c.id.clone()),
                     card_type_id: c.card_type_id.clone(),
-                    card_type_name: state.name_of(SetupKind::CardType, &c.card_type_id).unwrap_or("").into(),
+                    card_type_name: state
+                        .name_of(SetupKind::CardType, &c.card_type_id)
+                        .unwrap_or("")
+                        .into(),
                     name: c.name.clone(),
                     values: c.values.clone(),
                     parked: c.parked.clone(),
@@ -128,41 +135,87 @@ pub fn export_json(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<
 }
 
 fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, String>) -> String {
-    let name = |k: SetupKind, id: &str| s.name_of(k, id).map(String::from).unwrap_or_else(|| id.to_string());
+    let name = |k: SetupKind, id: &str| {
+        s.name_of(k, id)
+            .map(String::from)
+            .unwrap_or_else(|| id.to_string())
+    };
     let list = |v: &Value| -> Vec<String> {
         match v {
-            Value::Array(a) => a.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect(),
+            Value::Array(a) => a
+                .iter()
+                .map(|x| {
+                    x.as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| x.to_string())
+                })
+                .collect(),
             Value::String(x) => vec![x.clone()],
             Value::Null => vec![],
             other => vec![other.to_string()],
         }
     };
     match field.kind {
-        FieldKind::Element => list(v).iter().map(|id| name(SetupKind::Element, id)).collect::<Vec<_>>().join("; "),
+        FieldKind::Element => list(v)
+            .iter()
+            .map(|id| name(SetupKind::Element, id))
+            .collect::<Vec<_>>()
+            .join("; "),
         FieldKind::Keywords => keyword_entries(v)
             .iter()
             .map(|(id, values)| {
                 let mut parts = vec![name(SetupKind::Keyword, id)];
-                let params = s.keywords.iter().find(|(i, _)| i.id == *id).map(|(_, d)| d.parameters.clone()).unwrap_or_default();
+                let params = s
+                    .keywords
+                    .iter()
+                    .find(|(i, _)| i.id == *id)
+                    .map(|(_, d)| d.parameters.clone())
+                    .unwrap_or_default();
                 for p in &params {
                     if let Some(x) = values.get(&p.key) {
-                        parts.push(x.as_str().map(String::from).unwrap_or_else(|| x.to_string()));
+                        parts.push(
+                            x.as_str()
+                                .map(String::from)
+                                .unwrap_or_else(|| x.to_string()),
+                        );
                     }
                 }
                 parts.join(" ")
             })
             .collect::<Vec<_>>()
             .join("; "),
-        FieldKind::Requirements => list(v).iter().map(|id| name(SetupKind::Requirement, id)).collect::<Vec<_>>().join("; "),
-        FieldKind::Rarity => list(v).iter().map(|id| name(SetupKind::Rarity, id)).collect::<Vec<_>>().join("; "),
-        FieldKind::Image => list(v).iter().map(|id| assets.get(id).cloned().unwrap_or_else(|| id.clone())).collect::<Vec<_>>().join("; "),
+        FieldKind::Requirements => list(v)
+            .iter()
+            .map(|id| name(SetupKind::Requirement, id))
+            .collect::<Vec<_>>()
+            .join("; "),
+        FieldKind::Rarity => list(v)
+            .iter()
+            .map(|id| name(SetupKind::Rarity, id))
+            .collect::<Vec<_>>()
+            .join("; "),
+        FieldKind::Image => list(v)
+            .iter()
+            .map(|id| assets.get(id).cloned().unwrap_or_else(|| id.clone()))
+            .collect::<Vec<_>>()
+            .join("; "),
         FieldKind::Cost => v
             .as_object()
-            .map(|o| o.iter().map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k))).collect::<Vec<_>>().join("; "))
+            .map(|o| {
+                o.iter()
+                    .map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k)))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })
             .unwrap_or_default(),
         FieldKind::ElementCost => v
             .as_object()
-            .map(|o| o.iter().map(|(k, n)| format!("{n} {}", cards::element_cost_name(s, k))).collect::<Vec<_>>().join("; "))
+            .map(|o| {
+                o.iter()
+                    .map(|(k, n)| format!("{n} {}", cards::element_cost_name(s, k)))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })
             .unwrap_or_default(),
         FieldKind::Boolean => match v.as_bool() {
             Some(true) => "yes".into(),
@@ -202,9 +255,19 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
         let ty = state.card_type(&c.card_type_id);
-        let mut row = vec![c.id.clone(), c.name.clone(), state.name_of(SetupKind::CardType, &c.card_type_id).unwrap_or("").to_string()];
+        let mut row = vec![
+            c.id.clone(),
+            c.name.clone(),
+            state
+                .name_of(SetupKind::CardType, &c.card_type_id)
+                .unwrap_or("")
+                .to_string(),
+        ];
         for col in &columns {
-            let cell = match (ty.and_then(|t| t.fields.iter().find(|f| &f.id == col)), c.values.get(col)) {
+            let cell = match (
+                ty.and_then(|t| t.fields.iter().find(|f| &f.id == col)),
+                c.values.get(col),
+            ) {
                 (Some(f), Some(v)) => csv_value(f, v, &state, &assets),
                 _ => String::new(),
             };
@@ -212,7 +275,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         w.write_record(&row).map_err(csv_err)?;
     }
-    let bytes = w.into_inner().map_err(|e| CoreError::Other(e.to_string()))?;
+    let bytes = w
+        .into_inner()
+        .map_err(|e| CoreError::Other(e.to_string()))?;
     // A UTF-8 byte order mark makes Excel open accented names correctly.
     let mut out = vec![0xEF, 0xBB, 0xBF];
     out.extend(bytes);
@@ -288,13 +353,41 @@ impl Resolver<'_> {
     fn items(&self, kind: SetupKind) -> Vec<(&str, &str)> {
         let s = self.state;
         match kind {
-            SetupKind::CardType => s.card_types.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Element => s.elements.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Resource => s.resources.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Keyword => s.keywords.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Requirement => s.requirements.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Rarity => s.rarities.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
-            SetupKind::Template => s.templates.iter().map(|(i, _)| (i.id.as_str(), i.name.as_str())).collect(),
+            SetupKind::CardType => s
+                .card_types
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Element => s
+                .elements
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Resource => s
+                .resources
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Keyword => s
+                .keywords
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Requirement => s
+                .requirements
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Rarity => s
+                .rarities
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
+            SetupKind::Template => s
+                .templates
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
         }
     }
 
@@ -319,8 +412,15 @@ impl Resolver<'_> {
         if let Some((id, _)) = items.iter().find(|(id, _)| *id == t) {
             return Some(id.to_string());
         }
-        let name = self.file_table(kind).get(t).map(String::as_str).unwrap_or(t);
-        items.iter().find(|(_, n)| n.eq_ignore_ascii_case(name.trim())).map(|(id, _)| id.to_string())
+        let name = self
+            .file_table(kind)
+            .get(t)
+            .map(String::as_str)
+            .unwrap_or(t);
+        items
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case(name.trim()))
+            .map(|(id, _)| id.to_string())
     }
 
     fn resolve_asset(&self, token: &str) -> Option<String> {
@@ -328,8 +428,16 @@ impl Resolver<'_> {
         if self.assets_by_id.contains_key(t) {
             return Some(t.to_string());
         }
-        let name = self.file_names.assets.get(t).map(String::as_str).unwrap_or(t);
-        self.assets_by_id.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)).map(|(id, _)| id.clone())
+        let name = self
+            .file_names
+            .assets
+            .get(t)
+            .map(String::as_str)
+            .unwrap_or(t);
+        self.assets_by_id
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case(name))
+            .map(|(id, _)| id.clone())
     }
 
     fn kind_of(field: &FieldDef) -> Option<SetupKind> {
@@ -347,25 +455,53 @@ impl Resolver<'_> {
         let map_one = |x: &Value, kind: SetupKind| -> Result<Value, String> {
             if kind == SetupKind::Keyword {
                 if let Some(o) = x.as_object() {
-                    let id = o.get("id").and_then(|i| i.as_str()).ok_or("expects a keyword id")?;
-                    let mapped = self.resolve(kind, id).ok_or_else(|| format!("no keyword matches \"{}\"", self.file_table(kind).get(id).map(String::as_str).unwrap_or(id)))?;
+                    let id = o
+                        .get("id")
+                        .and_then(|i| i.as_str())
+                        .ok_or("expects a keyword id")?;
+                    let mapped = self.resolve(kind, id).ok_or_else(|| {
+                        format!(
+                            "no keyword matches \"{}\"",
+                            self.file_table(kind)
+                                .get(id)
+                                .map(String::as_str)
+                                .unwrap_or(id)
+                        )
+                    })?;
                     let mut o = o.clone();
                     o.insert("id".into(), Value::String(mapped));
                     return Ok(Value::Object(o));
                 }
             }
             let s = x.as_str().ok_or("expects an id")?;
-            self.resolve(kind, s).map(Value::String).ok_or_else(|| format!("no {} matches \"{}\"", kind.label(), self.file_table(kind).get(s).map(String::as_str).unwrap_or(s)))
+            self.resolve(kind, s).map(Value::String).ok_or_else(|| {
+                format!(
+                    "no {} matches \"{}\"",
+                    kind.label(),
+                    self.file_table(kind)
+                        .get(s)
+                        .map(String::as_str)
+                        .unwrap_or(s)
+                )
+            })
         };
         if let Some(kind) = Self::kind_of(field) {
             return match v {
-                Value::Array(a) => a.iter().map(|x| map_one(x, kind)).collect::<Result<Vec<_>, _>>().map(Value::Array),
+                Value::Array(a) => a
+                    .iter()
+                    .map(|x| map_one(x, kind))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(Value::Array),
                 other => map_one(other, kind),
             };
         }
         match field.kind {
             FieldKind::Cost | FieldKind::ElementCost => {
-                let ck = if field.kind == FieldKind::Cost { SetupKind::Resource } else { SetupKind::Element };
+                let ck = if field.kind == FieldKind::Cost {
+                    SetupKind::Resource
+                } else {
+                    SetupKind::Element
+                };
                 let o = v.as_object().ok_or("expects amounts per item")?;
                 let mut out = Map::new();
                 for (k, n) in o {
@@ -375,7 +511,11 @@ impl Resolver<'_> {
                         self.resolve(ck, k)
                     };
                     let id = id.ok_or_else(|| {
-                        format!("no {} matches \"{}\"", ck.label(), self.file_table(ck).get(k).map(String::as_str).unwrap_or(k))
+                        format!(
+                            "no {} matches \"{}\"",
+                            ck.label(),
+                            self.file_table(ck).get(k).map(String::as_str).unwrap_or(k)
+                        )
                     })?;
                     out.insert(id, n.clone());
                 }
@@ -384,7 +524,14 @@ impl Resolver<'_> {
             FieldKind::Image => {
                 let s = v.as_str().ok_or("expects an asset id")?;
                 self.resolve_asset(s).map(Value::String).ok_or_else(|| {
-                    format!("image \"{}\" is not in this project's assets", self.file_names.assets.get(s).map(String::as_str).unwrap_or(s))
+                    format!(
+                        "image \"{}\" is not in this project's assets",
+                        self.file_names
+                            .assets
+                            .get(s)
+                            .map(String::as_str)
+                            .unwrap_or(s)
+                    )
                 })
             }
             _ => Ok(v.clone()),
@@ -395,8 +542,16 @@ impl Resolver<'_> {
     fn keyword_with_values(&self, token: &str) -> Option<Value> {
         let words: Vec<&str> = token.split_whitespace().collect();
         for cut in (1..words.len()).rev() {
-            let Some(id) = self.resolve(SetupKind::Keyword, &words[..cut].join(" ")) else { continue };
-            let params = self.state.keywords.iter().find(|(i, _)| i.id == id).map(|(_, d)| d.parameters.clone()).unwrap_or_default();
+            let Some(id) = self.resolve(SetupKind::Keyword, &words[..cut].join(" ")) else {
+                continue;
+            };
+            let params = self
+                .state
+                .keywords
+                .iter()
+                .find(|(i, _)| i.id == id)
+                .map(|(_, d)| d.parameters.clone())
+                .unwrap_or_default();
             let rest = &words[cut..];
             if rest.len() > params.len() {
                 return None;
@@ -420,24 +575,43 @@ impl Resolver<'_> {
         if cell.is_empty() {
             return Ok(None);
         }
-        let parts = |sep: &[char]| -> Vec<String> { cell.split(sep).map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect() };
+        let parts = |sep: &[char]| -> Vec<String> {
+            cell.split(sep)
+                .map(|p| p.trim().to_string())
+                .filter(|p| !p.is_empty())
+                .collect()
+        };
         if let Some(kind) = Self::kind_of(field) {
-            let many = matches!(field.kind, FieldKind::Keywords | FieldKind::Requirements) || field.multiple;
-            let tokens = if many { parts(&[';']) } else { vec![cell.to_string()] };
+            let many = matches!(field.kind, FieldKind::Keywords | FieldKind::Requirements)
+                || field.multiple;
+            let tokens = if many {
+                parts(&[';'])
+            } else {
+                vec![cell.to_string()]
+            };
             let ids = tokens
                 .iter()
                 .map(|t| match self.resolve(kind, t) {
                     Some(id) => Ok(Value::String(id)),
-                    None if kind == SetupKind::Keyword => self.keyword_with_values(t).ok_or_else(|| format!("no keyword named \"{t}\"")),
+                    None if kind == SetupKind::Keyword => self
+                        .keyword_with_values(t)
+                        .ok_or_else(|| format!("no keyword named \"{t}\"")),
                     None => Err(format!("no {} named \"{t}\"", kind.label())),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            return Ok(Some(if many { Value::Array(ids) } else { ids[0].clone() }));
+            return Ok(Some(if many {
+                Value::Array(ids)
+            } else {
+                ids[0].clone()
+            }));
         }
         Ok(Some(match field.kind {
             FieldKind::Text | FieldKind::LongText => Value::String(cell.to_string()),
             FieldKind::Number => {
-                let n: f64 = cell.replace(',', ".").parse().map_err(|_| format!("\"{cell}\" is not a number"))?;
+                let n: f64 = cell
+                    .replace(',', ".")
+                    .parse()
+                    .map_err(|_| format!("\"{cell}\" is not a number"))?;
                 if n.fract() == 0.0 && n.abs() < 9e15 {
                     Value::from(n as i64)
                 } else {
@@ -450,15 +624,34 @@ impl Resolver<'_> {
                 _ => return Err(format!("\"{cell}\" is not yes or no")),
             },
             FieldKind::Choice => {
-                let find = |t: &str| field.options.iter().find(|o| o.eq_ignore_ascii_case(t)).cloned().ok_or_else(|| format!("\"{t}\" is not one of: {}", field.options.join(", ")));
+                let find = |t: &str| {
+                    field
+                        .options
+                        .iter()
+                        .find(|o| o.eq_ignore_ascii_case(t))
+                        .cloned()
+                        .ok_or_else(|| {
+                            format!("\"{t}\" is not one of: {}", field.options.join(", "))
+                        })
+                };
                 if field.multiple {
-                    Value::Array(parts(&[';']).iter().map(|t| find(t).map(Value::String)).collect::<Result<_, _>>()?)
+                    Value::Array(
+                        parts(&[';'])
+                            .iter()
+                            .map(|t| find(t).map(Value::String))
+                            .collect::<Result<_, _>>()?,
+                    )
                 } else {
                     Value::String(find(cell)?)
                 }
             }
-            FieldKind::Tags => Value::Array(parts(&[';', ',']).into_iter().map(Value::String).collect()),
-            FieldKind::Image => Value::String(self.resolve_asset(cell).ok_or_else(|| format!("image \"{cell}\" is not in this project's assets"))?),
+            FieldKind::Tags => {
+                Value::Array(parts(&[';', ',']).into_iter().map(Value::String).collect())
+            }
+            FieldKind::Image => Value::String(
+                self.resolve_asset(cell)
+                    .ok_or_else(|| format!("image \"{cell}\" is not in this project's assets"))?,
+            ),
             FieldKind::Cost | FieldKind::ElementCost => {
                 let elemental = field.kind == FieldKind::ElementCost;
                 let resources = self.items(SetupKind::Resource);
@@ -467,7 +660,16 @@ impl Resolver<'_> {
                     let (num, rest): (String, String) = {
                         let tokens: Vec<&str> = part.split_whitespace().collect();
                         match tokens.iter().position(|t| t.parse::<i64>().is_ok()) {
-                            Some(i) => (tokens[i].to_string(), tokens.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, t)| *t).collect::<Vec<_>>().join(" ")),
+                            Some(i) => (
+                                tokens[i].to_string(),
+                                tokens
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(j, _)| *j != i)
+                                    .map(|(_, t)| *t)
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                            ),
                             None => return Err(format!("cost \"{part}\" needs a whole number")),
                         }
                     };
@@ -476,22 +678,27 @@ impl Resolver<'_> {
                         if rest.is_empty() || rest.eq_ignore_ascii_case(ANY_ELEMENT) {
                             ANY_ELEMENT.to_string()
                         } else {
-                            self.resolve(SetupKind::Element, &rest).ok_or_else(|| format!("no element named \"{rest}\""))?
+                            self.resolve(SetupKind::Element, &rest)
+                                .ok_or_else(|| format!("no element named \"{rest}\""))?
                         }
                     } else if rest.is_empty() {
                         if resources.len() == 1 {
                             resources[0].0.to_string()
                         } else {
-                            return Err(format!("cost \"{part}\" must name a resource, e.g. \"{amount} Energy\""));
+                            return Err(format!(
+                                "cost \"{part}\" must name a resource, e.g. \"{amount} Energy\""
+                            ));
                         }
                     } else {
-                        self.resolve(SetupKind::Resource, &rest).ok_or_else(|| format!("no resource named \"{rest}\""))?
+                        self.resolve(SetupKind::Resource, &rest)
+                            .ok_or_else(|| format!("no resource named \"{rest}\""))?
                     };
                     out.insert(id, Value::from(amount));
                 }
                 Value::Object(out)
             }
-            FieldKind::Abilities => serde_json::from_str::<Value>(cell).map_err(|e| format!("abilities must be written as JSON: {e}"))?,
+            FieldKind::Abilities => serde_json::from_str::<Value>(cell)
+                .map_err(|e| format!("abilities must be written as JSON: {e}"))?,
             _ => unreachable!("reference kinds handled above"),
         }))
     }
@@ -500,21 +707,34 @@ impl Resolver<'_> {
 fn read_bytes(path: &Path) -> CoreResult<Vec<u8>> {
     let meta = std::fs::metadata(path).at(path)?;
     if meta.len() > MAX_FILE_BYTES {
-        return Err(CoreError::Validation("the file is larger than 50 MB".into()));
+        return Err(CoreError::Validation(
+            "the file is larger than 50 MB".into(),
+        ));
     }
     std::fs::read(path).at(path)
 }
 
 fn parse_json(bytes: &[u8], path: &Path) -> CoreResult<(Vec<Incoming>, NameTable)> {
-    let f: CardsFile = serde_json::from_slice(bytes).map_err(|e| CoreError::Json { path: path.into(), message: e.to_string() })?;
+    let f: CardsFile = serde_json::from_slice(bytes).map_err(|e| CoreError::Json {
+        path: path.into(),
+        message: e.to_string(),
+    })?;
     if f.format != FORMAT {
-        return Err(CoreError::Validation(format!("this is not a CardForge card file (format \"{}\")", f.format)));
+        return Err(CoreError::Validation(format!(
+            "this is not a CardForge card file (format \"{}\")",
+            f.format
+        )));
     }
     if f.format_version > FORMAT_VERSION {
-        return Err(CoreError::TooNew { required: format!("card file format {}", f.format_version), current: format!("card file format {FORMAT_VERSION}") });
+        return Err(CoreError::TooNew {
+            required: format!("card file format {}", f.format_version),
+            current: format!("card file format {FORMAT_VERSION}"),
+        });
     }
     if f.cards.len() > MAX_ROWS {
-        return Err(CoreError::Validation(format!("a file can hold at most {MAX_ROWS} cards")));
+        return Err(CoreError::Validation(format!(
+            "a file can hold at most {MAX_ROWS} cards"
+        )));
     }
     let incoming = f
         .cards
@@ -523,7 +743,11 @@ fn parse_json(bytes: &[u8], path: &Path) -> CoreResult<(Vec<Incoming>, NameTable
         .map(|(i, c)| Incoming {
             row: i + 1,
             id: c.id,
-            type_token: if c.card_type_id.is_empty() { c.card_type_name.clone() } else { c.card_type_id.clone() },
+            type_token: if c.card_type_id.is_empty() {
+                c.card_type_name.clone()
+            } else {
+                c.card_type_id.clone()
+            },
             name: c.name,
             values: c.values,
             cells: vec![],
@@ -538,15 +762,28 @@ fn parse_json(bytes: &[u8], path: &Path) -> CoreResult<(Vec<Incoming>, NameTable
 fn parse_csv(bytes: &[u8]) -> CoreResult<Vec<Incoming>> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let mut r = csv::ReaderBuilder::new().flexible(true).from_reader(bytes);
-    let headers: Vec<String> = r.headers().map_err(|e| CoreError::Validation(format!("could not read the CSV header: {e}")))?.iter().map(|h| h.trim().to_string()).collect();
-    let col = |names: &[&str]| headers.iter().position(|h| names.iter().any(|n| h.eq_ignore_ascii_case(n)));
-    let name_col = col(&["name"]).ok_or_else(|| CoreError::Validation("the CSV needs a \"name\" column".into()))?;
-    let type_col = col(&["type", "card type", "card_type"]).ok_or_else(|| CoreError::Validation("the CSV needs a \"type\" column".into()))?;
+    let headers: Vec<String> = r
+        .headers()
+        .map_err(|e| CoreError::Validation(format!("could not read the CSV header: {e}")))?
+        .iter()
+        .map(|h| h.trim().to_string())
+        .collect();
+    let col = |names: &[&str]| {
+        headers
+            .iter()
+            .position(|h| names.iter().any(|n| h.eq_ignore_ascii_case(n)))
+    };
+    let name_col = col(&["name"])
+        .ok_or_else(|| CoreError::Validation("the CSV needs a \"name\" column".into()))?;
+    let type_col = col(&["type", "card type", "card_type"])
+        .ok_or_else(|| CoreError::Validation("the CSV needs a \"type\" column".into()))?;
     let id_col = col(&["id"]);
     let mut out = vec![];
     for (i, rec) in r.records().enumerate() {
         if i >= MAX_ROWS {
-            return Err(CoreError::Validation(format!("a file can hold at most {MAX_ROWS} cards")));
+            return Err(CoreError::Validation(format!(
+                "a file can hold at most {MAX_ROWS} cards"
+            )));
         }
         let rec = rec.map_err(|e| CoreError::Validation(format!("row {}: {e}", i + 2)))?;
         if rec.iter().all(|c| c.trim().is_empty()) {
@@ -575,9 +812,16 @@ fn parse_csv(bytes: &[u8]) -> CoreResult<Vec<Incoming>> {
 }
 
 /// Preview or perform an import of a `.json` or `.csv` card file.
-pub fn import(project: &Project, path: &Path, opts: CardImportOptions) -> CoreResult<CardImportReport> {
+pub fn import(
+    project: &Project,
+    path: &Path,
+    opts: CardImportOptions,
+) -> CoreResult<CardImportReport> {
     let bytes = read_bytes(path)?;
-    let is_json = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")) || bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
+    let is_json = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        || bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
     let (incoming, names, format) = if is_json {
         let (i, n) = parse_json(&bytes, path)?;
         (i, n, "json")
@@ -608,25 +852,51 @@ pub fn import(project: &Project, path: &Path, opts: CardImportOptions) -> CoreRe
     }
 }
 
-fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, format: &str, opts: CardImportOptions) -> CoreResult<CardImportReport> {
+fn import_tx(
+    tx: &Transaction<'_>,
+    incoming: Vec<Incoming>,
+    names: NameTable,
+    format: &str,
+    opts: CardImportOptions,
+) -> CoreResult<CardImportReport> {
     let state = State::load_setup(tx)?;
     let assets_by_id: HashMap<String, String> = {
         let mut stmt = tx.prepare("SELECT id, original_filename FROM assets")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<_, _>>()?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<Result<_, _>>()?;
         rows
     };
-    let resolver = Resolver { state: &state, file_names: names, assets_by_id };
-    let mut report = CardImportReport { format: format.into(), total: incoming.len(), ..Default::default() };
+    let resolver = Resolver {
+        state: &state,
+        file_names: names,
+        assets_by_id,
+    };
+    let mut report = CardImportReport {
+        format: format.into(),
+        total: incoming.len(),
+        ..Default::default()
+    };
     let mut ignored_columns: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for inc in incoming {
-        let problem = |message: String| RowProblem { row: inc.row, name: inc.name.clone(), message };
+        let problem = |message: String| RowProblem {
+            row: inc.row,
+            name: inc.name.clone(),
+            message,
+        };
         let Some(type_id) = resolver.resolve(SetupKind::CardType, &inc.type_token) else {
-            report.problems.push(problem(format!("no card type matches \"{}\"", inc.type_token)));
+            report.problems.push(problem(format!(
+                "no card type matches \"{}\"",
+                inc.type_token
+            )));
             continue;
         };
         let ty = state.card_type(&type_id).expect("resolved type exists");
-        let type_name = state.name_of(SetupKind::CardType, &type_id).unwrap_or("").to_string();
+        let type_name = state
+            .name_of(SetupKind::CardType, &type_id)
+            .unwrap_or("")
+            .to_string();
 
         // Build values in this project's terms.
         let mut values = Map::new();
@@ -645,7 +915,15 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
             }
         } else {
             for (header, cell) in &inc.cells {
-                let field = ty.fields.iter().find(|f| f.id.eq_ignore_ascii_case(header)).or_else(|| ty.fields.iter().find(|f| f.label.eq_ignore_ascii_case(header)));
+                let field = ty
+                    .fields
+                    .iter()
+                    .find(|f| f.id.eq_ignore_ascii_case(header))
+                    .or_else(|| {
+                        ty.fields
+                            .iter()
+                            .find(|f| f.label.eq_ignore_ascii_case(header))
+                    });
                 match field {
                     Some(f) => match resolver.parse_cell(f, cell) {
                         Ok(Some(v)) => {
@@ -654,7 +932,10 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
                         Ok(None) => {}
                         Err(e) => errors.push(format!("{}: {e}", f.label)),
                     },
-                    None if !cell.is_empty() => ignored_columns.entry(header.clone()).or_default().push(type_name.clone()),
+                    None if !cell.is_empty() => ignored_columns
+                        .entry(header.clone())
+                        .or_default()
+                        .push(type_name.clone()),
                     None => {}
                 }
             }
@@ -665,7 +946,11 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
         }
 
         let exists = match &inc.id {
-            Some(id) => tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [id], |r| r.get::<_, i64>(0))? > 0,
+            Some(id) => {
+                tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [id], |r| {
+                    r.get::<_, i64>(0)
+                })? > 0
+            }
             None => false,
         };
         let id = match (exists, opts.on_conflict) {
@@ -679,7 +964,10 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
         };
         if exists && opts.on_conflict == ConflictPolicy::Replace {
             // Replacing a trashed card brings it back.
-            tx.execute("UPDATE cards SET deleted_at = NULL WHERE id = ?1", [id.as_deref().unwrap_or("")])?;
+            tx.execute(
+                "UPDATE cards SET deleted_at = NULL WHERE id = ?1",
+                [id.as_deref().unwrap_or("")],
+            )?;
         }
         // A template the project does not have falls back to the type default.
         let template = match &inc.template {
@@ -710,7 +998,10 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
                 if format == "json" && !inc.parked.is_empty() {
                     let mut parked = card.parked.clone();
                     parked.extend(inc.parked.clone());
-                    tx.execute("UPDATE cards SET parked = ?2 WHERE id = ?1", rusqlite::params![card.id, Value::Object(parked).to_string()])?;
+                    tx.execute(
+                        "UPDATE cards SET parked = ?2 WHERE id = ?1",
+                        rusqlite::params![card.id, Value::Object(parked).to_string()],
+                    )?;
                 }
                 tx.execute_batch("RELEASE import_card")?;
                 if exists && opts.on_conflict == ConflictPolicy::Replace {
@@ -721,14 +1012,21 @@ fn import_tx(tx: &Transaction<'_>, incoming: Vec<Incoming>, names: NameTable, fo
             }
             Err(e) => {
                 tx.execute_batch("ROLLBACK TO import_card; RELEASE import_card")?;
-                report.problems.push(problem(e.to_string().trim_start_matches("validation failed: ").to_string()));
+                report.problems.push(problem(
+                    e.to_string()
+                        .trim_start_matches("validation failed: ")
+                        .to_string(),
+                ));
             }
         }
     }
     for (col, mut types) in ignored_columns {
         types.sort();
         types.dedup();
-        report.warnings.push(format!("column \"{col}\" was ignored for {} (no such field)", types.join(", ")));
+        report.warnings.push(format!(
+            "column \"{col}\" was ignored for {} (no such field)",
+            types.join(", ")
+        ));
     }
     crate::db::Database::audit(
         tx,

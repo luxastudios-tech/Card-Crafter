@@ -65,7 +65,10 @@ impl Default for Limits {
 }
 
 mod duration_ms {
-    pub fn serialize<S: serde::Serializer>(d: &std::time::Duration, s: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: serde::Serializer>(
+        d: &std::time::Duration,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
         s.serialize_u64(d.as_millis() as u64)
     }
 }
@@ -91,7 +94,9 @@ impl std::fmt::Display for ScriptError {
             ScriptError::InstructionLimit => write!(f, "instruction limit exceeded"),
             ScriptError::TimeLimit => write!(f, "time limit exceeded"),
             ScriptError::MemoryLimit => write!(f, "memory limit exceeded"),
-            ScriptError::PermissionDenied { permission } => write!(f, "permission denied: {permission}"),
+            ScriptError::PermissionDenied { permission } => {
+                write!(f, "permission denied: {permission}")
+            }
             ScriptError::InvalidEffect { message } => write!(f, "invalid effect: {message}"),
         }
     }
@@ -143,44 +148,67 @@ pub struct Sandbox {
 
 impl Sandbox {
     pub fn new(limits: Limits) -> CoreResult<Self> {
-        let libs_set = StdLib::STRING | StdLib::TABLE | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE;
+        let libs_set =
+            StdLib::STRING | StdLib::TABLE | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE;
         let lua = Lua::new_with(libs_set, LuaOptions::default()).map_err(lua_setup)?;
-        lua.set_memory_limit(limits.memory_bytes).map_err(lua_setup)?;
+        lua.set_memory_limit(limits.memory_bytes)
+            .map_err(lua_setup)?;
 
         let budget = Rc::new(Budget::default());
         {
             let b = budget.clone();
             // Global hook: coroutines created from Lua inherit it.
-            lua.set_global_hook(HookTriggers::new().every_nth_instruction(HOOK_INTERVAL), move |_lua, _dbg| {
-                if b.tripped.borrow().is_some() {
-                    return Err(mlua::Error::RuntimeError(format!("{LIMIT_MARKER}stopped")));
-                }
-                let used = b.used.get() + HOOK_INTERVAL as u64;
-                b.used.set(used);
-                if used > b.max.get() {
-                    return Err(b.trip(ScriptError::InstructionLimit));
-                }
-                if let Some(d) = b.deadline.get() {
-                    if Instant::now() > d {
-                        return Err(b.trip(ScriptError::TimeLimit));
+            lua.set_global_hook(
+                HookTriggers::new().every_nth_instruction(HOOK_INTERVAL),
+                move |_lua, _dbg| {
+                    if b.tripped.borrow().is_some() {
+                        return Err(mlua::Error::RuntimeError(format!("{LIMIT_MARKER}stopped")));
                     }
-                }
-                Ok(VmState::Continue)
-            })
+                    let used = b.used.get() + HOOK_INTERVAL as u64;
+                    b.used.set(used);
+                    if used > b.max.get() {
+                        return Err(b.trip(ScriptError::InstructionLimit));
+                    }
+                    if let Some(d) = b.deadline.get() {
+                        if Instant::now() > d {
+                            return Err(b.trip(ScriptError::TimeLimit));
+                        }
+                    }
+                    Ok(VmState::Continue)
+                },
+            )
             .map_err(lua_setup)?;
         }
 
         // Lock the string metatable so ("").x cannot reach the real string table.
-        lua.load("getmetatable('').__metatable = false").set_mode(ChunkMode::Text).exec().map_err(lua_setup)?;
+        lua.load("getmetatable('').__metatable = false")
+            .set_mode(ChunkMode::Text)
+            .exec()
+            .map_err(lua_setup)?;
 
         let libs = build_libs(&lua, &limits, budget.clone()).map_err(lua_setup)?;
 
         // Strip dangerous base functions from the real globals as defence in depth.
         let g = lua.globals();
-        for name in ["dofile", "loadfile", "load", "loadstring", "require", "collectgarbage", "rawset", "rawget", "print"] {
+        for name in [
+            "dofile",
+            "loadfile",
+            "load",
+            "loadstring",
+            "require",
+            "collectgarbage",
+            "rawset",
+            "rawget",
+            "print",
+        ] {
             g.raw_set(name, Value::Nil).map_err(lua_setup)?;
         }
-        Ok(Self { lua, limits, budget, libs })
+        Ok(Self {
+            lua,
+            limits,
+            budget,
+            libs,
+        })
     }
 
     /// Instructions used by the last call (approximate, in steps of 1000).
@@ -195,7 +223,9 @@ impl Sandbox {
     /// Compile `source` without running it. Used by extension validation.
     pub fn check_syntax(&self, chunk_name: &str, source: &str) -> Result<(), ScriptError> {
         if source.as_bytes().first() == Some(&0x1b) {
-            return Err(ScriptError::Syntax { message: "precompiled Lua bytecode is not allowed".into() });
+            return Err(ScriptError::Syntax {
+                message: "precompiled Lua bytecode is not allowed".into(),
+            });
         }
         let env = self.lua.create_table().map_err(runtime)?;
         self.lua
@@ -205,7 +235,9 @@ impl Sandbox {
             .set_environment(env)
             .into_function()
             .map(|_| ())
-            .map_err(|e| ScriptError::Syntax { message: clean_message(&e) })
+            .map_err(|e| ScriptError::Syntax {
+                message: clean_message(&e),
+            })
     }
 
     /// Build a fresh environment for one effect with the given API table.
@@ -221,12 +253,23 @@ impl Sandbox {
 
     /// Load an effect chunk and run its top level. The chunk must return a
     /// table with an `execute` function.
-    pub fn load_effect(&self, chunk_name: &str, source: &str, api: Table) -> Result<Table, ScriptError> {
+    pub fn load_effect(
+        &self,
+        chunk_name: &str,
+        source: &str,
+        api: Table,
+    ) -> Result<Table, ScriptError> {
         self.load_module(chunk_name, source, api, &["execute"])
     }
 
     /// Load a chunk that must return a table with the named functions.
-    pub fn load_module(&self, chunk_name: &str, source: &str, api: Table, functions: &[&str]) -> Result<Table, ScriptError> {
+    pub fn load_module(
+        &self,
+        chunk_name: &str,
+        source: &str,
+        api: Table,
+        functions: &[&str],
+    ) -> Result<Table, ScriptError> {
         self.check_syntax(chunk_name, source)?;
         let env = self.environment(api).map_err(runtime)?;
         let f = self
@@ -236,23 +279,34 @@ impl Sandbox {
             .set_mode(ChunkMode::Text)
             .set_environment(env)
             .into_function()
-            .map_err(|e| ScriptError::Syntax { message: clean_message(&e) })?;
+            .map_err(|e| ScriptError::Syntax {
+                message: clean_message(&e),
+            })?;
         let v: Value = self.call_limited(&f, MultiValue::new())?;
         match v {
             Value::Table(t) => {
                 for name in functions {
                     if !matches!(t.raw_get::<Value>(*name), Ok(Value::Function(_))) {
-                        return Err(ScriptError::InvalidEffect { message: format!("effect table has no {name} function") });
+                        return Err(ScriptError::InvalidEffect {
+                            message: format!("effect table has no {name} function"),
+                        });
                     }
                 }
                 Ok(t)
             }
-            _ => Err(ScriptError::InvalidEffect { message: "effect script must return a table".into() }),
+            _ => Err(ScriptError::InvalidEffect {
+                message: "effect script must return a table".into(),
+            }),
         }
     }
 
     /// Run a chunk directly (used by tests and the API playground).
-    pub fn run_chunk(&self, chunk_name: &str, source: &str, api: Table) -> Result<Value, ScriptError> {
+    pub fn run_chunk(
+        &self,
+        chunk_name: &str,
+        source: &str,
+        api: Table,
+    ) -> Result<Value, ScriptError> {
         self.check_syntax(chunk_name, source)?;
         let env = self.environment(api).map_err(runtime)?;
         let f = self
@@ -262,7 +316,9 @@ impl Sandbox {
             .set_mode(ChunkMode::Text)
             .set_environment(env)
             .into_function()
-            .map_err(|e| ScriptError::Syntax { message: clean_message(&e) })?;
+            .map_err(|e| ScriptError::Syntax {
+                message: clean_message(&e),
+            })?;
         self.call_limited(&f, MultiValue::new())
     }
 
@@ -270,7 +326,9 @@ impl Sandbox {
     pub fn call_limited(&self, f: &Function, args: MultiValue) -> Result<Value, ScriptError> {
         self.budget.used.set(0);
         self.budget.max.set(self.limits.instructions);
-        self.budget.deadline.set(Some(Instant::now() + self.limits.wall_clock));
+        self.budget
+            .deadline
+            .set(Some(Instant::now() + self.limits.wall_clock));
         *self.budget.tripped.borrow_mut() = None;
         *self.budget.denied.borrow_mut() = None;
 
@@ -295,7 +353,9 @@ impl Sandbox {
                 if is_memory_error(&e) {
                     return Err(ScriptError::MemoryLimit);
                 }
-                Err(ScriptError::Runtime { message: clean_message(&e) })
+                Err(ScriptError::Runtime {
+                    message: clean_message(&e),
+                })
             }
         }
     }
@@ -321,7 +381,9 @@ fn freeze(lua: &Lua, t: Table) -> mlua::Result<Table> {
     mt.raw_set(
         "__newindex",
         lua.create_function(|_, _: MultiValue| -> mlua::Result<()> {
-            Err(mlua::Error::RuntimeError("attempt to modify a read-only table".into()))
+            Err(mlua::Error::RuntimeError(
+                "attempt to modify a read-only table".into(),
+            ))
         })?,
     )?;
     mt.raw_set("__metatable", "locked")?;
@@ -333,7 +395,20 @@ fn freeze(lua: &Lua, t: Table) -> mlua::Result<Table> {
 fn build_libs(lua: &Lua, limits: &Limits, budget: Rc<Budget>) -> mlua::Result<Table> {
     let g = lua.globals();
     let libs = lua.create_table()?;
-    for name in ["assert", "error", "ipairs", "next", "pairs", "select", "tonumber", "tostring", "type", "rawequal", "rawlen", "getmetatable"] {
+    for name in [
+        "assert",
+        "error",
+        "ipairs",
+        "next",
+        "pairs",
+        "select",
+        "tonumber",
+        "tostring",
+        "type",
+        "rawequal",
+        "rawlen",
+        "getmetatable",
+    ] {
         libs.raw_set(name, g.raw_get::<Value>(name)?)?;
     }
 
@@ -344,7 +419,9 @@ fn build_libs(lua: &Lua, limits: &Limits, budget: Rc<Budget>) -> mlua::Result<Ta
         lua.create_function(move |_, (t, mt): (Table, Value)| {
             if let Value::Table(m) = &mt {
                 if !matches!(m.raw_get::<Value>("__gc")?, Value::Nil) {
-                    return Err(mlua::Error::RuntimeError("__gc metamethods are not allowed".into()));
+                    return Err(mlua::Error::RuntimeError(
+                        "__gc metamethods are not allowed".into(),
+                    ));
                 }
             }
             real_setmt.call::<Table>((t, mt))
@@ -436,8 +513,12 @@ fn build_libs(lua: &Lua, limits: &Limits, budget: Rc<Budget>) -> mlua::Result<Ta
             string_copy.raw_set(
                 key.as_str(),
                 lua.create_function(move |_, args: MultiValue| {
-                    let subject = args.front().and_then(|v| v.as_string().map(|s| s.as_bytes().len()));
-                    let pattern = args.get(1).and_then(|v| v.as_string().map(|s| s.as_bytes().to_vec()));
+                    let subject = args
+                        .front()
+                        .and_then(|v| v.as_string().map(|s| s.as_bytes().len()));
+                    let pattern = args
+                        .get(1)
+                        .and_then(|v| v.as_string().map(|s| s.as_bytes().to_vec()));
                     if let Some(len) = subject {
                         if len > lim.max_pattern_subject {
                             return Err(mlua::Error::RuntimeError(format!(
@@ -518,11 +599,18 @@ fn clean_message(e: &mlua::Error) -> String {
         mlua::Error::RuntimeError(m) => m.clone(),
         other => other.to_string(),
     };
-    s.lines().next().unwrap_or("").replace(LIMIT_MARKER, "").trim().to_string()
+    s.lines()
+        .next()
+        .unwrap_or("")
+        .replace(LIMIT_MARKER, "")
+        .trim()
+        .to_string()
 }
 
 fn runtime(e: mlua::Error) -> ScriptError {
-    ScriptError::Runtime { message: clean_message(&e) }
+    ScriptError::Runtime {
+        message: clean_message(&e),
+    }
 }
 
 fn lua_setup(e: mlua::Error) -> CoreError {

@@ -28,7 +28,7 @@ User data on disk: config.json, project folders (project.json + game.db + assets
 
 | Module | Responsibility | Docs |
 | --- | --- | --- |
-| `addons` | `.cfaddon` packages: manifest, safe reader, bundled effect and content checks (install, export and updates follow) | [addons.md](addons.md) |
+| `addons` | `.cfaddon` packages: manifest, safe reader, checks, install with conflict choices and preview, provenance, the demo as an official addon (export and updates follow) | [addons.md](addons.md) |
 | `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |
 | `project` | Create, open, save, duplicate, list and validate projects; single-writer lock | [project-format.md](project-format.md) |
 | `db` | Per-project SQLite: connection, migrations, transactions, integrity checks | [database.md](database.md) |

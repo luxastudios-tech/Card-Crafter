@@ -95,9 +95,21 @@ pub fn build(snapshot: &SetupSnapshot, name: &str) -> RulesetFile {
         .templates
         .iter()
         .map(|t| {
-            let latest = snapshot.template_info.iter().find(|i| i.id == t.id).map(|i| i.latest_version);
-            let published = snapshot.template_versions.iter().find(|v| v.template_id == t.id && Some(v.version) == latest);
-            SetupItem { data: published.map(|v| v.data.clone()).unwrap_or_else(|| t.data.clone()), ..t.clone() }
+            let latest = snapshot
+                .template_info
+                .iter()
+                .find(|i| i.id == t.id)
+                .map(|i| i.latest_version);
+            let published = snapshot
+                .template_versions
+                .iter()
+                .find(|v| v.template_id == t.id && Some(v.version) == latest);
+            SetupItem {
+                data: published
+                    .map(|v| v.data.clone())
+                    .unwrap_or_else(|| t.data.clone()),
+                ..t.clone()
+            }
         })
         .collect();
     let items = [
@@ -111,7 +123,12 @@ pub fn build(snapshot: &SetupSnapshot, name: &str) -> RulesetFile {
     ]
     .into_iter()
     .flatten()
-    .map(|i| FileItem { id: i.id.clone(), kind: i.kind, name: i.name.clone(), data: i.data.clone() })
+    .map(|i| FileItem {
+        id: i.id.clone(),
+        kind: i.kind,
+        name: i.name.clone(),
+        data: i.data.clone(),
+    })
     .collect();
     RulesetFile {
         format: FORMAT.into(),
@@ -134,17 +151,24 @@ pub fn export(project: &Project, dest: &Path) -> CoreResult<()> {
 pub fn read_file(path: &Path) -> CoreResult<RulesetFile> {
     let meta = std::fs::metadata(path).at(path)?;
     if meta.len() > MAX_FILE_BYTES {
-        return Err(CoreError::Validation("rule set file is larger than 20 MB".into()));
+        return Err(CoreError::Validation(
+            "rule set file is larger than 20 MB".into(),
+        ));
     }
     let bytes = std::fs::read(path).at(path)?;
     parse(&bytes, path)
 }
 
 pub fn parse(bytes: &[u8], path: &Path) -> CoreResult<RulesetFile> {
-    let f: RulesetFile =
-        serde_json::from_slice(bytes).map_err(|e| CoreError::Json { path: path.into(), message: e.to_string() })?;
+    let f: RulesetFile = serde_json::from_slice(bytes).map_err(|e| CoreError::Json {
+        path: path.into(),
+        message: e.to_string(),
+    })?;
     if f.format != FORMAT {
-        return Err(CoreError::Validation(format!("this is not a CardForge rule set (format \"{}\")", f.format)));
+        return Err(CoreError::Validation(format!(
+            "this is not a CardForge rule set (format \"{}\")",
+            f.format
+        )));
     }
     if f.format_version > FORMAT_VERSION {
         return Err(CoreError::TooNew {
@@ -155,8 +179,14 @@ pub fn parse(bytes: &[u8], path: &Path) -> CoreResult<RulesetFile> {
     Ok(f)
 }
 
-pub fn import(project: &Project, file: &RulesetFile, opts: ImportOptions) -> CoreResult<ImportReport> {
-    project.db().with_transaction(|tx| import_tx(tx, file, opts, false))
+pub fn import(
+    project: &Project,
+    file: &RulesetFile,
+    opts: ImportOptions,
+) -> CoreResult<ImportReport> {
+    project
+        .db()
+        .with_transaction(|tx| import_tx(tx, file, opts, false))
 }
 
 /// Replace every string equal to a key of `map` (values and object keys).
@@ -184,7 +214,11 @@ fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings:
     let missing = |id: &serde_json::Value| id.as_str().is_some_and(|s| !assets.contains(s));
     if item.kind == SetupKind::Template {
         let mut dropped = 0;
-        if let Some(list) = item.data.get_mut("components").and_then(|c| c.as_array_mut()) {
+        if let Some(list) = item
+            .data
+            .get_mut("components")
+            .and_then(|c| c.as_array_mut())
+        {
             for c in list {
                 if c.get("imageAssetId").is_some_and(missing) {
                     c["imageAssetId"] = serde_json::Value::Null;
@@ -211,13 +245,18 @@ fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings:
     if let Some(icon) = item.data.get("iconAssetId") {
         if missing(icon) {
             item.data["iconAssetId"] = serde_json::Value::Null;
-            warnings.push(format!("\"{}\": its icon is not in this project and was left out", item.name));
+            warnings.push(format!(
+                "\"{}\": its icon is not in this project and was left out",
+                item.name
+            ));
         }
     }
     if item.kind == SetupKind::CardType {
         if let Some(fields) = item.data.get_mut("fields").and_then(|f| f.as_array_mut()) {
             for f in fields {
-                if f.get("kind").and_then(|k| k.as_str()) == Some("image") && f.get("default").is_some_and(missing) {
+                if f.get("kind").and_then(|k| k.as_str()) == Some("image")
+                    && f.get("default").is_some_and(missing)
+                {
                     if let Some(o) = f.as_object_mut() {
                         o.remove("default");
                     }
@@ -227,7 +266,12 @@ fn strip_missing_assets(item: &mut FileItem, assets: &HashSet<String>, warnings:
     }
 }
 
-pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOptions, demo: bool) -> CoreResult<ImportReport> {
+pub(crate) fn import_tx(
+    tx: &Transaction<'_>,
+    file: &RulesetFile,
+    opts: ImportOptions,
+    demo: bool,
+) -> CoreResult<ImportReport> {
     let mut report = ImportReport::default();
     let mut items = file.items.clone();
 
@@ -236,10 +280,14 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
     for it in &items {
         validate::uuid(&it.id)?;
         if !seen_ids.insert(it.id.clone()) {
-            return Err(CoreError::Validation(format!("the file lists id {} twice", it.id)));
+            return Err(CoreError::Validation(format!(
+                "the file lists id {} twice",
+                it.id
+            )));
         }
         validate::item_name(&it.name, it.kind.label())?;
-        validate::item_data(it.kind, &it.data).map_err(|e| CoreError::Validation(format!("\"{}\": {e}", it.name)))?;
+        validate::item_data(it.kind, &it.data)
+            .map_err(|e| CoreError::Validation(format!("\"{}\": {e}", it.name)))?;
     }
     if let Some(r) = &file.rules {
         validate::rules(r)?;
@@ -252,7 +300,12 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
     for k in SetupKind::ALL {
         let all = list_items(tx, k)?;
         existing_ids.insert(k, all.iter().map(|i| i.id.clone()).collect());
-        existing_names.insert(k, all.into_iter().map(|i| (i.name.to_lowercase(), i.id)).collect());
+        existing_names.insert(
+            k,
+            all.into_iter()
+                .map(|i| (i.name.to_lowercase(), i.id))
+                .collect(),
+        );
     }
     #[derive(PartialEq)]
     enum Plan {
@@ -280,7 +333,9 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
     // 3. Remap references and drop icons that are not in this project.
     let assets: HashSet<String> = {
         let mut stmt = tx.prepare("SELECT id FROM assets")?;
-        let ids = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<_, _>>()?;
+        let ids = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
         ids
     };
     for it in items.iter_mut() {
@@ -298,12 +353,16 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
     let configured = load_rules_row(tx)?.is_some();
     report.rules = match (&rules, configured) {
         (None, _) => "The file has no game rules.".into(),
-        (Some(_), false) if opts.include_rules || opts.replace_rules => "Game rules imported.".into(),
+        (Some(_), false) if opts.include_rules || opts.replace_rules => {
+            "Game rules imported.".into()
+        }
         (Some(_), true) if opts.replace_rules => "Game rules replaced.".into(),
         (Some(_), true) => "This project's existing game rules were kept.".into(),
         (Some(_), false) => "Game rules were not imported.".into(),
     };
-    let rules_written = rules.is_some() && ((!configured && (opts.include_rules || opts.replace_rules)) || (configured && opts.replace_rules));
+    let rules_written = rules.is_some()
+        && ((!configured && (opts.include_rules || opts.replace_rules))
+            || (configured && opts.replace_rules));
     if let Some(r) = &rules {
         if rules_written {
             tx.execute(
@@ -322,8 +381,11 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
         let name = it.name.trim();
         match plan {
             Plan::Insert => {
-                let next: i64 =
-                    tx.query_row(&format!("SELECT coalesce(max(sort_order), -1) + 1 FROM {table}"), [], |r| r.get(0))?;
+                let next: i64 = tx.query_row(
+                    &format!("SELECT coalesce(max(sort_order), -1) + 1 FROM {table}"),
+                    [],
+                    |r| r.get(0),
+                )?;
                 tx.execute(
                     &format!(
                         "INSERT INTO {table}(id, name, sort_order, is_demo, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)"
@@ -340,16 +402,25 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
                     |r| r.get(0),
                 ))?;
                 if clash.is_some() {
-                    return Err(CoreError::AlreadyExists(format!("another {} is already named \"{name}\"", it.kind.label())));
+                    return Err(CoreError::AlreadyExists(format!(
+                        "another {} is already named \"{name}\"",
+                        it.kind.label()
+                    )));
                 }
                 tx.execute(
-                    &format!("UPDATE {table} SET name = ?2, data = ?3, updated_at = ?4 WHERE id = ?1"),
+                    &format!(
+                        "UPDATE {table} SET name = ?2, data = ?3, updated_at = ?4 WHERE id = ?1"
+                    ),
                     params![it.id, name, data, now],
                 )?;
-                report.replaced.push(format!("{} \"{name}\"", it.kind.label()));
+                report
+                    .replaced
+                    .push(format!("{} \"{name}\"", it.kind.label()));
                 touched.push((it.kind, it.id.clone()));
             }
-            Plan::Keep => report.kept_existing.push(format!("{} \"{name}\"", it.kind.label())),
+            Plan::Keep => report
+                .kept_existing
+                .push(format!("{} \"{name}\"", it.kind.label())),
         }
     }
 
@@ -365,30 +436,54 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
     let broken: Vec<String> = refs::collect(&state)
         .into_iter()
         .filter(|r| {
-            touched.iter().any(|(k, id)| r.from.is(*k, id)) || (r.from.source_kind == "rules" && rules_written)
+            touched.iter().any(|(k, id)| r.from.is(*k, id))
+                || (r.from.source_kind == "rules" && rules_written)
         })
         .filter(|r| !state.resolves(&r.target))
-        .map(|r| format!("{}: {}", r.from.describe(), state.describe_missing(&r.target)))
+        .map(|r| {
+            format!(
+                "{}: {}",
+                r.from.describe(),
+                state.describe_missing(&r.target)
+            )
+        })
         .collect();
     if !broken.is_empty() {
-        let extra = if broken.iter().any(|b| b.contains("zone") || b.contains("phase")) {
+        let extra = if broken
+            .iter()
+            .any(|b| b.contains("zone") || b.contains("phase"))
+        {
             " Import the file's game rules too, or add the missing zones and phases first."
         } else {
             ""
         };
-        return Err(CoreError::Validation(format!("nothing was imported: {}.{extra}", broken.join("; "))));
+        return Err(CoreError::Validation(format!(
+            "nothing was imported: {}.{extra}",
+            broken.join("; ")
+        )));
     }
 
     // 7. Cards (demo content only). A card that does not fit is skipped.
     for c in &file.cards {
         let mut values = serde_json::Value::Object(c.values.clone());
         remap(&mut values, &map);
-        let card_type_id = map.get(&c.card_type_id).cloned().unwrap_or_else(|| c.card_type_id.clone());
-        let exists: i64 = tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [&c.id], |r| r.get(0))?;
-        let name_taken: i64 =
-            tx.query_row("SELECT count(*) FROM cards WHERE name = ?1 COLLATE NOCASE", [c.name.trim()], |r| r.get(0))?;
+        let card_type_id = map
+            .get(&c.card_type_id)
+            .cloned()
+            .unwrap_or_else(|| c.card_type_id.clone());
+        let exists: i64 =
+            tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [&c.id], |r| {
+                r.get(0)
+            })?;
+        let name_taken: i64 = tx.query_row(
+            "SELECT count(*) FROM cards WHERE name = ?1 COLLATE NOCASE",
+            [c.name.trim()],
+            |r| r.get(0),
+        )?;
         if exists > 0 || name_taken > 0 {
-            report.cards_skipped.push(format!("\"{}\" (already in the project)", c.name));
+            report
+                .cards_skipped
+                .push(format!("\"{}\" (already in the project)", c.name));
             continue;
         }
         let input = cards::CardInput {
@@ -397,7 +492,10 @@ pub(crate) fn import_tx(tx: &Transaction<'_>, file: &RulesetFile, opts: ImportOp
             name: c.name.clone(),
             values: values.as_object().cloned().unwrap_or_default(),
             parked: None,
-            template_id: c.template_id.as_ref().map(|t| Some(map.get(t).cloned().unwrap_or_else(|| t.clone()))),
+            template_id: c
+                .template_id
+                .as_ref()
+                .map(|t| Some(map.get(t).cloned().unwrap_or_else(|| t.clone()))),
             layout: None,
         };
         tx.execute_batch("SAVEPOINT import_card")?;

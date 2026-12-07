@@ -17,7 +17,9 @@ pub mod manifest;
 
 use crate::db::{self, Database, OpenReport};
 use crate::error::{CoreError, CoreResult, IoContext};
-use crate::fsutil::{self, now_iso, now_stamp, read_json, safe_folder_name, unique_path, write_json_atomic};
+use crate::fsutil::{
+    self, now_iso, now_stamp, read_json, safe_folder_name, unique_path, write_json_atomic,
+};
 use lock::ProjectLock;
 pub use manifest::{ProjectManifest, APP_VERSION, FORMAT_VERSION};
 use serde::Serialize;
@@ -31,10 +33,19 @@ pub const ASSET_KINDS: [&str; 5] = ["artwork", "icons", "backgrounds", "fonts", 
 
 /// Directories every project has. Missing ones are recreated on open.
 pub fn standard_dirs() -> Vec<String> {
-    let mut v: Vec<String> = ["database", "templates", "effects", "scripts", "decks", "exports", "backups", ".cardforge"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let mut v: Vec<String> = [
+        "database",
+        "templates",
+        "effects",
+        "scripts",
+        "decks",
+        "exports",
+        "backups",
+        ".cardforge",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
     v.extend(ASSET_KINDS.iter().map(|k| format!("assets/{k}")));
     v
 }
@@ -47,7 +58,10 @@ pub struct OpenOptions {
 
 impl Default for OpenOptions {
     fn default() -> Self {
-        Self { backup_on_open: true, keep_backups: 10 }
+        Self {
+            backup_on_open: true,
+            keep_backups: 10,
+        }
     }
 }
 
@@ -132,7 +146,10 @@ impl Project {
             db,
             read_only: false,
             _lock: Some(lock),
-            open_report: ProjectOpenReport { database: report, ..Default::default() },
+            open_report: ProjectOpenReport {
+                database: report,
+                ..Default::default()
+            },
         })
     }
 
@@ -146,13 +163,17 @@ impl Project {
         report.manifest_restored_from_backup = restored;
         let mut read_only_reason = match manifest.validate() {
             Ok(()) => None,
-            Err(CoreError::TooNew { required, current }) => {
-                Some(format!("saved by a newer CardForge ({required}; this is {current})"))
-            }
+            Err(CoreError::TooNew { required, current }) => Some(format!(
+                "saved by a newer CardForge ({required}; this is {current})"
+            )),
             Err(e) => return Err(e),
         };
 
-        let lock = if read_only_reason.is_none() { Some(ProjectLock::acquire(&root)?) } else { None };
+        let lock = if read_only_reason.is_none() {
+            Some(ProjectLock::acquire(&root)?)
+        } else {
+            None
+        };
 
         if read_only_reason.is_none() {
             for d in standard_dirs() {
@@ -181,7 +202,9 @@ impl Project {
                     db
                 }
                 Err(CoreError::TooNew { required, current }) => {
-                    read_only_reason = Some(format!("saved by a newer CardForge ({required}; this is {current})"));
+                    read_only_reason = Some(format!(
+                        "saved by a newer CardForge ({required}; this is {current})"
+                    ));
                     Database::open_read_only(&db_path)?
                 }
                 Err(e) => return Err(e),
@@ -190,7 +213,10 @@ impl Project {
 
         let problems = db.integrity_problems()?;
         if !problems.is_empty() {
-            return Err(CoreError::Validation(format!("database integrity check failed: {}", problems.join("; "))));
+            return Err(CoreError::Validation(format!(
+                "database integrity check failed: {}",
+                problems.join("; ")
+            )));
         }
         match db.get_meta("project_id")? {
             Some(id) if id == manifest.id => {}
@@ -200,7 +226,9 @@ impl Project {
                     manifest.id
                 )))
             }
-            None => report.warnings.push("database has no project id recorded".into()),
+            None => report
+                .warnings
+                .push("database has no project id recorded".into()),
         }
 
         let mut project = Project {
@@ -217,15 +245,36 @@ impl Project {
             if restored {
                 project.write_manifest()?;
             }
+            // Demo items of projects made before addons belong to the demo addon.
+            match project
+                .db
+                .with_transaction(crate::addons::demo::link_existing)
+            {
+                Ok(_) => {}
+                Err(e) => report
+                    .warnings
+                    .push(format!("could not link the demo content to its addon: {e}")),
+            }
+            if let Err(e) = project.sync_addons() {
+                report.warnings.push(format!(
+                    "could not update the addon list in project.json: {e}"
+                ));
+            }
             if opts.backup_on_open {
                 match crate::backup::create_backup(&project, "open") {
                     Ok(dir) => {
                         report.backup = Some(dir);
-                        if let Err(e) = crate::backup::prune_backups(&project.root, opts.keep_backups) {
-                            report.warnings.push(format!("could not prune old backups: {e}"));
+                        if let Err(e) =
+                            crate::backup::prune_backups(&project.root, opts.keep_backups)
+                        {
+                            report
+                                .warnings
+                                .push(format!("could not prune old backups: {e}"));
                         }
                     }
-                    Err(e) => report.warnings.push(format!("automatic backup failed: {e}")),
+                    Err(e) => report
+                        .warnings
+                        .push(format!("automatic backup failed: {e}")),
                 }
             }
         }
@@ -267,7 +316,11 @@ impl Project {
     }
 
     /// Update name and/or description, then save.
-    pub fn update_details(&mut self, name: Option<&str>, description: Option<&str>) -> CoreResult<()> {
+    pub fn update_details(
+        &mut self,
+        name: Option<&str>,
+        description: Option<&str>,
+    ) -> CoreResult<()> {
         self.ensure_writable()?;
         if let Some(n) = name {
             manifest::validate_name(n)?;
@@ -283,6 +336,33 @@ impl Project {
     pub fn set_extensions(&mut self, deps: Vec<manifest::ExtensionDependency>) -> CoreResult<()> {
         self.ensure_writable()?;
         self.manifest.extensions = deps;
+        self.save()
+    }
+
+    /// Make the `addons` list in project.json match the addons in the database.
+    pub fn sync_addons(&mut self) -> CoreResult<()> {
+        let addons: Vec<manifest::InstalledAddon> = {
+            let conn = self.db.conn();
+            let mut stmt =
+                conn.prepare("SELECT id, version, package_hash FROM addons ORDER BY id")?;
+            let rows = stmt.query_map([], |r| {
+                Ok(manifest::InstalledAddon {
+                    id: r.get(0)?,
+                    version: r.get(1)?,
+                    package_hash: r.get(2)?,
+                })
+            })?;
+            rows.collect::<Result<_, _>>()?
+        };
+        if addons != self.manifest.addons {
+            self.set_addons(addons)?;
+        }
+        Ok(())
+    }
+
+    pub fn set_addons(&mut self, addons: Vec<manifest::InstalledAddon>) -> CoreResult<()> {
+        self.ensure_writable()?;
+        self.manifest.addons = addons;
         self.save()
     }
 
@@ -317,13 +397,13 @@ impl Project {
 /// Read `project.json`; if it is missing or unreadable, fall back to `project.json.bak`.
 fn read_manifest_with_fallback(root: &Path) -> CoreResult<(ProjectManifest, bool)> {
     let main = root.join(MANIFEST_FILE);
-    let primary_err = match read_json::<serde_json::Value>(&main).and_then(manifest::parse_manifest) {
+    let primary_err = match read_json::<serde_json::Value>(&main).and_then(manifest::parse_manifest)
+    {
         Ok(m) => return Ok((m, false)),
         Err(e @ CoreError::TooNew { .. }) => {
             // Parseable but newer: still load it (read-only decided by caller).
             let v = read_json::<serde_json::Value>(&main)?;
-            let m: ProjectManifest = serde_json::from_value(v)
-                .map_err(|_| e)?;
+            let m: ProjectManifest = serde_json::from_value(v).map_err(|_| e)?;
             return Ok((m, false));
         }
         Err(e) => e,
@@ -336,7 +416,10 @@ fn read_manifest_with_fallback(root: &Path) -> CoreResult<(ProjectManifest, bool
         }
     }
     if !main.exists() {
-        return Err(CoreError::NotFound(format!("{} is not a CardForge project (no project.json)", root.display())));
+        return Err(CoreError::NotFound(format!(
+            "{} is not a CardForge project (no project.json)",
+            root.display()
+        )));
     }
     Err(primary_err)
 }
@@ -344,7 +427,11 @@ fn read_manifest_with_fallback(root: &Path) -> CoreResult<(ProjectManifest, bool
 /// Duplicate a project into a new folder under `dest_parent` with a new id.
 /// The source may be open in this process; its database is copied with
 /// `VACUUM INTO` so uncommitted WAL content is included consistently.
-pub fn duplicate(src_root: &Path, dest_parent: &Path, new_name: &str) -> CoreResult<ProjectSummary> {
+pub fn duplicate(
+    src_root: &Path,
+    dest_parent: &Path,
+    new_name: &str,
+) -> CoreResult<ProjectSummary> {
     manifest::validate_name(new_name)?;
     let (src_manifest, _) = read_manifest_with_fallback(src_root)?;
     src_manifest.validate()?;
@@ -355,9 +442,14 @@ pub fn duplicate(src_root: &Path, dest_parent: &Path, new_name: &str) -> CoreRes
     let dest = unique_path(&dest_parent.join(safe_folder_name(new_name)));
     let result = (|| -> CoreResult<ProjectSummary> {
         fsutil::copy_dir_filtered(src_root, &dest, &|rel| {
-            let first = rel.components().next().map(|c| c.as_os_str().to_string_lossy().to_string());
-            matches!(first.as_deref(), Some(".cardforge" | "backups" | "database" | "exports"))
-                || rel == Path::new(MANIFEST_FILE)
+            let first = rel
+                .components()
+                .next()
+                .map(|c| c.as_os_str().to_string_lossy().to_string());
+            matches!(
+                first.as_deref(),
+                Some(".cardforge" | "backups" | "database" | "exports")
+            ) || rel == Path::new(MANIFEST_FILE)
                 || rel == Path::new(MANIFEST_BACKUP_FILE)
         })?;
         for d in standard_dirs() {
@@ -417,9 +509,16 @@ pub struct ValidationReport {
 pub fn validate(root: &Path) -> ValidationReport {
     let mut findings = Vec::new();
     let mut summary = None;
-    let mut err = |m: String| findings.push(Finding { severity: Severity::Error, message: m });
+    let mut err = |m: String| {
+        findings.push(Finding {
+            severity: Severity::Error,
+            message: m,
+        })
+    };
 
-    let manifest = match read_json::<serde_json::Value>(&root.join(MANIFEST_FILE)).and_then(manifest::parse_manifest) {
+    let manifest = match read_json::<serde_json::Value>(&root.join(MANIFEST_FILE))
+        .and_then(manifest::parse_manifest)
+    {
         Ok(m) => Some(m),
         Err(CoreError::Io { .. }) if !root.join(MANIFEST_FILE).exists() => {
             err("project.json is missing".into());
@@ -451,7 +550,10 @@ pub fn validate(root: &Path) -> ValidationReport {
                 }
                 if let (Some(m), Ok(Some(id))) = (&manifest, db.get_meta("project_id")) {
                     if id != m.id {
-                        err(format!("database project id {id} does not match project.json id {}", m.id));
+                        err(format!(
+                            "database project id {id} does not match project.json id {}",
+                            m.id
+                        ));
                     }
                 }
             }
@@ -470,7 +572,12 @@ pub fn validate(root: &Path) -> ValidationReport {
         }
     }
     let ok = !findings.iter().any(|f| f.severity == Severity::Error);
-    ValidationReport { path: root.into(), ok, summary, findings }
+    ValidationReport {
+        path: root.into(),
+        ok,
+        summary,
+        findings,
+    }
 }
 
 /// One entry of a projects-directory scan.
@@ -494,15 +601,33 @@ pub fn list(dir: &Path) -> CoreResult<Vec<ListedProject>> {
         if !path.is_dir() || !path.join(MANIFEST_FILE).exists() {
             continue;
         }
-        let item = match read_json::<serde_json::Value>(&path.join(MANIFEST_FILE)).and_then(manifest::parse_manifest) {
-            Ok(m) => ListedProject { summary: Some(ProjectSummary::from((path.as_path(), &m))), path, error: None },
-            Err(e) => ListedProject { path, summary: None, error: Some(e.to_string()) },
+        let item = match read_json::<serde_json::Value>(&path.join(MANIFEST_FILE))
+            .and_then(manifest::parse_manifest)
+        {
+            Ok(m) => ListedProject {
+                summary: Some(ProjectSummary::from((path.as_path(), &m))),
+                path,
+                error: None,
+            },
+            Err(e) => ListedProject {
+                path,
+                summary: None,
+                error: Some(e.to_string()),
+            },
         };
         out.push(item);
     }
     out.sort_by(|a, b| {
-        let ka = a.summary.as_ref().map(|s| s.modified_at.clone()).unwrap_or_default();
-        let kb = b.summary.as_ref().map(|s| s.modified_at.clone()).unwrap_or_default();
+        let ka = a
+            .summary
+            .as_ref()
+            .map(|s| s.modified_at.clone())
+            .unwrap_or_default();
+        let kb = b
+            .summary
+            .as_ref()
+            .map(|s| s.modified_at.clone())
+            .unwrap_or_default();
         kb.cmp(&ka)
     });
     Ok(out)

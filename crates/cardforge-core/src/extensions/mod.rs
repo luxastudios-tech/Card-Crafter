@@ -81,15 +81,24 @@ impl Registry {
     /// Look up an effect by id, following `replaces` aliases so that cards made
     /// with a custom effect keep working after it is adopted as official.
     pub fn resolve(&self, id: &str) -> Option<&DiscoveredEffect> {
-        self.available().find(|e| e.id.as_deref() == Some(id)).or_else(|| {
-            self.available()
-                .find(|e| e.manifest.as_ref().is_some_and(|m| m.replaces.iter().any(|r| r == id)))
-        })
+        self.available()
+            .find(|e| e.id.as_deref() == Some(id))
+            .or_else(|| {
+                self.available().find(|e| {
+                    e.manifest
+                        .as_ref()
+                        .is_some_and(|m| m.replaces.iter().any(|r| r == id))
+                })
+            })
     }
 
     pub fn counts(&self) -> (usize, usize, usize) {
         let c = |s| self.effects.iter().filter(|e| e.status == s).count();
-        (c(EffectStatus::Valid), c(EffectStatus::Incompatible), c(EffectStatus::Invalid))
+        (
+            c(EffectStatus::Valid),
+            c(EffectStatus::Incompatible),
+            c(EffectStatus::Invalid),
+        )
     }
 }
 
@@ -109,9 +118,18 @@ fn scan_source(source: EffectSource, dir: &Path, sandbox: &Sandbox) -> Vec<Disco
     };
     let mut folders: Vec<PathBuf> = entries
         .filter_map(Result::ok)
-        .filter(|e| e.file_type().map(|t| t.is_dir() && !t.is_symlink()).unwrap_or(false))
+        .filter(|e| {
+            e.file_type()
+                .map(|t| t.is_dir() && !t.is_symlink())
+                .unwrap_or(false)
+        })
         .map(|e| e.path())
-        .filter(|p| !p.file_name().unwrap_or_default().to_string_lossy().starts_with('.'))
+        .filter(|p| {
+            !p.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .starts_with('.')
+        })
         .collect();
     folders.sort();
     for folder in folders {
@@ -137,7 +155,8 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
     let raw = match fs::read(&mpath) {
         Ok(b) => b,
         Err(_) => {
-            d.errors.push(format!("{MANIFEST_FILE} not found in this folder"));
+            d.errors
+                .push(format!("{MANIFEST_FILE} not found in this folder"));
             return d;
         }
     };
@@ -161,15 +180,20 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
             Err(e) => d.errors.push(e),
             Ok(entry) => match fs::metadata(&entry) {
                 Err(_) => d.errors.push(format!("entry file {} not found", m.entry)),
-                Ok(meta) if meta.len() > MAX_ENTRY_BYTES => {
-                    d.errors.push(format!("entry file is larger than {} KB", MAX_ENTRY_BYTES / 1024))
-                }
+                Ok(meta) if meta.len() > MAX_ENTRY_BYTES => d.errors.push(format!(
+                    "entry file is larger than {} KB",
+                    MAX_ENTRY_BYTES / 1024
+                )),
                 Ok(_) => match fs::read(&entry) {
                     Err(e) => d.errors.push(format!("entry file unreadable: {e}")),
                     Ok(bytes) => match String::from_utf8(bytes) {
-                        Err(_) => d.errors.push("entry file is not UTF-8 text (bytecode is not allowed)".into()),
+                        Err(_) => d
+                            .errors
+                            .push("entry file is not UTF-8 text (bytecode is not allowed)".into()),
                         Ok(src) => {
-                            if let Err(e) = sandbox.check_syntax(&format!("{}/{}", m.id, m.entry), &src) {
+                            if let Err(e) =
+                                sandbox.check_syntax(&format!("{}/{}", m.id, m.entry), &src)
+                            {
                                 d.errors.push(e.to_string());
                             }
                         }
@@ -207,12 +231,15 @@ fn resolve_active(mut effects: Vec<DiscoveredEffect>) -> Registry {
             .iter()
             .max_by(|&&a, &&b| {
                 let (ea, eb) = (&effects[a], &effects[b]);
-                eb.source.cmp(&ea.source).then_with(|| version_of(ea).cmp(&version_of(eb)))
+                eb.source
+                    .cmp(&ea.source)
+                    .then_with(|| version_of(ea).cmp(&version_of(eb)))
             })
             .expect("non-empty");
         effects[best].active = true;
         if idxs.len() > 1 {
-            let sources: std::collections::BTreeSet<_> = idxs.iter().map(|&i| effects[i].source).collect();
+            let sources: std::collections::BTreeSet<_> =
+                idxs.iter().map(|&i| effects[i].source).collect();
             conflicts.push(Conflict {
                 id,
                 folders: idxs.iter().map(|&i| effects[i].folder.clone()).collect(),
@@ -229,5 +256,8 @@ fn resolve_active(mut effects: Vec<DiscoveredEffect>) -> Registry {
 }
 
 fn version_of(e: &DiscoveredEffect) -> semver::Version {
-    e.version.as_deref().and_then(|v| semver::Version::parse(v).ok()).unwrap_or(semver::Version::new(0, 0, 0))
+    e.version
+        .as_deref()
+        .and_then(|v| semver::Version::parse(v).ok())
+        .unwrap_or(semver::Version::new(0, 0, 0))
 }
