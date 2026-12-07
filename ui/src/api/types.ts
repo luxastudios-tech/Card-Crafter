@@ -470,7 +470,7 @@ export interface GameRules {
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean };
   winConditions: WinCondition[];
-  deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
+  deck: DeckRules;
   /** Checked by the engine after every action. */
   stateChecks?: StateCheck[];
   /** Default way element costs are paid; missing means element pools. */
@@ -1028,4 +1028,86 @@ export interface InstalledAddon {
 export interface AddonProjectView {
   project: ProjectView;
   install: InstallReport;
+}
+
+// ---------------------------------------------------------------- decks
+
+export interface DeckCardFilter {
+  cardTypeId?: string | null;
+  elementId?: string | null;
+  keywordId?: string | null;
+  rarityId?: string | null;
+  tag?: string | null;
+}
+
+/** A custom deck-building rule: how many matching cards a deck may or must have. */
+export interface DeckRule {
+  name: string;
+  filter: DeckCardFilter;
+  min?: number | null;
+  max?: number | null;
+}
+
+export interface DeckRules {
+  minSize: number;
+  maxSize: number | null;
+  maxCopies: number | null;
+  maxCopiesByRarity: Record<string, number>;
+  /** Elements decks may use; missing or empty allows every element. */
+  allowedElements?: string[];
+  maxElements?: number | null;
+  custom?: DeckRule[];
+}
+
+export interface DeckEntry {
+  cardId: string;
+  count: number;
+}
+
+export interface Deck {
+  id: string;
+  name: string;
+  description: string;
+  isDemo: boolean;
+  cards: DeckEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeckInput {
+  id?: string | null;
+  name: string;
+  description: string;
+  cards: DeckEntry[];
+}
+
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule";
+
+export interface DeckProblem {
+  kind: DeckProblemKind;
+  message: string;
+  cardIds?: string[];
+}
+
+export interface DeckRuleCount {
+  name: string;
+  count: number;
+  min: number | null;
+  max: number | null;
+}
+
+export interface DeckReport {
+  valid: boolean;
+  size: number;
+  minSize: number;
+  maxSize: number | null;
+  elements: string[];
+  rules: DeckRuleCount[];
+  problems: DeckProblem[];
+}
+
+export interface DeckImport {
+  deck: Deck;
+  matchedByName: string[];
+  unmatched: string[];
 }

@@ -6,6 +6,7 @@ use crate::state::AppState;
 use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
+use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
 use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
@@ -136,7 +137,7 @@ pub fn create_project(state: State<'_, AppState>, name: String, description: Str
     *state.project() = None;
     let mut p = Project::create(&dir, &name, &description)?;
     if include_demo.unwrap_or(false) {
-        if let Err(e) = setup::demo::add(&p) {
+        if let Err(e) = setup::demo::add(&p).and_then(|_| decks::add_demo(&p)) {
             // The project itself is fine; report the demo problem without failing creation.
             tracing::warn!(error = %e, "could not add demo content");
             p.open_report.warnings.push(format!("the demo content could not be added: {e}"));
@@ -475,18 +476,20 @@ pub fn save_rules(state: State<'_, AppState>, rules: GameRules) -> Cmd<GameRules
 #[tauri::command]
 pub fn add_demo_content(state: State<'_, AppState>) -> Cmd<ruleset::ImportReport> {
     state.with_project(|p| {
-        let r = setup::demo::add(p)?;
+        let report = setup::demo::add(p)?;
+        decks::add_demo(p)?;
         sync_addons(p);
-        Ok(r)
+        Ok(report)
     })
 }
 
 #[tauri::command]
 pub fn remove_demo_content(state: State<'_, AppState>, confirmed: bool) -> Cmd<setup::demo::RemovalReport> {
     state.with_project(|p| {
-        let r = setup::demo::remove(p, confirmed)?;
+        let report = setup::demo::remove(p, confirmed)?;
+        decks::remove_demo(p)?;
         sync_addons(p);
-        Ok(r)
+        Ok(report)
     })
 }
 
@@ -611,6 +614,60 @@ pub fn import_ruleset(state: State<'_, AppState>, file: PathBuf, options: rulese
     }
     let f = ruleset::read_file(&file)?;
     state.with_project(|p| ruleset::import(p, &f, options))
+}
+
+// ---------------------------------------------------------- decks
+
+#[tauri::command]
+pub fn list_decks(state: State<'_, AppState>) -> Cmd<Vec<Deck>> {
+    state.with_project(|p| decks::list(p.db()))
+}
+
+#[tauri::command]
+pub fn get_deck(state: State<'_, AppState>, id: String) -> Cmd<Deck> {
+    state.with_project(|p| decks::get(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn save_deck(state: State<'_, AppState>, input: DeckInput) -> Cmd<Deck> {
+    state.with_project(|p| decks::save(p, input))
+}
+
+#[tauri::command]
+pub fn rename_deck(state: State<'_, AppState>, id: String, name: String) -> Cmd<Deck> {
+    state.with_project(|p| decks::rename(p, &id, &name))
+}
+
+#[tauri::command]
+pub fn duplicate_deck(state: State<'_, AppState>, id: String) -> Cmd<Deck> {
+    state.with_project(|p| decks::duplicate(p, &id))
+}
+
+#[tauri::command]
+pub fn delete_deck(state: State<'_, AppState>, id: String, confirmed: bool) -> Cmd<()> {
+    state.with_project(|p| decks::delete(p, &id, confirmed))
+}
+
+/// Check cards against the deck rules (a saved deck, or the editor's draft).
+#[tauri::command]
+pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>) -> Cmd<DeckReport> {
+    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards)))
+}
+
+#[tauri::command]
+pub fn check_deck(state: State<'_, AppState>, id: String) -> Cmd<DeckReport> {
+    state.with_project(|p| decks::check_deck(p, &id))
+}
+
+#[tauri::command]
+pub fn export_deck(state: State<'_, AppState>, id: String, dest_file: PathBuf) -> Cmd<PathBuf> {
+    state.with_project(|p| decks::export_to(p, &id, &dest_file).map(|_| dest_file.clone()))
+}
+
+#[tauri::command]
+pub fn import_deck(state: State<'_, AppState>, file: PathBuf) -> Cmd<DeckImport> {
+    let f = decks::read_file(&file)?;
+    state.with_project(|p| decks::import(p, &f))
 }
 
 #[tauri::command]

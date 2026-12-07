@@ -26,20 +26,8 @@ fn new_database_gets_latest_schema() {
         Database::open(&d.path().join("game.db"), &d.path().join("backups")).unwrap();
     assert_eq!(db.schema_version().unwrap(), db::latest_version());
     assert_eq!(report.from_version, 0);
-    assert_eq!(
-        report.applied,
-        vec![
-            "0001_init".to_string(),
-            "0002_game_setup".to_string(),
-            "0003_card_management".to_string(),
-            "0004_templates".to_string(),
-            "0006_addons".to_string()
-        ]
-    );
-    assert!(
-        report.pre_migration_backup.is_none(),
-        "nothing to back up for a brand new database"
-    );
+    assert_eq!(report.applied, vec!["0001_init".to_string(), "0002_game_setup".to_string(), "0003_card_management".to_string(), "0004_templates".to_string(), "0005_decks".to_string(), "0006_addons".to_string()]);
+    assert!(report.pre_migration_backup.is_none(), "nothing to back up for a brand new database");
     let tables: Vec<String> = db
         .conn()
         .prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")
@@ -48,19 +36,8 @@ fn new_database_gets_latest_schema() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    for t in [
-        "assets",
-        "audit_log",
-        "extension_refs",
-        "meta",
-        "card_types",
-        "cards",
-        "game_rules",
-    ] {
-        assert!(
-            tables.contains(&t.to_string()),
-            "{t} missing from {tables:?}"
-        );
+    for t in ["assets", "audit_log", "extension_refs", "meta", "card_types", "cards", "game_rules", "decks", "addons", "addon_items"] {
+        assert!(tables.contains(&t.to_string()), "{t} missing from {tables:?}");
     }
     let fk: i64 = db
         .conn()

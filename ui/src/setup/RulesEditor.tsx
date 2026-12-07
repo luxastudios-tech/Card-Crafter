@@ -1,7 +1,7 @@
 // Editor for the project's game rules document.
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import type { DeckCardFilter, DeckRule, DeckRules, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
@@ -332,7 +332,7 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
             </div>
           </>
         )}
-        <p className="muted small">Decks are checked against these limits when the Deck Builder arrives.</p>
+        <DeckLimits rules={rules} snap={snap} disabled={disabled} onChange={(deck) => set({ deck })} />
       </fieldset>
 
       <fieldset>
@@ -351,5 +351,112 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
         </button>
       </div>
     </div>
+  );
+}
+
+/** Drop empty optional deck settings so an untouched rule set stays unchanged. */
+function tidyDeck(d: DeckRules): DeckRules {
+  const out = { ...d };
+  if (!out.allowedElements?.length) delete out.allowedElements;
+  if (out.maxElements === null || out.maxElements === undefined) delete out.maxElements;
+  if (!out.custom?.length) delete out.custom;
+  return out;
+}
+
+const FILTER_KINDS: { key: keyof DeckCardFilter; label: string }[] = [
+  { key: "cardTypeId", label: "Card type" },
+  { key: "elementId", label: "Element" },
+  { key: "keywordId", label: "Keyword" },
+  { key: "rarityId", label: "Rarity" },
+  { key: "tag", label: "Tag" },
+];
+
+function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (d: DeckRules) => void }) {
+  const deck = rules.deck;
+  const allowed = deck.allowedElements ?? [];
+  const custom = deck.custom ?? [];
+  const change = (patch: Partial<DeckRules>) => onChange(tidyDeck({ ...deck, ...patch }));
+  const setRule = (i: number, r: DeckRule) => change({ custom: custom.map((x, j) => (j === i ? r : x)) });
+  const options = (key: keyof DeckCardFilter) =>
+    key === "cardTypeId" ? snap.cardTypes : key === "elementId" ? snap.elements : key === "keywordId" ? snap.keywords : key === "rarityId" ? snap.rarities : [];
+
+  return (
+    <>
+      {snap.elements.length > 0 && (
+        <>
+          <p className="small">Elements decks may use (none ticked = every element)</p>
+          <div className="row wrap">
+            {snap.elements.map((e) => (
+              <Check
+                key={e.id}
+                label={e.name}
+                checked={allowed.includes(e.id)}
+                disabled={disabled}
+                onChange={(on) => change({ allowedElements: on ? [...allowed, e.id] : allowed.filter((x) => x !== e.id) })}
+              />
+            ))}
+          </div>
+          <div className="row wrap">
+            <NumberInput label="Most elements in one deck" value={deck.maxElements ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => change({ maxElements: v })} />
+          </div>
+        </>
+      )}
+      <p className="small">Custom rules: how many cards of a kind a deck must or may have</p>
+      {custom.map((r, i) => {
+        const kind = FILTER_KINDS.find((k) => r.filter[k.key] !== undefined && r.filter[k.key] !== null)?.key ?? "cardTypeId";
+        const value = r.filter[kind] ?? "";
+        return (
+          <div className="row wrap" key={i} data-testid="deck-rule">
+            <label>
+              Name
+              <input value={r.name} maxLength={60} disabled={disabled} placeholder="e.g. Spells" onChange={(e) => setRule(i, { ...r, name: e.target.value })} />
+            </label>
+            <label>
+              Counts cards by
+              <select value={kind} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { [e.target.value]: "" } })}>
+                {FILTER_KINDS.map((k) => (
+                  <option key={k.key} value={k.key}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {kind === "tag" ? (
+              <label>
+                Tag
+                <input value={value} maxLength={40} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { tag: e.target.value } })} />
+              </label>
+            ) : (
+              <label>
+                {FILTER_KINDS.find((k) => k.key === kind)?.label}
+                <select value={value} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { [kind]: e.target.value } })}>
+                  <option value="">Choose…</option>
+                  {options(kind).map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <NumberInput label="At least" value={r.min ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, min: v })} />
+            <NumberInput label="At most" value={r.max ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, max: v })} />
+            <button type="button" className="link danger-text" disabled={disabled} onClick={() => change({ custom: custom.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
+        );
+      })}
+      <div>
+        <button
+          type="button"
+          disabled={disabled || custom.length >= 30}
+          onClick={() => change({ custom: [...custom, { name: "", filter: { cardTypeId: "" }, min: null, max: null }] })}
+        >
+          Add deck rule
+        </button>
+      </div>
+      <p className="muted small">The Deck Builder checks decks against these limits.</p>
+    </>
   );
 }
