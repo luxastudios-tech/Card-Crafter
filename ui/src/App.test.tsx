@@ -62,14 +62,11 @@ describe("application shell", () => {
     expect(await screen.findByRole("heading", { name: "Welcome to CardForge" })).toBeInTheDocument();
   });
 
-  it("shows future sections as disabled, not as empty screens", async () => {
+  it("shows no disabled placeholder sections", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Welcome to CardForge" });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const label of ["Game Studio"]) {
-      expect(within(nav).queryByRole("link", { name: new RegExp(label) })).toBeNull();
-      expect(within(nav).getByText(label).closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-    }
+    expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
   });
 
   it("hides the project section until a project is open", async () => {

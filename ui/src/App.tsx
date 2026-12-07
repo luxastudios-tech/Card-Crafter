@@ -10,6 +10,7 @@ import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
 import { ExportAddon } from "./routes/ExportAddon";
 import { TestBench } from "./routes/TestBench";
+import { GameTable } from "./routes/GameTable";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
@@ -97,6 +98,7 @@ function Shell() {
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />
+              <Route path="/game" element={<GameTable />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

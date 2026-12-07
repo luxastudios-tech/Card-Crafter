@@ -1022,6 +1022,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
         seed: Some(11),
         first_player: Some(0),
+        developer: true,
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1059,6 +1060,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
                 seed: Some(11),
                 first_player: Some(0),
+                developer: true,
             },
         )
         .unwrap();
@@ -1390,4 +1392,45 @@ fn air_and_shadow_decks_play_differently() {
         (2 + 2 + 1, 5)
     );
     let _ = morvane;
+}
+
+#[test]
+fn hotseat_table_match_enforces_rules_and_says_who_acts() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::new();
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
+    // A setup from the UI without `developer` is a developer match.
+    let dev: BenchSetup =
+        serde_json::from_value(serde_json::json!({"decks": [[], []]})).unwrap();
+    assert!(dev.developer);
+    let mut b = Bench::start(
+        &f.project,
+        &reg,
+        BenchSetup {
+            decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+            seed: Some(5),
+            first_player: Some(1),
+            developer: false,
+        },
+    )
+    .unwrap();
+    let v = b.view(Viewer::Player(1), None).unwrap();
+    assert!(!v.view.developer_mode);
+    assert_eq!(v.to_act, 1);
+    // Nobody can look at both hands, and developer commands are refused.
+    assert!(b.view(Viewer::Developer, None).is_err());
+    let r = b
+        .apply(1, Command::Draw { player: 1, count: 1 }, Viewer::Player(1))
+        .unwrap();
+    assert!(r.error.is_some());
+    // Player 1 may not act on Player 2's turn.
+    let r = b.apply(0, Command::EndTurn, Viewer::Player(0)).unwrap();
+    assert!(r.error.is_some());
+    let r = b.apply(1, Command::EndTurn, Viewer::Player(1)).unwrap();
+    assert!(r.error.is_none(), "{:?}", r.error);
+    assert_eq!(r.to_act, 0);
 }

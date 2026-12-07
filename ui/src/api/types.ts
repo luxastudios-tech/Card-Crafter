@@ -489,6 +489,35 @@ export interface GameRules {
   stateChecks?: StateCheck[];
   /** Default way element costs are paid; missing means element pools. */
   elementPayment?: ElementPayment;
+  /** How the game table shows zones, the card back and the table's look. */
+  table?: TableLayout;
+}
+
+export type TableArea = "auto" | "main" | "side" | "edge";
+export type ZoneDisplay = "auto" | "pile" | "row" | "fan";
+export type BackgroundFit = "cover" | "contain" | "tile";
+export interface ZoneLayout {
+  area?: TableArea;
+  display?: ZoneDisplay;
+}
+/** Every field optional: unset uses the app's own table look. Colors are #rrggbb. */
+export interface TableTheme {
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  matColor?: string;
+  matAssetId?: string;
+  zoneColor?: string;
+  zoneBorderColor?: string;
+  textColor?: string;
+  accentColor?: string;
+  fontFamily?: string;
+}
+export interface TableLayout {
+  cardBackAssetId?: string;
+  /** Zone key -> where and how it is shown. */
+  zones?: Record<string, ZoneLayout>;
+  theme?: TableTheme;
 }
 
 export interface StateCheck {
@@ -915,11 +944,15 @@ export interface BenchView {
   decks: string[][];
   commands: number;
   error?: string;
+  /** Who must act now: the chooser, then the responder, else the active player. */
+  toAct: number;
 }
 export interface BenchSetup {
   decks: string[][];
   seed?: number | null;
   firstPlayer?: number | null;
+  /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
+  developer?: boolean;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =

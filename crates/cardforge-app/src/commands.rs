@@ -165,6 +165,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
 #[tauri::command]
 pub fn close_project(state: State<'_, AppState>) {
     *bench_guard(&state) = None;
+    *table_guard(&state) = None;
     *state.project() = None;
 }
 
@@ -408,6 +409,61 @@ pub fn add_demo_decks(state: State<'_, AppState>) -> Cmd<usize> {
 #[tauri::command]
 pub fn end_test_match(state: State<'_, AppState>) {
     *bench_guard(&state) = None;
+}
+
+// ------------------------------------------------------------- game table
+
+fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+    state.table.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn with_table<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
+    state.with_project(|p| {
+        let mut guard = table_guard(state);
+        match guard.as_mut() {
+            Some(b) if b.project_id == p.summary().id => f(b, p),
+            _ => Err(CoreError::NotFound("no match is running on the table; start one first".into())),
+        }
+    })
+}
+
+/// Start a match on the game table: a hotseat match (`developer: false`)
+/// or a developer test match.
+#[tauri::command]
+pub fn start_table_match(state: State<'_, AppState>, setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let table = state.with_project(|p| Bench::start(p, &reg, setup))?;
+    let view = table.view(viewer, None)?;
+    *table_guard(&state) = Some(table);
+    Ok(view)
+}
+
+#[tauri::command]
+pub fn table_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Option<BenchView>> {
+    match with_table(&state, |b, _| b.view(viewer, None)) {
+        Ok(v) => Ok(Some(v)),
+        Err(CoreError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[tauri::command]
+pub fn table_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer) -> Cmd<BenchView> {
+    with_table(&state, |b, _| b.apply(player, command, viewer))
+}
+
+#[tauri::command]
+pub fn restart_table_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    with_table(&state, |b, p| {
+        b.restart(p, &reg)?;
+        b.view(viewer, None)
+    })
+}
+
+#[tauri::command]
+pub fn end_table_match(state: State<'_, AppState>) {
+    *table_guard(&state) = None;
 }
 
 #[derive(Deserialize, Clone, Copy)]

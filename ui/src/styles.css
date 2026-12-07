@@ -321,3 +321,81 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-report { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .deck-report p { margin: 0 0 4px; }
 .deck-editor h4 { margin: 8px 0 4px; }
+
+/* Game table (Game Studio > Play). Theme variables come from rules.table.theme;
+   each falls back to the app's own look. */
+.game-table {
+  --t-bg: var(--table-bg, #1f3b2d);
+  --t-mat: var(--table-mat, rgba(255, 255, 255, 0.06));
+  --t-zone: var(--table-zone, rgba(0, 0, 0, 0.18));
+  --t-zone-border: var(--table-zone-border, rgba(255, 255, 255, 0.22));
+  --t-text: var(--table-text, #eef3ee);
+  --t-accent: var(--table-accent, #ffc440);
+  display: flex; flex-direction: column; gap: 10px; min-height: 100vh; margin: -24px -32px -40px; padding: 14px;
+  background-color: var(--t-bg);
+  background-image: var(--table-bg-image, none);
+  background-size: var(--table-bg-size, cover);
+  background-repeat: var(--table-bg-repeat, no-repeat);
+  background-position: center;
+  color: var(--t-text);
+  font-family: var(--table-font, inherit);
+}
+.game-table .notice, .game-table .panel { color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; }
+.table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius); background: rgba(0, 0, 0, 0.35); }
+.table-bar button { padding: 4px 10px; }
+.table-dev { background: rgba(0, 0, 0, 0.22); font-size: 12px; }
+.table-phases { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.table-phases li { padding: 2px 8px; border-radius: 10px; opacity: 0.65; }
+.table-phases li.current { opacity: 1; background: var(--t-accent); color: #1b1b1b; font-weight: 600; }
+.table-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; flex: 1; }
+@media (max-width: 1100px) { .table-layout { grid-template-columns: 1fr; } }
+.table-surface { display: flex; flex-direction: column; gap: 10px; }
+.table-side { display: flex; flex-direction: column; gap: 6px; }
+.table-side.active .table-mat { box-shadow: 0 0 0 2px var(--t-accent); }
+.table-side-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.table-amount { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); }
+.table-amount button { padding: 0 5px; }
+.table-mat {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px; border-radius: 12px;
+  background-color: var(--t-mat); background-image: var(--table-mat-image, none); background-size: cover; background-position: center;
+}
+.table-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.table-column { display: flex; flex-direction: column; gap: 8px; }
+.table-side.far .table-column, .table-side.far .table-main { flex-direction: column-reverse; }
+.table-edge { display: flex; gap: 8px; justify-content: center; }
+.table-edge .table-zone { flex: 1; background: transparent; border-style: none; }
+.table-shared { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: flex-start; min-height: 12px; }
+.table-zone { position: relative; min-height: 64px; padding: 4px 6px 6px; border-radius: 8px; border: 1px dashed var(--t-zone-border); background: var(--t-zone); }
+.table-zone.droppable { border-style: solid; border-color: var(--t-accent); }
+.table-zone.over { box-shadow: inset 0 0 0 2px var(--t-accent); }
+.table-zone-head { display: flex; gap: 6px; align-items: center; font-size: 11px; opacity: 0.85; margin-bottom: 4px; }
+.table-zone-head button { padding: 0 6px; font-size: 11px; }
+.table-count { padding: 0 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); }
+.table-empty { display: block; font-size: 11px; opacity: 0.55; padding: 8px 0; text-align: center; }
+.table-cards { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; align-items: flex-end; }
+.table-cards.row { flex-wrap: wrap; }
+.table-cards.fan { justify-content: center; }
+.table-cards.fan .table-slot + .table-slot { margin-left: -34px; }
+.table-cards.fan .table-slot:hover { z-index: 2; transform: translateY(-8px); }
+.table-slot { list-style: none; position: relative; transition: transform 0.12s; }
+.table-card { display: block; width: 92px; padding: 0; border: none; background: none; border-radius: 6px; cursor: pointer; color: inherit; }
+.table-card.selected { outline: 2px solid var(--t-accent); outline-offset: 2px; }
+.table-card.choosable { outline: 2px dashed var(--t-accent); outline-offset: 2px; }
+.table-card.picked { outline: 3px solid var(--t-accent); }
+.table-card.tapped { transform: rotate(90deg) scale(0.8); }
+.table-card[draggable="true"] { cursor: grab; }
+.table-card-text { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7; border-radius: 6px; padding: 6px; background: var(--panel); color: var(--text); font-size: 11px; text-align: center; }
+.table-card-badges { position: absolute; left: 2px; bottom: 2px; display: flex; flex-wrap: wrap; gap: 2px; }
+.table-back { display: block; width: 64px; aspect-ratio: 5 / 7; border-radius: 6px; object-fit: cover; }
+.table-back-plain { background: repeating-linear-gradient(45deg, var(--t-accent) 0 3px, transparent 3px 9px), #2b2140; border: 2px solid rgba(255, 255, 255, 0.5); }
+.table-cards .table-back { width: 64px; }
+.table-pile { display: flex; justify-content: center; }
+.table-pile .table-card { width: 72px; }
+.table-stack { padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.4); max-width: 420px; }
+.table-panel .panel { max-height: none; }
+.table-handover { margin: 10vh auto; max-width: 480px; padding: 28px; border-radius: 14px; background: rgba(0, 0, 0, 0.6); text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.table-handover h2 { font-size: 22px; }
+.table-editor { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .table-editor { grid-template-columns: 1fr; } }
+.table-preview { min-height: 0; margin: 0; padding: 10px; border-radius: 10px; gap: 8px; }
+.table-preview .table-zone { min-height: 48px; }

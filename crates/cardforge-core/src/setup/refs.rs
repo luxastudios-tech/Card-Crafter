@@ -507,6 +507,24 @@ pub fn collect(s: &State) -> Vec<Ref> {
             );
         }
     }
+    if let Some(a) = &s.rules.table.card_back_asset_id {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "card back", true),
+            target: Target::Asset(a.clone()),
+        });
+    }
+    for (what, a) in s.rules.table.theme.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for z in s.rules.table.zones.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "table layout", false),
+            target: Target::Zone(z.clone()),
+        });
+    }
     if !s.rules.turn.draw_phase.is_empty() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "draw phase", true),

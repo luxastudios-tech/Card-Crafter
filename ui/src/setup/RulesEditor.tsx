@@ -1,16 +1,17 @@
 // Editor for the project's game rules document.
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { DeckCardFilter, DeckRule, DeckRules, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import type { Asset, DeckCardFilter, DeckRule, DeckRules, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
 import { PaymentEditor } from "./PaymentEditor";
+import { TableEditor } from "./TableEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
 
-export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; onSaved: () => Promise<void>; disabled?: boolean }) {
+export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: SetupSnapshot; assets?: Asset[]; onSaved: () => Promise<void>; disabled?: boolean }) {
   const [rules, setRules] = useState<GameRules>(snap.rules);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const dirty = JSON.stringify(rules) !== JSON.stringify(snap.rules);
@@ -387,6 +388,11 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
         <legend>Element costs</legend>
         <p className="muted small">The default way element costs (a cost field with an amount per element) are paid. Each card type can choose its own way instead.</p>
         <PaymentEditor value={rules.elementPayment} snap={snap} disabled={disabled} onChange={(elementPayment) => set({ elementPayment })} />
+      </fieldset>
+
+      <fieldset>
+        <legend>Table</legend>
+        <TableEditor rules={rules} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
       </fieldset>
 
       {status && <Notice kind={status.kind}>{status.text}</Notice>}

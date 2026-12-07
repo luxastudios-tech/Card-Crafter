@@ -251,7 +251,7 @@ export function GameSetup() {
       {!snap && !error && <p className="muted">Loading…</p>}
       {snap && tab === "rules" && (
         <section className="panel" role="tabpanel" aria-label="Rules">
-          <RulesEditor key={version} snap={snap} onSaved={reload} disabled={readOnly} />
+          <RulesEditor key={version} snap={snap} assets={assets} onSaved={reload} disabled={readOnly} />
         </section>
       )}
       {snap &&
