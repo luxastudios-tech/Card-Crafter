@@ -416,8 +416,11 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .table-layer { position: absolute; pointer-events: none; }
 .table-layer-text { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; white-space: pre-wrap; }
 .table-slot-box { position: absolute; display: flex; }
-.table-slot-box > .table-zone { flex: 1; min-height: 0; overflow: auto; }
+.table-slot-box > .table-zone { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.table-slot-box > .table-zone.display-pile { overflow: hidden; }
 .table-info-box { align-items: center; }
+.table-info-box .table-side-head { flex-wrap: nowrap; white-space: nowrap; font-size: clamp(10px, 2cqh, 15px); gap: 6px; }
+.table-info-box .table-amount { padding: 0 6px; }
 .table-stage .table-card, .table-stage .table-pile .table-card { width: calc(var(--card-h) * 5 / 7); }
 .table-stage .table-back, .table-stage .table-cards .table-back { width: calc(var(--card-h) * 5 / 7); }
 .table-stage .table-cards.fan .table-slot + .table-slot { margin-left: calc(var(--card-h) * -0.35); }
@@ -428,7 +431,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 /* Table designer */
 .designer-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
 @media (max-width: 1200px) { .designer-layout { grid-template-columns: 1fr; } }
-.designer-canvas.game-table { margin: 0; min-height: 0; padding: 10px; border-radius: 10px; }
+.tdesigner-canvas.game-table { margin: 0; min-height: 0; padding: 10px; border-radius: 10px; }
 .designer-overlay { position: absolute; inset: 0; z-index: 5; }
 .designer-handle { position: absolute; border: 1px dashed rgba(255, 255, 255, 0.45); cursor: move; touch-action: none; }
 .designer-handle:hover { border-color: var(--t-accent); }

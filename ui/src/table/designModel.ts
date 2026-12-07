@@ -71,7 +71,7 @@ export function presetLayout(preset: PresetId, zones: Zone[], keep: TableLayout 
     opponent: "mirror",
     zones: out,
     layers: [playmat, ...decorations],
-    playerInfo: preset === "arena" ? { x: 2, y: 47, w: 30, h: 5 } : { x: 2, y: 93, w: 16, h: 6 },
+    playerInfo: preset === "arena" ? { x: 2, y: 47.5, w: 32, h: 4.5 } : { x: 1, y: 50.5, w: 28, h: 4.5 },
   };
 }
 

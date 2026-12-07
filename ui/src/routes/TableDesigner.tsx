@@ -471,7 +471,7 @@ export function TableDesigner() {
           Add shape
         </button>
         {!doc.playerInfo && (
-          <button type="button" onClick={() => { commit({ ...doc, mode: "free", playerInfo: { x: 2, y: 93, w: 16, h: 6 } }); setSel({ type: "info" }); }}>
+          <button type="button" onClick={() => { commit({ ...doc, mode: "free", playerInfo: { x: 1, y: 50.5, w: 28, h: 4.5 } }); setSel({ type: "info" }); }}>
             Place player info
           </button>
         )}
@@ -561,7 +561,7 @@ export function TableDesigner() {
             </>
           )}
         </aside>
-        <div className="designer-canvas game-table" style={themeStyle(freeShown)}>
+        <div className="tdesigner-canvas game-table" style={themeStyle(freeShown)}>
           <TableFontFace layout={freeShown} />
           <TableSurface ctx={ctx} overlay={handles} />
         </div>

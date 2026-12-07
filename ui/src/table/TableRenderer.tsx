@@ -390,7 +390,8 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
       <div className="table-stage" aria-label="Table">
         <Layers layout={layout} />
         {placed.map(({ z, b }) => (
-          <div key={`${z.zone}-${z.owner}`} className="table-slot-box" style={boxStyle(b)}>
+          // Cards fit the box's height unless the zone sets a card size.
+          <div key={`${z.zone}-${z.owner}`} className="table-slot-box" style={{ ...boxStyle(b), ["--card-h" as string]: `max(5cqh, min(24cqh, calc(${b.h}cqh - 26px)))` }}>
             <TableZone z={z} ctx={ctx} />
           </div>
         ))}
