@@ -67,6 +67,10 @@ pub struct MatchSetup {
     /// player key here). Empty: "Player 1", "Player 2"...
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seats: Vec<Seat>,
+    /// Turn off the rules' auto-pass for this match: every player is asked
+    /// at every response window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always_ask: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -202,6 +206,7 @@ impl Game {
             phase: 0,
             status: Status::Playing,
             developer_mode: setup.developer_mode,
+            always_ask: setup.always_ask,
             rng: rng::seed(setup.seed),
             log: vec![],
             stack: vec![],

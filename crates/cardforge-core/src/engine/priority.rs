@@ -84,7 +84,7 @@ impl Runner<'_> {
     }
 
     pub(crate) fn auto_pass(&mut self) {
-        if !self.def.rules.turn.responses.auto_pass {
+        if !self.def.rules.turn.responses.auto_pass || self.s.always_ask {
             return;
         }
         // Each pass either moves priority on or closes the window, so this

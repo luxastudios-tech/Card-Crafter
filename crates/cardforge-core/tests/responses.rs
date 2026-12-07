@@ -130,6 +130,7 @@ impl World {
                 first_player: Some(0),
                 developer_mode: true,
                 seats: vec![],
+                always_ask: false,
             },
         )
         .unwrap()
@@ -703,4 +704,23 @@ fn abilities_that_trigger_together_do_not_respond_to_each_other() {
     let top = g.state().stack.last().unwrap();
     assert_eq!(top.ability.id, "cancel");
     assert_eq!(top.responds_to, Some(g.state().stack[1].id));
+}
+
+#[test]
+fn always_ask_turns_auto_pass_off_for_one_match() {
+    let w = World::new(on());
+    let grunt = w.grunt();
+    let mut g = w.game(&[(&grunt, 3)], &[(&grunt, 3)]);
+    // With auto-pass, nobody holding a response is skipped.
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().turn, 2);
+
+    let mut setup = g.record().setup.clone();
+    setup.always_ask = true;
+    let mut g = Game::new(w.def(), setup).unwrap();
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!((g.state().turn, priority(&g)), (1, Some(1)), "Player 2 is asked even with nothing to play");
+    g.apply(1, Command::Pass).unwrap();
+    g.apply(0, Command::Pass).unwrap();
+    assert_eq!(g.state().turn, 2);
 }

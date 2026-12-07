@@ -173,6 +173,7 @@ impl World {
                 first_player: Some(0),
                 developer_mode: true,
                 seats: vec![],
+                always_ask: false,
             },
         )
         .unwrap()

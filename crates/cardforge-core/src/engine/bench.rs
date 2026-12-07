@@ -29,6 +29,9 @@ pub struct BenchSetup {
     /// Who sits in each seat (names); empty for "Player 1", "Player 2".
     #[serde(default)]
     pub seats: Vec<super::Seat>,
+    /// Ask at every response window even if the rules auto-pass.
+    #[serde(default)]
+    pub always_ask: bool,
 }
 
 fn yes() -> bool {
@@ -88,6 +91,7 @@ impl Bench {
                 first_player: setup.first_player,
                 developer_mode: setup.developer,
                 seats: setup.seats,
+                always_ask: setup.always_ask,
             },
         )
         .map_err(engine)?;

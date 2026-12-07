@@ -54,6 +54,7 @@ fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
         first_player: Some(0),
         developer_mode: dev,
         seats: vec![],
+        always_ask: false,
     }
 }
 
@@ -233,6 +234,7 @@ fn board_state_and_combined_requirements() {
             first_player: Some(0),
             developer_mode: true,
             seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -296,6 +298,7 @@ fn elemental_requirement_counts_elements() {
             first_player: Some(0),
             developer_mode: true,
             seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -742,6 +745,7 @@ fn same_seed_and_commands_replay_exactly() {
         first_player: None,
         developer_mode: true,
         seats: vec![],
+        always_ask: false,
     };
     let mut g = Game::new(def.clone(), s.clone()).unwrap();
     for _ in 0..4 {
@@ -801,6 +805,7 @@ fn match_setup_is_checked() {
             first_player: None,
             developer_mode: false,
             seats: vec![],
+            always_ask: false,
         },
     )
     .err()
@@ -874,6 +879,7 @@ fn games_without_phases_or_resources_still_run() {
             first_player: None,
             developer_mode: false,
             seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -1030,6 +1036,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         first_player: Some(0),
         developer: true,
         seats: vec![],
+        always_ask: false,
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1069,6 +1076,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 first_player: Some(0),
                 developer: true,
                 seats: vec![],
+                always_ask: false,
             },
         )
         .unwrap();
@@ -1424,6 +1432,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             first_player: Some(1),
             developer: false,
             seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -1550,6 +1559,7 @@ fn the_table_match_is_saved_and_resumes() {
             first_player: Some(0),
             developer: false,
             seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
