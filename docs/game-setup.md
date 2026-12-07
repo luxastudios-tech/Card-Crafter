@@ -9,14 +9,14 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Card types | Description, color, a **default template**, an ordered list of **fields**, summoning requirements, restrictions (copies per deck, zones it can be played to) | Fields decide what a card of this type has. Name is always present. |
 | Elements | Description, color, icon, **interactions** with other elements | An interaction is a label per other element ("strong", "weak", "immune" or any word up to 24 characters). What a label does in play is decided later by effects and rules. |
 | Resources | Description, color, icon, starting value, minimum, optional maximum, generation (amount per turn, the phase it happens in, whether unspent amounts are lost) | Health, gold, energy, actions: nothing assumes mana. |
-| Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters** and **behavior** | Behavior is a list of abilities the keyword gives a card; parameters are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). No editor yet: set them in rule set files. |
+| Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters** and **behavior** | Behavior is a list of abilities the keyword gives a card, built with the visual ability editor; parameters (**Values per card**) are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
 | Rarities | Name, color, order | |
 | Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
 
-Text, long text (both with an optional maximum and recommended length), number (optional minimum and maximum), yes/no, choice (with options, optionally several values), tags, image (an asset), element (one or several, in order; the first decides a template's element color), keywords, rarity, cost (an amount per resource), element cost (an amount per element, plus "Any", drawn with element icons), summoning requirements and abilities (structured effects, see [mechanics.md](mechanics.md); not offered in the field list until the effect editor exists).
+Text, long text (both with an optional maximum and recommended length), number (optional minimum and maximum), yes/no, choice (with options, optionally several values), tags, image (an asset), element (one or several, in order; the first decides a template's element color), keywords, rarity, cost (an amount per resource), element cost (an amount per element, plus "Any", drawn with element icons), summoning requirements and abilities (built with the visual ability editor, see [mechanics.md](mechanics.md)).
 
 Turning on "several values" for an element or choice field turns each card's single value into a one-entry list. Turning it off is refused while any card has more than one value, and the message names the cards. Each field has a stable key (`a-z`, digits and `_`, starting with a letter), a label, a required flag and an optional default.
 
@@ -52,7 +52,7 @@ Two kinds of reference are **soft**: an element interaction pointing at another 
 
 ## Demo content
 
-New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), three elements (Fire, Water, Earth), three keywords, three summoning requirements, three card types (Unit, Spell, Equipment), example rules and eight cards without artwork. Every description starts with "Example" so it is easy to replace.
+New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), three elements (Fire, Water, Earth), four keywords (Rally takes a value and has a real behavior: your other Units get +N Attack this turn), three summoning requirements, three card types (Unit, Spell, Equipment, each with Supertype and Subtypes fields shown in the type line, for example "Legendary Unit - Giant", and an Abilities field; spells go to the discard pile after play), example rules (Units with no Health left are destroyed) and eight cards without artwork. Fireball, Healing Rain and Iron Blade have working abilities. Swift, Guard and Ranged describe combat, which each game defines in its own rules; they stay labels until the game table (Phase 7). Every description starts with "Example" so it is easy to replace.
 
 Demo items are ordinary project data with a demo flag:
 
@@ -94,6 +94,6 @@ A card's values are checked against its type: required fields, unknown fields, v
 
 ## What is not here yet
 
-- Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)), except custom requirements, which need custom effects (milestone 3). Abilities and keyword behaviors run in matches (see [mechanics.md](mechanics.md)).
+- Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)); custom requirements run when they name a condition effect. Abilities and keyword behaviors run in matches (see [mechanics.md](mechanics.md)).
 - Deck limits are stored; the Deck Builder will check them.
 - Card layouts are covered in [templates.md](templates.md).

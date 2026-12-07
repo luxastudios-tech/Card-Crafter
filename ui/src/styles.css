@@ -261,3 +261,20 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
   max-width: 100%;
 }
 .modal:has(.frame-styles) { width: min(680px, 94vw); }
+
+/* Visual effect editor */
+.ability-list { gap: 8px; }
+.ability-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ability-head { align-items: center; }
+.ability-summary { margin: 0; }
+.ability-block { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ability-block > legend { font-weight: 600; padding: 0 4px; }
+.ability-preview { background: var(--bg); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ability-preview > p { margin: 0; font-style: italic; }
+.step-branch { margin-left: 14px; padding-left: 10px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.param-form { align-items: flex-end; }
+.param-input { align-items: flex-end; gap: 6px; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.effect-row { border-bottom: 1px solid var(--border); padding: 6px 0; }
+.effect-row p { margin: 4px 0; }
+button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: var(--bad); align-self: flex-end; }

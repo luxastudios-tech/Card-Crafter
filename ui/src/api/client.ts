@@ -22,6 +22,8 @@ import type {
   DemoRemovalReport,
   GameRules,
   EffectRegistry,
+  EffectReport,
+  LibraryEffect,
   ImportResult,
   ListedProject,
   ProjectSummary,
@@ -123,6 +125,10 @@ export const api = {
   writePng: (destFile: string, data: string, overwrite: boolean) => call<string>("write_png", { destFile, data, overwrite }),
 
   discoverEffects: () => call<EffectRegistry>("discover_effects"),
+  effectLibrary: () => call<LibraryEffect[]>("effect_library"),
+  customEffectReport: () => call<EffectReport>("custom_effect_report"),
+  acceptEffectVersions: (ids: string[]) => call<EffectReport>("accept_effect_versions", { ids }),
+  copyEffectIntoProject: (folder: string) => call<string>("copy_effect_into_project", { folder }),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),
   logFrontendError: (message: string, stack?: string) => call<void>("log_frontend_error", { message, stack }),
 };

@@ -1,0 +1,230 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Ability, Condition } from "./api/types";
+import { demoSnapshot } from "./test/demoSnapshot";
+import { effectLibrary } from "./test/effectLibrary";
+
+const mockApi = vi.hoisted(() => ({ effectLibrary: vi.fn(), listCards: vi.fn() }));
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+
+import { AbilityListEditor } from "./effects/AbilityEditor";
+import { describeAbility } from "./effects/describe";
+import { reloadEffectLibrary } from "./effects/library";
+import { ConditionEditor } from "./setup/ConditionEditor";
+
+const snap = demoSnapshot();
+const UNIT = snap.cardTypes.find((t) => t.name === "Unit")!.id;
+const ENERGY = snap.resources.find((r) => r.name === "Energy")!.id;
+const HEALTH = snap.resources.find((r) => r.name === "Health")!.id;
+const ctx = { snap, library: effectLibrary };
+
+const example: Ability = {
+  abilityVersion: 1,
+  id: "a1",
+  name: "",
+  trigger: { event: "played", source: { who: "this" } },
+  condition: { type: "cardCount", zone: "field", owner: "opponent", cardTypeId: UNIT, elementId: null, comparison: "atLeast", count: 1 },
+  targets: [{ key: "target1", kind: "card", filter: { owner: "opponent", cardTypeId: UNIT }, count: { min: 1, max: 1 }, chooser: "controller" }],
+  steps: [{ do: "effect", effect: "cardforge.damage", params: { amount: 3, field: "health" }, target: "target1" }],
+};
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  mockApi.effectLibrary.mockResolvedValue(effectLibrary);
+  mockApi.listCards.mockResolvedValue([]);
+  reloadEffectLibrary();
+});
+
+describe("plain-language preview", () => {
+  it("describes the plan's example ability", () => {
+    expect(describeAbility(example, ctx)).toBe("When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit.");
+  });
+
+  it("describes players, keyword values, durations, branches and activated costs", () => {
+    const a: Ability = {
+      id: "a2",
+      trigger: { event: "activated", oncePerTurn: true },
+      cost: { resources: { [ENERGY]: 2 } },
+      steps: [
+        { do: "effect", effect: "cardforge.draw", params: { count: 2 } },
+        { do: "effect", effect: "cardforge.damage", params: { amount: { $param: "amount" }, resource: HEALTH }, target: "opponent" },
+        {
+          do: "if",
+          condition: { type: "turnOf", owner: "self" },
+          then: [{ do: "effect", effect: "cardforge.modify-value", params: { field: "attack", amount: 1, duration: { type: "endOfTurn" } } }],
+        },
+      ],
+    };
+    const text = describeAbility(a, { ...ctx, params: [{ key: "amount", label: "Amount", kind: "number" }] });
+    expect(text).toBe(
+      "Activate (once per turn) (pay 2 Energy): you draw 2 cards, then deal [Amount] damage to your opponent's Health, then if it is your turn, give this card +1 Attack until end of turn.",
+    );
+  });
+
+  it("names custom effects with their settings", () => {
+    const a: Ability = { id: "a3", trigger: { event: "turnStarts", whose: "self" }, steps: [{ do: "effect", effect: "pixxel.burn", params: { amount: 2 } }] };
+    expect(describeAbility(a, ctx)).toBe("At the start of your turn: pixxel.burn (amount 2).");
+  });
+});
+
+function Harness({ initial, onValue }: { initial: Ability[]; onValue: (a: Ability[]) => void }) {
+  const [v, setV] = useState(initial);
+  return (
+    <AbilityListEditor
+      value={v}
+      snap={snap}
+      onChange={(n) => {
+        setV(n);
+        onValue(n);
+      }}
+    />
+  );
+}
+
+describe("ability builder", () => {
+  it("builds the example ability visually", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    render(<Harness initial={[]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: "Add ability" }));
+    // When: the default trigger is "this card is played".
+    expect(screen.getByLabelText("Trigger")).toHaveValue("played");
+    // If: your opponent controls a Unit.
+    await user.click(screen.getByRole("button", { name: "Add a condition" }));
+    const ifBlock = screen.getByRole("group", { name: "If" });
+    await user.selectOptions(within(ifBlock).getByLabelText("Whose"), "opponent");
+    await user.selectOptions(within(ifBlock).getByLabelText("Card type"), UNIT);
+    // Choose: one enemy Unit.
+    await user.click(screen.getByRole("button", { name: "Add target" }));
+    const choose = screen.getByRole("group", { name: "Choose" });
+    await user.selectOptions(within(choose).getByLabelText("Card type"), UNIT);
+    // Do: deal 3 damage to it.
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    expect(await within(doBlock).findByLabelText("Effect")).toHaveValue("cardforge.damage");
+    await user.selectOptions(within(doBlock).getByLabelText("On"), "target1");
+    await user.type(within(doBlock).getByLabelText("Amount"), "3");
+    await user.selectOptions(within(doBlock).getByLabelText("Card field (optional)"), "health");
+
+    const a = value[0];
+    expect(a.trigger).toEqual(example.trigger);
+    expect(a.condition).toEqual(example.condition);
+    expect(a.targets).toEqual(example.targets);
+    expect(a.steps).toEqual(example.steps);
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit.");
+    await user.click(screen.getByRole("button", { name: "Use the preview as text" }));
+    expect(value[0].text).toBe("When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit.");
+  });
+
+  it("shows a summary when closed and warns about effects that are not installed", async () => {
+    const user = userEvent.setup();
+    const missing: Ability = { id: "m1", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "pixxel.gone", params: {} }] };
+    render(<Harness initial={[example, missing]} onValue={() => {}} />);
+    expect(screen.getByText("When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Ability 2/ }));
+    expect(await screen.findByText(/"pixxel.gone" is not installed/)).toBeInTheDocument();
+  });
+
+  it("lets keyword values feed effect settings", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    function KW() {
+      const [v, setV] = useState<Ability[]>([]);
+      return (
+        <AbilityListEditor
+          value={v}
+          snap={snap}
+          keywordParams={[{ key: "amount", label: "Amount", kind: "number", default: 1 }]}
+          onChange={(n) => {
+            setV(n);
+            value = n;
+          }}
+        />
+      );
+    }
+    render(<KW />);
+    await user.click(screen.getByRole("button", { name: "Add ability" }));
+    await user.click(screen.getByRole("button", { name: "Add step" }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    await within(doBlock).findByLabelText("Amount");
+    await user.selectOptions(within(doBlock).getByLabelText("Amount comes from"), "param");
+    expect(value[0].steps[0]).toMatchObject({ params: { amount: { $param: "amount" } } });
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("deal [Amount] damage");
+  });
+});
+
+describe("editor feedback fixes", () => {
+  it("removes a target or a step with the minus button", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    render(<Harness initial={[{ ...example, id: "x" }]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    await user.click(screen.getByRole("button", { name: "Remove target target1" }));
+    expect(value[0].targets).toBeUndefined();
+    await user.click(screen.getByRole("button", { name: "Remove step" }));
+    expect(value[0].steps).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove condition" }));
+    expect(value[0].condition).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Add target" })).toBeInTheDocument();
+  });
+
+  it("summons other cards by adding a target group from the On menu", async () => {
+    const summon = { id: "cardforge.summon", name: "Summon", description: "Puts cards into play.", version: "1.0.0", source: "builtin" as const, kind: "action" as const, targets: "cards" as const, modifier: false, params: [{ key: "to", label: "To zone", kind: "zone", required: false }] };
+    mockApi.effectLibrary.mockResolvedValue([...effectLibrary, summon]);
+    reloadEffectLibrary();
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const start: Ability = { id: "s", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "cardforge.summon", params: {} }] };
+    render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    await within(doBlock).findByRole("option", { name: /Other cards/ });
+    await user.selectOptions(within(doBlock).getByLabelText("On"), "__new_target");
+    await user.selectOptions(within(doBlock).getByLabelText("To zone (optional)"), "field");
+    expect(value[0].targets).toEqual([{ key: "target1", kind: "card", filter: { owner: "self", zone: "hand" }, count: { min: 1, max: 1 }, chooser: "controller" }]);
+    expect(value[0].steps[0]).toEqual({ do: "effect", effect: "cardforge.summon", params: { to: "field" }, target: "target1" });
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("summon one card in your Hand to the Field");
+  });
+
+  it("targets cards by tag", () => {
+    const SPELL = snap.cardTypes.find((t) => t.name === "Spell")!.id;
+    const a: Ability = {
+      id: "t",
+      trigger: { event: "ongoing", zone: "field" },
+      targets: [{ key: "spirits", kind: "card", filter: { owner: "self", cardTypeId: SPELL, tag: "Spirit" }, chooser: "all" }],
+      steps: [{ do: "effect", effect: "cardforge.modify-value", target: "spirits", params: { field: "attack", amount: 5 } }],
+    };
+    expect(describeAbility(a, ctx)).toBe("While this card is in the Field: give each Spirit Spell you control +5 Attack.");
+  });
+});
+
+describe("condition editor", () => {
+  it("runs custom conditions through a condition effect with generated settings", async () => {
+    const user = userEvent.setup();
+    let value: Condition = { type: "custom", description: "Even turns", effectId: null };
+    function C() {
+      const [v, setV] = useState<Condition>(value);
+      return (
+        <ConditionEditor
+          value={v}
+          snap={snap}
+          onChange={(n) => {
+            setV(n);
+            value = n;
+          }}
+        />
+      );
+    }
+    render(<C />);
+    const picker = await screen.findByLabelText("Checked by");
+    await screen.findByRole("option", { name: "Even turns" });
+    await user.selectOptions(picker, "pixxel.even-turn");
+    await user.type(screen.getByLabelText("Offset (optional)"), "1");
+    expect(value).toEqual({ type: "custom", description: "Even turns", effectId: "pixxel.even-turn", params: { offset: 1 } });
+  });
+});

@@ -60,6 +60,7 @@ pub fn run() {
             commands::export_project,
             commands::import_project,
             commands::discover_effects,
+            commands::effect_library,
             commands::custom_effect_report,
             commands::accept_effect_versions,
             commands::copy_effect_into_project,

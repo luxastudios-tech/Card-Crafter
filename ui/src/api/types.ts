@@ -136,6 +136,49 @@ export interface EffectRegistry {
   conflicts: { id: string; folders: string[]; chosen: string; reason: string }[];
 }
 
+/** One effect the editor can offer: built-in or Lua. Mirrors effects/library.rs. */
+export interface LibraryParam {
+  key: string;
+  label: string;
+  /** integer, number, boolean, text, choice, field, zone, resource, element,
+   * keyword, card, cardType, duration, keywordValues or targetRef. */
+  kind: string;
+  required: boolean;
+  default?: unknown;
+  min?: number;
+  max?: number;
+  options?: string[];
+  description?: string;
+}
+export type LibrarySource = "builtin" | "official" | "project" | "custom";
+export type EffectKindName = "action" | "condition" | "payment";
+export interface LibraryEffect {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  source: LibrarySource;
+  kind: EffectKindName;
+  targets: "cards" | "players" | "cardsOrPlayers" | "none";
+  params: LibraryParam[];
+  modifier: boolean;
+  author?: string;
+}
+export interface ExtensionDependency {
+  id: string;
+  version: string;
+  bundled: boolean;
+}
+export interface EffectWarning {
+  effectId: string;
+  place: string;
+  message: string;
+}
+export interface EffectReport {
+  dependencies: ExtensionDependency[];
+  warnings: EffectWarning[];
+}
+
 export interface SettingsPatch {
   projectsDirectory?: string;
   customEffectsDirectory?: string;
@@ -230,7 +273,7 @@ export type ElementPayment =
   | { method: "sacrifice"; fromZone: string; toZone: string; byField?: string | null }
   | { method: "attached"; consume?: boolean; toZone?: string | null }
   | { method: "countOnly"; zone: string }
-  | { method: "custom"; description: string; effectId?: string | null };
+  | { method: "custom"; description: string; effectId?: string | null; params?: Record<string, unknown> };
 
 export interface ResourceData {
   description: string;
@@ -263,8 +306,8 @@ export interface KeywordParam {
   max?: number;
 }
 
-// Abilities: mirrors crates/cardforge-core/src/setup/ability.rs. There is
-// no editor for them yet (milestone 4); the engine runs them.
+// Abilities: mirrors crates/cardforge-core/src/setup/ability.rs. Edited
+// with the visual effect editor (ui/src/effects).
 
 export type SourceWho = "this" | "mine" | "opponents" | "any";
 export interface SourceFilter {
@@ -360,7 +403,7 @@ export type Condition =
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
-  | { type: "custom"; description: string; effectId: string | null };
+  | { type: "custom"; description: string; effectId: string | null; params?: Record<string, unknown> };
 
 export interface RequirementData {
   description: string;

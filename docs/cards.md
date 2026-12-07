@@ -5,7 +5,7 @@ Cards live in **Cards** in the sidebar. The core code is in `crates/cardforge-co
 ## The card editor
 
 - **New card** asks for a card type. The form is built from that type's fields (see [game-setup.md](game-setup.md)); there is no fixed list of card properties.
-- Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords, rarity, cost (one number per resource), element cost (one number per element plus "Any") and summoning requirements.
+- Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords (with a value input for keywords that take values, such as Rally 1), rarity, cost (one number per resource), element cost (one number per element plus "Any"), summoning requirements and abilities (the visual ability editor, see [mechanics.md](mechanics.md)).
 - **Several elements:** an element field that allows several values shows the card's elements as chips in order. Use the arrows to reorder and **Add to ...** to add one. The first element is marked "first" because it decides the card's element color.
 - **Keywords in text:** write a keyword in braces, like `{Ranged}`, in any text field. The editor lists the keywords it recognized under the field, the card counts as having them in keyword filters, and templates draw them in bold. Matching ignores case.
 - **Length hints:** a text field with a recommended or maximum length shows a character count; typing stops at the maximum.
@@ -63,7 +63,7 @@ Cards also carry `templateId` (null when following the type default) and `layout
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Importing
 

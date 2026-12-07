@@ -1,6 +1,6 @@
 # Mechanics: abilities, effects and element costs
 
-Status: **Phase 5, milestone 3** (Lua effects). Abilities run in matches. There is no visual editor for them yet (milestone 4), so for now they are written as JSON, in rule set files or through the core. Custom Lua effects run as ability steps, custom requirements and conditions, and custom element payments; see [scripting.md](scripting.md).
+Status: **Phase 5, milestone 4** (visual effect editor). Abilities run in matches and are built in the app with the visual editor (below). Custom Lua effects run as ability steps, custom requirements and conditions, and custom element payments; see [scripting.md](scripting.md).
 
 Code: `crates/cardforge-core/src/setup/ability.rs` (the data), `src/effects/` (the built-in effect catalog and validation), `src/engine/{abilities,effects,conditions,values,payment}.rs` (running them). Tests: `crates/cardforge-core/tests/mechanics.rs`.
 
@@ -34,6 +34,25 @@ Names a step can use as its target: a target group's key, `this` (the ability's 
 Parameter values can be numbers or text, `{"$param": "amount"}` (a keyword's value on this card) or `{"$field": "power", "of": "this"}` (a card's current value).
 
 Validation runs when a card or keyword is saved: unknown effects, wrong parameter types, unknown target names, missing references and limits (20 abilities per card, 50 steps, 6 levels of nesting, 6 target groups, at most 20 targets per group) are refused with a message. Ongoing abilities may only use effects that make lasting changes and cannot ask for choices.
+
+## The visual editor
+
+Abilities are built in the card editor (any field of the **Abilities** kind) and in **Game setup > Keywords > Behavior**. Code: `ui/src/effects/`.
+
+Each ability has four blocks:
+
+| Block | What it sets |
+| --- | --- |
+| **When** | The trigger: played, enters or leaves a zone, drawn, destroyed, start or end of a turn, start of a phase, a value or resource changes, activated (with a cost and "once per turn"), or ongoing. Card triggers pick which card: this card, one of yours, one of your opponent's, or any, narrowed by type, element and keyword. |
+| **If** | An optional condition, built with the same condition editor as summoning requirements. Conditions about a card can name this card, the card that triggered the ability, a target group, or "each" inside a for-each. |
+| **Choose** | Target groups: cards matching a filter (zone, whose, type, element, keyword, a value comparison, not this card) or players, with a count range and who picks (you, your opponent, random, all that match). |
+| **Do** | Steps: an effect, an if/otherwise branch, or a for-each over a target group. Each effect's settings form is generated from its parameters (numbers with limits, choices, card values, zones, resources, elements, keywords, card types, project cards, durations, card references). Numbers and text can also come from **the keyword's value** (`$param`) or **a card's value** (`$field`). |
+
+Under the builder, a **plain-language preview** reads the ability as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the ability's card text, which the creator can then reword. Closed abilities show their text or preview.
+
+The editor offers only what fits: ongoing abilities get built-in modifier effects and "all that match" targets, condition places get condition effects, and an effect that is missing, broken or of the wrong kind is shown with a warning instead of disappearing. The core validates every ability again when the card or keyword is saved and names the problem.
+
+The **Effects** screen lists every effect the editor offers (built-in and Lua, with their settings), effects that cannot be used and why, the custom effects this project uses with their warnings, and buttons to reload effects, accept a new version and copy an installed effect into the project.
 
 ## Keywords with values
 

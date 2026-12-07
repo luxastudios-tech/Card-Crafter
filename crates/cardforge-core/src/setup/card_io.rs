@@ -139,7 +139,20 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
     };
     match field.kind {
         FieldKind::Element => list(v).iter().map(|id| name(SetupKind::Element, id)).collect::<Vec<_>>().join("; "),
-        FieldKind::Keywords => keyword_entries(v).iter().map(|(id, _)| name(SetupKind::Keyword, id)).collect::<Vec<_>>().join("; "),
+        FieldKind::Keywords => keyword_entries(v)
+            .iter()
+            .map(|(id, values)| {
+                let mut parts = vec![name(SetupKind::Keyword, id)];
+                let params = s.keywords.iter().find(|(i, _)| i.id == *id).map(|(_, d)| d.parameters.clone()).unwrap_or_default();
+                for p in &params {
+                    if let Some(x) = values.get(&p.key) {
+                        parts.push(x.as_str().map(String::from).unwrap_or_else(|| x.to_string()));
+                    }
+                }
+                parts.join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join("; "),
         FieldKind::Requirements => list(v).iter().map(|id| name(SetupKind::Requirement, id)).collect::<Vec<_>>().join("; "),
         FieldKind::Rarity => list(v).iter().map(|id| name(SetupKind::Rarity, id)).collect::<Vec<_>>().join("; "),
         FieldKind::Image => list(v).iter().map(|id| assets.get(id).cloned().unwrap_or_else(|| id.clone())).collect::<Vec<_>>().join("; "),
@@ -332,6 +345,15 @@ impl Resolver<'_> {
     /// Translate a JSON value's references into this project's ids.
     fn remap_json(&self, field: &FieldDef, v: &Value) -> Result<Value, String> {
         let map_one = |x: &Value, kind: SetupKind| -> Result<Value, String> {
+            if kind == SetupKind::Keyword {
+                if let Some(o) = x.as_object() {
+                    let id = o.get("id").and_then(|i| i.as_str()).ok_or("expects a keyword id")?;
+                    let mapped = self.resolve(kind, id).ok_or_else(|| format!("no keyword matches \"{}\"", self.file_table(kind).get(id).map(String::as_str).unwrap_or(id)))?;
+                    let mut o = o.clone();
+                    o.insert("id".into(), Value::String(mapped));
+                    return Ok(Value::Object(o));
+                }
+            }
             let s = x.as_str().ok_or("expects an id")?;
             self.resolve(kind, s).map(Value::String).ok_or_else(|| format!("no {} matches \"{}\"", kind.label(), self.file_table(kind).get(s).map(String::as_str).unwrap_or(s)))
         };
@@ -369,6 +391,29 @@ impl Resolver<'_> {
         }
     }
 
+    /// "Rally 2": a keyword name followed by its values, in parameter order.
+    fn keyword_with_values(&self, token: &str) -> Option<Value> {
+        let words: Vec<&str> = token.split_whitespace().collect();
+        for cut in (1..words.len()).rev() {
+            let Some(id) = self.resolve(SetupKind::Keyword, &words[..cut].join(" ")) else { continue };
+            let params = self.state.keywords.iter().find(|(i, _)| i.id == id).map(|(_, d)| d.parameters.clone()).unwrap_or_default();
+            let rest = &words[cut..];
+            if rest.len() > params.len() {
+                return None;
+            }
+            let mut values = Map::new();
+            for (p, w) in params.iter().zip(rest) {
+                let v = match p.kind {
+                    KeywordParamKind::Number => Value::from(w.parse::<i64>().ok()?),
+                    _ => Value::String(w.to_string()),
+                };
+                values.insert(p.key.clone(), v);
+            }
+            return Some(serde_json::json!({ "id": id, "values": values }));
+        }
+        None
+    }
+
     /// Parse a CSV cell for a field.
     fn parse_cell(&self, field: &FieldDef, cell: &str) -> Result<Option<Value>, String> {
         let cell = cell.trim();
@@ -381,9 +426,13 @@ impl Resolver<'_> {
             let tokens = if many { parts(&[';']) } else { vec![cell.to_string()] };
             let ids = tokens
                 .iter()
-                .map(|t| self.resolve(kind, t).ok_or_else(|| format!("no {} named \"{t}\"", kind.label())))
+                .map(|t| match self.resolve(kind, t) {
+                    Some(id) => Ok(Value::String(id)),
+                    None if kind == SetupKind::Keyword => self.keyword_with_values(t).ok_or_else(|| format!("no keyword named \"{t}\"")),
+                    None => Err(format!("no {} named \"{t}\"", kind.label())),
+                })
                 .collect::<Result<Vec<_>, _>>()?;
-            return Ok(Some(if many { Value::Array(ids.into_iter().map(Value::String).collect()) } else { Value::String(ids[0].clone()) }));
+            return Ok(Some(if many { Value::Array(ids) } else { ids[0].clone() }));
         }
         Ok(Some(match field.kind {
             FieldKind::Text | FieldKind::LongText => Value::String(cell.to_string()),
@@ -442,6 +491,7 @@ impl Resolver<'_> {
                 }
                 Value::Object(out)
             }
+            FieldKind::Abilities => serde_json::from_str::<Value>(cell).map_err(|e| format!("abilities must be written as JSON: {e}"))?,
             _ => unreachable!("reference kinds handled above"),
         }))
     }

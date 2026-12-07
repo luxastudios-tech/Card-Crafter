@@ -2,7 +2,7 @@
 
 The engine runs a match of the game a creator defined in Game setup. It lives in `crates/cardforge-core/src/engine/` and has no dependency on the interface, the card renderer or Tauri, so the same code will drive the test bench, the game table and later a multiplayer server.
 
-Status: **Phase 5, milestone 3** (Lua effects). The engine is headless: there is no screen for it yet. Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects, requirements and payments run since milestone 3 ([scripting.md](scripting.md), [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
+Status: **Phase 5, milestone 4** (visual effect editor). The engine is headless: there is no match screen for it yet (the test bench is milestone 5). Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects, requirements and payments run since milestone 3 ([scripting.md](scripting.md), [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
 
 ## Model
 

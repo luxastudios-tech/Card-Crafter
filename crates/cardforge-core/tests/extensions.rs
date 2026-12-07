@@ -183,3 +183,34 @@ fn condition_effects_cannot_ask_to_modify_the_game() {
     assert!(errors(&r, "greedy").contains("remove the \"game.modify\" permission"), "{}", errors(&r, "greedy"));
     assert_eq!(by_folder(&r, "payer").status, EffectStatus::Valid, "{}", errors(&r, "payer"));
 }
+
+#[test]
+fn effect_library_lists_builtins_then_usable_lua_effects() {
+    use cardforge_core::effects::library::{build, LibrarySource};
+    let r = registry();
+    let lib = build(&r);
+    assert_eq!(lib[0].id, "cardforge.damage");
+    assert!(lib.iter().take_while(|e| e.source == LibrarySource::Builtin).count() >= 20);
+    let damage = &lib[0];
+    assert_eq!(damage.targets, "cardsOrPlayers");
+    let amount = damage.params.iter().find(|p| p.key == "amount").unwrap();
+    assert!(amount.required && amount.kind == "integer" && amount.min == Some(0.0));
+    // The project copy wins over the custom one with the same id.
+    let chain: Vec<_> = lib.iter().filter(|e| e.id == "pixxel.chain-lightning").collect();
+    assert_eq!(chain.len(), 1);
+    assert_eq!(chain[0].source, LibrarySource::Project);
+    assert!(lib.iter().any(|e| e.id == "cardforge.debug-log" && e.source == LibrarySource::Official));
+    // Broken effects are not offered.
+    assert!(!lib.iter().any(|e| e.id.contains("future") || e.id.starts_with("bad")));
+    // Lua parameters map onto editor kinds.
+    let sb = Sandbox::new(Limits::default()).unwrap();
+    let custom_only = extensions::discover(&[(EffectSource::Custom, fixtures().join("custom"))], &sb);
+    let lib = build(&custom_only);
+    let chain = lib.iter().find(|e| e.id == "pixxel.chain-lightning").unwrap();
+    assert_eq!(chain.source, LibrarySource::Custom);
+    assert_eq!(chain.targets, "cardsOrPlayers");
+    let element = chain.params.iter().find(|p| p.key == "element").unwrap();
+    assert_eq!((element.kind.as_str(), element.options.len()), ("choice", 2));
+    let jumps = chain.params.iter().find(|p| p.key == "jumps").unwrap();
+    assert_eq!((jumps.min, jumps.max), (Some(1.0), Some(5.0)));
+}

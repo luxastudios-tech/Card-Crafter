@@ -8,6 +8,8 @@ import type {
   FieldKind,
   KeywordData,
   KeywordKind,
+  KeywordParam,
+  KeywordParamKind,
   RarityData,
   RequirementData,
   ResourceData,
@@ -16,6 +18,7 @@ import type {
 import { ConditionEditor } from "./ConditionEditor";
 import { Check, ColorInput, IconPicker, MoveButtons, NumberInput, moveItem } from "./controls";
 import { FIELD_KIND_LABELS, SELECTABLE_FIELD_KINDS, slugify } from "./format";
+import { AbilityListEditor } from "../effects/AbilityEditor";
 
 export interface EditorProps<D> {
   data: D;
@@ -151,7 +154,76 @@ export function ResourceEditor({ data, onChange, snap, assets, disabled }: Edito
 
 export const emptyKeyword = (): KeywordData => ({ description: "", reminderText: "", kind: "passive", behavior: null });
 
-export function KeywordEditor({ data, onChange, disabled }: EditorProps<KeywordData>) {
+const PARAM_KINDS: { value: KeywordParamKind; label: string }[] = [
+  { value: "number", label: "Number" },
+  { value: "text", label: "Text" },
+  { value: "choice", label: "Choice" },
+  { value: "element", label: "Element" },
+  { value: "resource", label: "Resource" },
+  { value: "cardType", label: "Card type" },
+];
+
+function KeywordParamsEditor({ value, onChange, disabled }: { value: KeywordParam[]; onChange: (p: KeywordParam[]) => void; disabled?: boolean }) {
+  const set = (i: number, p: KeywordParam) => onChange(value.map((x, j) => (j === i ? p : x)));
+  return (
+    <div className="stack" role="group" aria-label="Keyword values">
+      {value.length === 0 && <p className="muted small">No values. Add one so cards can say, for example, {"{Cheaper 2}"}.</p>}
+      {value.map((p, i) => (
+        <div key={i} className="row wrap">
+          <label>
+            Label
+            <input value={p.label} maxLength={40} disabled={disabled} onChange={(e) => set(i, { ...p, label: e.target.value, key: p.key || slugify(e.target.value, "value") })} />
+          </label>
+          <label>
+            Key
+            <input className="narrow mono" value={p.key} maxLength={40} disabled={disabled} onChange={(e) => set(i, { ...p, key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_") })} />
+          </label>
+          <label>
+            Kind
+            <select value={p.kind} disabled={disabled} onChange={(e) => set(i, { key: p.key, label: p.label, kind: e.target.value as KeywordParamKind })}>
+              {PARAM_KINDS.map((k) => (
+                <option key={k.value} value={k.value}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {p.kind === "number" && (
+            <>
+              <NumberInput label="Default" value={typeof p.default === "number" ? p.default : null} allowEmpty disabled={disabled} onChange={(n) => set(i, { ...p, default: n ?? undefined })} />
+              <NumberInput label="Min" value={p.min ?? null} allowEmpty disabled={disabled} onChange={(n) => set(i, { ...p, min: n ?? undefined })} />
+              <NumberInput label="Max" value={p.max ?? null} allowEmpty disabled={disabled} onChange={(n) => set(i, { ...p, max: n ?? undefined })} />
+            </>
+          )}
+          {p.kind === "choice" && (
+            <label>
+              Options
+              <input value={(p.options ?? []).join(", ")} disabled={disabled} placeholder="one, two" onChange={(e) => set(i, { ...p, options: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+            </label>
+          )}
+          {(p.kind === "text" || p.kind === "choice") && (
+            <label>
+              Default
+              <input className="narrow" value={typeof p.default === "string" ? p.default : ""} disabled={disabled} onChange={(e) => set(i, { ...p, default: e.target.value || undefined })} />
+            </label>
+          )}
+          <MoveButtons index={i} length={value.length} label="value" disabled={disabled} onMove={(a, b) => onChange(moveItem(value, a, b))} />
+          <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <div>
+        <button type="button" disabled={disabled || value.length >= 10} onClick={() => onChange([...value, { key: `value${value.length + 1}`, label: "Amount", kind: "number", default: 1 }])}>
+          Add value
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function KeywordEditor({ data, onChange, snap, disabled }: EditorProps<KeywordData>) {
+  const params = data.parameters ?? [];
   return (
     <>
       <label>
@@ -167,9 +239,15 @@ export function KeywordEditor({ data, onChange, disabled }: EditorProps<KeywordD
         <input value={data.reminderText} maxLength={200} disabled={disabled} onChange={(e) => onChange({ ...data, reminderText: e.target.value })} placeholder="Short text shown on cards" />
       </label>
       <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
-      <p className="notice notice-info small">
-        Behavior: not connected yet. Keywords are saved and shown on cards now; what they do in play is added with the mechanics engine.
-      </p>
+      <fieldset className="ability-block">
+        <legend>Values per card</legend>
+        <KeywordParamsEditor value={params} disabled={disabled} onChange={(p) => onChange({ ...data, parameters: p.length ? p : undefined })} />
+      </fieldset>
+      <fieldset className="ability-block">
+        <legend>Behavior</legend>
+        <p className="muted small">What the keyword does on every card that has it, in the keywords field or written as {"{Keyword}"} in card text. Without a behavior, it is a label only.</p>
+        <AbilityListEditor label="Behavior" value={data.behavior ?? []} snap={snap} keywordParams={params} disabled={disabled} onChange={(b) => onChange({ ...data, behavior: b.length ? b : null })} />
+      </fieldset>
     </>
   );
 }
@@ -186,7 +264,7 @@ export function RequirementEditor({ data, onChange, snap, disabled }: EditorProp
     <>
       <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
       <ConditionEditor value={data.condition} snap={snap} disabled={disabled} onChange={(condition) => onChange({ ...data, condition })} />
-      <p className="muted small">Requirements are checked for mistakes now and enforced once the game engine can play cards.</p>
+      <p className="muted small">Matches check requirements when a card is played and explain which condition failed.</p>
     </>
   );
 }

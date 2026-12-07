@@ -303,6 +303,12 @@ pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
     registry(&state)
 }
 
+/// Every effect the editor can offer (built-in and usable Lua effects).
+#[tauri::command]
+pub fn effect_library(state: State<'_, AppState>) -> Cmd<Vec<cardforge_core::effects::library::LibraryEffect>> {
+    Ok(cardforge_core::effects::library::build(&registry(&state)?))
+}
+
 /// Custom effects the open project uses: dependencies and warnings
 /// (missing, broken, incompatible, wrong kind, parameters, version changes).
 #[tauri::command]

@@ -1,41 +1,92 @@
-// Visual builder for summoning requirement conditions.
-import type { Comparison, Condition, Owner, SetupSnapshot } from "../api/types";
+// Visual builder for conditions: summoning requirements and the "If" block
+// of abilities share it.
+import type { CardFilter, Comparison, Condition, Owner, SetupSnapshot } from "../api/types";
 import { NumberInput } from "./controls";
+import {
+  CardFilterEditor,
+  COMPARISON_OPTIONS,
+  EffectPicker,
+  effectProblem,
+  elementOptions,
+  keywordOptions,
+  numberFieldOptions,
+  OWNER_OPTIONS,
+  ParamForm,
+  phaseOptions,
+  Pick,
+  zoneOptions,
+  type Option,
+  type ParamScope,
+} from "../effects/controls";
+import { useEffectLibrary } from "../effects/library";
 
-/** Condition types this editor can build. Other types (made for abilities,
- * or such as "place on a card" for evolution) are kept as they are and get
- * an editor with the visual effect editor. */
-type EditableType = "all" | "any" | "not" | "resourceCost" | "resourceAtLeast" | "cardCount" | "custom";
+type CondType = Condition["type"];
 
-const TYPE_LABELS: Record<EditableType, string> = {
+const TYPE_LABELS: Record<CondType, string> = {
   all: "All of these",
   any: "Any of these",
   not: "Not",
   resourceCost: "Pay a resource",
   resourceAtLeast: "Have at least an amount of a resource",
   cardCount: "Count cards in a zone",
-  custom: "Custom (described in words)",
+  valueCompare: "Compare a card's value",
+  hasKeyword: "A card has a keyword",
+  hasElement: "A card has an element",
+  inZone: "A card is in a zone",
+  turnOf: "Whose turn it is",
+  phaseIs: "The current phase",
+  poolAtLeast: "Have at least an amount in an element pool",
+  elementRelation: "Element interaction",
+  placeOn: "Place on a card (evolution)",
+  custom: "Custom (described, optionally checked by an effect)",
 };
 
-export function defaultCondition(type: EditableType, snap: SetupSnapshot): Condition {
+/** Which condition types each place offers. */
+const MODE_TYPES: Record<"requirement" | "ability", CondType[]> = {
+  requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "custom"],
+  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
+};
+
+export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition {
   const resourceId = snap.resources[0]?.id ?? "";
   const zone = snap.rules.zones.find((z) => z.role === "play")?.id ?? snap.rules.zones[0]?.id ?? "";
+  const field = numberFieldOptions(snap)[0]?.value ?? "";
   switch (type) {
     case "all":
     case "any":
       return { type, conditions: [] };
     case "not":
-      return { type, condition: { type: "resourceCost", resourceId, amount: null } };
+      return { type, condition: { type: "resourceAtLeast", resourceId, amount: 1 } };
     case "resourceCost":
       return { type, resourceId, amount: null };
     case "resourceAtLeast":
       return { type, resourceId, amount: 1 };
     case "cardCount":
       return { type, zone, owner: "self", cardTypeId: null, elementId: null, comparison: "atLeast", count: 1 };
+    case "valueCompare":
+      return { type, field, comparison: "atLeast", value: 1 };
+    case "hasKeyword":
+      return { type, keywordId: snap.keywords[0]?.id ?? "" };
+    case "hasElement":
+      return { type, elementId: snap.elements[0]?.id ?? "" };
+    case "inZone":
+      return { type, zone };
+    case "turnOf":
+      return { type, owner: "self" };
+    case "phaseIs":
+      return { type, phase: snap.rules.phases[0]?.id ?? "" };
+    case "poolAtLeast":
+      return { type, elementId: snap.elements[0]?.id ?? "", amount: 1 };
+    case "elementRelation":
+      return { type, label: "" };
+    case "placeOn":
+      return { type, filter: { zone } };
     case "custom":
       return { type, description: "", effectId: null };
   }
 }
+
+const THIS: Option[] = [{ value: "this", label: "This card" }];
 
 export function ConditionEditor({
   value,
@@ -44,6 +95,8 @@ export function ConditionEditor({
   snap,
   disabled,
   depth = 0,
+  mode = "requirement",
+  subjects = THIS,
 }: {
   value: Condition;
   onChange: (c: Condition) => void;
@@ -51,20 +104,20 @@ export function ConditionEditor({
   snap: SetupSnapshot;
   disabled?: boolean;
   depth?: number;
+  mode?: "requirement" | "ability";
+  /** Cards a condition can be about ("this", "that card", target groups). */
+  subjects?: Option[];
 }) {
-  const resourceSelect = (id: string, set: (id: string) => void) => (
-    <label>
-      Resource
-      <select value={id} onChange={(e) => set(e.target.value)} disabled={disabled}>
-        {!snap.resources.some((r) => r.id === id) && <option value={id}>Choose…</option>}
-        {snap.resources.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-    </label>
+  const lib = useEffectLibrary();
+  const child = (c: Condition, set: (n: Condition) => void, remove?: () => void, key?: number) => (
+    <ConditionEditor key={key} value={c} snap={snap} disabled={disabled} depth={depth + 1} mode={mode} subjects={subjects} onChange={set} onRemove={remove} />
   );
+  const resourceSelect = (id: string, set: (id: string) => void) => (
+    <Pick label="Resource" value={id} options={snap.resources.map((r) => ({ value: r.id, label: r.name }))} disabled={disabled} onChange={set} />
+  );
+  const subjectSelect = (s: string | undefined, set: (s: string) => void, label = "Card") =>
+    subjects.length > 1 ? <Pick label={label} value={s ?? "this"} options={subjects} disabled={disabled} onChange={set} /> : null;
+  const scope: ParamScope = { snap, cardRefs: subjects, cards: [] };
 
   let body = null;
   switch (value.type) {
@@ -73,20 +126,17 @@ export function ConditionEditor({
       body = (
         <div className="stack condition-children">
           {value.conditions.length === 0 && <p className="muted small">Add at least one condition.</p>}
-          {value.conditions.map((c, i) => (
-            <ConditionEditor
-              key={i}
-              value={c}
-              snap={snap}
-              disabled={disabled}
-              depth={depth + 1}
-              onChange={(n) => onChange({ ...value, conditions: value.conditions.map((x, j) => (j === i ? n : x)) })}
-              onRemove={() => onChange({ ...value, conditions: value.conditions.filter((_, j) => j !== i) })}
-            />
-          ))}
+          {value.conditions.map((c, i) =>
+            child(
+              c,
+              (n) => onChange({ ...value, conditions: value.conditions.map((x, j) => (j === i ? n : x)) }),
+              () => onChange({ ...value, conditions: value.conditions.filter((_, j) => j !== i) }),
+              i,
+            ),
+          )}
           {depth < 6 && (
             <div>
-              <button type="button" disabled={disabled} onClick={() => onChange({ ...value, conditions: [...value.conditions, defaultCondition("resourceCost", snap)] })}>
+              <button type="button" disabled={disabled} onClick={() => onChange({ ...value, conditions: [...value.conditions, defaultCondition(mode === "ability" ? "cardCount" : "resourceCost", snap)] })}>
                 Add condition
               </button>
             </div>
@@ -95,11 +145,7 @@ export function ConditionEditor({
       );
       break;
     case "not":
-      body = (
-        <div className="condition-children">
-          <ConditionEditor value={value.condition} snap={snap} disabled={disabled} depth={depth + 1} onChange={(n) => onChange({ ...value, condition: n })} />
-        </div>
-      );
+      body = <div className="condition-children">{child(value.condition, (n) => onChange({ ...value, condition: n }))}</div>;
       break;
     case "resourceCost":
       body = (
@@ -107,11 +153,7 @@ export function ConditionEditor({
           {resourceSelect(value.resourceId, (resourceId) => onChange({ ...value, resourceId }))}
           <label>
             Amount
-            <select
-              value={value.amount === null ? "card" : "fixed"}
-              onChange={(e) => onChange({ ...value, amount: e.target.value === "card" ? null : 1 })}
-              disabled={disabled}
-            >
+            <select value={value.amount === null ? "card" : "fixed"} onChange={(e) => onChange({ ...value, amount: e.target.value === "card" ? null : 1 })} disabled={disabled}>
               <option value="card">The card&apos;s own cost</option>
               <option value="fixed">A fixed amount</option>
             </select>
@@ -139,75 +181,132 @@ export function ConditionEditor({
               <option value="any">Anyone&apos;s</option>
             </select>
           </label>
-          <label>
-            Zone
-            <select value={value.zone} onChange={(e) => onChange({ ...value, zone: e.target.value })} disabled={disabled}>
-              {!snap.rules.zones.some((z) => z.id === value.zone) && <option value={value.zone}>{value.zone ? `${value.zone} (missing)` : "Choose…"}</option>}
-              {snap.rules.zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Card type
-            <select value={value.cardTypeId ?? ""} onChange={(e) => onChange({ ...value, cardTypeId: e.target.value || null })} disabled={disabled}>
-              <option value="">Any type</option>
-              {snap.cardTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Element
-            <select value={value.elementId ?? ""} onChange={(e) => onChange({ ...value, elementId: e.target.value || null })} disabled={disabled}>
-              <option value="">Any element</option>
-              {snap.elements.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Compare
-            <select value={value.comparison} onChange={(e) => onChange({ ...value, comparison: e.target.value as Comparison })} disabled={disabled}>
-              <option value="atLeast">At least</option>
-              <option value="atMost">At most</option>
-              <option value="exactly">Exactly</option>
-            </select>
-          </label>
+          <Pick label="Zone" value={value.zone} options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => onChange({ ...value, zone })} />
+          <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={snap.cardTypes.map((t) => ({ value: t.id, label: t.name }))} disabled={disabled} onChange={(v) => onChange({ ...value, cardTypeId: v || null })} />
+          <Pick label="Element" value={value.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(v) => onChange({ ...value, elementId: v || null })} />
+          <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
           <NumberInput label="Cards" value={value.count} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, count: Math.max(0, n ?? 0) })} />
         </div>
       );
       break;
-    case "custom":
+    case "valueCompare":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick label="Value" value={value.field} options={numberFieldOptions(snap)} disabled={disabled} onChange={(field) => onChange({ ...value, field })} />
+          <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
+          <NumberInput label="Than" value={value.value} disabled={disabled} onChange={(n) => onChange({ ...value, value: n ?? 0 })} />
+        </div>
+      );
+      break;
+    case "hasKeyword":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick label="Keyword" value={value.keywordId} options={keywordOptions(snap)} disabled={disabled} onChange={(keywordId) => onChange({ ...value, keywordId })} />
+        </div>
+      );
+      break;
+    case "hasElement":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick label="Element" value={value.elementId} options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => onChange({ ...value, elementId })} />
+        </div>
+      );
+      break;
+    case "inZone":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick label="Zone" value={value.zone} options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => onChange({ ...value, zone })} />
+        </div>
+      );
+      break;
+    case "turnOf":
+      body = <Pick label="Whose turn" value={value.owner} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => onChange({ ...value, owner: o as Owner })} />;
+      break;
+    case "phaseIs":
+      body = <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />;
+      break;
+    case "poolAtLeast":
+      body = (
+        <div className="row wrap">
+          <Pick label="Element" value={value.elementId} options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => onChange({ ...value, elementId })} />
+          <NumberInput label="At least" value={value.amount} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, amount: n ?? 0 })} />
+        </div>
+      );
+      break;
+    case "elementRelation": {
+      const labels = [...new Set(snap.elements.flatMap((e) => Object.values(e.data.relations ?? {})))];
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.from, (from) => onChange({ ...value, from }), "From card")}
+          {subjectSelect(value.to, (to) => onChange({ ...value, to }), "Against card")}
+          <label>
+            Interaction label
+            <input value={value.label} list="element-relation-labels" maxLength={24} disabled={disabled} onChange={(e) => onChange({ ...value, label: e.target.value })} placeholder="e.g. strong" />
+            <datalist id="element-relation-labels">
+              {labels.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={!!value.firstElementOnly} disabled={disabled} onChange={(e) => onChange({ ...value, firstElementOnly: e.target.checked || undefined })} />
+            Only the first element of each card
+          </label>
+        </div>
+      );
+      break;
+    }
+    case "placeOn":
+      body = (
+        <>
+          <p className="muted small">The card is played on top of a card matching this; that card goes under it and moves with it.</p>
+          <CardFilterEditor value={value.filter} snap={snap} disabled={disabled} allowSelf={false} onChange={(filter: CardFilter) => onChange({ ...value, filter })} />
+        </>
+      );
+      break;
+    case "custom": {
+      const conditions = lib.effects.filter((e) => e.kind === "condition");
+      const effect = conditions.find((e) => e.id === value.effectId);
+      const problem = effectProblem(value.effectId, lib.effects, "condition", lib.loading);
       body = (
         <>
           <label>
             Description
             <input value={value.description} maxLength={200} disabled={disabled} onChange={(e) => onChange({ ...value, description: e.target.value })} placeholder="e.g. Discard a card from your hand" />
           </label>
-          <p className="muted small">Custom conditions are saved and shown. Matches do not check them yet (the match log says so); custom effects arrive in a later update.</p>
+          <EffectPicker
+            label="Checked by"
+            value={value.effectId ?? ""}
+            empty="Nothing (only described)"
+            effects={conditions}
+            disabled={disabled}
+            onChange={(id) => onChange({ ...value, effectId: id || null, params: undefined })}
+          />
+          {effect && <ParamForm effect={effect} params={value.params ?? {}} scope={scope} disabled={disabled} onChange={(params) => onChange({ ...value, params: Object.keys(params).length ? params : undefined })} />}
+          {problem && <p className="notice notice-warning small">{problem}</p>}
+          {!value.effectId && <p className="muted small">Without an effect, the condition is shown but not checked; the match log says so.</p>}
+          {!lib.loading && conditions.length === 0 && !value.effectId && <p className="muted small">No condition effects are installed. Lua effects with &quot;kind&quot;: &quot;condition&quot; appear here after Reload on the Effects screen.</p>}
         </>
       );
       break;
-    default:
-      body = <p className="muted small">This condition ({value.type}) is kept as it is. It can be changed once the visual effect editor arrives.</p>;
+    }
   }
-  const editable = value.type in TYPE_LABELS;
+
+  const offered = MODE_TYPES[mode];
+  const known = offered.includes(value.type);
 
   return (
     <div className="condition" data-depth={depth}>
       <div className="row wrap">
         <label>
           Condition
-          <select value={value.type} disabled={disabled} onChange={(e) => onChange(defaultCondition(e.target.value as EditableType, snap))}>
-            {!editable && <option value={value.type}>Other (kept as is)</option>}
-            {(Object.keys(TYPE_LABELS) as EditableType[]).map((t) => (
+          <select value={value.type} disabled={disabled} onChange={(e) => onChange(defaultCondition(e.target.value as CondType, snap))}>
+            {!known && <option value={value.type}>{TYPE_LABELS[value.type] ?? value.type} (not used here)</option>}
+            {offered.map((t) => (
               <option key={t} value={t}>
                 {TYPE_LABELS[t]}
               </option>
@@ -215,8 +314,8 @@ export function ConditionEditor({
           </select>
         </label>
         {onRemove && (
-          <button type="button" className="link danger-text" onClick={onRemove} disabled={disabled}>
-            Remove
+          <button type="button" className="icon minus" aria-label="Remove condition" title="Remove condition" onClick={onRemove} disabled={disabled}>
+            −
           </button>
         )}
       </div>

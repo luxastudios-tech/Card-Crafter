@@ -85,7 +85,7 @@ When a custom effect is adopted into the official library, the official manifest
 
 CardForge finds every place a project uses a custom effect: steps of card abilities and keyword behaviors, custom summoning requirements and conditions, and custom payment methods. It records each effect's id, version and source in the project database (`extension_refs`) and in `project.json` (`extensions`), so a shared project lists what it needs.
 
-The report (`custom_effect_report`) also lists warnings, which never stop the project from opening:
+The **Effects** screen shows this list. The report (`custom_effect_report`) also lists warnings, which never stop the project from opening:
 
 | Warning | Meaning |
 | --- | --- |

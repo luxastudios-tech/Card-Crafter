@@ -18,9 +18,8 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   abilities: "Abilities",
 };
 
-/** Field kinds the card type editor offers. Abilities have no editor yet
- * (they arrive with the visual effect editor), so they are not offered. */
-export const SELECTABLE_FIELD_KINDS = (Object.keys(FIELD_KIND_LABELS) as FieldKind[]).filter((k) => k !== "abilities");
+/** Field kinds the card type editor offers. */
+export const SELECTABLE_FIELD_KINDS = Object.keys(FIELD_KIND_LABELS) as FieldKind[];
 
 /** Lowercase key from a label: "Attack Bonus" -> "attack_bonus". */
 export function slugify(label: string, fallback = "item"): string {

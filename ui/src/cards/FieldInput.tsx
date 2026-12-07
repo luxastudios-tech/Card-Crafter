@@ -6,6 +6,8 @@ import { ImageSelect } from "../components/ImageSelect";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { scanKeywords } from "../render/resolve";
+import type { Ability, KeywordParam } from "../api/types";
+import { AbilityListEditor } from "../effects/AbilityEditor";
 
 export interface FieldInputProps {
   field: FieldDef;
@@ -36,6 +38,104 @@ function CheckList({ items, value, onChange, label, disabled }: { items: { id: s
           {i.name}
         </label>
       ))}
+    </div>
+  );
+}
+
+type KeywordEntry = string | { id: string; values?: Record<string, unknown> };
+
+function entryId(e: unknown): string | null {
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object" && typeof (e as { id?: unknown }).id === "string") return (e as { id: string }).id;
+  return null;
+}
+
+/** Keyword value input (the 2 in "Cheaper 2"). */
+function KeywordValueInput({ param, value, onChange, snap, label, disabled }: { param: KeywordParam; value: unknown; onChange: (v: unknown) => void; snap: SetupSnapshot; label: string; disabled?: boolean }) {
+  const pick = (list: { id: string; name: string }[]) => (
+    <select aria-label={label} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)}>
+      <option value="">Default</option>
+      {list.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+    </select>
+  );
+  switch (param.kind) {
+    case "number":
+      return (
+        <input
+          aria-label={label}
+          type="number"
+          className="narrow"
+          min={param.min}
+          max={param.max}
+          placeholder={param.default !== undefined ? String(param.default) : undefined}
+          value={typeof value === "number" ? value : ""}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+        />
+      );
+    case "choice":
+      return pick((param.options ?? []).map((o) => ({ id: o, name: o })));
+    case "element":
+      return pick(snap.elements);
+    case "resource":
+      return pick(snap.resources);
+    case "cardType":
+      return pick(snap.cardTypes);
+    default:
+      return <input aria-label={label} className="narrow" value={typeof value === "string" ? value : ""} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)} />;
+  }
+}
+
+/** Keywords a card has, with their values when the keyword takes any. */
+function KeywordsInput({ value, onChange, snap, label, disabled }: { value: unknown; onChange: (v: unknown) => void; snap: SetupSnapshot; label: string; disabled?: boolean }) {
+  const entries: KeywordEntry[] = (Array.isArray(value) ? value : value ? [value] : []).filter((e) => entryId(e) !== null) as KeywordEntry[];
+  if (snap.keywords.length === 0) return <span className="muted small">None defined in Game setup.</span>;
+  const find = (id: string) => entries.find((e) => entryId(e) === id);
+  const save = (next: KeywordEntry[]) => onChange(next.length ? next : undefined);
+  return (
+    <div className="stack" role="group" aria-label={label}>
+      {snap.keywords.map((k) => {
+        const entry = find(k.id);
+        const params = k.data.parameters ?? [];
+        const values = entry && typeof entry === "object" ? (entry.values ?? {}) : {};
+        return (
+          <div key={k.id} className="row wrap">
+            <label className="check">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                checked={!!entry}
+                onChange={(e) => save(e.target.checked ? [...entries, k.id] : entries.filter((x) => entryId(x) !== k.id))}
+              />
+              {k.name}
+            </label>
+            {entry &&
+              params.map((p) => (
+                <label key={p.key} className="small">
+                  {p.label || p.key}
+                  <KeywordValueInput
+                    param={p}
+                    snap={snap}
+                    label={`${k.name} ${p.label || p.key}`}
+                    value={values[p.key]}
+                    disabled={disabled}
+                    onChange={(v) => {
+                      const nv = { ...values };
+                      if (v === undefined) delete nv[p.key];
+                      else nv[p.key] = v;
+                      const ne: KeywordEntry = Object.keys(nv).length ? { id: k.id, values: nv } : k.id;
+                      save(entries.map((x) => (entryId(x) === k.id ? ne : x)));
+                    }}
+                  />
+                </label>
+              ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -227,7 +327,7 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
         </select>
       );
     case "keywords":
-      return <CheckList label={name} disabled={disabled} items={snap.keywords} value={value} onChange={(v) => onChange(v)} />;
+      return <KeywordsInput label={name} disabled={disabled} snap={snap} value={value} onChange={onChange} />;
     case "requirements":
       return <CheckList label={name} disabled={disabled} items={snap.requirements} value={value} onChange={(v) => onChange(v)} />;
     case "cost": {
@@ -258,14 +358,8 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
         </div>
       );
     }
-    case "abilities": {
-      const n = Array.isArray(value) ? value.length : 0;
-      return (
-        <p className="muted small" aria-label={name}>
-          {n === 1 ? "1 ability" : `${n} abilities`}. Abilities are edited with the visual effect editor, which arrives in a later update; they are kept as they are and run in matches.
-        </p>
-      );
-    }
+    case "abilities":
+      return <AbilityListEditor label={name} value={Array.isArray(value) ? (value as Ability[]) : []} snap={snap} disabled={disabled} onChange={(list) => onChange(list.length ? list : undefined)} />;
     case "elementCost": {
       const cost = (value && typeof value === "object" ? value : {}) as Record<string, number>;
       const entries = [{ id: ANY_ELEMENT, name: "Any", color: "#9a968e" }, ...snap.elements.map((e) => ({ id: e.id, name: e.name, color: e.data.color }))];

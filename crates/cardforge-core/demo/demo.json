@@ -140,6 +140,68 @@
       }
     },
     {
+      "id": "cf0de004-0000-4000-8000-000000000004",
+      "kind": "keyword",
+      "name": "Rally",
+      "data": {
+        "description": "When a card with Rally is played, your other Units get extra Attack until the end of the turn. Write it as {Rally 2} in card text or set the value in the keywords field.",
+        "reminderText": "When played, your other Units get +N Attack this turn.",
+        "kind": "triggered",
+        "parameters": [
+          {
+            "key": "amount",
+            "label": "Amount",
+            "kind": "number",
+            "default": 1,
+            "min": 0,
+            "max": 9
+          }
+        ],
+        "behavior": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00a-0000-4000-8000-000000000001",
+            "name": "Rally",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "allies",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                  "excludeSelf": true
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "allies",
+                "params": {
+                  "field": "attack",
+                  "amount": {
+                    "$param": "amount"
+                  },
+                  "duration": {
+                    "type": "endOfTurn"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "cf0de005-0000-4000-8000-000000000001",
       "kind": "requirement",
       "name": "Pay the Energy cost",
@@ -362,7 +424,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -729,7 +791,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -975,7 +1037,7 @@
             "y": 618,
             "w": 670,
             "h": 56,
-            "text": "{type}  ·  {element}",
+            "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
               "color": "#eeeae2"
@@ -1111,6 +1173,21 @@
         "color": "#7c5cff",
         "fields": [
           {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
+          {
             "id": "art",
             "label": "Artwork",
             "kind": "image",
@@ -1169,6 +1246,12 @@
             "label": "Rules text",
             "kind": "longText",
             "required": false
+          },
+          {
+            "id": "abilities",
+            "label": "Abilities",
+            "kind": "abilities",
+            "required": false
           }
         ],
         "requirementIds": [
@@ -1191,6 +1274,21 @@
         "description": "Example card type: a one-time action.",
         "color": "#0ea5a4",
         "fields": [
+          {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
           {
             "id": "art",
             "label": "Artwork",
@@ -1228,6 +1326,12 @@
             "label": "Rules text",
             "kind": "longText",
             "required": true
+          },
+          {
+            "id": "abilities",
+            "label": "Abilities",
+            "kind": "abilities",
+            "required": false
           }
         ],
         "requirementIds": [
@@ -1237,7 +1341,8 @@
           "maxCopiesPerDeck": null,
           "playZones": []
         },
-        "templateId": "cf0de008-0000-4000-8000-000000000002"
+        "templateId": "cf0de008-0000-4000-8000-000000000002",
+        "afterPlay": "discard"
       }
     },
     {
@@ -1248,6 +1353,21 @@
         "description": "Example card type: attaches to a Unit you control.",
         "color": "#a16207",
         "fields": [
+          {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Legendary."
+          },
+          {
+            "id": "subtypes",
+            "label": "Subtypes",
+            "kind": "tags",
+            "required": false,
+            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+          },
           {
             "id": "art",
             "label": "Artwork",
@@ -1279,6 +1399,12 @@
             "id": "text",
             "label": "Rules text",
             "kind": "longText",
+            "required": false
+          },
+          {
+            "id": "abilities",
+            "label": "Abilities",
+            "kind": "abilities",
             "required": false
           }
         ],
@@ -1385,7 +1511,15 @@
       "maxCopiesByRarity": {
         "cf0de001-0000-4000-8000-000000000003": 2
       }
-    }
+    },
+    "stateChecks": [
+      {
+        "description": "Units with no Health left are destroyed.",
+        "field": "health",
+        "atOrBelow": 0,
+        "moveTo": "discard"
+      }
+    ]
   },
   "cards": [
     {
@@ -1443,7 +1577,13 @@
         "attack": 2,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000002"
+          "cf0de004-0000-4000-8000-000000000002",
+          {
+            "id": "cf0de004-0000-4000-8000-000000000004",
+            "values": {
+              "amount": 1
+            }
+          }
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002"
       }
@@ -1464,7 +1604,10 @@
         "keywords": [
           "cf0de004-0000-4000-8000-000000000002"
         ],
-        "rarity": "cf0de001-0000-4000-8000-000000000001"
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Golem"
+        ]
       }
     },
     {
@@ -1482,9 +1625,13 @@
         "health": 5,
         "keywords": [],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
-        "text": "Can only be played while you control another Unit.",
+        "text": "{Rally 2}. Can only be played while you control another Unit.",
         "requirements": [
           "cf0de005-0000-4000-8000-000000000002"
+        ],
+        "supertype": "Legendary",
+        "subtypes": [
+          "Giant"
         ]
       }
     },
@@ -1503,7 +1650,48 @@
         "requirements": [
           "cf0de005-0000-4000-8000-000000000003"
         ],
-        "text": "Deal 3 damage to a Unit."
+        "text": "Deal 3 damage to a Unit.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000001",
+            "name": "Fireball",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to hit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 3,
+                  "field": "health"
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -1518,7 +1706,34 @@
           "cf0de003-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
-        "text": "Restore 3 Health to yourself."
+        "text": "Restore 3 Health to yourself.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000002",
+            "name": "Healing Rain",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 3,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ],
+        "subtypes": [
+          "Spirit"
+        ]
       }
     },
     {
@@ -1531,7 +1746,60 @@
         },
         "attack_bonus": 2,
         "rarity": "cf0de001-0000-4000-8000-000000000001",
-        "text": "Attach to a Unit you control."
+        "text": "Attach to a Unit you control. It gets +2 Attack.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000003",
+            "name": "Equip",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "bearer",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to equip"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.attach",
+                "target": "this",
+                "params": {
+                  "onto": "bearer"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "bearer",
+                "params": {
+                  "field": "attack",
+                  "amount": {
+                    "$field": "attack_bonus",
+                    "of": "this"
+                  }
+                }
+              }
+            ],
+            "text": "Attach to a Unit you control. It gets +Attack equal to this card's Attack bonus."
+          }
+        ]
       }
     }
   ]
