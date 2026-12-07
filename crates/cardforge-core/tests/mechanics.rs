@@ -172,6 +172,7 @@ impl World {
                 decks: vec![list(a), list(b)],
                 first_player: Some(0),
                 developer_mode: true,
+                seats: vec![],
             },
         )
         .unwrap()

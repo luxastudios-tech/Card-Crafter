@@ -639,4 +639,7 @@ pub enum EngineError {
     PlayRefused(Vec<String>),
     #[error("replay diverged at command {index}: {message}")]
     Replay { index: usize, message: String },
+    /// The command was chosen on an older view of the match.
+    #[error("the match changed before this action arrived; look again and retry")]
+    Stale { expected: usize, got: usize },
 }

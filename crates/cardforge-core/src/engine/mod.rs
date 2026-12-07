@@ -12,6 +12,7 @@
 //! phases, resources, costs and win conditions all come from the project.
 
 mod abilities;
+pub mod actions;
 pub mod bench;
 mod conditions;
 mod def;
@@ -62,7 +63,25 @@ pub struct MatchSetup {
     /// Hotseat testing: allows developer commands and the all-seeing view.
     #[serde(default)]
     pub developer_mode: bool,
+    /// Who sits in each seat, separate from the decks (online play adds a
+    /// player key here). Empty: "Player 1", "Player 2"...
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seats: Vec<Seat>,
 }
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seat {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Identifies the player online (Phase 8). Unused in local play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+}
+
+/// Bumped whenever a rules change makes old match records replay
+/// differently. Saved in every record.
+pub const ENGINE_RULES_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +96,13 @@ pub struct RecordedCommand {
 pub struct MatchRecord {
     pub setup: MatchSetup,
     pub commands: Vec<RecordedCommand>,
+    /// `ENGINE_RULES_VERSION` of the engine that played the match.
+    #[serde(default)]
+    pub rules_version: u32,
+    /// SHA-256 of the published game package the match was played on
+    /// (milestone 4); none for matches played in the editor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package_hash: Option<String>,
 }
 
 pub struct Game {
@@ -197,6 +223,8 @@ impl Game {
             record: MatchRecord {
                 setup: setup.clone(),
                 commands: vec![],
+                rules_version: ENGINE_RULES_VERSION,
+                package_hash: None,
             },
         };
         game.start(&setup)?;
@@ -249,7 +277,17 @@ impl Game {
                 )));
             }
         }
-        Ok(view::build(&self.def, &self.state, viewer))
+        let mut v = view::build(&self.def, &self.state, viewer);
+        v.version = self.record.commands.len();
+        for (p, seat) in v.players.iter_mut().zip(&self.record.setup.seats) {
+            if !seat.name.is_empty() {
+                p.name = Some(seat.name.clone());
+            }
+        }
+        if let Viewer::Player(p) = viewer {
+            v.actions = Some(actions::available(&self.def, &self.state, p));
+        }
+        Ok(v)
     }
 
     /// Check whether `player` could play a card now, without playing it.
@@ -291,6 +329,26 @@ impl Game {
     /// Apply a command for `player`. On error nothing changes. Accepted
     /// commands are added to the match record.
     pub fn apply(&mut self, player: usize, command: Command) -> Result<Vec<Event>, EngineError> {
+        self.apply_at(player, command, None)
+    }
+
+    /// Like `apply`, but refused when `version` (from the view the command
+    /// was chosen on) is not the current one, so a late or repeated command
+    /// never acts on a board the player has not seen.
+    pub fn apply_at(
+        &mut self,
+        player: usize,
+        command: Command,
+        version: Option<usize>,
+    ) -> Result<Vec<Event>, EngineError> {
+        if let Some(v) = version {
+            if v != self.record.commands.len() {
+                return Err(EngineError::Stale {
+                    expected: self.record.commands.len(),
+                    got: v,
+                });
+            }
+        }
         if self.state.status != Status::Playing {
             return Err(EngineError::MatchOver);
         }

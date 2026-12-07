@@ -26,6 +26,9 @@ pub struct BenchSetup {
     /// hotseat match with the rules and hidden information enforced.
     #[serde(default = "yes")]
     pub developer: bool,
+    /// Who sits in each seat (names); empty for "Player 1", "Player 2".
+    #[serde(default)]
+    pub seats: Vec<super::Seat>,
 }
 
 fn yes() -> bool {
@@ -84,6 +87,7 @@ impl Bench {
                 decks: setup.decks,
                 first_player: setup.first_player,
                 developer_mode: setup.developer,
+                seats: setup.seats,
             },
         )
         .map_err(engine)?;
@@ -121,12 +125,67 @@ impl Bench {
         command: Command,
         viewer: Viewer,
     ) -> CoreResult<BenchView> {
+        self.apply_at(player, command, viewer, None)
+    }
+
+    /// Like `apply`, refusing a command chosen on an older view (`version`).
+    pub fn apply_at(
+        &mut self,
+        player: usize,
+        command: Command,
+        viewer: Viewer,
+        version: Option<usize>,
+    ) -> CoreResult<BenchView> {
         let error = self
             .game
-            .apply(player, command)
+            .apply_at(player, command, version)
             .err()
             .map(|e| e.to_string());
         self.view(viewer, error)
+    }
+
+    /// Where a project's game table match is saved after every command.
+    pub fn saved_path(project: &Project) -> std::path::PathBuf {
+        project.root().join("matches").join("table.json")
+    }
+
+    /// Save the match record (setup and commands) so the match can be
+    /// resumed after a crash or restart.
+    pub fn save_record(&self, project: &Project) -> CoreResult<()> {
+        let path = Self::saved_path(project);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| CoreError::Other(format!("cannot save the match: {e}")))?;
+        }
+        crate::fsutil::write_json_atomic(&path, self.game.record())
+    }
+
+    /// Forget the saved match (it ended or a new one starts).
+    pub fn clear_saved(project: &Project) {
+        let _ = std::fs::remove_file(Self::saved_path(project));
+    }
+
+    /// Whether a saved match exists, and how many commands it has.
+    pub fn saved(project: &Project) -> Option<usize> {
+        let path = Self::saved_path(project);
+        crate::fsutil::read_json::<super::MatchRecord>(&path)
+            .ok()
+            .map(|r| r.commands.len())
+    }
+
+    /// Replay the saved match on the project as it is now. Fails if the
+    /// cards or rules changed so that the match plays out differently.
+    pub fn resume(project: &Project, registry: &Registry) -> CoreResult<Bench> {
+        let record: super::MatchRecord = crate::fsutil::read_json(&Self::saved_path(project))?;
+        let def = game_def(project, registry)?;
+        let game = Game::replay(def, &record).map_err(|e| {
+            CoreError::Other(format!(
+                "the saved match cannot be resumed because the game changed since it was played ({e})"
+            ))
+        })?;
+        Ok(Bench {
+            project_id: project.summary().id.clone(),
+            game,
+        })
     }
 
     pub fn to_act(&self) -> usize {
