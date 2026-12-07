@@ -165,6 +165,10 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
             ))}
           </select>
         </label>
+        <label className="check">
+          <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
+          Tapped cards untap when their controller's turn starts
+        </label>
       </fieldset>
 
       <fieldset>
