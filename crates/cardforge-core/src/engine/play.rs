@@ -41,8 +41,18 @@ pub(crate) struct PlayArgs<'a> {
 }
 
 impl Runner<'_> {
-    pub(crate) fn plan_play(&mut self, player: usize, id: InstanceId, args: PlayArgs<'_>) -> Result<PlayPlan, EngineError> {
-        let inst = self.s.instances.get(&id).ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?.clone();
+    pub(crate) fn plan_play(
+        &mut self,
+        player: usize,
+        id: InstanceId,
+        args: PlayArgs<'_>,
+    ) -> Result<PlayPlan, EngineError> {
+        let inst = self
+            .s
+            .instances
+            .get(&id)
+            .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?
+            .clone();
         if inst.controller != player {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
@@ -51,9 +61,14 @@ impl Runner<'_> {
         }
         let hand = self.zone_index(&self.def.hand_zone, Some(player));
         if Some(inst.zone) != hand {
-            return Err(EngineError::Invalid(format!("only cards in your {} can be played", self.def.zone_name(&self.def.hand_zone))));
+            return Err(EngineError::Invalid(format!(
+                "only cards in your {} can be played",
+                self.def.zone_name(&self.def.hand_zone)
+            )));
         }
-        let card = self.def.cards.get(&inst.card_id).ok_or_else(|| EngineError::Invalid("this card no longer exists in the project".into()))?;
+        let card = self.def.cards.get(&inst.card_id).ok_or_else(|| {
+            EngineError::Invalid("this card no longer exists in the project".into())
+        })?;
         let allowed = self.def.play_zones(card);
         if allowed.is_empty() {
             return Err(EngineError::Invalid(format!(
@@ -61,28 +76,62 @@ impl Runner<'_> {
                 self.def.type_name(&card.card_type_id)
             )));
         }
-        let target = args.zone.map(String::from).unwrap_or_else(|| allowed[0].clone());
+        let target = args
+            .zone
+            .map(String::from)
+            .unwrap_or_else(|| allowed[0].clone());
         let mut reasons = vec![];
         if !allowed.contains(&target) {
             let names: Vec<String> = allowed.iter().map(|z| self.def.zone_name(z)).collect();
-            reasons.push(format!("{} cards can only be played to {}", self.def.type_name(&card.card_type_id), names.join(" or ")));
+            reasons.push(format!(
+                "{} cards can only be played to {}",
+                self.def.type_name(&card.card_type_id),
+                names.join(" or ")
+            ));
         }
-        let zone_index = self
-            .zone_index(&target, Some(player))
-            .ok_or_else(|| EngineError::Invalid(format!("zone \"{target}\" is not part of this game")))?;
+        let zone_index = self.zone_index(&target, Some(player)).ok_or_else(|| {
+            EngineError::Invalid(format!("zone \"{target}\" is not part of this game"))
+        })?;
         if let Some(onto) = args.onto {
-            let o = self.s.instances.get(&onto).ok_or_else(|| EngineError::Invalid(format!("there is no card {onto} in this match")))?;
+            let o = self.s.instances.get(&onto).ok_or_else(|| {
+                EngineError::Invalid(format!("there is no card {onto} in this match"))
+            })?;
             if o.zone != zone_index || o.controller != player || o.attached_to.is_some() {
-                reasons.push(format!("it can only be placed on a card you control in {}", self.def.zone_name(&target)));
+                reasons.push(format!(
+                    "it can only be placed on a card you control in {}",
+                    self.def.zone_name(&target)
+                ));
             }
         } else if let Some(max) = self.def.zone(&target).and_then(|z| z.max_cards) {
-            let in_zone = self.s.zones[zone_index].cards.iter().filter(|c| self.s.instances.get(c).is_some_and(|i| i.attached_to.is_none())).count();
+            let in_zone = self.s.zones[zone_index]
+                .cards
+                .iter()
+                .filter(|c| {
+                    self.s
+                        .instances
+                        .get(c)
+                        .is_some_and(|i| i.attached_to.is_none())
+                })
+                .count();
             if in_zone >= max as usize {
-                reasons.push(format!("{} is full ({max} cards)", self.def.zone_name(&target)));
+                reasons.push(format!(
+                    "{} is full ({max} cards)",
+                    self.def.zone_name(&target)
+                ));
             }
         }
 
-        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), onto: args.onto, ..Default::default() }, lua: Some(&self.lua) };
+        let eval = Eval {
+            def: self.def,
+            s: &self.s,
+            ctx: Ctx {
+                controller: player,
+                this: Some(id),
+                onto: args.onto,
+                ..Default::default()
+            },
+            lua: Some(&self.lua),
+        };
         let mut payments = BTreeMap::new();
         let mut notes = vec![];
         for rid in self.def.requirement_ids(card) {
@@ -128,24 +177,50 @@ impl Runner<'_> {
             onto: args.onto,
             payments,
             notes,
-            elements: ElementPlan { resources: BTreeMap::new(), notes: vec![], ..elements },
+            elements: ElementPlan {
+                resources: BTreeMap::new(),
+                notes: vec![],
+                ..elements
+            },
         })
     }
 
-    pub(crate) fn execute_play(&mut self, player: usize, id: InstanceId, plan: PlayPlan, face_down: bool) {
+    pub(crate) fn execute_play(
+        &mut self,
+        player: usize,
+        id: InstanceId,
+        plan: PlayPlan,
+        face_down: bool,
+    ) {
         for n in &plan.notes {
             self.emit(Event::Note { text: n.clone() });
         }
         for (resource, amount) in &plan.payments {
-            let have = self.s.players[player].resources.get(resource).copied().unwrap_or(0);
+            let have = self.s.players[player]
+                .resources
+                .get(resource)
+                .copied()
+                .unwrap_or(0);
             self.set_resource(player, resource, have - amount);
         }
         self.pay_elements(player, &plan.elements);
-        self.move_card_as(id, plan.zone_index, Position::Bottom, MoveCause::Play, face_down);
+        self.move_card_as(
+            id,
+            plan.zone_index,
+            Position::Bottom,
+            MoveCause::Play,
+            face_down,
+        );
         if let Some(onto) = plan.onto {
             // The old card goes under the new one; what was attached to it
             // now belongs to the new card.
-            let moved: Vec<InstanceId> = self.s.instances.values().filter(|i| i.attached_to == Some(onto)).map(|i| i.id).collect();
+            let moved: Vec<InstanceId> = self
+                .s
+                .instances
+                .values()
+                .filter(|i| i.attached_to == Some(onto))
+                .map(|i| i.id)
+                .collect();
             for m in moved {
                 if let Some(i) = self.s.instances.get_mut(&m) {
                     i.attached_to = Some(id);
@@ -154,8 +229,17 @@ impl Runner<'_> {
             self.attach(onto, id);
         }
         let card_id = self.s.instances.get(&id).map(|i| i.card_id.clone());
-        self.emit(Event::CardPlayed { instance: Some(id), card_id: card_id.clone(), player, to: plan.to, face_down });
-        let after = card_id.as_ref().and_then(|c| self.def.cards.get(c)).and_then(|c| self.def.after_play(c));
+        self.emit(Event::CardPlayed {
+            instance: Some(id),
+            card_id: card_id.clone(),
+            player,
+            to: plan.to,
+            face_down,
+        });
+        let after = card_id
+            .as_ref()
+            .and_then(|c| self.def.cards.get(c))
+            .and_then(|c| self.def.after_play(c));
         if let Some(zone) = after {
             // Resolves after the card's "when played" abilities, which are
             // put on the stack above it.
@@ -168,7 +252,9 @@ impl Runner<'_> {
                     ability_version: 1,
                     id: "after-play".into(),
                     name: "After it is played".into(),
-                    trigger: Trigger::Played { source: Default::default() },
+                    trigger: Trigger::Played {
+                        source: Default::default(),
+                    },
                     condition: None,
                     cost: AbilityCost::default(),
                     targets: vec![],

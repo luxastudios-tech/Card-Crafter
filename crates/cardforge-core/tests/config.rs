@@ -40,15 +40,26 @@ fn corrupt_file_is_quarantined_and_backup_restored() {
     s.save(&cfg).unwrap();
     fs::write(s.path(), b"{ this is not json").unwrap();
     let (recovered, notices) = s.load();
-    assert_eq!(recovered.ui.theme, Theme::Light, "restored from config.backup.json");
+    assert_eq!(
+        recovered.ui.theme,
+        Theme::Light,
+        "restored from config.backup.json"
+    );
     let kinds: Vec<_> = notices.iter().map(|n| n.kind).collect();
     assert!(kinds.contains(&ConfigNoticeKind::InvalidFileQuarantined));
     assert!(kinds.contains(&ConfigNoticeKind::RestoredFromBackup));
     let quarantined = fs::read_dir(s.dir())
         .unwrap()
         .filter_map(Result::ok)
-        .any(|e| e.file_name().to_string_lossy().starts_with("config.invalid-"));
-    assert!(quarantined, "the bad file is kept for inspection, not deleted");
+        .any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("config.invalid-")
+        });
+    assert!(
+        quarantined,
+        "the bad file is kept for inspection, not deleted"
+    );
 }
 
 #[test]
@@ -79,13 +90,27 @@ fn invalid_fields_are_reset_individually() {
     });
     fs::write(s.path(), serde_json::to_vec(&json).unwrap()).unwrap();
     let (cfg, notices) = s.load();
-    assert_eq!(cfg.projects_directory, std::path::PathBuf::from("D:/Games/MyProjects"), "valid field kept");
-    assert_eq!(cfg.custom_effects_directory, docs.join("CardForge").join("CustomEffects"), "invalid field reset");
+    assert_eq!(
+        cfg.projects_directory,
+        std::path::PathBuf::from("D:/Games/MyProjects"),
+        "valid field kept"
+    );
+    assert_eq!(
+        cfg.custom_effects_directory,
+        docs.join("CardForge").join("CustomEffects"),
+        "invalid field reset"
+    );
     assert_eq!(cfg.ui.theme, Theme::System);
     assert!(!cfg.backups.on_open);
     assert_eq!(cfg.backups.keep, 5);
-    assert_eq!(cfg.recent_projects.len(), 1, "only the broken recent entry is dropped");
-    assert!(notices.iter().all(|n| n.kind == ConfigNoticeKind::FieldReset));
+    assert_eq!(
+        cfg.recent_projects.len(),
+        1,
+        "only the broken recent entry is dropped"
+    );
+    assert!(notices
+        .iter()
+        .all(|n| n.kind == ConfigNoticeKind::FieldReset));
     assert_eq!(notices.len(), 3);
 }
 
@@ -94,10 +119,17 @@ fn recent_projects_deduplicate_and_cap() {
     let (_d, s) = store();
     let (mut cfg, _) = s.load();
     for i in 0..20 {
-        cfg.touch_recent(&format!("id{i}"), std::path::Path::new(&format!("/p/{i}")), "P");
+        cfg.touch_recent(
+            &format!("id{i}"),
+            std::path::Path::new(&format!("/p/{i}")),
+            "P",
+        );
     }
     cfg.touch_recent("id5", std::path::Path::new("/p/5"), "P");
     assert_eq!(cfg.recent_projects.len(), 15);
     assert_eq!(cfg.recent_projects[0].id, "id5");
-    assert_eq!(cfg.recent_projects.iter().filter(|r| r.id == "id5").count(), 1);
+    assert_eq!(
+        cfg.recent_projects.iter().filter(|r| r.id == "id5").count(),
+        1
+    );
 }

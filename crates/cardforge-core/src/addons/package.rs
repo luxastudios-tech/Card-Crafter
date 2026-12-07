@@ -12,8 +12,9 @@ use crate::assets::{detect_type, AssetKind, FileType};
 use crate::error::{CoreError, CoreResult, IoContext};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub const EXTENSION: &str = "cfaddon";
 pub const MANIFEST_FILE: &str = "addon.json";
@@ -84,10 +85,30 @@ pub struct Entry {
     pub hash: String,
 }
 
+/// Where a package's bytes come from, so an install can read its assets again.
+#[derive(Clone)]
+pub enum Origin {
+    File(PathBuf),
+    /// Built into CardForge (the official demo addon).
+    Memory(Arc<Vec<u8>>),
+}
+
+impl std::fmt::Debug for Origin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Origin::File(p) => write!(f, "File({})", p.display()),
+            Origin::Memory(b) => write!(f, "Memory({} bytes)", b.len()),
+        }
+    }
+}
+
 /// A package that passed every structural and security check.
 #[derive(Debug, Clone)]
 pub struct Package {
     pub source: PathBuf,
+    pub origin: Origin,
+    /// Built into CardForge: may use the reserved `cardforge.` namespace.
+    pub official: bool,
     pub manifest: AddonManifest,
     pub entries: Vec<Entry>,
     /// Contents of the text files (manifest, content, effects, readme, license), by path.
@@ -210,7 +231,37 @@ fn classify(parts: &[&str]) -> Result<Slot, String> {
 /// the whole file with a message naming the entry and the reason.
 pub fn read(path: &Path, limits: Limits) -> CoreResult<Package> {
     let file = std::fs::File::open(path).at(path)?;
-    let mut zip = zip::ZipArchive::new(file)
+    read_from(
+        file,
+        Origin::File(path.to_path_buf()),
+        path.to_path_buf(),
+        false,
+        limits,
+    )
+}
+
+/// Read a package built into CardForge. Official packages may use the
+/// reserved `cardforge.` namespace; every other check is the same.
+pub fn read_official(bytes: Vec<u8>, name: &str) -> CoreResult<Package> {
+    let bytes = Arc::new(bytes);
+    let cursor = std::io::Cursor::new(bytes.as_slice().to_vec());
+    read_from(
+        cursor,
+        Origin::Memory(bytes),
+        PathBuf::from(name),
+        true,
+        Limits::default(),
+    )
+}
+
+fn read_from<R: Read + Seek>(
+    reader: R,
+    origin: Origin,
+    source: PathBuf,
+    official: bool,
+    limits: Limits,
+) -> CoreResult<Package> {
+    let mut zip = zip::ZipArchive::new(reader)
         .map_err(|_| refuse("this file is not a CardForge addon (it is not a zip file)"))?;
     if zip.len() > limits.max_files {
         return Err(refuse(format!(
@@ -397,11 +448,42 @@ pub fn read(path: &Path, limits: Limits) -> CoreResult<Package> {
     }
 
     Ok(Package {
-        source: path.to_path_buf(),
+        source,
+        origin,
+        official,
         manifest,
         entries,
         texts,
     })
+}
+
+/// Read one file of the package again, checking its hash a second time, so a
+/// file changed on disk after it was checked is never installed.
+pub fn read_entry(pkg: &Package, entry: &Entry) -> CoreResult<Vec<u8>> {
+    fn get<R: Read + Seek>(r: R, e: &Entry) -> CoreResult<Vec<u8>> {
+        let mut zip = zip::ZipArchive::new(r)
+            .map_err(|e| refuse(format!("the addon file can no longer be read: {e}")))?;
+        let mut f = zip
+            .by_name(&e.path)
+            .map_err(|_| refuse(format!("\"{}\" is no longer in the addon file", e.path)))?;
+        let mut out = Vec::with_capacity(e.size as usize);
+        f.by_ref()
+            .take(e.size + 1)
+            .read_to_end(&mut out)
+            .map_err(|x| refuse(format!("\"{}\" could not be read: {x}", e.path)))?;
+        Ok(out)
+    }
+    let bytes = match &pkg.origin {
+        Origin::File(p) => get(std::fs::File::open(p).at(p)?, entry)?,
+        Origin::Memory(b) => get(std::io::Cursor::new(b.as_slice()), entry)?,
+    };
+    if hash_bytes(&bytes) != entry.hash {
+        return Err(refuse(format!(
+            "\"{}\" changed after the addon was checked; check it again",
+            entry.path
+        )));
+    }
+    Ok(bytes)
 }
 
 /// Hash bytes the way the manifest lists them (`sha256:<hex>`).

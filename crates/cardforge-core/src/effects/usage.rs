@@ -39,11 +39,20 @@ fn is_custom(id: &str) -> bool {
 
 fn condition_uses(c: &Condition, place: &str, out: &mut Vec<CustomUse>) {
     match c {
-        Condition::All { conditions } | Condition::Any { conditions } => conditions.iter().for_each(|c| condition_uses(c, place, out)),
+        Condition::All { conditions } | Condition::Any { conditions } => conditions
+            .iter()
+            .for_each(|c| condition_uses(c, place, out)),
         Condition::Not { condition } => condition_uses(condition, place, out),
-        Condition::Custom { effect_id: Some(id), params, .. } => {
-            out.push(CustomUse { effect_id: id.clone(), place: place.into(), kind: EffectKind::Condition, params: params.clone() })
-        }
+        Condition::Custom {
+            effect_id: Some(id),
+            params,
+            ..
+        } => out.push(CustomUse {
+            effect_id: id.clone(),
+            place: place.into(),
+            kind: EffectKind::Condition,
+            params: params.clone(),
+        }),
         _ => {}
     }
 }
@@ -51,21 +60,32 @@ fn condition_uses(c: &Condition, place: &str, out: &mut Vec<CustomUse>) {
 fn step_uses(steps: &[Step], place: &str, out: &mut Vec<CustomUse>) {
     for s in steps {
         match s {
-            Step::Effect { effect, params, .. } if is_custom(effect) => {
-                out.push(CustomUse { effect_id: effect.clone(), place: place.into(), kind: EffectKind::Action, params: params.clone() })
-            }
+            Step::Effect { effect, params, .. } if is_custom(effect) => out.push(CustomUse {
+                effect_id: effect.clone(),
+                place: place.into(),
+                kind: EffectKind::Action,
+                params: params.clone(),
+            }),
             Step::Effect { .. } => {}
-            Step::If { condition, then, otherwise } => {
+            Step::If {
+                condition,
+                then,
+                otherwise,
+            } => {
                 condition_uses(condition, place, out);
                 step_uses(then, place, out);
                 step_uses(otherwise, place, out);
             }
             Step::ForEach { steps, .. } => step_uses(steps, place, out),
-            Step::May { steps, otherwise, .. } => {
+            Step::May {
+                steps, otherwise, ..
+            } => {
                 step_uses(steps, place, out);
                 step_uses(otherwise, place, out);
             }
-            Step::ChooseOne { options, .. } => options.iter().for_each(|o| step_uses(&o.steps, place, out)),
+            Step::ChooseOne { options, .. } => {
+                options.iter().for_each(|o| step_uses(&o.steps, place, out))
+            }
             Step::CoinFlip { heads, tails } => {
                 step_uses(heads, place, out);
                 step_uses(tails, place, out);
@@ -84,8 +104,18 @@ fn ability_uses(list: &[Ability], place: &str, out: &mut Vec<CustomUse>) {
 }
 
 fn payment_uses(p: &ElementPayment, place: &str, out: &mut Vec<CustomUse>) {
-    if let ElementPayment::Custom { effect_id: Some(id), params, .. } = p {
-        out.push(CustomUse { effect_id: id.clone(), place: place.into(), kind: EffectKind::Payment, params: params.clone() });
+    if let ElementPayment::Custom {
+        effect_id: Some(id),
+        params,
+        ..
+    } = p
+    {
+        out.push(CustomUse {
+            effect_id: id.clone(),
+            place: place.into(),
+            kind: EffectKind::Payment,
+            params: params.clone(),
+        });
     }
 }
 
@@ -99,7 +129,11 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
         }
     }
     for (item, r) in &state.requirements {
-        condition_uses(&r.condition, &format!("summoning requirement \"{}\"", item.name), &mut out);
+        condition_uses(
+            &r.condition,
+            &format!("summoning requirement \"{}\"", item.name),
+            &mut out,
+        );
     }
     for (item, k) in &state.keywords {
         if let Some(b) = &k.behavior {
@@ -107,9 +141,19 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
         }
     }
     for card in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
-        let Some((_, t)) = state.card_types.iter().find(|(i, _)| i.id == card.card_type_id) else { continue };
+        let Some((_, t)) = state
+            .card_types
+            .iter()
+            .find(|(i, _)| i.id == card.card_type_id)
+        else {
+            continue;
+        };
         for f in t.fields.iter().filter(|f| f.kind == FieldKind::Abilities) {
-            if let Some(list) = card.values.get(&f.id).and_then(|v| serde_json::from_value::<Vec<Ability>>(v.clone()).ok()) {
+            if let Some(list) = card
+                .values
+                .get(&f.id)
+                .and_then(|v| serde_json::from_value::<Vec<Ability>>(v.clone()).ok())
+            {
                 ability_uses(&list, &format!("card \"{}\"", card.name), &mut out);
             }
         }
@@ -119,37 +163,66 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
 
 /// Ids of the custom effects a project uses, sorted, without repeats.
 pub fn used_ids(state: &State) -> Vec<String> {
-    let mut ids: Vec<String> = custom_uses(state).into_iter().map(|u| u.effect_id).collect();
+    let mut ids: Vec<String> = custom_uses(state)
+        .into_iter()
+        .map(|u| u.effect_id)
+        .collect();
     ids.sort();
     ids.dedup();
     ids
 }
 
 fn is_reference(v: &Value) -> bool {
-    v.as_object().is_some_and(|o| o.contains_key("$param") || o.contains_key("$field"))
+    v.as_object()
+        .is_some_and(|o| o.contains_key("$param") || o.contains_key("$field"))
 }
 
 fn major(v: &str) -> Option<u64> {
-    semver::Version::parse(v).ok().map(|v| if v.major == 0 { 1_000_000 + v.minor } else { v.major })
+    semver::Version::parse(v).ok().map(|v| {
+        if v.major == 0 {
+            1_000_000 + v.minor
+        } else {
+            v.major
+        }
+    })
 }
 
 /// Check every use against the installed effects. `recorded` is what the
 /// project noted when each effect was first used (its version).
-pub fn check(state: &State, registry: &Registry, recorded: &[ExtensionDependency]) -> Vec<EffectWarning> {
+pub fn check(
+    state: &State,
+    registry: &Registry,
+    recorded: &[ExtensionDependency],
+) -> Vec<EffectWarning> {
     let mut out = vec![];
     let mut warn = |u: &CustomUse, message: String| {
-        let w = EffectWarning { effect_id: u.effect_id.clone(), place: u.place.clone(), message };
+        let w = EffectWarning {
+            effect_id: u.effect_id.clone(),
+            place: u.place.clone(),
+            message,
+        };
         if !out.contains(&w) {
             out.push(w);
         }
     };
     for u in custom_uses(state) {
         let Some(e) = registry.resolve(&u.effect_id) else {
-            let found: Vec<_> = registry.effects.iter().filter(|e| e.id.as_deref() == Some(u.effect_id.as_str())).collect();
-            let msg = if let Some(x) = found.iter().find(|e| e.status == EffectStatus::Incompatible) {
+            let found: Vec<_> = registry
+                .effects
+                .iter()
+                .filter(|e| e.id.as_deref() == Some(u.effect_id.as_str()))
+                .collect();
+            let msg = if let Some(x) = found
+                .iter()
+                .find(|e| e.status == EffectStatus::Incompatible)
+            {
                 format!("\"{}\" is installed but needs a different scripting API ({}); it is skipped in matches", u.effect_id, x.errors.join("; "))
             } else if let Some(x) = found.first() {
-                format!("\"{}\" is installed but broken ({}); it is skipped in matches", u.effect_id, x.errors.join("; "))
+                format!(
+                    "\"{}\" is installed but broken ({}); it is skipped in matches",
+                    u.effect_id,
+                    x.errors.join("; ")
+                )
             } else {
                 format!("\"{}\" is not installed; it is skipped in matches. Install it in the custom effects folder or copy it into the project", u.effect_id)
             };
@@ -158,11 +231,25 @@ pub fn check(state: &State, registry: &Registry, recorded: &[ExtensionDependency
         };
         let Some(m) = &e.manifest else { continue };
         if m.kind != u.kind {
-            warn(&u, format!("\"{}\" is a {} effect, but this place needs a {} effect", m.name, m.kind.word(), u.kind.word()));
+            warn(
+                &u,
+                format!(
+                    "\"{}\" is a {} effect, but this place needs a {} effect",
+                    m.name,
+                    m.kind.word(),
+                    u.kind.word()
+                ),
+            );
         }
         for (k, v) in &u.params {
             match m.parameters.iter().find(|p| p.key == *k) {
-                None => warn(&u, format!("\"{}\" has no parameter \"{k}\" any more; the value is ignored", m.name)),
+                None => warn(
+                    &u,
+                    format!(
+                        "\"{}\" has no parameter \"{k}\" any more; the value is ignored",
+                        m.name
+                    ),
+                ),
                 Some(p) if !is_reference(v) => {
                     if let Err(e) = check_value(p, v) {
                         warn(&u, format!("\"{}\": parameter \"{k}\" {e}", m.name));
@@ -171,9 +258,16 @@ pub fn check(state: &State, registry: &Registry, recorded: &[ExtensionDependency
                 Some(_) => {}
             }
         }
-        for p in m.parameters.iter().filter(|p| p.required && p.default.is_none()) {
+        for p in m
+            .parameters
+            .iter()
+            .filter(|p| p.required && p.default.is_none())
+        {
             if !u.params.contains_key(&p.key) {
-                warn(&u, format!("\"{}\": parameter \"{}\" is required", m.name, p.key));
+                warn(
+                    &u,
+                    format!("\"{}\": parameter \"{}\" is required", m.name, p.key),
+                );
             }
         }
         if let Some(r) = recorded.iter().find(|r| r.id == u.effect_id) {

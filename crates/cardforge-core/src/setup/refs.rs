@@ -59,7 +59,12 @@ impl Usage {
         if self.source_kind == "rules" {
             format!("the game rules ({})", self.detail)
         } else {
-            format!("{} \"{}\" ({})", self.source_label().to_lowercase(), self.source_name, self.detail)
+            format!(
+                "{} \"{}\" ({})",
+                self.source_label().to_lowercase(),
+                self.source_name,
+                self.detail
+            )
         }
     }
 }
@@ -102,7 +107,10 @@ pub struct State {
     pub load_problems: Vec<super::Problem>,
 }
 
-fn parse<T: serde::de::DeserializeOwned>(items: Vec<SetupItem>, problems: &mut Vec<super::Problem>) -> Vec<(SetupItem, T)> {
+fn parse<T: serde::de::DeserializeOwned>(
+    items: Vec<SetupItem>,
+    problems: &mut Vec<super::Problem>,
+) -> Vec<(SetupItem, T)> {
     items
         .into_iter()
         .filter_map(|i| match serde_json::from_value::<T>(i.data.clone()) {
@@ -141,21 +149,38 @@ impl State {
             template_versions: {
                 let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
                 let rows = stmt
-                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u32, r.get::<_, String>(2)?)))?
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, i64>(1)? as u32,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })?
                     .collect::<Result<Vec<_>, _>>()?;
-                rows.into_iter().filter_map(|(t, v, d)| serde_json::from_str(&d).ok().map(|d| (t, v, d))).collect()
+                rows.into_iter()
+                    .filter_map(|(t, v, d)| serde_json::from_str(&d).ok().map(|d| (t, v, d)))
+                    .collect()
             },
             rules: match load_rules_row(conn) {
                 Ok(r) => r.unwrap_or_default(),
                 Err(e) => {
-                    problems.push(super::Problem { source: "Game rules".into(), message: e.to_string() });
+                    problems.push(super::Problem {
+                        source: "Game rules".into(),
+                        message: e.to_string(),
+                    });
                     GameRules::default()
                 }
             },
-            cards: if with_cards { super::cards::load_all(conn)? } else { vec![] },
+            cards: if with_cards {
+                super::cards::load_all(conn)?
+            } else {
+                vec![]
+            },
             assets: {
                 let mut stmt = conn.prepare("SELECT id FROM assets")?;
-                let ids = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<Result<HashSet<_>, _>>()?;
+                let ids = stmt
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<Result<HashSet<_>, _>>()?;
                 ids
             },
             ids: HashMap::new(),
@@ -164,7 +189,8 @@ impl State {
         // Items that failed to parse still exist; keep their ids resolvable.
         for kind in SetupKind::ALL {
             let all = list_items(conn, kind)?;
-            s.ids.insert(kind, all.into_iter().map(|i| (i.id, i.name)).collect());
+            s.ids
+                .insert(kind, all.into_iter().map(|i| (i.id, i.name)).collect());
         }
         s.load_problems = problems;
         Ok(s)
@@ -175,11 +201,17 @@ impl State {
     }
 
     pub fn name_of(&self, kind: SetupKind, id: &str) -> Option<&str> {
-        self.ids.get(&kind).and_then(|m| m.get(id)).map(|s| s.as_str())
+        self.ids
+            .get(&kind)
+            .and_then(|m| m.get(id))
+            .map(|s| s.as_str())
     }
 
     pub fn card_type(&self, id: &str) -> Option<&CardTypeData> {
-        self.card_types.iter().find(|(i, _)| i.id == id).map(|(_, d)| d)
+        self.card_types
+            .iter()
+            .find(|(i, _)| i.id == id)
+            .map(|(_, d)| d)
     }
 
     pub fn resolves(&self, t: &Target) -> bool {
@@ -202,7 +234,13 @@ impl State {
 }
 
 fn usage(kind: &str, id: &str, name: &str, detail: impl Into<String>, blocking: bool) -> Usage {
-    Usage { source_kind: kind.into(), source_id: id.into(), source_name: name.into(), detail: detail.into(), blocking }
+    Usage {
+        source_kind: kind.into(),
+        source_id: id.into(),
+        source_name: name.into(),
+        detail: detail.into(),
+        blocking,
+    }
 }
 
 /// References held by one field value (image, element, keywords, rarity, cost).
@@ -212,23 +250,47 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
     let strings = |v: &Value| -> Vec<String> {
         match v {
             Value::String(s) => vec![s.clone()],
-            Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+            Value::Array(a) => a
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect(),
             _ => vec![],
         }
     };
     match field.kind {
         FieldKind::Image => strings(value).into_iter().map(Target::Asset).collect(),
-        FieldKind::Element => strings(value).into_iter().map(|s| Target::Item(SetupKind::Element, s)).collect(),
-        FieldKind::Keywords => keyword_entries(value).into_iter().map(|(s, _)| Target::Item(SetupKind::Keyword, s)).collect(),
-        FieldKind::Rarity => strings(value).into_iter().map(|s| Target::Item(SetupKind::Rarity, s)).collect(),
-        FieldKind::Requirements => strings(value).into_iter().map(|s| Target::Item(SetupKind::Requirement, s)).collect(),
+        FieldKind::Element => strings(value)
+            .into_iter()
+            .map(|s| Target::Item(SetupKind::Element, s))
+            .collect(),
+        FieldKind::Keywords => keyword_entries(value)
+            .into_iter()
+            .map(|(s, _)| Target::Item(SetupKind::Keyword, s))
+            .collect(),
+        FieldKind::Rarity => strings(value)
+            .into_iter()
+            .map(|s| Target::Item(SetupKind::Rarity, s))
+            .collect(),
+        FieldKind::Requirements => strings(value)
+            .into_iter()
+            .map(|s| Target::Item(SetupKind::Requirement, s))
+            .collect(),
         FieldKind::Cost => value
             .as_object()
-            .map(|o| o.keys().map(|k| Target::Item(SetupKind::Resource, k.clone())).collect())
+            .map(|o| {
+                o.keys()
+                    .map(|k| Target::Item(SetupKind::Resource, k.clone()))
+                    .collect()
+            })
             .unwrap_or_default(),
         FieldKind::ElementCost => value
             .as_object()
-            .map(|o| o.keys().filter(|k| k.as_str() != ANY_ELEMENT).map(|k| Target::Item(SetupKind::Element, k.clone())).collect())
+            .map(|o| {
+                o.keys()
+                    .filter(|k| k.as_str() != ANY_ELEMENT)
+                    .map(|k| Target::Item(SetupKind::Element, k.clone()))
+                    .collect()
+            })
             .unwrap_or_default(),
         _ => vec![],
     }
@@ -237,26 +299,44 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
 fn condition_refs(c: &Condition, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref>) {
     let mut found = vec![];
     crate::effects::condition_refs(c, &mut found);
-    out.extend(found.into_iter().map(|r| Ref { from: from(&r.detail), target: r.target }));
+    out.extend(found.into_iter().map(|r| Ref {
+        from: from(&r.detail),
+        target: r.target,
+    }));
 }
 
 fn abilities_refs(list: &[Ability], from: &dyn Fn(String) -> Usage, out: &mut Vec<Ref>) {
     for a in list {
-        let name = if a.name.is_empty() { "an ability".to_string() } else { format!("ability {}", a.name) };
+        let name = if a.name.is_empty() {
+            "an ability".to_string()
+        } else {
+            format!("ability {}", a.name)
+        };
         for r in crate::effects::ability_refs(a) {
-            out.push(Ref { from: from(format!("{name}, {}", r.detail)), target: r.target });
+            out.push(Ref {
+                from: from(format!("{name}, {}", r.detail)),
+                target: r.target,
+            });
         }
     }
 }
 
 fn payment_refs(p: &ElementPayment, from: &dyn Fn(&str) -> Usage, out: &mut Vec<Ref>) {
     let zones: Vec<&String> = match p {
-        ElementPayment::Sacrifice { from_zone, to_zone, .. } => vec![from_zone, to_zone],
-        ElementPayment::Attached { to_zone: Some(z), .. } | ElementPayment::CountOnly { zone: z } => vec![z],
+        ElementPayment::Sacrifice {
+            from_zone, to_zone, ..
+        } => vec![from_zone, to_zone],
+        ElementPayment::Attached {
+            to_zone: Some(z), ..
+        }
+        | ElementPayment::CountOnly { zone: z } => vec![z],
         _ => vec![],
     };
     for z in zones {
-        out.push(Ref { from: from("element payment"), target: Target::Zone(z.clone()) });
+        out.push(Ref {
+            from: from("element payment"),
+            target: Target::Zone(z.clone()),
+        });
     }
 }
 
@@ -264,13 +344,22 @@ fn payment_refs(p: &ElementPayment, from: &dyn Fn(&str) -> Usage, out: &mut Vec<
 fn template_asset_refs(d: &TemplateData, from: &dyn Fn(String) -> Usage, out: &mut Vec<Ref>) {
     for c in &d.components {
         if let Some(a) = &c.image_asset_id {
-            out.push(Ref { from: from(format!("image of {}", c.name)), target: Target::Asset(a.clone()) });
+            out.push(Ref {
+                from: from(format!("image of {}", c.name)),
+                target: Target::Asset(a.clone()),
+            });
         }
         if let Some(a) = &c.shape_asset_id {
-            out.push(Ref { from: from(format!("shape of {}", c.name)), target: Target::Asset(a.clone()) });
+            out.push(Ref {
+                from: from(format!("shape of {}", c.name)),
+                target: Target::Asset(a.clone()),
+            });
         }
         if let Some(a) = &c.font.asset_id {
-            out.push(Ref { from: from(format!("font of {}", c.name)), target: Target::Asset(a.clone()) });
+            out.push(Ref {
+                from: from(format!("font of {}", c.name)),
+                target: Target::Asset(a.clone()),
+            });
         }
     }
 }
@@ -281,13 +370,22 @@ pub fn collect(s: &State) -> Vec<Ref> {
     for (i, d) in &s.card_types {
         let u = |detail: String| usage("cardType", &i.id, &i.name, detail, true);
         for r in &d.requirement_ids {
-            out.push(Ref { from: u("summoning requirements".into()), target: Target::Item(SetupKind::Requirement, r.clone()) });
+            out.push(Ref {
+                from: u("summoning requirements".into()),
+                target: Target::Item(SetupKind::Requirement, r.clone()),
+            });
         }
         for z in &d.restrictions.play_zones {
-            out.push(Ref { from: u("play zones".into()), target: Target::Zone(z.clone()) });
+            out.push(Ref {
+                from: u("play zones".into()),
+                target: Target::Zone(z.clone()),
+            });
         }
         if let Some(z) = &d.after_play {
-            out.push(Ref { from: u("after play".into()), target: Target::Zone(z.clone()) });
+            out.push(Ref {
+                from: u("after play".into()),
+                target: Target::Zone(z.clone()),
+            });
         }
         if let Some(p) = &d.element_payment {
             payment_refs(p, &|x| u(x.into()), &mut out);
@@ -295,7 +393,10 @@ pub fn collect(s: &State) -> Vec<Ref> {
         for f in &d.fields {
             if let Some(def) = &f.default {
                 for t in field_value_targets(f, def) {
-                    out.push(Ref { from: u(format!("default of field {}", f.label)), target: t });
+                    out.push(Ref {
+                        from: u(format!("default of field {}", f.label)),
+                        target: t,
+                    });
                 }
             }
         }
@@ -309,21 +410,41 @@ pub fn collect(s: &State) -> Vec<Ref> {
         }
     }
     for (i, d) in &s.templates {
-        template_asset_refs(d, &|detail| usage("template", &i.id, &i.name, detail, true), &mut out);
+        template_asset_refs(
+            d,
+            &|detail| usage("template", &i.id, &i.name, detail, true),
+            &mut out,
+        );
     }
     for (t, v, d) in &s.template_versions {
-        let name = s.name_of(SetupKind::Template, t).unwrap_or("deleted template").to_string();
-        template_asset_refs(d, &|detail| usage("template", t, &name, format!("version {v}, {detail}"), true), &mut out);
+        let name = s
+            .name_of(SetupKind::Template, t)
+            .unwrap_or("deleted template")
+            .to_string();
+        template_asset_refs(
+            d,
+            &|detail| usage("template", t, &name, format!("version {v}, {detail}"), true),
+            &mut out,
+        );
     }
     for (i, d) in &s.elements {
         if let Some(a) = &d.icon_asset_id {
-            out.push(Ref { from: usage("element", &i.id, &i.name, "icon", true), target: Target::Asset(a.clone()) });
+            out.push(Ref {
+                from: usage("element", &i.id, &i.name, "icon", true),
+                target: Target::Asset(a.clone()),
+            });
         }
         if let Some(r) = &d.backing_resource_id {
-            out.push(Ref { from: usage("element", &i.id, &i.name, "paid with resource", true), target: Target::Item(SetupKind::Resource, r.clone()) });
+            out.push(Ref {
+                from: usage("element", &i.id, &i.name, "paid with resource", true),
+                target: Target::Item(SetupKind::Resource, r.clone()),
+            });
         }
         if !d.pool.empty_at_phase.is_empty() {
-            out.push(Ref { from: usage("element", &i.id, &i.name, "pool empties in phase", true), target: Target::Phase(d.pool.empty_at_phase.clone()) });
+            out.push(Ref {
+                from: usage("element", &i.id, &i.name, "pool empties in phase", true),
+                target: Target::Phase(d.pool.empty_at_phase.clone()),
+            });
         }
         for other in d.relations.keys() {
             out.push(Ref {
@@ -334,7 +455,10 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for (i, d) in &s.resources {
         if let Some(a) = &d.icon_asset_id {
-            out.push(Ref { from: usage("resource", &i.id, &i.name, "icon", true), target: Target::Asset(a.clone()) });
+            out.push(Ref {
+                from: usage("resource", &i.id, &i.name, "icon", true),
+                target: Target::Asset(a.clone()),
+            });
         }
         if !d.generation.phase.is_empty() {
             out.push(Ref {
@@ -349,7 +473,8 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for w in &s.rules.win_conditions {
         match w {
-            WinCondition::ResourceAtOrBelow { resource_id, .. } | WinCondition::ResourceAtOrAbove { resource_id, .. } => out.push(Ref {
+            WinCondition::ResourceAtOrBelow { resource_id, .. }
+            | WinCondition::ResourceAtOrAbove { resource_id, .. } => out.push(Ref {
                 from: usage("rules", "rules", "Game rules", "win conditions", true),
                 target: Target::Item(SetupKind::Resource, resource_id.clone()),
             }),
@@ -360,10 +485,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
             WinCondition::Custom { .. } => {}
         }
     }
-    payment_refs(&s.rules.element_payment, &|x| usage("rules", "rules", "Game rules", x, true), &mut out);
+    payment_refs(
+        &s.rules.element_payment,
+        &|x| usage("rules", "rules", "Game rules", x, true),
+        &mut out,
+    );
     for (i, d) in &s.keywords {
         if let Some(b) = &d.behavior {
-            abilities_refs(b, &|detail| usage("keyword", &i.id, &i.name, format!("behavior, {detail}"), true), &mut out);
+            abilities_refs(
+                b,
+                &|detail| {
+                    usage(
+                        "keyword",
+                        &i.id,
+                        &i.name,
+                        format!("behavior, {detail}"),
+                        true,
+                    )
+                },
+                &mut out,
+            );
         }
     }
     if !s.rules.turn.draw_phase.is_empty() {
@@ -380,12 +521,22 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for r in s.rules.deck.max_copies_by_rarity.keys() {
         out.push(Ref {
-            from: usage("rules", "rules", "Game rules", "copy limits by rarity", false),
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                "copy limits by rarity",
+                false,
+            ),
             target: Target::Item(SetupKind::Rarity, r.clone()),
         });
     }
     for c in &s.cards {
-        let trash = if c.deleted_at.is_some() { ", in trash" } else { "" };
+        let trash = if c.deleted_at.is_some() {
+            ", in trash"
+        } else {
+            ""
+        };
         out.push(Ref {
             from: usage("card", &c.id, &c.name, format!("card type{trash}"), true),
             target: Target::Item(SetupKind::CardType, c.card_type_id.clone()),
@@ -400,12 +551,33 @@ pub fn collect(s: &State) -> Vec<Ref> {
             for f in &t.fields {
                 if let Some(v) = c.values.get(&f.id) {
                     for target in field_value_targets(f, v) {
-                        out.push(Ref { from: usage("card", &c.id, &c.name, format!("field {}{trash}", f.label), true), target });
+                        out.push(Ref {
+                            from: usage(
+                                "card",
+                                &c.id,
+                                &c.name,
+                                format!("field {}{trash}", f.label),
+                                true,
+                            ),
+                            target,
+                        });
                     }
                     if f.kind == FieldKind::Abilities {
                         if let Ok(list) = serde_json::from_value::<Vec<Ability>>(v.clone()) {
                             let label = f.label.clone();
-                            abilities_refs(&list, &|detail| usage("card", &c.id, &c.name, format!("{label}: {detail}{trash}"), true), &mut out);
+                            abilities_refs(
+                                &list,
+                                &|detail| {
+                                    usage(
+                                        "card",
+                                        &c.id,
+                                        &c.name,
+                                        format!("{label}: {detail}{trash}"),
+                                        true,
+                                    )
+                                },
+                                &mut out,
+                            );
                         }
                     }
                 }
@@ -421,7 +593,13 @@ pub fn usages_of(s: &State, target: &Target) -> Vec<Usage> {
     collect(s)
         .into_iter()
         .filter(|r| &r.target == target)
-        .filter(|r| seen.insert((r.from.source_kind.clone(), r.from.source_id.clone(), r.from.detail.clone())))
+        .filter(|r| {
+            seen.insert((
+                r.from.source_kind.clone(),
+                r.from.source_id.clone(),
+                r.from.detail.clone(),
+            ))
+        })
         .map(|r| r.from)
         .collect()
 }
@@ -435,7 +613,11 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
                 d.relations.remove(id);
                 conn.execute(
                     "UPDATE elements SET data = ?2, updated_at = ?3 WHERE id = ?1",
-                    params![item.id, serde_json::to_string(&d).unwrap_or_default(), now_iso()],
+                    params![
+                        item.id,
+                        serde_json::to_string(&d).unwrap_or_default(),
+                        now_iso()
+                    ],
                 )?;
             }
         }

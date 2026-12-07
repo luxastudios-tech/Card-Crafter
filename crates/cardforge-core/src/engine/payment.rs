@@ -4,8 +4,8 @@
 //! card, by only having enough cards, or by a custom effect. Nothing here
 //! assumes one game's rules.
 
-use super::types::*;
 use super::scripts::{self, Call, ScriptCtx};
+use super::types::*;
 use super::{values, Runner};
 use crate::setup::model::{ElementPayment, ZoneRole};
 use std::collections::BTreeMap;
@@ -61,11 +61,19 @@ impl Runner<'_> {
     }
 
     pub(crate) fn cost_words(&self, cost: &[(String, i64)]) -> String {
-        cost.iter().map(|(e, n)| format!("{n} {}", self.element_label(e))).collect::<Vec<_>>().join(", ")
+        cost.iter()
+            .map(|(e, n)| format!("{n} {}", self.element_label(e)))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// Check an element cost and plan its payment. Errors are unmet parts in words.
-    pub(crate) fn plan_elements(&self, cost: &[(String, i64)], method: &ElementPayment, input: &PayInput<'_>) -> Result<ElementPlan, Vec<String>> {
+    pub(crate) fn plan_elements(
+        &self,
+        cost: &[(String, i64)],
+        method: &ElementPayment,
+        input: &PayInput<'_>,
+    ) -> Result<ElementPlan, Vec<String>> {
         let mut plan = ElementPlan::default();
         if cost.is_empty() {
             if !input.chosen.is_empty() && !matches!(method, ElementPayment::Custom { .. }) {
@@ -75,35 +83,57 @@ impl Runner<'_> {
         }
         match method {
             ElementPayment::Pool => self.pay_from_pools(cost, input, &mut plan)?,
-            ElementPayment::Sacrifice { from_zone, to_zone, by_field } => {
+            ElementPayment::Sacrifice {
+                from_zone,
+                to_zone,
+                by_field,
+            } => {
                 let zone = self.zone_index(from_zone, Some(input.player));
-                let ok = |i: &CardInstance| Some(i.zone) == zone && i.controller == input.player && i.attached_to.is_none();
+                let ok = |i: &CardInstance| {
+                    Some(i.zone) == zone && i.controller == input.player && i.attached_to.is_none()
+                };
                 let what = format!("cards from your {}", self.def.zone_name(from_zone));
                 let used = self.assign_cards(cost, input, by_field.as_deref(), ok, &what)?;
                 for id in used {
                     let owner = self.s.instances[&id].owner;
                     match self.zone_index(to_zone, Some(owner)) {
                         Some(z) => plan.moves.push((id, z)),
-                        None => return Err(vec![format!("zone \"{to_zone}\" is not part of this game")]),
+                        None => {
+                            return Err(vec![format!(
+                                "zone \"{to_zone}\" is not part of this game"
+                            )])
+                        }
                     }
                 }
             }
             ElementPayment::Attached { consume, to_zone } => {
                 let Some(host) = input.host else {
-                    return Err(vec![format!("{} must be paid with attached cards, so it has to be placed on a card", self.cost_words(cost))]);
+                    return Err(vec![format!(
+                        "{} must be paid with attached cards, so it has to be placed on a card",
+                        self.cost_words(cost)
+                    )]);
                 };
                 let auto: Vec<InstanceId>;
                 let chosen = if input.chosen.is_empty() {
                     auto = self.auto_attached(cost, host);
                     if auto.is_empty() {
-                        return Err(vec![format!("needs {} from attached cards (none fit)", self.cost_words(cost))]);
+                        return Err(vec![format!(
+                            "needs {} from attached cards (none fit)",
+                            self.cost_words(cost)
+                        )]);
                     }
                     &auto
                 } else {
                     input.chosen
                 };
                 let sub = PayInput { chosen, ..*input };
-                let used = self.assign_cards(cost, &sub, None, |i| i.attached_to == Some(host), "attached cards")?;
+                let used = self.assign_cards(
+                    cost,
+                    &sub,
+                    None,
+                    |i| i.attached_to == Some(host),
+                    "attached cards",
+                )?;
                 if *consume {
                     for id in used {
                         let owner = self.s.instances[&id].owner;
@@ -113,7 +143,11 @@ impl Runner<'_> {
                         };
                         match z {
                             Some(z) => plan.moves.push((id, z)),
-                            None => return Err(vec!["there is no zone to put the used attached cards in".into()]),
+                            None => {
+                                return Err(vec![
+                                    "there is no zone to put the used attached cards in".into(),
+                                ])
+                            }
                         }
                     }
                 }
@@ -125,61 +159,125 @@ impl Runner<'_> {
                         .s
                         .instances
                         .values()
-                        .filter(|i| self.s.zones[i.zone].zone_id == *zone && i.controller == input.player && i.id != input.card)
+                        .filter(|i| {
+                            self.s.zones[i.zone].zone_id == *zone
+                                && i.controller == input.player
+                                && i.id != input.card
+                        })
                         .filter(|i| e == ANY || values::elements(self.def, i).contains(e))
                         .count() as i64;
                     if have < *n {
-                        fails.push(format!("needs {n} {} cards in your {} (has {have})", self.element_label(e), self.def.zone_name(zone)));
+                        fails.push(format!(
+                            "needs {n} {} cards in your {} (has {have})",
+                            self.element_label(e),
+                            self.def.zone_name(zone)
+                        ));
                     }
                 }
                 if !fails.is_empty() {
                     return Err(fails);
                 }
             }
-            ElementPayment::Custom { description, effect_id: None, .. } => {
+            ElementPayment::Custom {
+                description,
+                effect_id: None,
+                ..
+            } => {
                 plan.notes.push(format!(
                     "Element cost ({}) is paid by the custom rule \"{description}\", which is only described, so it is not checked; give it a custom payment effect to run it.",
                     self.cost_words(cost)
                 ));
             }
-            ElementPayment::Custom { description, effect_id: Some(id), params } => {
+            ElementPayment::Custom {
+                description,
+                effect_id: Some(id),
+                params,
+            } => {
                 let Some(script) = self.def.script(id) else {
-                    return Err(vec![format!("{description}: the custom payment effect \"{id}\" is not installed")]);
+                    return Err(vec![format!(
+                        "{description}: the custom payment effect \"{id}\" is not installed"
+                    )]);
                 };
-                let ctx = ScriptCtx { controller: input.player, source: Some(input.card), cost: cost.to_vec(), payment: input.chosen.to_vec(), ..Default::default() };
-                match scripts::run(&self.lua, self.def, &self.s, script, Call::PayCheck, params, &ctx, self.s.rng) {
+                let ctx = ScriptCtx {
+                    controller: input.player,
+                    source: Some(input.card),
+                    cost: cost.to_vec(),
+                    payment: input.chosen.to_vec(),
+                    ..Default::default()
+                };
+                match scripts::run(
+                    &self.lua,
+                    self.def,
+                    &self.s,
+                    script,
+                    Call::PayCheck,
+                    params,
+                    &ctx,
+                    self.s.rng,
+                ) {
                     Ok(out) => match out.verdict {
                         Some((true, _)) => {}
-                        Some((false, reason)) => return Err(vec![reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| format!("{description}: cannot be paid now"))]),
-                        None => return Err(vec![format!("{description}: the payment effect gave no answer")]),
+                        Some((false, reason)) => {
+                            return Err(vec![reason
+                                .filter(|r| !r.trim().is_empty())
+                                .unwrap_or_else(|| format!("{description}: cannot be paid now"))])
+                        }
+                        None => {
+                            return Err(vec![format!(
+                                "{description}: the payment effect gave no answer"
+                            )])
+                        }
                     },
                     Err(e) => return Err(vec![format!("{description}: {e}")]),
                 }
-                plan.custom = Some(CustomPay { effect_id: id.clone(), params: params.clone(), cost: cost.to_vec(), card: input.card, chosen: input.chosen.to_vec() });
+                plan.custom = Some(CustomPay {
+                    effect_id: id.clone(),
+                    params: params.clone(),
+                    cost: cost.to_vec(),
+                    card: input.card,
+                    chosen: input.chosen.to_vec(),
+                });
             }
         }
         Ok(plan)
     }
 
-    fn pay_from_pools(&self, cost: &[(String, i64)], input: &PayInput<'_>, plan: &mut ElementPlan) -> Result<(), Vec<String>> {
+    fn pay_from_pools(
+        &self,
+        cost: &[(String, i64)],
+        input: &PayInput<'_>,
+        plan: &mut ElementPlan,
+    ) -> Result<(), Vec<String>> {
         let player = &self.s.players[input.player];
         let mut fails = vec![];
-        let pool = |e: &str, plan: &ElementPlan| player.pools.get(e).copied().unwrap_or(0) - plan.pools.get(e).copied().unwrap_or(0);
+        let pool = |e: &str, plan: &ElementPlan| {
+            player.pools.get(e).copied().unwrap_or(0) - plan.pools.get(e).copied().unwrap_or(0)
+        };
         let mut any = 0;
         for (e, n) in cost {
             if e == ANY {
                 any += n;
                 continue;
             }
-            let backing = self.def.element_data.get(e).and_then(|d| d.backing_resource_id.clone());
+            let backing = self
+                .def
+                .element_data
+                .get(e)
+                .and_then(|d| d.backing_resource_id.clone());
             if let Some(r) = backing {
                 let have = player.resources.get(&r).copied().unwrap_or(0);
                 let min = self.def.resource(&r).map(|x| x.data.min_value).unwrap_or(0);
-                let planned = input.planned_resources.get(&r).copied().unwrap_or(0) + plan.resources.get(&r).copied().unwrap_or(0);
+                let planned = input.planned_resources.get(&r).copied().unwrap_or(0)
+                    + plan.resources.get(&r).copied().unwrap_or(0);
                 if have - min - planned >= *n {
                     *plan.resources.entry(r).or_insert(0) += n;
                 } else {
-                    fails.push(format!("needs {n} {} to pay {} (has {})", self.def.resource_name(&r), self.def.element_name(e), (have - planned).max(0)));
+                    fails.push(format!(
+                        "needs {n} {} to pay {} (has {})",
+                        self.def.resource_name(&r),
+                        self.def.element_name(e),
+                        (have - planned).max(0)
+                    ));
                 }
                 continue;
             }
@@ -187,7 +285,11 @@ impl Runner<'_> {
             if have >= *n {
                 *plan.pools.entry(e.clone()).or_insert(0) += n;
             } else {
-                fails.push(format!("needs {n} in the {} pool (has {})", self.def.element_name(e), have.max(0)));
+                fails.push(format!(
+                    "needs {n} in the {} pool (has {})",
+                    self.def.element_name(e),
+                    have.max(0)
+                ));
             }
         }
         if any > 0 && fails.is_empty() {
@@ -201,7 +303,10 @@ impl Runner<'_> {
                     }
                 }
                 if left > 0 {
-                    fails.push(format!("needs {any} from any element pool (has {})", any - left));
+                    fails.push(format!(
+                        "needs {any} from any element pool (has {})",
+                        any - left
+                    ));
                 }
             } else {
                 let total: i64 = input.pool_split.values().sum();
@@ -210,9 +315,15 @@ impl Runner<'_> {
                 }
                 for (e, n) in input.pool_split {
                     if *n < 0 || !self.def.elements.iter().any(|(id, _)| id == e) {
-                        fails.push(format!("the pool payment names an element that is not part of this game ({e})"));
+                        fails.push(format!(
+                            "the pool payment names an element that is not part of this game ({e})"
+                        ));
                     } else if pool(e, plan) < *n {
-                        fails.push(format!("needs {n} in the {} pool (has {})", self.def.element_name(e), pool(e, plan).max(0)));
+                        fails.push(format!(
+                            "needs {n} in the {} pool (has {})",
+                            self.def.element_name(e),
+                            pool(e, plan).max(0)
+                        ));
                     } else {
                         *plan.pools.entry(e.clone()).or_insert(0) += n;
                     }
@@ -230,7 +341,12 @@ impl Runner<'_> {
 
     /// Cards attached to `host`, picked in order until the cost is covered.
     fn auto_attached(&self, cost: &[(String, i64)], host: InstanceId) -> Vec<InstanceId> {
-        let attached: Vec<&CardInstance> = self.s.instances.values().filter(|i| i.attached_to == Some(host)).collect();
+        let attached: Vec<&CardInstance> = self
+            .s
+            .instances
+            .values()
+            .filter(|i| i.attached_to == Some(host))
+            .collect();
         let mut used: Vec<InstanceId> = vec![];
         let mut order: Vec<&(String, i64)> = cost.iter().filter(|(e, _)| e != ANY).collect();
         order.extend(cost.iter().filter(|(e, _)| e == ANY));
@@ -240,7 +356,8 @@ impl Runner<'_> {
                 if got >= *n {
                     break;
                 }
-                if !used.contains(&i.id) && (e == ANY || values::elements(self.def, i).contains(e)) {
+                if !used.contains(&i.id) && (e == ANY || values::elements(self.def, i).contains(e))
+                {
                     used.push(i.id);
                     got += 1;
                 }
@@ -265,12 +382,18 @@ impl Runner<'_> {
                 return Err(vec![format!("there is no card {id} in this match")]);
             };
             if *id == input.card || cards.iter().any(|c| c.id == *id) || !allowed(i) {
-                return Err(vec![format!("{} cannot be used to pay; use {what}", self.def.card_name(&i.card_id))]);
+                return Err(vec![format!(
+                    "{} cannot be used to pay; use {what}",
+                    self.def.card_name(&i.card_id)
+                )]);
             }
             cards.push(i);
         }
         if cards.is_empty() {
-            return Err(vec![format!("choose {what} to pay {}", self.cost_words(cost))]);
+            return Err(vec![format!(
+                "choose {what} to pay {}",
+                self.cost_words(cost)
+            )]);
         }
         let used = self.assign(cost, &cards, by_field, what)?;
         if used.len() < cards.len() {
@@ -278,16 +401,30 @@ impl Runner<'_> {
         }
         // Every chosen card must be needed.
         for skip in &used {
-            let fewer: Vec<&CardInstance> = cards.iter().copied().filter(|c| c.id != *skip).collect();
+            let fewer: Vec<&CardInstance> =
+                cards.iter().copied().filter(|c| c.id != *skip).collect();
             if self.assign(cost, &fewer, by_field, what).is_ok() {
-                return Err(vec![format!("more cards were chosen than the cost needs; {} is not needed", self.def.card_name(&self.s.instances[skip].card_id))]);
+                return Err(vec![format!(
+                    "more cards were chosen than the cost needs; {} is not needed",
+                    self.def.card_name(&self.s.instances[skip].card_id)
+                )]);
             }
         }
         Ok(used)
     }
 
-    fn assign(&self, cost: &[(String, i64)], cards: &[&CardInstance], by_field: Option<&str>, what: &str) -> Result<Vec<InstanceId>, Vec<String>> {
-        let points = |i: &CardInstance| by_field.map(|f| values::number_value(self.def, i, f).unwrap_or(0).max(0)).unwrap_or(1);
+    fn assign(
+        &self,
+        cost: &[(String, i64)],
+        cards: &[&CardInstance],
+        by_field: Option<&str>,
+        what: &str,
+    ) -> Result<Vec<InstanceId>, Vec<String>> {
+        let points = |i: &CardInstance| {
+            by_field
+                .map(|f| values::number_value(self.def, i, f).unwrap_or(0).max(0))
+                .unwrap_or(1)
+        };
         let mut used: Vec<InstanceId> = vec![];
         let mut fails = vec![];
         let mut order: Vec<&(String, i64)> = cost.iter().filter(|(e, _)| e != ANY).collect();
@@ -298,13 +435,17 @@ impl Runner<'_> {
                 if got >= *n {
                     break;
                 }
-                if !used.contains(&i.id) && (e == ANY || values::elements(self.def, i).contains(e)) {
+                if !used.contains(&i.id) && (e == ANY || values::elements(self.def, i).contains(e))
+                {
                     used.push(i.id);
                     got += points(i);
                 }
             }
             if got < *n {
-                fails.push(format!("needs {n} {} from {what} (the chosen cards give {got})", self.element_label(e)));
+                fails.push(format!(
+                    "needs {n} {} from {what} (the chosen cards give {got})",
+                    self.element_label(e)
+                ));
             }
         }
         if fails.is_empty() {
@@ -324,14 +465,22 @@ impl Runner<'_> {
             self.set_pool(player, e, have - n);
         }
         for (r, n) in &plan.resources {
-            let have = self.s.players[player].resources.get(r).copied().unwrap_or(0);
+            let have = self.s.players[player]
+                .resources
+                .get(r)
+                .copied()
+                .unwrap_or(0);
             self.set_resource(player, r, have - n);
         }
         if let Some(c) = &plan.custom {
             self.run_custom_payment(player, c);
         }
         for (id, zone) in &plan.moves {
-            let was_attached = self.s.instances.get(id).is_some_and(|i| i.attached_to.is_some());
+            let was_attached = self
+                .s
+                .instances
+                .get(id)
+                .is_some_and(|i| i.attached_to.is_some());
             if was_attached {
                 self.detach(*id);
             }
@@ -341,6 +490,8 @@ impl Runner<'_> {
 
     /// Whether a zone has the Play role.
     pub(crate) fn is_play_zone(&self, zone: usize) -> bool {
-        self.def.zone(&self.s.zones[zone].zone_id).is_some_and(|z| z.role == ZoneRole::Play)
+        self.def
+            .zone(&self.s.zones[zone].zone_id)
+            .is_some_and(|z| z.role == ZoneRole::Play)
     }
 }

@@ -4,10 +4,12 @@
 //! the editor and from saves.
 
 pub mod catalog;
-pub mod library;
 mod check;
+pub mod library;
 pub mod usage;
 
 pub use catalog::{builtin, builtins, EffectInfo, ParamInfo, ParamKind, Targets};
-pub use check::{ability_refs, condition_refs, validate_abilities, validate_ability, AbilityHome, AbilityRef};
 pub(crate) use check::validate_requirement_condition as check_requirement_condition;
+pub use check::{
+    ability_refs, condition_refs, validate_abilities, validate_ability, AbilityHome, AbilityRef,
+};

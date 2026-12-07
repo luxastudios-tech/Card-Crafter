@@ -62,7 +62,10 @@ pub struct LibraryEffect {
 }
 
 fn kind_word(k: ParamKind) -> String {
-    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn targets_word(t: Targets) -> &'static str {
@@ -158,7 +161,12 @@ pub fn build(registry: &Registry) -> Vec<LibraryEffect> {
             })
         })
         .collect();
-    lua.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    lua.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
     out.extend(lua);
     out
 }

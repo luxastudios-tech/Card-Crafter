@@ -28,6 +28,16 @@ pub struct ExtensionDependency {
     pub bundled: bool,
 }
 
+/// An addon installed in the project (see docs/addons.md).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledAddon {
+    pub id: String,
+    pub version: String,
+    /// `sha256:` of the package's addon.json: identifies the exact package.
+    pub package_hash: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectManifest {
@@ -41,6 +51,9 @@ pub struct ProjectManifest {
     pub compatibility: Compatibility,
     #[serde(default)]
     pub extensions: Vec<ExtensionDependency>,
+    /// Addons installed in this project, kept up to date by CardForge.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addons: Vec<InstalledAddon>,
     #[serde(default)]
     pub settings: Map<String, Value>,
     /// Fields written by newer CardForge versions are preserved untouched.
@@ -65,6 +78,7 @@ impl ProjectManifest {
                 database_schema_version: db_version,
             },
             extensions: Vec::new(),
+            addons: Vec::new(),
             settings: Map::new(),
             extra: Map::new(),
         }
@@ -73,7 +87,9 @@ impl ProjectManifest {
     /// Structural validation. Returns `TooNew` when a newer CardForge is required.
     pub fn validate(&self) -> CoreResult<()> {
         if self.format_version == 0 {
-            return Err(CoreError::Validation("formatVersion must be at least 1".into()));
+            return Err(CoreError::Validation(
+                "formatVersion must be at least 1".into(),
+            ));
         }
         if self.format_version > FORMAT_VERSION {
             return Err(CoreError::TooNew {
@@ -81,12 +97,17 @@ impl ProjectManifest {
                 current: format!("project format {FORMAT_VERSION}"),
             });
         }
-        uuid::Uuid::parse_str(&self.id)
-            .map_err(|_| CoreError::Validation(format!("id \"{}\" is not a valid UUID", self.id)))?;
+        uuid::Uuid::parse_str(&self.id).map_err(|_| {
+            CoreError::Validation(format!("id \"{}\" is not a valid UUID", self.id))
+        })?;
         validate_name(&self.name)?;
-        for (field, v) in [("createdAt", &self.created_at), ("modifiedAt", &self.modified_at)] {
-            chrono::DateTime::parse_from_rfc3339(v)
-                .map_err(|_| CoreError::Validation(format!("{field} \"{v}\" is not an RFC 3339 timestamp")))?;
+        for (field, v) in [
+            ("createdAt", &self.created_at),
+            ("modifiedAt", &self.modified_at),
+        ] {
+            chrono::DateTime::parse_from_rfc3339(v).map_err(|_| {
+                CoreError::Validation(format!("{field} \"{v}\" is not an RFC 3339 timestamp"))
+            })?;
         }
         let min = semver::Version::parse(&self.compatibility.min_app_version).map_err(|_| {
             CoreError::Validation(format!(
@@ -96,7 +117,10 @@ impl ProjectManifest {
         })?;
         let app = semver::Version::parse(APP_VERSION).expect("crate version is semver");
         if min > app {
-            return Err(CoreError::TooNew { required: format!("CardForge {min}"), current: format!("CardForge {app}") });
+            return Err(CoreError::TooNew {
+                required: format!("CardForge {min}"),
+                current: format!("CardForge {app}"),
+            });
         }
         Ok(())
     }
@@ -105,10 +129,14 @@ impl ProjectManifest {
 pub fn validate_name(name: &str) -> CoreResult<()> {
     let n = name.trim();
     if n.is_empty() {
-        return Err(CoreError::Validation("project name must not be empty".into()));
+        return Err(CoreError::Validation(
+            "project name must not be empty".into(),
+        ));
     }
     if n.chars().count() > 120 {
-        return Err(CoreError::Validation("project name must be at most 120 characters".into()));
+        return Err(CoreError::Validation(
+            "project name must be at most 120 characters".into(),
+        ));
     }
     Ok(())
 }
@@ -126,11 +154,18 @@ pub fn parse_manifest(value: Value) -> CoreResult<ProjectManifest> {
 /// yet; this is the hook future versions add steps to.
 pub fn migrate_manifest(value: Value) -> CoreResult<Value> {
     let Value::Object(map) = value else {
-        return Err(CoreError::Validation("project.json must be a JSON object".into()));
+        return Err(CoreError::Validation(
+            "project.json must be a JSON object".into(),
+        ));
     };
-    let version = map.get("formatVersion").and_then(Value::as_u64).unwrap_or(0);
+    let version = map
+        .get("formatVersion")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     if version == 0 {
-        return Err(CoreError::Validation("project.json is missing formatVersion".into()));
+        return Err(CoreError::Validation(
+            "project.json is missing formatVersion".into(),
+        ));
     }
     // future: if version == 1 { ...upgrade to 2...; }
     Ok(Value::Object(map))

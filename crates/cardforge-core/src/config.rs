@@ -33,7 +33,11 @@ pub struct WindowState {
 
 impl Default for WindowState {
     fn default() -> Self {
-        Self { width: 1280, height: 800, maximized: false }
+        Self {
+            width: 1280,
+            height: 800,
+            maximized: false,
+        }
     }
 }
 
@@ -66,7 +70,10 @@ pub struct BackupSettings {
 
 impl Default for BackupSettings {
     fn default() -> Self {
-        Self { on_open: true, keep: 10 }
+        Self {
+            on_open: true,
+            keep: 10,
+        }
     }
 }
 
@@ -97,10 +104,16 @@ impl AppConfig {
 
     /// Record that a project was opened: moves it to the top, de-duplicated by id.
     pub fn touch_recent(&mut self, id: &str, path: &Path, name: &str) {
-        self.recent_projects.retain(|r| r.id != id && r.path != path);
+        self.recent_projects
+            .retain(|r| r.id != id && r.path != path);
         self.recent_projects.insert(
             0,
-            RecentProject { id: id.into(), path: path.into(), name: name.into(), opened_at: now_iso() },
+            RecentProject {
+                id: id.into(),
+                path: path.into(),
+                name: name.into(),
+                opened_at: now_iso(),
+            },
         );
         self.recent_projects.truncate(MAX_RECENT);
     }
@@ -137,7 +150,10 @@ pub struct ConfigStore {
 
 impl ConfigStore {
     pub fn new(config_dir: impl Into<PathBuf>, documents_dir: impl Into<PathBuf>) -> Self {
-        Self { dir: config_dir.into(), documents_dir: documents_dir.into() }
+        Self {
+            dir: config_dir.into(),
+            documents_dir: documents_dir.into(),
+        }
     }
 
     pub fn path(&self) -> PathBuf {
@@ -163,14 +179,19 @@ impl ConfigStore {
             Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(Value::Object(map)) => Some(map),
                 Ok(_) | Err(_) => {
-                    let quarantined = self.dir.join(format!("config.invalid-{}.json", now_stamp()));
+                    let quarantined = self
+                        .dir
+                        .join(format!("config.invalid-{}.json", now_stamp()));
                     let _ = fs::rename(&path, &quarantined);
                     tracing::warn!(?quarantined, "config.json was not valid JSON; quarantined");
                     notices.push(ConfigNotice {
                         kind: ConfigNoticeKind::InvalidFileQuarantined,
                         message: format!(
                             "Your settings file could not be read and was renamed to {}.",
-                            quarantined.file_name().unwrap_or_default().to_string_lossy()
+                            quarantined
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
                         ),
                     });
                     None
@@ -225,7 +246,11 @@ impl ConfigStore {
 }
 
 /// Take each top-level field from `map` if it deserializes, otherwise the default.
-fn merge_fields(map: Map<String, Value>, defaults: &AppConfig, notices: &mut Vec<ConfigNotice>) -> AppConfig {
+fn merge_fields(
+    map: Map<String, Value>,
+    defaults: &AppConfig,
+    notices: &mut Vec<ConfigNotice>,
+) -> AppConfig {
     let default_map = match serde_json::to_value(defaults) {
         Ok(Value::Object(m)) => m,
         _ => unreachable!("AppConfig serializes to an object"),
@@ -247,7 +272,11 @@ fn merge_fields(map: Map<String, Value>, defaults: &AppConfig, notices: &mut Vec
                         message: format!(
                             "{} invalid recent-project entr{} removed.",
                             items.len() - valid.len(),
-                            if items.len() - valid.len() == 1 { "y was" } else { "ies were" }
+                            if items.len() - valid.len() == 1 {
+                                "y was"
+                            } else {
+                                "ies were"
+                            }
                         ),
                     });
                 }
@@ -259,7 +288,9 @@ fn merge_fields(map: Map<String, Value>, defaults: &AppConfig, notices: &mut Vec
                 } else {
                     notices.push(ConfigNotice {
                         kind: ConfigNoticeKind::FieldReset,
-                        message: format!("Setting \"{key}\" was invalid and was reset to its default."),
+                        message: format!(
+                            "Setting \"{key}\" was invalid and was reset to its default."
+                        ),
                     });
                     default_value
                 }
@@ -276,7 +307,9 @@ fn field_valid(key: &str, v: &Value) -> bool {
     use serde_json::from_value as fv;
     match key {
         "configVersion" => v.as_u64().is_some(),
-        "projectsDirectory" | "customEffectsDirectory" => v.as_str().is_some_and(|s| !s.trim().is_empty()),
+        "projectsDirectory" | "customEffectsDirectory" => {
+            v.as_str().is_some_and(|s| !s.trim().is_empty())
+        }
         "recentProjects" => fv::<Vec<RecentProject>>(v.clone()).is_ok(),
         "ui" => fv::<UiSettings>(v.clone()).is_ok(),
         "backups" => fv::<BackupSettings>(v.clone()).is_ok_and(|b| b.keep >= 1 && b.keep <= 1000),

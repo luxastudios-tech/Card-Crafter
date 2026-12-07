@@ -24,11 +24,11 @@ mod types;
 pub mod values;
 pub mod view;
 
-pub use def::{match_keyword_token, GameDef, NamedResource};
-pub use scripts::Script;
 pub use abilities::MAX_RESOLUTIONS;
-pub use play::PlayPlan;
+pub use def::{match_keyword_token, GameDef, NamedResource};
 use play::PlayArgs;
+pub use play::PlayPlan;
+pub use scripts::Script;
 pub use types::*;
 pub use view::{MatchView, Viewer};
 
@@ -90,19 +90,30 @@ impl Game {
     pub fn new(def: Arc<GameDef>, setup: MatchSetup) -> Result<Game, EngineError> {
         let players = def.rules.players as usize;
         if setup.decks.len() != players {
-            return Err(EngineError::Setup(format!("this game is for {players} players, but {} decks were given", setup.decks.len())));
+            return Err(EngineError::Setup(format!(
+                "this game is for {players} players, but {} decks were given",
+                setup.decks.len()
+            )));
         }
         for (p, deck) in setup.decks.iter().enumerate() {
             if deck.len() > MAX_DECK_CARDS {
-                return Err(EngineError::Setup(format!("player {}'s deck has more than {MAX_DECK_CARDS} cards", p + 1)));
+                return Err(EngineError::Setup(format!(
+                    "player {}'s deck has more than {MAX_DECK_CARDS} cards",
+                    p + 1
+                )));
             }
             for id in deck {
-                let card = def
-                    .cards
-                    .get(id)
-                    .ok_or_else(|| EngineError::Setup(format!("player {}'s deck names a card that does not exist ({id})", p + 1)))?;
+                let card = def.cards.get(id).ok_or_else(|| {
+                    EngineError::Setup(format!(
+                        "player {}'s deck names a card that does not exist ({id})",
+                        p + 1
+                    ))
+                })?;
                 if !def.card_types.contains_key(&card.card_type_id) {
-                    return Err(EngineError::Setup(format!("card \"{}\" has a card type that no longer exists", card.name)));
+                    return Err(EngineError::Setup(format!(
+                        "card \"{}\" has a card type that no longer exists",
+                        card.name
+                    )));
                 }
             }
         }
@@ -115,10 +126,18 @@ impl Game {
         let mut zones = vec![];
         for z in &def.rules.zones {
             if z.shared {
-                zones.push(ZoneState { zone_id: z.id.clone(), owner: None, cards: vec![] });
+                zones.push(ZoneState {
+                    zone_id: z.id.clone(),
+                    owner: None,
+                    cards: vec![],
+                });
             } else {
                 for p in 0..players {
-                    zones.push(ZoneState { zone_id: z.id.clone(), owner: Some(p), cards: vec![] });
+                    zones.push(ZoneState {
+                        zone_id: z.id.clone(),
+                        owner: Some(p),
+                        cards: vec![],
+                    });
                 }
             }
         }
@@ -126,12 +145,20 @@ impl Game {
             players: (0..players)
                 .map(|index| PlayerState {
                     index,
-                    resources: def.resources.iter().map(|r| (r.id.clone(), clamp(&r.data, r.data.starting_value))).collect(),
+                    resources: def
+                        .resources
+                        .iter()
+                        .map(|r| (r.id.clone(), clamp(&r.data, r.data.starting_value)))
+                        .collect(),
                     pools: def
                         .elements
                         .iter()
                         .map(|(id, _)| {
-                            let p = def.element_data.get(id).map(|d| d.pool.clone()).unwrap_or_default();
+                            let p = def
+                                .element_data
+                                .get(id)
+                                .map(|d| d.pool.clone())
+                                .unwrap_or_default();
                             let start = p.starting.max(0);
                             (id.clone(), p.max.map_or(start, |m| start.min(m.max(0))))
                         })
@@ -160,7 +187,14 @@ impl Game {
             scratch: BTreeMap::new(),
             goto: None,
         };
-        let mut game = Game { def, state, record: MatchRecord { setup: setup.clone(), commands: vec![] } };
+        let mut game = Game {
+            def,
+            state,
+            record: MatchRecord {
+                setup: setup.clone(),
+                commands: vec![],
+            },
+        };
         game.start(&setup)?;
         Ok(game)
     }
@@ -170,7 +204,11 @@ impl Game {
     pub fn replay(def: Arc<GameDef>, record: &MatchRecord) -> Result<Game, EngineError> {
         let mut g = Game::new(def, record.setup.clone())?;
         for (index, c) in record.commands.iter().enumerate() {
-            g.apply(c.player, c.command.clone()).map_err(|e| EngineError::Replay { index, message: e.to_string() })?;
+            g.apply(c.player, c.command.clone())
+                .map_err(|e| EngineError::Replay {
+                    index,
+                    message: e.to_string(),
+                })?;
         }
         Ok(g)
     }
@@ -201,14 +239,22 @@ impl Game {
         }
         if let Viewer::Player(p) = viewer {
             if p >= self.state.players.len() {
-                return Err(EngineError::Invalid(format!("there is no player {}", p + 1)));
+                return Err(EngineError::Invalid(format!(
+                    "there is no player {}",
+                    p + 1
+                )));
             }
         }
         Ok(view::build(&self.def, &self.state, viewer))
     }
 
     /// Check whether `player` could play a card now, without playing it.
-    pub fn check_play(&self, player: usize, instance: InstanceId, zone: Option<&str>) -> Result<PlayPlan, EngineError> {
+    pub fn check_play(
+        &self,
+        player: usize,
+        instance: InstanceId,
+        zone: Option<&str>,
+    ) -> Result<PlayPlan, EngineError> {
         self.check_play_with(player, instance, zone, None, &[])
     }
 
@@ -226,7 +272,16 @@ impl Game {
             return Err(EngineError::Invalid("a choice has to be made first".into()));
         }
         let mut scratch = Runner::new(&self.def, self.state.clone());
-        scratch.plan_play(player, instance, PlayArgs { zone, onto, payment, pool_payment: None })
+        scratch.plan_play(
+            player,
+            instance,
+            PlayArgs {
+                zone,
+                onto,
+                payment,
+                pool_payment: None,
+            },
+        )
     }
 
     /// Apply a command for `player`. On error nothing changes. Accepted
@@ -236,7 +291,10 @@ impl Game {
             return Err(EngineError::MatchOver);
         }
         if player >= self.state.players.len() {
-            return Err(EngineError::Invalid(format!("there is no player {}", player + 1)));
+            return Err(EngineError::Invalid(format!(
+                "there is no player {}",
+                player + 1
+            )));
         }
         if command.is_developer() && !self.state.developer_mode {
             return Err(EngineError::DeveloperOnly);
@@ -246,7 +304,9 @@ impl Game {
         r.after_action();
         let Runner { s, events, .. } = r;
         self.state = s;
-        self.record.commands.push(RecordedCommand { player, command });
+        self.record
+            .commands
+            .push(RecordedCommand { player, command });
         Ok(events)
     }
 
@@ -280,14 +340,24 @@ pub(crate) struct Runner<'a> {
 
 impl<'a> Runner<'a> {
     fn new(def: &'a GameDef, s: MatchState) -> Runner<'a> {
-        Runner { def, s, events: vec![], resolved: 0, lua: scripts::LuaHost::default() }
+        Runner {
+            def,
+            s,
+            events: vec![],
+            resolved: 0,
+            lua: scripts::LuaHost::default(),
+        }
     }
 }
 
 impl Runner<'_> {
     pub fn emit(&mut self, event: Event) {
         let seq = self.s.log.len() as u32 + 1;
-        self.s.log.push(LogEntry { seq, turn: self.s.turn, event: event.clone() });
+        self.s.log.push(LogEntry {
+            seq,
+            turn: self.s.turn,
+            event: event.clone(),
+        });
         self.events.push(event);
     }
 
@@ -301,21 +371,31 @@ impl Runner<'_> {
     pub fn zone_index(&self, zone_id: &str, owner: Option<usize>) -> Option<usize> {
         let z = self.def.zone(zone_id)?;
         let owner = if z.shared { None } else { owner };
-        self.s.zones.iter().position(|x| x.zone_id == zone_id && x.owner == owner)
+        self.s
+            .zones
+            .iter()
+            .position(|x| x.zone_id == zone_id && x.owner == owner)
     }
 
     fn player_zone(&self, zone_id: &str, player: usize) -> Result<usize, EngineError> {
-        self.zone_index(zone_id, Some(player))
-            .ok_or_else(|| EngineError::Invalid(format!("zone \"{zone_id}\" is not part of this game")))
+        self.zone_index(zone_id, Some(player)).ok_or_else(|| {
+            EngineError::Invalid(format!("zone \"{zone_id}\" is not part of this game"))
+        })
     }
 
     pub fn zone_ref(&self, index: usize) -> ZoneRef {
         let z = &self.s.zones[index];
-        ZoneRef { zone: z.zone_id.clone(), owner: z.owner }
+        ZoneRef {
+            zone: z.zone_id.clone(),
+            owner: z.owner,
+        }
     }
 
     fn instance(&self, id: InstanceId) -> Result<&CardInstance, EngineError> {
-        self.s.instances.get(&id).ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))
+        self.s
+            .instances
+            .get(&id)
+            .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))
     }
 
     /// Move a card between zones, keeping instance and zone in step.
@@ -324,8 +404,17 @@ impl Runner<'_> {
     }
 
     /// Move a card, face down or face up, to a zone.
-    pub fn move_card_as(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause, face_down: bool) {
-        let Some(inst) = self.s.instances.get(&id) else { return };
+    pub fn move_card_as(
+        &mut self,
+        id: InstanceId,
+        to: usize,
+        position: Position,
+        cause: MoveCause,
+        face_down: bool,
+    ) {
+        let Some(inst) = self.s.instances.get(&id) else {
+            return;
+        };
         let from = inst.zone;
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
@@ -351,12 +440,25 @@ impl Runner<'_> {
         };
         let (from_ref, to_ref) = (self.zone_ref(from), self.zone_ref(to));
         let face_down = self.s.instances[&id].face_down;
-        self.emit(Event::CardMoved { instance: Some(id), card_id: Some(card_id), from: from_ref, to: to_ref, cause, face_down });
+        self.emit(Event::CardMoved {
+            instance: Some(id),
+            card_id: Some(card_id),
+            from: from_ref,
+            to: to_ref,
+            cause,
+            face_down,
+        });
         if from == to {
             return;
         }
         // Attached cards go with their card; outside play they come off.
-        let attached: Vec<InstanceId> = self.s.instances.values().filter(|i| i.attached_to == Some(id)).map(|i| i.id).collect();
+        let attached: Vec<InstanceId> = self
+            .s
+            .instances
+            .values()
+            .filter(|i| i.attached_to == Some(id))
+            .map(|i| i.id)
+            .collect();
         let stays_attached = self.is_play_zone(to);
         for a in attached {
             if !stays_attached {
@@ -368,9 +470,16 @@ impl Runner<'_> {
 
     /// Tap or untap a card, or turn it face down or up. Does nothing (and
     /// logs nothing) when it already is.
-    pub(crate) fn set_card_state(&mut self, id: InstanceId, state: crate::setup::model::CardStateKind, value: bool) {
+    pub(crate) fn set_card_state(
+        &mut self,
+        id: InstanceId,
+        state: crate::setup::model::CardStateKind,
+        value: bool,
+    ) {
         use crate::setup::model::CardStateKind;
-        let Some(i) = self.s.instances.get_mut(&id) else { return };
+        let Some(i) = self.s.instances.get_mut(&id) else {
+            return;
+        };
         let slot = match state {
             CardStateKind::Tapped => &mut i.tapped,
             CardStateKind::FaceDown => &mut i.face_down,
@@ -380,7 +489,12 @@ impl Runner<'_> {
         }
         *slot = value;
         let card_id = Some(i.card_id.clone());
-        self.emit(Event::CardStateChanged { instance: Some(id), card_id, state, value });
+        self.emit(Event::CardStateChanged {
+            instance: Some(id),
+            card_id,
+            state,
+            value,
+        });
     }
 
     fn shuffle(&mut self, zone: usize) {
@@ -391,14 +505,27 @@ impl Runner<'_> {
     }
 
     pub fn set_resource(&mut self, player: usize, resource: &str, value: i64) {
-        let Some(r) = self.def.resource(resource) else { return };
+        let Some(r) = self.def.resource(resource) else {
+            return;
+        };
         let value = clamp(&r.data, value);
-        let from = self.s.players[player].resources.get(resource).copied().unwrap_or(0);
+        let from = self.s.players[player]
+            .resources
+            .get(resource)
+            .copied()
+            .unwrap_or(0);
         if from == value {
             return;
         }
-        self.s.players[player].resources.insert(resource.to_string(), value);
-        self.emit(Event::ResourceChanged { player, resource: resource.to_string(), from, to: value });
+        self.s.players[player]
+            .resources
+            .insert(resource.to_string(), value);
+        self.emit(Event::ResourceChanged {
+            player,
+            resource: resource.to_string(),
+            from,
+            to: value,
+        });
     }
 
     fn set_pool(&mut self, player: usize, element: &str, value: i64) {
@@ -406,12 +533,23 @@ impl Runner<'_> {
         if let Some(m) = self.def.element_data.get(element).and_then(|d| d.pool.max) {
             value = value.min(m.max(0));
         }
-        let from = self.s.players[player].pools.get(element).copied().unwrap_or(0);
+        let from = self.s.players[player]
+            .pools
+            .get(element)
+            .copied()
+            .unwrap_or(0);
         if from == value {
             return;
         }
-        self.s.players[player].pools.insert(element.to_string(), value);
-        self.emit(Event::PoolChanged { player, element: element.to_string(), from, to: value });
+        self.s.players[player]
+            .pools
+            .insert(element.to_string(), value);
+        self.emit(Event::PoolChanged {
+            player,
+            element: element.to_string(),
+            from,
+            to: value,
+        });
     }
 
     /// A card's current value for a field, with effects applied.
@@ -457,11 +595,15 @@ impl Runner<'_> {
         self.s.first_player = match setup.first_player {
             Some(f) => f,
             None => match self.def.rules.setup.first_player {
-                crate::setup::model::FirstPlayer::Random => rng::below(&mut self.s.rng, players as u64) as usize,
+                crate::setup::model::FirstPlayer::Random => {
+                    rng::below(&mut self.s.rng, players as u64) as usize
+                }
                 crate::setup::model::FirstPlayer::Choose => 0,
             },
         };
-        self.emit(Event::MatchStarted { first_player: self.s.first_player });
+        self.emit(Event::MatchStarted {
+            first_player: self.s.first_player,
+        });
         for p in 0..players {
             let hand = self.def.rules.setup.starting_hand;
             self.draw(p, hand, MoveCause::Setup);
@@ -474,9 +616,18 @@ impl Runner<'_> {
     fn start_turn(&mut self, player: usize) {
         self.s.turn += 1;
         self.s.active_player = player;
-        self.emit(Event::TurnStarted { player, turn: self.s.turn });
+        self.emit(Event::TurnStarted {
+            player,
+            turn: self.s.turn,
+        });
         if self.def.rules.turn.untap_each_turn {
-            let tapped: Vec<InstanceId> = self.s.instances.values().filter(|i| i.tapped && i.controller == player).map(|i| i.id).collect();
+            let tapped: Vec<InstanceId> = self
+                .s
+                .instances
+                .values()
+                .filter(|i| i.tapped && i.controller == player)
+                .map(|i| i.id)
+                .collect();
             for id in tapped {
                 self.set_card_state(id, crate::setup::model::CardStateKind::Tapped, false);
             }
@@ -489,14 +640,21 @@ impl Runner<'_> {
         self.s.phase = index;
         let phase = phases[index].clone();
         let player = self.s.active_player;
-        self.emit(Event::PhaseStarted { player, phase: phase.clone() });
+        self.emit(Event::PhaseStarted {
+            player,
+            phase: phase.clone(),
+        });
         let matches = |p: &str| p == phase || (p.is_empty() && index == 0);
 
         let empty: Vec<String> = self
             .def
             .elements
             .iter()
-            .filter(|(id, _)| self.def.element_data.get(id).is_some_and(|d| !d.pool.empty_at_phase.is_empty() && d.pool.empty_at_phase == phase))
+            .filter(|(id, _)| {
+                self.def.element_data.get(id).is_some_and(|d| {
+                    !d.pool.empty_at_phase.is_empty() && d.pool.empty_at_phase == phase
+                })
+            })
             .map(|(id, _)| id.clone())
             .collect();
         for e in empty {
@@ -508,8 +666,16 @@ impl Runner<'_> {
             if !matches(&g.phase) || (g.per_turn == 0 && !g.reset_each_turn) {
                 continue;
             }
-            let current = self.s.players[player].resources.get(&r.id).copied().unwrap_or(0);
-            let base = if g.reset_each_turn { r.data.min_value } else { current };
+            let current = self.s.players[player]
+                .resources
+                .get(&r.id)
+                .copied()
+                .unwrap_or(0);
+            let base = if g.reset_each_turn {
+                r.data.min_value
+            } else {
+                current
+            };
             let id = r.id.clone();
             self.set_resource(player, &id, base + g.per_turn);
         }
@@ -571,7 +737,10 @@ impl Runner<'_> {
             }
         }
         self.expire_phase(self.s.phase);
-        self.emit(Event::TurnEnded { player: self.s.active_player, turn: self.s.turn });
+        self.emit(Event::TurnEnded {
+            player: self.s.active_player,
+            turn: self.s.turn,
+        });
         self.expire_turn();
         // The next turn starts once "end of turn" abilities have resolved.
         self.s.next_turn = Some(next);
@@ -581,9 +750,10 @@ impl Runner<'_> {
     /// Draw `count` cards from the player's deck. Drawing from an empty deck
     /// loses the game if a win condition says so, otherwise nothing happens.
     fn draw(&mut self, player: usize, count: u32, cause: MoveCause) {
-        let (Ok(deck), Ok(hand)) =
-            (self.player_zone(&self.def.deck_zone.clone(), player), self.player_zone(&self.def.hand_zone.clone(), player))
-        else {
+        let (Ok(deck), Ok(hand)) = (
+            self.player_zone(&self.def.deck_zone.clone(), player),
+            self.player_zone(&self.def.hand_zone.clone(), player),
+        ) else {
             return;
         };
         for _ in 0..count {
@@ -591,7 +761,10 @@ impl Runner<'_> {
                 self.emit(Event::DrawFailed { player });
                 let loses = self.def.rules.win_conditions.iter().any(|w| matches!(w, WinCondition::EmptyZoneDraw { zone } if *zone == self.def.deck_zone));
                 if loses && self.s.players[player].outcome.is_none() {
-                    let reason = format!("had to draw from an empty {}", self.def.zone_name(&self.def.deck_zone));
+                    let reason = format!(
+                        "had to draw from an empty {}",
+                        self.def.zone_name(&self.def.deck_zone)
+                    );
                     self.lose(player, reason);
                 }
                 return;
@@ -601,12 +774,16 @@ impl Runner<'_> {
     }
 
     fn lose(&mut self, player: usize, reason: String) {
-        self.s.players[player].outcome = Some(Outcome::Lost { reason: reason.clone() });
+        self.s.players[player].outcome = Some(Outcome::Lost {
+            reason: reason.clone(),
+        });
         self.emit(Event::PlayerLost { player, reason });
     }
 
     fn win(&mut self, player: usize, reason: String) {
-        self.s.players[player].outcome = Some(Outcome::Won { reason: reason.clone() });
+        self.s.players[player].outcome = Some(Outcome::Won {
+            reason: reason.clone(),
+        });
         self.emit(Event::PlayerWon { player, reason });
     }
 
@@ -622,7 +799,11 @@ impl Runner<'_> {
     fn command(&mut self, player: usize, command: &Command) -> Result<(), EngineError> {
         if let Some(c) = &self.s.choice {
             if !matches!(command, Command::Choose { .. } | Command::Concede) {
-                return Err(EngineError::Invalid(format!("waiting for Player {} to choose: {}", c.player + 1, c.prompt)));
+                return Err(EngineError::Invalid(format!(
+                    "waiting for Player {} to choose: {}",
+                    c.player + 1,
+                    c.prompt
+                )));
             }
         }
         match command {
@@ -639,24 +820,43 @@ impl Runner<'_> {
                 loop {
                     self.next_phase(active)?;
                     self.settle();
-                    if self.s.turn != turn || self.s.choice.is_some() || self.s.status != Status::Playing {
+                    if self.s.turn != turn
+                        || self.s.choice.is_some()
+                        || self.s.status != Status::Playing
+                    {
                         break;
                     }
                 }
                 Ok(())
             }
-            Command::PlayCard { instance, zone, onto, payment, pool_payment, face_down } => {
+            Command::PlayCard {
+                instance,
+                zone,
+                onto,
+                payment,
+                pool_payment,
+                face_down,
+            } => {
                 let args = PlayArgs {
                     zone: zone.as_deref(),
                     onto: *onto,
                     payment,
-                    pool_payment: if pool_payment.is_empty() { None } else { Some(pool_payment) },
+                    pool_payment: if pool_payment.is_empty() {
+                        None
+                    } else {
+                        Some(pool_payment)
+                    },
                 };
                 let plan = self.plan_play(player, *instance, args)?;
                 self.execute_play(player, *instance, plan, *face_down);
                 Ok(())
             }
-            Command::Activate { instance, ability, payment, pool_payment } => {
+            Command::Activate {
+                instance,
+                ability,
+                payment,
+                pool_payment,
+            } => {
                 self.own_turn(player)?;
                 self.activate(player, *instance, ability, payment, pool_payment)
             }
@@ -666,11 +866,15 @@ impl Runner<'_> {
                 let inst = self.instance(*instance)?.clone();
                 let hand = self.player_zone(&self.def.hand_zone.clone(), player)?;
                 if inst.zone != hand {
-                    return Err(EngineError::Invalid("only cards in your hand can be discarded".into()));
+                    return Err(EngineError::Invalid(
+                        "only cards in your hand can be discarded".into(),
+                    ));
                 }
                 let max = self.def.rules.turn.max_hand_size;
                 if !max.is_some_and(|m| self.s.zones[hand].cards.len() > m as usize) {
-                    return Err(EngineError::Invalid("you can only discard while your hand is over the maximum size".into()));
+                    return Err(EngineError::Invalid(
+                        "you can only discard while your hand is over the maximum size".into(),
+                    ));
                 }
                 let discard = self.discard_zone(player)?;
                 self.move_card(*instance, discard, Position::Top, MoveCause::Discard);
@@ -685,50 +889,91 @@ impl Runner<'_> {
                 self.draw(*p, (*count).min(100), MoveCause::Developer);
                 Ok(())
             }
-            Command::MoveCard { instance, zone, owner, position } => {
+            Command::MoveCard {
+                instance,
+                zone,
+                owner,
+                position,
+            } => {
                 self.instance(*instance)?;
                 if let Some(o) = owner {
                     self.check_player(*o)?;
                 }
-                let z = self.def.zone(zone).ok_or_else(|| EngineError::Invalid(format!("zone \"{zone}\" is not part of this game")))?;
-                let owner = if z.shared { None } else { Some(owner.unwrap_or(self.s.instances[instance].owner)) };
-                let to = self.zone_index(zone, owner).ok_or_else(|| EngineError::Invalid(format!("zone \"{zone}\" is not part of this game")))?;
+                let z = self.def.zone(zone).ok_or_else(|| {
+                    EngineError::Invalid(format!("zone \"{zone}\" is not part of this game"))
+                })?;
+                let owner = if z.shared {
+                    None
+                } else {
+                    Some(owner.unwrap_or(self.s.instances[instance].owner))
+                };
+                let to = self.zone_index(zone, owner).ok_or_else(|| {
+                    EngineError::Invalid(format!("zone \"{zone}\" is not part of this game"))
+                })?;
                 self.detach(*instance);
                 self.move_card(*instance, to, *position, MoveCause::Developer);
                 Ok(())
             }
             Command::Shuffle { zone, owner } => {
-                let to = self.zone_index(zone, *owner).ok_or_else(|| EngineError::Invalid(format!("zone \"{zone}\" is not part of this game")))?;
+                let to = self.zone_index(zone, *owner).ok_or_else(|| {
+                    EngineError::Invalid(format!("zone \"{zone}\" is not part of this game"))
+                })?;
                 self.shuffle(to);
                 Ok(())
             }
-            Command::AdjustResource { player: p, resource, amount } => {
+            Command::AdjustResource {
+                player: p,
+                resource,
+                amount,
+            } => {
                 self.check_player(*p)?;
                 if self.def.resource(resource).is_none() {
-                    return Err(EngineError::Invalid(format!("resource {resource} is not part of this game")));
+                    return Err(EngineError::Invalid(format!(
+                        "resource {resource} is not part of this game"
+                    )));
                 }
-                let now = self.s.players[*p].resources.get(resource).copied().unwrap_or(0);
+                let now = self.s.players[*p]
+                    .resources
+                    .get(resource)
+                    .copied()
+                    .unwrap_or(0);
                 self.set_resource(*p, resource, now.saturating_add(*amount));
                 Ok(())
             }
-            Command::AdjustPool { player: p, element, amount } => {
+            Command::AdjustPool {
+                player: p,
+                element,
+                amount,
+            } => {
                 self.check_player(*p)?;
                 if !self.def.elements.iter().any(|(id, _)| id == element) {
-                    return Err(EngineError::Invalid(format!("element {element} is not part of this game")));
+                    return Err(EngineError::Invalid(format!(
+                        "element {element} is not part of this game"
+                    )));
                 }
                 let now = self.s.players[*p].pools.get(element).copied().unwrap_or(0);
                 self.set_pool(*p, element, now.saturating_add(*amount));
                 Ok(())
             }
-            Command::SetCardState { instance, state, value } => {
+            Command::SetCardState {
+                instance,
+                state,
+                value,
+            } => {
                 self.instance(*instance)?;
                 self.set_card_state(*instance, *state, *value);
                 Ok(())
             }
-            Command::SetValue { instance, field, value } => {
+            Command::SetValue {
+                instance,
+                field,
+                value,
+            } => {
                 let inst = self.instance(*instance)?.clone();
                 if !crate::setup::validate::is_slug(field) {
-                    return Err(EngineError::Invalid(format!("\"{field}\" is not a field key")));
+                    return Err(EngineError::Invalid(format!(
+                        "\"{field}\" is not a field key"
+                    )));
                 }
                 let from = self.value(&inst, field).unwrap_or(Value::Null);
                 let entry = self.s.instances.get_mut(instance).expect("checked above");
@@ -737,10 +982,18 @@ impl Runner<'_> {
                 } else {
                     entry.overrides.insert(field.clone(), value.clone());
                 }
-                let to = self.value(&self.s.instances[instance], field).unwrap_or(Value::Null);
+                let to = self
+                    .value(&self.s.instances[instance], field)
+                    .unwrap_or(Value::Null);
                 if from != to {
                     let card_id = Some(inst.card_id.clone());
-                    self.emit(Event::ValueChanged { instance: Some(*instance), card_id, field: field.clone(), from, to });
+                    self.emit(Event::ValueChanged {
+                        instance: Some(*instance),
+                        card_id,
+                        field: field.clone(),
+                        from,
+                        to,
+                    });
                 }
                 Ok(())
             }
@@ -749,7 +1002,10 @@ impl Runner<'_> {
 
     fn check_player(&self, p: usize) -> Result<(), EngineError> {
         if p >= self.s.players.len() {
-            return Err(EngineError::Invalid(format!("there is no player {}", p + 1)));
+            return Err(EngineError::Invalid(format!(
+                "there is no player {}",
+                p + 1
+            )));
         }
         Ok(())
     }
@@ -762,7 +1018,9 @@ impl Runner<'_> {
             .iter()
             .find(|z| z.role == ZoneRole::Discard)
             .map(|z| z.id.clone())
-            .ok_or_else(|| EngineError::Invalid("the game rules have no zone with the Discard role".into()))?;
+            .ok_or_else(|| {
+                EngineError::Invalid("the game rules have no zone with the Discard role".into())
+            })?;
         self.player_zone(&id, player)
     }
 
@@ -783,11 +1041,15 @@ impl Runner<'_> {
             let mut moves: Vec<(InstanceId, usize)> = vec![];
             for (id, inst) in &self.s.instances {
                 let zone = &self.s.zones[inst.zone];
-                if inst.attached_to.is_some() || self.def.zone(&zone.zone_id).map(|z| z.role) != Some(ZoneRole::Play) {
+                if inst.attached_to.is_some()
+                    || self.def.zone(&zone.zone_id).map(|z| z.role) != Some(ZoneRole::Play)
+                {
                     continue;
                 }
                 for c in &checks {
-                    let Some(v) = self.value(inst, &c.field).as_ref().and_then(def::number) else { continue };
+                    let Some(v) = self.value(inst, &c.field).as_ref().and_then(def::number) else {
+                        continue;
+                    };
                     if v <= c.at_or_below {
                         if let Some(to) = self.zone_index(&c.move_to, Some(inst.owner)) {
                             if to != inst.zone {
@@ -817,15 +1079,25 @@ impl Runner<'_> {
             for w in &conditions {
                 match w {
                     WinCondition::ResourceAtOrBelow { resource_id, value } => {
-                        if self.s.players[p].resources.get(resource_id).is_some_and(|v| v <= value) {
-                            let reason = format!("{} reached {value}", self.def.resource_name(resource_id));
+                        if self.s.players[p]
+                            .resources
+                            .get(resource_id)
+                            .is_some_and(|v| v <= value)
+                        {
+                            let reason =
+                                format!("{} reached {value}", self.def.resource_name(resource_id));
                             self.lose(p, reason);
                             break;
                         }
                     }
                     WinCondition::ResourceAtOrAbove { resource_id, value } => {
-                        if self.s.players[p].resources.get(resource_id).is_some_and(|v| v >= value) {
-                            let reason = format!("{} reached {value}", self.def.resource_name(resource_id));
+                        if self.s.players[p]
+                            .resources
+                            .get(resource_id)
+                            .is_some_and(|v| v >= value)
+                        {
+                            let reason =
+                                format!("{} reached {value}", self.def.resource_name(resource_id));
                             self.win(p, reason);
                             break;
                         }
@@ -839,8 +1111,16 @@ impl Runner<'_> {
 
     fn finish_if_decided(&mut self) {
         let players = &self.s.players;
-        let winners: Vec<usize> = players.iter().filter(|p| matches!(p.outcome, Some(Outcome::Won { .. }))).map(|p| p.index).collect();
-        let remaining: Vec<usize> = players.iter().filter(|p| p.outcome.is_none()).map(|p| p.index).collect();
+        let winners: Vec<usize> = players
+            .iter()
+            .filter(|p| matches!(p.outcome, Some(Outcome::Won { .. })))
+            .map(|p| p.index)
+            .collect();
+        let remaining: Vec<usize> = players
+            .iter()
+            .filter(|p| p.outcome.is_none())
+            .map(|p| p.index)
+            .collect();
         let (winners, reason) = if !winners.is_empty() {
             (winners, "a player met a win condition".to_string())
         } else if players.len() > 1 && remaining.len() == 1 {
@@ -850,7 +1130,10 @@ impl Runner<'_> {
         } else {
             return;
         };
-        self.s.status = Status::Finished { winners: winners.clone(), reason: reason.clone() };
+        self.s.status = Status::Finished {
+            winners: winners.clone(),
+            reason: reason.clone(),
+        };
         self.emit(Event::MatchEnded { winners, reason });
     }
 }

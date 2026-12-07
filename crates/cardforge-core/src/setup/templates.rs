@@ -20,12 +20,19 @@ use std::collections::{HashMap, HashSet};
 const MAX_NOTE: usize = 200;
 
 pub fn latest_version(conn: &Connection, template_id: &str) -> CoreResult<Option<u32>> {
-    let v: Option<i64> =
-        conn.query_row("SELECT max(version) FROM template_versions WHERE template_id = ?1", [template_id], |r| r.get(0))?;
+    let v: Option<i64> = conn.query_row(
+        "SELECT max(version) FROM template_versions WHERE template_id = ?1",
+        [template_id],
+        |r| r.get(0),
+    )?;
     Ok(v.map(|v| v as u32))
 }
 
-fn version_data(conn: &Connection, template_id: &str, version: u32) -> CoreResult<Option<serde_json::Value>> {
+fn version_data(
+    conn: &Connection,
+    template_id: &str,
+    version: u32,
+) -> CoreResult<Option<serde_json::Value>> {
     let d: Option<String> = conn
         .query_row(
             "SELECT data FROM template_versions WHERE template_id = ?1 AND version = ?2",
@@ -43,7 +50,9 @@ pub(crate) fn publish_tx(tx: &Transaction<'_>, template_id: &str, note: &str) ->
         .ok_or_else(|| CoreError::NotFound(format!("template {template_id}")))?;
     let note = note.trim();
     if note.chars().count() > MAX_NOTE {
-        return Err(CoreError::Validation(format!("a version note can be at most {MAX_NOTE} characters")));
+        return Err(CoreError::Validation(format!(
+            "a version note can be at most {MAX_NOTE} characters"
+        )));
     }
     let latest = latest_version(tx, template_id)?;
     if let Some(v) = latest {
@@ -56,12 +65,19 @@ pub(crate) fn publish_tx(tx: &Transaction<'_>, template_id: &str, note: &str) ->
         "INSERT INTO template_versions(template_id, version, data, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![template_id, next as i64, item.data.to_string(), note, now_iso()],
     )?;
-    Database::audit(tx, "template.publish", &format!("templates:{template_id}"), &serde_json::json!({ "version": next }))?;
+    Database::audit(
+        tx,
+        "template.publish",
+        &format!("templates:{template_id}"),
+        &serde_json::json!({ "version": next }),
+    )?;
     Ok(next)
 }
 
 pub fn publish(project: &Project, template_id: &str, note: &str) -> CoreResult<u32> {
-    project.db().with_transaction(|tx| publish_tx(tx, template_id, note))
+    project
+        .db()
+        .with_transaction(|tx| publish_tx(tx, template_id, note))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,7 +99,13 @@ pub fn versions(db: &Database, template_id: &str) -> CoreResult<Vec<VersionSumma
         "SELECT version, note, created_at FROM template_versions WHERE template_id = ?1 ORDER BY version DESC",
     )?;
     let rows = stmt
-        .query_map([template_id], |r| Ok((r.get::<_, i64>(0)? as u32, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
+        .query_map([template_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)? as u32,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows
         .into_iter()
@@ -116,13 +138,20 @@ pub fn get_version(db: &Database, template_id: &str, version: u32) -> CoreResult
 
 /// Card id -> the version of `template_id` it is drawn with, for every card
 /// outside the trash whose template is `template_id`.
-fn pinned_versions(state: &State, conn: &Connection, template_id: &str) -> CoreResult<HashMap<String, u32>> {
+fn pinned_versions(
+    state: &State,
+    conn: &Connection,
+    template_id: &str,
+) -> CoreResult<HashMap<String, u32>> {
     let latest = latest_version(conn, template_id)?.unwrap_or(0);
     Ok(state
         .cards
         .iter()
         .filter(|c| c.deleted_at.is_none())
-        .filter(|c| cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()).as_deref() == Some(template_id))
+        .filter(|c| {
+            cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()).as_deref()
+                == Some(template_id)
+        })
         .map(|c| (c.id.clone(), c.template_version.unwrap_or(latest)))
         .collect())
 }
@@ -163,7 +192,10 @@ pub(crate) fn info(conn: &Connection, state: &State) -> CoreResult<Vec<TemplateI
 
 /// The published versions the UI needs to draw cards: the latest version of
 /// every template, and every version a card is pinned to.
-pub(crate) fn versions_in_use(conn: &Connection, state: &State) -> CoreResult<Vec<TemplateVersion>> {
+pub(crate) fn versions_in_use(
+    conn: &Connection,
+    state: &State,
+) -> CoreResult<Vec<TemplateVersion>> {
     let mut wanted: HashSet<(String, u32)> = HashSet::new();
     for (item, _) in &state.templates {
         if let Some(v) = latest_version(conn, &item.id)? {
@@ -171,7 +203,10 @@ pub(crate) fn versions_in_use(conn: &Connection, state: &State) -> CoreResult<Ve
         }
     }
     for c in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
-        if let (Some(t), Some(v)) = (cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()), c.template_version) {
+        if let (Some(t), Some(v)) = (
+            cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()),
+            c.template_version,
+        ) {
             wanted.insert((t, v));
         }
     }
@@ -181,10 +216,22 @@ pub(crate) fn versions_in_use(conn: &Connection, state: &State) -> CoreResult<Ve
     wanted.sort();
     for (t, v) in wanted {
         if let Some((data, note, created_at)) = stmt
-            .query_row(params![t, v as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+            .query_row(params![t, v as i64], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
             .optional()?
         {
-            out.push(TemplateVersion { template_id: t, version: v, data: serde_json::from_str(&data).unwrap_or_default(), note, created_at });
+            out.push(TemplateVersion {
+                template_id: t,
+                version: v,
+                data: serde_json::from_str(&data).unwrap_or_default(),
+                note,
+                created_at,
+            });
         }
     }
     Ok(out)
@@ -219,13 +266,23 @@ pub fn update_preview(db: &Database, template_id: &str, version: u32) -> CoreRes
     preview_inner(&conn, &state, template_id, version)
 }
 
-fn preview_inner(conn: &Connection, state: &State, template_id: &str, version: u32) -> CoreResult<UpdatePreview> {
+fn preview_inner(
+    conn: &Connection,
+    state: &State,
+    template_id: &str,
+    version: u32,
+) -> CoreResult<UpdatePreview> {
     let data = version_data(conn, template_id, version)?
         .ok_or_else(|| CoreError::NotFound(format!("version {version} of this template")))?;
     let doc: TemplateData = serde_json::from_value(data).unwrap_or_default();
     let ids: HashSet<&str> = doc.components.iter().map(|c| c.id.as_str()).collect();
     let pins = pinned_versions(state, conn, template_id)?;
-    let mut out = UpdatePreview { template_id: template_id.into(), version, cards: vec![], up_to_date: 0 };
+    let mut out = UpdatePreview {
+        template_id: template_id.into(),
+        version,
+        cards: vec![],
+        up_to_date: 0,
+    };
     for c in state.cards.iter().filter(|c| pins.contains_key(&c.id)) {
         let from = pins[&c.id];
         if from == version {
@@ -236,7 +293,12 @@ fn preview_inner(conn: &Connection, state: &State, template_id: &str, version: u
             card_id: c.id.clone(),
             name: c.name.clone(),
             from_version: from,
-            unused_adjustments: c.layout.keys().filter(|k| !ids.contains(k.as_str())).cloned().collect(),
+            unused_adjustments: c
+                .layout
+                .keys()
+                .filter(|k| !ids.contains(k.as_str()))
+                .cloned()
+                .collect(),
         });
     }
     out.cards.sort_by_key(|c| c.name.to_lowercase());
@@ -245,7 +307,12 @@ fn preview_inner(conn: &Connection, state: &State, template_id: &str, version: u
 
 /// Move cards of a template to `version`. `card_ids: None` moves every card
 /// in the preview. Per-card adjustments are never changed.
-pub fn apply_version(project: &Project, template_id: &str, version: u32, card_ids: Option<&[String]>) -> CoreResult<usize> {
+pub fn apply_version(
+    project: &Project,
+    template_id: &str,
+    version: u32,
+    card_ids: Option<&[String]>,
+) -> CoreResult<usize> {
     project.db().with_transaction(|tx| {
         let state = State::load(tx)?;
         let preview = preview_inner(tx, &state, template_id, version)?;
@@ -253,7 +320,9 @@ pub fn apply_version(project: &Project, template_id: &str, version: u32, card_id
         let ids: Vec<String> = match card_ids {
             Some(ids) => {
                 if let Some(bad) = ids.iter().find(|i| !allowed.contains(i.as_str())) {
-                    return Err(CoreError::Validation(format!("card {bad} does not use this template or is already on version {version}")));
+                    return Err(CoreError::Validation(format!(
+                        "card {bad} does not use this template or is already on version {version}"
+                    )));
                 }
                 ids.to_vec()
             }
@@ -261,7 +330,10 @@ pub fn apply_version(project: &Project, template_id: &str, version: u32, card_id
         };
         let now = now_iso();
         for id in &ids {
-            tx.execute("UPDATE cards SET template_version = ?2, updated_at = ?3 WHERE id = ?1", params![id, version as i64, now])?;
+            tx.execute(
+                "UPDATE cards SET template_version = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id, version as i64, now],
+            )?;
         }
         Database::audit(
             tx,
@@ -275,7 +347,11 @@ pub fn apply_version(project: &Project, template_id: &str, version: u32, card_id
 
 /// Replace the working copy with a published version (to undo draft changes
 /// or go back to an earlier design). Publishing it again makes a new version.
-pub fn restore_version(project: &Project, template_id: &str, version: u32) -> CoreResult<SetupItem> {
+pub fn restore_version(
+    project: &Project,
+    template_id: &str,
+    version: u32,
+) -> CoreResult<SetupItem> {
     project.db().with_transaction(|tx| {
         let data = version_data(tx, template_id, version)?
             .ok_or_else(|| CoreError::NotFound(format!("version {version} of this template")))?;
@@ -286,14 +362,24 @@ pub fn restore_version(project: &Project, template_id: &str, version: u32) -> Co
         if n == 0 {
             return Err(CoreError::NotFound(format!("template {template_id}")));
         }
-        Database::audit(tx, "template.restore", &format!("templates:{template_id}"), &serde_json::json!({ "version": version }))?;
-        get_item(tx, SetupKind::Template, template_id)?.ok_or_else(|| CoreError::NotFound(template_id.into()))
+        Database::audit(
+            tx,
+            "template.restore",
+            &format!("templates:{template_id}"),
+            &serde_json::json!({ "version": version }),
+        )?;
+        get_item(tx, SetupKind::Template, template_id)?
+            .ok_or_else(|| CoreError::NotFound(template_id.into()))
     })
 }
 
 /// After a card type's default template changed, cards that follow the
 /// default move to the latest version of the new template.
-pub(crate) fn repin_type_cards(tx: &Transaction<'_>, card_type_id: &str, template_id: Option<&str>) -> CoreResult<()> {
+pub(crate) fn repin_type_cards(
+    tx: &Transaction<'_>,
+    card_type_id: &str,
+    template_id: Option<&str>,
+) -> CoreResult<()> {
     let version = match template_id {
         Some(t) => latest_version(tx, t)?.map(|v| v as i64),
         None => None,
