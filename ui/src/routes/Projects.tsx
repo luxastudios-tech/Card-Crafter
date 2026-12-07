@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { ListedProject, ValidationReport } from "../api/types";
+import type { AddonReport, ListedProject, ValidationReport } from "../api/types";
+import { AddonDetails } from "../addons/AddonDetails";
 import { Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
 
@@ -148,8 +149,30 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [includeDemo, setIncludeDemo] = useState(true);
+  const [addon, setAddon] = useState<{ path: string; report: AddonReport } | null>(null);
+  const [includeCards, setIncludeCards] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  async function chooseAddon() {
+    setError(null);
+    const path = await dialogs.pickAddon();
+    if (!path) return;
+    try {
+      const report = await api.inspectAddon(path);
+      setAddon({ path, report });
+      if (!name.trim() && report.manifest) setName(report.manifest.name);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  const addonProblem =
+    addon &&
+    (addon.report.status !== "valid"
+      ? "This addon cannot be installed."
+      : addon.report.manifest?.type !== "game"
+        ? "This is a content pack. Start from a game addon, then install packs from the Addons screen."
+        : null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -159,7 +182,17 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
     }
     setBusy(true);
     try {
-      setProject(await api.createProject(name.trim(), description.trim(), includeDemo));
+      if (addon) {
+        const r = await api.createProjectFromAddon(name.trim(), description.trim(), addon.path, {
+          includeCards,
+          rules: "keep",
+          names: {},
+          confirmed: false,
+        });
+        setProject(r.project);
+      } else {
+        setProject(await api.createProject(name.trim(), description.trim(), includeDemo));
+      }
       await onCreated();
     } catch (err) {
       setError(errorMessage(err));
@@ -178,16 +211,37 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
           Description <span className="muted">(optional)</span>
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
-          Include demo content (simple example card types, elements, rules and 8 cards you can edit or remove)
-        </label>
+        {addon ? (
+          <div className="panel stack">
+            <AddonDetails report={addon.report} />
+            {addonProblem && <Notice kind="error">{addonProblem}</Notice>}
+            {(addon.report.counts.cards ?? 0) > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={includeCards} onChange={(e) => setIncludeCards(e.target.checked)} />
+                Include the addon's sample cards
+              </label>
+            )}
+            <button type="button" className="link" onClick={() => setAddon(null)}>
+              Start without an addon instead
+            </button>
+          </div>
+        ) : (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
+              Include demo content (simple example card types, elements, rules and 8 cards you can edit or remove)
+            </label>
+            <button type="button" onClick={() => void chooseAddon()}>
+              Start from an addon…
+            </button>
+          </>
+        )}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy || !!addonProblem}>
             {busy ? "Creating…" : "Create project"}
           </button>
         </div>
