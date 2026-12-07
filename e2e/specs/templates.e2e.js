@@ -106,7 +106,7 @@ describe("CardForge templates", () => {
     await (await $("div=Saved.")).waitForDisplayed();
     const r = await invoke("query_cards", { query: { search: "Tide" } });
     const spell = (await invoke("get_setup", {})).ok.templates.find((t) => t.name === "Spell frame");
-    assert.equal(r.ok.cards[0].templateId, spell.id);
+    assert.equal(r.ok.cards.find((c) => c.name === "Tide Warden").templateId, spell.id);
   });
 
   it("rasterizes a card drawing and writes it as a PNG", async () => {
