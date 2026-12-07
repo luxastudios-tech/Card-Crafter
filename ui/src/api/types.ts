@@ -284,9 +284,19 @@ export interface GameRules {
   zones: Zone[];
   phases: Phase[];
   setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
-  turn: { drawPerTurn: number; maxHandSize: number | null };
+  /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string };
   winConditions: WinCondition[];
   deck: { minSize: number; maxSize: number | null; maxCopies: number | null; maxCopiesByRarity: Record<string, number> };
+  /** Checked by the engine after every action. No editor screen yet. */
+  stateChecks?: StateCheck[];
+}
+
+export interface StateCheck {
+  description: string;
+  field: string;
+  atOrBelow: number;
+  moveTo: string;
 }
 
 export interface Problem {

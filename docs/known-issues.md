@@ -13,7 +13,11 @@
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
 | Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older CardForge | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
-| Game setup | Keyword behaviors and summoning requirements are stored and validated but do nothing in play | Expected until the mechanics and game engines exist; the screens say so | Phase 5 and Phase 7 |
+| Game setup | Keyword behaviors are stored and validated but do nothing in play | Expected until the effect engine exists; the screen says so | Phase 5, milestone 2 |
+| Engine | The engine has no screen yet; matches run in tests only | Nothing to try in the app for milestone 1 | Effect test bench (Phase 5, milestone 5) |
+| Engine | Custom summoning requirements and custom win conditions are not checked; element costs are not paid | The log says so when it happens | Milestones 2 and 3 (element pools, Lua conditions) |
+| Engine | Cards without play zones (such as the demo Spell) go to the first Play zone and stay there | Spells do not resolve and leave yet | Effects (milestone 2) |
+| Rules | The draw phase and state checks can be set in rule set files and through the core, but the Rules screen has no controls for them yet | Default behavior (draw in the first phase, no state checks) applies until edited | Add controls with the test bench |
 | Game setup | Deck-building limits are stored but not checked | No decks exist yet | Deck Builder phase |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
 | Templates | Picture crop focus and zoom are approximate for images whose aspect ratio is far from the box | The card editor preview shows the result live | Add a crop handle on the canvas if needed |

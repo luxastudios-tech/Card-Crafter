@@ -321,6 +321,23 @@ pub struct GameRules {
     pub turn: TurnRules,
     pub win_conditions: Vec<WinCondition>,
     pub deck: DeckRules,
+    /// Checked by the engine after every action, e.g. "a card whose health
+    /// is 0 or less moves to the discard pile".
+    pub state_checks: Vec<StateCheck>,
+}
+
+/// A rule the engine applies continuously to cards in play zones: when a
+/// card's number field is at or below a value, the card moves to a zone.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StateCheck {
+    #[serde(default)]
+    pub description: String,
+    /// Key of a number field (card type field id).
+    pub field: String,
+    pub at_or_below: i64,
+    /// Zone id the card moves to (its owner's zone when not shared).
+    pub move_to: String,
 }
 
 impl Default for GameRules {
@@ -333,6 +350,7 @@ impl Default for GameRules {
             turn: TurnRules::default(),
             win_conditions: vec![],
             deck: DeckRules::default(),
+            state_checks: vec![],
         }
     }
 }
@@ -416,11 +434,14 @@ impl Default for SetupRules {
 pub struct TurnRules {
     pub draw_per_turn: u32,
     pub max_hand_size: Option<u32>,
+    /// Phase id in which the turn's draw happens; empty means the first phase.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub draw_phase: String,
 }
 
 impl Default for TurnRules {
     fn default() -> Self {
-        Self { draw_per_turn: 1, max_hand_size: None }
+        Self { draw_per_turn: 1, max_hand_size: None, draw_phase: String::new() }
     }
 }
 

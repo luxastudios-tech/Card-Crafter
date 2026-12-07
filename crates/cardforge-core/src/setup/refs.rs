@@ -344,6 +344,18 @@ pub fn collect(s: &State) -> Vec<Ref> {
             WinCondition::Custom { .. } => {}
         }
     }
+    if !s.rules.turn.draw_phase.is_empty() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "draw phase", true),
+            target: Target::Phase(s.rules.turn.draw_phase.clone()),
+        });
+    }
+    for c in &s.rules.state_checks {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "state checks", true),
+            target: Target::Zone(c.move_to.clone()),
+        });
+    }
     for r in s.rules.deck.max_copies_by_rarity.keys() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "copy limits by rarity", false),

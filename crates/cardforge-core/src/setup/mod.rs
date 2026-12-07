@@ -20,7 +20,7 @@ pub mod model;
 pub mod refs;
 pub mod ruleset;
 pub mod templates;
-mod validate;
+pub(crate) mod validate;
 
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};

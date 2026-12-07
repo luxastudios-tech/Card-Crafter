@@ -1,0 +1,179 @@
+//! The game definition a match runs on: a read-only copy of the project's
+//! rules, card types, cards, resources, elements and requirements, with the
+//! lookups the engine needs. Nothing here is specific to one game.
+
+use super::EngineError;
+use crate::setup::model::*;
+use crate::setup::refs::State;
+use serde_json::Value;
+use std::collections::HashMap;
+
+#[derive(Debug, Clone)]
+pub struct NamedResource {
+    pub id: String,
+    pub name: String,
+    pub data: ResourceData,
+}
+
+#[derive(Debug, Clone)]
+pub struct GameDef {
+    pub rules: GameRules,
+    pub card_types: HashMap<String, (String, CardTypeData)>,
+    pub cards: HashMap<String, Card>,
+    /// In the project's display order.
+    pub resources: Vec<NamedResource>,
+    /// (id, name) in the project's display order.
+    pub elements: Vec<(String, String)>,
+    pub requirements: HashMap<String, (String, RequirementData)>,
+    pub deck_zone: String,
+    pub hand_zone: String,
+}
+
+impl GameDef {
+    /// Build from a loaded project state. Fails with a readable message when
+    /// the rules cannot run a match (for example, no deck or hand zone).
+    pub fn from_state(s: &State) -> Result<GameDef, EngineError> {
+        let rules = s.rules.clone();
+        let zone_of = |role: ZoneRole| rules.zones.iter().find(|z| z.role == role).map(|z| z.id.clone());
+        let deck_zone = zone_of(ZoneRole::Deck)
+            .ok_or_else(|| EngineError::Setup("the game rules need a zone with the Deck role to start a match".into()))?;
+        let hand_zone = zone_of(ZoneRole::Hand)
+            .ok_or_else(|| EngineError::Setup("the game rules need a zone with the Hand role to start a match".into()))?;
+        if rules.players == 0 {
+            return Err(EngineError::Setup("the game rules need at least one player".into()));
+        }
+        Ok(GameDef {
+            card_types: s.card_types.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect(),
+            cards: s.cards.iter().filter(|c| c.deleted_at.is_none()).map(|c| (c.id.clone(), c.clone())).collect(),
+            resources: s
+                .resources
+                .iter()
+                .map(|(i, d)| NamedResource { id: i.id.clone(), name: i.name.clone(), data: d.clone() })
+                .collect(),
+            elements: s.elements.iter().map(|(i, _)| (i.id.clone(), i.name.clone())).collect(),
+            requirements: s.requirements.iter().map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone()))).collect(),
+            rules,
+            deck_zone,
+            hand_zone,
+        })
+    }
+
+    pub fn zone(&self, id: &str) -> Option<&Zone> {
+        self.rules.zones.iter().find(|z| z.id == id)
+    }
+
+    pub fn resource(&self, id: &str) -> Option<&NamedResource> {
+        self.resources.iter().find(|r| r.id == id)
+    }
+
+    pub fn resource_name(&self, id: &str) -> String {
+        self.resource(id).map(|r| r.name.clone()).unwrap_or_else(|| "an unknown resource".into())
+    }
+
+    pub fn element_name(&self, id: &str) -> String {
+        self.elements.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| "an unknown element".into())
+    }
+
+    pub fn type_name(&self, id: &str) -> String {
+        self.card_types.get(id).map(|(n, _)| n.clone()).unwrap_or_else(|| "an unknown card type".into())
+    }
+
+    pub fn zone_name(&self, id: &str) -> String {
+        self.zone(id).map(|z| z.name.clone()).unwrap_or_else(|| id.to_string())
+    }
+
+    pub fn card_name(&self, id: &str) -> String {
+        self.cards.get(id).map(|c| c.name.clone()).unwrap_or_else(|| "an unknown card".into())
+    }
+
+    /// Phase ids in order. A game without phases has one unnamed phase.
+    pub fn phase_ids(&self) -> Vec<String> {
+        if self.rules.phases.is_empty() {
+            vec![String::new()]
+        } else {
+            self.rules.phases.iter().map(|p| p.id.clone()).collect()
+        }
+    }
+
+    pub fn phase_name(&self, id: &str) -> String {
+        self.rules.phases.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_else(|| "Turn".into())
+    }
+
+    fn fields_of<'a>(&'a self, card: &'a Card, kind: FieldKind) -> impl Iterator<Item = &'a Value> + 'a {
+        let fields = self.card_types.get(&card.card_type_id).map(|(_, t)| t.fields.as_slice()).unwrap_or(&[]);
+        fields.iter().filter(move |f| f.kind == kind).filter_map(move |f| card.values.get(&f.id))
+    }
+
+    /// The card's cost in one resource, summed over its cost fields.
+    pub fn cost_of(&self, card: &Card, resource_id: &str) -> i64 {
+        self.fields_of(card, FieldKind::Cost).filter_map(|v| v.get(resource_id)).filter_map(number).sum()
+    }
+
+    /// Element cost (element id or "any" -> amount), summed over fields.
+    pub fn element_cost(&self, card: &Card) -> Vec<(String, i64)> {
+        let mut out: Vec<(String, i64)> = vec![];
+        for v in self.fields_of(card, FieldKind::ElementCost) {
+            if let Some(m) = v.as_object() {
+                for (k, a) in m {
+                    let a = number(a).unwrap_or(0);
+                    if a == 0 {
+                        continue;
+                    }
+                    match out.iter_mut().find(|(e, _)| e == k) {
+                        Some(x) => x.1 += a,
+                        None => out.push((k.clone(), a)),
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The card's elements in order.
+    pub fn elements_of(&self, card: &Card) -> Vec<String> {
+        let mut out = vec![];
+        for v in self.fields_of(card, FieldKind::Element) {
+            for s in strings(v) {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// Summoning requirements: the card type's, then the card's own.
+    pub fn requirement_ids(&self, card: &Card) -> Vec<String> {
+        let mut out: Vec<String> =
+            self.card_types.get(&card.card_type_id).map(|(_, t)| t.requirement_ids.clone()).unwrap_or_default();
+        for v in self.fields_of(card, FieldKind::Requirements) {
+            for s in strings(v) {
+                if !out.contains(&s) {
+                    out.push(s);
+                }
+            }
+        }
+        out
+    }
+
+    /// Zones a card may be played to; empty means any play-role zone.
+    pub fn play_zones(&self, card: &Card) -> Vec<String> {
+        let allowed = self.card_types.get(&card.card_type_id).map(|(_, t)| t.restrictions.play_zones.clone()).unwrap_or_default();
+        if !allowed.is_empty() {
+            return allowed;
+        }
+        self.rules.zones.iter().filter(|z| z.role == ZoneRole::Play).map(|z| z.id.clone()).collect()
+    }
+}
+
+pub(crate) fn number(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_f64().map(|f| f.round() as i64))
+}
+
+pub(crate) fn strings(v: &Value) -> Vec<String> {
+    match v {
+        Value::String(s) => vec![s.clone()],
+        Value::Array(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        _ => vec![],
+    }
+}
