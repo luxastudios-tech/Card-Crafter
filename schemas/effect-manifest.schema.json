@@ -14,6 +14,7 @@
     "author": { "type": "string" },
     "apiVersion": { "type": "string", "description": "Semver requirement, e.g. ^1.0" },
     "entry": { "type": "string", "pattern": "\\.lua$" },
+    "kind": { "enum": ["action", "condition", "payment"], "default": "action", "description": "API 1.1: action (execute), condition (check) or payment (check and pay)" },
     "parameters": {
       "type": "array",
       "items": {

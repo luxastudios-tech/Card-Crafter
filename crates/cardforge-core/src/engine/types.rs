@@ -220,6 +220,10 @@ pub struct MatchState {
     /// once every ability waiting to resolve has resolved.
     #[serde(default)]
     pub next_turn: Option<usize>,
+    /// Values custom effects keep between runs (`cardforge.state`), by
+    /// "<effect id>/<key>".
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub scratch: BTreeMap<String, Value>,
 }
 
 /// Where a moved card goes in an ordered zone.

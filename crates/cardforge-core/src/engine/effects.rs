@@ -1,7 +1,7 @@
 //! Running ability steps and the official built-in effects. Each built-in
 //! is described in [`crate::effects::catalog`] the same way a custom effect
 //! describes itself, so parameters arrive here already checked. Custom
-//! effects (Lua) are recognised but not run yet.
+//! effects (Lua) run through [`super::scripts`].
 
 use super::conditions::{Ctx, Eval};
 use super::types::*;
@@ -50,7 +50,7 @@ impl Runner<'_> {
                 Step::If { condition, then, otherwise } => {
                     let ok = {
                         let ctx = Ctx { controller: ex.controller, this: ex.source, trigger: ex.trigger_card, each: ex.each, targets: Some(&ex.targets), onto: None };
-                        let eval = Eval { def: self.def, s: &self.s, ctx };
+                        let eval = Eval { def: self.def, s: &self.s, ctx, lua: Some(&self.lua) };
                         let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
                         eval.eval(condition, &mut p, &mut f, &mut n)
                     };
@@ -84,7 +84,7 @@ impl Runner<'_> {
     }
 
     /// Fill in `$param` and `$field` references and the effect's defaults.
-    fn resolve_params(&self, effect: &str, params: &Map<String, Value>, ex: &Exec) -> Map<String, Value> {
+    pub(crate) fn resolve_params(&self, effect: &str, params: &Map<String, Value>, ex: &Exec) -> Map<String, Value> {
         let mut out = Map::new();
         for (k, v) in params {
             let resolved = match v.as_object() {
@@ -197,7 +197,7 @@ impl Runner<'_> {
         self.move_card(id, zone, pos, MoveCause::Effect);
     }
 
-    fn run_effect(&mut self, effect: &str, p: &Map<String, Value>, targets: &[TargetValue], ex: &Exec) {
+    pub(crate) fn run_effect(&mut self, effect: &str, p: &Map<String, Value>, targets: &[TargetValue], ex: &Exec) {
         let cards = Self::cards(targets);
         let players = Self::players(targets);
         let amount = int(p.get("amount"));
@@ -445,7 +445,7 @@ impl Runner<'_> {
             }
             other => {
                 if ex.ongoing.is_none() {
-                    self.note(format!("Custom effect \"{other}\" is not run yet; custom effects arrive in a later milestone."));
+                    self.run_custom(other, p, targets, ex);
                 }
             }
         }
@@ -462,7 +462,7 @@ impl Runner<'_> {
         }
         let mut pay = BTreeMap::new();
         if check {
-            let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(id), ..Default::default() } };
+            let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(id), ..Default::default() }, lua: Some(&self.lua) };
             let (mut fails, mut notes) = (vec![], vec![]);
             for rid in self.def.requirement_ids(card) {
                 if let Some((name, req)) = self.def.requirements.get(&rid) {

@@ -158,3 +158,28 @@ fn discovered_effect_runs_in_the_sandbox() {
         .unwrap();
     assert_eq!(out.logs, vec!["hi".to_string()]);
 }
+
+#[test]
+fn condition_effects_cannot_ask_to_modify_the_game() {
+    let d = tempfile::tempdir().unwrap();
+    let sb = Sandbox::new(Limits::default()).unwrap();
+    let write = |folder: &str, manifest: &str, lua: &str| {
+        let f = d.path().join(folder);
+        std::fs::create_dir(&f).unwrap();
+        std::fs::write(f.join("effect.json"), manifest).unwrap();
+        std::fs::write(f.join("main.lua"), lua).unwrap();
+    };
+    write(
+        "greedy",
+        r#"{ "manifestVersion": 1, "id": "me.greedy", "name": "Greedy", "version": "1.0.0", "apiVersion": "^1.1", "entry": "main.lua", "kind": "condition", "permissions": ["game.read", "game.modify"] }"#,
+        "return { check = function() return true end }",
+    );
+    write(
+        "payer",
+        r#"{ "manifestVersion": 1, "id": "me.payer", "name": "Payer", "version": "1.0.0", "apiVersion": "^1.1", "entry": "main.lua", "kind": "payment", "permissions": ["game.read", "game.modify"] }"#,
+        "return { check = function() return true end, pay = function() end }",
+    );
+    let r = extensions::discover(&[(EffectSource::Custom, d.path().to_path_buf())], &sb);
+    assert!(errors(&r, "greedy").contains("remove the \"game.modify\" permission"), "{}", errors(&r, "greedy"));
+    assert_eq!(by_folder(&r, "payer").status, EffectStatus::Valid, "{}", errors(&r, "payer"));
+}

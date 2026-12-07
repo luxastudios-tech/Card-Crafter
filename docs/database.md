@@ -29,7 +29,7 @@ Our own small runner is used instead of `rusqlite_migration` (named in the archi
 meta(key TEXT PRIMARY KEY, value TEXT)                         -- project_id, created_with, duplicated_from, imported_from
 assets(id, kind, relative_path UNIQUE, original_filename,
        sha256, size_bytes, mime, imported_at, updated_at)      -- see assets.md
-extension_refs(effect_id PRIMARY KEY, version, bundled, added_at)  -- used from Phase 5
+extension_refs(effect_id PRIMARY KEY, version, bundled, added_at)  -- custom effects the project uses (Phase 5, milestone 3; see extensions.md)
 audit_log(id, at, action, subject, details JSON)               -- destructive actions
 ```
 

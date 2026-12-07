@@ -1,6 +1,6 @@
 # Mechanics: abilities, effects and element costs
 
-Status: **Phase 5, milestone 2** (effects and resolution). Abilities run in matches. There is no visual editor for them yet (milestone 4), so for now they are written as JSON, in rule set files or through the core. Custom (Lua) effects are recognised and logged but not run until milestone 3.
+Status: **Phase 5, milestone 3** (Lua effects). Abilities run in matches. There is no visual editor for them yet (milestone 4), so for now they are written as JSON, in rule set files or through the core. Custom Lua effects run as ability steps, custom requirements and conditions, and custom element payments; see [scripting.md](scripting.md).
 
 Code: `crates/cardforge-core/src/setup/ability.rs` (the data), `src/effects/` (the built-in effect catalog and validation), `src/engine/{abilities,effects,conditions,values,payment}.rs` (running them). Tests: `crates/cardforge-core/tests/mechanics.rs`.
 
@@ -99,7 +99,7 @@ How an element cost is paid is set per card type, with a default for the whole g
 | Sacrifice | The player picks cards in a zone (`payment`) with the element; each gives 1 point or its number field (such as Level). Every picked card must be needed | Tributes, levels |
 | Attached | Cards with the element attached to the card (abilities) or to the card it is placed on (playing); optionally used up and moved away | Energy |
 | Count only | Have that many cards with the element in a zone, without spending them | Devotion, thresholds |
-| Custom | Described in words; checked by a custom effect (milestone 3) | Anything else |
+| Custom | Described in words; checked by a condition effect when one is named (`effectId`, with optional `params`), otherwise only described | Anything else |
 
 **Evolution:** a summoning requirement can say "place on a card" (with a filter, such as a specific card). The player names the card with `onto`; the new card takes its place, the old one goes under it, and what was attached to the old card moves to the new one. Attached cards do not count as cards in their zone and move with their card; when it leaves play they come off.
 

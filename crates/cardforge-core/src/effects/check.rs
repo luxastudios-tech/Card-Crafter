@@ -296,7 +296,7 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
             }
             filter(f)?;
         }
-        Condition::Custom { description, effect_id } => {
+        Condition::Custom { description, effect_id, .. } => {
             if description.trim().is_empty() {
                 return Err("a custom condition needs a description".into());
             }

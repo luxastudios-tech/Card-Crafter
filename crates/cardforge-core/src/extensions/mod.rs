@@ -5,14 +5,14 @@
 //! official (inside the install, read-only), project-bundled
 //! (`<project>/effects/`), and global custom (`Documents/CardForge/CustomEffects/`).
 //!
-//! Phase 1 discovers, validates and registers effects. Nothing executes an
-//! effect on a card yet; the registry is what the Phase 5 visual effect
-//! editor will read.
+//! The registry built here is what the editor offers and what matches
+//! load their custom effects from (`engine::GameDef::with_scripts`).
 
+pub mod deps;
 pub mod manifest;
 
 use crate::scripting::Sandbox;
-pub use manifest::{EffectManifest, ParamType, ParameterSpec, TargetingSpec};
+pub use manifest::{EffectKind, EffectManifest, ParamType, ParameterSpec, TargetingSpec};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;

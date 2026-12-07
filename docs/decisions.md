@@ -4,6 +4,12 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Scripts never change the match directly; `cardforge.actions` queues built-in effects applied after the script succeeds | One set of rules for visual and scripted effects; failed scripts change nothing; replays stay exact |
+| 2026-12-07 | Scripts read through the controller's own board view and may only act on cards they can see or were given | Hidden information is enforced by the engine for scripts too |
+| 2026-12-07 | One Lua state per command, created only when a script runs, with a fresh environment per run | Keeps matches thread-safe (`Send`) and costs nothing for matches without scripts |
+| 2026-12-07 | Effect `kind` (action, condition, payment) in the manifest, defaulting to action | Existing manifests stay valid; the place an effect is used can be checked |
+| 2026-12-07 | API 1.0 `state.get/set` became per-match scratch values private to each effect | 1.0 scripts keep running; effects cannot read each other's values |
+| 2026-12-07 | A recorded effect version stays until the user accepts a new one | A major version change keeps warning until someone checks the settings |
 | 2026-12-07 | Triggered abilities are found by reading the event log after each action and queued active player first (APNAP), then put on the stack; targets are chosen as an ability goes on the stack and checked again when it resolves | One place finds triggers for every event; the order is the common TCG convention and repeatable |
 | 2026-12-07 | Ongoing abilities are rebuilt from scratch after every action and make no log entries | Their effect always matches the board; no bookkeeping to go stale |
 | 2026-12-07 | Any change to a card (damage, modifiers, counters) ends when it changes zone; attached cards move with their card and come off when it leaves play | Common rule across TCGs; keeps state small and predictable |

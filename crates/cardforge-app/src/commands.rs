@@ -6,6 +6,7 @@ use crate::state::AppState;
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
+use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::project::{self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport};
 use cardforge_core::scripting::{Limits, Sandbox, API_VERSION};
@@ -287,8 +288,7 @@ pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<Proje
     backup::import_project(&archive, &dir, &ids)
 }
 
-#[tauri::command]
-pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
+fn registry(state: &AppState) -> Cmd<Registry> {
     let mut sources = vec![(EffectSource::Official, state.paths.official_effects.clone())];
     if let Some(p) = state.project().as_ref() {
         sources.push((EffectSource::Project, p.root().join("effects")));
@@ -296,6 +296,39 @@ pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
     sources.push((EffectSource::Custom, state.config().custom_effects_directory.clone()));
     let sandbox = Sandbox::new(Limits::default())?;
     Ok(extensions::discover(&sources, &sandbox))
+}
+
+#[tauri::command]
+pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
+    registry(&state)
+}
+
+/// Custom effects the open project uses: dependencies and warnings
+/// (missing, broken, incompatible, wrong kind, parameters, version changes).
+#[tauri::command]
+pub fn custom_effect_report(state: State<'_, AppState>) -> Cmd<EffectReport> {
+    let reg = registry(&state)?;
+    state.with_project(|p| deps::report(p, &reg))
+}
+
+/// Accept the installed version of these effects after checking them.
+#[tauri::command]
+pub fn accept_effect_versions(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<EffectReport> {
+    let reg = registry(&state)?;
+    state.with_project(|p| deps::accept_versions(p, &reg, &ids))
+}
+
+/// Copy a custom effect folder into the open project so it travels with it.
+#[tauri::command]
+pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> Cmd<PathBuf> {
+    let reg = registry(&state)?;
+    let effect = reg
+        .effects
+        .iter()
+        .find(|e| e.folder == folder)
+        .cloned()
+        .ok_or_else(|| CoreError::NotFound(format!("no effect folder {}", folder.display())))?;
+    state.with_project(|p| deps::copy_into_project(p.root(), &effect))
 }
 
 #[derive(Deserialize, Clone, Copy)]

@@ -197,7 +197,7 @@ impl Runner<'_> {
                 let controller = self.s.instances[&holder].controller;
                 if let Some(c) = &h.ability.condition {
                     let ctx = Ctx { controller, this: Some(holder), trigger: card, ..Default::default() };
-                    let eval = Eval { def: self.def, s: &self.s, ctx };
+                    let eval = Eval { def: self.def, s: &self.s, ctx, lua: Some(&self.lua) };
                     let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
                     if !eval.eval(c, &mut p, &mut f, &mut n) {
                         continue;
@@ -233,7 +233,7 @@ impl Runner<'_> {
 
     /// What a target spec may pick right now.
     fn candidates(&self, e: &StackEntry, spec: &TargetSpec) -> Vec<TargetValue> {
-        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: e.controller, this: e.source, trigger: e.trigger_card, targets: Some(&e.targets), ..Default::default() } };
+        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: e.controller, this: e.source, trigger: e.trigger_card, targets: Some(&e.targets), ..Default::default() }, lua: Some(&self.lua) };
         match spec.kind {
             TargetKind::Card => self.s.instances.values().filter(|i| eval.matches(i, &spec.filter)).map(|i| TargetValue::Card { instance: i.id }).collect(),
             TargetKind::Player => (0..self.s.players.len())
@@ -409,7 +409,7 @@ impl Runner<'_> {
         if *once_per_turn && inst.used_this_turn.iter().any(|u| u == ability_id) {
             reasons.push("it was already used this turn".into());
         }
-        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), ..Default::default() } };
+        let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), ..Default::default() }, lua: Some(&self.lua) };
         let (mut p, mut notes) = (BTreeMap::new(), vec![]);
         if let Some(c) = &h.ability.condition {
             let mut f = vec![];
@@ -518,7 +518,7 @@ impl Runner<'_> {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));
             }
             if let Some(c) = &h.ability.condition {
-                let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(holder), targets: Some(&targets), ..Default::default() } };
+                let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller, this: Some(holder), targets: Some(&targets), ..Default::default() }, lua: Some(&self.lua) };
                 let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
                 if !eval.eval(c, &mut p, &mut f, &mut n) {
                     continue;

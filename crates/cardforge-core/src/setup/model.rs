@@ -359,13 +359,17 @@ pub enum Condition {
     /// Summoning only: the card is played on top of a matching card in the
     /// zone it goes to (evolution). The old card goes under it.
     PlaceOn { filter: CardFilter },
-    /// Anything the visual options cannot express. Becomes runnable when
-    /// custom effects can be attached in the mechanics phase.
+    /// Anything the visual options cannot express. With an effect id, a
+    /// custom condition effect (Lua, manifest kind "condition") decides;
+    /// without one it is only described and not checked.
     #[serde(rename_all = "camelCase")]
     Custom {
         description: String,
         #[serde(default)]
         effect_id: Option<String>,
+        /// Values for the custom effect's parameters.
+        #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+        params: serde_json::Map<String, serde_json::Value>,
     },
 }
 

@@ -7,6 +7,9 @@ use crate::setup::model::*;
 use crate::setup::refs::State;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Arc;
+use super::scripts::Script;
+use crate::extensions::Registry;
 
 #[derive(Debug, Clone)]
 pub struct NamedResource {
@@ -30,6 +33,8 @@ pub struct GameDef {
     pub keywords: Vec<(String, String, KeywordData)>,
     /// Card id -> abilities from its Abilities fields.
     pub card_abilities: HashMap<String, Vec<Ability>>,
+    /// Custom (Lua) effects by id, and by the ids they replace.
+    pub scripts: HashMap<String, Arc<Script>>,
     pub deck_zone: String,
     pub hand_zone: String,
 }
@@ -68,6 +73,7 @@ impl GameDef {
             element_data: s.elements.iter().map(|(i, d)| (i.id.clone(), d.clone())).collect(),
             keywords: s.keywords.iter().map(|(i, d)| (i.id.clone(), i.name.clone(), d.clone())).collect(),
             card_abilities,
+            scripts: HashMap::new(),
             card_types,
             cards: s.cards.iter().filter(|c| c.deleted_at.is_none()).map(|c| (c.id.clone(), c.clone())).collect(),
             resources: s
@@ -81,6 +87,32 @@ impl GameDef {
             deck_zone,
             hand_zone,
         })
+    }
+
+    /// Load the custom effects a registry offers (valid, active ones),
+    /// reading their entry files now so a match never reads files.
+    pub fn with_scripts(mut self, registry: &Registry) -> GameDef {
+        for e in registry.available() {
+            let Some(m) = &e.manifest else { continue };
+            let Ok(path) = crate::extensions::manifest::safe_entry_path(&e.folder, &m.entry) else { continue };
+            let Ok(source) = std::fs::read_to_string(&path) else { continue };
+            self.add_script(Script::from_manifest(m, source), &m.replaces);
+        }
+        self
+    }
+
+    /// Add one custom effect, also under the ids it replaces (unless those
+    /// ids are effects of their own).
+    pub fn add_script(&mut self, script: Script, replaces: &[String]) {
+        let s = Arc::new(script);
+        for r in replaces {
+            self.scripts.entry(r.clone()).or_insert_with(|| s.clone());
+        }
+        self.scripts.insert(s.id.clone(), s);
+    }
+
+    pub fn script(&self, id: &str) -> Option<&Script> {
+        self.scripts.get(id).map(|s| s.as_ref())
     }
 
     pub fn zone(&self, id: &str) -> Option<&Zone> {
