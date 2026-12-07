@@ -14,6 +14,9 @@ const mockApi = vi.hoisted(() => ({
   listCards: vi.fn(),
   customEffectReport: vi.fn(),
   tableMatchView: vi.fn(),
+  savedTableMatch: vi.fn(),
+  resumeTableMatch: vi.fn(),
+  discardSavedTableMatch: vi.fn(),
   startTableMatch: vi.fn(),
   tableMatchCommand: vi.fn(),
   restartTableMatch: vi.fn(),
@@ -95,6 +98,7 @@ function matchView(patch: Partial<MatchView> = {}): MatchView {
     responses: false,
     priority: null,
     log: [{ seq: 1, turn: 1, text: "Player 1 played Ember Scout." }],
+    version: 0,
     ...patch,
   };
 }
@@ -114,6 +118,7 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(cards);
   mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
   mockApi.tableMatchView.mockResolvedValue(null);
+  mockApi.savedTableMatch.mockResolvedValue(null);
   mockApi.listDecks.mockResolvedValue(decks);
   mockApi.checkDeck.mockResolvedValue(goodReport);
   mockApi.logFrontendError.mockResolvedValue(undefined);
@@ -127,7 +132,9 @@ function go() {
 /** A hotseat view as `player` sees it: the other hand is hidden. */
 function seen(player: number, patch: Partial<MatchView> = {}): MatchView {
   const v = matchView({ viewer: { type: "player", player }, developerMode: false, ...patch });
-  return { ...v, zones: v.zones.map((z) => (z.role === "hand" && z.owner !== player ? { ...z, cards: null } : z)) };
+  const mine = v.activePlayer === player;
+  const actions = { play: mine ? [{ instance: player === 0 ? 2 : 4, zones: ["field"] }] : [], activate: [], pass: false, nextPhase: mine, endTurn: mine, choose: false, concede: true };
+  return { ...v, actions, zones: v.zones.map((z) => (z.role === "hand" && z.owner !== player ? { ...z, cards: null } : z)) };
 }
 
 describe("game table setup", () => {
@@ -172,6 +179,45 @@ async function takeDevice(user: ReturnType<typeof userEvent.setup>, player = 1) 
   await user.click(await screen.findByRole("button", { name: `I'm Player ${player}, show my cards` }));
 }
 
+describe("game table online-ready behavior", () => {
+  it("names the seats and can always ask before skipping responses", async () => {
+    const user = userEvent.setup();
+    mockApi.startTableMatch.mockResolvedValue(bench(seen(0)));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    await user.type(screen.getByLabelText("Player 1 name"), "Ana");
+    await user.click(screen.getByLabelText("Always ask before skipping a response"));
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    expect(mockApi.startTableMatch.mock.lastCall![0]).toMatchObject({ alwaysAsk: true, seats: [{ name: "Ana" }, { name: "" }] });
+  });
+
+  it("offers to resume a saved match", async () => {
+    const user = userEvent.setup();
+    mockApi.savedTableMatch.mockResolvedValue(7);
+    mockApi.resumeTableMatch.mockResolvedValue(bench(seen(0)));
+    go();
+    expect(await screen.findByText(/A match in progress was saved \(7 actions\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resume it" }));
+    // A resumed hotseat match starts behind the hand-over screen.
+    expect(await screen.findByRole("dialog", { name: "Pass the device" })).toBeInTheDocument();
+    expect(mockApi.resumeTableMatch).toHaveBeenCalled();
+  });
+
+  it("enables only what the engine says the player may do", async () => {
+    const user = userEvent.setup();
+    const v = seen(0);
+    mockApi.tableMatchView.mockResolvedValue(bench({ ...v, actions: { ...v.actions!, endTurn: false, play: [] } }));
+    go();
+    await user.click(await screen.findByRole("button", { name: "I'm Player 1, show my cards" }));
+    expect(await screen.findByRole("button", { name: "End turn" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next phase" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ember Scout (#2)" })).toHaveAttribute("draggable", "false");
+  });
+});
+
 describe("game table match", () => {
   it("puts the acting player at the bottom and hides the other hand", async () => {
     const user = userEvent.setup();
@@ -208,7 +254,7 @@ describe("game table match", () => {
     go();
     await takeDevice(user);
     await user.click(await screen.findByRole("button", { name: "End turn" }));
-    expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "endTurn" }, { type: "player", player: 0 });
+    expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "endTurn" }, { type: "player", player: 0 }, 0);
     expect(await screen.findByText("Pass the device to Player 2")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Fireball (#1)" })).toBeNull();
   });
@@ -228,7 +274,7 @@ describe("game table match", () => {
     expect(screen.getByLabelText("Field of Player 2")).not.toHaveClass("droppable");
     fireEvent.dragOver(field, { dataTransfer });
     fireEvent.drop(field, { dataTransfer });
-    await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "playCard", instance: 2, zone: "field", payment: [] }, { type: "player", player: 0 }));
+    await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "playCard", instance: 2, zone: "field", payment: [] }, { type: "player", player: 0 }, 0));
   });
 
   it("uses the card back and look from the rules", async () => {

@@ -177,5 +177,6 @@ export function sampleView(snap: SetupSnapshot, cards: Card[]): MatchView {
     responses: false,
     priority: null,
     log: [],
+    version: 0,
   };
 }

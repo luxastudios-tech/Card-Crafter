@@ -25,6 +25,7 @@ import { Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
+import { benchConnection } from "../table/connection";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -584,7 +585,7 @@ export function TestBench() {
     if (!projectId) return;
     setError(null);
     try {
-      const [s, c, report, running, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), api.testMatchView({ type: "developer" }), api.listDecks()]);
+      const [s, c, report, running, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), benchConnection.view({ type: "developer" }), api.listDecks()]);
       setSnap(s);
       setDecks(saved);
       setReports(await checkAll(saved));
@@ -629,7 +630,7 @@ export function TestBench() {
     if (!bench) return;
     void (async () => {
       try {
-        setBench(await api.testMatchView(viewer));
+        setBench(await benchConnection.view(viewer));
       } catch (e) {
         setError(errorMessage(e));
       }
@@ -661,7 +662,7 @@ export function TestBench() {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      return api.startTestMatch({ decks: [expand(a.cards, c), expand(b.cards, c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -669,12 +670,12 @@ export function TestBench() {
       setSnap(s);
       setCards(c);
       setWarnings(report.warnings);
-      return api.restartTestMatch(viewer);
+      return benchConnection.restart(viewer);
     });
-  const act = (cmd: MatchCommand, player?: number) => void run(() => api.testMatchCommand(player ?? seat, cmd, viewer));
+  const act = (cmd: MatchCommand, player?: number) => void run(() => benchConnection.send(player ?? seat, cmd, viewer));
   const endMatch = () =>
     run(async () => {
-      await api.endTestMatch();
+      await benchConnection.end();
       return null;
     });
 

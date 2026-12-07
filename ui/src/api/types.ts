@@ -883,7 +883,7 @@ export interface UpdatePreview {
 // ---------------------------------------------------------------- test bench
 // Mirrors crates/cardforge-core/src/engine/{view,types,bench}.rs.
 
-export type Viewer = { type: "player"; player: number } | { type: "developer" };
+export type Viewer = { type: "player"; player: number } | { type: "developer" } | { type: "spectator" };
 export type MatchStatus = { type: "playing" } | { type: "finished"; winners: number[]; reason: string };
 export type MatchOutcome = { type: "won"; reason: string } | { type: "lost"; reason: string };
 
@@ -897,6 +897,18 @@ export interface MatchPlayerView {
   resources: MatchAmount[];
   pools: MatchAmount[];
   outcome: MatchOutcome | null;
+  /** The seat's name from the match setup. */
+  name?: string;
+}
+/** What the viewing player may do right now (only in a player's own view). */
+export interface MatchActions {
+  play: { instance: number; zones: string[] }[];
+  activate: { instance: number; ability: string }[];
+  pass: boolean;
+  nextPhase: boolean;
+  endTurn: boolean;
+  choose: boolean;
+  concede: boolean;
 }
 export interface MatchKeywordView {
   id: string;
@@ -983,6 +995,9 @@ export interface MatchView {
   /** With responses on: who may respond now, and who has passed in a row. */
   priority: { player: number; passed: number[] } | null;
   log: MatchLogLine[];
+  /** Accepted commands so far; sent back with each command. */
+  version: number;
+  actions?: MatchActions;
 }
 export interface BenchView {
   view: MatchView;
@@ -999,6 +1014,10 @@ export interface BenchSetup {
   firstPlayer?: number | null;
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
+  /** Who sits in each seat. */
+  seats?: { name?: string; key?: string }[];
+  /** Ask at every response window even if the rules auto-pass. */
+  alwaysAsk?: boolean;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =

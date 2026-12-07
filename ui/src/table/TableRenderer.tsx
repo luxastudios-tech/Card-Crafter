@@ -110,7 +110,7 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
   const { view } = ctx;
   return (
     <div className="table-side-head" style={style}>
-      <strong>{playerName(player.index)}</strong>
+      <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
       {player.resources.map((r) => (
@@ -149,7 +149,10 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   // A card dragged from a hand can be dropped on a zone it may be played to.
   const dragged = ctx.dragging !== null ? ctx.view.zones.flatMap((h) => (h.role === "hand" ? h.cards ?? [] : [])).find((x) => x.instance === ctx.dragging) : undefined;
   const ty = dragged ? ctx.snap.cardTypes.find((t) => t.id === dragged.cardTypeId) : undefined;
-  const allowed = ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones : ctx.snap.rules.zones.filter((x) => x.role === "play").map((x) => x.id);
+  // A player's own view says exactly where each card can be played now; the
+  // developer view (no action list) allows the card type's play zones.
+  const fromActions = ctx.view.actions && dragged ? ctx.view.actions.play.find((p) => p.instance === dragged.instance)?.zones ?? [] : null;
+  const allowed = fromActions ?? (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones : ctx.snap.rules.zones.filter((x) => x.role === "play").map((x) => x.id));
   const droppable = !!dragged && (z.owner === null || z.owner === dragged.controller) && allowed.includes(z.zone);
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -210,7 +213,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
       ) : (
         <ul className={`table-cards ${display}`}>
           {cards.map((c) => (
-            <TableCard key={c.instance} c={c} ctx={ctx} draggable={z.role === "hand" && (c.controller === ctx.seat || ctx.view.developerMode)} />
+            <TableCard key={c.instance} c={c} ctx={ctx} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
           ))}
         </ul>
       )}

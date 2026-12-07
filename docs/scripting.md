@@ -103,7 +103,7 @@ Calling a function without its permission stops the script with `permission deni
 | Malicious bytecode | Only text chunks are accepted. Precompiled bytecode (a known sandbox escape) is rejected. |
 | Tampering with the API or libraries | `cardforge`, `string`, `table`, `math`, `utf8` and `coroutine` are read-only proxies with locked metatables. The string metatable is locked. `rawset` and `rawget` are removed. |
 | One effect affecting another | Each run gets a fresh environment table; globals never leak between effects |
-| Infinite loops | Instruction hook every 1000 VM instructions; budget 1,000,000 per call, and a 250 ms wall-clock cap. It also covers coroutines. |
+| Infinite loops | Instruction hook every 1000 VM instructions; budget 1,000,000 per call. Outside matches (validation, tools) there is also a 250 ms wall-clock cap; scripts run by the match engine have no wall-clock cap, so they give the same result on every computer (replays, online play). It also covers coroutines. |
 | Catching the limit error | `pcall` and `xpcall` are wrapped: once a limit trips, every further instruction fails, and the run is reported as failed even if Lua code caught the error |
 | Memory exhaustion | 16 MB limit per Lua state |
 | Finalizers running outside the budget | `setmetatable` refuses tables with `__gc` |

@@ -94,6 +94,7 @@ function matchView(patch: Partial<MatchView> = {}): MatchView {
     responses: false,
     priority: null,
     log: [{ seq: 1, turn: 1, text: "Player 1 played Ember Scout." }],
+    version: 0,
     ...patch,
   };
 }

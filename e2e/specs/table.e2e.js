@@ -51,11 +51,6 @@ const setValue = (el, value, proto = "HTMLInputElement") =>
     proto,
   );
 const side = (n) => $(`section[aria-label="Player ${n}'s side"]`);
-// A cost is a number or an amount per element.
-const price = (c) => {
-  const v = c.values.cost ?? 0;
-  return typeof v === "number" ? v : Object.values(v).reduce((n, x) => n + (Number(x) || 0), 0);
-};
 const inHand = (view, p, instance) => view.zones.find((z) => z.zone === "hand" && z.owner === p).cards.some((c) => c.instance === instance);
 
 describe("CardForge game table", () => {
@@ -109,12 +104,11 @@ describe("CardForge game table", () => {
     await press(await $("button=Next phase"));
     await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) === "Main", { timeoutMsg: "Main phase" });
 
-    // Drag the cheapest card that can go on the Field.
+    // Drag a card the engine says can go on the Field now.
     const v = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });
-    const hand = v.ok.view.zones.find((z) => z.zone === "hand" && z.owner === 0).cards;
-    const types = (await invoke("get_setup", {})).ok.cardTypes.filter((t) => t.data.restrictions.playZones.includes("field")).map((t) => t.id);
-    const card = hand.filter((c) => types.includes(c.cardTypeId)).sort((a, b) => price(a) - price(b))[0];
-    assert.ok(card, "a card that can go on the Field");
+    const playable = v.ok.view.actions.play.find((p) => p.zones.includes("field"));
+    assert.ok(playable, `a card that can go on the Field (${JSON.stringify(v.ok.view.actions)})`);
+    const card = { instance: playable.instance };
     await browser.execute((inst) => {
       const src = document.querySelector(`button[aria-label$="(#${inst})"]`);
       const dt = new DataTransfer();
