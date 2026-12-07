@@ -99,6 +99,11 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A face-down card is turned face up (by default: this card).
+    TurnedFaceUp {
+        #[serde(default)]
+        source: SourceFilter,
+    },
     TurnStarts {
         #[serde(default)]
         whose: Owner,
@@ -147,6 +152,7 @@ impl Trigger {
             | Trigger::LeavesZone { source, .. }
             | Trigger::Drawn { source }
             | Trigger::Destroyed { source }
+            | Trigger::TurnedFaceUp { source }
             | Trigger::ValueChanged { source, .. } => Some(source),
             _ => None,
         }
@@ -160,11 +166,14 @@ pub struct AbilityCost {
     pub resources: BTreeMap<String, i64>,
     /// Element id (or "any") -> amount, paid with the card type's payment method.
     pub elements: BTreeMap<String, i64>,
+    /// Tap the ability's card (it must be untapped).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tap: bool,
 }
 
 impl AbilityCost {
     pub fn is_empty(&self) -> bool {
-        self.resources.is_empty() && self.elements.is_empty()
+        self.resources.is_empty() && self.elements.is_empty() && !self.tap
     }
 }
 
@@ -195,6 +204,12 @@ pub struct CardFilter {
     /// Leave out the ability's own card.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exclude_self: bool,
+    /// Only tapped (true) or untapped (false) cards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tapped: Option<bool>,
+    /// Only face-down (true) or face-up (false) cards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face_down: Option<bool>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -321,6 +336,13 @@ pub enum Step {
         steps: Vec<Step>,
         #[serde(default, rename = "else", skip_serializing_if = "Vec::is_empty")]
         otherwise: Vec<Step>,
+    },
+    /// Flip a coin when the ability resolves (seeded, so replays match).
+    CoinFlip {
+        #[serde(default)]
+        heads: Vec<Step>,
+        #[serde(default)]
+        tails: Vec<Step>,
     },
     /// "Choose one": a player picks one option before the ability goes on
     /// the stack, and only that option's steps run.

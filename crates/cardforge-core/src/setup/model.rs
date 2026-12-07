@@ -282,6 +282,18 @@ pub enum Comparison {
     Exactly,
 }
 
+/// A state a card in a match can be in, besides its values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CardStateKind {
+    Tapped,
+    FaceDown,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// A summoning condition tree. Board-state, card-based and elemental checks
 /// are all `cardCount` with different zones and filters.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -341,6 +353,14 @@ pub enum Condition {
         owner: Owner,
     },
     PhaseIs { phase: String },
+    /// A card is tapped or face down (or, with `value: false`, is not).
+    CardState {
+        #[serde(default = "this_ref")]
+        subject: String,
+        state: CardStateKind,
+        #[serde(default = "yes")]
+        value: bool,
+    },
     #[serde(rename_all = "camelCase")]
     PoolAtLeast { element_id: String, amount: i64 },
     /// The element interaction label between two cards, for example Fire is
@@ -525,11 +545,13 @@ pub struct TurnRules {
     /// Phase id in which the turn's draw happens; empty means the first phase.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub draw_phase: String,
+    /// The active player's tapped cards untap when their turn starts.
+    pub untap_each_turn: bool,
 }
 
 impl Default for TurnRules {
     fn default() -> Self {
-        Self { draw_per_turn: 1, max_hand_size: None, draw_phase: String::new() }
+        Self { draw_per_turn: 1, max_hand_size: None, draw_phase: String::new(), untap_each_turn: true }
     }
 }
 

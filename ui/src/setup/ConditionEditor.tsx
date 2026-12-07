@@ -35,6 +35,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   inZone: "A card is in a zone",
   turnOf: "Whose turn it is",
   phaseIs: "The current phase",
+  cardState: "A card is tapped or face down",
   poolAtLeast: "Have at least an amount in an element pool",
   elementRelation: "Element interaction",
   placeOn: "Place on a card (evolution)",
@@ -44,7 +45,7 @@ const TYPE_LABELS: Record<CondType, string> = {
 /** Which condition types each place offers. */
 const MODE_TYPES: Record<"requirement" | "ability", CondType[]> = {
   requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "custom"],
-  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
+  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
 };
 
 export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition {
@@ -75,6 +76,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, owner: "self" };
     case "phaseIs":
       return { type, phase: snap.rules.phases[0]?.id ?? "" };
+    case "cardState":
+      return { type, state: "tapped" };
     case "poolAtLeast":
       return { type, elementId: snap.elements[0]?.id ?? "", amount: 1 };
     case "elementRelation":
@@ -225,6 +228,28 @@ export function ConditionEditor({
       break;
     case "turnOf":
       body = <Pick label="Whose turn" value={value.owner} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => onChange({ ...value, owner: o as Owner })} />;
+      break;
+    case "cardState":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick
+            label="Is"
+            value={`${value.state}:${value.value === false ? "no" : "yes"}`}
+            options={[
+              { value: "tapped:yes", label: "Tapped" },
+              { value: "tapped:no", label: "Untapped" },
+              { value: "faceDown:yes", label: "Face down" },
+              { value: "faceDown:no", label: "Face up" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => {
+              const [state, yes] = v.split(":");
+              onChange({ ...value, state: state as "tapped" | "faceDown", value: yes === "yes" ? undefined : false });
+            }}
+          />
+        </div>
+      );
       break;
     case "phaseIs":
       body = <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />;

@@ -64,6 +64,11 @@ impl Runner<'_> {
                         self.exec_steps(steps, &inner);
                     }
                 }
+                Step::CoinFlip { heads, tails } => {
+                    let won = super::rng::below(&mut self.s.rng, 2) == 0;
+                    self.note(format!("Coin flip: {}.", if won { "heads" } else { "tails" }));
+                    self.exec_steps(if won { heads } else { tails }, ex);
+                }
                 Step::May { key, steps, otherwise, .. } => {
                     let yes = ex.decisions.get(key) == Some(&0);
                     self.exec_steps(if yes { steps } else { otherwise }, ex);
@@ -379,6 +384,8 @@ impl Runner<'_> {
                                 attached_to: None,
                                 used_this_turn: vec![],
                                 token: true,
+                                tapped: false,
+                                face_down: false,
                             },
                         );
                         self.s.zones[z].cards.push(id);
@@ -427,6 +434,16 @@ impl Runner<'_> {
                         _ => have.saturating_add(amount),
                     };
                     self.set_pool(pl, &e, next);
+                }
+            }
+            "cardforge.tap" | "cardforge.turn-face" => {
+                let (state, value) = if effect == "cardforge.tap" {
+                    (CardStateKind::Tapped, text(p.get("mode")).as_deref() != Some("untap"))
+                } else {
+                    (CardStateKind::FaceDown, text(p.get("side")).as_deref() != Some("up"))
+                };
+                for c in cards {
+                    self.set_card_state(c, state, value);
                 }
             }
             "cardforge.go-to-phase" => {

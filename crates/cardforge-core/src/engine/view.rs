@@ -5,7 +5,7 @@
 
 use super::def::GameDef;
 use super::types::*;
-use crate::setup::model::{Visibility, ZoneRole};
+use crate::setup::model::{CardStateKind, Visibility, ZoneRole};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -147,6 +147,11 @@ pub struct CardView {
     pub token: bool,
     /// Abilities a player can activate on this card (by `Activate`).
     pub activated: Vec<ActivatedView>,
+    pub tapped: bool,
+    pub face_down: bool,
+    /// Face down and not the viewer's: only its number and state are known
+    /// (`cardId`, `name` and `cardTypeId` are empty).
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -228,7 +233,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     .iter()
                     .filter_map(|id| s.instances.get(id))
                     .filter(|i| can_see(def, z, viewer, Some(i.controller)))
-                    .map(|i| card_view(def, i))
+                    .map(|i| if i.face_down && !knows_face_down(viewer, Some(i.controller)) { hidden_view(i) } else { card_view(def, i) })
                     .collect();
                 let all_visible = visible.len() == z.cards.len();
                 ZoneView {
@@ -286,9 +291,19 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
     }
 }
 
-/// Whether the viewer may see a card where it is now.
+/// Whether the viewer may see a card where it is now. A face-down card is
+/// seen only by its controller (and the developer view).
 pub(crate) fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
-    s.instances.get(&id).is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)))
+    s.instances
+        .get(&id)
+        .is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)) && (!i.face_down || knows_face_down(viewer, Some(i.controller))))
+}
+
+fn knows_face_down(viewer: Viewer, controller: Option<usize>) -> bool {
+    match viewer {
+        Viewer::Developer => true,
+        Viewer::Player(p) => controller == Some(p),
+    }
 }
 
 fn option_view(def: &GameDef, s: &MatchState, t: &TargetValue, viewer: Viewer) -> OptionView {
@@ -298,6 +313,28 @@ fn option_view(def: &GameDef, s: &MatchState, t: &TargetValue, viewer: Viewer) -
             let card = s.instances.get(instance).filter(|_| visible(def, s, *instance, viewer)).map(|i| i.card_id.clone());
             OptionView::Card { instance: *instance, name: card.as_ref().map(|c| def.card_name(c)), card_id: card }
         }
+    }
+}
+
+/// A face-down card as an opponent sees it.
+fn hidden_view(i: &CardInstance) -> CardView {
+    CardView {
+        instance: i.id,
+        card_id: String::new(),
+        name: String::new(),
+        card_type_id: String::new(),
+        owner: i.owner,
+        controller: i.controller,
+        values: Map::new(),
+        changed: vec![],
+        keywords: vec![],
+        counters: i.counters.clone(),
+        attached_to: i.attached_to,
+        token: false,
+        activated: vec![],
+        tapped: i.tapped,
+        face_down: true,
+        hidden: true,
     }
 }
 
@@ -347,6 +384,9 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         attached_to: i.attached_to,
         token: i.token,
         activated,
+        tapped: i.tapped,
+        face_down: i.face_down,
+        hidden: false,
     }
 }
 
@@ -354,19 +394,35 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
 fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
     let controller = |id: &Option<InstanceId>| id.and_then(|i| s.instances.get(&i)).map(|i| i.controller);
     match e {
-        Event::CardMoved { instance, card_id: _, from, to, cause } => {
+        Event::CardMoved { instance, card_id: _, from, to, cause, face_down } => {
             let c = controller(instance);
-            if can_see_ref(def, s, from, viewer, c) || can_see_ref(def, s, to, viewer, c) {
+            let to_seen = can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c));
+            if can_see_ref(def, s, from, viewer, c) || to_seen {
                 e.clone()
             } else {
-                Event::CardMoved { instance: None, card_id: None, from: from.clone(), to: to.clone(), cause: *cause }
+                // A card that arrives face down keeps its number, so it can be pointed at.
+                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) { *instance } else { None };
+                Event::CardMoved { instance: keep, card_id: None, from: from.clone(), to: to.clone(), cause: *cause, face_down: *face_down }
             }
         }
-        Event::CardPlayed { instance, player, to, .. } => {
-            if can_see_ref(def, s, to, viewer, controller(instance)) {
+        Event::CardPlayed { instance, player, to, face_down, .. } => {
+            let c = controller(instance);
+            if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c)) {
                 e.clone()
             } else {
-                Event::CardPlayed { instance: None, card_id: None, player: *player, to: to.clone() }
+                let keep = if *face_down && can_see_ref(def, s, to, viewer, c) { *instance } else { None };
+                Event::CardPlayed { instance: keep, card_id: None, player: *player, to: to.clone(), face_down: *face_down }
+            }
+        }
+        Event::CardStateChanged { instance, .. } => {
+            if instance.is_none_or(|id| visible(def, s, id, viewer)) {
+                e.clone()
+            } else {
+                let mut out = e.clone();
+                if let Event::CardStateChanged { card_id, .. } = &mut out {
+                    *card_id = None;
+                }
+                out
             }
         }
         Event::ValueChanged { instance, field, from, to, .. } => {
@@ -440,8 +496,18 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             MoveCause::StateCheck => format!("{} was moved to {} by a state check.", card(card_id), zone_words(def, to)),
             _ => format!("{} moved from {} to {}.", card(card_id), zone_words(def, from), zone_words(def, to)),
         },
-        Event::CardPlayed { card_id, player: p, to, .. } => {
-            format!("{} played {} to {}.", player(*p), card(card_id), def.zone_name(&to.zone))
+        Event::CardPlayed { card_id, player: p, to, face_down, .. } => {
+            let how = if *face_down { " face down" } else { "" };
+            format!("{} played {}{how} to {}.", player(*p), card(card_id), def.zone_name(&to.zone))
+        }
+        Event::CardStateChanged { card_id, state, value, .. } => {
+            let what = match (state, value) {
+                (CardStateKind::Tapped, true) => "was tapped",
+                (CardStateKind::Tapped, false) => "was untapped",
+                (CardStateKind::FaceDown, true) => "was turned face down",
+                (CardStateKind::FaceDown, false) => "was turned face up",
+            };
+            format!("{} {what}.", card(card_id))
         }
         Event::ResourceChanged { player: p, resource, from, to } => {
             format!("{}'s {} went from {from} to {to}.", player(*p), def.resource_name(resource))

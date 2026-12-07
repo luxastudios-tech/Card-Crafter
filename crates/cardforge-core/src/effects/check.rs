@@ -316,6 +316,7 @@ fn validate_condition(c: &Condition, ctx: &Ctx<'_>, depth: usize, nodes: &mut us
             need_zone(zone)?;
         }
         Condition::TurnOf { .. } => {}
+        Condition::CardState { subject: s, .. } => subject(s)?,
         Condition::PhaseIs { phase } => {
             if !is_slug(phase) {
                 return Err(format!("\"{phase}\" is not a phase key"));
@@ -376,6 +377,16 @@ fn steps(list: &[Step], scope: &Scope<'_>, place: Place, depth: usize, count: &m
                     return Err(format!("\"for each\" names \"{target}\", which is not a target group"));
                 }
                 steps(inner, scope, Place { in_each: true, decide: false }, depth + 1, count, seen)?;
+            }
+            Step::CoinFlip { heads, tails } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot flip coins".into());
+                }
+                if heads.is_empty() && tails.is_empty() {
+                    return Err("a coin flip needs at least one step for heads or tails".into());
+                }
+                steps(heads, scope, nested, depth + 1, count, seen)?;
+                steps(tails, scope, nested, depth + 1, count, seen)?;
             }
             Step::May { key, prompt, cost: c, steps: yes, otherwise } => {
                 decision(key, prompt, scope, place, seen)?;
@@ -560,7 +571,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         Condition::InZone { zone, .. } => push(out, "zone condition", Target::Zone(zone.clone())),
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
-        Condition::ValueCompare { .. } | Condition::TurnOf { .. } | Condition::ElementRelation { .. } | Condition::Custom { .. } => {}
+        Condition::ValueCompare { .. } | Condition::CardState { .. } | Condition::TurnOf { .. } | Condition::ElementRelation { .. } | Condition::Custom { .. } => {}
     }
 }
 
@@ -640,6 +651,10 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                 step_refs(otherwise, out);
             }
             Step::ChooseOne { options, .. } => options.iter().for_each(|o| step_refs(&o.steps, out)),
+            Step::CoinFlip { heads, tails } => {
+                step_refs(heads, out);
+                step_refs(tails, out);
+            }
         }
     }
 }

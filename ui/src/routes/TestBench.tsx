@@ -135,18 +135,32 @@ interface Ctx {
   onSelect: (c: MatchCardView) => void;
 }
 
+/** A card's name, or how a face-down card the viewer may not see is called. */
+function cardName(c: MatchCardView): string {
+  return c.hidden ? "Face-down card" : c.name;
+}
+
 function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
-  const printed = ctx.cards.get(c.cardId);
+  const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
-  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : ""].join(" ");
+  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
+  const name = cardName(c);
   return (
     <li>
-      <button type="button" className={cls} aria-label={`${c.name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
-        {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{c.name}</span>} /> : <span className="bench-card-text">{c.name}</span>}
+      <button type="button" className={cls} aria-label={`${name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
+        {c.hidden ? (
+          <span className="bench-card-text bench-card-back">Face down</span>
+        ) : face ? (
+          <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{name}</span>} />
+        ) : (
+          <span className="bench-card-text">{name}</span>
+        )}
         <span className="bench-card-caption small">
-          {c.name}
+          {name}
+          {c.tapped && <span className="badge">tapped</span>}
+          {c.faceDown && !c.hidden && <span className="badge">face down</span>}
           {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
           {c.changed.length > 0 && (
             <span className="badge warning" title={`Changed: ${c.changed.join(", ")}`}>
@@ -236,6 +250,9 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
   function play() {
     act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
   }
+  function playFaceDown() {
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true }, c.controller);
+  }
   function setVal() {
     if (!field) return;
     const f = ty?.data.fields.find((x) => x.id === field);
@@ -249,13 +266,15 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
   return (
     <aside className="panel bench-inspector" aria-label="Card details">
       <div className="panel-head">
-        <h3>{c.name}</h3>
+        <h3>{cardName(c)}</h3>
         <span className="muted small">
           #{c.instance} · {zone?.name ?? "?"} · owner {playerName(c.owner)}
           {c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
+          {c.tapped ? " · tapped" : ""}
+          {c.faceDown ? " · face down" : ""}
         </span>
       </div>
-      {printed && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
+      {printed && !c.hidden && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
       {c.keywords.length > 0 && (
         <p className="small">
           Keywords:{" "}
@@ -310,7 +329,7 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
                   <option value="">Nothing</option>
                   {inPlay.map((x) => (
                     <option key={x.instance} value={x.instance}>
-                      {x.name} (#{x.instance})
+                      {cardName(x)} (#{x.instance})
                     </option>
                   ))}
                 </select>
@@ -330,7 +349,7 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
                         checked={payment.includes(x.instance)}
                         onChange={(e) => setPayment(e.target.checked ? [...payment, x.instance] : payment.filter((p) => p !== x.instance))}
                       />
-                      {x.name} (#{x.instance})
+                      {cardName(x)} (#{x.instance})
                     </label>
                   </li>
                 ))}
@@ -340,6 +359,9 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
           <div className="row wrap">
             <button type="button" className="primary" onClick={play}>
               Play
+            </button>
+            <button type="button" onClick={playFaceDown}>
+              Play face down
             </button>
             <button type="button" onClick={() => act({ type: "discard", instance: c.instance }, c.controller)}>
               Discard
@@ -371,6 +393,14 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
         <details>
           <summary>Developer tools</summary>
           <div className="stack tight">
+            <div className="row wrap">
+              <button type="button" onClick={() => act({ type: "setCardState", instance: c.instance, state: "tapped", value: !c.tapped })}>
+                {c.tapped ? "Untap" : "Tap"}
+              </button>
+              <button type="button" onClick={() => act({ type: "setCardState", instance: c.instance, state: "faceDown", value: !c.faceDown })}>
+                {c.faceDown ? "Turn face up" : "Turn face down"}
+              </button>
+            </div>
             <div className="row wrap">
               <label>
                 Move to

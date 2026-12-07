@@ -47,6 +47,9 @@ function inst(instance: number, name: string, owner: number): MatchCardView {
     counters: {},
     attachedTo: null,
     token: false,
+    tapped: false,
+    faceDown: false,
+    hidden: false,
     activated: c.cardTypeId === snap.cardTypes[0].id ? [{ id: "atk", name: "Attack the player", oncePerTurn: false, usedThisTurn: false }] : [],
   };
 }
@@ -202,6 +205,29 @@ describe("test bench match", () => {
     expect(within(panel).getByRole("radio", { name: /Moss Golem/ })).toBeChecked();
     await user.click(within(panel).getByRole("button", { name: "Confirm" }));
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
+  });
+
+  it("shows tapped and face-down cards, plays face down and taps from the developer tools", async () => {
+    const user = userEvent.setup();
+    const hidden: MatchCardView = { ...inst(7, "Moss Golem", 1), cardId: "", name: "", cardTypeId: "", values: {}, activated: [], faceDown: true, hidden: true };
+    const tapped: MatchCardView = { ...inst(3, "Spark Archer", 0), tapped: true };
+    const v = matchView();
+    v.zones = v.zones.map((z) => (z.zone === "field" && z.owner === 1 ? { ...z, cards: [...(z.cards ?? []), hidden] } : z.zone === "field" && z.owner === 0 ? { ...z, cards: [tapped] } : z));
+    mockApi.testMatchView.mockResolvedValue(bench(v));
+    mockApi.testMatchCommand.mockResolvedValue(bench(v));
+    go();
+    const p2 = await screen.findByLabelText("Player 2");
+    expect(within(p2).getByRole("button", { name: "Face-down card (#7)" })).toHaveTextContent("Face down");
+    const p1 = screen.getByLabelText("Player 1");
+    const archer = within(p1).getByRole("button", { name: "Spark Archer (#3)" });
+    expect(archer).toHaveClass("tapped");
+    await user.click(archer);
+    await user.click(screen.getByText("Developer tools"));
+    await user.click(within(screen.getByLabelText("Card details")).getByRole("button", { name: "Untap" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "setCardState", instance: 3, state: "tapped", value: false }, { type: "developer" });
+    await user.click(within(p1).getByRole("button", { name: "Ember Scout (#2)" }));
+    await user.click(within(screen.getByLabelText("Card details")).getByRole("button", { name: "Play face down" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "playCard", instance: 2, zone: null, onto: null, payment: [], faceDown: true }, { type: "developer" });
   });
 
   it("answers a you-may or choose-one decision with one click", async () => {

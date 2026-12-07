@@ -285,3 +285,37 @@ describe("optional costs, choose one and go to phase", () => {
     expect(within(inner).queryByRole("option", { name: /You may/ })).not.toBeInTheDocument();
   });
 });
+
+describe("coin flips, tapped and face-down cards", () => {
+  it("describes them in plain language", () => {
+    const a: Ability = {
+      id: "f",
+      trigger: { event: "activated" },
+      cost: { tap: true },
+      targets: [{ key: "t", kind: "card", filter: { owner: "opponent", tapped: true, faceDown: false }, chooser: "all" }],
+      steps: [
+        { do: "coinFlip", heads: [{ do: "effect", effect: "cardforge.turn-face", params: { side: "down" }, target: "t" }], tails: [{ do: "effect", effect: "cardforge.tap", params: { mode: "untap" } }] },
+        { do: "if", condition: { type: "cardState", state: "faceDown", value: false }, then: [{ do: "effect", effect: "cardforge.draw", params: {} }] },
+      ],
+    };
+    expect(describeAbility(a, ctx)).toBe(
+      "Activate (tap this card): flip a coin: if heads, turn each tapped enemy card that is face up face down; if tails, untap this card, then if this card is face up, you draw 1 card.",
+    );
+    expect(describeAbility({ id: "u", trigger: { event: "turnedFaceUp", source: { who: "this" } }, steps: [{ do: "effect", effect: "cardforge.draw", params: {} }] }, ctx)).toBe(
+      "When this card is turned face up: you draw 1 card.",
+    );
+  });
+
+  it("adds a coin flip and a tap cost in the editor", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const start: Ability = { id: "c", trigger: { event: "activated" }, steps: [{ do: "effect", effect: "cardforge.draw", params: {} }] };
+    render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Tap this card" }));
+    expect(value[0].cost).toEqual({ tap: true });
+    await user.selectOptions(within(screen.getByRole("group", { name: "Do" })).getAllByLabelText("Step")[0], "coinFlip");
+    expect(value[0].steps[0]).toEqual({ do: "coinFlip", heads: [], tails: [] });
+    expect(screen.getByText("Heads")).toBeInTheDocument();
+  });
+});

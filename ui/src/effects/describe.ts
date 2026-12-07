@@ -95,6 +95,8 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   else if (f?.zone && !isPlay) s += ` in ${owner === "opponent" ? "their" : "a"} ${zoneName(snap, f.zone)}`;
   if (f?.keywordId) s += ` with ${keywordName(snap, f.keywordId)}`;
   if (f?.field) s += ` with ${comparison(f.field.comparison, f.field.value)} ${fieldLabel(snap, f.field.field)}`;
+  if (f?.tapped !== undefined) s = s.replace(/^(\S+ )/, `$1${f.tapped ? "tapped" : "untapped"} `);
+  if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.excludeSelf) s += " other than this card";
   if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
   return s;
@@ -152,6 +154,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} is drawn`;
     case "destroyed":
       return `When ${sourceText(t.source, ctx)} is destroyed`;
+    case "turnedFaceUp":
+      return `When ${sourceText(t.source, ctx)} is turned face up`;
     case "turnStarts":
       return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} turn`;
     case "turnEnds":
@@ -204,6 +208,10 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return c.owner === "opponent" ? "it is your opponent's turn" : c.owner === "any" ? "it is anyone's turn" : "it is your turn";
     case "phaseIs":
       return `it is the ${phaseName(snap, c.phase)} phase`;
+    case "cardState": {
+      const word = c.state === "tapped" ? (c.value === false ? "untapped" : "tapped") : c.value === false ? "face up" : "face down";
+      return `${subj(c.subject)} is ${word}`;
+    }
     case "poolAtLeast":
       return `you have at least ${c.amount} ${elementName(snap, c.elementId)} in your pool`;
     case "elementRelation":
@@ -245,10 +253,14 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
   if (s.do === "forEach") {
     return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, refs, defaultTarget)}`;
   }
+  if (s.do === "coinFlip") {
+    return `flip a coin: if heads, ${stepsText(s.heads, ctx, refs, defaultTarget)}; if tails, ${stepsText(s.tails, ctx, refs, defaultTarget)}`;
+  }
   if (s.do === "may") {
     const cost = costParts(s.cost, ctx);
     const yes = stepsText(s.steps, ctx, refs, defaultTarget);
-    const head = cost.length ? `you may pay ${cost.join(" and ")}; if you do, ${yes}` : `you may ${yes}`;
+    const verbs = [cost.length ? `pay ${cost.join(" and ")}` : "", s.cost?.tap ? "tap this card" : ""].filter(Boolean);
+    const head = verbs.length ? `you may ${verbs.join(" and ")}; if you do, ${yes}` : `you may ${yes}`;
     const no = s.else && s.else.length ? `; if you don't, ${stepsText(s.else, ctx, refs, defaultTarget)}` : "";
     return head + no;
   }
@@ -319,6 +331,10 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     }
     case "cardforge.shuffle":
       return `shuffle ${possessive(t)} ${zoneName(snap, String(p.zone ?? ""))}`;
+    case "cardforge.tap":
+      return `${p.mode === "untap" ? "untap" : "tap"} ${t}`;
+    case "cardforge.turn-face":
+      return `turn ${t} face ${p.side === "up" ? "up" : "down"}`;
     case "cardforge.go-to-phase":
       return p.phase ? `go to the ${phaseName(snap, String(p.phase))} phase` : "end the turn";
     case "cardforge.counter": {
@@ -350,7 +366,9 @@ function costParts(cost: Ability["cost"], ctx: DescribeContext): string[] {
 
 function costText(a: Ability, ctx: DescribeContext): string {
   const parts = costParts(a.cost, ctx);
-  return parts.length ? ` (pay ${parts.join(" and ")})` : "";
+  const pay = parts.length ? `pay ${parts.join(" and ")}` : "";
+  const all = [pay, a.cost?.tap ? "tap this card" : ""].filter(Boolean);
+  return all.length ? ` (${all.join(", ")})` : "";
 }
 
 /** The whole ability as one sentence. */

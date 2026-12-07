@@ -66,6 +66,10 @@ fn step_uses(steps: &[Step], place: &str, out: &mut Vec<CustomUse>) {
                 step_uses(otherwise, place, out);
             }
             Step::ChooseOne { options, .. } => options.iter().for_each(|o| step_uses(&o.steps, place, out)),
+            Step::CoinFlip { heads, tails } => {
+                step_uses(heads, place, out);
+                step_uses(tails, place, out);
+            }
         }
     }
 }

@@ -590,6 +590,20 @@ fn build_api(sb: &Sandbox, session: Rc<Session>, can_read: bool, can_modify: boo
             p.insert("amount".into(), lua.from_value(a.get(2).cloned().unwrap_or(LuaValue::Nil))?);
             Ok((cards(a)?, p, None))
         }),
+        ("tap", "cardforge.tap", |lua, a| {
+            let mut p = Map::new();
+            if let Some(v) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("mode".into(), lua.from_value(v.clone())?);
+            }
+            Ok((cards(a)?, p, None))
+        }),
+        ("turnFace", "cardforge.turn-face", |lua, a| {
+            let mut p = Map::new();
+            if let Some(v) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("side".into(), lua.from_value(v.clone())?);
+            }
+            Ok((cards(a)?, p, None))
+        }),
         ("goToPhase", "cardforge.go-to-phase", |lua, a| {
             let mut p = Map::new();
             if let Some(v) = a.front().filter(|v| !v.is_nil()) {

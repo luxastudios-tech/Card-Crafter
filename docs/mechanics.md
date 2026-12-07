@@ -23,11 +23,11 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
-| `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
-| `cost` | Activated abilities only: resources and elements. Elements are paid the card type's way (see below). |
-| `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
-| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
+| `trigger` | When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
+| `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
+| `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
+| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `coinFlip` (`heads` or `tails` steps, decided at resolution with the match's seeded random generator and logged), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
 
 Names a step can use as its target: a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
 
@@ -84,9 +84,20 @@ Two steps let a player decide what an ability does. Both are answered while the 
 - In the match, a decision is a choice like a target choice (`Choose { options: [index] }`): for "you may", 0 is yes and 1 is no; for "choose one", the option's index. The chooser's view lists the options as labels.
 - Answers are stored on the stack entry, so replays and the state hash include them.
 
+## Tapped and face-down cards
+
+Every card in a match can be **tapped** (turned sideways, such as after attacking or using an ability) and **face down**. Both are cleared when the card changes zone.
+
+- `cardforge.tap` (tap or untap) and `cardforge.turn-face` (down or up) change them; the developer command `SetCardState` does too. Each change is logged.
+- An activated ability's cost can include `"tap": true` (and a "you may" cost too): it can only be used while the card is untapped, and using it taps the card.
+- Rules: `turn.untapEachTurn` (default on) untaps the active player's cards when their turn starts.
+- Filters (`tapped`, `faceDown`), the `cardState` condition and the `turnedFaceUp` trigger let abilities react to them.
+- A card can be **played face down** (`PlayCard { faceDown: true }`). The engine hides a face-down card's identity from every player except its controller: their view shows a card with only its number, state and counters (`hidden: true`), and log lines, stack entries and choices do not name it. Scripts see the same. The developer view sees everything.
+- A face-down card's abilities do not work (they do not trigger, apply or appear as activated) until it is turned face up; turning it face up sets off `turnedFaceUp` abilities, including its own.
+
 ## Built-in effects
 
-Twenty-one official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-three official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -101,6 +112,7 @@ Twenty-one official effects, each described by the same kind of manifest a custo
 | `cardforge.add-keyword`, `cardforge.remove-keyword` | Give or take a keyword (with values) for a duration |
 | `cardforge.modify-resource`, `cardforge.modify-pool` | Add to, subtract from or set a resource or an element pool |
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
+| `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.

@@ -399,9 +399,9 @@ fn element_pools_fill_and_pay_costs() {
     assert_eq!(plan.pool_payments, BTreeMap::from([(w.fire.clone(), 2), (w.water.clone(), 1)]));
     // Paying "any" with a split the player chose.
     let split = BTreeMap::from([(w.fire.clone(), 1)]);
-    let err = g.apply(0, Command::PlayCard { instance: d, zone: None, onto: None, payment: vec![], pool_payment: split }).unwrap_err().to_string();
+    let err = g.apply(0, Command::PlayCard { instance: d, zone: None, onto: None, payment: vec![], pool_payment: split, face_down: false }).unwrap_err().to_string();
     assert!(err.contains("Fire pool"), "{err}");
-    g.apply(0, Command::PlayCard { instance: d, zone: None, onto: None, payment: vec![], pool_payment: BTreeMap::from([(w.water.clone(), 1)]) }).unwrap();
+    g.apply(0, Command::PlayCard { instance: d, zone: None, onto: None, payment: vec![], pool_payment: BTreeMap::from([(w.water.clone(), 1)]), face_down: false }).unwrap();
     assert_eq!((pool(&g, 0, &w.fire), pool(&g, 0, &w.water)), (0, 0));
 
     // Earth is backed by Mana, so it is paid with Mana.
@@ -441,7 +441,7 @@ fn sacrifice_pays_by_level() {
     assert!(err.contains("the chosen cards give 1"), "{err}");
     assert!(g.check_play_with(0, t, None, None, &[in_hand]).unwrap_err().to_string().contains("cannot be used to pay"));
     assert!(g.check_play_with(0, t, None, None, &[s1, k]).unwrap_err().to_string().contains("more cards"));
-    g.apply(0, Command::PlayCard { instance: t, zone: None, onto: None, payment: vec![k], pool_payment: BTreeMap::new() }).unwrap();
+    g.apply(0, Command::PlayCard { instance: t, zone: None, onto: None, payment: vec![k], pool_payment: BTreeMap::new(), face_down: false }).unwrap();
     assert_eq!((zone_of(&g, k), zone_of(&g, t), zone_of(&g, s1)), ("grave".into(), "field".into(), "field".into()));
     assert!(g.state().log.iter().any(|e| matches!(&e.event, Event::CardMoved { instance: Some(i), cause: MoveCause::Payment, .. } if *i == k)));
 }
@@ -483,7 +483,7 @@ fn evolution_with_attached_energy() {
     // Attached cards do not count as cards in the zone.
     assert_eq!(g.view(Viewer::Player(1)).unwrap().zones.iter().find(|z| z.zone == "field" && z.owner == Some(0)).unwrap().count, 2);
 
-    g.apply(0, Command::PlayCard { instance: d, zone: None, onto: Some(h), payment: vec![], pool_payment: BTreeMap::new() }).unwrap();
+    g.apply(0, Command::PlayCard { instance: d, zone: None, onto: Some(h), payment: vec![], pool_payment: BTreeMap::new(), face_down: false }).unwrap();
     let s = g.state();
     assert_eq!(s.instances[&h].attached_to, Some(d), "the old card goes under the new one");
     assert_eq!(s.instances[&e].attached_to, Some(d), "its energy moves to the new card");
@@ -792,4 +792,116 @@ fn decisions_are_validated() {
     err(json!([{"do": "effect", "effect": "cardforge.go-to-phase", "params": {"phase": "Not A Key"}}]), "invalid value");
     let ongoing: Ability = serde_json::from_value(json!({"id": "x", "trigger": {"event": "ongoing"}, "steps": [{"do": "may", "key": "a", "steps": []}]})).unwrap();
     assert!(cardforge_core::effects::validate_ability(&ongoing, cardforge_core::effects::AbilityHome::Card).unwrap_err().contains("ongoing"));
+}
+
+// ------------------------------------------------- coin flips, tapped and face-down cards
+
+#[test]
+fn coin_flips_are_seeded_and_take_one_branch() {
+    let w = World::new();
+    let gambler = w.card(
+        &w.unit,
+        "Gambler",
+        json!({"abilities": [{"id": "flip", "trigger": {"event": "activated"}, "steps": [{"do": "coinFlip",
+            "heads": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "heads", "amount": 1}}],
+            "tails": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "tails", "amount": 1}}]}]}]}),
+    );
+    let mut g = w.game(&[(&gambler, 1)], &[(&gambler, 1)]);
+    let c = fetch(&mut g, 0, &gambler, "field");
+    for _ in 0..20 {
+        g.apply(0, Command::Activate { instance: c, ability: "flip".into(), payment: vec![], pool_payment: BTreeMap::new() }).unwrap();
+    }
+    let (h, t) = (counter(&g, c, "heads"), counter(&g, c, "tails"));
+    assert_eq!(h + t, 20);
+    assert!(h > 0 && t > 0, "both sides came up ({h} heads)");
+    assert_eq!(notes(&g).iter().filter(|n| n.starts_with("Coin flip:")).count(), 20);
+    let again = Game::replay(w.def(), g.record()).unwrap();
+    assert_eq!(again.state_hash(), g.state_hash());
+}
+
+#[test]
+fn tapping_costs_filters_and_untapping_each_turn() {
+    let w = World::new();
+    let archer = w.card(
+        &w.unit,
+        "Archer",
+        json!({"abilities": [
+            {"id": "shoot", "trigger": {"event": "activated"}, "cost": {"tap": true},
+             "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 1, "resource": w.life}, "target": "opponent"}]},
+            {"id": "rouse", "trigger": {"event": "activated"},
+             "targets": [{"key": "tired", "filter": {"owner": "self", "tapped": true}, "chooser": "all"}],
+             "steps": [{"do": "effect", "effect": "cardforge.tap", "params": {"mode": "untap"}, "target": "tired"}]},
+            {"id": "check", "trigger": {"event": "activated"},
+             "steps": [{"do": "if", "condition": {"type": "cardState", "state": "tapped"},
+                        "then": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "was_tapped", "amount": 1}}]}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&archer, 1)], &[(&archer, 1)]);
+    let a = fetch(&mut g, 0, &archer, "field");
+    let act = |id: &str| Command::Activate { instance: a, ability: id.into(), payment: vec![], pool_payment: BTreeMap::new() };
+    g.apply(0, act("shoot")).unwrap();
+    assert!(g.state().instances[&a].tapped);
+    assert_eq!(res(&g, 1, &w.life), 19);
+    let err = g.apply(0, act("shoot")).unwrap_err().to_string();
+    assert!(err.contains("already tapped"), "{err}");
+    g.apply(0, act("check")).unwrap();
+    assert_eq!(counter(&g, a, "was_tapped"), 1);
+    g.apply(0, act("rouse")).unwrap();
+    assert!(!g.state().instances[&a].tapped, "untapped by the effect on tapped cards");
+    g.apply(0, act("shoot")).unwrap();
+    g.apply(0, Command::EndTurn).unwrap();
+    assert!(g.state().instances[&a].tapped, "it stays tapped on the opponent's turn");
+    g.apply(1, Command::EndTurn).unwrap();
+    assert!(!g.state().instances[&a].tapped, "untaps when its controller's turn starts");
+    let view = g.view(Viewer::Player(1)).unwrap();
+    assert!(view.log.iter().any(|l| l.text == "Archer was untapped."));
+}
+
+#[test]
+fn face_down_cards_are_hidden_and_silent_until_turned_up() {
+    let w = World::new();
+    let trap = w.card(
+        &w.unit,
+        "Hidden Trap",
+        json!({"cost": {&w.mana: 1}, "abilities": [
+            {"id": "enter", "trigger": {"event": "played"}, "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "played", "amount": 1}}]},
+            {"id": "flip", "trigger": {"event": "turnedFaceUp"}, "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 3, "resource": w.life}, "target": "opponent"}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&trap, 2)], &[(&trap, 1)]);
+    let t = fetch(&mut g, 0, &trap, "hand");
+    g.apply(0, Command::PlayCard { instance: t, zone: None, onto: None, payment: vec![], pool_payment: BTreeMap::new(), face_down: true }).unwrap();
+    assert!(g.state().instances[&t].face_down);
+    assert_eq!(counter(&g, t, "played"), 0, "a face-down card's abilities do not work");
+
+    // The opponent sees a face-down card in the field, but not which one.
+    let theirs = g.view(Viewer::Player(1)).unwrap();
+    let field = theirs.zones.iter().find(|z| z.zone == "field" && z.owner == Some(0)).unwrap();
+    let seen = &field.cards.as_ref().unwrap()[0];
+    assert!(seen.hidden && seen.face_down && seen.card_id.is_empty() && seen.name.is_empty());
+    let text = serde_json::to_string(&theirs).unwrap();
+    assert!(!text.contains(&trap) && !text.contains("Hidden Trap"), "nothing in the opponent's view names the card");
+    let mine = g.view(Viewer::Player(0)).unwrap();
+    let own = mine.zones.iter().find(|z| z.zone == "field" && z.owner == Some(0)).unwrap();
+    assert_eq!(own.cards.as_ref().unwrap()[0].name, "Hidden Trap");
+
+    // Turned face up: its "turned face up" ability triggers.
+    g.apply(0, Command::SetCardState { instance: t, state: CardStateKind::FaceDown, value: false }).unwrap();
+    assert_eq!(res(&g, 1, &w.life), 17);
+    // Leaving the zone resets the state.
+    g.apply(0, Command::SetCardState { instance: t, state: CardStateKind::FaceDown, value: true }).unwrap();
+    g.apply(0, Command::MoveCard { instance: t, zone: "hand".into(), owner: None, position: Position::Top }).unwrap();
+    assert!(!g.state().instances[&t].face_down);
+}
+
+#[test]
+fn new_steps_and_states_are_validated() {
+    let check = |a: Value| -> Result<(), String> {
+        let a: Ability = serde_json::from_value(a).map_err(|e| e.to_string())?;
+        cardforge_core::effects::validate_ability(&a, cardforge_core::effects::AbilityHome::Card)
+    };
+    assert!(check(json!({"id": "x", "trigger": {"event": "played"}, "steps": [{"do": "coinFlip"}]})).unwrap_err().contains("at least one step"));
+    assert!(check(json!({"id": "x", "trigger": {"event": "played"}, "cost": {"tap": true}, "steps": [{"do": "effect", "effect": "cardforge.tap"}]})).unwrap_err().contains("only activated"));
+    assert!(check(json!({"id": "x", "trigger": {"event": "turnedFaceUp"}, "steps": [{"do": "effect", "effect": "cardforge.turn-face", "params": {"side": "sideways"}}]})).unwrap_err().contains("must be one of"));
+    assert!(check(json!({"id": "x", "trigger": {"event": "played"}, "steps": [{"do": "if", "condition": {"type": "cardState", "subject": "nobody", "state": "faceDown"}, "then": []}]})).is_err());
 }

@@ -35,6 +35,13 @@ pub struct CardInstance {
     /// Created by an effect rather than coming from a deck.
     #[serde(default)]
     pub token: bool,
+    /// Turned sideways (used, exhausted). Cleared when it changes zone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tapped: bool,
+    /// Face down: only its controller may see what it is, and its
+    /// abilities do not work. Cleared when it changes zone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub face_down: bool,
 }
 
 /// A change an effect made to a card.
@@ -281,6 +288,9 @@ pub enum Command {
         payment: Vec<InstanceId>,
         #[serde(default)]
         pool_payment: BTreeMap<String, i64>,
+        /// Put it into play face down.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        face_down: bool,
     },
     /// Use an activated ability.
     #[serde(rename_all = "camelCase")]
@@ -314,6 +324,9 @@ pub enum Command {
     /// Developer: add to (or take from) a player's element pool.
     #[serde(rename_all = "camelCase")]
     AdjustPool { player: usize, element: String, amount: i64 },
+    /// Developer: tap or untap a card, or turn it face down or up.
+    #[serde(rename_all = "camelCase")]
+    SetCardState { instance: InstanceId, state: crate::setup::model::CardStateKind, value: bool },
     /// Developer: change a card's value in play (`null` restores the printed value).
     #[serde(rename_all = "camelCase")]
     SetValue { instance: InstanceId, field: String, value: Value },
@@ -322,7 +335,7 @@ pub enum Command {
 impl Command {
     /// Play a card with no placement or chosen payment.
     pub fn play(instance: InstanceId, zone: Option<String>) -> Command {
-        Command::PlayCard { instance, zone, onto: None, payment: vec![], pool_payment: BTreeMap::new() }
+        Command::PlayCard { instance, zone, onto: None, payment: vec![], pool_payment: BTreeMap::new(), face_down: false }
     }
 
     pub fn is_developer(&self) -> bool {
@@ -334,6 +347,7 @@ impl Command {
                 | Command::AdjustResource { .. }
                 | Command::AdjustPool { .. }
                 | Command::SetValue { .. }
+                | Command::SetCardState { .. }
         )
     }
 }
@@ -350,9 +364,25 @@ pub enum Event {
     #[serde(rename_all = "camelCase")]
     PhaseStarted { player: usize, phase: String },
     #[serde(rename_all = "camelCase")]
-    CardMoved { instance: Option<InstanceId>, card_id: Option<String>, from: ZoneRef, to: ZoneRef, cause: MoveCause },
+    CardMoved {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        from: ZoneRef,
+        to: ZoneRef,
+        cause: MoveCause,
+        /// It arrived face down: only its controller learns what it is.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        face_down: bool,
+    },
     #[serde(rename_all = "camelCase")]
-    CardPlayed { instance: Option<InstanceId>, card_id: Option<String>, player: usize, to: ZoneRef },
+    CardPlayed {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        player: usize,
+        to: ZoneRef,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        face_down: bool,
+    },
     #[serde(rename_all = "camelCase")]
     ResourceChanged { player: usize, resource: String, from: i64, to: i64 },
     #[serde(rename_all = "camelCase")]
@@ -380,6 +410,9 @@ pub enum Event {
     CounterChanged { instance: Option<InstanceId>, card_id: Option<String>, name: String, from: i64, to: i64 },
     #[serde(rename_all = "camelCase")]
     KeywordChanged { instance: Option<InstanceId>, card_id: Option<String>, keyword: String, gained: bool },
+    /// A card was tapped or untapped, or turned face down or up.
+    #[serde(rename_all = "camelCase")]
+    CardStateChanged { instance: Option<InstanceId>, card_id: Option<String>, state: crate::setup::model::CardStateKind, value: bool },
     #[serde(rename_all = "camelCase")]
     CardAttached { instance: Option<InstanceId>, card_id: Option<String>, to: InstanceId },
     #[serde(rename_all = "camelCase")]

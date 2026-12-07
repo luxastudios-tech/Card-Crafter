@@ -208,6 +208,12 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.go-to-phase", "Go to a phase", "Once everything waiting to resolve has resolved, the current turn moves forward to a later phase, skipping the phases between (their \"phase starts\" abilities do not trigger). With no phase, the turn ends.", Targets::None, false, vec![
             p("phase", "Phase (empty: end the turn)", Phase),
         ]),
+        e("cardforge.tap", "Tap or untap", "Taps target cards (turns them sideways) or untaps them.", Targets::Cards, false, vec![
+            p("mode", "How", Choice).def(json!("tap")).opts(&["tap", "untap"]),
+        ]),
+        e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
+            p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
+        ]),
         e("cardforge.counter", "Counters", "Adds (or, with a negative amount, removes) named counters on target cards.", Targets::Cards, false, vec![
             p("name", "Counter name", Text).req(),
             p("amount", "Amount", Integer).req(),

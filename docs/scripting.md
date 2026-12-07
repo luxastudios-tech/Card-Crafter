@@ -76,6 +76,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `summon(cards, options)`, `createToken(player, cardId, options)` | `cardforge.summon`, `cardforge.create-token` |
 | `shuffle(player, zone)`, `counter(cards, name, amount)` | `cardforge.shuffle`, `cardforge.counter` |
 | `goToPhase(phase)` (no phase: end the turn) | `cardforge.go-to-phase` |
+| `tap(cards, "tap" or "untap")`, `turnFace(cards, "down" or "up")` | `cardforge.tap`, `cardforge.turn-face` |
 
 A duration is a name such as `"endOfTurn"` or a table such as `{ type = "turns", turns = 2 }`.
 

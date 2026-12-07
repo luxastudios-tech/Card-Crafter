@@ -30,6 +30,7 @@ fn find_decision<'a>(list: &'a [Step], key: &str) -> Option<&'a Step> {
             Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
             Step::If { then, otherwise, .. } => vec![then, otherwise],
             Step::ForEach { steps, .. } => vec![steps],
+            Step::CoinFlip { heads, tails } => vec![heads, tails],
             Step::Effect { .. } => vec![],
         };
         if let Some(x) = inner.into_iter().find_map(|l| find_decision(l, key)) {
@@ -183,6 +184,11 @@ impl Runner<'_> {
                         let role = |z: &ZoneRef| self.def.zone(&z.zone).map(|x| x.role);
                         if role(from) == Some(ZoneRole::Play) && role(to) == Some(ZoneRole::Discard) && self.source_matches(holder, source, *i) {
                             about = Some((Some(*i), from.owner));
+                        }
+                    }
+                    (Trigger::TurnedFaceUp { source }, Event::CardStateChanged { instance: Some(i), state: CardStateKind::FaceDown, value: false, .. }) => {
+                        if self.source_matches(holder, source, *i) {
+                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
                         }
                     }
                     (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. }) | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
@@ -379,6 +385,9 @@ impl Runner<'_> {
         if !elements.is_empty() {
             parts.push(self.cost_words(&elements));
         }
+        if cost.tap {
+            parts.push("tap this card".into());
+        }
         if parts.is_empty() {
             "nothing".into()
         } else {
@@ -399,6 +408,9 @@ impl Runner<'_> {
                 reasons.push(format!("needs {n} {} (has {have})", self.def.resource_name(r)));
             }
             resources.insert(r.clone(), *n);
+        }
+        if cost.tap && e.source.and_then(|s| self.s.instances.get(&s)).is_none_or(|i| i.tapped) {
+            reasons.push("the card is already tapped".into());
         }
         let elements: Vec<(String, i64)> = cost.elements.iter().filter(|(_, n)| **n > 0).map(|(e, n)| (e.clone(), *n)).collect();
         let mut plan = None;
@@ -467,6 +479,9 @@ impl Runner<'_> {
                             }
                             if let Some(plan) = plan {
                                 self.pay_elements(b.controller, &plan);
+                            }
+                            if let (true, Some(src)) = (cost.tap, b.source) {
+                                self.set_card_state(src, CardStateKind::Tapped, true);
                             }
                         }
                         Err(why) => {
@@ -581,6 +596,9 @@ impl Runner<'_> {
         if *once_per_turn && inst.used_this_turn.iter().any(|u| u == ability_id) {
             reasons.push("it was already used this turn".into());
         }
+        if h.ability.cost.tap && inst.tapped {
+            reasons.push("it has to be tapped to use this, and it is already tapped".into());
+        }
         let eval = Eval { def: self.def, s: &self.s, ctx: Ctx { controller: player, this: Some(id), ..Default::default() }, lua: Some(&self.lua) };
         let (mut p, mut notes) = (BTreeMap::new(), vec![]);
         if let Some(c) = &h.ability.condition {
@@ -640,6 +658,9 @@ impl Runner<'_> {
         }
         if let Some(plan) = plan {
             self.pay_elements(player, &plan);
+        }
+        if h.ability.cost.tap {
+            self.set_card_state(id, CardStateKind::Tapped, true);
         }
         if *once_per_turn {
             if let Some(i) = self.s.instances.get_mut(&id) {

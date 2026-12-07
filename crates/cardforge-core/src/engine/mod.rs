@@ -320,6 +320,11 @@ impl Runner<'_> {
 
     /// Move a card between zones, keeping instance and zone in step.
     pub fn move_card(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause) {
+        self.move_card_as(id, to, position, cause, false)
+    }
+
+    /// Move a card, face down or face up, to a zone.
+    pub fn move_card_as(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause, face_down: bool) {
         let Some(inst) = self.s.instances.get(&id) else { return };
         let from = inst.zone;
         self.s.zones[from].cards.retain(|c| *c != id);
@@ -339,11 +344,14 @@ impl Runner<'_> {
                 inst.modifiers.clear();
                 inst.counters.clear();
                 inst.used_this_turn.clear();
+                inst.tapped = false;
+                inst.face_down = face_down;
             }
             inst.card_id.clone()
         };
         let (from_ref, to_ref) = (self.zone_ref(from), self.zone_ref(to));
-        self.emit(Event::CardMoved { instance: Some(id), card_id: Some(card_id), from: from_ref, to: to_ref, cause });
+        let face_down = self.s.instances[&id].face_down;
+        self.emit(Event::CardMoved { instance: Some(id), card_id: Some(card_id), from: from_ref, to: to_ref, cause, face_down });
         if from == to {
             return;
         }
@@ -356,6 +364,23 @@ impl Runner<'_> {
             }
             self.move_card(a, to, Position::Bottom, MoveCause::Attached);
         }
+    }
+
+    /// Tap or untap a card, or turn it face down or up. Does nothing (and
+    /// logs nothing) when it already is.
+    pub(crate) fn set_card_state(&mut self, id: InstanceId, state: crate::setup::model::CardStateKind, value: bool) {
+        use crate::setup::model::CardStateKind;
+        let Some(i) = self.s.instances.get_mut(&id) else { return };
+        let slot = match state {
+            CardStateKind::Tapped => &mut i.tapped,
+            CardStateKind::FaceDown => &mut i.face_down,
+        };
+        if *slot == value {
+            return;
+        }
+        *slot = value;
+        let card_id = Some(i.card_id.clone());
+        self.emit(Event::CardStateChanged { instance: Some(id), card_id, state, value });
     }
 
     fn shuffle(&mut self, zone: usize) {
@@ -421,6 +446,8 @@ impl Runner<'_> {
                         attached_to: None,
                         used_this_turn: vec![],
                         token: false,
+                        tapped: false,
+                        face_down: false,
                     },
                 );
                 self.s.zones[zone].cards.push(id);
@@ -448,6 +475,12 @@ impl Runner<'_> {
         self.s.turn += 1;
         self.s.active_player = player;
         self.emit(Event::TurnStarted { player, turn: self.s.turn });
+        if self.def.rules.turn.untap_each_turn {
+            let tapped: Vec<InstanceId> = self.s.instances.values().filter(|i| i.tapped && i.controller == player).map(|i| i.id).collect();
+            for id in tapped {
+                self.set_card_state(id, crate::setup::model::CardStateKind::Tapped, false);
+            }
+        }
         self.enter_phase(0);
     }
 
@@ -612,7 +645,7 @@ impl Runner<'_> {
                 }
                 Ok(())
             }
-            Command::PlayCard { instance, zone, onto, payment, pool_payment } => {
+            Command::PlayCard { instance, zone, onto, payment, pool_payment, face_down } => {
                 let args = PlayArgs {
                     zone: zone.as_deref(),
                     onto: *onto,
@@ -620,7 +653,7 @@ impl Runner<'_> {
                     pool_payment: if pool_payment.is_empty() { None } else { Some(pool_payment) },
                 };
                 let plan = self.plan_play(player, *instance, args)?;
-                self.execute_play(player, *instance, plan);
+                self.execute_play(player, *instance, plan, *face_down);
                 Ok(())
             }
             Command::Activate { instance, ability, payment, pool_payment } => {
@@ -685,6 +718,11 @@ impl Runner<'_> {
                 }
                 let now = self.s.players[*p].pools.get(element).copied().unwrap_or(0);
                 self.set_pool(*p, element, now.saturating_add(*amount));
+                Ok(())
+            }
+            Command::SetCardState { instance, state, value } => {
+                self.instance(*instance)?;
+                self.set_card_state(*instance, *state, *value);
                 Ok(())
             }
             Command::SetValue { instance, field, value } => {

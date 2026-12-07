@@ -297,6 +297,8 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .bench-card.selected { outline: 2px solid var(--accent); }
 .bench-card.choosable { outline: 2px dashed var(--warn); }
 .bench-card.picked { outline: 3px solid var(--warn); }
+.bench-card.tapped > :first-child { transform: rotate(90deg) scale(0.72); }
+.bench-card-back { background: repeating-linear-gradient(45deg, var(--border), var(--border) 6px, transparent 6px, transparent 12px); }
 .bench-card-text { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7; border: 1px solid var(--border); border-radius: 6px; padding: 6px; text-align: center; }
 .bench-card-caption { overflow: hidden; text-overflow: ellipsis; }
 .bench-backs { display: flex; gap: 4px; }

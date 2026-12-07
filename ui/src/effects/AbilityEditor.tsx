@@ -47,6 +47,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "leavesZone", label: "When a card leaves a zone" },
   { value: "drawn", label: "When a card is drawn" },
   { value: "destroyed", label: "When a card is destroyed" },
+  { value: "turnedFaceUp", label: "When a card is turned face up" },
   { value: "turnStarts", label: "At the start of a turn" },
   { value: "turnEnds", label: "At the end of a turn" },
   { value: "phaseStarts", label: "At the start of a phase" },
@@ -62,6 +63,7 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "played":
     case "drawn":
     case "destroyed":
+    case "turnedFaceUp":
       return { event, source: { who: "this" } };
     case "entersZone":
     case "leavesZone":
@@ -117,6 +119,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
     case "played":
     case "drawn":
     case "destroyed":
+    case "turnedFaceUp":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
       break;
     case "entersZone":
@@ -309,6 +312,7 @@ function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayer
 function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "if") return { do: "if", condition: defaultCondition("cardCount", scope.snap), then: [] };
   if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? "", steps: [] };
+  if (kind === "coinFlip") return { do: "coinFlip", heads: [], tails: [] };
   if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
   if (kind === "chooseOne")
     return {
@@ -327,6 +331,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
     { value: "effect", label: "Do an effect" },
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
     ...(scope.ongoing || scope.targets.length === 0 ? [] : [{ value: "forEach", label: "For each target" }]),
+    ...(scope.ongoing ? [] : [{ value: "coinFlip", label: "Flip a coin" }]),
     ...(scope.ongoing || !scope.decide ? [] : [
       { value: "may", label: "You may… (optional, can have a cost)" },
       { value: "chooseOne", label: "Choose one…" },
@@ -385,6 +390,19 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         <div className="step-branch">
           <strong className="small">Otherwise</strong>
           <StepsEditor steps={step.else ?? []} onChange={(e) => onChange({ ...step, else: e.length ? e : undefined })} scope={inner} disabled={disabled} />
+        </div>
+      </>
+    );
+  } else if (step.do === "coinFlip") {
+    body = (
+      <>
+        <div className="step-branch">
+          <strong className="small">Heads</strong>
+          <StepsEditor steps={step.heads} onChange={(heads) => onChange({ ...step, heads })} scope={inner} disabled={disabled} />
+        </div>
+        <div className="step-branch">
+          <strong className="small">Tails</strong>
+          <StepsEditor steps={step.tails} onChange={(tails) => onChange({ ...step, tails })} scope={inner} disabled={disabled} />
         </div>
       </>
     );
@@ -500,6 +518,11 @@ function CostEditor({ value, onChange, snap, disabled }: { value: Ability["cost"
     if (!Object.keys(next.elements ?? {}).length) delete next.elements;
     onChange(Object.keys(next).length ? next : undefined);
   };
+  const setTap = (tap: boolean) => {
+    const next = { ...value, tap: tap || undefined };
+    if (!next.tap) delete next.tap;
+    onChange(Object.keys(next).length ? next : undefined);
+  };
   return (
     <div className="row wrap" role="group" aria-label="Cost">
       {snap.resources.map((r) => (
@@ -508,6 +531,10 @@ function CostEditor({ value, onChange, snap, disabled }: { value: Ability["cost"
       {snap.elements.map((e) => (
         <Num key={e.id} label={e.name} value={value?.elements?.[e.id] ?? 0} min={0} disabled={disabled} onChange={(n) => set("elements", e.id, Math.max(0, Math.round(n)))} />
       ))}
+      <label className="check">
+        <input type="checkbox" checked={!!value?.tap} disabled={disabled} onChange={(e) => setTap(e.target.checked)} />
+        Tap this card
+      </label>
     </div>
   );
 }
