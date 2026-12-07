@@ -24,15 +24,29 @@ fn demo_project() -> (tempfile::TempDir, Project) {
 
 fn card_id(p: &Project, name: &str) -> String {
     let state = State::load(&p.db().conn()).unwrap();
-    state.cards.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("no card {name}")).id.clone()
+    state
+        .cards
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap_or_else(|| panic!("no card {name}"))
+        .id
+        .clone()
 }
 
 fn entry(id: &str, count: u32) -> DeckEntry {
-    DeckEntry { card_id: id.into(), count }
+    DeckEntry {
+        card_id: id.into(),
+        count,
+    }
 }
 
 fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
-    DeckInput { id: None, name: name.into(), description: String::new(), cards }
+    DeckInput {
+        id: None,
+        name: name.into(),
+        description: String::new(),
+        cards,
+    }
 }
 
 fn set_deck_rules(p: &Project, f: impl FnOnce(&mut DeckRules)) {
@@ -43,7 +57,11 @@ fn set_deck_rules(p: &Project, f: impl FnOnce(&mut DeckRules)) {
 
 fn kinds(p: &Project, cards: &[DeckEntry]) -> Vec<ProblemKind> {
     let state = State::load(&p.db().conn()).unwrap();
-    decks::check(&state, cards).problems.into_iter().map(|x| x.kind).collect()
+    decks::check(&state, cards)
+        .problems
+        .into_iter()
+        .map(|x| x.kind)
+        .collect()
 }
 
 #[test]
@@ -52,14 +70,24 @@ fn decks_are_saved_renamed_duplicated_and_deleted() {
     let scout = card_id(&p, "Ember Scout");
     let imp = card_id(&p, "Flame Imp");
     // Repeated entries merge and zero counts are dropped.
-    let d = decks::save(&p, input("  Burn  ", vec![entry(&scout, 2), entry(&imp, 0), entry(&scout, 1)])).unwrap();
+    let d = decks::save(
+        &p,
+        input(
+            "  Burn  ",
+            vec![entry(&scout, 2), entry(&imp, 0), entry(&scout, 1)],
+        ),
+    )
+    .unwrap();
     assert_eq!(d.name, "Burn");
     assert_eq!(d.cards, vec![entry(&scout, 3)]);
     assert!(!d.is_demo);
     assert_eq!(d.card_ids().len(), 3);
 
     // Names are unique, ignoring case.
-    assert!(matches!(decks::save(&p, input("burn", vec![])), Err(CoreError::AlreadyExists(_))));
+    assert!(matches!(
+        decks::save(&p, input("burn", vec![])),
+        Err(CoreError::AlreadyExists(_))
+    ));
     assert!(decks::save(&p, input("", vec![])).is_err());
     assert!(decks::save(&p, input("Bad", vec![entry("not-a-uuid", 1)])).is_err());
     assert!(decks::save(&p, input("Too many", vec![entry(&scout, 100)])).is_err());
@@ -74,13 +102,23 @@ fn decks_are_saved_renamed_duplicated_and_deleted() {
     assert_eq!(r.name, "Hot Hot");
     let c1 = decks::duplicate(&p, &d.id).unwrap();
     let c2 = decks::duplicate(&p, &c1.id).unwrap();
-    assert_eq!((c1.name.as_str(), c2.name.as_str()), ("Hot Hot (copy)", "Hot Hot (copy 2)"));
+    assert_eq!(
+        (c1.name.as_str(), c2.name.as_str()),
+        ("Hot Hot (copy)", "Hot Hot (copy 2)")
+    );
     assert_eq!(c1.cards, r.cards);
 
     assert!(decks::delete(&p, &c1.id, false).is_err());
     decks::delete(&p, &c1.id, true).unwrap();
-    assert!(matches!(decks::get(p.db(), &c1.id), Err(CoreError::NotFound(_))));
-    let names: Vec<String> = decks::list(p.db()).unwrap().into_iter().map(|d| d.name).collect();
+    assert!(matches!(
+        decks::get(p.db(), &c1.id),
+        Err(CoreError::NotFound(_))
+    ));
+    let names: Vec<String> = decks::list(p.db())
+        .unwrap()
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
     assert_eq!(names, vec!["Hot Hot", "Hot Hot (copy 2)"]);
 }
 
@@ -91,7 +129,12 @@ fn decks_survive_reopening() {
         let p = Project::create(d.path(), "Reopen", "").unwrap();
         demo::add(&p).unwrap();
         let scout = card_id(&p, "Ember Scout");
-        (p.root().to_path_buf(), decks::save(&p, input("Kept", vec![entry(&scout, 2)])).unwrap().id)
+        (
+            p.root().to_path_buf(),
+            decks::save(&p, input("Kept", vec![entry(&scout, 2)]))
+                .unwrap()
+                .id,
+        )
     };
     let p = Project::open(&root, Default::default()).unwrap();
     assert_eq!(decks::get(p.db(), &id).unwrap().size(), 2);
@@ -142,22 +185,54 @@ fn size_and_copy_limits_are_checked() {
     assert_eq!(kinds(&p, &[entry(&scout, 3)]), vec![ProblemKind::TooFew]);
     let state = State::load(&p.db().conn()).unwrap();
     let r = decks::check(&state, &[entry(&scout, 4), entry(&pyra, 3)]);
-    let copies: Vec<_> = r.problems.iter().filter(|x| x.kind == ProblemKind::Copies).collect();
+    let copies: Vec<_> = r
+        .problems
+        .iter()
+        .filter(|x| x.kind == ProblemKind::Copies)
+        .collect();
     assert_eq!(copies.len(), 2);
-    assert!(copies.iter().any(|x| x.card_ids == vec![pyra.clone()] && x.message.contains("at most 2")));
-    assert!(copies.iter().any(|x| x.card_ids == vec![scout.clone()] && x.message.contains("at most 3")));
+    assert!(copies
+        .iter()
+        .any(|x| x.card_ids == vec![pyra.clone()] && x.message.contains("at most 2")));
+    assert!(copies
+        .iter()
+        .any(|x| x.card_ids == vec![scout.clone()] && x.message.contains("at most 3")));
 
     set_deck_rules(&p, |d| {
         d.min_size = 0;
         d.max_size = Some(5);
     });
-    assert_eq!(kinds(&p, &[entry(&scout, 3), entry(&pyra, 2), entry(&card_id(&p, "Flame Imp"), 1)]), vec![ProblemKind::TooMany]);
+    assert_eq!(
+        kinds(
+            &p,
+            &[
+                entry(&scout, 3),
+                entry(&pyra, 2),
+                entry(&card_id(&p, "Flame Imp"), 1)
+            ]
+        ),
+        vec![ProblemKind::TooMany]
+    );
 
     // A card type limit beats the rarity limit.
     let state = State::load(&p.db().conn()).unwrap();
-    let (item, mut data) = state.card_types.iter().find(|(i, _)| i.id == UNIT).cloned().unwrap();
+    let (item, mut data) = state
+        .card_types
+        .iter()
+        .find(|(i, _)| i.id == UNIT)
+        .cloned()
+        .unwrap();
     data.restrictions.max_copies_per_deck = Some(1);
-    setup::save_item(&p, SetupKind::CardType, setup::ItemInput { id: Some(item.id), name: item.name, data: serde_json::to_value(data).unwrap() }).unwrap();
+    setup::save_item(
+        &p,
+        SetupKind::CardType,
+        setup::ItemInput {
+            id: Some(item.id),
+            name: item.name,
+            data: serde_json::to_value(data).unwrap(),
+        },
+    )
+    .unwrap();
     assert_eq!(kinds(&p, &[entry(&pyra, 2)]), vec![ProblemKind::Copies]);
 }
 
@@ -180,7 +255,12 @@ fn element_rules_are_checked() {
     let scout = card_id(&p, "Ember Scout");
     let water = {
         let state = State::load(&p.db().conn()).unwrap();
-        let ty = &state.card_types.iter().find(|(i, _)| i.id == UNIT).unwrap().1;
+        let ty = &state
+            .card_types
+            .iter()
+            .find(|(i, _)| i.id == UNIT)
+            .unwrap()
+            .1;
         state
             .cards
             .iter()
@@ -194,17 +274,28 @@ fn element_rules_are_checked() {
         d.allowed_elements = vec![FIRE.into()];
     });
     assert!(kinds(&p, &[entry(&scout, 1)]).is_empty());
-    assert_eq!(kinds(&p, &[entry(&scout, 1), entry(&water, 1)]), vec![ProblemKind::Element]);
+    assert_eq!(
+        kinds(&p, &[entry(&scout, 1), entry(&water, 1)]),
+        vec![ProblemKind::Element]
+    );
 
     set_deck_rules(&p, |d| {
         d.allowed_elements = vec![];
         d.max_elements = Some(1);
     });
-    assert_eq!(kinds(&p, &[entry(&scout, 1), entry(&water, 1)]), vec![ProblemKind::ElementCount]);
+    assert_eq!(
+        kinds(&p, &[entry(&scout, 1), entry(&water, 1)]),
+        vec![ProblemKind::ElementCount]
+    );
     // An element in the allowed list cannot be deleted while the rules use it.
     set_deck_rules(&p, |d| d.allowed_elements = vec![WATER.into()]);
     let usages = setup::usages(p.db(), SetupKind::Element, WATER).unwrap();
-    assert!(usages.iter().any(|u| u.blocking && u.detail.contains("allowed in decks")), "{usages:?}");
+    assert!(
+        usages
+            .iter()
+            .any(|u| u.blocking && u.detail.contains("allowed in decks")),
+        "{usages:?}"
+    );
 }
 
 fn cards_with_element(c: &Card, _ty: &CardTypeData, element: &str) -> bool {
@@ -220,15 +311,44 @@ fn custom_rules_count_matching_cards() {
     set_deck_rules(&p, |d| {
         d.min_size = 0;
         d.custom = vec![
-            DeckRule { name: "Spells".into(), filter: DeckCardFilter { card_type_id: Some(SPELL.into()), ..Default::default() }, min: None, max: Some(3) },
-            DeckRule { name: "Rares".into(), filter: DeckCardFilter { rarity_id: Some(RARE.into()), ..Default::default() }, min: Some(1), max: None },
+            DeckRule {
+                name: "Spells".into(),
+                filter: DeckCardFilter {
+                    card_type_id: Some(SPELL.into()),
+                    ..Default::default()
+                },
+                min: None,
+                max: Some(3),
+            },
+            DeckRule {
+                name: "Rares".into(),
+                filter: DeckCardFilter {
+                    rarity_id: Some(RARE.into()),
+                    ..Default::default()
+                },
+                min: Some(1),
+                max: None,
+            },
         ];
     });
     let state = State::load(&p.db().conn()).unwrap();
-    let r = decks::check(&state, &[entry(&scout, 3), entry(&bolt, 2), entry(&fireball, 2)]);
-    assert_eq!(r.rules.iter().map(|x| (x.name.as_str(), x.count)).collect::<Vec<_>>(), vec![("Spells", 4), ("Rares", 0)]);
+    let r = decks::check(
+        &state,
+        &[entry(&scout, 3), entry(&bolt, 2), entry(&fireball, 2)],
+    );
+    assert_eq!(
+        r.rules
+            .iter()
+            .map(|x| (x.name.as_str(), x.count))
+            .collect::<Vec<_>>(),
+        vec![("Spells", 4), ("Rares", 0)]
+    );
     assert_eq!(r.problems.len(), 2);
-    let spells = r.problems.iter().find(|x| x.message.starts_with("Spells")).unwrap();
+    let spells = r
+        .problems
+        .iter()
+        .find(|x| x.message.starts_with("Spells"))
+        .unwrap();
     assert_eq!(spells.card_ids, vec![bolt.clone(), fireball.clone()]);
     let pyra = card_id(&p, "Pyra, the Undying Flame");
     assert!(decks::check(&state, &[entry(&bolt, 2), entry(&pyra, 1)]).valid);
@@ -238,18 +358,39 @@ fn custom_rules_count_matching_cards() {
 fn deck_rules_are_validated() {
     let (_d, p) = demo_project();
     let mut r = setup::get_rules(p.db()).unwrap();
-    r.deck.custom = vec![DeckRule { name: "No limits".into(), filter: DeckCardFilter::default(), min: None, max: None }];
+    r.deck.custom = vec![DeckRule {
+        name: "No limits".into(),
+        filter: DeckCardFilter::default(),
+        min: None,
+        max: None,
+    }];
     assert!(setup::save_rules(&p, &r).is_err());
-    r.deck.custom = vec![DeckRule { name: "Backwards".into(), filter: DeckCardFilter::default(), min: Some(3), max: Some(1) }];
+    r.deck.custom = vec![DeckRule {
+        name: "Backwards".into(),
+        filter: DeckCardFilter::default(),
+        min: Some(3),
+        max: Some(1),
+    }];
     assert!(setup::save_rules(&p, &r).is_err());
-    r.deck.custom = vec![DeckRule { name: "Bad id".into(), filter: DeckCardFilter { element_id: Some("nope".into()), ..Default::default() }, min: Some(1), max: None }];
+    r.deck.custom = vec![DeckRule {
+        name: "Bad id".into(),
+        filter: DeckCardFilter {
+            element_id: Some("nope".into()),
+            ..Default::default()
+        },
+        min: Some(1),
+        max: None,
+    }];
     assert!(setup::save_rules(&p, &r).is_err());
     r.deck.custom = vec![];
     r.deck.allowed_elements = vec!["nope".into()];
     assert!(setup::save_rules(&p, &r).is_err());
     // Rules may not name an element that does not exist.
     r.deck.allowed_elements = vec!["cf0de003-0000-4000-8000-0000000000ff".into()];
-    assert!(setup::save_rules(&p, &r).unwrap_err().to_string().contains("allowed in decks"));
+    assert!(setup::save_rules(&p, &r)
+        .unwrap_err()
+        .to_string()
+        .contains("allowed in decks"));
     r.deck.allowed_elements = vec![FIRE.into()];
     setup::save_rules(&p, &r).unwrap();
 }
@@ -260,7 +401,10 @@ fn deck_files_round_trip_and_match_by_name() {
     decks::add_demo(&p).unwrap();
     let file = decks::export(&p, FIRE_DECK).unwrap();
     assert_eq!(file.format, "cardforge-deck");
-    assert!(file.cards.iter().any(|e| e.name == "Pyra, the Undying Flame"));
+    assert!(file
+        .cards
+        .iter()
+        .any(|e| e.name == "Pyra, the Undying Flame"));
     let json = serde_json::to_string(&file).unwrap();
     let back: DeckFile = serde_json::from_str(&json).unwrap();
 
@@ -278,8 +422,16 @@ fn deck_files_round_trip_and_match_by_name() {
         name: "Shared".into(),
         description: "from a friend".into(),
         cards: vec![
-            DeckFileEntry { card_id: Some("00000000-0000-4000-8000-000000000001".into()), name: "ember scout".into(), count: 2 },
-            DeckFileEntry { card_id: None, name: "Unknown Card".into(), count: 1 },
+            DeckFileEntry {
+                card_id: Some("00000000-0000-4000-8000-000000000001".into()),
+                name: "ember scout".into(),
+                count: 2,
+            },
+            DeckFileEntry {
+                card_id: None,
+                name: "Unknown Card".into(),
+                count: 1,
+            },
         ],
     };
     let imp = decks::import(&p, &file).unwrap();
@@ -292,7 +444,10 @@ fn deck_files_round_trip_and_match_by_name() {
     assert!(decks::import(&p, &bad).is_err());
     let mut newer = file;
     newer.format_version = 99;
-    assert!(decks::import(&p, &newer).unwrap_err().to_string().contains("newer"));
+    assert!(decks::import(&p, &newer)
+        .unwrap_err()
+        .to_string()
+        .contains("newer"));
 }
 
 #[test]
@@ -303,7 +458,11 @@ fn deleting_a_deck_is_audited() {
     let n: i64 = p
         .db()
         .conn()
-        .query_row("SELECT count(*) FROM audit_log WHERE action = 'deck.delete'", [], |r| r.get(0))
+        .query_row(
+            "SELECT count(*) FROM audit_log WHERE action = 'deck.delete'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
     assert_eq!(n, 1);
 }

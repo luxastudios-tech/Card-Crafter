@@ -307,7 +307,7 @@ impl Project {
         ProjectSummary::from((self.root.as_path(), &self.manifest))
     }
 
-    fn ensure_writable(&self) -> CoreResult<()> {
+    pub fn ensure_writable(&self) -> CoreResult<()> {
         if self.read_only {
             Err(CoreError::Validation("project is open read-only".into()))
         } else {
