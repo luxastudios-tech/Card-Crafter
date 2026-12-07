@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cardforge.local/schemas/addon-manifest.schema.json",
+  "title": "CardForge addon manifest (addon.json)",
+  "description": "Editor aid. CardForge validates manifests in Rust (crates/cardforge-core/src/addons/manifest.rs); that code is authoritative.",
+  "type": "object",
+  "required": ["manifestVersion", "id", "name", "version", "type", "compatibility"],
+  "properties": {
+    "manifestVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[a-z0-9][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+      "description": "author.addon-name; the cardforge. namespace is reserved. Permanent."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "version": { "type": "string", "description": "Semantic version, e.g. 1.2.0" },
+    "type": { "enum": ["game", "pack"], "description": "game: a full game system that may bring rules. pack: adds items and brings no rules." },
+    "author": { "type": "string", "maxLength": 100 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "license": { "type": "string", "maxLength": 100 },
+    "tags": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 30 } },
+    "cover": { "type": "string", "pattern": "^preview/", "description": "A cover image inside preview/" },
+    "compatibility": {
+      "type": "object",
+      "required": ["minAppVersion"],
+      "properties": {
+        "minAppVersion": { "type": "string", "description": "Oldest CardForge version that can read this addon" },
+        "contentFormat": { "type": "integer", "minimum": 1, "default": 1, "description": "Version of the files in content/" },
+        "scriptingApi": { "type": "string", "description": "Semver requirement on the Lua scripting API, e.g. ^1.1" }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "version"],
+        "properties": {
+          "id": { "type": "string" },
+          "version": { "type": "string", "description": "Semver requirement, e.g. ^1.0" },
+          "optional": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    },
+    "contents": {
+      "type": "object",
+      "description": "How many of each kind the package holds; must match the content exactly (missing keys count as 0).",
+      "propertyNames": { "enum": ["cardTypes", "elements", "resources", "keywords", "requirements", "rarities", "templates", "assets", "effects", "cards"] },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "files": {
+      "type": "object",
+      "description": "Every file in the package except addon.json, with its hash.",
+      "additionalProperties": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+    }
+  }
+}

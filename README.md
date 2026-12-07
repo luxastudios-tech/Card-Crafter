@@ -50,6 +50,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
+| Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Lua scripting API and security | [docs/scripting.md](docs/scripting.md) |
 | Development, testing, packaging | [docs/development.md](docs/development.md) |
 | Decisions log | [docs/decisions.md](docs/decisions.md) |
