@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Table designer is its own milestone before publishing (owner's choice). Designs are stored in `rules.table` as boxes in percent of a 16:9 table, for the viewer's side; the opponent's side mirrors unless designed separately | Published games carry their look; percent boxes keep a design identical at any window size; mirroring halves the work for symmetric games |
 | 2026-12-07 | The game table's look and zone placement live in the game rules (`rules.table`), drawn by one table renderer; a later table designer edits the same data | Requested by the project owner (custom table looks); one format for the editor preview, the Play screen and the published game |
 | 2026-12-07 | The game table runs its own match, separate from the test bench; hotseat matches use the engine's player views only, with a hand-over screen between players | Hidden information is enforced by the engine, not hidden visually; testing on the bench does not end a game in progress |
 | 2026-12-07 | Addon updates compare three copies (as installed, as now, the new version): untouched items update, items only the person changed are kept, items both changed default to keep mine with take theirs or keep both offered; items the new version drops are removed only if untouched and unused | An update never overwrites the user's work without a choice and a confirmation |

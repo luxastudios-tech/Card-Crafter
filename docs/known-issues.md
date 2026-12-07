@@ -40,7 +40,9 @@
 | Test bench | Paying an element cost with specific cards uses a pay-with list in the card details; the bench does not suggest which cards qualify | Leave it empty to let the match pick | Improve with the game table (Phase 7) |
 | Game table | Hotseat hand-over relies on the players not looking; a player could press "show my cards" for the other player | Expected for one shared device; the engine still never sends a hand to the wrong view | Online play (Phase 8) gives each player their own device |
 | Game table | Dragging plays a card with no picked payment cards and no "on top of" card | Use the card details for those plays | Ask for them on drop if wanted |
-| Game table | Table layout is set per zone in Rules; there is no free placement on a canvas yet | Zones sit in fixed areas (middle, side column, edge) | Table designer milestone |
+| Game table | A designed layout places the viewer and one opponent; in games with three or more players, the other players' zones sit below the table | Free layouts fit two-player games best | Add seats for more players if a game needs it |
+| Table designer | No multi-select, alignment guides or copy and paste between projects yet; zones and layers are moved one at a time | Snap to grid keeps things lined up | Add if wanted |
+| Table designer | Table designs have no versions (unlike card templates); Save replaces the table | Discard changes before saving to go back | Add table versions if wanted |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
 | Templates | Picture crop focus and zoom are approximate for images whose aspect ratio is far from the box | The card editor preview shows the result live | Add a crop handle on the canvas if needed |
 | Templates | Text is measured with the WebView's fonts; a custom font that fails to load falls back to the family's default and may fit differently | Shrink-to-fit still keeps text in the box | Show a warning when a font asset is missing |
