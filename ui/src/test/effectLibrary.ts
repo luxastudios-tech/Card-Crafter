@@ -53,4 +53,15 @@ export const effectLibrary: LibraryEffect[] = [
     modifier: false,
     params: [{ key: "offset", label: "Offset", kind: "integer", required: false, default: 0 }],
   },
+  {
+    id: "pixxel.exile-payment",
+    name: "Exile from discard",
+    description: "Pays element costs by exiling cards of that element from the discard pile.",
+    version: "1.0.0",
+    source: "custom",
+    kind: "payment",
+    targets: "none",
+    modifier: false,
+    params: [{ key: "zone", label: "From zone", kind: "zone", required: true }],
+  },
 ];

@@ -278,3 +278,29 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
 .effect-row { border-bottom: 1px solid var(--border); padding: 6px 0; }
 .effect-row p { margin: 4px 0; }
 button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: var(--bad); align-self: flex-end; }
+
+/* ---------------------------------------------------------------- test bench */
+.bench-deck-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.bench-deck-list .row { align-items: center; }
+.bench-count { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }
+.bench-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .bench-layout { grid-template-columns: 1fr; } }
+.bench-seat { align-items: center; }
+.bench-player.active { border-color: var(--accent); }
+.bench-amount { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 12px; }
+.bench-amount button { padding: 0 6px; }
+.bench-zones { display: flex; flex-direction: column; gap: 10px; }
+.bench-zone { border-top: 1px dashed var(--border); padding-top: 8px; }
+.bench-zone-head { align-items: center; margin-bottom: 6px; }
+.bench-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.bench-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 120px; padding: 4px; background: none; text-align: left; }
+.bench-card.selected { outline: 2px solid var(--accent); }
+.bench-card.choosable { outline: 2px dashed var(--warn); }
+.bench-card.picked { outline: 3px solid var(--warn); }
+.bench-card-text { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7; border: 1px solid var(--border); border-radius: 6px; padding: 6px; text-align: center; }
+.bench-card-caption { overflow: hidden; text-overflow: ellipsis; }
+.bench-backs { display: flex; gap: 4px; }
+.bench-back { width: 36px; height: 50px; border-radius: 4px; border: 1px solid var(--border); background: repeating-linear-gradient(45deg, var(--border), var(--border) 4px, transparent 4px, transparent 8px); }
+.bench-inspect-face { max-width: 260px; align-self: center; }
+.bench-log { max-height: 360px; overflow-y: auto; }
+.bench-choice { border-color: var(--warn); }

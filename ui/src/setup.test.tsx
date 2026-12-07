@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import type { SetupSnapshot } from "./api/types";
+import { effectLibrary } from "./test/effectLibrary";
+import { reloadEffectLibrary } from "./effects/library";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -21,6 +23,7 @@ const mockApi = vi.hoisted(() => ({
   listCards: vi.fn(),
   queryCards: vi.fn(),
   importAssets: vi.fn(),
+  effectLibrary: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 
@@ -67,7 +70,9 @@ beforeEach(() => {
   mockApi.listAssets.mockResolvedValue([]);
   mockApi.getSetup.mockResolvedValue(demoSnapshot());
   mockApi.listCards.mockResolvedValue(demoCards());
+  mockApi.effectLibrary.mockResolvedValue(effectLibrary);
   mockApi.logFrontendError.mockResolvedValue(undefined);
+  reloadEffectLibrary();
 });
 
 async function openSetup() {
@@ -187,6 +192,53 @@ describe("game setup", () => {
     expect(selects.map((s) => s.value)).toEqual(["all", "cardCount", "resourceAtLeast"]);
   });
 
+  it("sets an element's pool or pays it with a resource", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Elements/ }));
+    await user.click(await screen.findByRole("button", { name: "New element" }));
+    await user.type(screen.getByLabelText("Name"), "Air");
+    await user.clear(screen.getByLabelText("Starting amount"));
+    await user.type(screen.getByLabelText("Starting amount"), "2");
+    await user.type(screen.getByLabelText("Maximum (blank = none)"), "5");
+    await user.selectOptions(screen.getByLabelText("Pool empties"), "At the start of End (active player)");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "new-id", kind: "element", name: "Air" });
+    await user.click(screen.getByRole("button", { name: "Create element" }));
+    expect(mockApi.saveSetupItem.mock.calls[0][1].data.pool).toEqual({ starting: 2, max: 5, emptyAtPhase: "end" });
+
+    await user.selectOptions(screen.getByLabelText("Pay this element with"), "The Energy resource");
+    expect(screen.queryByLabelText("Starting amount")).not.toBeInTheDocument();
+  });
+
+  it("chooses how element costs are paid, including a custom payment effect", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    const method = await screen.findByLabelText("How element costs are paid");
+    await user.selectOptions(method, "Move cards of that element (for example, discard them)");
+    expect(screen.getByLabelText("From zone")).toHaveValue("field");
+    expect(screen.getByLabelText("To zone")).toHaveValue("discard");
+    await user.selectOptions(method, "Custom (described, or checked by a payment effect)");
+    await user.type(screen.getByPlaceholderText(/Exile cards/), "Exile them");
+    await user.selectOptions(screen.getByLabelText("Checked and paid by"), "Exile from discard");
+    await user.selectOptions(screen.getByLabelText("From zone"), "Discard pile");
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].elementPayment).toEqual({ method: "custom", description: "Exile them", effectId: "pixxel.exile-payment", params: { zone: "discard" } });
+  });
+
+  it("sets where a card type goes after it is played", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Spell/ }));
+    const after = await screen.findByLabelText("After it is played");
+    expect(after).toHaveValue("discard");
+    await user.selectOptions(after, "It stays where it was played");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Spell" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveSetupItem.mock.calls[0][1].data.afterPlay).toBeUndefined();
+  });
+
   it("edits and saves the game rules", async () => {
     const user = userEvent.setup();
     await openSetup();
@@ -194,9 +246,16 @@ describe("game setup", () => {
     const hand = await screen.findByLabelText("Starting hand");
     await user.clear(hand);
     await user.type(hand, "7");
+    await user.selectOptions(screen.getByLabelText("Draw phase"), "Draw");
+    expect(screen.getByLabelText("Checked field")).toHaveValue("health");
+    await user.click(screen.getByRole("button", { name: "Add check" }));
+    const fields = screen.getAllByLabelText("Checked field");
+    await user.selectOptions(fields[1], "Attack");
     mockApi.saveRules.mockResolvedValue(undefined);
     await user.click(screen.getByRole("button", { name: "Save rules" }));
     expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
+    expect(mockApi.saveRules.mock.calls[0][0].turn.drawPhase).toBe("draw");
+    expect(mockApi.saveRules.mock.calls[0][0].stateChecks[1]).toEqual({ description: "", field: "attack", atOrBelow: 0, moveTo: "discard" });
     expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
   });
 

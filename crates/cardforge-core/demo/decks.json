@@ -1,0 +1,185 @@
+[
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000001",
+    "name": "Fire demo deck",
+    "description": "Fire Imps and burn spells. Legendary: Pyra, the Undying Flame, who gives your other Imps +1 Attack and burns the enemy whenever you play a Fire Spell.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000001",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000009",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000002",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000010",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000011",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000006",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000012",
+        "count": 1
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000013",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000002",
+    "name": "Earth demo deck",
+    "description": "Sturdy Golems that grow together. Legendary: Stone Brute, whose other Golems get +1 Attack and +1 Health.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000020",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000004",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000021",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000023",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000022",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000005",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000003",
+    "name": "Water demo deck",
+    "description": "Water Spirits with card draw and healing. Legendary: Nerissa, Tide Queen, who gives your other Spirits +1 Attack and +1 Health, and heals you and draws a card at the start of each of your turns.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000014",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000007",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000018",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000017",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000015",
+        "count": 1
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000003",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000016",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000019",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000004",
+    "name": "Air demo deck",
+    "description": "Fast Birds that spend Energy on abilities and replay their \"when played\" cards. Legendary: Zephyra, Queen of Storms, who gives your other Birds Swift and can pay Energy to strike enemy Units.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000024",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000025",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000026",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000027",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000028",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000029",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000030",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000005",
+    "name": "Shadow demo deck",
+    "description": "Undead that want to die: sacrifice, death triggers, Skeleton tokens and bringing cards back. Legendary: Morvane, the Bone King, who gives your other Undead +1 Attack and makes a Skeleton whenever one of your Units is destroyed.",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000031",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000032",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000033",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000034",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000035",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000036",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000038",
+        "count": 1
+      }
+    ]
+  }
+]

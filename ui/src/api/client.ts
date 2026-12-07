@@ -8,6 +8,8 @@ import type {
   Asset,
   AssetKind,
   BackupEntry,
+  BenchSetup,
+  BenchView,
   BulkEdit,
   BulkReport,
   Card,
@@ -19,6 +21,7 @@ import type {
   CardQuery,
   CoreError,
   DeleteReport,
+  DemoDeck,
   DemoRemovalReport,
   GameRules,
   EffectRegistry,
@@ -42,6 +45,8 @@ import type {
   Usage,
   ValidationReport,
   VersionSummary,
+  MatchCommand,
+  Viewer,
 } from "./types";
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -129,6 +134,12 @@ export const api = {
   customEffectReport: () => call<EffectReport>("custom_effect_report"),
   acceptEffectVersions: (ids: string[]) => call<EffectReport>("accept_effect_versions", { ids }),
   copyEffectIntoProject: (folder: string) => call<string>("copy_effect_into_project", { folder }),
+  startTestMatch: (setup: BenchSetup, viewer: Viewer) => call<BenchView>("start_test_match", { setup, viewer }),
+  testMatchView: (viewer: Viewer) => call<BenchView | null>("test_match_view", { viewer }),
+  testMatchCommand: (player: number, command: MatchCommand, viewer: Viewer) => call<BenchView>("test_match_command", { player, command, viewer }),
+  restartTestMatch: (viewer: Viewer) => call<BenchView>("restart_test_match", { viewer }),
+  endTestMatch: () => call<void>("end_test_match"),
+  demoDecks: () => call<DemoDeck[]>("demo_decks"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),
   logFrontendError: (message: string, stack?: string) => call<void>("log_frontend_error", { message, stack }),
 };

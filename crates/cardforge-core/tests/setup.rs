@@ -196,7 +196,7 @@ fn reorder_requires_every_item() {
 fn demo_content_is_complete_consistent_and_idempotent() {
     let (_d, p) = new_project();
     let report = demo::add(&p).unwrap();
-    assert_eq!(report.cards_added, 8, "{report:?}");
+    assert_eq!(report.cards_added, 38, "{report:?}");
     assert!(report.cards_skipped.is_empty(), "{report:?}");
     let snap = setup::snapshot(p.db()).unwrap();
     for (label, n) in [
@@ -215,7 +215,7 @@ fn demo_content_is_complete_consistent_and_idempotent() {
 
     let again = demo::add(&p).unwrap();
     assert!(again.added.is_empty() && again.cards_added == 0, "{again:?}");
-    assert_eq!(cards::list(p.db(), &CardQuery::default()).unwrap().len(), 8);
+    assert_eq!(cards::list(p.db(), &CardQuery::default()).unwrap().len(), 38);
 }
 
 #[test]
@@ -361,13 +361,13 @@ fn cards_are_validated_against_their_type() {
     let found = cards::list(p.db(), &CardQuery { search: Some("test".into()), ..Default::default() }).unwrap();
     assert_eq!(found.len(), 1);
     let spells = cards::list(p.db(), &CardQuery { card_type_id: Some(spell.clone()), ..Default::default() }).unwrap();
-    assert_eq!(spells.len(), 3);
+    assert_eq!(spells.len(), 13);
     let none = cards::list(p.db(), &CardQuery { search: Some("100%_".into()), ..Default::default() }).unwrap();
     assert!(none.is_empty(), "LIKE wildcards are escaped");
 
     // A card type in use cannot be deleted.
     let err = setup::delete_item(&p, SetupKind::CardType, &spell, true).unwrap_err();
-    assert!(err.to_string().contains("Test Spell"), "{err}");
+    assert!(err.to_string().contains("is still used by") && err.to_string().contains("more"), "{err}");
     cards::delete(&p, &card.id, true).unwrap();
     assert!(cards::get(p.db(), &card.id).unwrap().deleted_at.is_some(), "delete moves to the trash");
 }
@@ -382,7 +382,7 @@ fn setup_survives_reopen() {
     };
     let p = Project::open(&root, OpenOptions { backup_on_open: false, keep_backups: 1 }).unwrap();
     let snap = setup::snapshot(p.db()).unwrap();
-    assert_eq!(snap.card_count, 8);
+    assert_eq!(snap.card_count, 38);
     assert_eq!(snap.rules.zones.len(), 4);
 }
 

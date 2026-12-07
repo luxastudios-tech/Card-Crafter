@@ -1,6 +1,6 @@
 # Mechanics: abilities, effects and element costs
 
-Status: **Phase 5, milestone 4** (visual effect editor). Abilities run in matches and are built in the app with the visual editor (below). Custom Lua effects run as ability steps, custom requirements and conditions, and custom element payments; see [scripting.md](scripting.md).
+Status: **Phase 5 complete** (milestone 5: effect test bench). Abilities are built in the app with the visual editor (below) and played out on the Test bench ([engine.md](engine.md#the-test-bench)). Custom Lua effects run as ability steps, custom requirements and conditions, and custom element payments; see [scripting.md](scripting.md).
 
 Code: `crates/cardforge-core/src/setup/ability.rs` (the data), `src/effects/` (the built-in effect catalog and validation), `src/engine/{abilities,effects,conditions,values,payment}.rs` (running them). Tests: `crates/cardforge-core/tests/mechanics.rs`.
 

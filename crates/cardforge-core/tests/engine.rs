@@ -525,3 +525,205 @@ fn demo_cards_and_keywords_have_real_behaviors() {
     g.apply(0, Command::EndTurn).unwrap();
     assert_eq!(value(&g, scout, "attack"), 3);
 }
+
+#[test]
+fn test_bench_runs_restarts_and_reports_refused_commands() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::new();
+    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let setup = BenchSetup { decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)], seed: Some(11), first_player: Some(0) };
+    let mut b = Bench::start(&f.project, &reg, setup).unwrap();
+    let v = b.view(Viewer::Developer, None).unwrap();
+    assert_eq!((v.seed, v.commands, v.view.developer_mode), (11, 0, true));
+    // Developer view sees both hands; a player view does not see the other's.
+    assert!(v.view.zones.iter().filter(|z| z.zone == "hand").all(|z| z.cards.is_some()));
+    let p0 = b.view(Viewer::Player(0), None).unwrap();
+    assert!(p0.view.zones.iter().any(|z| z.zone == "hand" && z.owner == Some(1) && z.cards.is_none()));
+    // A refused command is reported and changes nothing.
+    let hash = b.game().state_hash();
+    let r = b.apply(0, Command::play(99_999, None), Viewer::Developer).unwrap();
+    assert!(r.error.as_deref().unwrap_or_default().contains("no card"), "{:?}", r.error);
+    assert_eq!(b.game().state_hash(), hash);
+    // Accepted commands are counted; restart replays the same start.
+    let start = {
+        let mut fresh = Bench::start(&f.project, &reg, BenchSetup { decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)], seed: Some(11), first_player: Some(0) }).unwrap();
+        fresh.restart(&f.project, &reg).unwrap();
+        fresh.game().state_hash()
+    };
+    let r = b.apply(0, Command::EndTurn, Viewer::Developer).unwrap();
+    assert!(r.error.is_none() && r.commands == 1);
+    b.restart(&f.project, &reg).unwrap();
+    assert_eq!(b.game().state_hash(), start);
+    assert_eq!(b.view(Viewer::Developer, None).unwrap().commands, 0);
+}
+
+const SWIFT_KW: &str = "cf0de004-0000-4000-8000-000000000001";
+const ATTACK_UNIT: &str = "cf0de00a-0000-4000-8000-000000000002";
+const ATTACK_PLAYER: &str = "cf0de00a-0000-4000-8000-000000000003";
+
+fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) -> Result<(), EngineError> {
+    g.apply(p, Command::Activate { instance: id, ability: ability.into(), payment: vec![], pool_payment: Default::default() }).map(|_| ())
+}
+
+fn to_main(g: &mut Game) {
+    while g.view(Viewer::Developer).unwrap().phase.id != "main" {
+        let p = g.state().active_player;
+        g.apply(p, Command::NextPhase).unwrap();
+    }
+}
+
+fn zone_of(g: &Game, id: InstanceId) -> String {
+    g.state().zones[g.state().instances[&id].zone].zone_id.clone()
+}
+
+#[test]
+fn demo_decks_are_complete_and_each_has_one_legendary() {
+    let f = Fixture::new();
+    let state = State::load(&f.project.db().conn()).unwrap();
+    let def = GameDef::from_state(&state).unwrap();
+    let decks = demo::decks();
+    assert_eq!(decks.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["Fire demo deck", "Earth demo deck", "Water demo deck", "Air demo deck", "Shadow demo deck"]);
+    for d in &decks {
+        let ids = d.card_ids();
+        assert_eq!(ids.len(), 15, "{}", d.name);
+        assert!(ids.iter().all(|c| def.cards.contains_key(c)), "{} uses only demo cards", d.name);
+        let legendary: Vec<_> = d.cards.iter().filter(|e| def.cards[&e.card_id].values.get("supertype") == Some(&json!("Legendary"))).collect();
+        assert_eq!(legendary.len(), 1, "{} has one legendary", d.name);
+        assert_eq!(legendary[0].count, 1);
+        // A match starts with any pair of them.
+        Game::new(Arc::new(def.clone()), setup(ids.clone(), decks[0].card_ids(), false)).unwrap();
+    }
+}
+
+#[test]
+fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
+    const FLAME_IMP: &str = "cf0de007-0000-4000-8000-000000000009";
+    const BLAZING_HOUND: &str = "cf0de007-0000-4000-8000-000000000010";
+    const SEARING_BOLT: &str = "cf0de007-0000-4000-8000-000000000011";
+    const PYRA: &str = "cf0de007-0000-4000-8000-000000000013";
+    const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
+    const BOULDER_OX: &str = "cf0de007-0000-4000-8000-000000000021";
+    const NERISSA: &str = "cf0de007-0000-4000-8000-000000000019";
+    let f = Fixture::new();
+    let decks = demo::decks();
+    let mut g = Game::new(f.def(), setup(decks[0].card_ids(), decks[1].card_ids(), true)).unwrap();
+    g.apply(0, Command::AdjustResource { player: 0, resource: ENERGY.into(), amount: 10 }).unwrap();
+    to_main(&mut g);
+
+    // A Unit that was just played cannot attack; with Swift it can.
+    let imp = from_deck(&mut g, 0, FLAME_IMP, "hand");
+    g.apply(0, Command::play(imp, None)).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 19, "Flame Imp: 1 damage when played");
+    assert!(activate(&mut g, 0, imp, ATTACK_PLAYER).is_err(), "just played");
+    let hound = from_deck(&mut g, 0, BLAZING_HOUND, "hand");
+    g.apply(0, Command::play(hound, None)).unwrap();
+    activate(&mut g, 0, hound, ATTACK_PLAYER).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 16);
+    assert!(activate(&mut g, 0, hound, ATTACK_PLAYER).is_err(), "once per turn");
+
+    // Pyra: Fire Spells also burn the enemy for 1.
+    from_deck(&mut g, 0, PYRA, "field");
+    let bolt = from_deck(&mut g, 0, SEARING_BOLT, "hand");
+    g.apply(0, Command::play(bolt, None)).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 13, "2 from the bolt, 1 from Pyra");
+
+    // Stone Brute leads the Golems: +1/+1 to the other Golems only.
+    let golem = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    let ox = from_deck(&mut g, 1, BOULDER_OX, "field");
+    from_deck(&mut g, 1, STONE_BRUTE, "field");
+    assert_eq!((value(&g, golem, "attack"), value(&g, golem, "health")), (2, 3));
+    assert_eq!(value(&g, ox, "health"), 3, "not a Golem");
+
+    // Next turn the Imp attacks a Unit; both take damage equal to the other's Attack.
+    g.apply(0, Command::EndTurn).unwrap();
+    g.apply(1, Command::EndTurn).unwrap();
+    to_main(&mut g);
+    assert_eq!(value(&g, imp, "attack"), 3, "Pyra gives other Imps +1 Attack");
+    activate(&mut g, 0, imp, ATTACK_UNIT).unwrap();
+    let choice = g.view(Viewer::Player(0)).unwrap().choice.expect("three enemy Units");
+    let pick = choice.options.iter().position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == golem)).unwrap();
+    g.apply(0, Command::Choose { options: vec![pick] }).unwrap();
+    assert_eq!(zone_of(&g, golem), "discard", "3 damage destroys the 2/3 Golem");
+    assert_eq!(zone_of(&g, imp), "discard", "the Golem strikes back for 2 and the Imp is destroyed");
+
+    // Nerissa: at the start of your turn, heal 2 and draw.
+    let water = demo::decks()[2].card_ids();
+    let mut g = Game::new(f.def(), setup(water.clone(), water, true)).unwrap();
+    from_deck(&mut g, 1, NERISSA, "field");
+    g.apply(1, Command::AdjustResource { player: 1, resource: HEALTH.into(), amount: -5 }).unwrap();
+    let sprite = from_deck(&mut g, 1, "cf0de007-0000-4000-8000-000000000014", "field");
+    assert_eq!((value(&g, sprite, "attack"), value(&g, sprite, "health")), (2, 3), "Nerissa gives other Spirits +1/+1");
+    let hand = zone(&g, "hand", 1).cards.len();
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 17);
+    assert_eq!(zone(&g, "hand", 1).cards.len(), hand + 2, "the turn's draw plus Nerissa's");
+}
+
+#[test]
+fn air_and_shadow_decks_play_differently() {
+    const SKY_SPARROW: &str = "cf0de007-0000-4000-8000-000000000024";
+    const GALE_HAWK: &str = "cf0de007-0000-4000-8000-000000000025";
+    const CLOUD_ROC: &str = "cf0de007-0000-4000-8000-000000000027";
+    const ZEPHYRA: &str = "cf0de007-0000-4000-8000-000000000030";
+    const GRAVE_RAT: &str = "cf0de007-0000-4000-8000-000000000031";
+    const BONE_CALLER: &str = "cf0de007-0000-4000-8000-000000000032";
+    const GHOUL: &str = "cf0de007-0000-4000-8000-000000000034";
+    const DARK_PACT: &str = "cf0de007-0000-4000-8000-000000000035";
+    const SKELETON: &str = "cf0de007-0000-4000-8000-000000000037";
+    const MORVANE: &str = "cf0de007-0000-4000-8000-000000000038";
+    const DIVE: &str = "cf0de00b-0000-4000-8000-000000000018";
+    const FEAST: &str = "cf0de00b-0000-4000-8000-000000000027";
+    let f = Fixture::new();
+    let decks = demo::decks();
+    let mut g = Game::new(f.def(), setup(decks[3].card_ids(), decks[4].card_ids(), true)).unwrap();
+    g.apply(0, Command::AdjustResource { player: 0, resource: ENERGY.into(), amount: 10 }).unwrap();
+    to_main(&mut g);
+
+    // Air: Zephyra gives other Birds Swift, so a Roc played after her attacks at once.
+    from_deck(&mut g, 0, ZEPHYRA, "field");
+    let roc = from_deck(&mut g, 0, CLOUD_ROC, "hand");
+    g.apply(0, Command::play(roc, None)).unwrap();
+    activate(&mut g, 0, roc, ATTACK_PLAYER).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 17);
+    // Gale Hawk spends Energy on its ability, once per turn.
+    let hawk = from_deck(&mut g, 0, GALE_HAWK, "field");
+    let energy = res(&g, 0, ENERGY);
+    activate(&mut g, 0, hawk, DIVE).unwrap();
+    assert_eq!((res(&g, 1, HEALTH), res(&g, 0, ENERGY)), (16, energy - 1));
+    assert!(activate(&mut g, 0, hawk, DIVE).is_err(), "once per turn");
+    let sparrow = from_deck(&mut g, 0, SKY_SPARROW, "field");
+    assert!(values::has_keyword(g.def(), &g.state().instances[&sparrow], SWIFT_KW));
+
+    // Shadow: Bone Caller makes a Skeleton; Morvane boosts Undead and replaces the fallen.
+    g.apply(0, Command::EndTurn).unwrap();
+    to_main(&mut g);
+    g.apply(1, Command::AdjustResource { player: 1, resource: ENERGY.into(), amount: 10 }).unwrap();
+    let skeletons = |g: &Game| zone(g, "field", 1).cards.iter().filter(|i| g.state().instances[i].card_id == SKELETON).count();
+    let caller = from_deck(&mut g, 1, BONE_CALLER, "hand");
+    g.apply(1, Command::play(caller, None)).unwrap();
+    assert_eq!(skeletons(&g), 1);
+    let morvane = from_deck(&mut g, 1, MORVANE, "field");
+    assert_eq!(value(&g, caller, "attack"), 2, "Morvane: other Undead +1 Attack");
+    // Grave Rat dies to Dark Pact: it bites the enemy, Morvane makes a Skeleton, the pact draws 2.
+    let rat = from_deck(&mut g, 1, GRAVE_RAT, "field");
+    let pact = from_deck(&mut g, 1, DARK_PACT, "hand");
+    let hand = zone(&g, "hand", 1).cards.len();
+    let health = res(&g, 0, HEALTH);
+    g.apply(1, Command::play(pact, None)).unwrap();
+    let choice = g.view(Viewer::Player(1)).unwrap().choice.expect("choose what to sacrifice");
+    let pick = choice.options.iter().position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == rat)).unwrap();
+    g.apply(1, Command::Choose { options: vec![pick] }).unwrap();
+    assert_eq!(zone_of(&g, rat), "discard");
+    assert_eq!(res(&g, 0, HEALTH), health - 1, "Grave Rat's last bite");
+    assert_eq!(skeletons(&g), 2, "Morvane replaced it");
+    assert_eq!(zone(&g, "hand", 1).cards.len(), hand - 1 + 2, "the pact left the hand and drew 2");
+    // The Ghoul eats a Skeleton to grow (and Morvane makes another).
+    let ghoul = from_deck(&mut g, 1, GHOUL, "field");
+    activate(&mut g, 1, ghoul, FEAST).unwrap();
+    if g.view(Viewer::Player(1)).unwrap().choice.is_some() {
+        g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    }
+    assert_eq!((value(&g, ghoul, "attack"), value(&g, ghoul, "health")), (2 + 2 + 1, 5));
+    let _ = morvane;
+}

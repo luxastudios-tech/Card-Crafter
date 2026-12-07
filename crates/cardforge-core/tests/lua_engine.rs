@@ -464,3 +464,59 @@ fn custom_effects_can_be_copied_into_the_project() {
     assert!(GameDef::from_state(&State::load(&w.p.db().conn()).unwrap()).unwrap().with_scripts(&reg).script("pixxel.burn").is_some());
     let _ = Path::new(w.dir.path());
 }
+
+/// Copy the shipped example effect folder into the custom effects folder.
+fn install_example(w: &World) -> PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/effects/chain-lightning");
+    let dest = w.effects.join("chain-lightning");
+    std::fs::create_dir_all(&dest).unwrap();
+    for f in ["effect.json", "main.lua", "README.md"] {
+        std::fs::copy(src.join(f), dest.join(f)).unwrap();
+    }
+    dest
+}
+
+#[test]
+fn the_example_effect_installs_shows_a_form_and_runs() {
+    let w = World::new();
+    install_example(&w);
+    let reg = w.registry();
+    let lib = cardforge_core::effects::library::build(&reg);
+    let e = lib.iter().find(|e| e.id == "example.chain-lightning").expect("listed after discovery");
+    let keys: Vec<_> = e.params.iter().map(|p| (p.key.as_str(), p.required)).collect();
+    assert_eq!(keys, [("amount", true), ("jumps", false), ("field", false)], "the editor builds its form from these");
+
+    let spell = spell_with(&w, "Zap", "example.chain-lightning", json!({"amount": 3, "jumps": 2}), true);
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 5}));
+    let mut g = w.game(&[(&spell, 1)], &[(&grunt, 3)]);
+    let units: Vec<_> = (0..3).map(|_| fetch(&mut g, 1, &grunt, "field")).collect();
+    let s = fetch(&mut g, 0, &spell, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    // Three Units qualify, so the player picks the first target.
+    let choice = g.view(Viewer::Player(0)).unwrap().choice.expect("choose a target");
+    let first = choice.options.iter().position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == units[0])).unwrap();
+    g.apply(0, Command::Choose { options: vec![first] }).unwrap();
+    let health = |g: &Game, id| values::number_value(g.def(), &g.state().instances[&id], "health").unwrap();
+    let mut got: Vec<i64> = units.iter().map(|u| health(&g, *u)).collect();
+    assert_eq!(got[0], 2, "3 damage to the target");
+    got.sort();
+    assert_eq!(got, [2, 3, 4], "then 2 and 1 to the other two: {got:?}");
+    assert!(notes(&g).iter().any(|n| n.starts_with("Chain Lightning: hit Grunt, Grunt, Grunt")), "{:?}", notes(&g));
+}
+
+#[test]
+fn a_broken_copy_of_the_example_changes_nothing() {
+    let w = World::new();
+    let dir = install_example(&w);
+    let lua = std::fs::read_to_string(dir.join("main.lua")).unwrap();
+    std::fs::write(dir.join("main.lua"), lua.replace("cardforge.log(\"hit \"", "error(\"oops\") cardforge.log(\"hit \"")).unwrap();
+    let spell = spell_with(&w, "Zap", "example.chain-lightning", json!({"amount": 3}), true);
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 5}));
+    let mut g = w.game(&[(&spell, 1)], &[(&grunt, 1)]);
+    let u = fetch(&mut g, 1, &grunt, "field");
+    let s = fetch(&mut g, 0, &spell, "hand");
+    let before = values::number_value(g.def(), &g.state().instances[&u], "health").unwrap();
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!(values::number_value(g.def(), &g.state().instances[&u], "health").unwrap(), before, "the queued damage was dropped");
+    assert!(notes(&g).iter().any(|n| n.contains("failed and changed nothing") && n.contains("oops")), "{:?}", notes(&g));
+}

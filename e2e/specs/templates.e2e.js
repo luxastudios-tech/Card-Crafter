@@ -14,9 +14,21 @@ async function snap(name) {
   await browser.saveScreenshot(path.join(dir, `${name}.png`));
 }
 
-async function nav(label) {
-  await (await $(`nav[aria-label="Main"]`).$(`a=${label}`)).click();
-}
+// Retries when the link is re-created while the app finishes starting
+// (a stale element right after launch on slow CI machines).
+const nav = (label) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        await (await $(`nav[aria-label="Main"]`).$(`a=${label}`)).click();
+        return true;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg: `navigate to ${label}` },
+  );
 
 async function heading(text) {
   const h = await $(`h1=${text}`);
@@ -54,7 +66,7 @@ describe("CardForge templates", () => {
     await nav("Cards");
     await heading("Cards");
     await (await $("button=Grid")).click();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 8, { timeoutMsg: "8 cards drawn as SVG" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 38, { timeoutMsg: "38 cards drawn as SVG" });
     await snap("tpl-cards-grid");
   });
 
@@ -83,10 +95,10 @@ describe("CardForge templates", () => {
     await (await $('[role="dialog"]')).$("button=Publish").click();
     const update = await $('[aria-label="Update cards to version 2?"]');
     await update.waitForDisplayed();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards to update"] li')).length === 5, { timeoutMsg: "5 Unit cards listed" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards to update"] li')).length === 25, { timeoutMsg: "25 Unit cards listed" });
     await snap("tpl-update-preview");
-    await update.$("button=Update all 5").click();
-    await (await $("div*=5 cards updated to version 2")).waitForDisplayed();
+    await update.$("button=Update all 25").click();
+    await (await $("div*=25 cards updated to version 2")).waitForDisplayed();
     const r = await invoke("get_setup", {});
     const unit = r.ok.templates.find((t) => t.name === "Unit frame");
     const info = r.ok.templateInfo.find((i) => i.id === unit.id);
@@ -106,7 +118,7 @@ describe("CardForge templates", () => {
     await (await $("div=Saved.")).waitForDisplayed();
     const r = await invoke("query_cards", { query: { search: "Tide" } });
     const spell = (await invoke("get_setup", {})).ok.templates.find((t) => t.name === "Spell frame");
-    assert.equal(r.ok.cards[0].templateId, spell.id);
+    assert.equal(r.ok.cards.find((c) => c.name === "Tide Warden").templateId, spell.id);
   });
 
   it("rasterizes a card drawing and writes it as a PNG", async () => {

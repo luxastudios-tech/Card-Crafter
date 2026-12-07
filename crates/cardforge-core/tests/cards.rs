@@ -20,6 +20,9 @@ impl Demo {
         let d = tempfile::tempdir().unwrap();
         let p = Project::create(d.path(), "Cards Test", "").unwrap();
         demo::add(&p).unwrap();
+        // These tests count and name cards: keep the eight original demo
+        // cards (the demo decks' cards were added later).
+        p.db().conn().execute("DELETE FROM cards WHERE id > 'cf0de007-0000-4000-8000-000000000008' AND id LIKE 'cf0de007-%'", []).unwrap();
         let snap = setup::snapshot(p.db()).unwrap();
         Demo { _dir: d, p, snap }
     }
@@ -58,7 +61,7 @@ fn changing_type_parks_values_that_have_no_field() {
     let spell = d.id(SetupKind::CardType, "Spell");
     // Carry over the fields the Spell type also has; leave the rest to the core.
     let mut values = serde_json::Map::new();
-    for k in ["cost", "element", "rarity", "text"] {
+    for k in ["cost", "element", "rarity", "text", "subtypes"] {
         if let Some(v) = scout.values.get(k) {
             values.insert(k.into(), v.clone());
         }
@@ -127,11 +130,11 @@ fn filters_by_type_element_rarity_keyword_and_field() {
     let cheap = FieldFilter { field: "cost".into(), op: FilterOp::AtMost, value: Some(json!(1)) };
     assert_eq!(d.names(CardQuery { field_filters: vec![cheap], ..Default::default() }), ["Ember Scout"]);
     let no_kw = FieldFilter { field: "keywords".into(), op: FilterOp::IsEmpty, value: None };
-    assert_eq!(d.names(CardQuery { field_filters: vec![no_kw], ..Default::default() }), ["Stone Brute"]);
+    assert!(d.names(CardQuery { field_filters: vec![no_kw], ..Default::default() }).is_empty(), "every demo Unit has Fighter");
     let el = FieldFilter { field: "element".into(), op: FilterOp::Equals, value: Some(json!("water")) };
     assert_eq!(d.names(CardQuery { field_filters: vec![el], ..Default::default() }), ["Healing Rain", "Tide Warden"], "equals matches names too, in multi-element fields");
     let text = FieldFilter { field: "text".into(), op: FilterOp::Contains, value: Some(json!("HEALTH")) };
-    assert_eq!(d.names(CardQuery { field_filters: vec![text], ..Default::default() }), ["Healing Rain"]);
+    assert_eq!(d.names(CardQuery { field_filters: vec![text], ..Default::default() }), ["Healing Rain", "Stone Brute"]);
 }
 
 #[test]
@@ -180,11 +183,11 @@ fn bulk_edit_applies_where_it_fits_and_reports_the_rest() {
     assert_eq!(r.skipped.len(), 3);
     assert!(r.skipped.iter().any(|s| s.starts_with("Fireball: its card type has no field")));
     let scout = d.card("Ember Scout");
-    assert_eq!(scout.values["keywords"].as_array().unwrap().len(), 1, "no duplicate keyword added");
+    assert_eq!(scout.values["keywords"].as_array().unwrap().len(), 2, "Fighter and Swift, no duplicate keyword added");
 
     let r = cards::bulk_edit(&d.p, &all, &BulkEdit { field: "keywords".into(), op: BulkOp::Remove, value: Some(json!([swift])) }).unwrap();
     assert_eq!(r.updated, 5);
-    assert!(d.card("Ember Scout").values["keywords"].as_array().unwrap().is_empty());
+    assert_eq!(d.card("Ember Scout").values["keywords"].as_array().unwrap().len(), 1, "only Fighter is left");
 
     let r = cards::bulk_edit(&d.p, &all, &BulkEdit { field: "attack".into(), op: BulkOp::Set, value: Some(json!(500)) }).unwrap();
     assert_eq!(r.updated, 0, "invalid for every Unit (max 99)");

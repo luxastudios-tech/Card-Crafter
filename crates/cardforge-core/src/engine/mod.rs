@@ -12,6 +12,7 @@
 //! phases, resources, costs and win conditions all come from the project.
 
 mod abilities;
+pub mod bench;
 mod conditions;
 mod def;
 mod effects;

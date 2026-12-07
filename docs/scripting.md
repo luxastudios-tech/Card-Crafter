@@ -52,7 +52,7 @@ Players and card ids are numbers; players count from 0.
 | `cardforge.state.get(key)` / `set(key, value)` | `game.read` / `game.modify` | Per-match scratch values private to this effect (number, string or boolean). They last for the whole match, so API 1.0 scripts keep working. |
 | `cardforge.game.view()` | `game.read` | A copy of the whole board as the controller sees it. Changing the copy changes nothing. |
 | `game.me()`, `turn()`, `activePlayer()`, `phase()` | `game.read` | Controller, turn number, whose turn, current phase id |
-| `game.card(id)` | `game.read` | A card's visible details (name, zone, values, keywords, counters), or `nil` if the controller cannot see it |
+| `game.card(id)` | `game.read` | A card's visible details (name, owner, controller, current values, keywords, counters); to find its zone, look through `view().zones`, or `nil` if the controller cannot see it |
 | `game.value(id, field)`, `game.hasKeyword(id, keyword)` | `game.read` | One number of a card; whether it has a keyword |
 | `game.cards(zone, player)` | `game.read` | The cards in a zone, or `nil` if that zone is hidden from the controller (such as the opponent's hand) |
 | `game.count(zone, player)` | `game.read` | How many cards a zone holds (counts are public) |
