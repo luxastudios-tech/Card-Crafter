@@ -49,9 +49,11 @@ describe("CardForge test bench", () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
     await (await $("button=New project")).click();
-    const dialog = await $('[role="dialog"]');
-    await dialog.$("input").setValue("Bench Game");
-    await dialog.$("button=Create project").click();
+    // The dialog can re-render as it opens; look its parts up fresh each time.
+    const nameInput = await $('[role="dialog"] input');
+    await nameInput.waitForDisplayed();
+    await nameInput.setValue("Bench Game");
+    await (await $('[role="dialog"]')).$("button=Create project").click();
     await heading("Bench Game");
     // New projects with the demo content get the demo decks, which follow the demo rules.
     await nav("Deck Builder");

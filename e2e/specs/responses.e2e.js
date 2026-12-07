@@ -62,9 +62,11 @@ describe("CardForge responding", () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
     await press(await $("button=New project"));
-    const dialog = await $('[role="dialog"]');
-    await dialog.$("input").setValue("Respond Game");
-    await press(await dialog.$("button=Create project"));
+    // The dialog can re-render as it opens; look its parts up fresh each time.
+    const nameInput = await $('[role="dialog"] input');
+    await nameInput.waitForDisplayed();
+    await nameInput.setValue("Respond Game");
+    await press(await (await $('[role="dialog"]')).$("button=Create project"));
     await heading("Respond Game");
     await nav("Game setup");
     await heading("Game setup");
