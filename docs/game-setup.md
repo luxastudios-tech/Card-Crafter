@@ -52,7 +52,15 @@ Two kinds of reference are **soft**: an element interaction pointing at another 
 
 ## Demo content
 
-New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), three elements (Fire, Water, Earth), four keywords (Rally takes a value and has a real behavior: your other Units get +N Attack this turn), three summoning requirements, three card types (Unit, Spell, Equipment, each with Supertype and Subtypes fields shown in the type line, for example "Legendary Unit - Giant", and an Abilities field; spells go to the discard pile after play), example rules (Units with no Health left are destroyed) and eight cards without artwork. Fireball, Healing Rain and Iron Blade have working abilities. Swift, Guard and Ranged describe combat, which each game defines in its own rules; they stay labels until the game table (Phase 7). Every description starts with "Example" so it is easy to replace.
+New projects include demo content by default (a checkbox in **New project**). Existing projects can add it from **Add demo content**. It contains three rarities, two resources (Energy, Health), three elements (Fire, Water, Earth), six keywords, three summoning requirements, three card types (Unit, Spell, Equipment, each with Supertype and Subtypes fields shown in the type line, for example "Legendary Unit - Giant", and an Abilities field; spells go to the discard pile after play), example rules (Units with no Health left are destroyed) and 23 cards without artwork.
+
+- **Fighter** is the demo's combat, built from ordinary abilities so it can be changed like anything else: once per turn in your Main phase a Unit can attack an enemy Unit (both deal damage equal to their Attack; a Ranged attacker takes none back) or the enemy player. A Unit cannot attack the turn it is played unless it has **Swift**. **Exhausted** marks a Unit that has attacked or just arrived, until the end of the turn. **Rally** takes a value: your other Units get +N Attack this turn. **Guard** is still only a label.
+- Three **demo decks** of 15 cards, each built around a subtype with a legendary Unit that boosts it:
+  - **Fire, Imps:** fast Units and burn. Pyra, the Undying Flame gives your other Imps +1 Attack and deals 1 damage to the enemy whenever you play a Fire Spell. Kindle gives your Imps +2 Attack this turn.
+  - **Earth, Golems:** sturdy Units that grow together. Stone Brute gives your other Golems +1 Attack and +1 Health. Stoneskin gives your Golems +2 Health.
+  - **Water, Spirits:** card draw and healing. Nerissa, Tide Queen gives your other Spirits +1 Attack and +1 Health, and heals you and draws a card at the start of your turn.
+
+The decks are stored in [`crates/cardforge-core/demo/decks.json`](../crates/cardforge-core/demo/decks.json) and offered by the test bench; they become saved decks when the Deck Builder arrives (Phase 6). The decks are smaller than the demo rules' deck size (30 to 40), which the bench does not check. Every description starts with "Example" or "Demo" so it is easy to replace.
 
 Demo items are ordinary project data with a demo flag:
 
@@ -96,4 +104,5 @@ A card's values are checked against its type: required fields, unknown fields, v
 
 - Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)); custom requirements run when they name a condition effect. Abilities and keyword behaviors run in matches (see [mechanics.md](mechanics.md)).
 - Deck limits are stored; the Deck Builder will check them.
+- Element pools are set on each element (starting amount, maximum, the phase when the active player's pool empties, or a resource that pays the element instead). How element costs are paid is set in Rules, and each card type with an element cost field can choose its own way, including a custom payment effect. A card type can also send its cards to a zone after they are played (spells to the discard pile). Rules also set the phase in which cards are drawn and the checks run after every action.
 - Card layouts are covered in [templates.md](templates.md).

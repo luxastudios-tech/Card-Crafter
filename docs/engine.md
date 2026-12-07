@@ -62,6 +62,22 @@ Abilities, the stack and choices run here too; the full order is in [mechanics.m
 
 `developer_mode: true` is the hotseat testing mode from the project instructions. It allows either player to act at any time, the all-seeing `Viewer::Developer`, and these commands: `Draw`, `MoveCard`, `Shuffle`, `AdjustResource`, `AdjustPool` and `SetValue` (a `null` value restores the printed value). Outside developer mode these commands and the developer view are refused.
 
+## The test bench
+
+The **Test bench** screen runs one developer match on the open project (`engine::bench`). Pick a card list for each player (one copy per entry, with buttons for the demo decks when the project has their cards), optionally a seed and who goes first, and start. The app keeps one bench match per open project; closing the project ends it.
+
+- **Acting as** picks the player whose commands the buttons send; **Switch side** flips it, and **Follow the turn** moves it to the active player (or the player who must choose) after each command.
+- **See everything** uses the developer view; **See as Player N** uses that player's own view, so hidden information can be checked exactly as a player would see it.
+- Both players' zones are drawn with the project's own templates and in-match values. Clicking a card shows it larger with its keywords, changed values and counters, and offers Play (with zone, "on top of" and pay-with-cards options), Discard, its activated abilities, and developer tools (move to any zone, set a value).
+- Resources and element pools have − and + buttons; decks have Draw and Shuffle.
+- A pending choice appears above the table: tick options in the list or click the cards themselves, then Confirm.
+- "Waiting to resolve" lists the stack (top first) and the log lists every event, newest first.
+- A refused command is shown as a message and changes nothing (`BenchView.error`).
+- **Restart** replays the same cards and seed on the project as it is now, so edited cards and effects are picked up. **New match** returns to the setup.
+- Abilities that use a custom effect that cannot run are listed at the top, from the same report as the Effects screen.
+
+App commands: `start_test_match`, `test_match_view`, `test_match_command`, `restart_test_match`, `end_test_match`, `demo_decks`.
+
 ## Hidden information
 
 Players only receive a `MatchView`, built by `engine::view`:
@@ -79,4 +95,4 @@ Commands and events are tagged JSON (`{"type": "playCard", "instance": 12, "zone
 
 ## Tests
 
-`crates/cardforge-core/tests/mechanics.rs` covers abilities (see [mechanics.md](mechanics.md)). `crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone.
+`crates/cardforge-core/tests/mechanics.rs` covers abilities (see [mechanics.md](mechanics.md)). `crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone. It also covers the bench (refused commands, restarts), the demo decks (complete, one legendary each, playable) and the demo combat (Fighter attacks, Swift, Pyra, Stone Brute's and Nerissa's subtype auras).

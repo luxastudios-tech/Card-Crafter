@@ -1,6 +1,8 @@
 # Extensions (custom effects)
 
-An effect is a folder with an `effect.json` manifest and a Lua entry file. Phase 1 discovers, validates and lists effects (Settings, **Effect extensions**). Attaching effects to cards comes in Phase 5 with the visual effect editor.
+An effect is a folder with an `effect.json` manifest and a Lua entry file. CardForge discovers, validates and lists effects (the **Effects** screen and Settings, **Effect extensions**); valid effects appear in the visual ability editor with a form built from their parameters.
+
+A complete example to copy is in [`examples/effects/chain-lightning`](../examples/effects/chain-lightning): drop the folder into the custom effects folder, press **Reload** on the Effects screen, add it to a card's ability and play the card on the Test bench. Its README walks through each step.
 
 ## Where effects come from
 
