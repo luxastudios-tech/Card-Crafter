@@ -4,6 +4,9 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Addon updates compare three copies (as installed, as now, the new version): untouched items update, items only the person changed are kept, items both changed default to keep mine with take theirs or keep both offered; items the new version drops are removed only if untouched and unused | An update never overwrites the user's work without a choice and a confirmation |
+| 2026-12-07 | An updated template is published as a new version; cards stay on their version until the person applies it (Review update) | An addon update never changes how existing cards look by itself |
+| 2026-12-07 | Removing an addon keeps every item the person changed or something still uses, as an ordinary project item, and says why; it is refused while another installed addon depends on it | Removal never deletes user work or breaks another addon |
 | 2026-12-07 | Addon export follows only blocking references; soft links to items that are not exported (element interactions, rarity copy limits) are dropped from the file | Picking one element never pulls in the whole game, and the file stays valid |
 | 2026-12-07 | Exported item keys are stored per project (migration 0007) and never reused for another item; the addon id is fixed after the first export | Later exports update the same items, so addon updates (milestone 4) can keep users' edits |
 | 2026-12-07 | Items from other installed addons become a dependency (`^installed version`) unless the author copies them; demo items are always copied | Authors don't re-ship someone else's work by accident; the demo is everyone's starting point |

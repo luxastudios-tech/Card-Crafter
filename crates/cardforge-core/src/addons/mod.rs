@@ -17,6 +17,7 @@ pub mod export;
 pub mod install;
 pub mod manifest;
 pub mod package;
+pub mod update;
 
 pub use manifest::{AddonManifest, AddonType};
 pub use package::{Limits, Package};
