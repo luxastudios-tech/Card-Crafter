@@ -250,6 +250,18 @@ export interface CardTypeData {
   elementPayment?: ElementPayment;
   /** Zone a played card moves to after its "when played" abilities resolve. */
   afterPlay?: string;
+  /** When cards of this type can be played (with responses on); missing = normal. */
+  speed?: Speed;
+}
+
+/** Normal: on your own turn with nothing waiting. Response: also in response. */
+export type Speed = "normal" | "response";
+
+export interface ResponseRules {
+  enabled: boolean;
+  resolve?: "oneAtATime" | "wholeChain";
+  /** Skip players who have nothing they could respond with (default true). */
+  autoPass?: boolean;
 }
 
 export interface PoolSettings {
@@ -329,7 +341,7 @@ export type Trigger =
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
-  | { event: "activated"; oncePerTurn?: boolean; zone?: string | null }
+  | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
 
 export interface CardFilter {
@@ -455,6 +467,8 @@ export interface Phase {
   id: string;
   name: string;
   description: string;
+  /** With responses on: the other players may respond before this phase ends. */
+  responseWindow?: boolean;
 }
 export type WinCondition =
   | { type: "resourceAtOrBelow"; resourceId: string; value: number }
@@ -468,7 +482,7 @@ export interface GameRules {
   phases: Phase[];
   setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -819,6 +833,8 @@ export interface ActivatedView {
   name: string;
   oncePerTurn: boolean;
   usedThisTurn: boolean;
+  speed: Speed;
+  fromFaceDown: boolean;
 }
 export interface MatchCardView {
   instance: number;
@@ -867,6 +883,8 @@ export interface MatchStackView {
   ability: string;
   text: string;
   targets: { key: string; values: OptionView[] }[];
+  respondsTo: number | null;
+  answered: boolean;
 }
 export interface MatchLogLine {
   seq: number;
@@ -885,6 +903,10 @@ export interface MatchView {
   zones: MatchZoneView[];
   stack: MatchStackView[];
   choice: MatchChoiceView | null;
+  /** Whether this game lets players respond. */
+  responses: boolean;
+  /** With responses on: who may respond now, and who has passed in a row. */
+  priority: { player: number; passed: number[] } | null;
   log: MatchLogLine[];
 }
 export interface BenchView {
@@ -903,6 +925,7 @@ export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
+  | { type: "pass" }
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }

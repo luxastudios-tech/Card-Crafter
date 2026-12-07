@@ -1078,6 +1078,7 @@ impl Runner<'_> {
                 each: None,
                 ongoing: None,
                 decisions: BTreeMap::new(),
+                responds_to: None,
             };
             let params = self.resolve_params(a.effect, &a.params, &ex);
             self.run_effect(a.effect, &params, &a.targets, &ex);

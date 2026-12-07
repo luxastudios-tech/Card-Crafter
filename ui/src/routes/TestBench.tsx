@@ -364,6 +364,7 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
                 onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment }, c.controller)}
               >
                 {a.name}
+                {a.speed === "response" ? " (response)" : ""}
               </button>
             ))}
           </div>
@@ -615,7 +616,7 @@ export function TestBench() {
       setBench(v);
       setPicked(new Set());
       if (v && selected !== null && !v.view.zones.some((z) => z.cards?.some((c) => c.instance === selected))) setSelected(null);
-      if (v && followTurn) setSeat(v.view.choice ? v.view.choice.player : v.view.activePlayer);
+      if (v && followTurn) setSeat(v.view.choice ? v.view.choice.player : v.view.priority ? v.view.priority.player : v.view.activePlayer);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -851,6 +852,19 @@ export function TestBench() {
       {bench.error && <Notice kind="error">{bench.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}
+      {!view.choice && view.priority && (
+        <div className="panel bench-choice" role="region" aria-label="Respond">
+          <p>
+            <strong>{playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
+          </p>
+          <div className="row wrap">
+            <button type="button" className="primary" disabled={busy} onClick={() => act({ type: "pass" }, view.priority!.player)}>
+              Pass
+            </button>
+            {seat !== view.priority.player && <span className="muted small">You are acting as {playerName(seat)}; cards and abilities you use count for them.</span>}
+          </div>
+        </div>
+      )}
 
       <div className="bench-layout">
         <div className="stack">
@@ -883,6 +897,7 @@ export function TestBench() {
                 {[...view.stack].reverse().map((e) => (
                   <li key={e.id}>
                     <strong>{e.ability}</strong> ({playerName(e.controller)}){e.text ? `: ${e.text}` : ""}
+                    {e.respondsTo !== null && <span className="muted"> · in response to {view.stack.find((x) => x.id === e.respondsTo)?.ability ?? "an ability that is gone"}</span>}
                     {e.targets.map((t) => (
                       <div key={t.key} className="muted">
                         {t.key}: {t.values.map(optionLabel).join(", ") || "none"}

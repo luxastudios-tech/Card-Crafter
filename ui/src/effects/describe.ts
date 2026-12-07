@@ -167,7 +167,7 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":
-      return `Activate${t.zone ? ` from the ${zoneName(snap, t.zone)}` : ""}${t.oncePerTurn ? " (once per turn)" : ""}`;
+      return `${t.fromFaceDown ? "While face down or up, activate" : "Activate"}${t.zone ? ` from the ${zoneName(snap, t.zone)}` : ""}${t.speed === "response" ? " (also in response)" : ""}${t.oncePerTurn ? " (once per turn)" : ""}`;
     case "ongoing":
       return `While this card is in ${t.zone ? `the ${zoneName(snap, t.zone)}` : "play"}`;
   }
@@ -337,6 +337,12 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `turn ${t} face ${p.side === "up" ? "up" : "down"}`;
     case "cardforge.go-to-phase":
       return p.phase ? `go to the ${phaseName(snap, String(p.phase))} phase` : "end the turn";
+    case "cardforge.negate": {
+      const kind = p.cardType ? `${typeName(snap, p.cardType)} ` : "";
+      const whose = p.whose === "any" ? "the" : "an opponent's";
+      const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
+      return `negate ${whose} ${kind}ability this responds to${move}`;
+    }
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;

@@ -580,6 +580,14 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
             ))}
           </select>
         </label>
+        <label>
+          Speed
+          <select aria-label="Speed" value={data.speed ?? "normal"} disabled={disabled} onChange={(e) => onChange({ ...data, speed: e.target.value === "response" ? "response" : undefined })}>
+            <option value="normal">Normal: on your own turn, while nothing is waiting to resolve</option>
+            <option value="response">Response: also in response to other players (instants, counters)</option>
+          </select>
+        </label>
+        {data.speed === "response" && !snap.rules.turn.responses?.enabled && <p className="muted small">Responding is off in Rules, so these cards are played like normal cards until it is turned on.</p>}
       </fieldset>
       {data.fields.some((f) => f.kind === "elementCost") && (
         <fieldset>
