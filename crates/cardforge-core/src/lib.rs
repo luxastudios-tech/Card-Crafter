@@ -7,6 +7,7 @@ pub mod assets;
 pub mod backup;
 pub mod config;
 pub mod db;
+pub mod engine;
 pub mod error;
 pub mod extensions;
 pub mod fsutil;

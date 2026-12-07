@@ -12,7 +12,7 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Keywords | Kind (passive, triggered, activated), reminder text, description, **behavior** | Behavior is reserved for the mechanics engine and must be empty for now. The screen says so. |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
 | Rarities | Name, color, order | |
-| Rules | Players, zones, turn phases, starting hand, draws per turn, maximum hand size, first player, win conditions, deck-building limits (size, copies, copies per rarity) | One document per project. |
+| Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
 
@@ -94,6 +94,6 @@ A card's values are checked against its type: required fields, unknown fields, v
 
 ## What is not here yet
 
-- Keyword behaviors and summoning requirement enforcement need the mechanics and game engines.
+- Summoning requirements are enforced by the game engine when a card is played (see [engine.md](engine.md)), except custom requirements, which need custom effects. Keyword behaviors need the effect engine (Phase 5, milestone 2).
 - Deck limits are stored; the Deck Builder will check them.
 - Card layouts are covered in [templates.md](templates.md).

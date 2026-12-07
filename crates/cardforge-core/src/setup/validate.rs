@@ -559,5 +559,17 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     for k in r.deck.max_copies_by_rarity.keys() {
         uuid(k)?;
     }
+    if r.state_checks.len() > 20 {
+        return Err(bad("a game can have at most 20 state checks"));
+    }
+    for c in &r.state_checks {
+        if !is_slug(&c.field) {
+            return Err(bad(format!("state check field \"{}\" must be a field key (a-z, 0-9 and _)", c.field)));
+        }
+        if c.move_to.is_empty() {
+            return Err(bad("a state check needs a zone to move cards to"));
+        }
+        text(&c.description, MAX_TEXT, "a state check description")?;
+    }
     Ok(())
 }

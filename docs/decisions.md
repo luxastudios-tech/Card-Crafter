@@ -4,6 +4,17 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Turn draw happens in a configurable phase (`turn.drawPhase`, default the first phase); state checks are a rules setting | No phase name is treated specially; "card at 0 health leaves play" is the creator's rule, not the engine's |
+| 2026-12-07 | Players only receive per-player views; hidden zones show counts, log events lose hidden card identities, and the random generator's state is never sent | Hidden information is enforced by the engine, as multiplayer will need |
+| 2026-12-07 | Instance numbers are assigned after the starting shuffle | Numbers reveal nothing about deck order or card identity |
+| 2026-12-06 | Phase 5 plan approved by the project owner: [plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx). New core modules `engine` and `effects` with commands, events and per-player views | Owner review; the engine stays headless and reusable by a future server |
+| 2026-12-06 | Official primitive effects are written in Rust behind the same manifest interface as Lua effects | Speed and testability; the editor and engine treat both the same |
+| 2026-12-06 | Abilities live inline on cards (Abilities field kind); keywords are the reusable form and can declare parameters, so one keyword carries different numbers per card (`{Cheaper 2}`) | Requested by the owner: the same keyword with different amounts on different cards |
+| 2026-12-06 | Triggered abilities resolve as a stack (last triggered first). A queue option may come in a much later version, kept behind one setting | Owner's choice |
+| 2026-12-06 | Lua API 1.1 is additive; standing rule: never break old APIs when it can be avoided | Owner's rule; existing custom effects keep working |
+| 2026-12-06 | Element costs use per-player element pools with a payment method per card type: spend from pool, sacrifice cards, attached cards, count only, or custom; an element may instead be backed by a resource. Evolution uses a new "Place on a card" condition | Owner asked for maximum flexibility: land-style, tribute or level, and energy or evolution systems |
+| 2026-12-06 | Element interactions on multi-element cards check every pair by default, with an option for the first element only | Owner's choice, kept flexible |
+| 2026-12-06 | The game-state core (milestone 1) is built before the effect editor, with a plain test bench before the full table | Tests the data model with real play early |
 | 2026-12-07 | Fills blend or split up to 5 colors; a new "All element colors" paint expands to the card's elements in order | Requested by the project owner so multi-element cards show every element color automatically; older one-color gradients are read as the first stop |
 | 2026-12-06 | Designer upgrade approved by the project owner before the mechanics engine: gradients, shadows, text outlines, badge shapes, uploaded icons as shapes, frame styles, multi-select, groups, align and distribute, copy and paste | Owner asked for richer cards; all additions are optional template fields, so existing templates load unchanged |
 | 2026-12-06 | Custom shapes are drawn as an alpha mask of the icon filled with the component's paint | One icon works with element color, gradients and shadows; no recoloring of the file |
