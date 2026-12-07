@@ -51,7 +51,7 @@ function inst(instance: number, name: string, owner: number): MatchCardView {
     tapped: false,
     faceDown: false,
     hidden: false,
-    activated: c.cardTypeId === snap.cardTypes[0].id ? [{ id: "atk", name: "Attack the player", oncePerTurn: false, usedThisTurn: false }] : [],
+    activated: c.cardTypeId === snap.cardTypes[0].id ? [{ id: "atk", name: "Attack the player", oncePerTurn: false, usedThisTurn: false, speed: "normal", fromFaceDown: false }] : [],
   };
 }
 
@@ -91,6 +91,8 @@ function matchView(patch: Partial<MatchView> = {}): MatchView {
     ],
     stack: [],
     choice: null,
+    responses: false,
+    priority: null,
     log: [{ seq: 1, turn: 1, text: "Player 1 played Ember Scout." }],
     ...patch,
   };
@@ -281,6 +283,22 @@ describe("test bench match", () => {
     expect(within(panel).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "No" }));
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(1, { type: "choose", options: [1] }, { type: "developer" });
+  });
+
+  it("shows who may respond and passes for them", async () => {
+    const user = userEvent.setup();
+    const stack = [
+      { id: 1, controller: 0, source: 1, cardId: null, ability: "Fireball", text: "", targets: [], respondsTo: null, answered: false },
+      { id: 2, controller: 1, source: 4, cardId: null, ability: "Counter", text: "", targets: [], respondsTo: 1, answered: false },
+    ];
+    mockApi.testMatchView.mockResolvedValue(bench(matchView({ responses: true, priority: { player: 0, passed: [] }, stack })));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const panel = await screen.findByRole("region", { name: "Respond" });
+    expect(panel).toHaveTextContent("Player 1 may respond to Counter");
+    expect(screen.getByLabelText("Waiting to resolve")).toHaveTextContent("in response to Fireball");
+    await user.click(within(panel).getByRole("button", { name: "Pass" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "pass" }, { type: "developer" });
   });
 
   it("shows refused commands, switches sides and views, and restarts", async () => {

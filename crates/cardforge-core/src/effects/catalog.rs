@@ -232,6 +232,11 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.go-to-phase", "Go to a phase", "Once everything waiting to resolve has resolved, the current turn moves forward to a later phase, skipping the phases between (their \"phase starts\" abilities do not trigger). With no phase, the turn ends.", Targets::None, false, vec![
             p("phase", "Phase (empty: end the turn)", Phase),
         ]),
+        e("cardforge.negate", "Negate", "Cancels the ability this one responds to (the one that was waiting under it), so it does nothing. Optionally only an opponent's ability or one from a card type, and optionally moves its card to a zone, such as the discard pile. Needs responses to be on in the game rules.", Targets::None, false, vec![
+            p("whose", "Whose ability", Choice).def(json!("opponent")).opts(&["opponent", "any"]),
+            p("cardType", "Only from this card type", CardType),
+            p("moveTo", "Then move its card to", Zone),
+        ]),
         e("cardforge.tap", "Tap or untap", "Taps target cards (turns them sideways) or untaps them.", Targets::Cards, false, vec![
             p("mode", "How", Choice).def(json!("tap")).opts(&["tap", "untap"]),
         ]),

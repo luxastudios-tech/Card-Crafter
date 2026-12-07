@@ -4,6 +4,9 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | Phase 7 plan approved by the project owner: [plan](https://claude.ai/artifact/2aNcCPxMCZLKYN23Npfbu6). Responding, the game table, signed `.cfgame` publishing and a separate CardForge Player program with standalone export | Owner review |
+| 2026-12-07 | Responding is a rules setting, off by default; matches with it off run the old code path unchanged | Existing projects and tests keep their exact behavior and state hashes |
+| 2026-12-07 | Negate cancels the entry an ability responds to (recorded on the stack entry) instead of a new target kind for stack entries | Covers counters and negation without changing every effect that handles targets |
 | 2026-12-07 | Addon export follows only blocking references; soft links to items that are not exported (element interactions, rarity copy limits) are dropped from the file | Picking one element never pulls in the whole game, and the file stays valid |
 | 2026-12-07 | Exported item keys are stored per project (migration 0007) and never reused for another item; the addon id is fixed after the first export | Later exports update the same items, so addon updates (milestone 4) can keep users' edits |
 | 2026-12-07 | Items from other installed addons become a dependency (`^installed version`) unless the author copies them; demo items are always copied | Authors don't re-ship someone else's work by accident; the demo is everyone's starting point |

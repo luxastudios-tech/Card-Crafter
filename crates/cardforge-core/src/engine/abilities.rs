@@ -74,7 +74,10 @@ impl Runner<'_> {
             self.collect_triggers();
             self.win_conditions();
             self.finish_if_decided();
-            if self.s.status != Status::Playing || self.s.choice.is_some() {
+            if self.s.status != Status::Playing
+                || self.s.choice.is_some()
+                || self.s.priority.is_some()
+            {
                 return;
             }
             if self.s.building.is_some() {
@@ -84,6 +87,12 @@ impl Runner<'_> {
             if !self.s.pending_triggers.is_empty() {
                 let e = self.s.pending_triggers.remove(0);
                 self.s.building = Some(e);
+                continue;
+            }
+            if !self.s.stack.is_empty() && !self.ready_to_resolve() {
+                if self.s.priority.is_some() {
+                    return;
+                }
                 continue;
             }
             if let Some(e) = self.s.stack.pop() {
@@ -96,6 +105,7 @@ impl Runner<'_> {
                     continue;
                 }
                 self.resolved += 1;
+                self.stack_base = self.stack_base.min(self.s.stack.len());
                 self.resolve(e);
                 continue;
             }
@@ -114,6 +124,9 @@ impl Runner<'_> {
             }
             if let Some(p) = self.s.next_turn.take() {
                 self.start_turn(p);
+                continue;
+            }
+            if self.run_resume() {
                 continue;
             }
             return;
@@ -362,6 +375,8 @@ impl Runner<'_> {
                     targets: BTreeMap::new(),
                     after_play: None,
                     decisions: BTreeMap::new(),
+                    responds_to: None,
+                    answered: false,
                 });
             }
         }
@@ -549,6 +564,7 @@ impl Runner<'_> {
                 ability,
             });
         }
+        e.responds_to = self.respond_target();
         self.s.stack.push(e);
     }
 
@@ -670,7 +686,7 @@ impl Runner<'_> {
         }
     }
 
-    fn ability_name(&self, e: &StackEntry) -> String {
+    pub(crate) fn ability_name(&self, e: &StackEntry) -> String {
         if !e.ability.name.is_empty() {
             return e.ability.name.clone();
         }
@@ -839,6 +855,7 @@ impl Runner<'_> {
             each: None,
             ongoing: None,
             decisions: e.decisions.clone(),
+            responds_to: e.responds_to,
         };
         let steps = e.ability.steps.clone();
         self.exec_steps(&steps, &ex);
@@ -874,7 +891,7 @@ impl Runner<'_> {
         if inst.controller != player {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
-        let held = values::abilities(self.def, &inst)
+        let held = values::usable_abilities(self.def, &inst)
             .into_iter()
             .find(|h| h.ability.id == ability_id);
         let Some(h) = held else {
@@ -883,12 +900,15 @@ impl Runner<'_> {
         let Trigger::Activated {
             once_per_turn,
             zone,
+            speed,
+            ..
         } = &h.ability.trigger
         else {
             return Err(EngineError::Invalid(
                 "this ability is not one a player uses".into(),
             ));
         };
+        self.check_timing(player, *speed)?;
         let mut reasons = vec![];
         if !self.works_in(&inst, zone) {
             let place = zone
@@ -975,6 +995,8 @@ impl Runner<'_> {
             targets: BTreeMap::new(),
             after_play: None,
             decisions: BTreeMap::new(),
+            responds_to: None,
+            answered: false,
         };
         for spec in &h.ability.targets {
             if spec.chooser != Chooser::All
@@ -989,6 +1011,10 @@ impl Runner<'_> {
         }
         for n in notes {
             self.note(n);
+        }
+        if inst.face_down {
+            // Used from face down (a trap): it is revealed first.
+            self.set_card_state(id, CardStateKind::FaceDown, false);
         }
         for (r, n) in &resources {
             let have = self.s.players[player]
@@ -1062,6 +1088,8 @@ impl Runner<'_> {
                 targets: BTreeMap::new(),
                 after_play: None,
                 decisions: BTreeMap::new(),
+                responds_to: None,
+                answered: false,
             };
             for spec in &h.ability.targets {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));
@@ -1093,6 +1121,7 @@ impl Runner<'_> {
                 each: None,
                 ongoing: Some(h.ability.id.clone()),
                 decisions: BTreeMap::new(),
+                responds_to: None,
             };
             self.exec_steps(&h.ability.steps, &ex);
         }

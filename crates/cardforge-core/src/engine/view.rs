@@ -35,6 +35,10 @@ pub struct MatchView {
     /// A target choice the match is waiting for. Only the chooser (and the
     /// developer view) gets the options.
     pub choice: Option<ChoiceView>,
+    /// Whether this game lets players respond (rules: responses).
+    pub responses: bool,
+    /// With responses on: the player who may respond now.
+    pub priority: Option<Priority>,
     pub log: Vec<LogLine>,
 }
 
@@ -49,6 +53,10 @@ pub struct StackView {
     pub ability: String,
     pub text: String,
     pub targets: Vec<TargetView>,
+    /// The entry this one responds to.
+    pub responds_to: Option<u32>,
+    /// Everyone has passed on it; it resolves next.
+    pub answered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -170,6 +178,9 @@ pub struct ActivatedView {
     pub name: String,
     pub once_per_turn: bool,
     pub used_this_turn: bool,
+    pub speed: crate::setup::model::Speed,
+    /// Can be used while the card is face down (a trap).
+    pub from_face_down: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -318,9 +329,13 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             values: v.iter().map(|t| option_view(def, s, t, viewer)).collect(),
                         })
                         .collect(),
+                    responds_to: e.responds_to,
+                    answered: e.answered,
                 }
             })
             .collect(),
+        responses: def.rules.turn.responses.enabled,
+        priority: s.priority.clone(),
         choice: s.choice.as_ref().map(|c| ChoiceView {
             player: c.player,
             prompt: c.prompt.clone(),
@@ -448,21 +463,26 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
             values,
         })
         .collect();
-    let activated = super::values::abilities(def, i)
+    let activated = super::values::usable_abilities(def, i)
         .into_iter()
         .filter_map(|h| match &h.ability.trigger {
-            crate::setup::ability::Trigger::Activated { once_per_turn, .. } => {
-                Some(ActivatedView {
-                    name: if h.ability.name.is_empty() {
-                        "Activate".into()
-                    } else {
-                        h.ability.name.clone()
-                    },
-                    once_per_turn: *once_per_turn,
-                    used_this_turn: i.used_this_turn.contains(&h.ability.id),
-                    id: h.ability.id,
-                })
-            }
+            crate::setup::ability::Trigger::Activated {
+                once_per_turn,
+                speed,
+                from_face_down,
+                ..
+            } => Some(ActivatedView {
+                name: if h.ability.name.is_empty() {
+                    "Activate".into()
+                } else {
+                    h.ability.name.clone()
+                },
+                once_per_turn: *once_per_turn,
+                speed: *speed,
+                from_face_down: *from_face_down,
+                used_this_turn: i.used_this_turn.contains(&h.ability.id),
+                id: h.ability.id,
+            }),
             _ => None,
         })
         .collect();
@@ -781,6 +801,7 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             def.zone_name(&def.deck_zone)
         ),
         Event::Note { text } => text.clone(),
+        Event::Passed { player: p } => format!("{} passed.", player(*p)),
         Event::TurnEnded { player: p, turn } => format!("{}'s turn {turn} ends.", player(*p)),
         Event::AbilityTriggered {
             card_id,

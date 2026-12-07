@@ -213,6 +213,34 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     out
 }
 
+/// The abilities a player may use or see on the card now: its abilities,
+/// or for a face-down card only the activated abilities that may be used
+/// while face down.
+pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
+    if !inst.face_down {
+        return abilities(def, inst);
+    }
+    def.card_abilities
+        .get(&inst.card_id)
+        .into_iter()
+        .flatten()
+        .filter(|a| {
+            matches!(
+                a.trigger,
+                crate::setup::ability::Trigger::Activated {
+                    from_face_down: true,
+                    ..
+                }
+            )
+        })
+        .map(|a| HeldAbility {
+            origin: AbilityOrigin::Card,
+            ability: a.clone(),
+            params: Map::new(),
+        })
+        .collect()
+}
+
 /// What the card costs in one resource, with cost changes applied (never below 0).
 pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 {
     let Some(card) = def.cards.get(&inst.card_id) else {

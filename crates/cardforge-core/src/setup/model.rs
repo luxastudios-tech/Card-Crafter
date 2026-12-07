@@ -103,6 +103,9 @@ pub struct CardTypeData {
     /// resolved (for one-time cards such as spells); `None` = it stays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_play: Option<String>,
+    /// When cards of this type can be played (with responses on).
+    #[serde(skip_serializing_if = "Speed::is_normal")]
+    pub speed: Speed,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -531,6 +534,10 @@ pub struct Phase {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    /// With responses on: before this phase ends, the other players may
+    /// respond (for example in an end step).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub response_window: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -570,6 +577,9 @@ pub struct TurnRules {
     pub draw_phase: String,
     /// The active player's tapped cards untap when their turn starts.
     pub untap_each_turn: bool,
+    /// Whether players may respond to each other's actions.
+    #[serde(skip_serializing_if = "ResponseRules::is_off")]
+    pub responses: ResponseRules,
 }
 
 impl Default for TurnRules {
@@ -579,7 +589,65 @@ impl Default for TurnRules {
             max_hand_size: None,
             draw_phase: String::new(),
             untap_each_turn: true,
+            responses: ResponseRules::default(),
         }
+    }
+}
+
+/// Responding: when something is waiting to resolve, players take turns
+/// to respond with Response-speed cards and abilities, or pass.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ResponseRules {
+    /// Off: everything waiting resolves on its own (no responding).
+    pub enabled: bool,
+    pub resolve: ResolveMode,
+    /// Skip a player who has nothing they could respond with. Faster, but
+    /// tells the others that the player has nothing.
+    pub auto_pass: bool,
+}
+
+impl Default for ResponseRules {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            resolve: ResolveMode::OneAtATime,
+            auto_pass: true,
+        }
+    }
+}
+
+impl ResponseRules {
+    pub fn is_off(&self) -> bool {
+        *self == ResponseRules::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ResolveMode {
+    /// After everyone passes, the top item resolves; then everyone may
+    /// respond again before the next one.
+    #[default]
+    OneAtATime,
+    /// After everyone passes, everything waiting resolves.
+    WholeChain,
+}
+
+/// When a card can be played, or an activated ability used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Speed {
+    /// On your own turn, while nothing is waiting to resolve.
+    #[default]
+    Normal,
+    /// Also in response, whenever you may respond.
+    Response,
+}
+
+impl Speed {
+    pub fn is_normal(&self) -> bool {
+        *self == Speed::Normal
     }
 }
 

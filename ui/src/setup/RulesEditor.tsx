@@ -143,6 +143,12 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
               Description
               <input value={p.description} maxLength={200} disabled={disabled} onChange={(e) => setPhase(i, { ...p, description: e.target.value })} />
             </label>
+            {rules.turn.responses?.enabled && (
+              <label className="check" title="Before this phase ends, the other players may respond">
+                <input type="checkbox" aria-label={`Respond before ${p.name} ends`} checked={!!p.responseWindow} disabled={disabled} onChange={(e) => setPhase(i, { ...p, responseWindow: e.target.checked || undefined })} />
+                Respond before it ends
+              </label>
+            )}
             <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
             <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
               Remove
@@ -169,6 +175,48 @@ export function RulesEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; 
           <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
           Tapped cards untap when their controller's turn starts
         </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Responding</legend>
+        <p className="muted small">
+          With responding on, nothing waiting to resolve happens until every player has passed on it. Players respond with cards whose card type has Response speed, and with abilities set to Response speed. Traps are abilities that can be used while the card is face down.
+        </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!rules.turn.responses?.enabled}
+            disabled={disabled}
+            onChange={(e) => set({ turn: { ...rules.turn, responses: e.target.checked ? { enabled: true, resolve: rules.turn.responses?.resolve, autoPass: rules.turn.responses?.autoPass } : undefined } })}
+          />
+          Players may respond to each other's actions
+        </label>
+        {rules.turn.responses?.enabled && (
+          <>
+            <label>
+              Once everyone passes
+              <select
+                aria-label="Once everyone passes"
+                value={rules.turn.responses.resolve ?? "oneAtATime"}
+                disabled={disabled}
+                onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, resolve: e.target.value as "oneAtATime" | "wholeChain" } } })}
+              >
+                <option value="oneAtATime">The top item resolves, then players may respond again</option>
+                <option value="wholeChain">Everything waiting resolves</option>
+              </select>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={rules.turn.responses.autoPass ?? true}
+                disabled={disabled}
+                onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, autoPass: e.target.checked } } })}
+              />
+              Skip players who have nothing they could respond with (faster, but shows that they have nothing)
+            </label>
+            <p className="muted small">Tick "Respond before it ends" on a phase above to let players act at the end of that phase.</p>
+          </>
+        )}
       </fieldset>
 
       <fieldset>

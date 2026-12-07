@@ -2,7 +2,7 @@
 
 The engine runs a match of the game a creator defined in Game setup. It lives in `crates/cardforge-core/src/engine/` and has no dependency on the interface, the card renderer or Tauri, so the same code will drive the test bench, the game table and later a multiplayer server.
 
-Status: **Phase 5, milestone 4** (visual effect editor). The engine is headless: there is no match screen for it yet (the test bench is milestone 5). Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects, requirements and payments run since milestone 3 ([scripting.md](scripting.md), [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
+Status: **Phase 7, milestone 1** (responding). The engine is headless; the Test bench (below) runs it, and the game table follows in Phase 7 milestone 2. Abilities, keyword behaviors, the stack, target choices and element costs are described in [mechanics.md](mechanics.md). Custom Lua effects, requirements and payments run since milestone 3 ([scripting.md](scripting.md), [Phase 5 plan](https://claude.ai/artifact/GKiyRVC3L2fKS5GNgZNgqx)).
 
 ## Model
 
@@ -33,11 +33,26 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 
 A game without phases has one unnamed phase called "Turn".
 
+## Responding
+
+With **Rules > Responding** on (`turn.responses.enabled`), players can answer each other's actions. Off is the default, and then nothing below happens: the stack resolves on its own, exactly as before. Code: `engine/priority.rs`; tests: `tests/responses.rs`.
+
+- **Speed.** A card type has a speed (`speed`: `normal` or `response`), and so does every activated ability (`trigger.speed`). Normal: on your own turn while nothing is waiting. Response: also whenever you hold priority.
+- **Windows.** When something is on top of the stack that nobody has answered yet, the next player after its controller gets **priority**. They may play a Response-speed card, use a Response-speed ability, or `Pass`. Responding puts the new item on top and the passing starts over; priority then goes to the player after the responder. When every player still in the match has passed in a row, the window closes.
+- **Resolving** (`turn.responses.resolve`): `oneAtATime` (default) resolves the top item, and the next item gets its own window; `wholeChain` resolves everything that was waiting once.
+- **End of a phase.** A phase with `responseWindow: true` opens a window, starting with the player after the active one, before it ends (from Next phase or End turn). After the window, the turn carries on by itself, and End turn keeps going through the remaining phases. A response played there resolves first; the phase then ends without another window.
+- **Auto-pass** (`turn.responses.autoPass`, default on) passes for a player who has nothing they could use: no Response-speed card in hand that could be played, no Response-speed ability that could be used. It is checked on a copy of the match, so nothing changes. It reveals that the player has nothing, and it does not try every choice of payment cards (a card that can only be paid by picking cards is not seen). Turn it off to always ask.
+- While a window is open only `Pass`, the priority holder's responses, `Choose`, `Concede` and developer commands are accepted; anything else is refused with "waiting for Player N to respond or pass".
+- **Traps.** An activated ability with `fromFaceDown: true` can be used while its card is face down; using it turns the card face up first (which sets off "turned face up" abilities). Combine it with Response speed and a card played face down.
+- **Negate.** `cardforge.negate` cancels the stack entry this ability responds to (each entry records `respondsTo`, the entry under it when it went on the stack, skipping internal "after it is played" entries). Options: only an opponent's (default) or anyone's, only from one card type, and a zone to move its card to. A negated ability shows in the log as "<ability> did nothing: it was negated."
+- The view adds `responses`, `priority` (holder and who has passed) and, per stack entry, `respondsTo` and `answered`. A player's view never lists what the other player could respond with.
+- Everything stays deterministic: Pass is a recorded command, and replays reproduce response matches.
+
 ## Playing a card
 
 `PlayCard { instance, zone, onto, payment, poolPayment }` checks, in order:
 
-1. The acting player controls the card, it is in their hand zone, and it is their turn (developer matches skip the turn check).
+1. The acting player controls the card, it is in their hand zone, and it is their turn (developer matches skip the turn check). With responding on, while a window is open only the priority holder may play, and only Response-speed cards (see [Responding](#responding)).
 2. The target zone is allowed: the card type's play zones, or any zone with the Play role when the type sets none. The default is the first allowed zone. A full zone (its card limit reached) refuses, unless the card is placed on another (`onto`, evolution).
 3. **Summoning requirements**, from the card type and the card's own Summoning requirements field:
    - *Pay a resource*: a fixed amount or the card's own cost (summed over its cost fields, with cost changes from effects). Several payments of one resource add up, and the resource may not go below its minimum.
@@ -60,7 +75,7 @@ Abilities, the stack and choices run here too; the full order is in [mechanics.m
 
 ## Developer test matches
 
-`developer_mode: true` is the hotseat testing mode from the project instructions. It allows either player to act at any time, the all-seeing `Viewer::Developer`, and these commands: `Draw`, `MoveCard`, `Shuffle`, `AdjustResource`, `AdjustPool` and `SetValue` (a `null` value restores the printed value). Outside developer mode these commands and the developer view are refused.
+`developer_mode: true` is the hotseat testing mode from the project instructions. It allows either player to act at any time, the all-seeing `Viewer::Developer`, and these commands (also while a response window is open): `Draw`, `MoveCard`, `Shuffle`, `AdjustResource`, `AdjustPool` and `SetValue` (a `null` value restores the printed value). Outside developer mode these commands and the developer view are refused.
 
 ## The test bench
 
@@ -71,6 +86,7 @@ The **Test bench** screen runs one developer match on the open project (`engine:
 - Both players' zones are drawn with the project's own templates and in-match values. Clicking a card shows it larger with its keywords, changed values and counters, and offers Play (with zone, "on top of" and pay-with-cards options), Discard, its activated abilities, and developer tools (move to any zone, set a value).
 - Resources and element pools have − and + buttons; decks have Draw and Shuffle.
 - A pending choice appears above the table: tick options in the list or click the cards themselves, then Confirm.
+- With responding on, a Respond panel says who may respond and to what, with a Pass button. **Follow the turn** also follows priority. Response-speed abilities are marked "(response)", and the stack shows what each entry responds to.
 - "Waiting to resolve" lists the stack (top first) and the log lists every event, newest first.
 - A refused command is shown as a message and changes nothing (`BenchView.error`).
 - **Restart** replays the same cards and seed on the project as it is now, so edited cards and effects are picked up. **New match** returns to the setup.
@@ -95,4 +111,4 @@ Commands and events are tagged JSON (`{"type": "playCard", "instance": 12, "zone
 
 ## Tests
 
-`crates/cardforge-core/tests/mechanics.rs` covers abilities (see [mechanics.md](mechanics.md)). `crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone. It also covers the bench (refused commands, restarts), the demo decks (complete, one legendary each, playable) and the demo combat (Fighter attacks, Swift, Pyra, Stone Brute's and Nerissa's subtype auras).
+`crates/cardforge-core/tests/mechanics.rs` covers abilities (see [mechanics.md](mechanics.md)). `tests/responses.rs` covers responding: games with responses off are unchanged, an Instant negates a Spell, passing lets it resolve, normal-speed cards and abilities are refused in response, a quick ability answers damage, a trap springs from face down, both resolving styles, end-of-phase windows with and without auto-pass, "negate" options, replays and hidden information. `crates/cardforge-core/tests/engine.rs` runs matches on the demo game: setup, phases, generation and draws, the draw phase setting, paying costs, every requirement kind with readable failures, zone limits, state checks and their validation, resource and empty-deck win conditions, hand size, conceding, developer-only commands, hidden information, visibility after playing, replays (including through JSON), match setup errors, and a game with no phases or resources and a shared play zone. It also covers the bench (refused commands, restarts), the demo decks (complete, one legendary each, playable) and the demo combat (Fighter attacks, Swift, Pyra, Stone Brute's and Nerissa's subtype auras).
