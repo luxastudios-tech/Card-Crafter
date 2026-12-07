@@ -1,5 +1,6 @@
 // Small form controls used by the setup editors.
 import type { Asset } from "../api/types";
+import { ImageSelect } from "../components/ImageSelect";
 
 export function NumberInput({
   label,
@@ -55,15 +56,7 @@ export function IconPicker({ value, assets, onChange, disabled }: { value: strin
   return (
     <label>
       Icon
-      <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} disabled={disabled}>
-        <option value="">No icon</option>
-        {images.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.originalFilename} ({a.kind})
-          </option>
-        ))}
-        {value && !images.some((a) => a.id === value) && <option value={value}>(missing asset)</option>}
-      </select>
+      <ImageSelect label="Icon" kind="icons" value={value} images={images} onChange={onChange} disabled={disabled} emptyLabel="No icon" optionLabel={(a) => `${a.originalFilename} (${a.kind})`} />
     </label>
   );
 }

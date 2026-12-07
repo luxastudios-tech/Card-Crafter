@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Asset, RulesetImportOptions, RulesetImportReport, RulesetPreview, SetupItem, SetupKind, SetupSnapshot, Usage } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
+import { useAssetsRefresh } from "../components/ImageSelect";
 import { Check, MoveButtons, moveItem } from "../setup/controls";
 import {
   CardTypeEditor,
@@ -109,6 +110,7 @@ export function GameSetup() {
   const { project } = useApp();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
+  useAssetsRefresh(setAssets);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState<Tab>("cardType");
   const [error, setError] = useState<string | null>(null);

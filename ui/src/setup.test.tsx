@@ -20,6 +20,7 @@ const mockApi = vi.hoisted(() => ({
   removeDemoContent: vi.fn(),
   listCards: vi.fn(),
   queryCards: vi.fn(),
+  importAssets: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 
@@ -27,7 +28,8 @@ vi.mock("./api/client", async (orig) => {
   const actual = await orig<typeof import("./api/client")>();
   return { ...actual, api: mockApi };
 });
-vi.mock("./api/dialogs", () => ({ dialogs: { pickRuleset: vi.fn(), saveRuleset: vi.fn() } }));
+const mockDialogs = vi.hoisted(() => ({ pickRuleset: vi.fn(), saveRuleset: vi.fn(), pickFiles: vi.fn() }));
+vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
 
 import { App } from "./App";
 
@@ -58,6 +60,7 @@ const emptySnapshot = (): SetupSnapshot => ({
 
 beforeEach(() => {
   Object.values(mockApi).forEach((f) => f.mockReset());
+  Object.values(mockDialogs).forEach((f) => f.mockReset());
   mockApi.getAppInfo.mockResolvedValue(info);
   mockApi.getConfig.mockResolvedValue(config);
   mockApi.currentProject.mockResolvedValue(projectView);
@@ -107,6 +110,34 @@ describe("game setup", () => {
     expect(item.name).toBe("Air");
     const earth = demoSnapshot().elements.find((e) => e.name === "Earth")!;
     expect(item.data.relations).toEqual({ [earth.id]: "strong" });
+  });
+
+  it("uploads an icon straight from the icon dropdown", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Elements/ }));
+    await user.click(await screen.findByRole("button", { name: "New element" }));
+    const icon = screen.getByRole("combobox", { name: "Icon" });
+    expect(within(icon).getAllByRole("option")[0]).toHaveTextContent("Upload image…");
+    const asset = { id: "a-1", kind: "icons", relativePath: "assets/icons/wind.png", originalFilename: "wind.png", sha256: "x", sizeBytes: 1, mime: "image/png", importedAt: "2026-01-01" };
+    mockDialogs.pickFiles.mockResolvedValue(["C:/pics/wind.png"]);
+    mockApi.importAssets.mockResolvedValue([{ source: "C:/pics/wind.png", outcome: { status: "imported", asset }, error: null }]);
+    mockApi.listAssets.mockResolvedValue([asset]);
+    await user.selectOptions(icon, "Upload image…");
+    expect(mockApi.importAssets).toHaveBeenCalledWith(["C:/pics/wind.png"], "icons", "rename", false);
+    expect(await screen.findByRole("option", { name: "wind.png (icons)", selected: true })).toBeInTheDocument();
+  });
+
+  it("keeps the icon unchanged when the upload is cancelled", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Elements/ }));
+    await user.click(await screen.findByRole("button", { name: "New element" }));
+    mockDialogs.pickFiles.mockResolvedValue([]);
+    const icon = screen.getByRole("combobox", { name: "Icon" });
+    await user.selectOptions(icon, "Upload image…");
+    expect(mockApi.importAssets).not.toHaveBeenCalled();
+    expect(icon).toHaveValue("");
   });
 
   it("shows save errors from the core", async () => {
