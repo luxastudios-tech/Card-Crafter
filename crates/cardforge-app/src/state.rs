@@ -20,6 +20,8 @@ pub struct AppState {
     project: Mutex<Option<Project>>,
     /// The effect test bench match, if one is running.
     pub bench: Mutex<Option<cardforge_core::engine::bench::Bench>>,
+    /// The game table match (Game Studio > Play), if one is running.
+    pub table: Mutex<Option<cardforge_core::engine::bench::Bench>>,
     pub startup_notices: Vec<ConfigNotice>,
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
@@ -82,6 +84,7 @@ impl AppState {
             config: Mutex::new(config),
             project: Mutex::new(None),
             bench: Mutex::new(None),
+            table: Mutex::new(None),
             startup_notices: notices,
             _log_guard: guard,
         })

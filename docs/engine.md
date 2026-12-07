@@ -94,6 +94,18 @@ The **Test bench** screen runs one developer match on the open project (`engine:
 
 App commands: `start_test_match`, `test_match_view`, `test_match_command`, `restart_test_match`, `end_test_match`, `demo_decks`.
 
+## The game table
+
+**Game Studio** (`/game`, `routes/GameTable.tsx`) is where a game is played. It runs one match per open project, separate from the test bench match (`AppState.table`), on the same engine and `Bench` wrapper. `BenchSetup.developer` picks the mode; it defaults to `true`, so older callers still get a developer match.
+
+- **Two players, one device** (`developer: false`): a normal match. The engine refuses the developer view and developer commands, so each player only ever receives their own view. `BenchView.toAct` names who must act now (the player choosing, else the player who may respond, else the active player). When it is not the player at the device, the table shows only a "Pass the device to Player N" screen; nothing private is on screen until that player presses "I'm Player N, show my cards". Opening the screen on a running match also starts at that screen.
+- **Developer testing** (`developer: true`): the hotseat testing mode with every tool of the test bench (acting player, follow the turn, see both hands, draw, adjust resources, move cards, set values), plus a seed and decks that break the rules.
+- The player at the device sits at the bottom; the other players' sides are mirrored at the top, and shared zones and the stack are in the middle. Each side has a playmat with play zones in the middle, piles in a side column, and the hand at the player's edge. Zones show as a pile (top card or card back, and a count), a row, or a fan. All of this comes from the game rules' table settings (see [game-setup.md](game-setup.md#table)); zones are placed by role when nothing is set.
+- A card dragged from a hand can be dropped on a zone it may be played to (the type's play zones, else play-role zones). The drop sends the same `playCard` command as the Play button; payment cards and "on top of" are still picked in the card details.
+- The turn bar lists the phases with the current one highlighted, with Next phase and End turn (only for the active player, and not while a choice or a response is pending), Concede, Restart and New match. Choices, the Respond panel, card details and the log sit beside the table, reusing the test bench pieces.
+
+App commands: `start_table_match`, `table_match_view`, `table_match_command`, `restart_table_match`, `end_table_match`.
+
 ## Hidden information
 
 Players only receive a `MatchView`, built by `engine::view`:

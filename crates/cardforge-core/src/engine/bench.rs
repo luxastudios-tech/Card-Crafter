@@ -22,6 +22,14 @@ pub struct BenchSetup {
     pub seed: Option<u64>,
     #[serde(default)]
     pub first_player: Option<usize>,
+    /// Developer test match (both hands, developer commands). False: a
+    /// hotseat match with the rules and hidden information enforced.
+    #[serde(default = "yes")]
+    pub developer: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub struct Bench {
@@ -41,6 +49,9 @@ pub struct BenchView {
     pub commands: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The player who must act now: the one choosing, then the one who may
+    /// respond, else the active player. The table hands the device to them.
+    pub to_act: usize,
 }
 
 fn engine(e: EngineError) -> CoreError {
@@ -72,7 +83,7 @@ impl Bench {
                 seed,
                 decks: setup.decks,
                 first_player: setup.first_player,
-                developer_mode: true,
+                developer_mode: setup.developer,
             },
         )
         .map_err(engine)?;
@@ -98,6 +109,7 @@ impl Bench {
             decks: record.setup.decks.clone(),
             commands: record.commands.len(),
             error,
+            to_act: self.to_act(),
         })
     }
 
@@ -115,6 +127,15 @@ impl Bench {
             .err()
             .map(|e| e.to_string());
         self.view(viewer, error)
+    }
+
+    pub fn to_act(&self) -> usize {
+        let s = self.game.state();
+        s.choice
+            .as_ref()
+            .map(|c| c.player)
+            .or(s.priority.as_ref().map(|p| p.player))
+            .unwrap_or(s.active_player)
     }
 
     pub fn game(&self) -> &Game {

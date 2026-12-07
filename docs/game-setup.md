@@ -36,6 +36,18 @@ Requirements are validated now (every resource, zone, type and element they name
 
 Each zone has a key, a name, a role (deck, hand, play area, discard, other; at most one deck and one hand), who can see its cards (everyone, owner only, nobody), whether order matters, whether it is shared by all players, and an optional card limit. The visibility setting is what the engine will use to enforce hidden information.
 
+### Table
+
+Rules > **Table** sets how the game table looks and where zones sit (`rules.table`). Everything is optional; an untouched table is left out of the rules file.
+
+- **Card back**: the image shown for cards a player may not see (decks, the opponent's hand, face-down cards). Without one, a plain patterned back is drawn.
+- **Table background** image with a fit (fill, show whole, repeat), and a **background color**.
+- **Playmat** image and color, drawn under each player's side.
+- **Zone color**, **zone outline**, **text color**, **highlight color** (whose turn it is, selected cards, drop targets), and a **font** installed on the computer.
+- **Zone placement**: for each zone, where it sits on its owner's side (middle, side column, player's edge) and how its cards are shown (pile, row, fan). "By role" places hands at the edge as a fan, decks and discard piles in the side column as piles, and play areas in the middle as rows. Shared zones always sit in the middle of the table.
+
+A small preview beside the settings shows the colors and images. The card back and the table images are references like any other: an image in use cannot be deleted, and addon export carries them. A full drag-and-drop table designer is planned as a separate milestone.
+
 ## References and deleting
 
 Items refer to each other: a card type names requirements and zones, a requirement names resources, zones, types and elements, a card names its type, elements, keywords, rarity and resources, rules name resources, zones and rarities, and elements and resources can name an icon asset.

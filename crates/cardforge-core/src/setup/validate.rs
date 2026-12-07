@@ -739,6 +739,28 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
 }
 
 pub fn rules(r: &GameRules) -> CoreResult<()> {
+    let t = &r.table.theme;
+    for (c, what) in [
+        (&t.background_color, "table background color"),
+        (&t.mat_color, "table playmat color"),
+        (&t.zone_color, "table zone color"),
+        (&t.zone_border_color, "table zone outline color"),
+        (&t.text_color, "table text color"),
+        (&t.accent_color, "table highlight color"),
+    ] {
+        if let Some(c) = c {
+            color(c, what)?;
+        }
+    }
+    if let Some(f) = &t.font_family {
+        text(f, 60, "table font")?;
+        if f.chars().any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>')) {
+            return Err(bad("table font: use only the font's name"));
+        }
+    }
+    if r.table.zones.len() > 64 {
+        return Err(bad("the table can lay out at most 64 zones"));
+    }
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));
     }

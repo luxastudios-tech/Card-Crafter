@@ -23,6 +23,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "decks", label: "Deck Builder", path: "/decks", available: true, requiresProject: true },
   { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true },
   { id: "bench", label: "Test bench", path: "/bench", available: true, requiresProject: true },
-  { id: "game", label: "Game Studio", path: "/game", available: false, phase: 7, requiresProject: true },
+  { id: "game", label: "Game Studio", path: "/game", available: true, requiresProject: true },
   { id: "settings", label: "Settings", path: "/settings", available: true },
 ];

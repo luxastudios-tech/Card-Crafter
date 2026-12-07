@@ -771,3 +771,65 @@ fn assets_used_as_icons_cannot_be_removed() {
     .unwrap();
     assets::remove(&p, &asset.id, true).expect("unused now");
 }
+
+#[test]
+fn table_look_is_validated_and_its_images_are_in_use() {
+    use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
+    let (d, p) = new_project();
+    let mut r = basic_rules();
+    r.table.theme.background_color = Some("green".into());
+    let err = setup::save_rules(&p, &r).unwrap_err();
+    assert!(err.to_string().contains("table background color"), "{err}");
+    r.table.theme.background_color = Some("#1d6b3a".into());
+    r.table.theme.font_family = Some("Georgia; color: red".into());
+    assert!(setup::save_rules(&p, &r).is_err());
+    r.table.theme.font_family = Some("Georgia".into());
+    r.table.card_back_asset_id = Some("missing".into());
+    assert!(setup::save_rules(&p, &r).is_err(), "the card back must exist");
+
+    // A real image as card back and background: removing it is blocked.
+    let file = d.path().join("back.png");
+    std::fs::write(
+        &file,
+        [
+            0x89u8, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99,
+            0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ],
+    )
+    .unwrap();
+    let asset = match assets::import(
+        &p,
+        &file,
+        AssetKind::Backgrounds,
+        ImportOptions {
+            on_conflict: ConflictPolicy::Rename,
+            allow_duplicate: false,
+        },
+    )
+    .unwrap()
+    {
+        ImportOutcome::Imported { asset } => asset,
+        other => panic!("{other:?}"),
+    };
+    r.table.card_back_asset_id = Some(asset.id.clone());
+    r.table.theme.background_asset_id = Some(asset.id.clone());
+    r.table.zones.insert(
+        "deck".into(),
+        ZoneLayout {
+            area: TableArea::Main,
+            display: ZoneDisplay::Row,
+        },
+    );
+    setup::save_rules(&p, &r).unwrap();
+    let err = assets::remove(&p, &asset.id, true).unwrap_err();
+    assert!(err.to_string().contains("card back"), "{err}");
+
+    // The table round-trips, and an untouched table is left out of the rules.
+    let snap = setup::snapshot(p.db()).unwrap();
+    assert_eq!(snap.rules.table, r.table);
+    let plain = serde_json::to_value(basic_rules()).unwrap();
+    assert!(plain.get("table").is_none());
+}

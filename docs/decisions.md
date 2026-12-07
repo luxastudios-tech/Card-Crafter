@@ -4,6 +4,8 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | The game table's look and zone placement live in the game rules (`rules.table`), drawn by one table renderer; a later table designer edits the same data | Requested by the project owner (custom table looks); one format for the editor preview, the Play screen and the published game |
+| 2026-12-07 | The game table runs its own match, separate from the test bench; hotseat matches use the engine's player views only, with a hand-over screen between players | Hidden information is enforced by the engine, not hidden visually; testing on the bench does not end a game in progress |
 | 2026-12-07 | Addon updates compare three copies (as installed, as now, the new version): untouched items update, items only the person changed are kept, items both changed default to keep mine with take theirs or keep both offered; items the new version drops are removed only if untouched and unused | An update never overwrites the user's work without a choice and a confirmation |
 | 2026-12-07 | An updated template is published as a new version; cards stay on their version until the person applies it (Review update) | An addon update never changes how existing cards look by itself |
 | 2026-12-07 | Removing an addon keeps every item the person changed or something still uses, as an ordinary project item, and says why; it is refused while another installed addon depends on it | Removal never deletes user work or breaks another addon |

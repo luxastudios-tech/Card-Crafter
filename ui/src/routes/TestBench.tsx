@@ -51,23 +51,23 @@ function loadSetup(projectId: string): SavedSetup {
 }
 
 /** One card id per copy, leaving out cards no longer in the project. */
-function expand(entries: DeckEntry[], cards: Card[]): string[] {
+export function expand(entries: DeckEntry[], cards: Card[]): string[] {
   const live = new Set(cards.map((c) => c.id));
   return entries.flatMap((e) => (live.has(e.cardId) ? Array<string>(Math.max(0, e.count)).fill(e.cardId) : []));
 }
 
-const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
-const playerName = (p: number) => `Player ${p + 1}`;
+export const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
+export const playerName = (p: number) => `Player ${p + 1}`;
 
 /** What a player sees in an option list. */
-function optionLabel(o: OptionView): string {
+export function optionLabel(o: OptionView): string {
   if (o.type === "label") return o.label;
   return o.type === "player" ? playerName(o.player) : o.name ?? `Hidden card #${o.instance}`;
 }
 
 // ------------------------------------------------------------------ setup
 
-function DeckChoice({ index, decks, reports, value, onChange }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void }) {
+export function DeckChoice({ index, decks, reports, value, onChange }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void }) {
   const deck = decks.find((d) => d.id === value);
   const report = deck ? reports[deck.id] : undefined;
   return (
@@ -106,7 +106,7 @@ function DeckChoice({ index, decks, reports, value, onChange }: { index: number;
 
 // ------------------------------------------------------------------ match
 
-interface Ctx {
+export interface Ctx {
   snap: SetupSnapshot;
   cards: Map<string, Card>;
   view: MatchView;
@@ -117,11 +117,11 @@ interface Ctx {
 }
 
 /** A card's name, or how a face-down card the viewer may not see is called. */
-function cardName(c: MatchCardView): string {
+export function cardName(c: MatchCardView): string {
   return c.hidden ? "Face-down card" : c.name;
 }
 
-function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
+export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
@@ -199,7 +199,7 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
   );
 }
 
-function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
+export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
   const printed = ctx.cards.get(c.cardId);
@@ -454,7 +454,7 @@ function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (c
   );
 }
 
-function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void }) {
+export function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void }) {
   const choice = view.choice!;
   const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : o.type === "player" ? -1 - o.player : -1000 - o.index);
   const labels = choice.options.length > 0 && choice.options.every((o) => o.type === "label");

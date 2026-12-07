@@ -103,7 +103,7 @@ const goodReport: DeckReport = { valid: true, size: 15, minSize: 15, maxSize: 40
 // The Earth deck is made to break the rules here.
 const badReport: DeckReport = { ...goodReport, valid: false, problems: [{ kind: "tooFew", message: "the deck has 15 cards; it needs at least 20" }] };
 
-const bench = (view: MatchView, error?: string): BenchView => ({ view, seed: 42, decks: [[], []], commands: 0, error });
+const bench = (view: MatchView, error?: string): BenchView => ({ view, seed: 42, decks: [[], []], commands: 0, error, toAct: view.choice ? view.choice.player : view.priority ? view.priority.player : view.activePlayer });
 
 beforeEach(() => {
   Object.values(mockApi).forEach((f) => f.mockReset());

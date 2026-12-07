@@ -449,6 +449,147 @@ pub struct GameRules {
     /// Default way element costs are paid; card types can override it.
     #[serde(skip_serializing_if = "is_pool")]
     pub element_payment: ElementPayment,
+    /// How the game table shows the zones, and the card back.
+    #[serde(skip_serializing_if = "TableLayout::is_default")]
+    pub table: TableLayout,
+}
+
+/// The game table's layout. Everything is optional: zones are placed by
+/// their role when nothing is set.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TableLayout {
+    /// Asset shown for cards a player may not see (decks, face-down cards,
+    /// the opponent's hand). None: a plain back in the game's colors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_back_asset_id: Option<String>,
+    /// Zone id -> where and how it is shown.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub zones: std::collections::BTreeMap<String, ZoneLayout>,
+    /// Colors, images and fonts of the table.
+    #[serde(skip_serializing_if = "TableTheme::is_default")]
+    pub theme: TableTheme,
+}
+
+/// How the game table looks. Every field is optional: unset fields use the
+/// app's own table look. Colors are CSS colors such as `#1d6b3a`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TableTheme {
+    /// Color behind everything.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_color: Option<String>,
+    /// Image behind everything (a wooden table, a coffee shop...).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "is_cover")]
+    pub background_fit: BackgroundFit,
+    /// Playmat drawn under each player's side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mat_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mat_asset_id: Option<String>,
+    /// Fill and outline of zone frames.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zone_border_color: Option<String>,
+    /// Text on the table (zone names, counts, the turn bar).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
+    /// Highlights: whose turn it is, playable cards, drop targets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
+    /// A font family name installed on the player's computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+}
+
+impl TableTheme {
+    pub fn is_default(&self) -> bool {
+        *self == TableTheme::default()
+    }
+    /// Every asset the theme uses, with what it is used for.
+    pub fn assets(&self) -> Vec<(&'static str, &str)> {
+        let mut out = vec![];
+        if let Some(a) = &self.background_asset_id {
+            out.push(("table background", a.as_str()));
+        }
+        if let Some(a) = &self.mat_asset_id {
+            out.push(("table playmat", a.as_str()));
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackgroundFit {
+    /// Fill the window, cropping the image if needed.
+    #[default]
+    Cover,
+    /// Show the whole image.
+    Contain,
+    /// Repeat the image.
+    Tile,
+}
+
+fn is_cover(f: &BackgroundFit) -> bool {
+    *f == BackgroundFit::Cover
+}
+
+impl TableLayout {
+    pub fn is_default(&self) -> bool {
+        *self == TableLayout::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ZoneLayout {
+    #[serde(skip_serializing_if = "is_auto_area")]
+    pub area: TableArea,
+    #[serde(skip_serializing_if = "is_auto_display")]
+    pub display: ZoneDisplay,
+}
+
+fn is_auto_area(a: &TableArea) -> bool {
+    *a == TableArea::Auto
+}
+
+fn is_auto_display(d: &ZoneDisplay) -> bool {
+    *d == ZoneDisplay::Auto
+}
+
+/// Where a zone sits on each player's side of the table.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TableArea {
+    /// By role: hand at the edge, decks and discard piles at the side,
+    /// play zones in the middle.
+    #[default]
+    Auto,
+    /// The middle of the player's side (play zones).
+    Main,
+    /// The column beside it (piles).
+    Side,
+    /// The player's edge of the table (hands).
+    Edge,
+}
+
+/// How a zone's cards are drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ZoneDisplay {
+    /// By role: decks and discard piles as piles, hands fanned, the rest in rows.
+    #[default]
+    Auto,
+    /// A stack showing its top card (or the card back) and a count.
+    Pile,
+    /// Cards side by side, wrapping to more rows.
+    Row,
+    /// Cards overlapping like a hand.
+    Fan,
 }
 
 fn is_pool(p: &ElementPayment) -> bool {
@@ -481,6 +622,7 @@ impl Default for GameRules {
             deck: DeckRules::default(),
             state_checks: vec![],
             element_payment: ElementPayment::Pool,
+            table: TableLayout::default(),
         }
     }
 }
