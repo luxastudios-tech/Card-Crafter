@@ -74,6 +74,19 @@ CREATE INDEX cards_template ON cards(template_id)
 
 A card type's default template is `templateId` in its `data`. See [templates.md](templates.md). Full DDL: [`0004_templates.sql`](../crates/cardforge-core/migrations/0004_templates.sql).
 
+## Schema version 6 (addons)
+
+```sql
+addons(id PRIMARY KEY, version, name, type CHECK (type IN ('game','pack')), manifest JSON, package_hash,
+       installed_at, updated_at)
+addon_items(addon_id REFERENCES addons ON DELETE CASCADE, item_key, kind, item_id,
+            base_version, base_hash, base_data JSON,       -- name and data as installed, and their SHA-256
+            PRIMARY KEY (addon_id, item_key))
+CREATE INDEX addon_items_item ON addon_items(kind, item_id)
+```
+
+Which addon an item came from, and what it looked like when installed. See [addons.md](addons.md). Full DDL: [`0006_addons.sql`](../crates/cardforge-core/migrations/0006_addons.sql). Version 5 is the Deck Builder's.
+
 ## Conventions for later phases
 
 Effects, decks and matches get their own migrations in the phase that needs them. Every table follows these rules:

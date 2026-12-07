@@ -46,6 +46,7 @@
 | Cards | Search matches word prefixes, not parts of words (searching "pup" finds "Pup" but "up" does not) | Expected FTS5 behavior | None planned |
 | Cards | Filters and sorting run in memory over all matching cards | About 70 ms at 10,000 cards; would slow down for very large projects | Add indexed generated columns if needed |
 | Cards | Import cannot pick individual rows; every valid row is imported | Delete unwanted cards afterwards (they go to the trash) | Add row selection if needed |
-| Addons | Addon files can be checked by the core (`addons::inspect`) but not installed, exported or seen in the app yet | Nothing to use in the app until milestone 2 | Addons milestones 2 to 6 ([addons.md](addons.md)) |
+| Addons | Addons can be installed but not yet exported, updated or removed; installing an addon that is already installed is refused | To try a newer version, restore the pre-addon backup first | Addons milestones 3 to 5 ([addons.md](addons.md)) |
+| Addons | There is no example addon to download yet | Testing an install needs a hand-built `.cfaddon` | Milestone 3 (export) and milestone 6 (an original example addon) |
 | Addons | Any text value in addon content that equals an item key exactly is treated as a reference | A description that is exactly `element.fire` would be read as a reference | Keys look like `kind.name`, so clashes are unlikely; revisit if it happens |
 | Addons | The author named in an addon is not verified | An addon could claim to be by someone else; its scripts are still sandboxed | Signing with public distribution (Phase 9) |
