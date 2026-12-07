@@ -261,7 +261,20 @@ export function keywordNames(card: CardLike, fieldId: string | null, snap: Setup
   const ty = cardType(snap, card.cardTypeId)?.data;
   const f = fieldId ? field(ty, fieldId) : ty?.fields.find((x) => x.kind === "keywords");
   if (!f) return [];
-  return asList(card.values[f.id]).map((id) => snap.keywords.find((k) => k.id === id)?.name ?? "").filter(Boolean);
+  const raw = card.values[f.id];
+  const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return entries
+    .map((x) => {
+      if (typeof x === "string") return snap.keywords.find((k) => k.id === x)?.name ?? "";
+      if (x && typeof x === "object" && "id" in x) {
+        const e = x as { id: unknown; values?: Record<string, unknown> };
+        const name = snap.keywords.find((k) => k.id === e.id)?.name ?? "";
+        const vals = Object.values(e.values ?? {}).map(String);
+        return name ? [name, ...vals].join(" ") : "";
+      }
+      return "";
+    })
+    .filter(Boolean);
 }
 
 /** The image asset a component shows (card field, else fixed asset). */

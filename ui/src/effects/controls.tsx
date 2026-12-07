@@ -1,0 +1,389 @@
+// Small pickers shared by the condition editor and the ability editor.
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import type { CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
+import { ANY_ELEMENT } from "../api/types";
+import { SOURCE_LABELS } from "./library";
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export function Pick({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  empty,
+  missing = "missing",
+}: {
+  label: string;
+  value: string | null | undefined;
+  options: Option[];
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  /** Label of an empty choice; without it there is none. */
+  empty?: string;
+  missing?: string;
+}) {
+  const v = value ?? "";
+  const known = options.some((o) => o.value === v) || (empty !== undefined && v === "");
+  return (
+    <label>
+      {label}
+      <select value={v} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {!known && <option value={v}>{v ? `${v} (${missing})` : "Choose…"}</option>}
+        {empty !== undefined && <option value="">{empty}</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const items = (list: { id: string; name: string }[]): Option[] => list.map((x) => ({ value: x.id, label: x.name }));
+
+export const zoneOptions = (snap: SetupSnapshot): Option[] => snap.rules.zones.map((z) => ({ value: z.id, label: z.name }));
+export const phaseOptions = (snap: SetupSnapshot): Option[] => snap.rules.phases.map((p) => ({ value: p.id, label: p.name }));
+export const resourceOptions = (snap: SetupSnapshot) => items(snap.resources);
+export const elementOptions = (snap: SetupSnapshot, any = false): Option[] => [...(any ? [{ value: ANY_ELEMENT, label: "Any element" }] : []), ...items(snap.elements)];
+export const keywordOptions = (snap: SetupSnapshot) => items(snap.keywords);
+export const cardTypeOptions = (snap: SetupSnapshot) => items(snap.cardTypes);
+
+/** Number fields of every card type (fields are matched by key across types). */
+export function numberFieldOptions(snap: SetupSnapshot, kinds: string[] = ["number"]): Option[] {
+  const out: Option[] = [];
+  for (const t of snap.cardTypes)
+    for (const f of t.data.fields)
+      if (kinds.includes(f.kind) && !out.some((o) => o.value === f.id)) out.push({ value: f.id, label: `${f.label} (${f.id})` });
+  return out;
+}
+
+export const OWNER_OPTIONS: Option[] = [
+  { value: "self", label: "Yours" },
+  { value: "opponent", label: "Opponent's" },
+  { value: "any", label: "Anyone's" },
+];
+
+export const COMPARISON_OPTIONS: Option[] = [
+  { value: "atLeast", label: "At least" },
+  { value: "atMost", label: "At most" },
+  { value: "exactly", label: "Exactly" },
+];
+
+export function Num({ label, value, onChange, min, max, disabled, step }: { label: string; value: number | null | undefined; onChange: (v: number) => void; min?: number; max?: number; disabled?: boolean; step?: number }) {
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        className="narrow"
+        value={value ?? ""}
+        min={min}
+        max={max}
+        step={step ?? 1}
+        disabled={disabled}
+        onChange={(e) => {
+          if (e.target.value === "") return;
+          const n = Number(e.target.value);
+          if (!Number.isNaN(n)) onChange(n);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Which cards: zone, owner, type, element, keyword, value and more. */
+export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean }) {
+  const set = (patch: Partial<CardFilter>) => {
+    const next: CardFilter = { ...value, ...patch };
+    for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || next[k] === false) delete next[k];
+    onChange(next);
+  };
+  const fields = numberFieldOptions(snap);
+  return (
+    <div className="row wrap">
+      <Pick label="Zone" value={value.zone ?? ""} empty="Any play zone" options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => set({ zone })} />
+      <Pick label="Whose" value={value.owner ?? "any"} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => set({ owner: o === "any" ? undefined : (o as Owner) })} />
+      <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
+      <Pick label="Element" value={value.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => set({ elementId })} />
+      <Pick label="Keyword" value={value.keywordId ?? ""} empty="Any keyword" options={keywordOptions(snap)} disabled={disabled} onChange={(keywordId) => set({ keywordId })} />
+      <Pick
+        label="Value"
+        value={value.field?.field ?? ""}
+        empty="Any value"
+        options={fields}
+        disabled={disabled}
+        onChange={(field) => set({ field: field ? { field, comparison: value.field?.comparison ?? "atLeast", value: value.field?.value ?? 1 } : undefined })}
+      />
+      {value.field && (
+        <>
+          <Pick label="Compare" value={value.field.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => set({ field: { ...value.field!, comparison: c as Comparison } })} />
+          <Num label="Than" value={value.field.value} disabled={disabled} onChange={(n) => set({ field: { ...value.field!, value: n } })} />
+        </>
+      )}
+      {allowSelf && (
+        <label className="check">
+          <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
+          Not this card
+        </label>
+      )}
+    </div>
+  );
+}
+
+export const DURATION_OPTIONS: Option[] = [
+  { value: "permanent", label: "Permanently" },
+  { value: "endOfTurn", label: "Until end of turn" },
+  { value: "endOfPhase", label: "Until end of phase" },
+  { value: "turns", label: "For a number of turns" },
+  { value: "whileSourceInZone", label: "While this card stays where it is" },
+];
+
+export function DurationInput({ label, value, onChange, disabled }: { label: string; value: unknown; onChange: (d: Duration) => void; disabled?: boolean }) {
+  const d = (value && typeof value === "object" ? value : { type: "permanent" }) as Duration;
+  return (
+    <span className="row wrap">
+      <Pick label={label} value={d.type} options={DURATION_OPTIONS} disabled={disabled} onChange={(t) => onChange(t === "turns" ? { type: "turns", turns: 1 } : ({ type: t } as Duration))} />
+      {d.type === "turns" && <Num label="Turns" value={d.turns} min={1} disabled={disabled} onChange={(turns) => onChange({ type: "turns", turns: Math.max(1, Math.round(turns)) })} />}
+    </span>
+  );
+}
+
+let cardCache: Promise<Option[]> | null = null;
+/** Project cards (for tokens). */
+export function useCardOptions(): Option[] {
+  const [cards, setCards] = useState<Option[]>([]);
+  useEffect(() => {
+    let live = true;
+    cardCache ??= Promise.resolve()
+      .then(() => api.listCards({}))
+      .then((list) => (list ?? []).map((c) => ({ value: c.id, label: c.name })))
+      .catch(() => {
+        cardCache = null;
+        return [];
+      });
+    void cardCache.then((c) => live && setCards(c));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return cards;
+}
+
+export function forgetCardOptions() {
+  cardCache = null;
+}
+
+/** Where a value comes from: a fixed value, a keyword value or a card's value. */
+type ValueMode = "fixed" | "param" | "field";
+
+export interface ParamScope {
+  snap: SetupSnapshot;
+  /** Keyword parameters (behaviors only). */
+  keywordParams?: KeywordParam[];
+  /** Card references for "a card's value" and "onto": this, trigger, target keys, each. */
+  cardRefs: Option[];
+  cards: Option[];
+}
+
+function modeOf(v: unknown): ValueMode {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    if ("$param" in v) return "param";
+    if ("$field" in v) return "field";
+  }
+  return "fixed";
+}
+
+/** One generated form input for an effect parameter. */
+export function ParamInput({ param, value, onChange, scope, disabled }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean }) {
+  const { snap } = scope;
+  const label = param.label + (param.required ? "" : " (optional)");
+  const empty = param.required ? undefined : param.default !== undefined ? "Default" : "None";
+  const canRef = param.kind === "integer" || param.kind === "number" || param.kind === "text";
+  const mode = modeOf(value);
+  const kwNumber = (scope.keywordParams ?? []).filter((p) => (param.kind === "text" ? true : p.kind === "number"));
+
+  let input = null;
+  if (mode === "param") {
+    input = (
+      <Pick
+        label={label}
+        value={(value as { $param: string }).$param}
+        options={kwNumber.map((p) => ({ value: p.key, label: `Keyword value: ${p.label || p.key}` }))}
+        disabled={disabled}
+        onChange={(k) => onChange({ $param: k })}
+      />
+    );
+  } else if (mode === "field") {
+    const o = value as { $field: string; of?: string };
+    input = (
+      <>
+        <Pick label={`${label}: card`} value={o.of ?? "this"} options={scope.cardRefs} disabled={disabled} onChange={(of) => onChange({ ...o, of })} />
+        <Pick label={`${label}: value`} value={o.$field} options={numberFieldOptions(snap, param.kind === "text" ? ["text", "longText", "number"] : ["number"])} disabled={disabled} onChange={(f) => onChange({ ...o, $field: f })} />
+      </>
+    );
+  } else {
+    const str = typeof value === "string" ? value : "";
+    const setStr = (s: string) => onChange(s === "" && !param.required ? undefined : s);
+    switch (param.kind) {
+      case "integer":
+      case "number":
+        input = (
+          <label>
+            {label}
+            <input
+              type="number"
+              className="narrow"
+              value={typeof value === "number" ? value : ""}
+              placeholder={param.default !== undefined ? String(param.default) : undefined}
+              min={param.min}
+              max={param.max}
+              step={param.kind === "integer" ? 1 : "any"}
+              disabled={disabled}
+              onChange={(e) => onChange(e.target.value === "" ? undefined : param.kind === "integer" ? Math.round(Number(e.target.value)) : Number(e.target.value))}
+            />
+          </label>
+        );
+        break;
+      case "boolean":
+        input = (
+          <label className="check">
+            <input type="checkbox" checked={typeof value === "boolean" ? value : param.default === true} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+            {param.label}
+          </label>
+        );
+        break;
+      case "text":
+        input = (
+          <label>
+            {label}
+            <input value={str} maxLength={200} disabled={disabled} onChange={(e) => setStr(e.target.value)} />
+          </label>
+        );
+        break;
+      case "choice":
+        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: o }))} disabled={disabled} onChange={setStr} />;
+        break;
+      case "field":
+        input = <Pick label={label} value={str} empty={empty} options={numberFieldOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "zone":
+        input = <Pick label={label} value={str} empty={empty} options={zoneOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "resource":
+        input = <Pick label={label} value={str} empty={empty} options={resourceOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "element":
+        input = <Pick label={label} value={str} empty={empty} options={elementOptions(snap, true)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "keyword":
+        input = <Pick label={label} value={str} empty={empty} options={keywordOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "cardType":
+        input = <Pick label={label} value={str} empty={empty} options={cardTypeOptions(snap)} disabled={disabled} onChange={setStr} />;
+        break;
+      case "card":
+        input = <Pick label={label} value={str} empty={empty} options={scope.cards} disabled={disabled} onChange={setStr} />;
+        break;
+      case "targetRef":
+        input = <Pick label={label} value={str} empty={empty} options={scope.cardRefs} disabled={disabled} onChange={setStr} />;
+        break;
+      case "duration":
+        input = <DurationInput label={label} value={value} disabled={disabled} onChange={onChange} />;
+        break;
+      default:
+        input = <span className="muted small">{label}: this kind of setting ({param.kind}) is kept as it is.</span>;
+    }
+  }
+
+  return (
+    <span className="param-input row wrap" title={param.description || undefined}>
+      {input}
+      {canRef && (kwNumber.length > 0 || scope.cardRefs.length > 0) && (
+        <label>
+          From
+          <select
+            aria-label={`${param.label} comes from`}
+            value={mode}
+            disabled={disabled}
+            onChange={(e) => {
+              const m = e.target.value as ValueMode;
+              if (m === "fixed") onChange(param.default);
+              else if (m === "param") onChange({ $param: kwNumber[0]?.key ?? "" });
+              else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
+            }}
+          >
+            <option value="fixed">A fixed value</option>
+            {kwNumber.length > 0 && <option value="param">The keyword&apos;s value</option>}
+            <option value="field">A card&apos;s value</option>
+          </select>
+        </label>
+      )}
+    </span>
+  );
+}
+
+/** Generated form for every parameter of an effect. */
+export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {
+  const shown = effect.params.filter((p) => !skip.includes(p.key));
+  if (shown.length === 0) return null;
+  return (
+    <div className="row wrap param-form">
+      {shown.map((p) => (
+        <ParamInput
+          key={p.key}
+          param={p}
+          value={params[p.key]}
+          scope={scope}
+          disabled={disabled}
+          onChange={(v) => {
+            const next = { ...params };
+            if (v === undefined) delete next[p.key];
+            else next[p.key] = v;
+            onChange(next);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Effect chooser grouped by source; unknown ids stay selectable with a warning. */
+export function EffectPicker({ label, value, effects, onChange, disabled, empty }: { label: string; value: string | null | undefined; effects: LibraryEffect[]; onChange: (id: string) => void; disabled?: boolean; empty?: string }) {
+  const v = value ?? "";
+  const known = effects.some((e) => e.id === v) || (empty !== undefined && v === "");
+  const groups = (["builtin", "official", "project", "custom"] as const).map((s) => ({ s, list: effects.filter((e) => e.source === s) })).filter((g) => g.list.length);
+  return (
+    <label>
+      {label}
+      <select value={v} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {!known && <option value={v}>{v ? `${v} (not installed)` : "Choose…"}</option>}
+        {empty !== undefined && <option value="">{empty}</option>}
+        {groups.map((g) => (
+          <optgroup key={g.s} label={SOURCE_LABELS[g.s]}>
+            {g.list.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Missing or wrong-kind effect, in words; null when fine. */
+export function effectProblem(id: string | null | undefined, effects: LibraryEffect[], kind: LibraryEffect["kind"], loading: boolean): string | null {
+  if (!id || loading) return null;
+  const e = effects.find((x) => x.id === id);
+  if (!e) return `"${id}" is not installed, or it is broken or incompatible. Matches skip it and say so in the log.`;
+  if (e.kind !== kind) return `"${e.name}" is a ${e.kind} effect, but this place needs a ${kind} effect.`;
+  return null;
+}

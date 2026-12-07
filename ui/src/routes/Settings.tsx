@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reloadEffectLibrary } from "../effects/library";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { EffectRegistry, RevealTarget, SettingsPatch, Theme } from "../api/types";
@@ -131,6 +132,7 @@ function ExtensionsPanel() {
     setError(null);
     try {
       setRegistry(await api.discoverEffects());
+      reloadEffectLibrary();
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -146,8 +148,8 @@ function ExtensionsPanel() {
   return (
     <Section title="Effect extensions" actions={<button onClick={() => void load()}>Reload</button>}>
       <p className="muted small">
-        CardForge checks official effects, effects bundled in the open project, and your custom effects folder. Effects are validated here; using
-        them on cards arrives in Phase 5.
+        CardForge checks official effects, effects bundled in the open project, and your custom effects folder. Effects are validated here; the Effects
+        screen of an open project shows them in detail.
       </p>
       {error && <Notice kind="error">{error}</Notice>}
       {registry && (

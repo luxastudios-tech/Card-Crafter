@@ -466,3 +466,62 @@ fn games_without_phases_or_resources_still_run() {
     assert_eq!(g.state().turn, 2);
     assert_eq!(g.state().active_player, 0);
 }
+
+const MOSS_GOLEM: &str = "cf0de007-0000-4000-8000-000000000004";
+const HEALING_RAIN: &str = "cf0de007-0000-4000-8000-000000000007";
+const IRON_BLADE: &str = "cf0de007-0000-4000-8000-000000000008";
+
+fn from_deck(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
+    let find = |z: &str| zone(g, z, p).cards.iter().copied().find(|i| g.state().instances[i].card_id == card);
+    let id = find("deck").or_else(|| find("hand")).expect("card in deck or hand");
+    g.apply(p, Command::MoveCard { instance: id, zone: to.into(), owner: None, position: Position::Top }).unwrap();
+    id
+}
+
+fn value(g: &Game, id: InstanceId, field: &str) -> i64 {
+    values::number_value(g.def(), &g.state().instances[&id], field).unwrap()
+}
+
+#[test]
+fn demo_cards_and_keywords_have_real_behaviors() {
+    let f = Fixture::new();
+    let mut a = deck(EMBER_SCOUT, 2);
+    for c in [FIREBALL, HEALING_RAIN, TIDE_WARDEN, IRON_BLADE] {
+        a.extend(deck(c, 2));
+    }
+    let mut g = Game::new(f.def(), setup(a, deck(MOSS_GOLEM, 10), true)).unwrap();
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    let golem = from_deck(&mut g, 1, MOSS_GOLEM, "field");
+    g.apply(0, Command::AdjustResource { player: 0, resource: ENERGY.into(), amount: 20 }).unwrap();
+
+    // Fireball: 3 damage to the only enemy Unit; the state check destroys it.
+    let fb = from_deck(&mut g, 0, FIREBALL, "hand");
+    g.apply(0, Command::play(fb, None)).unwrap();
+    assert_eq!(g.state().zones[g.state().instances[&golem].zone].zone_id, "discard");
+    assert_eq!(g.state().zones[g.state().instances[&fb].zone].zone_id, "discard", "spells go to the discard pile after play");
+
+    // Healing Rain: restore 3 Health to yourself.
+    g.apply(0, Command::AdjustResource { player: 0, resource: HEALTH.into(), amount: -5 }).unwrap();
+    let rain = from_deck(&mut g, 0, HEALING_RAIN, "hand");
+    g.apply(0, Command::play(rain, None)).unwrap();
+    assert_eq!(res(&g, 0, HEALTH), 18);
+
+    // Tide Warden has Rally 1: your other Units get +1 Attack this turn.
+    let warden = from_deck(&mut g, 0, TIDE_WARDEN, "hand");
+    g.apply(0, Command::play(warden, None)).unwrap();
+    assert_eq!(value(&g, scout, "attack"), 2);
+    assert_eq!(value(&g, warden, "attack"), 2, "Rally does not boost the card itself");
+
+    // Iron Blade: choose a Unit you control, attach to it, +2 Attack.
+    let blade = from_deck(&mut g, 0, IRON_BLADE, "hand");
+    g.apply(0, Command::play(blade, None)).unwrap();
+    let choice = g.view(Viewer::Player(0)).unwrap().choice.expect("two Units qualify, so the player chooses");
+    let pick = choice.options.iter().position(|o| matches!(o, view::OptionView::Card { instance, .. } if *instance == scout)).unwrap();
+    g.apply(0, Command::Choose { options: vec![pick] }).unwrap();
+    assert_eq!(g.state().instances[&blade].attached_to, Some(scout));
+    assert_eq!(value(&g, scout, "attack"), 4);
+
+    // Rally wears off at the end of the turn; the blade's bonus stays.
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(value(&g, scout, "attack"), 3);
+}

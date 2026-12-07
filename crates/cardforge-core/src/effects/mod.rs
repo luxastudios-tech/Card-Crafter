@@ -4,6 +4,7 @@
 //! the editor and from saves.
 
 pub mod catalog;
+pub mod library;
 mod check;
 pub mod usage;
 

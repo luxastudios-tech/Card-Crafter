@@ -4,6 +4,10 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-07 | The plain-language preview is generated in the interface from the ability data, not stored | It always matches the ability; the creator's own card text is stored separately and never overwritten |
+| 2026-12-07 | One effect library command (`effect_library`) describes built-in and Lua effects in the same shape | The editor generates every settings form the same way and cannot tell official and custom effects apart |
+| 2026-12-07 | The condition editor is shared by summoning requirements and ability conditions, offering only the types each place accepts | One editor to learn; the core still validates each place |
+| 2026-12-07 | Demo gains a Rally keyword with a value and working abilities on Fireball, Healing Rain and Iron Blade; Swift, Guard and Ranged stay labels | Shows real behaviors without inventing combat rules the engine does not have |
 | 2026-12-07 | Scripts never change the match directly; `cardforge.actions` queues built-in effects applied after the script succeeds | One set of rules for visual and scripted effects; failed scripts change nothing; replays stay exact |
 | 2026-12-07 | Scripts read through the controller's own board view and may only act on cards they can see or were given | Hidden information is enforced by the engine for scripts too |
 | 2026-12-07 | One Lua state per command, created only when a script runs, with a fresh environment per run | Keeps matches thread-safe (`Send`) and costs nothing for matches without scripts |

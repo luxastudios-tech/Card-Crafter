@@ -57,3 +57,8 @@ export function useApp(): AppContextValue {
   if (!v) throw new Error("useApp must be used inside AppProvider");
   return v;
 }
+
+/** Like useApp, but null outside the provider (for widgets used in tests). */
+export function useOptionalApp(): AppContextValue | null {
+  return useContext(Ctx);
+}

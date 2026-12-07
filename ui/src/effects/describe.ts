@@ -1,0 +1,345 @@
+// Plain-language text for abilities, shown under the editor and offered as
+// card text: "When this card is played, if your opponent controls a Unit:
+// deal 3 damage to one enemy Unit."
+import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
+import { ANY_ELEMENT } from "../api/types";
+
+export interface DescribeContext {
+  snap: SetupSnapshot;
+  library: LibraryEffect[];
+  /** Keyword parameters, for behaviors. */
+  params?: KeywordParam[];
+  /** Card names by id, for tokens. */
+  cardNames?: Record<string, string>;
+}
+
+const nameOf = (list: { id: string; name: string }[], id: string | null | undefined, fallback: string) => list.find((x) => x.id === id)?.name ?? (id ? fallback : fallback);
+
+export function fieldLabel(snap: SetupSnapshot, key: string): string {
+  for (const t of snap.cardTypes) {
+    const f = t.data.fields.find((x) => x.id === key);
+    if (f) return f.label;
+  }
+  return key;
+}
+
+export const zoneName = (snap: SetupSnapshot, id: string | null | undefined) => snap.rules.zones.find((z) => z.id === id)?.name ?? (id || "a zone");
+const resourceName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.resources, String(id ?? ""), "a resource");
+const elementName = (snap: SetupSnapshot, id: unknown) => (id === ANY_ELEMENT ? "any element" : nameOf(snap.elements, String(id ?? ""), "an element"));
+const keywordName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.keywords, String(id ?? ""), "a keyword");
+const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
+const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;
+
+const whose = (o: Owner | undefined, subject = false) => (o === "opponent" ? (subject ? "your opponent" : "your opponent's") : o === "any" ? (subject ? "a player" : "a player's") : subject ? "you" : "your");
+
+/** "a" or "an" (a Unit, an Ember, an Upgrade). */
+export function article(word: string) {
+  return /^(?:[aeio]|u(?!n[iy]|s[eu]|r[aeiou]))/i.test(word) ? "an" : "a";
+}
+
+function plural(n: number, word: string) {
+  return n === 1 ? `1 ${word}` : `${n} ${word}s`;
+}
+
+function comparison(c: "atLeast" | "atMost" | "exactly", n: number) {
+  return c === "atLeast" ? `at least ${n}` : c === "atMost" ? `at most ${n}` : `exactly ${n}`;
+}
+
+/** A parameter value as words: numbers, keyword values and card values. */
+export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string, string> = {}): string {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    if (typeof o.$param === "string") {
+      const p = ctx.params?.find((x) => x.key === o.$param);
+      return `[${p?.label || o.$param}]`;
+    }
+    if (typeof o.$field === "string") {
+      const of = typeof o.of === "string" ? o.of : "this";
+      return `${possessive(refText(of, ctx, refs))} ${fieldLabel(ctx.snap, o.$field)}`;
+    }
+  }
+  return v === undefined || v === null ? "?" : String(v);
+}
+
+function possessive(s: string) {
+  if (s === "you") return "your";
+  return s.endsWith("s") ? `${s}'` : `${s}'s`;
+}
+
+function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { min: number; max: number }, chooser?: string): string {
+  const snap = ctx.snap;
+  const noun = f?.cardTypeId ? typeName(snap, f.cardTypeId) : "card";
+  const bits: string[] = [];
+  if (f?.elementId) bits.push(elementName(snap, f.elementId));
+  const owner = f?.owner;
+  const adj = owner === "opponent" ? "enemy " : "";
+  let qty = "one";
+  let many = false;
+  if (chooser === "all") {
+    qty = "each";
+  } else if (count) {
+    if (count.min === count.max) {
+      qty = count.max === 1 ? "one" : String(count.max);
+      many = count.max !== 1;
+    } else {
+      qty = count.min === 0 ? `up to ${count.max}` : `${count.min} to ${count.max}`;
+      many = count.max !== 1;
+    }
+  }
+  if (chooser === "random") qty = many ? `${qty} random` : "a random";
+  let s = `${qty} ${adj}${bits.length ? bits.join(" ") + " " : ""}${noun}${many ? "s" : ""}`;
+  const zone = f?.zone && snap.rules.zones.find((z) => z.id === f.zone);
+  const isPlay = zone ? zone.role === "play" : !f?.zone;
+  if (owner === "self") s += isPlay ? " you control" : ` in your ${zoneName(snap, f?.zone)}`;
+  else if (f?.zone && !isPlay) s += ` in ${owner === "opponent" ? "their" : "a"} ${zoneName(snap, f.zone)}`;
+  if (f?.keywordId) s += ` with ${keywordName(snap, f.keywordId)}`;
+  if (f?.field) s += ` with ${comparison(f.field.comparison, f.field.value)} ${fieldLabel(snap, f.field.field)}`;
+  if (f?.excludeSelf) s += " other than this card";
+  if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
+  if (f?.tag) s += ` tagged "${f.tag}"`;
+  return s;
+}
+
+export function targetText(t: TargetSpec, ctx: DescribeContext): string {
+  if (t.kind === "player") {
+    if (t.chooser === "all") return t.player === "self" ? "you" : t.player === "opponent" ? "your opponent" : "each player";
+    return t.player === "self" ? "you" : t.player === "opponent" ? "your opponent" : "a player";
+  }
+  return filterText(t.filter, ctx, t.count ?? { min: 1, max: 1 }, t.chooser);
+}
+
+export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Record<string, string>): string {
+  switch (ref) {
+    case undefined:
+    case "this":
+      return "this card";
+    case "controller":
+      return "you";
+    case "opponent":
+      return "your opponent";
+    case "trigger":
+      return "that card";
+    case "triggerPlayer":
+      return "that player";
+    case "each":
+      return "it";
+    default:
+      return refs[ref] ?? ref;
+  }
+}
+
+function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; keywordId?: string } | undefined, ctx: DescribeContext): string {
+  const who = s?.who ?? "this";
+  if (who === "this") return "this card";
+  const noun = s?.cardTypeId ? typeName(ctx.snap, s.cardTypeId) : "card";
+  const bits = [s?.elementId ? elementName(ctx.snap, s.elementId) : "", noun].filter(Boolean).join(" ");
+  const kw = s?.keywordId ? ` with ${keywordName(ctx.snap, s.keywordId)}` : "";
+  if (who === "mine") return `one of your ${bits}s${kw}`;
+  if (who === "opponents") return `an enemy ${bits}${kw}`;
+  return `${article(bits)} ${bits}${kw}`;
+}
+
+export function triggerText(t: Trigger, ctx: DescribeContext): string {
+  const snap = ctx.snap;
+  switch (t.event) {
+    case "played":
+      return `When ${sourceText(t.source, ctx)} is played`;
+    case "entersZone":
+      return `When ${sourceText(t.source, ctx)} enters ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
+    case "leavesZone":
+      return `When ${sourceText(t.source, ctx)} leaves ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
+    case "drawn":
+      return `When ${sourceText(t.source, ctx)} is drawn`;
+    case "destroyed":
+      return `When ${sourceText(t.source, ctx)} is destroyed`;
+    case "turnStarts":
+      return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} turn`;
+    case "turnEnds":
+      return `At the end of ${t.whose === "any" ? "each" : whose(t.whose)} turn`;
+    case "phaseStarts":
+      return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} ${phaseName(snap, t.phase)} phase`;
+    case "valueChanged":
+      return `When ${possessive(sourceText(t.source, ctx))} ${fieldLabel(snap, t.field)} changes`;
+    case "resourceChanged":
+      return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
+    case "activated":
+      return `Activate${t.zone ? ` from the ${zoneName(snap, t.zone)}` : ""}${t.oncePerTurn ? " (once per turn)" : ""}`;
+    case "ongoing":
+      return `While this card is in ${t.zone ? `the ${zoneName(snap, t.zone)}` : "play"}`;
+  }
+}
+
+export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<string, string> = {}): string {
+  const snap = ctx.snap;
+  const subj = (s?: string) => refText(s, ctx, refs);
+  switch (c.type) {
+    case "all":
+      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" and ") || "always";
+    case "any":
+      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" or ") || "never";
+    case "not":
+      return `not (${conditionText(c.condition, ctx, refs)})`;
+    case "resourceCost":
+      return c.amount === null ? `you pay its ${resourceName(snap, c.resourceId)} cost` : `you pay ${c.amount} ${resourceName(snap, c.resourceId)}`;
+    case "resourceAtLeast":
+      return `you have at least ${c.amount} ${resourceName(snap, c.resourceId)}`;
+    case "cardCount": {
+      const zone = snap.rules.zones.find((z) => z.id === c.zone);
+      const noun = [c.elementId ? elementName(snap, c.elementId) : "", c.cardTypeId ? typeName(snap, c.cardTypeId) : "card"].filter(Boolean).join(" ");
+      if (zone?.role === "play" && c.comparison === "atLeast" && c.count === 1) {
+        const who = c.owner === "opponent" ? "your opponent controls" : c.owner === "any" ? "anyone controls" : "you control";
+        return `${who} ${article(noun)} ${noun}`;
+      }
+      return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}`;
+    }
+    case "valueCompare":
+      return `${possessive(subj(c.subject))} ${fieldLabel(snap, c.field)} is ${comparison(c.comparison, c.value)}`;
+    case "hasKeyword":
+      return `${subj(c.subject)} has ${keywordName(snap, c.keywordId)}`;
+    case "hasElement":
+      return `${subj(c.subject)} is ${elementName(snap, c.elementId)}`;
+    case "inZone":
+      return `${subj(c.subject)} is in the ${zoneName(snap, c.zone)}`;
+    case "turnOf":
+      return c.owner === "opponent" ? "it is your opponent's turn" : c.owner === "any" ? "it is anyone's turn" : "it is your turn";
+    case "phaseIs":
+      return `it is the ${phaseName(snap, c.phase)} phase`;
+    case "poolAtLeast":
+      return `you have at least ${c.amount} ${elementName(snap, c.elementId)} in your pool`;
+    case "elementRelation":
+      return `${subj(c.from)} is "${c.label}" against ${c.to ? subj(c.to) : "the target"}`;
+    case "placeOn":
+      return `it is placed on ${filterText(c.filter, ctx)}`;
+    case "custom":
+      return c.description || "a custom condition holds";
+  }
+}
+
+function durationText(d: unknown): string {
+  const x = d as Duration | undefined;
+  switch (x?.type) {
+    case "endOfTurn":
+      return " until end of turn";
+    case "endOfPhase":
+      return " until end of phase";
+    case "turns":
+      return x.turns === 1 ? " for 1 turn" : ` for ${x.turns} turns`;
+    case "whileSourceInZone":
+      return " while this card stays where it is";
+    default:
+      return "";
+  }
+}
+
+function playerVerb(subject: string, verb: string, third: string) {
+  return subject === "you" ? `you ${verb}` : `${subject} ${third}`;
+}
+
+export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, string>, defaultTarget?: (effect: string) => string): string {
+  const snap = ctx.snap;
+  if (s.do === "if") {
+    const then = stepsText(s.then, ctx, refs, defaultTarget);
+    const other = s.else && s.else.length ? `; otherwise ${stepsText(s.else, ctx, refs, defaultTarget)}` : "";
+    return `if ${conditionText(s.condition, ctx, refs)}, ${then}${other}`;
+  }
+  if (s.do === "forEach") {
+    return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, refs, defaultTarget)}`;
+  }
+  const info = ctx.library.find((e) => e.id === s.effect);
+  const p = s.params ?? {};
+  const v = (k: string) => valueText(p[k] ?? info?.params.find((x) => x.key === k)?.default, ctx, refs);
+  const fallbackRef = defaultTarget?.(s.effect) ?? (info?.targets === "players" ? "controller" : "this");
+  const t = refText(s.target ?? fallbackRef, ctx, refs);
+  const dur = durationText(p.duration);
+  switch (s.effect) {
+    case "cardforge.damage":
+      return p.resource ? `deal ${v("amount")} damage to ${possessive(t)} ${resourceName(snap, p.resource)}` : `deal ${v("amount")} damage to ${t}`;
+    case "cardforge.heal":
+      return `restore ${v("amount")} ${p.resource ? resourceName(snap, p.resource) : p.field ? fieldLabel(snap, String(p.field)) : ""} to ${t}`.replace("  ", " ");
+    case "cardforge.modify-value": {
+      const n = valueText(p.amount, ctx, refs);
+      const sign = typeof p.amount === "number" && p.amount >= 0 ? "+" : "";
+      return `give ${t} ${sign}${n} ${fieldLabel(snap, String(p.field ?? ""))}${dur}`;
+    }
+    case "cardforge.set-value":
+      return `set ${possessive(t)} ${fieldLabel(snap, String(p.field ?? ""))} to ${v("value")}${dur}`;
+    case "cardforge.modify-cost": {
+      const what = p.resource ? resourceName(snap, p.resource) : p.element ? elementName(snap, p.element) : "";
+      return `${t} cost${t === "this card" || /^one /.test(t) ? "s" : ""} ${v("amount")}${what ? " " + what : ""} ${p.mode === "increase" ? "more" : "less"}${dur}`;
+    }
+    case "cardforge.draw": {
+      const n = Number(p.count ?? 1);
+      const count = typeof p.count === "object" ? `${v("count")} cards` : plural(n, "card");
+      return playerVerb(t, `draw ${count}`, `draws ${count}`);
+    }
+    case "cardforge.discard":
+      return info?.targets && /you|opponent|player/.test(t) && !/card/.test(t) ? playerVerb(t, `discard ${v("count")} at random`, `discards ${v("count")} at random`) : `discard ${t}`;
+    case "cardforge.move":
+      return `move ${t} to ${p.side === "controller" ? "your" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
+    case "cardforge.destroy":
+      return `destroy ${t}`;
+    case "cardforge.sacrifice":
+      return `sacrifice ${t}`;
+    case "cardforge.attach":
+      return `attach ${t} to ${refText(String(p.onto ?? ""), ctx, refs)}`;
+    case "cardforge.detach":
+      return `detach ${t}`;
+    case "cardforge.summon":
+      return `summon ${t}${p.to ? ` to the ${zoneName(snap, String(p.to))}` : ""}`;
+    case "cardforge.create-token": {
+      const n = Number(p.count ?? 1);
+      const card = ctx.cardNames?.[String(p.card)] ?? "a card";
+      return `create ${n === 1 ? "a" : n} ${card} token${n === 1 ? "" : "s"} for ${t}`;
+    }
+    case "cardforge.add-keyword": {
+      const values = p.values && typeof p.values === "object" ? Object.values(p.values as Record<string, unknown>).map((x) => valueText(x, ctx, refs)) : [];
+      return `give ${t} ${keywordName(snap, p.keyword)}${values.length ? " " + values.join(" ") : ""}${dur}`;
+    }
+    case "cardforge.remove-keyword":
+      return `${t} loses ${keywordName(snap, p.keyword)}${dur}`;
+    case "cardforge.modify-resource":
+    case "cardforge.modify-pool": {
+      const what = s.effect === "cardforge.modify-pool" ? `${elementName(snap, p.element)} in their pool` : resourceName(snap, p.resource);
+      const amount = v("amount");
+      if (p.mode === "set") return `set ${possessive(t)} ${what} to ${amount}`;
+      if (p.mode === "subtract") return playerVerb(t, `lose ${amount} ${what}`, `loses ${amount} ${what}`).replace("their pool", t === "you" ? "your pool" : "their pool");
+      return playerVerb(t, `gain ${amount} ${what}`, `gains ${amount} ${what}`).replace("their pool", t === "you" ? "your pool" : "their pool");
+    }
+    case "cardforge.shuffle":
+      return `shuffle ${possessive(t)} ${zoneName(snap, String(p.zone ?? ""))}`;
+    case "cardforge.counter": {
+      const n = Number(p.amount);
+      return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;
+    }
+    default: {
+      const name = info?.name ?? s.effect;
+      const shown = Object.entries(p)
+        .slice(0, 4)
+        .map(([k, x]) => `${info?.params.find((q) => q.key === k)?.label ?? k} ${valueText(x, ctx, refs)}`);
+      const on = info && info.targets !== "none" && s.target ? ` on ${t}` : "";
+      return `${name}${on}${shown.length ? ` (${shown.join(", ")})` : ""}`;
+    }
+  }
+}
+
+function stepsText(steps: Step[], ctx: DescribeContext, refs: Record<string, string>, defaultTarget?: (effect: string) => string): string {
+  if (steps.length === 0) return "do nothing";
+  return steps.map((s) => stepText(s, ctx, refs, defaultTarget)).join(", then ");
+}
+
+function costText(a: Ability, ctx: DescribeContext): string {
+  const parts: string[] = [];
+  for (const [id, n] of Object.entries(a.cost?.resources ?? {})) if (n) parts.push(`${n} ${resourceName(ctx.snap, id)}`);
+  for (const [id, n] of Object.entries(a.cost?.elements ?? {})) if (n) parts.push(`${n} ${elementName(ctx.snap, id)}`);
+  return parts.length ? ` (pay ${parts.join(" and ")})` : "";
+}
+
+/** The whole ability as one sentence. */
+export function describeAbility(a: Ability, ctx: DescribeContext): string {
+  const refs: Record<string, string> = {};
+  for (const t of a.targets ?? []) refs[t.key] = targetText(t, ctx);
+  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "");
+  const cond = a.condition ? `, if ${conditionText(a.condition, ctx, refs)}` : "";
+  const body = stepsText(a.steps, ctx, refs);
+  return `${head}${cond}: ${body}.`;
+}
