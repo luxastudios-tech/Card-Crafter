@@ -2,7 +2,7 @@
 // wizard (Details → Choices → Preview → Install). Every step asks the core;
 // the preview runs the real install and rolls it back.
 import { useCallback, useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { InstallOptions, InstallPlan, InstallReport, InstalledAddon, NameChoice } from "../api/types";
@@ -239,9 +239,14 @@ export function Addons() {
         title="Addons"
         subtitle="Addons bring ready-made card types, templates, elements, rules and more. Installing never changes anything until you confirm the preview."
         actions={
-          <button className="primary" disabled={busy || project.readOnly} onClick={() => void choose()}>
-            Install addon…
-          </button>
+          <>
+            <Link to="/addons/export" className="button-link">
+              Export as addon…
+            </Link>
+            <button className="primary" disabled={busy || project.readOnly} onClick={() => void choose()}>
+              Install addon…
+            </button>
+          </>
         }
       />
       {error && (

@@ -2,9 +2,9 @@
 
 An addon is one `.cfaddon` file that sets up a game in a project: card types, elements, resources, keywords, summoning requirements, rarities, templates, game rules, the assets they use, Lua effects and optional sample cards. Someone builds a game with CardForge's normal editors and exports it; anyone else imports the file. Every installed item will remember which addon and version it came from, so an addon can be updated and removed without losing the user's own edits.
 
-Status: **milestone 2 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). CardForge can check an addon file, install it into an open project from the **Addons** screen, and start a new project from a game addon. The demo content is now the official `cardforge.demo` addon. Exporting, updates, removal and the addon library folder come in milestones 3 to 6.
+Status: **milestone 3 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). CardForge can check an addon file, install it into an open project from the **Addons** screen, start a new project from a game addon, and **export any project as an addon**. The demo content is the official `cardforge.demo` addon. Updates, removal and the addon library folder come in milestones 4 to 6.
 
-Code: `crates/cardforge-core/src/addons/` (`manifest.rs`, `package.rs`, `content.rs`, `install.rs`, `demo.rs`, `mod.rs`). Tests: `crates/cardforge-core/tests/addons.rs` (checking) and `tests/addon_install.rs` (installing); UI: `ui/src/routes/Addons.tsx`, `ui/src/addons.test.tsx`.
+Code: `crates/cardforge-core/src/addons/` (`manifest.rs`, `package.rs`, `content.rs`, `install.rs`, `export.rs`, `demo.rs`, `mod.rs`). Tests: `crates/cardforge-core/tests/addons.rs` (checking), `tests/addon_install.rs` (installing) and `tests/addon_export.rs` (exporting); UI: `ui/src/routes/Addons.tsx`, `ui/src/routes/ExportAddon.tsx` and their tests.
 
 An addon carries data and sandboxed Lua only. Nothing in a package runs outside the [Lua sandbox](scripting.md), and checking a package never runs its scripts.
 
@@ -154,6 +154,21 @@ Migration 0006 adds two tables. `addons` holds one row per installed addon (id, 
 
 The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left.
 
+## Exporting
+
+In the app: **Addons → Export as addon…**. Any project can export; there is no separate authoring tool.
+
+1. **Describe it.** Id (`author.addon-name`), name, version, kind (game or pack), author, description, license and tags. A first export suggests `me.<project name>`. After the first export the id is fixed for the project, so people who installed the addon can update it later.
+2. **Choose what goes in.** Items by kind, the game rules, and sample cards. Everything a chosen item needs is added automatically, found with `setup::refs::collect` (the same references the delete checks use), and the screen says what needs it ("needed by card type Unit (default template)"). Soft links are not followed: an element interaction with an element that is not exported, or a rarity copy limit for a rarity that is not exported, is left out of the file. Zones and phases a pack uses become the zones and phases the target game must have.
+3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/`. Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with CardForge are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
+4. **Other addons.** Items that came from another installed addon are not copied: that addon becomes a dependency with the range `^<installed version>`, and references point at its items (`addon:key`). The author can choose to copy them instead. Demo items are always copied.
+5. **Check.** The package is built in memory, read back with the normal reader, and checked like any downloaded addon, including the install into an empty in-memory project. Nothing is written unless it passes.
+6. **Write.** `exports/<name>-<version>.cfaddon` in the project, or a chosen file. An existing file is never replaced. Templates are exported as their latest published version (unpublished changes are reported). A `README.md` is generated from the description.
+
+### Stable keys and versions
+
+The first export gives each item an item key from its kind and name (`element.fire`, `cardtype.unit`, `card.ember-scout`), made unique with `-2`, `-3`. Migration 0007 stores them (`addon_export_keys`), and every later export reuses them, so renaming "Fire" to "Flame" is still `element.fire`. A key is never given to another item, even after its item leaves the export. The suggested next version is a major bump when an item from the last export is left out, a minor bump when items are added, and a patch otherwise. The version must be higher than the last export.
+
 ## Relation to other formats
 
 - **Rule set files** stay as they are: a one-time copy with no provenance. An addon is the tracked, updatable form.
@@ -165,7 +180,7 @@ The demo content is built in memory from `demo/demo.json` as the official addon 
 | Milestone | Adds |
 | --- | --- |
 | 2 (done) | Install into a new or existing project with conflict choices, a preview, a backup and one transaction; provenance tables; the install wizard; demo content becomes the official `cardforge.demo` addon |
-| 3 | Export as addon from any project, with automatic references, stable keys and a check install |
+| 3 (done) | Export as addon from any project, with automatic references, stable keys and a check install |
 | 4 | Updates (three-way, user edits kept by default) and removal |
 | 5 | Dependencies and the addon library folder |
 | 6 | An original example addon, an authoring guide, `.cfeffect` as an effects-only pack |

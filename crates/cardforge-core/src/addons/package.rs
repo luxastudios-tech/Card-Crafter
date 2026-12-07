@@ -240,6 +240,20 @@ pub fn read(path: &Path, limits: Limits) -> CoreResult<Package> {
     )
 }
 
+/// Read a package held in memory (an export being checked before it is
+/// written). Not official: every check applies.
+pub fn read_bytes(bytes: Vec<u8>, name: &str) -> CoreResult<Package> {
+    let bytes = Arc::new(bytes);
+    let cursor = std::io::Cursor::new(bytes.as_slice().to_vec());
+    read_from(
+        cursor,
+        Origin::Memory(bytes),
+        PathBuf::from(name),
+        false,
+        Limits::default(),
+    )
+}
+
 /// Read a package built into CardForge. Official packages may use the
 /// reserved `cardforge.` namespace; every other check is the same.
 pub fn read_official(bytes: Vec<u8>, name: &str) -> CoreResult<Package> {

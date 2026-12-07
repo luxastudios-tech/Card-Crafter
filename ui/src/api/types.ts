@@ -1104,3 +1104,67 @@ export interface DeckImport {
   matchedByName: string[];
   unmatched: string[];
 }
+
+// ---- Addon export ----
+
+export interface ExportDetails {
+  id: string;
+  name: string;
+  version: string;
+  type: AddonType;
+  author: string;
+  description: string;
+  license: string;
+  tags: string[];
+}
+
+export interface ItemRef {
+  kind: SetupKind;
+  id: string;
+}
+
+export interface ExportRequest {
+  details: ExportDetails;
+  items: ItemRef[];
+  includeRules: boolean;
+  cards: string[];
+  copyDependencies: boolean;
+}
+
+export interface PlannedItem {
+  kind: SetupKind;
+  id: string;
+  name: string;
+  key: string;
+  chosen: boolean;
+  neededBy: string[];
+  dependency?: string;
+}
+
+export interface ExportPlan {
+  items: PlannedItem[];
+  cards: { id: string; name: string; key: string }[];
+  assets: { id: string; path: string; neededBy: string[] }[];
+  effects: { id: string; name: string | null; version: string | null; bundled: boolean; usedBy: string[] }[];
+  dependencies: { id: string; version: string; optional: boolean }[];
+  rules: boolean;
+  requiresZones: string[];
+  requiresPhases: string[];
+  previousVersion: string | null;
+  suggestedVersion: string;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface ExportDefaults {
+  request: ExportRequest;
+  exportedBefore: boolean;
+  previousVersion: string | null;
+  lastExportedAt: string | null;
+}
+
+export interface ExportResult {
+  path: string;
+  plan: ExportPlan;
+  report: AddonReport;
+}

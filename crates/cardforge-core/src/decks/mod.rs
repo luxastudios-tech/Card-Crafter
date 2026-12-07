@@ -56,7 +56,10 @@ impl Deck {
 
     /// One card id per copy, in list order (what a match is started with).
     pub fn card_ids(&self) -> Vec<String> {
-        self.cards.iter().flat_map(|e| std::iter::repeat_n(e.card_id.clone(), e.count as usize)).collect()
+        self.cards
+            .iter()
+            .flat_map(|e| std::iter::repeat_n(e.card_id.clone(), e.count as usize))
+            .collect()
     }
 }
 
@@ -100,20 +103,34 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
 /// Every deck of the project, by name.
 pub fn list(db: &Database) -> CoreResult<Vec<Deck>> {
     let conn = db.conn();
-    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM decks ORDER BY name COLLATE NOCASE"))?;
-    let rows = stmt.query_map([], row_to_deck)?.collect::<Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM decks ORDER BY name COLLATE NOCASE"
+    ))?;
+    let rows = stmt
+        .query_map([], row_to_deck)?
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 pub fn get(db: &Database, id: &str) -> CoreResult<Deck> {
     let conn = db.conn();
-    conn.query_row(&format!("SELECT {COLUMNS} FROM decks WHERE id = ?1"), [id], row_to_deck)
-        .optional()?
-        .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+    conn.query_row(
+        &format!("SELECT {COLUMNS} FROM decks WHERE id = ?1"),
+        [id],
+        row_to_deck,
+    )
+    .optional()?
+    .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
 }
 
 fn get_tx(tx: &Transaction<'_>, id: &str) -> CoreResult<Option<Deck>> {
-    Ok(tx.query_row(&format!("SELECT {COLUMNS} FROM decks WHERE id = ?1"), [id], row_to_deck).optional()?)
+    Ok(tx
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM decks WHERE id = ?1"),
+            [id],
+            row_to_deck,
+        )
+        .optional()?)
 }
 
 fn name_taken(tx: &Transaction<'_>, name: &str, except: Option<&str>) -> CoreResult<bool> {
@@ -130,10 +147,14 @@ fn name_taken(tx: &Transaction<'_>, name: &str, except: Option<&str>) -> CoreRes
 fn clean(input: &DeckInput) -> CoreResult<(String, String, Vec<DeckEntry>)> {
     let name = input.name.trim().to_string();
     if name.is_empty() || name.chars().count() > MAX_NAME {
-        return Err(CoreError::Validation(format!("a deck needs a name of 1 to {MAX_NAME} characters")));
+        return Err(CoreError::Validation(format!(
+            "a deck needs a name of 1 to {MAX_NAME} characters"
+        )));
     }
     if input.description.chars().count() > MAX_DESCRIPTION {
-        return Err(CoreError::Validation(format!("a deck description can be at most {MAX_DESCRIPTION} characters")));
+        return Err(CoreError::Validation(format!(
+            "a deck description can be at most {MAX_DESCRIPTION} characters"
+        )));
     }
     let mut cards: Vec<DeckEntry> = vec![];
     for e in &input.cards {
@@ -147,10 +168,15 @@ fn clean(input: &DeckInput) -> CoreResult<(String, String, Vec<DeckEntry>)> {
         }
     }
     if cards.len() > MAX_ENTRIES {
-        return Err(CoreError::Validation(format!("a deck can have at most {MAX_ENTRIES} different cards")));
+        return Err(CoreError::Validation(format!(
+            "a deck can have at most {MAX_ENTRIES} different cards"
+        )));
     }
     if let Some(e) = cards.iter().find(|e| e.count > MAX_COUNT) {
-        return Err(CoreError::Validation(format!("a deck can have at most {MAX_COUNT} copies of one card (card {})", e.card_id)));
+        return Err(CoreError::Validation(format!(
+            "a deck can have at most {MAX_COUNT} copies of one card (card {})",
+            e.card_id
+        )));
     }
     Ok((name, input.description.trim().to_string(), cards))
 }
@@ -162,7 +188,9 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
         None => None,
     };
     if name_taken(tx, &name, existing.as_ref().map(|d| d.id.as_str()))? {
-        return Err(CoreError::AlreadyExists(format!("a deck called \"{name}\"")));
+        return Err(CoreError::AlreadyExists(format!(
+            "a deck called \"{name}\""
+        )));
     }
     let data = serde_json::to_string(&DeckData { cards }).unwrap_or_default();
     let now = now_iso();
@@ -178,7 +206,9 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
         None => {
             let count: i64 = tx.query_row("SELECT count(*) FROM decks", [], |r| r.get(0))?;
             if count as usize >= MAX_DECKS {
-                return Err(CoreError::Validation(format!("a project can have at most {MAX_DECKS} decks")));
+                return Err(CoreError::Validation(format!(
+                    "a project can have at most {MAX_DECKS} decks"
+                )));
             }
             let id = match &input.id {
                 Some(id) => {
@@ -194,26 +224,50 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
             id
         }
     };
-    Database::audit(tx, "deck.save", &format!("decks:{id}"), &serde_json::json!({ "name": name }))?;
+    Database::audit(
+        tx,
+        "deck.save",
+        &format!("decks:{id}"),
+        &serde_json::json!({ "name": name }),
+    )?;
     get_tx(tx, &id)?.ok_or_else(|| CoreError::NotFound(id))
 }
 
 /// Create or update a deck. Decks may be saved while they break the game's
 /// deck rules (they are works in progress); [`check`] reports the problems.
 pub fn save(project: &Project, input: DeckInput) -> CoreResult<Deck> {
-    project.db().with_transaction(|tx| save_tx(tx, &input, false))
+    project
+        .db()
+        .with_transaction(|tx| save_tx(tx, &input, false))
 }
 
 pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
     project.db().with_transaction(|tx| {
         let d = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("deck {id}")))?;
-        save_tx(tx, &DeckInput { id: Some(d.id), name: name.into(), description: d.description, cards: d.cards }, false)
+        save_tx(
+            tx,
+            &DeckInput {
+                id: Some(d.id),
+                name: name.into(),
+                description: d.description,
+                cards: d.cards,
+            },
+            false,
+        )
     })
 }
 
 fn copy_name(tx: &Transaction<'_>, name: &str) -> CoreResult<String> {
     let base = match name.rfind(" (copy") {
-        Some(i) if name.ends_with(')') && name[i + 6..name.len() - 1].trim().chars().all(|c| c.is_ascii_digit()) => &name[..i],
+        Some(i)
+            if name.ends_with(')')
+                && name[i + 6..name.len() - 1]
+                    .trim()
+                    .chars()
+                    .all(|c| c.is_ascii_digit()) =>
+        {
+            &name[..i]
+        }
         _ => name,
     };
     let base: String = base.chars().take(MAX_NAME - 10).collect();
@@ -231,19 +285,35 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
     project.db().with_transaction(|tx| {
         let d = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("deck {id}")))?;
         let name = copy_name(tx, &d.name)?;
-        save_tx(tx, &DeckInput { id: None, name, description: d.description, cards: d.cards }, false)
+        save_tx(
+            tx,
+            &DeckInput {
+                id: None,
+                name,
+                description: d.description,
+                cards: d.cards,
+            },
+            false,
+        )
     })
 }
 
 /// Delete a deck. Needs `confirmed`; the deck is written to the audit log.
 pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     if !confirmed {
-        return Err(CoreError::Validation("deleting a deck needs confirmation".into()));
+        return Err(CoreError::Validation(
+            "deleting a deck needs confirmation".into(),
+        ));
     }
     project.db().with_transaction(|tx| {
         let d = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("deck {id}")))?;
         tx.execute("DELETE FROM decks WHERE id = ?1", [id])?;
-        Database::audit(tx, "deck.delete", &format!("decks:{id}"), &serde_json::to_value(&d).unwrap_or_default())?;
+        Database::audit(
+            tx,
+            "deck.delete",
+            &format!("decks:{id}"),
+            &serde_json::to_value(&d).unwrap_or_default(),
+        )?;
         Ok(())
     })
 }
@@ -261,15 +331,31 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
             }
             let mut cards = vec![];
             for e in d.cards {
-                let present: i64 = tx.query_row("SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL", [&e.card_id], |r| r.get(0))?;
+                let present: i64 = tx.query_row(
+                    "SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL",
+                    [&e.card_id],
+                    |r| r.get(0),
+                )?;
                 if present > 0 {
-                    cards.push(DeckEntry { card_id: e.card_id, count: e.count });
+                    cards.push(DeckEntry {
+                        card_id: e.card_id,
+                        count: e.count,
+                    });
                 }
             }
             if cards.is_empty() {
                 continue;
             }
-            save_tx(tx, &DeckInput { id: Some(d.id), name: d.name, description: d.description, cards }, true)?;
+            save_tx(
+                tx,
+                &DeckInput {
+                    id: Some(d.id),
+                    name: d.name,
+                    description: d.description,
+                    cards,
+                },
+                true,
+            )?;
             added += 1;
         }
         Ok(added)
@@ -278,7 +364,9 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
 
 /// Remove demo decks the user has not changed.
 pub fn remove_demo(project: &Project) -> CoreResult<usize> {
-    project.db().with_transaction(|tx| Ok(tx.execute("DELETE FROM decks WHERE is_demo = 1", [])?))
+    project
+        .db()
+        .with_transaction(|tx| Ok(tx.execute("DELETE FROM decks WHERE is_demo = 1", [])?))
 }
 
 // ------------------------------------------------------------------ checking
@@ -349,23 +437,54 @@ fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
                 }
             }
             (
-                refs_of_kind(card, t, FieldKind::Element).into_iter().map(String::from).collect(),
-                refs_of_kind(card, t, FieldKind::Rarity).into_iter().map(String::from).collect(),
+                refs_of_kind(card, t, FieldKind::Element)
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
+                refs_of_kind(card, t, FieldKind::Rarity)
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
                 kws,
-                refs_of_kind(card, t, FieldKind::Tags).into_iter().map(String::from).collect(),
+                refs_of_kind(card, t, FieldKind::Tags)
+                    .into_iter()
+                    .map(String::from)
+                    .collect(),
             )
         }
         None => (vec![], vec![], vec![], vec![]),
     };
-    CardFacts { card, ty, elements, rarities, keywords, tags }
+    CardFacts {
+        card,
+        ty,
+        elements,
+        rarities,
+        keywords,
+        tags,
+    }
 }
 
 fn matches(f: &CardFacts<'_>, filter: &DeckCardFilter) -> bool {
-    filter.card_type_id.as_ref().is_none_or(|t| f.card.card_type_id == *t)
-        && filter.element_id.as_ref().is_none_or(|e| f.elements.contains(e))
-        && filter.keyword_id.as_ref().is_none_or(|k| f.keywords.contains(k))
-        && filter.rarity_id.as_ref().is_none_or(|r| f.rarities.contains(r))
-        && filter.tag.as_ref().is_none_or(|t| f.tags.iter().any(|x| x.eq_ignore_ascii_case(t.trim())))
+    filter
+        .card_type_id
+        .as_ref()
+        .is_none_or(|t| f.card.card_type_id == *t)
+        && filter
+            .element_id
+            .as_ref()
+            .is_none_or(|e| f.elements.contains(e))
+        && filter
+            .keyword_id
+            .as_ref()
+            .is_none_or(|k| f.keywords.contains(k))
+        && filter
+            .rarity_id
+            .as_ref()
+            .is_none_or(|r| f.rarities.contains(r))
+        && filter
+            .tag
+            .as_ref()
+            .is_none_or(|t| f.tags.iter().any(|x| x.eq_ignore_ascii_case(t.trim())))
 }
 
 fn copies(n: u32) -> String {
@@ -391,37 +510,81 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
     let size: u32 = cards.iter().map(|e| e.count).sum();
     let live: Vec<(&DeckEntry, CardFacts<'_>)> = cards
         .iter()
-        .filter_map(|e| state.cards.iter().find(|c| c.id == e.card_id && c.deleted_at.is_none()).map(|c| (e, facts(state, c))))
+        .filter_map(|e| {
+            state
+                .cards
+                .iter()
+                .find(|c| c.id == e.card_id && c.deleted_at.is_none())
+                .map(|c| (e, facts(state, c)))
+        })
         .collect();
 
-    let missing: Vec<String> = cards.iter().filter(|e| !live.iter().any(|(x, _)| x.card_id == e.card_id)).map(|e| e.card_id.clone()).collect();
+    let missing: Vec<String> = cards
+        .iter()
+        .filter(|e| !live.iter().any(|(x, _)| x.card_id == e.card_id))
+        .map(|e| e.card_id.clone())
+        .collect();
     if !missing.is_empty() {
         let n = missing.len() as u32;
         problems.push(DeckProblem {
             kind: ProblemKind::MissingCard,
-            message: format!("{} no longer in the project (deleted or in the trash)", if n == 1 { "1 card is".to_string() } else { format!("{n} cards are") }),
+            message: format!(
+                "{} no longer in the project (deleted or in the trash)",
+                if n == 1 {
+                    "1 card is".to_string()
+                } else {
+                    format!("{n} cards are")
+                }
+            ),
             card_ids: missing,
         });
     }
 
     if size < rules.min_size {
-        problems.push(DeckProblem { kind: ProblemKind::TooFew, message: format!("the deck has {}; it needs at least {}", cards_word(size), rules.min_size), card_ids: vec![] });
+        problems.push(DeckProblem {
+            kind: ProblemKind::TooFew,
+            message: format!(
+                "the deck has {}; it needs at least {}",
+                cards_word(size),
+                rules.min_size
+            ),
+            card_ids: vec![],
+        });
     }
     if let Some(max) = rules.max_size {
         if size > max {
-            problems.push(DeckProblem { kind: ProblemKind::TooMany, message: format!("the deck has {}; it can have at most {max}", cards_word(size)), card_ids: vec![] });
+            problems.push(DeckProblem {
+                kind: ProblemKind::TooMany,
+                message: format!(
+                    "the deck has {}; it can have at most {max}",
+                    cards_word(size)
+                ),
+                card_ids: vec![],
+            });
         }
     }
 
     // Copy limits: the card type's limit, else the lowest rarity limit, else the game's.
     for (e, f) in &live {
-        let by_rarity = f.rarities.iter().filter_map(|r| rules.max_copies_by_rarity.get(r).copied()).min();
-        let limit = f.ty.and_then(|t| t.restrictions.max_copies_per_deck).or(by_rarity).or(rules.max_copies);
+        let by_rarity = f
+            .rarities
+            .iter()
+            .filter_map(|r| rules.max_copies_by_rarity.get(r).copied())
+            .min();
+        let limit =
+            f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
+                .or(by_rarity)
+                .or(rules.max_copies);
         if let Some(limit) = limit {
             if e.count > limit {
                 problems.push(DeckProblem {
                     kind: ProblemKind::Copies,
-                    message: format!("{}: {} in the deck; at most {} allowed", f.card.name, copies(e.count), copies(limit)),
+                    message: format!(
+                        "{}: {} in the deck; at most {} allowed",
+                        f.card.name,
+                        copies(e.count),
+                        copies(limit)
+                    ),
                     card_ids: vec![e.card_id.clone()],
                 });
             }
@@ -434,12 +597,27 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
     }
     if !rules.allowed_elements.is_empty() {
         for (e, f) in &live {
-            let bad: Vec<&String> = f.elements.iter().filter(|x| !rules.allowed_elements.contains(x)).collect();
+            let bad: Vec<&String> = f
+                .elements
+                .iter()
+                .filter(|x| !rules.allowed_elements.contains(x))
+                .collect();
             if !bad.is_empty() {
-                let names: Vec<&str> = bad.iter().map(|b| state.name_of(SetupKind::Element, b).unwrap_or("an unknown element")).collect();
+                let names: Vec<&str> = bad
+                    .iter()
+                    .map(|b| {
+                        state
+                            .name_of(SetupKind::Element, b)
+                            .unwrap_or("an unknown element")
+                    })
+                    .collect();
                 problems.push(DeckProblem {
                     kind: ProblemKind::Element,
-                    message: format!("{} is {}, which decks may not use", f.card.name, names.join(" and ")),
+                    message: format!(
+                        "{} is {}, which decks may not use",
+                        f.card.name,
+                        names.join(" and ")
+                    ),
                     card_ids: vec![e.card_id.clone()],
                 });
             }
@@ -447,10 +625,17 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
     }
     if let Some(max) = rules.max_elements {
         if used.len() as u32 > max {
-            let names: Vec<&str> = used.iter().map(|b| state.name_of(SetupKind::Element, b).unwrap_or("?")).collect();
+            let names: Vec<&str> = used
+                .iter()
+                .map(|b| state.name_of(SetupKind::Element, b).unwrap_or("?"))
+                .collect();
             problems.push(DeckProblem {
                 kind: ProblemKind::ElementCount,
-                message: format!("the deck mixes {} elements ({}); at most {max} allowed", used.len(), names.join(", ")),
+                message: format!(
+                    "the deck mixes {} elements ({}); at most {max} allowed",
+                    used.len(),
+                    names.join(", ")
+                ),
                 card_ids: vec![],
             });
         }
@@ -458,12 +643,22 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
 
     let mut counts = vec![];
     for r in &rules.custom {
-        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> = live.iter().filter(|(_, f)| matches(f, &r.filter)).collect();
+        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> =
+            live.iter().filter(|(_, f)| matches(f, &r.filter)).collect();
         let n: u32 = hits.iter().map(|(e, _)| e.count).sum();
-        counts.push(RuleCount { name: r.name.clone(), count: n, min: r.min, max: r.max });
+        counts.push(RuleCount {
+            name: r.name.clone(),
+            count: n,
+            min: r.min,
+            max: r.max,
+        });
         if let Some(min) = r.min {
             if n < min {
-                problems.push(DeckProblem { kind: ProblemKind::Rule, message: format!("{}: the deck has {n}; it needs at least {min}", r.name), card_ids: vec![] });
+                problems.push(DeckProblem {
+                    kind: ProblemKind::Rule,
+                    message: format!("{}: the deck has {n}; it needs at least {min}", r.name),
+                    card_ids: vec![],
+                });
             }
         }
         if let Some(max) = r.max {
@@ -525,14 +720,29 @@ pub struct DeckFileEntry {
 pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
     let deck = get(project.db(), id)?;
     let state = State::load(&project.db().conn())?;
-    let name_of = |cid: &str| state.cards.iter().find(|c| c.id == cid).map(|c| c.name.clone()).unwrap_or_default();
+    let name_of = |cid: &str| {
+        state
+            .cards
+            .iter()
+            .find(|c| c.id == cid)
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
+    };
     Ok(DeckFile {
         format: DECK_FILE_FORMAT.into(),
         format_version: DECK_FILE_VERSION,
         exported_with: format!("CardForge {}", env!("CARGO_PKG_VERSION")),
         name: deck.name,
         description: deck.description,
-        cards: deck.cards.iter().map(|e| DeckFileEntry { card_id: Some(e.card_id.clone()), name: name_of(&e.card_id), count: e.count }).collect(),
+        cards: deck
+            .cards
+            .iter()
+            .map(|e| DeckFileEntry {
+                card_id: Some(e.card_id.clone()),
+                name: name_of(&e.card_id),
+                count: e.count,
+            })
+            .collect(),
     })
 }
 
@@ -551,7 +761,10 @@ pub struct DeckImport {
 /// (case-insensitive, cards in the trash ignored). A taken name gets "(copy)".
 pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
     if file.format != DECK_FILE_FORMAT {
-        return Err(CoreError::Validation(format!("this is not a CardForge deck file (format \"{}\")", file.format)));
+        return Err(CoreError::Validation(format!(
+            "this is not a CardForge deck file (format \"{}\")",
+            file.format
+        )));
     }
     if file.format_version > DECK_FILE_VERSION {
         return Err(CoreError::Validation(format!(
@@ -560,19 +773,33 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
         )));
     }
     if file.cards.len() > MAX_ENTRIES * 2 {
-        return Err(CoreError::Validation("this deck file lists too many cards".into()));
+        return Err(CoreError::Validation(
+            "this deck file lists too many cards".into(),
+        ));
     }
     let state = State::load(&project.db().conn())?;
-    let live: Vec<&Card> = state.cards.iter().filter(|c| c.deleted_at.is_none()).collect();
+    let live: Vec<&Card> = state
+        .cards
+        .iter()
+        .filter(|c| c.deleted_at.is_none())
+        .collect();
     let mut cards: BTreeMap<String, u32> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
     let (mut by_name, mut unmatched) = (vec![], vec![]);
     for e in &file.cards {
-        let by_id = e.card_id.as_ref().and_then(|id| live.iter().find(|c| c.id == *id));
+        let by_id = e
+            .card_id
+            .as_ref()
+            .and_then(|id| live.iter().find(|c| c.id == *id));
         let found = match by_id {
             Some(c) => Some(*c),
             None => {
-                let c = live.iter().find(|c| !e.name.trim().is_empty() && c.name.eq_ignore_ascii_case(e.name.trim())).copied();
+                let c = live
+                    .iter()
+                    .find(|c| {
+                        !e.name.trim().is_empty() && c.name.eq_ignore_ascii_case(e.name.trim())
+                    })
+                    .copied();
                 if c.is_some() {
                     by_name.push(e.name.clone());
                 }
@@ -587,18 +814,49 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 *cards.entry(c.id.clone()).or_insert(0) += e.count.min(MAX_COUNT);
             }
             Some(_) => {}
-            None => unmatched.push(if e.name.is_empty() { e.card_id.clone().unwrap_or_default() } else { e.name.clone() }),
+            None => unmatched.push(if e.name.is_empty() {
+                e.card_id.clone().unwrap_or_default()
+            } else {
+                e.name.clone()
+            }),
         }
     }
-    let entries: Vec<DeckEntry> = order.into_iter().map(|id| DeckEntry { count: cards[&id].min(MAX_COUNT), card_id: id }).collect();
+    let entries: Vec<DeckEntry> = order
+        .into_iter()
+        .map(|id| DeckEntry {
+            count: cards[&id].min(MAX_COUNT),
+            card_id: id,
+        })
+        .collect();
     let deck = project.db().with_transaction(|tx| {
         let wanted: String = file.name.trim().chars().take(MAX_NAME).collect();
-        let wanted = if wanted.is_empty() { "Imported deck".to_string() } else { wanted };
-        let name = if name_taken(tx, &wanted, None)? { copy_name(tx, &wanted)? } else { wanted };
+        let wanted = if wanted.is_empty() {
+            "Imported deck".to_string()
+        } else {
+            wanted
+        };
+        let name = if name_taken(tx, &wanted, None)? {
+            copy_name(tx, &wanted)?
+        } else {
+            wanted
+        };
         let description: String = file.description.chars().take(MAX_DESCRIPTION).collect();
-        save_tx(tx, &DeckInput { id: None, name, description, cards: entries }, false)
+        save_tx(
+            tx,
+            &DeckInput {
+                id: None,
+                name,
+                description,
+                cards: entries,
+            },
+            false,
+        )
     })?;
-    Ok(DeckImport { deck, matched_by_name: by_name, unmatched })
+    Ok(DeckImport {
+        deck,
+        matched_by_name: by_name,
+        unmatched,
+    })
 }
 
 /// Largest deck file read.
@@ -615,8 +873,11 @@ pub fn export_to(project: &Project, id: &str, dest: &Path) -> CoreResult<()> {
 pub fn read_file(path: &Path) -> CoreResult<DeckFile> {
     let meta = std::fs::metadata(path).at(path)?;
     if meta.len() > MAX_FILE_BYTES {
-        return Err(CoreError::Validation("deck file is larger than 2 MB".into()));
+        return Err(CoreError::Validation(
+            "deck file is larger than 2 MB".into(),
+        ));
     }
     let bytes = std::fs::read(path).at(path)?;
-    serde_json::from_slice(&bytes).map_err(|_| CoreError::Validation("this is not a CardForge deck file".into()))
+    serde_json::from_slice(&bytes)
+        .map_err(|_| CoreError::Validation("this is not a CardForge deck file".into()))
 }
