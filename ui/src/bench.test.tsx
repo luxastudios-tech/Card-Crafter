@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import decks from "../../crates/cardforge-core/demo/decks.json";
-import type { BenchView, Card, MatchCardView, MatchView } from "./api/types";
+import demoDecks from "../../crates/cardforge-core/demo/decks.json";
+import type { BenchView, Card, Deck, DeckReport, MatchCardView, MatchView } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -18,7 +18,8 @@ const mockApi = vi.hoisted(() => ({
   testMatchCommand: vi.fn(),
   restartTestMatch: vi.fn(),
   endTestMatch: vi.fn(),
-  demoDecks: vi.fn(),
+  listDecks: vi.fn(),
+  checkDeck: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => {
@@ -95,6 +96,11 @@ function matchView(patch: Partial<MatchView> = {}): MatchView {
   };
 }
 
+const decks: Deck[] = demoDecks.map((d) => ({ ...d, isDemo: true, createdAt: "", updatedAt: "" }));
+const goodReport: DeckReport = { valid: true, size: 15, minSize: 15, maxSize: 40, elements: [], rules: [], problems: [] };
+// The Earth deck is made to break the rules here.
+const badReport: DeckReport = { ...goodReport, valid: false, problems: [{ kind: "tooFew", message: "the deck has 15 cards; it needs at least 20" }] };
+
 const bench = (view: MatchView, error?: string): BenchView => ({ view, seed: 42, decks: [[], []], commands: 0, error });
 
 beforeEach(() => {
@@ -107,7 +113,8 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(cards);
   mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
   mockApi.testMatchView.mockResolvedValue(null);
-  mockApi.demoDecks.mockResolvedValue(decks);
+  mockApi.listDecks.mockResolvedValue(decks);
+  mockApi.checkDeck.mockImplementation(async (id: string) => (id === decks[1].id ? badReport : goodReport));
   mockApi.logFrontendError.mockResolvedValue(undefined);
 });
 
@@ -117,32 +124,56 @@ function go() {
 }
 
 describe("test bench setup", () => {
-  it("loads demo decks into each player's list and starts a match with them", async () => {
+  it("starts a match with a saved deck for each player", async () => {
     const user = userEvent.setup();
     mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
     go();
-    const p1 = await screen.findByLabelText("Player 1 cards");
-    const p2 = screen.getByLabelText("Player 2 cards");
+    const p1 = await screen.findByLabelText("Player 1 setup");
     expect(screen.getByRole("button", { name: "Start match" })).toBeDisabled();
-    await user.click(within(p1).getByRole("button", { name: "Fire demo deck" }));
-    await user.click(within(p2).getByRole("button", { name: "Water demo deck" }));
-    expect(within(p1).getByText("15 cards")).toBeInTheDocument();
-    await user.click(within(p2).getByRole("button", { name: "Add Ember Scout to Player 2" }));
-    expect(within(p2).getByText("16 cards")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), "Fire demo deck (15 cards)");
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    expect(within(p1).getByText("Valid")).toBeInTheDocument();
+    expect(within(p1).getByRole("link", { name: "Edit in Deck Builder" })).toHaveAttribute("href", `#/decks/${decks[0].id}`);
     await user.type(screen.getByLabelText("Seed"), "12a3");
     await user.selectOptions(screen.getByLabelText("Goes first"), "1");
     await user.click(screen.getByRole("button", { name: "Start match" }));
     await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
     const [setup, viewer] = mockApi.startTestMatch.mock.lastCall!;
     expect(setup.decks[0]).toHaveLength(15);
-    expect(setup.decks[1]).toHaveLength(16);
-    expect(setup.decks[1].filter((id: string) => id === byName("Ember Scout").id)).toHaveLength(1);
+    expect(setup.decks[1]).toHaveLength(15);
+    expect(setup.decks[0].filter((id: string) => id === decks[0].cards[0].cardId)).toHaveLength(decks[0].cards[0].count);
     expect(setup.seed).toBe(123);
     expect(setup.firstPlayer).toBe(1);
     expect(viewer).toEqual({ type: "developer" });
     expect(await screen.findByLabelText("Player 1")).toBeInTheDocument();
-    // The lists are remembered for next time.
-    expect(JSON.parse(localStorage.getItem("bench-setup:p1")!).seed).toBe("123");
+    // The choices are remembered for next time.
+    const saved = JSON.parse(localStorage.getItem("bench-setup:p1")!);
+    expect(saved.seed).toBe("123");
+    expect(saved.deckIds).toEqual([decks[0].id, decks[2].id]);
+  });
+
+  it("needs decks that follow the rules unless testing allows them", async () => {
+    const user = userEvent.setup();
+    mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
+    go();
+    const p2 = await screen.findByLabelText("Player 2 setup");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[1].id);
+    expect(within(p2).getByText("1 problem")).toBeInTheDocument();
+    expect(within(p2).getByText(/needs at least 20/)).toBeInTheDocument();
+    const startBtn = screen.getByRole("button", { name: "Start match" });
+    expect(startBtn).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /Allow decks that break the rules/ }));
+    expect(startBtn).toBeEnabled();
+    await user.click(startBtn);
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+  });
+
+  it("points to the Deck Builder when there are no decks", async () => {
+    mockApi.listDecks.mockResolvedValue([]);
+    go();
+    const note = (await screen.findByText(/no decks yet/)).closest("div")!;
+    expect(within(note).getByRole("link", { name: "Deck Builder" })).toHaveAttribute("href", "#/decks");
   });
 
   it("warns about abilities whose effects cannot run", async () => {

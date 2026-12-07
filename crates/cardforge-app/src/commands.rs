@@ -397,11 +397,11 @@ pub fn restart_test_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Ben
     })
 }
 
-/// Ready-made card lists for the demo cards (the bench offers them when
-/// the project has those cards).
+/// Add the demo decks the project lacks (only entries for cards the
+/// project has). Returns how many were added.
 #[tauri::command]
-pub fn demo_decks() -> Vec<cardforge_core::setup::demo::DemoDeck> {
-    cardforge_core::setup::demo::decks()
+pub fn add_demo_decks(state: State<'_, AppState>) -> Cmd<usize> {
+    state.with_project(|p| decks::add_demo(p))
 }
 
 #[tauri::command]

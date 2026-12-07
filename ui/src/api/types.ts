@@ -916,13 +916,6 @@ export type MatchCommand =
   | { type: "setValue"; instance: number; field: string; value: unknown }
   | { type: "setCardState"; instance: number; state: "tapped" | "faceDown"; value: boolean };
 
-export interface DemoDeck {
-  id: string;
-  name: string;
-  description: string;
-  cards: { cardId: string; count: number }[];
-}
-
 // ---- Addons (.cfaddon packages) ----
 
 export type AddonType = "game" | "pack";

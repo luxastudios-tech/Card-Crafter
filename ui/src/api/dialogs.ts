@@ -29,6 +29,13 @@ export const dialogs = {
   async savePng(defaultName: string): Promise<string | null> {
     return save({ title: "Save card image", defaultPath: defaultName, filters: [{ name: "PNG image", extensions: ["png"] }] });
   },
+  async pickDeckFile(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Import deck", filters: [{ name: "CardForge deck", extensions: ["cfdeck", "json"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  async saveDeckFile(defaultName: string): Promise<string | null> {
+    return save({ title: "Export deck", defaultPath: defaultName, filters: [{ name: "CardForge deck", extensions: ["cfdeck"] }] });
+  },
   async pickRuleset(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
     return typeof r === "string" ? r : null;

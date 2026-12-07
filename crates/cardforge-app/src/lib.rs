@@ -72,7 +72,7 @@ pub fn run() {
             commands::test_match_command,
             commands::restart_test_match,
             commands::end_test_match,
-            commands::demo_decks,
+            commands::add_demo_decks,
             commands::custom_effect_report,
             commands::accept_effect_versions,
             commands::copy_effect_into_project,

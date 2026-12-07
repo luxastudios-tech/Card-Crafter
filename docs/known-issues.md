@@ -33,7 +33,6 @@
 | Decks | Decks do not stop a card from being deleted; the deck reports the missing card when checked | Restore the card from the trash or edit the deck | Offer to fix decks when a card is deleted |
 | Demo | Guard has no behavior, and the demo combat lets an attacker pick any enemy Unit or the player | Guard is a label; attacks ignore it | Express Guard as a condition once a "count cards with a keyword" condition exists |
 | Demo | The demo decks have 15 cards (the demo rules allow 15 to 40), and a 15-card deck runs out after about ten turns (drawing from an empty deck loses) | Fine for testing | Make bigger demo decks if wanted |
-| Test bench | The bench offers the demo decks only; there are no saved decks yet | Card lists are remembered per project on this computer | Saved decks arrive with the Deck Builder (Phase 6) |
 | Test bench | Paying an element cost with specific cards uses a pay-with list in the card details; the bench does not suggest which cards qualify | Leave it empty to let the match pick | Improve with the game table (Phase 7) |
 | Game setup | Rule set import cannot pick individual items; it imports the whole file | Delete unwanted items afterwards | Add item selection if needed |
 | Templates | Picture crop focus and zoom are approximate for images whose aspect ratio is far from the box | The card editor preview shows the result live | Add a crop handle on the canvas if needed |

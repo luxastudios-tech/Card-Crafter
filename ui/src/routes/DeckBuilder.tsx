@@ -1,0 +1,510 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
+import type { Card, CardTypeData, Deck, DeckEntry, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { CardFace } from "../render/CardFace";
+import { formatFieldValue } from "../setup/format";
+import { useApp } from "../state/AppContext";
+
+interface Draft {
+  id: string | null;
+  name: string;
+  description: string;
+  cards: DeckEntry[];
+}
+
+const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [] };
+const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards });
+const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
+const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
+
+function fieldText(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
+  const f = type?.data.fields.find((x) => x.kind === kind);
+  return f ? formatFieldValue(f, card.values[f.id], snap) : "";
+}
+
+/** Element ids set on a card (any element field of its type). */
+function cardElements(card: Card, type: SetupItem<CardTypeData> | undefined): string[] {
+  const ids: string[] = [];
+  type?.data.fields
+    .filter((f) => f.kind === "element")
+    .forEach((f) => {
+      const v = card.values[f.id];
+      if (typeof v === "string") ids.push(v);
+      else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && ids.push(x));
+    });
+  return ids;
+}
+
+/** Check every deck; a deck that cannot be checked is left out. */
+export async function checkAll(decks: Deck[]): Promise<Record<string, DeckReport>> {
+  const rs = await Promise.all(decks.map((d) => api.checkDeck(d.id).catch(() => undefined)));
+  const out: Record<string, DeckReport> = {};
+  decks.forEach((d, i) => {
+    const r = rs[i];
+    if (r) out[d.id] = r;
+  });
+  return out;
+}
+
+/** A small "valid / N problems" badge. */
+export function DeckBadge({ report }: { report: DeckReport | undefined }) {
+  if (!report) return null;
+  if (report.valid) return <span className="badge good">Valid</span>;
+  const n = report.problems.length;
+  return <span className="badge bad">{n === 1 ? "1 problem" : `${n} problems`}</span>;
+}
+
+export function DeckBuilder() {
+  const { project } = useApp();
+  const navigate = useNavigate();
+  const { id: routeId } = useParams();
+  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [decks, setDecks] = useState<Deck[]>([]);
+  const [reports, setReports] = useState<Record<string, DeckReport>>({});
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [report, setReport] = useState<DeckReport | null>(null);
+  const [search, setSearch] = useState("");
+  const [typeId, setTypeId] = useState("");
+  const [elementId, setElementId] = useState("");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [discard, setDiscard] = useState<(() => void) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const refreshDecks = useCallback(async () => {
+    const list = await api.listDecks();
+    setDecks(list);
+    setReports(await checkAll(list));
+    return list;
+  }, []);
+
+  useEffect(() => {
+    if (!project) return;
+    void (async () => {
+      try {
+        const [s, c] = await Promise.all([api.getSetup(), api.listCards({})]);
+        setSnap(s);
+        setCards(c);
+        await refreshDecks();
+      } catch (e) {
+        setError(errorMessage(e));
+      } finally {
+        setLoaded(true);
+      }
+    })();
+  }, [project, refreshDecks]);
+
+  // Open the deck named in the address.
+  useEffect(() => {
+    if (!loaded) return;
+    if (routeId === "new") {
+      setDraft(NEW_DRAFT);
+      setSaved(null);
+      return;
+    }
+    const d = decks.find((x) => x.id === routeId);
+    if (d) {
+      if (saved?.id !== d.id) {
+        setDraft(toDraft(d));
+        setSaved(toDraft(d));
+      }
+    } else if (!routeId) {
+      setDraft(null);
+      setSaved(null);
+    }
+  }, [routeId, decks, loaded]);
+
+  // Check the draft as it changes.
+  useEffect(() => {
+    if (!draft) {
+      setReport(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      api
+        .checkDeckCards(draft.cards)
+        .then(setReport)
+        .catch((e) => setError(errorMessage(e)));
+    }, 150);
+    return () => clearTimeout(t);
+  }, [draft?.cards]);
+
+  const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
+  const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+
+  if (!project) return <Navigate to="/projects" replace />;
+  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+
+  const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 : !sameDraft(draft, saved));
+  /** Run `f`, asking first when the open deck has unsaved changes. */
+  const guard = (f: () => void) => (dirty ? setDiscard(() => f) : f());
+  const leave = () => {
+    setNotice(null);
+    setError(null);
+    setSaved(null);
+  };
+  const open = (id: string) =>
+    guard(() => {
+      leave();
+      navigate(`/decks/${id}`);
+    });
+  const startNew = () =>
+    guard(() => {
+      leave();
+      navigate("/decks/new");
+    });
+
+  const countOf = (id: string) => draft?.cards.find((e) => e.cardId === id)?.count ?? 0;
+  const setCount = (id: string, n: number) => {
+    if (!draft) return;
+    const next = draft.cards.filter((e) => e.cardId !== id);
+    if (n > 0) {
+      const at = draft.cards.findIndex((e) => e.cardId === id);
+      const entry = { cardId: id, count: Math.min(99, n) };
+      if (at >= 0) next.splice(at, 0, entry);
+      else next.push(entry);
+    }
+    setDraft({ ...draft, cards: next });
+  };
+
+  const act = async (f: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = () =>
+    act(async () => {
+      if (!draft) return;
+      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards });
+      setSaved(toDraft(d));
+      setDraft(toDraft(d));
+      await refreshDecks();
+      setNotice(<>Saved “{d.name}”.</>);
+      navigate(`/decks/${d.id}`, { replace: true });
+    });
+  const duplicate = () =>
+    act(async () => {
+      if (!draft?.id) return;
+      const d = await api.duplicateDeck(draft.id);
+      await refreshDecks();
+      setNotice(<>Made “{d.name}”.</>);
+      setSaved(toDraft(d));
+      setDraft(toDraft(d));
+      navigate(`/decks/${d.id}`);
+    });
+  const remove = () =>
+    act(async () => {
+      if (!draft?.id) return;
+      await api.deleteDeck(draft.id, true);
+      setConfirmDelete(false);
+      const name = draft.name;
+      setDraft(null);
+      setSaved(null);
+      await refreshDecks();
+      setNotice(<>Deleted “{name}”.</>);
+      navigate("/decks");
+    });
+  const exportDeck = () =>
+    act(async () => {
+      if (!draft?.id) return;
+      const dest = await dialogs.saveDeckFile(`${draft.name}.cfdeck`);
+      if (!dest) return;
+      await api.exportDeck(draft.id, dest);
+      setNotice(<>Exported to {dest}.</>);
+    });
+  const importDeck = () =>
+    act(async () => {
+      const file = await dialogs.pickDeckFile();
+      if (!file) return;
+      const r = await api.importDeck(file);
+      await refreshDecks();
+      setSaved(toDraft(r.deck));
+      setDraft(toDraft(r.deck));
+      navigate(`/decks/${r.deck.id}`);
+      setNotice(
+        <>
+          Imported “{r.deck.name}”.
+          {r.matchedByName.length > 0 && <> Matched by name: {r.matchedByName.join(", ")}.</>}
+          {r.unmatched.length > 0 && <> Not in this project, left out: {r.unmatched.join(", ")}.</>}
+        </>,
+      );
+    });
+  const addDemo = () =>
+    act(async () => {
+      const n = await api.addDemoDecks();
+      await refreshDecks();
+      setNotice(n === 0 ? "No demo decks to add: the demo cards are missing or the decks already exist." : `Added ${n} demo deck${n === 1 ? "" : "s"}.`);
+    });
+
+  const words = search.trim().toLowerCase();
+  const collection = cards.filter(
+    (c) =>
+      (!words || c.name.toLowerCase().includes(words)) &&
+      (!typeId || c.cardTypeId === typeId) &&
+      (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)),
+  );
+  const problemCards = new Set((report?.problems ?? []).flatMap((p) => p.cardIds ?? []));
+  const groups = snap.cardTypes
+    .map((t) => ({ type: t, entries: (draft?.cards ?? []).filter((e) => cardById.get(e.cardId)?.cardTypeId === t.id) }))
+    .filter((g) => g.entries.length > 0);
+  const missing = (draft?.cards ?? []).filter((e) => !cardById.has(e.cardId));
+  const previewCard = preview ? cardById.get(preview) : undefined;
+  const sizeText = (r: DeckReport) => (r.maxSize !== null ? `${r.minSize}–${r.maxSize}` : `at least ${r.minSize}`);
+
+  return (
+    <div className="stack">
+      <PageHeader
+        title="Deck Builder"
+        subtitle="Build decks from this project's cards. Decks are checked against the deck rules in Game setup > Rules."
+        actions={
+          <>
+            <button type="button" onClick={() => guard(() => void importDeck())} disabled={busy}>
+              Import deck
+            </button>
+            <button type="button" className="primary" onClick={startNew} disabled={busy}>
+              New deck
+            </button>
+          </>
+        }
+      />
+      {notice && (
+        <Notice kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
+      )}
+      {error && (
+        <Notice kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      <div className="deck-builder">
+        <aside className="panel deck-list" aria-label="Decks">
+          <h3>Decks</h3>
+          {decks.length === 0 && (
+            <div className="stack">
+              <p className="muted small">No decks yet.</p>
+              <button type="button" onClick={() => void addDemo()} disabled={busy}>
+                Add the demo decks
+              </button>
+            </div>
+          )}
+          <ul className="plain-list">
+            {decks.map((d) => (
+              <li key={d.id}>
+                <button type="button" className={`link deck-link${draft?.id === d.id ? " active" : ""}`} onClick={() => open(d.id)} aria-current={draft?.id === d.id ? "true" : undefined}>
+                  {d.name}
+                </button>
+                <span className="muted small"> {size(d.cards)} cards</span>
+                {d.isDemo && <span className="badge">Demo</span>}
+                <DeckBadge report={reports[d.id]} />
+              </li>
+            ))}
+          </ul>
+        </aside>
+
+        {!draft ? (
+          <div className="panel">
+            <p className="muted">Pick a deck on the left, or make a new one.</p>
+          </div>
+        ) : (
+          <>
+            <section className="panel deck-collection" aria-label="Collection">
+              <h3>Collection</h3>
+              <div className="row wrap">
+                <input type="search" placeholder="Search cards" aria-label="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select aria-label="Card type filter" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+                  <option value="">All card types</option>
+                  {snap.cardTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {snap.elements.length > 0 && (
+                  <select aria-label="Element filter" value={elementId} onChange={(e) => setElementId(e.target.value)}>
+                    <option value="">All elements</option>
+                    {snap.elements.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <ul className="deck-cards">
+                {collection.map((c) => {
+                  const t = typeOf.get(c.cardTypeId);
+                  const n = countOf(c.id);
+                  return (
+                    <li key={c.id} className="row">
+                      <button type="button" className="link grow" onClick={() => setPreview(c.id)} title="Show the card">
+                        {c.name}
+                      </button>
+                      <span className="muted small">
+                        {t?.name}
+                        {fieldText(c, "element", t, snap) && ` · ${fieldText(c, "element", t, snap)}`}
+                        {fieldText(c, "cost", t, snap) && ` · ${fieldText(c, "cost", t, snap)}`}
+                      </span>
+                      {n > 0 && <span className="badge">{n}</span>}
+                      <button type="button" aria-label={`Add ${c.name}`} onClick={() => setCount(c.id, n + 1)}>
+                        +
+                      </button>
+                    </li>
+                  );
+                })}
+                {collection.length === 0 && <li className="muted small">No cards match.</li>}
+              </ul>
+              {previewCard && (
+                <div className="deck-preview" aria-label="Card preview">
+                  <CardFace card={previewCard} snap={snap} width={220} />
+                </div>
+              )}
+            </section>
+
+            <section className="panel deck-editor" aria-label="Deck">
+              <label>
+                Deck name
+                <input value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </label>
+              <label>
+                Description
+                <textarea rows={2} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+              </label>
+              <div className="row wrap">
+                <button type="button" className="primary" onClick={() => void save()} disabled={busy || !dirty || !draft.name.trim()}>
+                  Save deck
+                </button>
+                {draft.id && (
+                  <>
+                    <button type="button" onClick={() => void duplicate()} disabled={busy || dirty}>
+                      Duplicate
+                    </button>
+                    <button type="button" onClick={() => void exportDeck()} disabled={busy || dirty}>
+                      Export
+                    </button>
+                    <button type="button" className="danger" onClick={() => setConfirmDelete(true)} disabled={busy}>
+                      Delete
+                    </button>
+                  </>
+                )}
+                {dirty && <span className="muted small">Unsaved changes</span>}
+              </div>
+
+              {report && (
+                <div className="deck-report" aria-label="Deck check">
+                  <p>
+                    <strong>{report.size} cards</strong> <span className="muted small">({sizeText(report)} allowed)</span> <DeckBadge report={report} />
+                  </p>
+                  {report.rules.length > 0 && (
+                    <ul className="plain-list small">
+                      {report.rules.map((r) => (
+                        <li key={r.name}>
+                          {r.name}: {r.count}
+                          {r.min !== null && ` (at least ${r.min})`}
+                          {r.max !== null && ` (at most ${r.max})`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {report.problems.length > 0 && (
+                    <ul className="plain-list small deck-problems">
+                      {report.problems.map((p, i) => (
+                        <li key={i} className="danger-text">
+                          {p.message}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {draft.cards.length === 0 && <p className="muted small">Add cards from the collection.</p>}
+              {groups.map((g) => (
+                <div key={g.type.id}>
+                  <h4>
+                    {g.type.name} <span className="muted small">{size(g.entries)}</span>
+                  </h4>
+                  <ul className="deck-cards">
+                    {g.entries.map((e) => {
+                      const c = cardById.get(e.cardId)!;
+                      return (
+                        <li key={e.cardId} className={`row${problemCards.has(e.cardId) ? " has-problem" : ""}`}>
+                          <button type="button" className="link grow" onClick={() => setPreview(c.id)}>
+                            {c.name}
+                          </button>
+                          <button type="button" aria-label={`Remove one ${c.name}`} onClick={() => setCount(c.id, e.count - 1)}>
+                            −
+                          </button>
+                          <span className="bench-count" aria-label={`${c.name} copies`}>
+                            {e.count}
+                          </span>
+                          <button type="button" aria-label={`Add one ${c.name}`} onClick={() => setCount(c.id, e.count + 1)}>
+                            +
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+              {missing.length > 0 && (
+                <div>
+                  <h4>Missing cards</h4>
+                  <ul className="deck-cards">
+                    {missing.map((e) => (
+                      <li key={e.cardId} className="row has-problem">
+                        <span className="grow muted">A deleted card ({e.count})</span>
+                        <button type="button" onClick={() => setCount(e.cardId, 0)}>
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+      {discard && (
+        <ConfirmDialog
+          title="Unsaved changes"
+          message="Discard the changes to this deck?"
+          confirmLabel="Discard changes"
+          danger
+          onConfirm={() => {
+            const f = discard;
+            setDiscard(null);
+            f();
+          }}
+          onCancel={() => setDiscard(null)}
+        />
+      )}
+      {confirmDelete && draft && (
+        <ConfirmDialog
+          title="Delete deck"
+          message={<>Delete “{draft.name}”? This cannot be undone.</>}
+          confirmLabel="Delete deck"
+          danger
+          onConfirm={() => void remove()}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+    </div>
+  );
+}
