@@ -8,7 +8,9 @@ import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
   Card,
-  DemoDeck,
+  Deck,
+  DeckEntry,
+  DeckReport,
   EffectWarning,
   MatchCardView,
   MatchCommand,
@@ -21,36 +23,40 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
+import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 
-type DeckList = Record<string, number>;
 interface SavedSetup {
-  decks: [DeckList, DeckList];
+  /** Saved deck ids for Player 1 and Player 2. */
+  deckIds: [string, string];
   seed: string;
   firstPlayer: string;
+  /** Developer testing: start even when a deck breaks the deck rules. */
+  allowInvalid: boolean;
 }
 
-const EMPTY_SETUP: SavedSetup = { decks: [{}, {}], seed: "", firstPlayer: "" };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
   try {
     const raw = localStorage.getItem(storageKey(projectId));
     if (!raw) return EMPTY_SETUP;
-    const s = JSON.parse(raw) as SavedSetup;
-    if (!Array.isArray(s.decks) || s.decks.length !== 2) return EMPTY_SETUP;
-    return { decks: s.decks, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "" };
+    const s = JSON.parse(raw) as Partial<SavedSetup>;
+    const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
+    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true };
   } catch {
     return EMPTY_SETUP;
   }
 }
 
-function expand(list: DeckList, cards: Card[]): string[] {
+/** One card id per copy, leaving out cards no longer in the project. */
+function expand(entries: DeckEntry[], cards: Card[]): string[] {
   const live = new Set(cards.map((c) => c.id));
-  return Object.entries(list).flatMap(([id, n]) => (live.has(id) ? Array<string>(Math.max(0, n)).fill(id) : []));
+  return entries.flatMap((e) => (live.has(e.cardId) ? Array<string>(Math.max(0, e.count)).fill(e.cardId) : []));
 }
 
-const count = (list: DeckList) => Object.values(list).reduce((a, b) => a + b, 0);
+const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
 const playerName = (p: number) => `Player ${p + 1}`;
 
 /** What a player sees in an option list. */
@@ -61,64 +67,39 @@ function optionLabel(o: OptionView): string {
 
 // ------------------------------------------------------------------ setup
 
-function DeckPicker({ index, cards, decks, list, onChange, onCopy }: { index: number; cards: Card[]; decks: DemoDeck[]; list: DeckList; onChange: (l: DeckList) => void; onCopy?: () => void }) {
-  const [search, setSearch] = useState("");
-  const live = new Set(cards.map((c) => c.id));
-  const usable = decks.filter((d) => d.cards.every((e) => live.has(e.cardId)));
-  const shown = cards.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const set = (id: string, n: number) => {
-    const next = { ...list };
-    if (n > 0) next[id] = Math.min(99, n);
-    else delete next[id];
-    onChange(next);
-  };
+function DeckChoice({ index, decks, reports, value, onChange }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void }) {
+  const deck = decks.find((d) => d.id === value);
+  const report = deck ? reports[deck.id] : undefined;
   return (
-    <div className="panel bench-deck" aria-label={`${playerName(index)} cards`}>
-      <div className="panel-head">
-        <h3>
-          {playerName(index)} <span className="muted small">{count(list)} cards</span>
-        </h3>
-        <div className="row wrap">
-          <button type="button" onClick={() => onChange(Object.fromEntries(cards.map((c) => [c.id, 1])))}>
-            One of each
-          </button>
-          {onCopy && (
-            <button type="button" onClick={onCopy}>
-              Same as Player 1
-            </button>
-          )}
-          <button type="button" onClick={() => onChange({})}>
-            Clear
-          </button>
-        </div>
-      </div>
-      {usable.length > 0 && (
-        <div className="row wrap">
-          {usable.map((d) => (
-            <button key={d.id} type="button" title={d.description} onClick={() => onChange(Object.fromEntries(d.cards.map((e) => [e.cardId, e.count])))}>
-              {d.name}
-            </button>
+    <div className="panel bench-deck" aria-label={`${playerName(index)} setup`}>
+      <h3>{playerName(index)}</h3>
+      <label>
+        Deck
+        <select aria-label={`${playerName(index)} deck`} value={deck ? deck.id : ""} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Choose a deck…</option>
+          {decks.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} ({deckSize(d)} cards){reports[d.id] && !reports[d.id].valid ? " – breaks the rules" : ""}
+            </option>
           ))}
-        </div>
+        </select>
+      </label>
+      {deck && (
+        <p className="small">
+          {deckSize(deck)} cards <DeckBadge report={report} /> · <a href={`#/decks/${deck.id}`}>Edit in Deck Builder</a>
+        </p>
       )}
-      <input type="search" placeholder="Search cards" aria-label={`Search cards for ${playerName(index)}`} value={search} onChange={(e) => setSearch(e.target.value)} />
-      <ul className="bench-deck-list">
-        {shown.map((c) => (
-          <li key={c.id} className="row">
-            <span className="grow">{c.name}</span>
-            <button type="button" aria-label={`Remove ${c.name} from ${playerName(index)}`} disabled={!list[c.id]} onClick={() => set(c.id, (list[c.id] ?? 0) - 1)}>
-              −
-            </button>
-            <span className="bench-count" aria-label={`${c.name} copies for ${playerName(index)}`}>
-              {list[c.id] ?? 0}
-            </span>
-            <button type="button" aria-label={`Add ${c.name} to ${playerName(index)}`} onClick={() => set(c.id, (list[c.id] ?? 0) + 1)}>
-              +
-            </button>
-          </li>
-        ))}
-        {shown.length === 0 && <li className="muted small">No cards match.</li>}
-      </ul>
+      {deck?.description && <p className="muted small">{deck.description}</p>}
+      {report && !report.valid && (
+        <ul className="plain-list small">
+          {report.problems.slice(0, 5).map((p, i) => (
+            <li key={i} className="danger-text">
+              {p.message}
+            </li>
+          ))}
+          {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
+        </ul>
+      )}
     </div>
   );
 }
@@ -576,12 +557,14 @@ function PlayerPanel({ p, view, act, children }: { p: MatchView["players"][numbe
 
 // ------------------------------------------------------------------ screen
 
+
 export function TestBench() {
   const { project } = useApp();
   const projectId = project?.summary.id ?? "";
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
-  const [decks, setDecks] = useState<DemoDeck[]>([]);
+  const [decks, setDecks] = useState<Deck[]>([]);
+  const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [warnings, setWarnings] = useState<EffectWarning[]>([]);
   const [setup, setSetup] = useState<SavedSetup>(EMPTY_SETUP);
   const [bench, setBench] = useState<BenchView | null>(null);
@@ -600,9 +583,10 @@ export function TestBench() {
     if (!projectId) return;
     setError(null);
     try {
-      const [s, c, report, running, demo] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), api.testMatchView({ type: "developer" }), api.demoDecks()]);
+      const [s, c, report, running, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), api.testMatchView({ type: "developer" }), api.listDecks()]);
       setSnap(s);
-      setDecks(demo);
+      setDecks(saved);
+      setReports(await checkAll(saved));
       setCards(c);
       setWarnings(report.warnings);
       setSetup(loadSetup(projectId));
@@ -656,16 +640,27 @@ export function TestBench() {
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
-  const deckA = expand(setup.decks[0], cards);
-  const deckB = expand(setup.decks[1], cards);
+  const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
+  const invalid = chosen.some((d) => d && reports[d.id] && !reports[d.id].valid);
+  const canStart = chosen.every((d) => d && deckSize(d) > 0) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
-      const [c, report] = await Promise.all([api.listCards({}), api.customEffectReport()]);
+      const [c, report, saved] = await Promise.all([api.listCards({}), api.customEffectReport(), api.listDecks()]);
       setCards(c);
       setWarnings(report.warnings);
+      setDecks(saved);
+      const rs = await checkAll(saved);
+      setReports(rs);
+      const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
+      if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
+      const [a, b] = picked as [Deck, Deck];
+      const broken = [a, b].filter((d) => rs[d.id] && !rs[d.id].valid);
+      if (broken.length > 0 && !setup.allowInvalid) {
+        throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
+      }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      return api.startTestMatch({ decks: [expand(setup.decks[0], c), expand(setup.decks[1], c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      return api.startTestMatch({ decks: [expand(a.cards, c), expand(b.cards, c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -716,10 +711,22 @@ export function TestBench() {
         {warningBox}
         {cards.length === 0 ? (
           <Notice>This project has no cards yet. Make some in <a href="#/cards">Cards</a>.</Notice>
+        ) : decks.length === 0 ? (
+          <Notice>
+            This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a> (it can also add the demo decks).
+          </Notice>
         ) : (
           <div className="grid-2">
-            <DeckPicker index={0} cards={cards} decks={decks} list={setup.decks[0]} onChange={(l) => saveSetup({ ...setup, decks: [l, setup.decks[1]] })} />
-            <DeckPicker index={1} cards={cards} decks={decks} list={setup.decks[1]} onChange={(l) => saveSetup({ ...setup, decks: [setup.decks[0], l] })} onCopy={() => saveSetup({ ...setup, decks: [setup.decks[0], { ...setup.decks[0] }] })} />
+            {[0, 1].map((i) => (
+              <DeckChoice
+                key={i}
+                index={i}
+                decks={decks}
+                reports={reports}
+                value={setup.deckIds[i]}
+                onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+              />
+            ))}
           </div>
         )}
         <Section title="Match">
@@ -736,11 +743,16 @@ export function TestBench() {
               Seed
               <input aria-label="Seed" inputMode="numeric" placeholder="random" value={setup.seed} onChange={(e) => saveSetup({ ...setup, seed: e.target.value.replace(/\D/g, "") })} />
             </label>
-            <button type="button" className="primary" disabled={busy || deckA.length === 0 || deckB.length === 0} onClick={() => void start()}>
+            <label className="check">
+              <input type="checkbox" checked={setup.allowInvalid} onChange={(e) => saveSetup({ ...setup, allowInvalid: e.target.checked })} />
+              Allow decks that break the rules (testing)
+            </label>
+            <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start match
             </button>
           </div>
-          <p className="muted small">The same seed and cards always deal the same match. Deck size limits are not checked here.</p>
+          {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
+          <p className="muted small">The same seed and decks always deal the same match.</p>
         </Section>
         {error && <Notice kind="error">{error}</Notice>}
       </div>

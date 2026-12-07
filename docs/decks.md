@@ -50,6 +50,19 @@ A deck exports to a JSON file (`.cfdeck`):
 
 Importing creates a new deck. Each entry is matched to a card by id, then by name (ignoring case; cards in the trash are ignored). The result lists entries matched by name and entries with no matching card, which are left out. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
 
+## Deck Builder screen
+
+**Deck Builder** in the navigation lists the project's decks with their size and whether they follow the rules. Picking one opens it next to the collection:
+
+- **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card.
+- **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
+- **Save deck**, **Duplicate**, **Export** and **Delete** (with confirmation). Leaving a deck with unsaved changes asks first.
+- **New deck** and **Import deck** at the top. With no decks, the screen offers to add the demo decks.
+
+## Test bench
+
+The test bench picks a saved deck for each player. A deck that breaks the rules shows its problems and stops the match from starting, unless "Allow decks that break the rules (testing)" is ticked.
+
 ## App commands
 
-`list_decks`, `get_deck`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards, for the editor), `export_deck`, `import_deck`.
+`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards, for the editor), `export_deck`, `import_deck`.

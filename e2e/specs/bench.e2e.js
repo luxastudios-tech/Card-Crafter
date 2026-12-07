@@ -1,4 +1,4 @@
-// The effect test bench: demo decks, a hotseat match, acting for a player,
+// The Deck Builder and the effect test bench: demo decks, a hotseat match, acting for a player,
 // and an example custom effect installed from the examples folder.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -53,10 +53,17 @@ describe("CardForge test bench", () => {
     await dialog.$("input").setValue("Bench Game");
     await dialog.$("button=Create project").click();
     await heading("Bench Game");
+    // New projects with the demo content get the demo decks, which follow the demo rules.
+    await nav("Deck Builder");
+    await heading("Deck Builder");
+    const list = await $('aside[aria-label="Decks"]');
+    await list.$("button=Fire demo deck").click();
+    await (await $('section[aria-label="Deck"]')).$("span=Valid").waitForDisplayed();
+    await snap("deck-builder");
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('[aria-label="Player 1 cards"]')).$("button=Fire demo deck").click();
-    await (await $('[aria-label="Player 2 cards"]')).$("button=Earth demo deck").click();
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (15 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("7");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await snap("bench-setup");

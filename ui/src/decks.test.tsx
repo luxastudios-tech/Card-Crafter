@@ -1,0 +1,176 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import demoDecks from "../../crates/cardforge-core/demo/decks.json";
+import type { Deck, DeckEntry, DeckInput, DeckReport } from "./api/types";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
+import { config, info, projectView } from "./test/fixtures";
+
+const mockApi = vi.hoisted(() => ({
+  getAppInfo: vi.fn(),
+  getConfig: vi.fn(),
+  currentProject: vi.fn(),
+  getSetup: vi.fn(),
+  listCards: vi.fn(),
+  listDecks: vi.fn(),
+  checkDeck: vi.fn(),
+  checkDeckCards: vi.fn(),
+  saveDeck: vi.fn(),
+  duplicateDeck: vi.fn(),
+  deleteDeck: vi.fn(),
+  exportDeck: vi.fn(),
+  importDeck: vi.fn(),
+  addDemoDecks: vi.fn(),
+  logFrontendError: vi.fn(),
+}));
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+const mockDialogs = vi.hoisted(() => ({ pickDeckFile: vi.fn(), saveDeckFile: vi.fn() }));
+vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
+
+import { App } from "./App";
+
+const cards = demoCards();
+const byName = (n: string) => cards.find((c) => c.name === n)!;
+const decks: Deck[] = demoDecks.map((d) => ({ ...d, isDemo: true, createdAt: "", updatedAt: "" }));
+const report = (entries: DeckEntry[]): DeckReport => {
+  const size = entries.reduce((n, e) => n + e.count, 0);
+  const problems = size < 15 ? [{ kind: "tooFew" as const, message: `the deck has ${size} cards; it needs at least 15` }] : [];
+  return { valid: problems.length === 0, size, minSize: 15, maxSize: 40, elements: [], rules: [], problems };
+};
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  Object.values(mockDialogs).forEach((f) => f.mockReset());
+  mockApi.getAppInfo.mockResolvedValue(info);
+  mockApi.getConfig.mockResolvedValue(config);
+  mockApi.currentProject.mockResolvedValue(projectView);
+  mockApi.getSetup.mockResolvedValue(demoSnapshot());
+  mockApi.listCards.mockResolvedValue(cards);
+  mockApi.listDecks.mockResolvedValue(decks);
+  mockApi.checkDeck.mockImplementation(async (id: string) => report(decks.find((d) => d.id === id)!.cards));
+  mockApi.checkDeckCards.mockImplementation(async (entries: DeckEntry[]) => report(entries));
+  mockApi.logFrontendError.mockResolvedValue(undefined);
+});
+
+function go(path = "#/decks") {
+  window.location.hash = path;
+  render(<App />);
+}
+
+describe("deck builder", () => {
+  it("lists saved decks with their check results and opens one", async () => {
+    const user = userEvent.setup();
+    go();
+    const list = await screen.findByLabelText("Decks");
+    expect(within(list).getAllByText("Valid")).toHaveLength(5);
+    await user.click(within(list).getByRole("button", { name: "Fire demo deck" }));
+    expect(await screen.findByDisplayValue("Fire demo deck")).toBeInTheDocument();
+    const deck = screen.getByLabelText("Deck");
+    expect(within(deck).getByLabelText("Ember Scout copies")).toHaveTextContent("3");
+    expect(await within(deck).findByText("15 cards")).toBeInTheDocument();
+  });
+
+  it("builds a new deck from the collection, shows problems live and saves it", async () => {
+    const user = userEvent.setup();
+    go("#/decks/new");
+    const collection = await screen.findByLabelText("Collection");
+    await user.type(within(collection).getByLabelText("Search cards"), "ember");
+    await user.click(within(collection).getByRole("button", { name: "Add Ember Scout" }));
+    await user.click(within(collection).getByRole("button", { name: "Add Ember Scout" }));
+    const deck = screen.getByLabelText("Deck");
+    expect(within(deck).getByLabelText("Ember Scout copies")).toHaveTextContent("2");
+    expect(await within(deck).findByText(/needs at least 15/)).toBeInTheDocument();
+    await user.click(within(deck).getByRole("button", { name: "Remove one Ember Scout" }));
+    expect(within(deck).getByLabelText("Ember Scout copies")).toHaveTextContent("1");
+
+    await user.type(within(deck).getByLabelText("Deck name"), "My burn");
+    const savedDeck: Deck = { id: "d-new", name: "My burn", description: "", isDemo: false, cards: [{ cardId: byName("Ember Scout").id, count: 1 }], createdAt: "", updatedAt: "" };
+    mockApi.saveDeck.mockResolvedValue(savedDeck);
+    mockApi.listDecks.mockResolvedValue([...decks, savedDeck]);
+    await user.click(within(deck).getByRole("button", { name: "Save deck" }));
+    await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
+    const input: DeckInput = mockApi.saveDeck.mock.lastCall![0];
+    expect(input).toEqual({ id: null, name: "My burn", description: "", cards: [{ cardId: byName("Ember Scout").id, count: 1 }] });
+    expect(await screen.findByText(/Saved “My burn”/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "My burn" })).toBeInTheDocument();
+  });
+
+  it("filters the collection by card type", async () => {
+    const user = userEvent.setup();
+    go("#/decks/new");
+    const collection = await screen.findByLabelText("Collection");
+    await user.selectOptions(within(collection).getByLabelText("Card type filter"), "Spell");
+    expect(within(collection).queryByRole("button", { name: "Add Ember Scout" })).toBeNull();
+    expect(within(collection).getByRole("button", { name: "Add Fireball" })).toBeInTheDocument();
+  });
+
+  it("asks before discarding unsaved changes", async () => {
+    const user = userEvent.setup();
+    go(`#/decks/${decks[0].id}`);
+    const deck = await screen.findByLabelText("Deck");
+    await user.click(await within(deck).findByRole("button", { name: "Add one Ember Scout" }));
+    await user.click(within(screen.getByLabelText("Decks")).getByRole("button", { name: "Water demo deck" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Discard the changes/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByDisplayValue("Fire demo deck")).toBeInTheDocument();
+    await user.click(within(screen.getByLabelText("Decks")).getByRole("button", { name: "Water demo deck" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByDisplayValue("Water demo deck")).toBeInTheDocument();
+  });
+
+  it("duplicates, exports and deletes (after confirmation) a deck", async () => {
+    const user = userEvent.setup();
+    go(`#/decks/${decks[0].id}`);
+    const deck = await screen.findByLabelText("Deck");
+    await within(deck).findByDisplayValue("Fire demo deck");
+
+    const copy: Deck = { ...decks[0], id: "copy", name: "Fire demo deck (copy)", isDemo: false };
+    mockApi.duplicateDeck.mockResolvedValue(copy);
+    mockApi.listDecks.mockResolvedValue([...decks, copy]);
+    await user.click(within(deck).getByRole("button", { name: "Duplicate" }));
+    expect(await screen.findByDisplayValue("Fire demo deck (copy)")).toBeInTheDocument();
+
+    mockDialogs.saveDeckFile.mockResolvedValue("/tmp/fire.cfdeck");
+    mockApi.exportDeck.mockResolvedValue("/tmp/fire.cfdeck");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(mockApi.exportDeck).toHaveBeenCalledWith("copy", "/tmp/fire.cfdeck"));
+
+    mockApi.deleteDeck.mockResolvedValue(undefined);
+    mockApi.listDecks.mockResolvedValue(decks);
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(mockApi.deleteDeck).not.toHaveBeenCalled();
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete deck" }));
+    await waitFor(() => expect(mockApi.deleteDeck).toHaveBeenCalledWith("copy", true));
+    expect(await screen.findByText(/Deleted “Fire demo deck \(copy\)”/)).toBeInTheDocument();
+  });
+
+  it("imports a deck file and reports cards it could not match", async () => {
+    const user = userEvent.setup();
+    go();
+    await screen.findByLabelText("Decks");
+    const imported: Deck = { ...decks[0], id: "imp", name: "Shared", isDemo: false };
+    mockDialogs.pickDeckFile.mockResolvedValue("/tmp/shared.cfdeck");
+    mockApi.importDeck.mockResolvedValue({ deck: imported, matchedByName: ["ember scout"], unmatched: ["Mystery Card"] });
+    mockApi.listDecks.mockResolvedValue([...decks, imported]);
+    await user.click(screen.getByRole("button", { name: "Import deck" }));
+    expect(await screen.findByText(/Not in this project, left out: Mystery Card/)).toBeInTheDocument();
+    expect(screen.getByText(/Matched by name: ember scout/)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Shared")).toBeInTheDocument();
+  });
+
+  it("offers the demo decks when there are none", async () => {
+    const user = userEvent.setup();
+    mockApi.listDecks.mockResolvedValue([]);
+    mockApi.addDemoDecks.mockResolvedValue(5);
+    go();
+    const btn = await screen.findByRole("button", { name: "Add the demo decks" });
+    mockApi.listDecks.mockResolvedValue(decks);
+    await user.click(btn);
+    expect(await screen.findByText("Added 5 demo decks.")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "Air demo deck" })).toBeInTheDocument();
+  });
+});

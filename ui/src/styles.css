@@ -306,3 +306,18 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .bench-inspect-face { max-width: 260px; align-self: center; }
 .bench-log { max-height: 360px; overflow-y: auto; }
 .bench-choice { border-color: var(--warn); }
+
+/* Deck Builder */
+.deck-builder { display: grid; grid-template-columns: minmax(180px, 220px) minmax(280px, 1fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .deck-builder { grid-template-columns: 1fr; } }
+.deck-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.deck-link.active { font-weight: 600; text-decoration: none; }
+.deck-collection, .deck-editor { display: flex; flex-direction: column; gap: 10px; }
+.deck-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.deck-collection .deck-cards { max-height: 480px; overflow-y: auto; }
+.deck-cards li.has-problem { border-left: 3px solid var(--bad); padding-left: 6px; }
+.deck-cards button.link { text-align: left; }
+.deck-preview { display: flex; justify-content: center; }
+.deck-report { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.deck-report p { margin: 0 0 4px; }
+.deck-editor h4 { margin: 8px 0 4px; }

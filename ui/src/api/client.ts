@@ -36,7 +36,6 @@ import type {
   CardQuery,
   CoreError,
   DeleteReport,
-  DemoDeck,
   DemoRemovalReport,
   GameRules,
   EffectRegistry,
@@ -166,6 +165,7 @@ export const api = {
   testMatchCommand: (player: number, command: MatchCommand, viewer: Viewer) => call<BenchView>("test_match_command", { player, command, viewer }),
   restartTestMatch: (viewer: Viewer) => call<BenchView>("restart_test_match", { viewer }),
   endTestMatch: () => call<void>("end_test_match"),
+  addDemoDecks: () => call<number>("add_demo_decks"),
   inspectAddon: (path: string) => call<AddonReport>("inspect_addon", { path }),
   planAddonInstall: (path: string) => call<InstallPlan>("plan_addon_install", { path }),
   previewAddonInstall: (path: string, options: InstallOptions) => call<InstallReport>("preview_addon_install", { path, options }),
@@ -174,7 +174,6 @@ export const api = {
   planAddonExport: (request: ExportRequest) => call<ExportPlan>("plan_addon_export", { request }),
   exportAddon: (request: ExportRequest, destFile: string | null) => call<ExportResult>("export_addon", { request, destFile }),
   installedAddons: () => call<InstalledAddon[]>("installed_addons"),
-  demoDecks: () => call<DemoDeck[]>("demo_decks"),
   reveal: (target: RevealTarget) => call<void>("reveal", { target }),
   logFrontendError: (message: string, stack?: string) => call<void>("log_frontend_error", { message, stack }),
 };
