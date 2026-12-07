@@ -14,10 +14,21 @@ async function snap(name) {
   await browser.saveScreenshot(path.join(dir, `${name}.png`));
 }
 
-async function nav(label) {
-  const link = await $(`nav[aria-label="Main"]`).$(`a=${label}`);
-  await link.click();
-}
+// Retries when the link is re-created while the app finishes starting
+// (a stale element right after launch on slow CI machines).
+const nav = (label) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        await (await $(`nav[aria-label="Main"]`).$(`a=${label}`)).click();
+        return true;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg: `navigate to ${label}` },
+  );
 
 async function heading(text) {
   const h = await $(`h1=${text}`);
