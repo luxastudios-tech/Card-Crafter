@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::update::{self as addon_update, RemovalReport, UpdateOptions, UpdatePlan, UpdateReport};
 use cardforge_core::addons::export::{self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult};
 use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
@@ -597,6 +598,40 @@ pub fn install_addon(state: State<'_, AppState>, path: PathBuf, options: Install
 #[tauri::command]
 pub fn installed_addons(state: State<'_, AppState>) -> Cmd<Vec<InstalledInfo>> {
     state.with_project(|p| addon_install::installed(p))
+}
+
+/// Compares a new version of an installed addon with what the project has now.
+#[tauri::command]
+pub fn plan_addon_update(state: State<'_, AppState>, path: PathBuf) -> Cmd<UpdatePlan> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_update::plan(p, &pkg, &sandbox))
+}
+
+/// Runs the update and rolls it back, so the person sees exactly what would change.
+#[tauri::command]
+pub fn preview_addon_update(state: State<'_, AppState>, path: PathBuf, options: UpdateOptions) -> Cmd<UpdateReport> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_update::preview(p, &pkg, &sandbox, &options))
+}
+
+#[tauri::command]
+pub fn update_addon(state: State<'_, AppState>, path: PathBuf, options: UpdateOptions) -> Cmd<UpdateReport> {
+    let pkg = read_addon(&path)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| addon_update::update(p, &pkg, &sandbox, &options))
+}
+
+/// What removing an addon would delete and keep; changes nothing.
+#[tauri::command]
+pub fn addon_removal_preview(state: State<'_, AppState>, addon_id: String) -> Cmd<RemovalReport> {
+    state.with_project(|p| addon_update::removal_preview(p, &addon_id))
+}
+
+#[tauri::command]
+pub fn remove_addon(state: State<'_, AppState>, addon_id: String, confirmed: bool) -> Cmd<RemovalReport> {
+    state.with_project(|p| addon_update::remove(p, &addon_id, confirmed))
 }
 
 /// Where the export screen starts: the last export's details and choices.

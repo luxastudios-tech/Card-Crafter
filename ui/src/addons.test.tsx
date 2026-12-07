@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
-import type { AddonReport, InstallPlan, InstallReport } from "./api/types";
+import type { AddonReport, InstallPlan, InstallReport, InstalledAddon, RemovalReport, UpdatePlan, UpdateReport } from "./api/types";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -16,6 +16,11 @@ const mockApi = vi.hoisted(() => ({
   previewAddonInstall: vi.fn(),
   installAddon: vi.fn(),
   installedAddons: vi.fn(),
+  planAddonUpdate: vi.fn(),
+  previewAddonUpdate: vi.fn(),
+  updateAddon: vi.fn(),
+  addonRemovalPreview: vi.fn(),
+  removeAddon: vi.fn(),
   effectLibrary: vi.fn(),
   listAssets: vi.fn(),
   listBackups: vi.fn(),
@@ -179,6 +184,181 @@ describe("addons screen", () => {
     const dialog = await screen.findByRole("dialog", { name: "Install Five Realms" });
     expect(within(dialog).getByText(/needs Five Realms 1.x/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+});
+
+const realms: InstalledAddon = {
+  id: "tester.five-realms",
+  name: "Five Realms",
+  version: "1.0.0",
+  type: "game",
+  author: "Tester",
+  description: "",
+  installedAt: "2026-12-07T10:00:00Z",
+  items: 60,
+  edited: 2,
+};
+
+const updatePlan = (over: Partial<UpdatePlan> = {}): UpdatePlan => ({
+  report: report({ manifest: { ...report().manifest!, version: "1.1.0" } }),
+  fromVersion: "1.0.0",
+  toVersion: "1.1.0",
+  downgrade: false,
+  unchanged: 50,
+  blockers: [],
+  rows: [
+    { key: "element.air", kind: "element", name: "Air", status: "updated", message: "Updated: you had not changed it.", choices: [] },
+    {
+      key: "element.earth",
+      kind: "element",
+      name: "Earth",
+      status: "conflict",
+      message: "Changed by you and in the new version.",
+      choices: ["keepMine", "takeTheirs", "keepBoth"],
+      default: "keepMine",
+      mine: { name: "Earth", data: { description: "My earth.", color: "#00aa00" } },
+      theirs: { name: "Earth", data: { description: "New earth.", color: "#00aa00" } },
+    },
+    { key: "element.gale", kind: "element", name: "Gale", status: "removed", message: "No longer in it.", choices: ["remove", "keep"], default: "remove" },
+  ],
+  ...over,
+});
+
+const updateResult = (preview: boolean): UpdateReport => ({
+  addonId: "tester.five-realms",
+  name: "Five Realms",
+  fromVersion: "1.0.0",
+  toVersion: "1.1.0",
+  preview,
+  updated: ['element "Air"'],
+  kept: ['element "Earth" (your version)'],
+  added: [],
+  removed: ['element "Gale"'],
+  detached: [],
+  skipped: [],
+  templatesPublished: ['"Unit frame" version 2'],
+  effectsUpdated: [],
+  effectsAdded: [],
+  assetsAdded: 0,
+  cardsUpdated: 0,
+  cardsAdded: 0,
+  rules: "The game rules are unchanged.",
+  warnings: [],
+});
+
+describe("updating and removing addons", () => {
+  it("compares, lets the person choose, previews, then updates", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    await openAddons();
+    mockDialogs.pickAddon.mockResolvedValue("C:/addons/realms-1.1.cfaddon");
+    mockApi.planAddonUpdate.mockResolvedValue(updatePlan());
+    await user.click(await screen.findByRole("button", { name: "Update Five Realms" }));
+    const dialog = await screen.findByRole("dialog", { name: "Update Five Realms" });
+    expect(within(dialog).getByText(/Version 1.0.0 is installed. This file has version 1.1.0/)).toBeInTheDocument();
+    const table = within(dialog).getByRole("table", { name: "Update changes" });
+    expect(within(table).getByText("Changed on both sides")).toBeInTheDocument();
+    expect(within(table).getByRole("combobox", { name: "Choice for element Earth" })).toHaveValue("keepMine");
+
+    // Side-by-side compare shows only the fields that differ.
+    await user.click(within(table).getByRole("button", { name: "Compare" }));
+    const compare = within(dialog).getByRole("table", { name: "Compare Earth" });
+    expect(compare).toHaveTextContent("descriptionMy earth.New earth.");
+    expect(compare).not.toHaveTextContent("color");
+
+    mockApi.previewAddonUpdate.mockResolvedValue(updateResult(true));
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(mockApi.previewAddonUpdate).toHaveBeenCalledWith("C:/addons/realms-1.1.cfaddon", { choices: {}, confirmed: true });
+    const summary = within(dialog).getByRole("list", { name: "Update preview" });
+    expect(summary).toHaveTextContent('Removed: element "Gale"');
+    expect(summary).toHaveTextContent("keep their current look until you apply it");
+    expect(mockApi.updateAddon).not.toHaveBeenCalled();
+
+    mockApi.updateAddon.mockResolvedValue(updateResult(false));
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(mockApi.updateAddon).toHaveBeenCalledWith("C:/addons/realms-1.1.cfaddon", { choices: {}, confirmed: false });
+    expect(await within(dialog).findByText("Five Realms is updated to 1.1.0.")).toBeInTheDocument();
+  });
+
+  it("asks before taking the new version over the person's changes", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    await openAddons();
+    mockDialogs.pickAddon.mockResolvedValue("C:/addons/realms-1.1.cfaddon");
+    mockApi.planAddonUpdate.mockResolvedValue(updatePlan());
+    await user.click(await screen.findByRole("button", { name: "Update Five Realms" }));
+    const dialog = await screen.findByRole("dialog", { name: "Update Five Realms" });
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Choice for element Earth" }), "takeTheirs");
+    mockApi.previewAddonUpdate.mockResolvedValue(updateResult(true));
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(mockApi.updateAddon).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("dialog", { name: "Replace your changes?" });
+    mockApi.updateAddon.mockResolvedValue(updateResult(false));
+    await user.click(within(confirm).getByRole("button", { name: "Update anyway" }));
+    expect(mockApi.updateAddon).toHaveBeenCalledWith("C:/addons/realms-1.1.cfaddon", {
+      choices: { "element.earth": "takeTheirs" },
+      confirmed: true,
+    });
+  });
+
+  it("opens the update when the chosen file's addon is already installed", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    await openAddons();
+    await screen.findByRole("table", { name: "Installed addons" });
+    mockDialogs.pickAddon.mockResolvedValue("C:/addons/realms-1.1.cfaddon");
+    mockApi.planAddonInstall.mockResolvedValue(plan({ blockers: ["Five Realms is already installed in this project"] }));
+    mockApi.planAddonUpdate.mockResolvedValue(updatePlan());
+    await user.click(screen.getByRole("button", { name: "Install addon…" }));
+    expect(await screen.findByRole("dialog", { name: "Update Five Realms" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Install Five Realms" })).not.toBeInTheDocument();
+  });
+
+  it("refuses a file of a different addon for Update", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    await openAddons();
+    mockDialogs.pickAddon.mockResolvedValue("C:/addons/storm.cfaddon");
+    mockApi.planAddonUpdate.mockResolvedValue(
+      updatePlan({ report: report({ manifest: { ...report().manifest!, id: "tester.storm", name: "Storm pack" } }) }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Update Five Realms" }));
+    expect(await screen.findByText(/That file is Storm pack \(tester.storm\), not Five Realms/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("previews a removal, listing what is kept and why, before removing", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    await openAddons();
+    const removal = (preview: boolean): RemovalReport => ({
+      addonId: "tester.five-realms",
+      name: "Five Realms",
+      preview,
+      removed: ['element "Gale"'],
+      kept: ['element "Water": you changed it', 'element "Fire": still used by card "My card"'],
+      rulesRemoved: false,
+      effectsRemoved: ["tester.echo"],
+      assetsRemoved: 0,
+    });
+    mockApi.addonRemovalPreview.mockResolvedValue(removal(true));
+    await user.click(await screen.findByRole("button", { name: "Remove Five Realms" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove Five Realms" });
+    const list = within(dialog).getByRole("list", { name: "Removal preview" });
+    expect(list).toHaveTextContent('Will be kept: element "Water": you changed it, element "Fire": still used by card "My card"');
+    expect(mockApi.removeAddon).not.toHaveBeenCalled();
+    mockApi.removeAddon.mockResolvedValue(removal(false));
+    await user.click(within(dialog).getByRole("button", { name: "Remove addon" }));
+    expect(mockApi.removeAddon).toHaveBeenCalledWith("tester.five-realms", true);
+    expect(await within(dialog).findByText("Five Realms is removed from this project.")).toBeInTheDocument();
+  });
+
+  it("sends the demo content to Game setup instead", async () => {
+    mockApi.installedAddons.mockResolvedValue([{ ...realms, id: "cardforge.demo", name: "CardForge demo" }]);
+    await openAddons();
+    expect(await screen.findByRole("link", { name: "Remove it in Game setup" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove CardForge demo" })).not.toBeInTheDocument();
   });
 });
 
