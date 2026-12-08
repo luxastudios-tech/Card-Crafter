@@ -54,6 +54,12 @@ jobs:
           npm test
       - name: Build app (debug)
         run: npx tauri build --debug --no-bundle
+        env:
+          TAURI_APP_PATH: crates/cardforge-app
+      - name: Build CardForge Player (debug)
+        run: npx tauri build --debug --no-bundle
+        env:
+          TAURI_APP_PATH: crates/cardforge-player
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked
       - name: End-to-end tests
@@ -61,6 +67,12 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1400x900x24" npm test
         env:
           E2E_SCREENSHOTS: ${{ github.workspace }}/e2e-screenshots
+      - name: End-to-end tests (CardForge Player)
+        working-directory: e2e
+        run: xvfb-run -a -s "-screen 0 1400x900x24" npm run test:player
+        env:
+          E2E_SCREENSHOTS: ${{ github.workspace }}/e2e-screenshots
+          E2E_PRINT_LOGS: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -95,11 +107,26 @@ jobs:
       - name: UI tests
         working-directory: ui
         run: npm test
-      - name: Build installer
-        run: npx tauri build
+      - name: Build CardForge Player (release)
+        run: npx tauri build --no-bundle
+        env:
+          TAURI_APP_PATH: crates/cardforge-player
+      - name: Build installer (with CardForge Player inside)
+        run: npx tauri build --config crates/cardforge-app/tauri.installer.conf.json
+        env:
+          TAURI_APP_PATH: crates/cardforge-app
       - name: Install, launch, reinstall and uninstall check
         shell: pwsh
         run: ./scripts/windows-install-check.ps1
+      - name: Standalone game check (unpack, run, update, refuse another publisher)
+        shell: pwsh
+        run: ./scripts/windows-standalone-check.ps1
+      - name: Upload standalone demo game
+        uses: actions/upload-artifact@v4
+        with:
+          name: FiveRealms-standalone-windows
+          path: ${{ runner.temp }}/cardforge-standalone-check/v2/*-windows.zip
+          if-no-files-found: error
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
@@ -108,6 +135,8 @@ jobs:
           if-no-files-found: error
       - name: Build app (debug) for end-to-end tests
         run: npx tauri build --debug --no-bundle
+        env:
+          TAURI_APP_PATH: crates/cardforge-app
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked
       # Known issue: tauri-driver + Edge WebDriver cannot create a session on the

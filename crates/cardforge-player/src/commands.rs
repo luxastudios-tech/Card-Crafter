@@ -65,7 +65,9 @@ pub fn install_game_file(state: State<'_, PlayerState>, path: PathBuf) -> Cmd<In
     // An update replaces the game's folder, so the game must not be open.
     let id = cardforge_core::publish::game::read(&path)?.manifest.id;
     close_if_open(&state, &id);
-    state.library.install(&path, &sandbox()?)
+    let g = state.library.install(&path, &sandbox()?)?;
+    tracing::info!(id = %g.id, version = %g.version, "game installed");
+    Ok(g)
 }
 
 #[tauri::command]
@@ -130,7 +132,7 @@ fn opened(state: &PlayerState) -> Cmd<Option<OpenedGame>> {
 }
 
 #[tauri::command]
-pub fn open_game(state: State<'_, PlayerState>, id: String) -> Cmd<OpenedGame> {
+pub fn open_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>, id: String) -> Cmd<OpenedGame> {
     {
         let mut g = state.game();
         if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {
@@ -140,7 +142,11 @@ pub fn open_game(state: State<'_, PlayerState>, id: String) -> Cmd<OpenedGame> {
             *g = Some(OpenGame { id, project });
         }
     }
-    opened(&state)?.ok_or_else(|| CoreError::NotFound("game".into()))
+    let o = opened(&state)?.ok_or_else(|| CoreError::NotFound("game".into()))?;
+    tracing::info!(id = %o.game.id, version = %o.game.version, "game opened");
+    // The window carries the game's name, which matters most for a standalone export.
+    let _ = window.set_title(&o.game.name);
+    Ok(o)
 }
 
 #[tauri::command]
@@ -149,9 +155,10 @@ pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
 }
 
 #[tauri::command]
-pub fn close_game(state: State<'_, PlayerState>) {
+pub fn close_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>) {
     *state.table() = None;
     *state.game() = None;
+    let _ = window.set_title("CardForge Player");
 }
 
 // ---------------------------------------------------- the open game's data

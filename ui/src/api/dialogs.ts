@@ -53,6 +53,13 @@ export const dialogs = {
   async saveGame(defaultName: string): Promise<string | null> {
     return save({ title: "Publish game", defaultPath: defaultName, filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
   },
+  async pickGame(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Pick a published game", filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  async saveStandalone(defaultName: string): Promise<string | null> {
+    return save({ title: "Save standalone game", defaultPath: defaultName, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+  },
   async saveKeyBackup(defaultName: string): Promise<string | null> {
     return save({ title: "Back up publisher key", defaultPath: defaultName, filters: [{ name: "CardForge publisher key", extensions: ["cfkey"] }] });
   },

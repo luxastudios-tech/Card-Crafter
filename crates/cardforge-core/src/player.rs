@@ -178,7 +178,7 @@ impl Library {
                 }
             }
         }
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        out.sort_by_key(|a| a.name.to_lowercase());
         Ok(out)
     }
 
@@ -193,9 +193,9 @@ impl Library {
     /// Path of the game's cover image, if it has one.
     pub fn cover_path(&self, id: &str) -> CoreResult<Option<PathBuf>> {
         let g = self.get(id)?;
-        Ok(g.cover
+        g.cover
             .map(|c| self.game_dir(id).map(|d| d.join(c)))
-            .transpose()?)
+            .transpose()
     }
 
     fn action(&self, g: &VerifiedGame) -> InstallAction {
@@ -420,7 +420,7 @@ impl Library {
                     }
                 })
                 .collect();
-            own.sort_by(|a, b| a.deck.name.to_lowercase().cmp(&b.deck.name.to_lowercase()));
+            own.sort_by_key(|a| a.deck.name.to_lowercase());
             out.extend(own);
         }
         Ok(out)

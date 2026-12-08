@@ -316,3 +316,90 @@ fn a_standalone_folder_finds_its_game() {
         Some(Path::new(&dir.path().join("my-game-1.0.0.cfgame")))
     );
 }
+
+fn official_effects() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects")
+}
+
+#[test]
+fn a_standalone_zip_unpacks_into_a_playable_game() {
+    use cardforge_core::publish::standalone;
+    use std::io::Read;
+    let mut author = Author::new();
+    let game = author.publish("1.2.0", DeckMode::Builder);
+    let tools = tempfile::tempdir().unwrap();
+    let exe = tools.path().join("cardforge-player.exe");
+    std::fs::write(&exe, b"MZ pretend player").unwrap();
+    let name = standalone::default_zip_name("Five Realms", "1.2.0", &exe);
+    assert_eq!(name, "FiveRealms-1.2.0-windows.zip");
+    let dest = tools.path().join("out").join(&name);
+
+    let r = standalone::pack(&game, &exe, &official_effects(), &dest).unwrap();
+    assert_eq!(r.program, "Five Realms.exe");
+    assert_eq!(r.platform, "windows");
+    assert_eq!(r.version, "1.2.0");
+    assert!(r.size > 0 && dest.is_file());
+    assert!(!dest.with_extension("partial").exists());
+
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
+    let names: Vec<String> = zip.file_names().map(|n| n.unwrap().to_string()).collect();
+    assert!(names.iter().all(|n| n.starts_with("Five Realms/")), "{names:?}");
+    let mut exe_bytes = vec![];
+    zip.by_name("Five Realms/Five Realms.exe")
+        .unwrap()
+        .read_to_end(&mut exe_bytes)
+        .unwrap();
+    assert_eq!(exe_bytes, b"MZ pretend player");
+    let game_entry = format!("Five Realms/{}-1.2.0.cfgame", r.game_id);
+    let mut game_bytes = vec![];
+    zip.by_name(&game_entry)
+        .unwrap()
+        .read_to_end(&mut game_bytes)
+        .unwrap();
+    assert_eq!(game_bytes, std::fs::read(&game).unwrap(), "the game is packed unchanged");
+    assert!(names.iter().any(|n| n.starts_with("Five Realms/builtin/effects/") && n.ends_with(".json")));
+    assert!(names.contains(&"Five Realms/README.txt".to_string()));
+
+    // Unpacked, the folder finds its own game, which installs and opens.
+    let unpacked = tempfile::tempdir().unwrap();
+    zip.extract(unpacked.path()).unwrap();
+    let folder = unpacked.path().join("Five Realms");
+    let found = player::bundled_game(&folder).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&found, &sandbox()).unwrap();
+    assert_eq!(g.version, "1.2.0");
+    lib.open(&g.id).unwrap();
+}
+
+#[test]
+fn a_standalone_zip_is_never_made_from_a_damaged_game_or_without_the_player() {
+    use cardforge_core::publish::standalone;
+    let mut author = Author::new();
+    let game = author.publish("1.0.0", DeckMode::Premade);
+    let tools = tempfile::tempdir().unwrap();
+    let exe = tools.path().join("cardforge-player.exe");
+    let dest = tools.path().join("game.zip");
+    let missing = standalone::pack(&game, &exe, &official_effects(), &dest).unwrap_err();
+    assert!(message(missing).contains("CardForge Player was not found"));
+
+    std::fs::write(&exe, b"MZ").unwrap();
+    let mut bytes = std::fs::read(&game).unwrap();
+    let i = bytes.len() / 2;
+    bytes[i] ^= 1;
+    let bad = tools.path().join("bad.cfgame");
+    std::fs::write(&bad, bytes).unwrap();
+    assert!(standalone::pack(&bad, &exe, &official_effects(), &dest).is_err());
+    assert!(!dest.exists() && !dest.with_extension("partial").exists());
+}
+
+#[test]
+fn standalone_names_are_safe_file_names() {
+    use cardforge_core::publish::standalone::file_name;
+    assert_eq!(file_name("Five Realms"), "Five Realms");
+    assert_eq!(file_name("  Dragons: Rise / Fall?  "), "Dragons Rise Fall");
+    assert_eq!(file_name("..."), "Game");
+    assert_eq!(file_name("con"), "con game");
+    assert_eq!(file_name("Café des Dés"), "Café des Dés");
+    assert!(file_name(&"x".repeat(200)).len() <= 60);
+}
