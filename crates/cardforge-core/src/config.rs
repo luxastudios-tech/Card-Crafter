@@ -83,6 +83,8 @@ pub struct AppConfig {
     pub config_version: u32,
     pub projects_directory: PathBuf,
     pub custom_effects_directory: PathBuf,
+    /// The addon library: `.cfaddon` files the user keeps to install from.
+    pub addon_library_directory: PathBuf,
     pub recent_projects: Vec<RecentProject>,
     pub ui: UiSettings,
     pub backups: BackupSettings,
@@ -96,6 +98,7 @@ impl AppConfig {
             config_version: CONFIG_VERSION,
             projects_directory: root.join("Projects"),
             custom_effects_directory: root.join("CustomEffects"),
+            addon_library_directory: root.join("Addons"),
             recent_projects: Vec::new(),
             ui: UiSettings::default(),
             backups: BackupSettings::default(),
@@ -307,7 +310,7 @@ fn field_valid(key: &str, v: &Value) -> bool {
     use serde_json::from_value as fv;
     match key {
         "configVersion" => v.as_u64().is_some(),
-        "projectsDirectory" | "customEffectsDirectory" => {
+        "projectsDirectory" | "customEffectsDirectory" | "addonLibraryDirectory" => {
             v.as_str().is_some_and(|s| !s.trim().is_empty())
         }
         "recentProjects" => fv::<Vec<RecentProject>>(v.clone()).is_ok(),

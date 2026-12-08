@@ -23,7 +23,7 @@ export function Settings() {
     }
   }
 
-  async function chooseFolder(field: "projectsDirectory" | "customEffectsDirectory", title: string) {
+  async function chooseFolder(field: "projectsDirectory" | "customEffectsDirectory" | "addonLibraryDirectory", title: string) {
     const folder = await dialogs.pickFolder(title, config![field]);
     if (folder) await apply({ [field]: folder });
   }
@@ -60,6 +60,17 @@ export function Settings() {
           <div className="actions">
             <button onClick={() => void chooseFolder("customEffectsDirectory", "Choose custom effects folder")}>Change…</button>
             <button onClick={() => reveal("customEffects")}>Show</button>
+          </div>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>Addon library folder</strong>
+            <div className="muted small">Keep .cfaddon files here to install them, and their dependencies, from the Addons screen.</div>
+            <div className="muted small mono">{config.addonLibraryDirectory}</div>
+          </div>
+          <div className="actions">
+            <button onClick={() => void chooseFolder("addonLibraryDirectory", "Choose addon library folder")}>Change…</button>
+            <button onClick={() => reveal("addonLibrary")}>Show</button>
           </div>
         </div>
       </Section>

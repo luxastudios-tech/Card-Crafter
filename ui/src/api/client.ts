@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AddonLibrary,
   PublishCheck,
   PublishRequest,
   PublishResult,
@@ -198,6 +199,7 @@ export const api = {
   restorePublisherKey: (file: string) => call<PublisherKeyInfo>("restore_publisher_key", { file }),
   publishGame: (request: PublishRequest, destFile: string | null) => call<PublishResult>("publish_game", { request, destFile }),
   installedAddons: () => call<InstalledAddon[]>("installed_addons"),
+  addonLibrary: () => call<AddonLibrary>("addon_library"),
   planAddonUpdate: (path: string) => call<UpdatePlan>("plan_addon_update", { path }),
   previewAddonUpdate: (path: string, options: UpdateOptions) => call<UpdateReport>("preview_addon_update", { path, options }),
   updateAddon: (path: string, options: UpdateOptions) => call<UpdateReport>("update_addon", { path, options }),
