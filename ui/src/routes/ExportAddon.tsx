@@ -270,7 +270,7 @@ export function ExportAddon() {
               {plan.items.filter((i) => !i.dependency).length} items, {plan.cards.length} sample cards, {plan.assets.length} images and fonts,{" "}
               {plan.effects.filter((e) => e.bundled).length} custom effects{plan.rules ? ", game rules" : ""}.
             </p>
-            {plan.items.some((i) => !i.chosen && !i.dependency) && (
+            {(plan.items.some((i) => !i.chosen && !i.dependency) || plan.cards.some((c) => c.neededBy?.length)) && (
               <details>
                 <summary>Added because something needs them</summary>
                 <ul className="small">
@@ -279,6 +279,13 @@ export function ExportAddon() {
                     .map((i) => (
                       <li key={sel(i.kind, i.id)}>
                         {KIND_LABEL[i.kind]} {i.name}: needed by {i.neededBy.join(", ")}
+                      </li>
+                    ))}
+                  {plan.cards
+                    .filter((c) => c.neededBy?.length)
+                    .map((c) => (
+                      <li key={`card:${c.id}`}>
+                        Card {c.name}: needed by {c.neededBy?.join(", ")}
                       </li>
                     ))}
                 </ul>

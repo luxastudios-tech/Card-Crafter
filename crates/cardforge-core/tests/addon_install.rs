@@ -598,3 +598,40 @@ fn demo_items_of_older_projects_are_linked_on_open() {
     assert_eq!(list[0].items, 25 + 38);
     assert_eq!(p.manifest().addons[0].id, DEMO_ADDON_ID);
 }
+
+#[test]
+fn a_card_the_setup_names_is_installed_even_without_sample_cards() {
+    let d = tempfile::tempdir().unwrap();
+    let mut p = project(&d, "Tokens");
+    let mut b = Builder::game();
+    b.edit_setup(|s| {
+        for it in s["items"].as_array_mut().unwrap() {
+            if it["key"] == "keyword.echo" {
+                it["data"]["behavior"][0]["steps"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({
+                        "do": "effect", "effect": "cardforge.create-token", "target": "controller",
+                        "params": { "card": "card.skeleton", "zone": "field", "count": 1 }
+                    }));
+            }
+        }
+    });
+    let pk = pkg(&b, &d);
+    let r = install::install(&mut p, &pk, &sandbox(), &InstallOptions::default()).unwrap();
+    assert_eq!(r.cards_added, 1, "{r:?}");
+    let skeleton = cardforge_core::setup::cards::list(p.db(), &Default::default())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.name == "Skeleton")
+        .unwrap();
+    let echo = setup::list_items(&p.db().conn(), SetupKind::Keyword)
+        .unwrap()
+        .into_iter()
+        .find(|i| i.name == "Echo")
+        .unwrap();
+    assert_eq!(
+        echo.data["behavior"][0]["steps"][1]["params"]["card"],
+        json!(skeleton.id)
+    );
+}

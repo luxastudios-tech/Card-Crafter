@@ -719,6 +719,23 @@ pub(crate) fn save_with_state(
     input: CardInput,
     demo: bool,
 ) -> CoreResult<Card> {
+    save_inner(tx, state, input, demo, demo)
+}
+
+/// Insert a new, non-demo card under an id chosen in advance (addon installs
+/// give every card its id first, so cards and abilities can name each other).
+pub(crate) fn insert_with_id_tx(tx: &Transaction<'_>, input: CardInput) -> CoreResult<Card> {
+    let state = State::load_setup(tx)?;
+    save_inner(tx, &state, input, false, true)
+}
+
+fn save_inner(
+    tx: &Transaction<'_>,
+    state: &State,
+    input: CardInput,
+    demo: bool,
+    new_id_allowed: bool,
+) -> CoreResult<Card> {
     let name = validate::item_name(&input.name, "card")?;
     let ty = state
         .card_type(&input.card_type_id)
@@ -727,7 +744,7 @@ pub(crate) fn save_with_state(
         Some(id) => get_tx(tx, id)?,
         None => None,
     };
-    if input.id.is_some() && existing.is_none() && !demo {
+    if input.id.is_some() && existing.is_none() && !new_id_allowed {
         return Err(CoreError::NotFound(format!(
             "card {}",
             input.id.clone().unwrap_or_default()

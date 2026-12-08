@@ -144,7 +144,7 @@ In the app: **Addons → Install addon…**, choose a `.cfaddon` file, then the 
 
    If the addon has rules and the project already has rules, the project's rules are **kept** by default; replacing them needs confirmation. Sample cards are **off** by default.
 3. **Preview** (`install::preview`). The real install runs inside a transaction that is rolled back, so the preview cannot differ from the install. No files are copied.
-4. **Install** (`install::install`). A safety backup is written first (`backups/pre-addon-<stamp>/`). Then, in one database transaction: the addon's row, items, rules, templates (published as version 1), effects, cards and asset records, followed by a reference check of the whole project. Asset files are copied under unique names (an identical file already in the project is reused). If anything fails, the transaction is rolled back, the copied files are removed, and the message starts with "nothing was installed". Bundled effects are copied to the project's `effects/` folder unless the project already has an effect with that id.
+4. **Install** (`install::install`). A safety backup is written first (`backups/pre-addon-<stamp>/`). Then, in one database transaction: the addon's row, items, rules, templates (published as version 1), effects, cards and asset records, followed by a reference check of the whole project. Asset files are copied under unique names (an identical file already in the project is reused). If anything fails, the transaction is rolled back, the copied files are removed, and the message starts with "nothing was installed". Bundled effects are copied to the project's `effects/` folder unless the project already has an effect with that id. Every card gets its id before anything is mapped, so cards and abilities can name cards in any order. Cards that the setup items or rules name are installed even when sample cards are off; a card whose name the project already has is linked to the project's card.
 
 ### Provenance
 
@@ -178,7 +178,7 @@ In the app: **Addons → Update…** on an installed addon, or **Install addon�
 
 In the app: **Addons → Remove…**. A preview lists what will be removed and what will be kept, with the reason for each kept item ("you changed it", "still used by card "My card""). Removing writes `backups/pre-addon-remove-<stamp>/` first, then in one transaction:
 
-- sample cards you did not change are deleted; changed ones are kept;
+- sample cards you did not change are deleted, unless something that stays names them (a kept card's ability that creates one as a token); changed ones are kept;
 - setup items you did not change are deleted unless something still uses them (repeated until nothing more can go); the rest are kept as ordinary project items;
 - the game rules are deleted only if you did not change them and nothing kept still uses their zones or phases;
 - bundled effects that nothing uses and that you did not change are moved to `backups/trash/`; images and fonts the addon added are removed once nothing uses them.
@@ -193,6 +193,7 @@ In the app: **Addons → Export as addon…**. Any project can export; there is 
 2. **Choose what goes in.** Items by kind, the game rules, and sample cards. Everything a chosen item needs is added automatically, found with `setup::refs::collect` (the same references the delete checks use), and the screen says what needs it ("needed by card type Unit (default template)"). Soft links are not followed: an element interaction with an element that is not exported, or a rarity copy limit for a rarity that is not exported, is left out of the file. Zones and phases a pack uses become the zones and phases the target game must have.
 3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/` (a file from the project's Other folder goes under `fonts/` or `artwork/` by its type). Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with CardForge are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
 4. **Other addons.** Items that came from another installed addon are not copied: that addon becomes a dependency with the range `^<installed version>`, and references point at its items (`addon:key`). The author can choose to copy them instead. Demo items are always copied.
+   Cards that included data names (the token a "create a token" ability makes) come too, and are listed as needed by that card or item. Card params are not references in `setup::refs`, so they are found by their ids.
 5. **Check.** The package is built in memory, read back with the normal reader, and checked like any downloaded addon, including the install into an empty in-memory project. Nothing is written unless it passes.
 6. **Write.** `exports/<name>-<version>.cfaddon` in the project, or a chosen file. An existing file is never replaced. Templates are exported as their latest published version (unpublished changes are reported). A `README.md` is generated from the description.
 

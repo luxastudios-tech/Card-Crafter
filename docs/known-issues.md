@@ -57,6 +57,7 @@
 | Cards | Search matches word prefixes, not parts of words (searching "pup" finds "Pup" but "up" does not) | Expected FTS5 behavior | None planned |
 | Cards | Filters and sorting run in memory over all matching cards | About 70 ms at 10,000 cards; would slow down for very large projects | Add indexed generated columns if needed |
 | Cards | Import cannot pick individual rows; every valid row is imported | Delete unwanted cards afterwards (they go to the trash) | Add row selection if needed |
+| Cards | Effect params that name a card (such as the token of "Create a token") are not references for delete checks, so a card an ability names can be deleted, leaving the ability without its card | Check abilities before deleting token cards | Make card params references in `setup::refs` (addons already follow them when exporting, installing and removing) |
 | Addons | An update compares the effect's `effect.json` to tell whether the person changed a bundled effect; an edit only to its `.lua` file is not noticed, and taking the new version replaces it (the old folder goes to `backups/trash/`) | Keep your own effect under a different id if you change its script | Revisit with dependencies (milestone 5) |
 | Addons | The update screen compares items field by field as stored, so references show as ids | The item names are listed beside each row | Show names in the compare (polish) |
 | Addons | Export has no cover image or preview pictures yet | The installed addon shows no picture | Milestone 6 |
