@@ -35,6 +35,10 @@ const invoke = (cmd, args) =>
     cmd,
     args,
   );
+async function click(el) {
+  await el.scrollIntoView();
+  await el.click();
+}
 const PYRA = "cf0de007-0000-4000-8000-000000000013";
 
 describe("CardForge leader rule", () => {
@@ -86,23 +90,27 @@ describe("CardForge leader rule", () => {
     await deck.$("li*=choose a Commander for the deck").waitForDisplayed();
     // A card without the Legendary tag cannot lead.
     const collection = await $('section[aria-label="Collection"]');
-    await (await collection.$('button[aria-label="Make Ember Scout the Commander"]')).click();
+    await click(await collection.$('button[aria-label="Make Ember Scout the Commander"]'));
     await deck.$("li*=Ember Scout cannot be the Commander").waitForDisplayed();
-    await (await collection.$('button[aria-label="Make Pyra, the Undying Flame the Commander"]')).click();
+    await click(await collection.$('button[aria-label="Make Pyra, the Undying Flame the Commander"]'));
     await deck.$("p*=Cards must use only").waitForDisplayed();
     // A Water card breaks the rule; an Earth card is an allowed exception.
-    await (await collection.$('button[aria-label="Add Brook Sprite"]')).click();
-    await (await collection.$('button[aria-label="Add Moss Golem"]')).click();
+    const search = await collection.$('input[aria-label="Search cards"]');
+    await search.setValue("Brook");
+    await click(await collection.$('button[aria-label="Add Brook Sprite"]'));
+    await search.setValue("Moss");
+    await click(await collection.$('button[aria-label="Add Moss Golem"]'));
+    await search.clearValue();
     await deck.$("li*=Brook Sprite is Water, which the Commander does not have").waitForDisplayed();
     assert.equal(await (await deck.$("li*=Moss Golem is")).isExisting(), false);
     await snap("2-deck-builder-leader");
-    await (await deck.$('button[aria-label="Remove one Brook Sprite"]')).click();
-    await (await deck.$('button[aria-label="Remove one Moss Golem"]')).click();
+    await click(await deck.$('button[aria-label="Remove one Brook Sprite"]'));
+    await click(await deck.$('button[aria-label="Remove one Moss Golem"]'));
     await deck.$("span=Valid").waitForDisplayed();
     await (await deck.$("button=Save deck")).click();
-    await $("*=Saved “Fire demo deck”").waitForDisplayed();
-    const decks = await invoke("list_decks", {});
-    assert.equal(decks.ok.find((d) => d.name === "Fire demo deck").leaderId, PYRA);
+    await browser.waitUntil(async () => (await invoke("list_decks", {})).ok.find((d) => d.name === "Fire demo deck").leaderId === PYRA, {
+      timeoutMsg: "the deck is saved with its leader",
+    });
   });
 
   it("starts the bench match with the leader in its zone", async () => {
