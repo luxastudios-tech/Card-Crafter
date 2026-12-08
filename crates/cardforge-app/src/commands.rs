@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::publish;
 use cardforge_core::addons::update::{self as addon_update, RemovalReport, UpdateOptions, UpdatePlan, UpdateReport};
 use cardforge_core::addons::export::{self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult};
 use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
@@ -947,4 +948,92 @@ pub fn asset_data_url(state: State<'_, AppState>, id: String) -> Cmd<String> {
 pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool) -> Cmd<PathBuf> {
     cardforge_core::images::write_png(&dest_file, &data, overwrite)?;
     Ok(dest_file)
+}
+
+// ------------------------------------------------------------------ publish
+
+fn key_store(state: &AppState) -> publish::key::KeyStore {
+    publish::key::KeyStore::new(&state.paths.config_dir)
+}
+
+/// What the Publish screen needs: the last choices and the publisher key.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishScreen {
+    defaults: publish::PublishDefaults,
+    key: Option<publish::key::KeyInfo>,
+}
+
+#[tauri::command]
+pub fn publish_defaults(state: State<'_, AppState>) -> Cmd<PublishScreen> {
+    let key = key_store(&state).load()?.map(|k| k.info());
+    let defaults = state.with_project(|p| publish::defaults(p))?;
+    Ok(PublishScreen { defaults, key })
+}
+
+/// What stops a publish of these choices; writes nothing.
+#[tauri::command]
+pub fn check_publish(state: State<'_, AppState>, request: publish::PublishRequest) -> Cmd<publish::PublishCheck> {
+    let key = key_store(&state).load()?;
+    let reg = registry(&state)?;
+    state.with_project(|p| publish::check(p, &reg, key.as_ref(), &request))
+}
+
+/// Make the publisher key (once).
+#[tauri::command]
+pub fn create_publisher_key(state: State<'_, AppState>, name: String) -> Cmd<publish::key::KeyInfo> {
+    Ok(key_store(&state).create(&name)?.info())
+}
+
+#[tauri::command]
+pub fn rename_publisher(state: State<'_, AppState>, name: String) -> Cmd<publish::key::KeyInfo> {
+    Ok(key_store(&state).rename(&name)?.info())
+}
+
+#[tauri::command]
+pub fn backup_publisher_key(state: State<'_, AppState>, dest_file: PathBuf) -> Cmd<publish::key::KeyInfo> {
+    key_store(&state).backup(&dest_file)
+}
+
+#[tauri::command]
+pub fn restore_publisher_key(state: State<'_, AppState>, file: PathBuf) -> Cmd<publish::key::KeyInfo> {
+    key_store(&state).restore(&file)
+}
+
+/// Sign and write the `.cfgame` (to the project's exports folder unless a file is chosen).
+#[tauri::command]
+pub fn publish_game(
+    state: State<'_, AppState>,
+    request: publish::PublishRequest,
+    dest_file: Option<PathBuf>,
+) -> Cmd<publish::PublishResult> {
+    let key = key_store(&state)
+        .load()?
+        .ok_or_else(|| CoreError::Validation("make a publisher key first".into()))?;
+    let reg = registry(&state)?;
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| publish::publish(p, &reg, &sandbox, &key, &request, dest_file.as_deref()))
+}
+
+/// Open a `.cfgame` and report what it is, after every check. Changes nothing.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameFileInfo {
+    manifest: publish::game::GameManifest,
+    package_hash: String,
+    fingerprint: String,
+    decks: Vec<String>,
+    cards: u64,
+}
+
+#[tauri::command]
+pub fn inspect_game_file(path: PathBuf) -> Cmd<GameFileInfo> {
+    let g = publish::game::read(&path)?;
+    Ok(GameFileInfo {
+        fingerprint: publish::key::fingerprint(&g.manifest.publisher.public_key),
+        cards: g.addon.manifest.contents.get("cards").copied().unwrap_or(0),
+        decks: g.decks.iter().map(|d| d.name.clone()).collect(),
+        package_hash: g.package_hash,
+        manifest: g.manifest,
+    })
 }

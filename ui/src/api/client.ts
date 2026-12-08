@@ -3,6 +3,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  PublishCheck,
+  PublishRequest,
+  PublishResult,
+  PublishScreen,
+  PublisherKeyInfo,
   AddonProjectView,
   AddonReport,
   ExportDefaults,
@@ -185,6 +190,13 @@ export const api = {
   addonExportDefaults: () => call<ExportDefaults>("addon_export_defaults"),
   planAddonExport: (request: ExportRequest) => call<ExportPlan>("plan_addon_export", { request }),
   exportAddon: (request: ExportRequest, destFile: string | null) => call<ExportResult>("export_addon", { request, destFile }),
+  publishDefaults: () => call<PublishScreen>("publish_defaults"),
+  checkPublish: (request: PublishRequest) => call<PublishCheck>("check_publish", { request }),
+  createPublisherKey: (name: string) => call<PublisherKeyInfo>("create_publisher_key", { name }),
+  renamePublisher: (name: string) => call<PublisherKeyInfo>("rename_publisher", { name }),
+  backupPublisherKey: (destFile: string) => call<PublisherKeyInfo>("backup_publisher_key", { destFile }),
+  restorePublisherKey: (file: string) => call<PublisherKeyInfo>("restore_publisher_key", { file }),
+  publishGame: (request: PublishRequest, destFile: string | null) => call<PublishResult>("publish_game", { request, destFile }),
   installedAddons: () => call<InstalledAddon[]>("installed_addons"),
   planAddonUpdate: (path: string) => call<UpdatePlan>("plan_addon_update", { path }),
   previewAddonUpdate: (path: string, options: UpdateOptions) => call<UpdateReport>("preview_addon_update", { path, options }),

@@ -13,7 +13,8 @@ A project is a folder. The folder name is only a label: the project's identity i
   effects/              custom effects bundled with this project (travel with it)
   scripts/              reserved for project-level Lua
   decks/                reserved for deck exports (decks themselves live in game.db)
-  exports/              files the user exports
+  exports/              files the user exports (addons, published .cfgame files)
+  publish.json          the last publish choices, version, package hash and file (see publishing.md); created when needed
   matches/table.json    the game table's match record (setup + commands), saved after every action so it can be resumed; created when needed
   backups/              automatic, manual, pre-migration and pre-restore backups; trash/
   .cardforge/           lock file and temp files; safe to delete while the project is closed

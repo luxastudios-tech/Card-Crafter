@@ -1,0 +1,120 @@
+// Publishing: make a publisher key, pick premade decks, publish the demo
+// game as a signed .cfgame, and open the file again with every check.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+async function snap(name) {
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (!dir) return;
+  await browser.pause(500); // let WebKit paint before the screenshot
+  fs.mkdirSync(dir, { recursive: true });
+  await browser.saveScreenshot(path.join(dir, `${name}.png`));
+}
+const press = async (el) => {
+  await el.scrollIntoView({ block: "center" });
+  await browser.execute((e) => e.click(), el);
+};
+const nav = (label) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        await press(await $(`nav[aria-label="Main"]`).$(`a=${label}`));
+        return true;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg: `navigate to ${label}` },
+  );
+async function heading(text) {
+  const h = await $(`h1=${text}`);
+  await h.waitForDisplayed();
+  return h;
+}
+const invoke = (cmd, args) =>
+  browser.executeAsync(
+    (cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then((r) => done({ ok: r }), (e) => done({ err: e })),
+    cmd,
+    args,
+  );
+const setValue = (el, value) =>
+  browser.execute(
+    (el, value) => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    el,
+    value,
+  );
+
+describe("CardForge publishing", () => {
+  before(async () => {
+    await browser.setWindowSize(1400, 1000);
+  });
+
+  it("publishes the demo game as a signed file", async () => {
+    await heading("Welcome to CardForge");
+    await nav("Projects");
+    await press(await $("button=New project"));
+    const nameInput = await $('[role="dialog"] input');
+    await nameInput.waitForDisplayed();
+    await nameInput.setValue("Five Realms");
+    await press(await (await $('[role="dialog"]')).$("button=Create project"));
+    await heading("Five Realms");
+
+    const decks = (await invoke("list_decks", {})).ok;
+    assert.ok(decks.length >= 2, "the demo has decks");
+
+    await nav("Publish");
+    await heading("Publish game");
+    const check = await $('[aria-label="Publish check"]');
+    await check.waitForDisplayed();
+    // No key yet: publishing waits for one.
+    assert.equal(await (await $("button=Publish to the project's exports folder")).isEnabled(), false);
+
+    await setValue(await $('[aria-label="Publisher key"] input'), "Test Studio");
+    await press(await $("button=Make my publisher key"));
+    await (await $("button=Back up key…")).waitForDisplayed();
+    assert.match(await (await $('[aria-label="Publisher key"]')).getText(), /Back up your publisher key/);
+
+    for (const d of decks.slice(0, 2)) {
+      const box = await $(`label=${d.name}`).$("input");
+      if (!(await box.isSelected())) await press(box);
+    }
+    await browser.waitUntil(async () => /2 premade decks/.test(await check.getText()), { timeoutMsg: "check counts the decks" });
+    const publish = await $("button=Publish to the project's exports folder");
+    await browser.waitUntil(() => publish.isEnabled(), { timeoutMsg: "publish allowed" });
+    await snap("publish-ready");
+
+    await press(publish);
+    await browser.waitUntil(async () => /Published Five Realms version 1\.0\.0/.test(await $("main").getText()), {
+      timeout: 30000,
+      timeoutMsg: "published",
+    });
+    await (await $("input[value='1.0.1']")).waitForExist();
+    await browser.execute(() => {
+      document.querySelector("main").scrollTo(0, 0);
+      window.scrollTo(0, 0);
+    });
+    await snap("publish-done");
+
+    const project = (await invoke("current_project", {})).ok;
+    const file = path.join(project.summary.path, "exports", "five-realms-1.0.0.cfgame");
+    const info = await invoke("inspect_game_file", { path: file });
+    assert.ok(info.ok, JSON.stringify(info.err));
+    assert.equal(info.ok.manifest.name, "Five Realms");
+    assert.equal(info.ok.manifest.publisher.name, "Test Studio");
+    assert.equal(info.ok.decks.length, 2);
+    assert.ok(info.ok.packageHash.startsWith("sha256:"));
+
+    // One changed byte and the file is refused.
+    const bytes = fs.readFileSync(file);
+    bytes[Math.floor(bytes.length / 2)] ^= 1;
+    const bad = file.replace(".cfgame", "-changed.cfgame");
+    fs.writeFileSync(bad, bytes);
+    const refused = await invoke("inspect_game_file", { path: bad });
+    assert.ok(refused.err, "a changed file is refused");
+  });
+});
