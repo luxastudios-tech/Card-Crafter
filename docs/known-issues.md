@@ -66,5 +66,4 @@
 | Addons | The author named in an addon is not verified | An addon could claim to be by someone else; its scripts are still sandboxed | Signing with public distribution (Phase 9) |
 | Publish | CardForge Player, which opens `.cfgame` files, is not built yet | Published files can be checked and installed by the core (tests do this) | Milestone 5 |
 | Publish | A published game's whole content is held in memory while it is checked | Fine for typical games; a game with gigabytes of art would need a lot of memory | Stream the inner package if needed |
-| Publish | Cards are installed in the Player with new ids; a card ability that names another card (such as creating a token) lost that link in addon export and install | Being fixed in the addon exporter; publishing tests cover it | Addons fix in progress |
 | Publish | The `.exe` of a standalone export will not be code-signed | Windows SmartScreen warns when friends run it | Phase 9 |
