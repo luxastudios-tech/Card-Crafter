@@ -1521,3 +1521,21 @@ pub(crate) fn install_demo(
         install_tx(tx, &mut ctx, &setup, &cards)
     })
 }
+
+/// Project ids of an installed addon's items and cards, by (kind, item key).
+pub(crate) fn item_ids(
+    project: &Project,
+    addon_id: &str,
+) -> CoreResult<HashMap<(String, String), String>> {
+    let conn = project.db().conn();
+    let mut st = conn.prepare("SELECT kind, item_key, item_id FROM addon_items WHERE addon_id = ?1")?;
+    let rows = st.query_map([addon_id], |r| {
+        Ok(((r.get::<_, String>(0)?, r.get::<_, String>(1)?), r.get::<_, String>(2)?))
+    })?;
+    let mut out = HashMap::new();
+    for r in rows {
+        let (k, v) = r?;
+        out.insert(k, v);
+    }
+    Ok(out)
+}

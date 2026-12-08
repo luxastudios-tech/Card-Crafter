@@ -66,3 +66,6 @@
 | Addons | There is no example addon to download yet | Export one from any project (for example one with the demo content) | Milestone 6 (an original example addon) |
 | Addons | Any text value in addon content that equals an item key exactly is treated as a reference | A description that is exactly `element.fire` would be read as a reference | Keys look like `kind.name`, so clashes are unlikely; revisit if it happens |
 | Addons | The author named in an addon is not verified | An addon could claim to be by someone else; its scripts are still sandboxed | Signing with public distribution (Phase 9) |
+| Publish | CardForge Player, which opens `.cfgame` files, is not built yet | Published files can be checked and installed by the core (tests do this) | Milestone 5 |
+| Publish | A published game's whole content is held in memory while it is checked | Fine for typical games; a game with gigabytes of art would need a lot of memory | Stream the inner package if needed |
+| Publish | The `.exe` of a standalone export will not be code-signed | Windows SmartScreen warns when friends run it | Phase 9 |

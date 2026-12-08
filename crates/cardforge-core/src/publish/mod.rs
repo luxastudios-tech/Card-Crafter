@@ -1,0 +1,688 @@
+//! Publishing: a signed, read-only `.cfgame` snapshot of a project that
+//! CardForge Player plays without any editor (Phase 7, milestone 4).
+//!
+//! The game itself travels as a complete `game` addon built by the addon
+//! exporter, so it goes through the same hardened reader and the same
+//! in-memory install check as any addon. Around it, [`game`] adds premade
+//! decks, per-card layout adjustments, a cover, and a manifest that lists
+//! every file's hash and is signed with the publisher key ([`key`]).
+//!
+//! [`check`] lists what blocks a publish, [`publish`] writes the file only
+//! when nothing does and the written bytes read back cleanly, and
+//! [`install_game`] turns a verified package into a fresh project for the
+//! Player.
+
+pub mod game;
+pub mod key;
+
+use crate::addons::export::{self, ExportDetails, ExportRequest, ItemRef};
+use crate::addons::install::{self, InstallOptions, RulesChoice};
+use crate::addons::manifest::{AddonType, CONTENT_FORMAT};
+use crate::assets::{self, detect_type, FileType};
+use crate::decks::{self, DeckEntry, DeckInput};
+use crate::engine::ENGINE_RULES_VERSION;
+use crate::error::{CoreError, CoreResult, IoContext};
+use crate::extensions::Registry;
+use crate::fsutil::{atomic_write, now_iso, read_json, write_json_atomic};
+use crate::project::{Project, APP_VERSION};
+use crate::scripting::{Sandbox, API_VERSION};
+use crate::setup::cards::{self, CardInput};
+use crate::setup::model::SetupKind;
+use crate::setup::refs::State;
+use game::{
+    Contents, DeckCard, DeckMode, DecksFile, FacesFile, GameCompatibility, GameManifest,
+    PublishedDeck, Publisher, VerifiedGame,
+};
+use key::{KeyInfo, PublisherKey};
+use serde::{Deserialize, Serialize};
+use serde_json::Map;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+/// The project's publishing settings: `<project>/publish.json`.
+pub const SETTINGS_FILE: &str = "publish.json";
+const MAX_DESCRIPTION: usize = 2000;
+const MAX_NAME: usize = 120;
+
+fn refuse(msg: impl Into<String>) -> CoreError {
+    CoreError::Validation(msg.into())
+}
+
+/// What the author chooses on the Publish screen.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PublishRequest {
+    /// The game id, like `author.game-name`. Only used until the first
+    /// publish or addon export; after that the id is fixed.
+    pub game_id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    /// Ids of the decks shipped as premade decks, in order.
+    pub decks: Vec<String>,
+    pub deck_mode: DeckMode,
+    /// A project image shown in the Player's library.
+    pub cover_asset_id: Option<String>,
+}
+
+/// Saved in the project so the next publish starts from the last one.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PublishSettings {
+    pub request: PublishRequest,
+    pub game_id: String,
+    pub last_version: Option<String>,
+    pub last_package_hash: Option<String>,
+    pub last_published_at: Option<String>,
+    pub last_file: Option<String>,
+}
+
+fn settings_path(project: &Project) -> PathBuf {
+    project.root().join(SETTINGS_FILE)
+}
+
+fn load_settings(project: &Project) -> PublishSettings {
+    let p = settings_path(project);
+    if p.exists() {
+        read_json(&p).unwrap_or_default()
+    } else {
+        PublishSettings::default()
+    }
+}
+
+/// The Publish screen's starting point.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishDefaults {
+    pub request: PublishRequest,
+    /// Fixed after the first publish (or addon export), so updates replace the installed game.
+    pub game_id: String,
+    /// False once the id is fixed (after the first publish or addon export).
+    pub game_id_editable: bool,
+    pub previous_version: Option<String>,
+    pub last_published_at: Option<String>,
+    pub last_package_hash: Option<String>,
+}
+
+fn bump_patch(v: &str) -> String {
+    match semver::Version::parse(v) {
+        Ok(mut s) => {
+            s.patch += 1;
+            s.pre = semver::Prerelease::EMPTY;
+            s.to_string()
+        }
+        Err(_) => "1.0.0".into(),
+    }
+}
+
+pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
+    let s = load_settings(project);
+    let addon = export::defaults(project)?;
+    let game_id = if s.game_id.is_empty() {
+        addon.request.details.id.clone()
+    } else {
+        s.game_id.clone()
+    };
+    let mut request = s.request.clone();
+    request.game_id = game_id.clone();
+    if request.name.trim().is_empty() {
+        request.name = project.manifest().name.clone();
+        request.description = project.manifest().description.clone();
+    }
+    request.version = match &s.last_version {
+        Some(v) => bump_patch(v),
+        None => "1.0.0".into(),
+    };
+    // Drop decks that no longer exist.
+    let existing: Vec<String> = decks::list(project.db())?
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
+    request.decks.retain(|d| existing.contains(d));
+    Ok(PublishDefaults {
+        request,
+        game_id,
+        game_id_editable: s.game_id.is_empty() && !addon.exported_before,
+        previous_version: s.last_version,
+        last_published_at: s.last_published_at,
+        last_package_hash: s.last_package_hash,
+    })
+}
+
+/// Everything known before publishing. Any error blocks the publish.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishCheck {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+    pub cards: usize,
+    pub decks: usize,
+    pub assets: usize,
+    pub effects: usize,
+    pub game_id: String,
+    pub has_key: bool,
+}
+
+impl PublishCheck {
+    pub fn ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+fn export_request(
+    project: &Project,
+    game_id: &str,
+    req: &PublishRequest,
+    author: &str,
+) -> CoreResult<ExportRequest> {
+    let conn = project.db().conn();
+    let state = State::load(&conn)?;
+    let items: Vec<ItemRef> = SetupKind::ALL
+        .into_iter()
+        .flat_map(|k| {
+            export::items_of(&state, k)
+                .into_iter()
+                .map(move |(id, _)| ItemRef { kind: k, id })
+        })
+        .collect();
+    let cards = state
+        .cards
+        .iter()
+        .filter(|c| c.deleted_at.is_none())
+        .map(|c| c.id.clone())
+        .collect();
+    Ok(ExportRequest {
+        details: ExportDetails {
+            id: game_id.to_string(),
+            name: req.name.trim().to_string(),
+            version: req.version.trim().to_string(),
+            kind: AddonType::Game,
+            author: author.to_string(),
+            description: req.description.trim().to_string(),
+            license: String::new(),
+            tags: vec![],
+        },
+        items,
+        include_rules: true,
+        cards,
+        // A published game is complete on its own.
+        copy_dependencies: true,
+    })
+}
+
+/// Check a publish without writing anything.
+pub fn check(
+    project: &Project,
+    registry: &Registry,
+    key: Option<&PublisherKey>,
+    req: &PublishRequest,
+) -> CoreResult<PublishCheck> {
+    let d = defaults(project)?;
+    let game_id = if d.game_id_editable && !req.game_id.trim().is_empty() {
+        req.game_id.trim().to_string()
+    } else {
+        d.game_id.clone()
+    };
+    let mut c = PublishCheck {
+        game_id: game_id.clone(),
+        has_key: key.is_some(),
+        ..Default::default()
+    };
+    let name = req.name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        c.errors.push(format!(
+            "the game needs a name of 1 to {MAX_NAME} characters"
+        ));
+    }
+    if req.description.chars().count() > MAX_DESCRIPTION {
+        c.errors.push(format!(
+            "the description is longer than {MAX_DESCRIPTION} characters"
+        ));
+    }
+    match semver::Version::parse(req.version.trim()) {
+        Err(_) => c
+            .errors
+            .push(format!("\"{}\" is not a version like 1.2.0", req.version)),
+        Ok(v) => {
+            if let Some(prev) = d
+                .previous_version
+                .as_deref()
+                .and_then(|p| semver::Version::parse(p).ok())
+            {
+                if v <= prev {
+                    c.errors.push(format!(
+                        "version {v} is not newer than the last published version {prev}; players only update to a newer version"
+                    ));
+                }
+            }
+        }
+    }
+
+    // The project itself.
+    for p in crate::setup::check_project(project.db())? {
+        c.errors.push(format!("{}: {}", p.source, p.message));
+    }
+    let conn = project.db().conn();
+    let state = State::load(&conn)?;
+    let live: Vec<_> = state
+        .cards
+        .iter()
+        .filter(|x| x.deleted_at.is_none())
+        .collect();
+    c.cards = live.len();
+    if live.is_empty() {
+        c.errors.push("the project has no cards to publish".into());
+    }
+    // Cards must be drawn with their template's latest published version,
+    // since that is the version a published game carries.
+    for card in &live {
+        let template = card.template_id.clone().or_else(|| {
+            state
+                .card_types
+                .iter()
+                .find(|(i, _)| i.id == card.card_type_id)
+                .and_then(|(_, d)| d.template_id.clone())
+        });
+        if let (Some(t), Some(v)) = (template, card.template_version) {
+            if let Some(latest) = crate::setup::templates::latest_version(&conn, &t)? {
+                if latest > v {
+                    c.errors.push(format!(
+                        "card \"{}\" is drawn with an older version of its template (version {v}, latest {latest}); review the template update on the card first, since a published game always uses the latest version",
+                        card.name
+                    ));
+                }
+            }
+        }
+    }
+    drop(conn);
+
+    // Decks.
+    match req.deck_mode {
+        DeckMode::Premade if req.decks.is_empty() => c
+            .errors
+            .push("pick at least one premade deck, or let players build their own decks".into()),
+        DeckMode::Builder if req.decks.is_empty() => c
+            .warnings
+            .push("players start with no decks and must build their own".into()),
+        _ => {}
+    }
+    let mut seen = std::collections::HashSet::new();
+    for id in &req.decks {
+        if !seen.insert(id) {
+            continue;
+        }
+        let deck = match decks::get(project.db(), id) {
+            Ok(d) => d,
+            Err(_) => {
+                c.errors
+                    .push(format!("the deck with id {id} no longer exists"));
+                continue;
+            }
+        };
+        let report = decks::check_deck(project, id)?;
+        if !report.valid {
+            let why: Vec<String> = report.problems.iter().map(|p| p.message.clone()).collect();
+            c.errors.push(format!(
+                "deck \"{}\" does not follow the deck rules: {}",
+                deck.name,
+                why.join("; ")
+            ));
+        }
+        c.decks += 1;
+    }
+
+    // Cover.
+    if let Some(id) = &req.cover_asset_id {
+        match cover_bytes(project, id) {
+            Ok(_) => {}
+            Err(e) => c
+                .errors
+                .push(format!("cover: {}", crate::addons::message(e))),
+        }
+    }
+
+    // What the game addon would contain: effects that can run, assets that exist.
+    // Name and version problems are reported above; check the content with
+    // stand-ins so they are not listed twice.
+    let mut content_req = req.clone();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        content_req.name = "Game".into();
+    }
+    if semver::Version::parse(req.version.trim()).is_err() {
+        content_req.version = "1.0.0".into();
+    }
+    let ereq = export_request(
+        project,
+        &game_id,
+        &content_req,
+        key.map(|k| k.name()).unwrap_or(""),
+    )?;
+    let plan = export::plan(project, registry, &ereq)?;
+    c.errors.extend(plan.errors.iter().cloned());
+    c.warnings.extend(plan.warnings.iter().cloned());
+    if !plan.dependencies.is_empty() {
+        c.errors
+            .push("the game still depends on another addon; it must be complete on its own".into());
+    }
+    c.assets = plan.assets.len();
+    c.effects = plan.effects.len();
+    if key.is_none() {
+        c.warnings
+            .push("a publisher key is made the first time you publish".into());
+    }
+    Ok(c)
+}
+
+fn cover_bytes(project: &Project, id: &str) -> CoreResult<(FileType, Vec<u8>)> {
+    let (_, path) = assets::resolve(project, id)?;
+    let len = std::fs::metadata(&path).at(&path)?.len();
+    if len > 20 * 1024 * 1024 {
+        return Err(refuse("the cover image is larger than 20 MB"));
+    }
+    let bytes = std::fs::read(&path).at(&path)?;
+    match detect_type(&bytes) {
+        Some(t) if t.is_image() && t != FileType::Svg => Ok((t, bytes)),
+        _ => Err(refuse("the cover must be a PNG, JPEG or WebP image")),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishResult {
+    pub path: PathBuf,
+    pub game_id: String,
+    pub version: String,
+    pub package_hash: String,
+    pub publisher: KeyInfo,
+    pub check: PublishCheck,
+}
+
+/// The default file: `exports/<name>-<version>.cfgame` in the project.
+pub fn default_path(project: &Project, req: &PublishRequest) -> PathBuf {
+    let s = export::slug(&req.name);
+    let name = if s.is_empty() { "game".to_string() } else { s };
+    project.root().join("exports").join(format!(
+        "{name}-{}.{}",
+        req.version.trim(),
+        game::EXTENSION
+    ))
+}
+
+/// Publish the game. Nothing is written unless every check passes and the
+/// signed bytes read back as a valid game; an existing file is never replaced.
+pub fn publish(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    key: &PublisherKey,
+    req: &PublishRequest,
+    dest: Option<&Path>,
+) -> CoreResult<PublishResult> {
+    project.ensure_writable()?;
+    let check = check(project, registry, Some(key), req)?;
+    if !check.ok() {
+        return Err(refuse(format!(
+            "the game was not published: {}",
+            check.errors.join("; ")
+        )));
+    }
+    let path = match dest {
+        Some(p) => p.to_path_buf(),
+        None => default_path(project, req),
+    };
+    if path.exists() {
+        return Err(CoreError::AlreadyExists(format!(
+            "{} already exists; choose another name or a higher version",
+            path.display()
+        )));
+    }
+
+    let game_id = check.game_id.clone();
+    let ereq = export_request(project, &game_id, req, key.name())?;
+    let built = export::build_checked(project, registry, sandbox, &ereq)?;
+    let card_keys: HashMap<&str, &str> = built
+        .keys
+        .iter()
+        .filter(|(k, _, _)| k == "card")
+        .map(|(_, id, key)| (id.as_str(), key.as_str()))
+        .collect();
+
+    // Premade decks, by card key.
+    let mut published = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for id in &req.decks {
+        if !seen.insert(id) {
+            continue;
+        }
+        let deck = decks::get(project.db(), id)?;
+        let mut cards = vec![];
+        for e in &deck.cards {
+            let k = card_keys.get(e.card_id.as_str()).ok_or_else(|| {
+                refuse(format!(
+                    "deck \"{}\" has a card that is not in the game",
+                    deck.name
+                ))
+            })?;
+            cards.push(DeckCard {
+                card: k.to_string(),
+                count: e.count,
+            });
+        }
+        published.push(PublishedDeck {
+            name: deck.name,
+            description: deck.description,
+            cards,
+        });
+    }
+
+    // Per-card layout adjustments, which the addon format does not carry.
+    let mut layouts: BTreeMap<String, Map<String, serde_json::Value>> = BTreeMap::new();
+    {
+        let conn = project.db().conn();
+        let state = State::load(&conn)?;
+        for card in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
+            if card.layout.is_empty() {
+                continue;
+            }
+            if let Some(k) = card_keys.get(card.id.as_str()) {
+                layouts.insert(k.to_string(), card.layout.clone());
+            }
+        }
+    }
+
+    let cover = match &req.cover_asset_id {
+        Some(id) => Some(cover_bytes(project, id)?),
+        None => None,
+    };
+    let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
+    let manifest = GameManifest {
+        format: game::GAME_FORMAT.into(),
+        format_version: game::GAME_FORMAT_VERSION,
+        id: game_id.clone(),
+        name: req.name.trim().into(),
+        version: req.version.trim().into(),
+        description: req.description.trim().into(),
+        publisher: Publisher {
+            name: key.name().into(),
+            public_key: key.public_key(),
+        },
+        published_at: now_iso(),
+        compatibility: GameCompatibility {
+            min_app_version: APP_VERSION.into(),
+            content_format: CONTENT_FORMAT,
+            engine_rules_version: ENGINE_RULES_VERSION,
+            scripting_api: has_effects.then(|| format!("^{API_VERSION}")),
+            extra: Map::new(),
+        },
+        decks: req.deck_mode,
+        cover: None,
+        files: BTreeMap::new(),
+        extra: Map::new(),
+    };
+    let bytes = game::write(
+        Contents {
+            manifest,
+            addon: built.bytes,
+            decks: DecksFile {
+                format: game::DECKS_FORMAT.into(),
+                format_version: 1,
+                decks: published,
+            },
+            faces: FacesFile {
+                format: game::FACES_FORMAT.into(),
+                format_version: 1,
+                layouts,
+            },
+            cover,
+        },
+        key,
+    )?;
+    // Read it back exactly as the Player will before it is written.
+    let verified = game::read_bytes(&bytes)?;
+    atomic_write(&path, &bytes)?;
+
+    if let Err(e) = export::record_export(project, &ereq, &built.keys, &path, "game.publish") {
+        let _ = std::fs::remove_file(&path);
+        return Err(e);
+    }
+    let settings = PublishSettings {
+        request: req.clone(),
+        game_id: game_id.clone(),
+        last_version: Some(verified.manifest.version.clone()),
+        last_package_hash: Some(verified.package_hash.clone()),
+        last_published_at: Some(verified.manifest.published_at.clone()),
+        last_file: Some(path.display().to_string()),
+    };
+    write_json_atomic(&settings_path(project), &settings)?;
+    Ok(PublishResult {
+        path,
+        game_id,
+        version: verified.manifest.version,
+        package_hash: verified.package_hash,
+        publisher: key.info(),
+        check,
+    })
+}
+
+/// A published game installed as a project, ready for the engine.
+#[derive(Debug)]
+pub struct InstalledGame {
+    pub project: Project,
+    /// Ids of the premade decks in the new project, in package order.
+    pub decks: Vec<String>,
+}
+
+/// Turn a verified package into a fresh project under `parent_dir`: the
+/// game content, its cards with their layout adjustments, and the premade
+/// decks. Used by CardForge Player; nothing here edits the package.
+pub fn install_game(
+    game: &VerifiedGame,
+    parent_dir: &Path,
+    sandbox: &Sandbox,
+) -> CoreResult<InstalledGame> {
+    let m = &game.manifest;
+    let mut project = Project::create(parent_dir, &m.name, &m.description)?;
+    let root = project.root().to_path_buf();
+    let result = (|| -> CoreResult<Vec<String>> {
+        let opts = InstallOptions {
+            include_cards: true,
+            rules: RulesChoice::Replace,
+            names: BTreeMap::new(),
+            confirmed: true,
+        };
+        let report = install::install_as(&mut project, &game.addon, sandbox, &opts, false, false)?;
+        if !report.cards_skipped.is_empty() {
+            return Err(refuse(format!(
+                "some cards could not be installed: {}",
+                report.cards_skipped.join("; ")
+            )));
+        }
+        let ids = install::item_ids(&project, &m.id)?;
+        let card_id = |key: &str| -> CoreResult<String> {
+            ids.get(&("card".to_string(), key.to_string()))
+                .cloned()
+                .ok_or_else(|| {
+                    refuse(format!(
+                        "the game names a card \"{key}\" it does not contain"
+                    ))
+                })
+        };
+        for (key, layout) in &game.faces.layouts {
+            let id = card_id(key)?;
+            let card = cards::get(project.db(), &id)?;
+            cards::save(
+                &project,
+                CardInput {
+                    id: Some(card.id),
+                    card_type_id: card.card_type_id,
+                    name: card.name,
+                    values: card.values,
+                    parked: None,
+                    template_id: None,
+                    layout: Some(layout.clone()),
+                },
+            )?;
+        }
+        let mut deck_ids = vec![];
+        for d in &game.decks {
+            let mut entries = vec![];
+            for c in &d.cards {
+                entries.push(DeckEntry {
+                    card_id: card_id(&c.card)?,
+                    count: c.count,
+                });
+            }
+            let deck = decks::save(
+                &project,
+                DeckInput {
+                    id: None,
+                    name: d.name.clone(),
+                    description: d.description.clone(),
+                    cards: entries,
+                },
+            )?;
+            deck_ids.push(deck.id);
+        }
+        Ok(deck_ids)
+    })();
+    match result {
+        Ok(decks) => Ok(InstalledGame { project, decks }),
+        Err(e) => {
+            drop(project);
+            let _ = std::fs::remove_dir_all(&root);
+            Err(e)
+        }
+    }
+}
+
+/// Whether `update` may replace an installed game: same game id, same
+/// publisher key, and a newer version.
+pub fn check_update(installed: &GameManifest, update: &GameManifest) -> CoreResult<()> {
+    if installed.id != update.id {
+        return Err(refuse(format!(
+            "this is a different game (\"{}\", not \"{}\")",
+            update.name, installed.name
+        )));
+    }
+    if installed.publisher.public_key != update.publisher.public_key {
+        return Err(refuse(format!(
+            "this update is signed by a different publisher (key {}, but the installed game is from key {}); only the original publisher can update a game",
+            key::fingerprint(&update.publisher.public_key),
+            key::fingerprint(&installed.publisher.public_key)
+        )));
+    }
+    let newer = match (
+        semver::Version::parse(&update.version),
+        semver::Version::parse(&installed.version),
+    ) {
+        (Ok(a), Ok(b)) => a > b,
+        _ => false,
+    };
+    if !newer {
+        return Err(refuse(format!(
+            "version {} is not newer than the installed version {}",
+            update.version, installed.version
+        )));
+    }
+    Ok(())
+}
