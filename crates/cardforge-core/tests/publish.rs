@@ -252,17 +252,14 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
     let installed = publish::install_game(&g, target.path(), &sandbox()).unwrap();
     let (a, b) = (game_data(&installed.project), game_data(&p.project));
     if a != b {
-        std::fs::write(
-            "/tmp/pub_installed.json",
-            serde_json::to_string_pretty(&a).unwrap(),
-        )
-        .unwrap();
-        std::fs::write(
-            "/tmp/pub_source.json",
-            serde_json::to_string_pretty(&b).unwrap(),
-        )
-        .unwrap();
-        panic!("the reopened game differs; see /tmp/pub_*.json");
+        let dir = std::env::temp_dir();
+        let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap();
+        std::fs::write(dir.join("publish-installed.json"), pretty(&a)).unwrap();
+        std::fs::write(dir.join("publish-source.json"), pretty(&b)).unwrap();
+        panic!(
+            "the reopened game differs; compare publish-source.json and publish-installed.json in {}",
+            dir.display()
+        );
     }
 
     // The premade decks hold the same cards.
