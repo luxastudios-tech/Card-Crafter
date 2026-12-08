@@ -3,7 +3,7 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
@@ -81,7 +81,12 @@ function loadSetup(projectId: string): SavedSetup {
 
 export function GameTable() {
   const { project } = useApp();
-  const projectId = project?.summary.id ?? "";
+  if (!project) return <Navigate to="/projects" replace />;
+  return <PlayTable projectId={project.summary.id} />;
+}
+
+/** The match screen. `player`: inside CardForge Player (no developer testing, no editors to point at). */
+export function PlayTable({ projectId, player = false, header }: { projectId: string; player?: boolean; header?: ReactNode }) {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -174,7 +179,6 @@ export function GameTable() {
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
 
-  if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const layout = snap.rules.table;
@@ -182,7 +186,7 @@ export function GameTable() {
   if (!table) {
     const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
     const invalid = chosen.some((d) => d && reports[d.id] && !reports[d.id].valid);
-    const testing = setup.mode === "test";
+    const testing = !player && setup.mode === "test";
     const canStart = chosen.every((d) => d && deckSize(d) > 0) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
@@ -197,7 +201,7 @@ export function GameTable() {
         const [a, b] = ds as [Deck, Deck];
         const broken = [a, b].filter((d) => rs[d.id] && !rs[d.id].valid);
         if (broken.length > 0 && !(testing && setup.allowInvalid)) {
-          throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder${testing ? ', or tick "Allow decks that break the rules"' : ""}.`);
+          throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. ${player ? "Pick another deck" : "Fix it in the Deck Builder"}${testing ? ', or tick "Allow decks that break the rules"' : ""}.`);
         }
         const seed = setup.seed.trim() ? Number(setup.seed) : null;
         const firstPlayer = setup.firstPlayer === "" ? null : Number(setup.firstPlayer);
@@ -211,12 +215,16 @@ export function GameTable() {
       });
     return (
       <div className="stack">
-        <PageHeader title="Play" subtitle="Play a match of this game at the table: two players on one device, or test both sides yourself." />
-        {!snap.rulesConfigured && <Notice kind="warning">This project has no game rules yet. Set up zones and phases in <a href="#/setup">Game setup</a> first.</Notice>}
+        {header ?? <PageHeader title="Play" subtitle="Play a match of this game at the table: two players on one device, or test both sides yourself." />}
+        {!player && !snap.rulesConfigured && <Notice kind="warning">This project has no game rules yet. Set up zones and phases in <a href="#/setup">Game setup</a> first.</Notice>}
         {decks.length === 0 ? (
-          <Notice>
-            This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a>.
-          </Notice>
+          player ? (
+            <Notice>This game has no decks yet. Build two under Decks.</Notice>
+          ) : (
+            <Notice>
+              This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a>.
+            </Notice>
+          )
         ) : (
           <div className="grid-2">
             {[0, 1].map((i) => (
@@ -226,6 +234,7 @@ export function GameTable() {
                 decks={decks}
                 reports={reports}
                 value={setup.deckIds[i]}
+                editLink={!player}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
               />
             ))}
@@ -252,6 +261,7 @@ export function GameTable() {
           </Notice>
         )}
         <Section title="Match">
+          {!player && (
           <div className="segmented" role="group" aria-label="How to play">
             <button type="button" aria-pressed={!testing} onClick={() => saveSetup({ ...setup, mode: "hotseat" })}>
               Two players, one device
@@ -260,6 +270,7 @@ export function GameTable() {
               Developer testing
             </button>
           </div>
+          )}
           <p className="muted small">
             {testing
               ? "You play both sides with every developer tool: see both hands, draw, move cards and change values."
@@ -306,7 +317,7 @@ export function GameTable() {
               Start match
             </button>
           </div>
-          {invalid && !(testing && setup.allowInvalid) && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder.</p>}
+          {invalid && !(testing && setup.allowInvalid) && <p className="small danger-text">A chosen deck breaks the deck rules. {player ? "Pick another deck." : "Fix it in the Deck Builder."}</p>}
         </Section>
         {error && <Notice kind="error">{error}</Notice>}
       </div>
@@ -384,7 +395,7 @@ export function GameTable() {
         <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
           Concede
         </button>
-        <button type="button" disabled={busy} title="Same decks, dealt again, with the project as it is now" onClick={() => void restart()}>
+        <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
           Restart
         </button>
         <button type="button" disabled={busy} onClick={() => void endMatch()}>

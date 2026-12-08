@@ -11,6 +11,13 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: true,
+    // Two programs share this UI: CardForge (index.html) and CardForge Player (player.html).
+    rollupOptions: {
+      input: {
+        main: "index.html",
+        player: "player.html",
+      },
+    },
   },
   test: {
     environment: "jsdom",

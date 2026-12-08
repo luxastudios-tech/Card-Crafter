@@ -1,0 +1,314 @@
+//! Commands of CardForge Player. Library commands are the Player's own; the
+//! game table, cards, setup and decks use the same names and shapes as
+//! CardForge's, so the shared table and deck screens work unchanged.
+
+use crate::state::{OpenGame, PlayerState};
+use cardforge_core::decks::{DeckInput, DeckReport};
+use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
+use cardforge_core::engine::{Command, Viewer};
+use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::player::{InstallCheck, InstalledGame, PlayerDeck};
+use cardforge_core::project::Project;
+use cardforge_core::scripting::{Limits, Sandbox};
+use cardforge_core::setup::{self, cards, SetupSnapshot};
+use cardforge_core::{assets, CoreError, CoreResult};
+use serde::Serialize;
+use std::path::PathBuf;
+use tauri::State;
+
+type Cmd<T> = Result<T, CoreError>;
+
+fn sandbox() -> CoreResult<Sandbox> {
+    Sandbox::new(Limits::default())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerInfo {
+    version: &'static str,
+    data_dir: PathBuf,
+    log_dir: PathBuf,
+    /// A standalone export's own game, if this copy of the Player carries one.
+    bundled_game: Option<PathBuf>,
+}
+
+#[tauri::command]
+pub fn player_info(state: State<'_, PlayerState>) -> PlayerInfo {
+    PlayerInfo {
+        version: env!("CARGO_PKG_VERSION"),
+        data_dir: state.data_dir.clone(),
+        log_dir: state.log_dir.clone(),
+        bundled_game: state.exe_dir.as_deref().and_then(cardforge_core::player::bundled_game),
+    }
+}
+
+#[tauri::command]
+pub fn log_frontend_error(message: String, stack: Option<String>) {
+    tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+}
+
+// ------------------------------------------------------------------ library
+
+#[tauri::command]
+pub fn library_games(state: State<'_, PlayerState>) -> Cmd<Vec<InstalledGame>> {
+    state.library.list()
+}
+
+/// What installing this file would do; changes nothing.
+#[tauri::command]
+pub fn check_game_file(state: State<'_, PlayerState>, path: PathBuf) -> Cmd<InstallCheck> {
+    state.library.check(&path)
+}
+
+#[tauri::command]
+pub fn install_game_file(state: State<'_, PlayerState>, path: PathBuf) -> Cmd<InstalledGame> {
+    // An update replaces the game's folder, so the game must not be open.
+    let id = cardforge_core::publish::game::read(&path)?.manifest.id;
+    close_if_open(&state, &id);
+    state.library.install(&path, &sandbox()?)
+}
+
+#[tauri::command]
+pub fn remove_game(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
+    close_if_open(&state, &id);
+    state.library.remove(&id)
+}
+
+fn close_if_open(state: &PlayerState, id: &str) {
+    let mut g = state.game();
+    if g.as_ref().is_some_and(|g| g.id == id) {
+        *state.table() = None;
+        *g = None;
+    }
+}
+
+/// The cover as a data URL (or none).
+#[tauri::command]
+pub fn game_cover(state: State<'_, PlayerState>, id: String) -> Cmd<Option<String>> {
+    let Some(p) = state.library.cover_path(&id)? else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(&p).map_err(|e| CoreError::io(&p, e))?;
+    let mime = match p.extension().and_then(|x| x.to_str()) {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    };
+    use base64::Engine;
+    Ok(Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    )))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedGame {
+    game: InstalledGame,
+    /// Matches the shape the shared screens read (`summary.id`).
+    summary: Summary,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    id: String,
+    name: String,
+}
+
+fn opened(state: &PlayerState) -> Cmd<Option<OpenedGame>> {
+    let g = state.game();
+    let Some(g) = g.as_ref() else { return Ok(None) };
+    let game = state.library.get(&g.id)?;
+    Ok(Some(OpenedGame {
+        summary: Summary {
+            id: g.project.summary().id,
+            name: game.name.clone(),
+        },
+        game,
+    }))
+}
+
+#[tauri::command]
+pub fn open_game(state: State<'_, PlayerState>, id: String) -> Cmd<OpenedGame> {
+    {
+        let mut g = state.game();
+        if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {
+            *state.table() = None;
+            *g = None;
+            let project = state.library.open(&id)?;
+            *g = Some(OpenGame { id, project });
+        }
+    }
+    opened(&state)?.ok_or_else(|| CoreError::NotFound("game".into()))
+}
+
+#[tauri::command]
+pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
+    opened(&state)
+}
+
+#[tauri::command]
+pub fn close_game(state: State<'_, PlayerState>) {
+    *state.table() = None;
+    *state.game() = None;
+}
+
+// ---------------------------------------------------- the open game's data
+
+#[tauri::command]
+pub fn get_setup(state: State<'_, PlayerState>) -> Cmd<SetupSnapshot> {
+    state.with_game(|_, p| setup::snapshot(p.db()))
+}
+
+#[tauri::command]
+pub fn list_cards(state: State<'_, PlayerState>, query: cards::CardQuery) -> Cmd<Vec<setup::model::Card>> {
+    state.with_game(|_, p| cards::list(p.db(), &query))
+}
+
+#[tauri::command]
+pub fn list_assets(state: State<'_, PlayerState>) -> Cmd<Vec<assets::Asset>> {
+    state.with_game(|_, p| assets::list(p))
+}
+
+#[tauri::command]
+pub fn asset_data_url(state: State<'_, PlayerState>, id: String) -> Cmd<String> {
+    state.with_game(|_, p| cardforge_core::images::asset_data_url(p, &id))
+}
+
+#[tauri::command]
+pub fn list_decks(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerDeck>> {
+    state.with_game(|id, p| state.library.decks(id, p))
+}
+
+#[tauri::command]
+pub fn check_deck(state: State<'_, PlayerState>, id: String) -> Cmd<DeckReport> {
+    state.with_game(|game, p| state.library.check_deck(game, p, &id))
+}
+
+#[tauri::command]
+pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerDeck> {
+    state.with_game(|game, p| state.library.save_deck(game, p, input))
+}
+
+#[tauri::command]
+pub fn delete_deck(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
+    state.with_game(|game, _| state.library.delete_deck(game, &id))
+}
+
+// ---------------------------------------------------------- the game table
+
+fn registry(state: &PlayerState) -> Cmd<Registry> {
+    let mut sources = vec![(EffectSource::Official, state.official_effects.clone())];
+    if let Some(g) = state.game().as_ref() {
+        sources.push((EffectSource::Project, g.project.root().join("effects")));
+    }
+    Ok(extensions::discover(&sources, &sandbox()?))
+}
+
+fn with_table<T>(state: &PlayerState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
+    state.with_game(|_, p| {
+        let mut guard = state.table();
+        match guard.as_mut() {
+            Some(b) if b.project_id == p.summary().id => f(b, p),
+            _ => Err(CoreError::NotFound("no match is running; start one first".into())),
+        }
+    })
+}
+
+fn save_table(t: &Bench, p: &Project) {
+    if let Err(e) = t.save_record(p) {
+        tracing::warn!("could not save the match: {e}");
+    }
+}
+
+/// Start a match. The Player never runs developer matches.
+#[tauri::command]
+pub fn start_table_match(state: State<'_, PlayerState>, mut setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
+    setup.developer = false;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(player_only(viewer), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+/// Players see only their own side; there is no "see everything" here.
+fn player_only(v: Viewer) -> Viewer {
+    match v {
+        Viewer::Player(_) | Viewer::Spectator => v,
+        _ => Viewer::Player(0),
+    }
+}
+
+#[tauri::command]
+pub fn saved_table_match(state: State<'_, PlayerState>) -> Cmd<Option<usize>> {
+    state.with_game(|_, p| Ok(Bench::saved(p)))
+}
+
+#[tauri::command]
+pub fn resume_table_match(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| Bench::resume(p, &reg))?;
+    let view = table.view(player_only(viewer), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+#[tauri::command]
+pub fn discard_saved_table_match(state: State<'_, PlayerState>) -> Cmd<()> {
+    state.with_game(|_, p| {
+        Bench::clear_saved(p);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn table_match_view(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<Option<BenchView>> {
+    match with_table(&state, |b, _| b.view(player_only(viewer), None)) {
+        Ok(v) => Ok(Some(v)),
+        Err(CoreError::NotFound(_)) => Ok(None),
+        Err(CoreError::Validation(m)) if m == "no game is open" => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[tauri::command]
+pub fn table_match_command(
+    state: State<'_, PlayerState>,
+    player: usize,
+    command: Command,
+    viewer: Viewer,
+    version: Option<usize>,
+) -> Cmd<BenchView> {
+    with_table(&state, |b, p| {
+        let v = b.apply_at(player, command, player_only(viewer), version)?;
+        if v.error.is_none() {
+            save_table(b, p);
+        }
+        Ok(v)
+    })
+}
+
+#[tauri::command]
+pub fn restart_table_match(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    with_table(&state, |b, p| {
+        b.restart(p, &reg)?;
+        save_table(b, p);
+        b.view(player_only(viewer), None)
+    })
+}
+
+#[tauri::command]
+pub fn end_table_match(state: State<'_, PlayerState>) {
+    let _ = state.with_game(|_, p| {
+        Bench::clear_saved(p);
+        Ok(())
+    });
+    *state.table() = None;
+}

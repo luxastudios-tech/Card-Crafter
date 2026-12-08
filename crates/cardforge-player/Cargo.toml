@@ -1,0 +1,25 @@
+[package]
+name = "cardforge-player"
+description = "CardForge Player: plays published .cfgame games. No editors."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "cardforge_player_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+cardforge-core = { path = "../cardforge-core" }
+base64 = "0.23"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tracing.workspace = true
+tracing-appender = "0.2.5"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

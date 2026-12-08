@@ -1,0 +1,16 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { api } from "../api/client";
+import "../styles.css";
+import { PlayerApp } from "./PlayerApp";
+
+window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));
+window.addEventListener("unhandledrejection", (e) =>
+  void api.logFrontendError(String(e.reason?.message ?? e.reason), e.reason?.stack).catch(() => {}),
+);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <PlayerApp />
+  </StrictMode>,
+);

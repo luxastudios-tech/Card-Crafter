@@ -1,0 +1,120 @@
+// CardForge Player as a standalone export: it opens straight into its own
+// game, plays a hotseat match, keeps a player's deck, and takes an update only
+// from the same publisher.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+async function snap(name) {
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (!dir) return;
+  await browser.pause(500); // let WebKit paint before the screenshot
+  fs.mkdirSync(dir, { recursive: true });
+  await browser.saveScreenshot(path.join(dir, `${name}.png`));
+}
+const press = async (el) => {
+  await el.scrollIntoView({ block: "center" });
+  await browser.execute((e) => e.click(), el);
+};
+const invoke = (cmd, args) =>
+  browser.executeAsync(
+    (cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then((r) => done({ ok: r }), (e) => done({ err: e })),
+    cmd,
+    args,
+  );
+const setValue = (el, value) =>
+  browser.execute(
+    (el, value) => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    el,
+    value,
+  );
+const games = () => process.env.E2E_PLAYER_GAMES;
+const side = (n) => $(`section[aria-label="Hand of Player ${n}"]`);
+
+describe("CardForge Player", () => {
+  before(async () => {
+    await browser.setWindowSize(1400, 1000);
+  });
+
+  it("opens straight into its bundled game", async () => {
+    const h = await $("h1=Five Realms");
+    await h.waitForDisplayed({ timeout: 30000 });
+    // A standalone export has no library to go back to, and no project tools.
+    assert.equal(await $("button=← Library").isExisting(), false);
+    assert.equal(await $("a=Deck Builder").isExisting(), false);
+    assert.equal(await $('[aria-label="How to play"]').isExisting(), false);
+    const lib = (await invoke("library_games", {})).ok;
+    assert.equal(lib.length, 1);
+    assert.equal(lib[0].id, "demo.five-realms");
+    assert.equal(lib[0].version, "1.0.0");
+    await snap("player-start");
+  });
+
+  it("plays a hotseat match with the premade decks", async () => {
+    const decks = (await invoke("list_decks", {})).ok;
+    assert.equal(decks.length, 2);
+    assert.ok(decks.every((d) => d.premade));
+    const p1 = await $('select[aria-label="Player 1 deck"]');
+    await p1.waitForDisplayed();
+    const label = (d) => `${d.name} (${d.cards.reduce((n, c) => n + c.count, 0)} cards)`;
+    await p1.selectByVisibleText(label(decks[0]));
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText(label(decks[1]));
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    assert.ok((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length >= 5);
+    assert.ok(await (await side(2)).$('ul[aria-label="5 face-down cards"]').isExisting());
+    // The Player never shows both hands: asking for the developer's view gets Player 1's.
+    const dev = await invoke("table_match_view", { viewer: { type: "developer" } });
+    const p1view = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });
+    assert.deepEqual(dev.ok?.view?.players, p1view.ok?.view?.players);
+    await snap("player-match");
+    await press(await $("button=End turn"));
+    const handover = await $('[role="dialog"][aria-label="Pass the device"]');
+    await handover.waitForDisplayed();
+    await snap("player-handover");
+    await press(await handover.$("button=I'm Player 2, show my cards"));
+    await (await side(2)).waitForDisplayed();
+    await press(await $("button=New match"));
+    await (await $("button=Start match")).waitForDisplayed();
+  });
+
+  it("builds a deck of the player's own from a premade one", async () => {
+    await press(await $("button=Decks"));
+    const list = await $('[aria-label="Decks"]');
+    await list.waitForDisplayed();
+    await press(await list.$("button=Copy"));
+    const editor = await $('[aria-label="Deck editor"]');
+    await editor.waitForDisplayed();
+    await setValue(await editor.$("label=Deck name").$("input"), "My deck");
+    await snap("player-deck-editor");
+    await press(await editor.$("button=Save deck"));
+    await (await list.$("button=My deck")).waitForDisplayed();
+    const mine = (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck");
+    assert.ok(mine && !mine.premade);
+    await snap("player-decks");
+  });
+
+  it("takes an update only from the same publisher, keeping the player's decks", async () => {
+    const next = path.join(games(), "next", "five-realms-1.1.0.cfgame");
+    const other = path.join(games(), "other", "five-realms-1.2.0.cfgame");
+    const same = path.join(games(), "five-realms-1.0.0.cfgame");
+    assert.equal((await invoke("check_game_file", { path: same })).ok.action.action, "alreadyInstalled");
+    const upd = (await invoke("check_game_file", { path: next })).ok;
+    assert.equal(upd.action.action, "update");
+    assert.equal(upd.action.from, "1.0.0");
+    const bad = (await invoke("check_game_file", { path: other })).ok;
+    assert.equal(bad.action.action, "refused");
+    assert.match(bad.action.reason, /publisher|key/i);
+    assert.ok((await invoke("install_game_file", { path: other })).err, "a file from another publisher is not installed");
+
+    const installed = await invoke("install_game_file", { path: next });
+    assert.equal(installed.ok?.version, "1.1.0", JSON.stringify(installed.err));
+    await invoke("open_game", { id: "demo.five-realms" });
+    const decks = (await invoke("list_decks", {})).ok;
+    assert.ok(decks.some((d) => d.name === "My deck" && !d.premade), "the player's deck survives the update");
+  });
+});
