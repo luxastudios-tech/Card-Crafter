@@ -354,7 +354,7 @@ pub fn defaults(project: &Project) -> CoreResult<ExportDefaults> {
     }
 }
 
-fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> {
+pub(crate) fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> {
     let pick =
         |v: Vec<(&String, &String)>| v.into_iter().map(|(a, b)| (a.clone(), b.clone())).collect();
     match kind {
@@ -1206,16 +1206,23 @@ pub fn default_path(project: &Project, details: &ExportDetails) -> PathBuf {
         .join(format!("{name}-{}.cfaddon", details.version))
 }
 
-/// Export the addon. Nothing is written unless the package passes every
-/// check a downloaded addon goes through; an existing file is never replaced.
-pub fn export(
-    project: &mut Project,
+/// A package built from the author's choices that passed every check a
+/// downloaded addon goes through. Nothing has been written yet.
+pub(crate) struct Checked {
+    pub plan: ExportPlan,
+    pub report: AddonReport,
+    pub bytes: Vec<u8>,
+    /// (kind code, item id, key) for every item and card in the package.
+    pub keys: Vec<(String, String, String)>,
+}
+
+/// Build the package in memory and check it like any downloaded addon.
+pub(crate) fn build_checked(
+    project: &Project,
     registry: &Registry,
     sandbox: &Sandbox,
     req: &ExportRequest,
-    dest: Option<&Path>,
-) -> CoreResult<ExportResult> {
-    project.ensure_writable()?;
+) -> CoreResult<Checked> {
     let (plan, built) = build(project, registry, req)?;
     let Some(built) = built else {
         return Err(refuse(format!(
@@ -1234,6 +1241,70 @@ pub fn export(
             problems.join("; ")
         )));
     }
+    Ok(Checked {
+        plan,
+        report,
+        bytes,
+        keys: built.keys,
+    })
+}
+
+/// Remember the export (version and item keys) so the next one keeps the
+/// same keys. `action` names the audit entry.
+pub(crate) fn record_export(
+    project: &Project,
+    req: &ExportRequest,
+    keys: &[(String, String, String)],
+    path: &Path,
+    action: &str,
+) -> CoreResult<()> {
+    let d = &req.details;
+    let now = now_iso();
+    let mut details = serde_json::to_value(d).unwrap_or_default();
+    if let Some(o) = details.as_object_mut() {
+        o.remove("id");
+        o.remove("version");
+    }
+    project.db().with_transaction(|tx| {
+        tx.execute(
+            "INSERT INTO addon_exports(id, details, last_version, exported_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(id) DO UPDATE SET details = excluded.details, last_version = excluded.last_version, exported_at = excluded.exported_at",
+            params![d.id, details.to_string(), d.version, now],
+        )?;
+        tx.execute("UPDATE addon_export_keys SET exported = 0 WHERE addon_id = ?1", [&d.id])?;
+        for (kind, id, key) in keys {
+            tx.execute(
+                "INSERT INTO addon_export_keys(addon_id, kind, item_id, item_key, exported) VALUES (?1, ?2, ?3, ?4, 1)
+                 ON CONFLICT(addon_id, kind, item_id) DO UPDATE SET exported = 1",
+                params![d.id, kind, id, key],
+            )?;
+        }
+        Database::audit(
+            tx,
+            action,
+            &d.id,
+            &json!({ "version": d.version, "items": keys.len(), "file": path.display().to_string() }),
+        )?;
+        Ok(())
+    })
+}
+
+/// Export the addon. Nothing is written unless the package passes every
+/// check a downloaded addon goes through; an existing file is never replaced.
+pub fn export(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    req: &ExportRequest,
+    dest: Option<&Path>,
+) -> CoreResult<ExportResult> {
+    project.ensure_writable()?;
+    let Checked {
+        plan,
+        report,
+        bytes,
+        keys,
+    } = build_checked(project, registry, sandbox, req)?;
     let path = match dest {
         Some(p) => p.to_path_buf(),
         None => default_path(project, &req.details),
@@ -1248,37 +1319,7 @@ pub fn export(
         std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
     }
     atomic_write(&path, &bytes)?;
-
-    let d = &req.details;
-    let now = now_iso();
-    let mut details = serde_json::to_value(d).unwrap_or_default();
-    if let Some(o) = details.as_object_mut() {
-        o.remove("id");
-        o.remove("version");
-    }
-    let result = project.db().with_transaction(|tx| {
-        tx.execute(
-            "INSERT INTO addon_exports(id, details, last_version, exported_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(id) DO UPDATE SET details = excluded.details, last_version = excluded.last_version, exported_at = excluded.exported_at",
-            params![d.id, details.to_string(), d.version, now],
-        )?;
-        tx.execute("UPDATE addon_export_keys SET exported = 0 WHERE addon_id = ?1", [&d.id])?;
-        for (kind, id, key) in &built.keys {
-            tx.execute(
-                "INSERT INTO addon_export_keys(addon_id, kind, item_id, item_key, exported) VALUES (?1, ?2, ?3, ?4, 1)
-                 ON CONFLICT(addon_id, kind, item_id) DO UPDATE SET exported = 1",
-                params![d.id, kind, id, key],
-            )?;
-        }
-        Database::audit(
-            tx,
-            "addon.export",
-            &d.id,
-            &json!({ "version": d.version, "items": built.keys.len(), "file": path.display().to_string() }),
-        )?;
-        Ok(())
-    });
-    if let Err(e) = result {
+    if let Err(e) = record_export(project, req, &keys, &path, "addon.export") {
         // Keep the project and the file in step: without the keys, the file must go.
         let _ = std::fs::remove_file(&path);
         return Err(e);
