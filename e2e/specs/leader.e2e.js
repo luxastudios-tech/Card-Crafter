@@ -1,5 +1,5 @@
-// The leader deck rule: turned on in Rules, a leader picked in the Deck Builder, element
-// matching checked live, and the leader starting the test bench match in its zone.
+// The leader deck rule: the demo's rule edited in Rules, a leader picked in the Deck Builder,
+// element matching checked live, and the leader starting the test bench match in its zone.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -46,7 +46,7 @@ describe("CardForge leader rule", () => {
     await browser.setWindowSize(1500, 1000);
   });
 
-  it("sets a leader rule in Rules", async () => {
+  it("edits the demo's leader rule in Rules", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
     await (await $("button=New project")).click();
@@ -61,14 +61,12 @@ describe("CardForge leader rule", () => {
     const box = await $('[data-testid="leader-rule"]');
     await box.waitForExist();
     await box.scrollIntoView();
-    await (await box.$("label*=Each deck has a leader card")).click();
+    // The demo game already uses a leader rule.
+    assert.equal(await (await box.$("label*=Each deck has a leader card").$("input")).isSelected(), true);
     const name = await box.$("label*=Name for the leader").$("input");
     await name.clearValue();
     await name.setValue("Commander");
-    const tags = await box.$("label*=Tags it must have").$("input");
-    await tags.setValue("Legendary");
-    await browser.keys("Enter");
-    await (await box.$("label*=match the Commander's elements")).click();
+    assert.equal(await (await box.$("label*=Tags it must have").$("input")).getValue(), "Legendary");
     await (await box.$('[aria-label="Always allowed elements"]').$("label=Earth")).click();
     await snap("1-rules-leader");
     await (await $("button=Save rules")).click();
@@ -77,6 +75,8 @@ describe("CardForge leader rule", () => {
     assert.deepEqual(setup.ok.rules.deck.leader, {
       label: "Commander",
       eligible: { tags: ["Legendary"] },
+      startZone: "command",
+      playableFromStart: true,
       matchElements: true,
       alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000003"],
     });
@@ -87,6 +87,10 @@ describe("CardForge leader rule", () => {
     await heading("Deck Builder");
     await (await $('aside[aria-label="Decks"]')).$("button=Fire demo deck").click();
     const deck = await $('section[aria-label="Deck"]');
+    // The demo deck is led by Pyra.
+    await deck.$("span=Valid").waitForDisplayed();
+    await (await $('[aria-label="Commander"]')).$("button=Pyra, the Undying Flame").waitForDisplayed();
+    await (await $('[aria-label="Commander"]')).$("button=Clear").click();
     await deck.$("li*=choose a Commander for the deck").waitForDisplayed();
     // A card without the Legendary tag cannot lead.
     const collection = await $('section[aria-label="Collection"]');
@@ -116,19 +120,20 @@ describe("CardForge leader rule", () => {
   it("starts the bench match with the leader in its zone", async () => {
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (15 cards) – breaks the rules");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Veilborn Covenant (60 cards)");
     await (await $('[aria-label="Player 1 Commander"]')).waitForDisplayed();
-    await (await $("label*=Allow decks that break the rules")).click();
+    assert.match(await (await $('[aria-label="Player 2 Commander"]')).getText(), /Malzeth, the Veiled Lich/);
     await snap("3-bench-leader");
     await (await $("button=Start match")).click();
     await (await $('section[aria-label="Player 1"]')).waitForDisplayed();
     const r = await invoke("test_match_view", { viewer: { type: "developer" } });
-    // The leader starts in the hand (no starting zone set) and is not part of the deck.
-    assert.deepEqual(r.ok.decks.map((d) => d.length), [15, 15]);
-    const hand = r.ok.view.zones.find((z) => z.role === "hand" && z.owner === 0);
-    const leader = hand.cards.find((c) => c.leader);
-    assert.equal(leader.cardId, PYRA);
+    // Each leader starts in its owner's Leader zone and is not part of the deck.
+    assert.deepEqual(r.ok.decks.map((d) => d.length), [30, 60]);
+    const zoneOf = (p) => r.ok.view.zones.find((z) => z.zone === "command" && z.owner === p);
+    assert.equal(zoneOf(0).cards[0].cardId, PYRA);
+    assert.equal(zoneOf(0).cards[0].leader, true);
+    assert.equal(zoneOf(1).cards[0].name, "Malzeth, the Veiled Lich");
     await $("span.badge=Commander").waitForDisplayed();
     await snap("4-bench-leader-match");
   });

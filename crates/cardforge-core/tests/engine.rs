@@ -914,6 +914,14 @@ const MOSS_GOLEM: &str = "cf0de007-0000-4000-8000-000000000004";
 const HEALING_RAIN: &str = "cf0de007-0000-4000-8000-000000000007";
 const IRON_BLADE: &str = "cf0de007-0000-4000-8000-000000000008";
 
+/// A developer match between two demo decks, with their leaders.
+fn demo_match(f: &Fixture, a: usize, b: usize) -> Game {
+    let decks = demo::decks();
+    let mut s = setup(decks[a].card_ids(), decks[b].card_ids(), true);
+    s.leaders = vec![decks[a].leader_id.clone(), decks[b].leader_id.clone()];
+    Game::new(f.def(), s).unwrap()
+}
+
 fn from_deck(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
     let find = |z: &str| {
         zone(g, z, p)
@@ -924,7 +932,8 @@ fn from_deck(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
     };
     let id = find("deck")
         .or_else(|| find("hand"))
-        .expect("card in deck or hand");
+        .or_else(|| find("command"))
+        .unwrap_or_else(|| panic!("{card} in deck, hand or leader zone"));
     g.apply(
         p,
         Command::MoveCard {
@@ -1129,7 +1138,7 @@ fn zone_of(g: &Game, id: InstanceId) -> String {
 }
 
 #[test]
-fn demo_decks_are_complete_and_each_has_one_legendary() {
+fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
     let f = Fixture::new();
     let state = State::load(&f.project.db().conn()).unwrap();
     let def = GameDef::from_state(&state).unwrap();
@@ -1141,30 +1150,33 @@ fn demo_decks_are_complete_and_each_has_one_legendary() {
             "Earth demo deck",
             "Water demo deck",
             "Air demo deck",
-            "Shadow demo deck"
+            "Shadow demo deck",
+            "Dawnstorm Crusade",
+            "Veilborn Covenant"
         ]
     );
     for d in &decks {
         let ids = d.card_ids();
-        assert_eq!(ids.len(), 15, "{}", d.name);
+        let big = d.name == "Dawnstorm Crusade" || d.name == "Veilborn Covenant";
+        assert_eq!(ids.len(), if big { 60 } else { 30 }, "{}", d.name);
         assert!(
             ids.iter().all(|c| def.cards.contains_key(c)),
             "{} uses only demo cards",
             d.name
         );
-        let legendary: Vec<_> = d
-            .cards
-            .iter()
-            .filter(|e| def.cards[&e.card_id].values.get("supertype") == Some(&json!("Legendary")))
-            .collect();
-        assert_eq!(legendary.len(), 1, "{} has one legendary", d.name);
-        assert_eq!(legendary[0].count, 1);
-        // A match starts with any pair of them.
-        Game::new(
-            Arc::new(def.clone()),
-            setup(ids.clone(), decks[0].card_ids(), false),
-        )
-        .unwrap();
+        let leader = d.leader_id.as_ref().expect("every demo deck has a leader");
+        assert_eq!(
+            def.cards[leader].values.get("supertype"),
+            Some(&json!("Legendary")),
+            "{} is led by a Legendary",
+            d.name
+        );
+        assert!(!d.cards.iter().any(|e| &e.card_id == leader), "{}", d.name);
+        // A match starts with any pair of them, each leader in the Leader zone.
+        let mut s = setup(ids.clone(), decks[0].card_ids(), false);
+        s.leaders = vec![Some(leader.clone()), decks[0].leader_id.clone()];
+        let g = Game::new(Arc::new(def.clone()), s).unwrap();
+        assert_eq!(zone(&g, "command", 0).cards.len(), 1, "{}", d.name);
     }
 }
 
@@ -1178,12 +1190,7 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     const BOULDER_OX: &str = "cf0de007-0000-4000-8000-000000000021";
     const NERISSA: &str = "cf0de007-0000-4000-8000-000000000019";
     let f = Fixture::new();
-    let decks = demo::decks();
-    let mut g = Game::new(
-        f.def(),
-        setup(decks[0].card_ids(), decks[1].card_ids(), true),
-    )
-    .unwrap();
+    let mut g = demo_match(&f, 0, 1);
     g.apply(
         0,
         Command::AdjustResource {
@@ -1267,8 +1274,7 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     );
 
     // Nerissa: at the start of your turn, heal 2 and draw.
-    let water = demo::decks()[2].card_ids();
-    let mut g = Game::new(f.def(), setup(water.clone(), water, true)).unwrap();
+    let mut g = demo_match(&f, 2, 2);
     from_deck(&mut g, 1, NERISSA, "field");
     g.apply(
         1,
@@ -1310,12 +1316,7 @@ fn air_and_shadow_decks_play_differently() {
     const DIVE: &str = "cf0de00b-0000-4000-8000-000000000018";
     const FEAST: &str = "cf0de00b-0000-4000-8000-000000000027";
     let f = Fixture::new();
-    let decks = demo::decks();
-    let mut g = Game::new(
-        f.def(),
-        setup(decks[3].card_ids(), decks[4].card_ids(), true),
-    )
-    .unwrap();
+    let mut g = demo_match(&f, 3, 4);
     g.apply(
         0,
         Command::AdjustResource {
@@ -1408,8 +1409,14 @@ fn air_and_shadow_decks_play_differently() {
     // The Ghoul eats a Skeleton to grow (and Morvane makes another).
     let ghoul = from_deck(&mut g, 1, GHOUL, "field");
     activate(&mut g, 1, ghoul, FEAST).unwrap();
-    if g.view(Viewer::Player(1)).unwrap().choice.is_some() {
-        g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    if let Some(choice) = g.view(Viewer::Player(1)).unwrap().choice {
+        // Eat a Skeleton (not Morvane).
+        let skeleton = choice
+            .options
+            .iter()
+            .position(|o| matches!(o, view::OptionView::Card { instance, .. } if g.state().instances[instance].card_id == SKELETON))
+            .unwrap();
+        g.apply(1, Command::Choose { options: vec![skeleton] }).unwrap();
     }
     assert_eq!(
         (value(&g, ghoul, "attack"), value(&g, ghoul, "health")),
@@ -1608,16 +1615,10 @@ fn the_table_match_is_saved_and_resumes() {
 #[test]
 fn leaders_start_in_their_zone_and_can_be_played_from_it() {
     let f = Fixture::new();
+    // The demo rules have a Leader zone; start with a rule that does not
+    // let the leader be played from it.
     f.edit_rules(|r| {
-        r.zones.push(Zone {
-            id: "command".into(),
-            name: "Command zone".into(),
-            role: ZoneRole::Other,
-            visibility: Visibility::Public,
-            ordered: false,
-            shared: false,
-            max_cards: Some(1),
-        });
+        assert!(r.zones.iter().any(|z| z.id == "command"));
         r.deck.leader = Some(LeaderRule {
             label: "Commander".into(),
             start_zone: "command".into(),

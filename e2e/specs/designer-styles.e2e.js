@@ -138,7 +138,7 @@ describe("CardForge designer styles", () => {
     await nav("Cards");
     await heading("Cards");
     await (await $("button=Grid")).click();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 38, { timeoutMsg: "38 cards drawn" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 76, { timeoutMsg: "76 cards drawn" });
     const filters = await $$('ul[aria-label="Cards"] svg filter');
     assert.ok(filters.length > 0, "shadows are drawn");
     await snap("styles-cards-grid");

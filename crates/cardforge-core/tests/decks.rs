@@ -15,10 +15,24 @@ const UNIT: &str = "cf0de006-0000-4000-8000-000000000001";
 const SPELL: &str = "cf0de006-0000-4000-8000-000000000002";
 const FIRE_DECK: &str = "cf0de00c-0000-4000-8000-000000000001";
 
-fn demo_project() -> (tempfile::TempDir, Project) {
+/// A project with the demo content and its own rules (30 to 60 cards and
+/// a Legendary leader).
+fn demo_rules_project() -> (tempfile::TempDir, Project) {
     let d = tempfile::tempdir().unwrap();
     let p = Project::create(d.path(), "Deck Test", "").unwrap();
     demo::add(&p).unwrap();
+    (d, p)
+}
+
+/// The demo cards with simple deck rules (15 to 40 cards, no leader), so
+/// each check can be tried on its own.
+fn demo_project() -> (tempfile::TempDir, Project) {
+    let (d, p) = demo_rules_project();
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.deck.min_size = 15;
+    r.deck.max_size = Some(40);
+    r.deck.leader = None;
+    setup::save_rules(&p, &r).unwrap();
     (d, p)
 }
 
@@ -143,24 +157,38 @@ fn decks_survive_reopening() {
 
 #[test]
 fn demo_decks_are_valid_under_the_demo_rules() {
-    let (_d, p) = demo_project();
-    assert_eq!(decks::add_demo(&p).unwrap(), 5);
+    let (_d, p) = demo_rules_project();
+    assert_eq!(decks::add_demo(&p).unwrap(), 7);
     assert_eq!(decks::add_demo(&p).unwrap(), 0, "adding twice adds nothing");
     let all = decks::list(p.db()).unwrap();
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 7);
     for d in &all {
         assert!(d.is_demo);
+        assert!(d.leader_id.is_some(), "{} has a leader", d.name);
         let report = decks::check_deck(&p, &d.id).unwrap();
         assert!(report.valid, "{}: {:?}", d.name, report.problems);
-        assert_eq!(report.size, 15);
+        let big = ["Dawnstorm Crusade", "Veilborn Covenant"].contains(&d.name.as_str());
+        assert_eq!(report.size, if big { 60 } else { 30 }, "{}", d.name);
+        // Every card fits the leader's elements.
+        let leader = report.leader.as_ref().unwrap();
+        assert!(report.elements.iter().all(|e| leader.elements.contains(e)), "{}", d.name);
+        if big {
+            assert!((2..=3).contains(&leader.elements.len()), "{}", d.name);
+        }
     }
     let fire = decks::check_deck(&p, FIRE_DECK).unwrap();
     assert_eq!(fire.elements, vec![FIRE.to_string()]);
+    // The leader rule really applies: a Water card in the Fire deck breaks it.
+    let mut fire_deck = decks::get(p.db(), FIRE_DECK).unwrap();
+    fire_deck.cards[0] = entry(&card_id(&p, "Brook Sprite"), 3);
+    let state = State::load(&p.db().conn()).unwrap();
+    let r = decks::check(&state, &fire_deck.cards, fire_deck.leader_id.as_deref());
+    assert!(r.problems.iter().any(|x| x.kind == ProblemKind::LeaderElement));
 
     // Editing a demo deck makes it the user's own, so removing the demo keeps it.
     let water = all.iter().find(|d| d.name == "Water demo deck").unwrap();
     decks::rename(&p, &water.id, "My water deck").unwrap();
-    assert_eq!(decks::remove_demo(&p).unwrap(), 4);
+    assert_eq!(decks::remove_demo(&p).unwrap(), 6);
     let left = decks::list(p.db()).unwrap();
     assert_eq!(left.len(), 1);
     assert!(!left[0].is_demo);
@@ -168,13 +196,13 @@ fn demo_decks_are_valid_under_the_demo_rules() {
 
 #[test]
 fn demo_decks_skip_cards_the_project_lacks() {
-    let (_d, p) = demo_project();
+    let (_d, p) = demo_rules_project();
     let scout = card_id(&p, "Ember Scout");
     cards::trash(&p, std::slice::from_ref(&scout)).unwrap();
     decks::add_demo(&p).unwrap();
     let fire = decks::get(p.db(), FIRE_DECK).unwrap();
     assert!(!fire.cards.iter().any(|e| e.card_id == scout));
-    assert_eq!(fire.size(), 12);
+    assert_eq!(fire.size(), 27);
 }
 
 #[test]
@@ -403,10 +431,7 @@ fn deck_files_round_trip_and_match_by_name() {
     decks::add_demo(&p).unwrap();
     let file = decks::export(&p, FIRE_DECK).unwrap();
     assert_eq!(file.format, "cardforge-deck");
-    assert!(file
-        .cards
-        .iter()
-        .any(|e| e.name == "Pyra, the Undying Flame"));
+    assert_eq!(file.leader.as_ref().unwrap().name, "Pyra, the Undying Flame");
     let json = serde_json::to_string(&file).unwrap();
     let back: DeckFile = serde_json::from_str(&json).unwrap();
 

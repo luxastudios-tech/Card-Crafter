@@ -65,12 +65,12 @@ describe("deck builder", () => {
     const user = userEvent.setup();
     go();
     const list = await screen.findByLabelText("Decks");
-    expect(within(list).getAllByText("Valid")).toHaveLength(5);
+    expect(within(list).getAllByText("Valid")).toHaveLength(7);
     await user.click(within(list).getByRole("button", { name: "Fire demo deck" }));
     expect(await screen.findByDisplayValue("Fire demo deck")).toBeInTheDocument();
     const deck = screen.getByLabelText("Deck");
     expect(within(deck).getByLabelText("Ember Scout copies")).toHaveTextContent("3");
-    expect(await within(deck).findByText("15 cards")).toBeInTheDocument();
+    expect(await within(deck).findByText("30 cards")).toBeInTheDocument();
   });
 
   it("builds a new deck from the collection, shows problems live and saves it", async () => {

@@ -94,7 +94,7 @@ fn demo_templates_are_published_and_used_by_card_types() {
             unit.card_count,
             unit.outdated_count
         ),
-        (1, false, 25, 0)
+        (1, false, 48, 0)
     );
     let unit_type: CardTypeData =
         serde_json::from_value(d.item(SetupKind::CardType, "Unit").data).unwrap();
@@ -152,7 +152,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
             info.has_draft_changes,
             info.outdated_count
         ),
-        (2, false, 25)
+        (2, false, 48)
     );
     assert_eq!(
         d.card("Ember Scout").template_version,
@@ -161,7 +161,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     );
 
     let preview = templates::update_preview(d.p.db(), &tpl.id, 2).unwrap();
-    assert_eq!(preview.cards.len(), 25);
+    assert_eq!(preview.cards.len(), 48);
     let scout_update = preview
         .cards
         .iter()
@@ -191,7 +191,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     );
     assert_eq!(
         templates::apply_version(&d.p, &tpl.id, 2, None).unwrap(),
-        24
+        47
     );
     assert_eq!(d.info("Unit frame").outdated_count, 0);
 
@@ -202,7 +202,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
             .iter()
             .map(|v| (v.version, v.card_count))
             .collect::<Vec<_>>(),
-        [(2, 25), (1, 0)]
+        [(2, 48), (1, 0)]
     );
     assert_eq!(versions[0].note, "Removed rarity gem");
     let restored = templates::restore_version(&d.p, &tpl.id, 1).unwrap();
@@ -391,6 +391,23 @@ fn several_elements_keep_their_order_and_the_setting_converts_cards() {
     d.edit(&d.card("Tide Warden"), |i| {
         i.values.insert("element".into(), json!([water]));
     });
+    for name in [
+        "Ashwing Drake",
+        "Skyglass Seraph",
+        "Sunforged Paladin",
+        "Prism Phoenix",
+        "Hexbound Ghoul",
+        "Veil Wraith",
+        "Sanctum Golem",
+        "Solara, Dawnstorm Herald",
+        "Malzeth, the Veiled Lich",
+    ] {
+        let c = d.card(name);
+        let first = c.values["element"][0].clone();
+        d.edit(&c, |i| {
+            i.values.insert("element".into(), json!([first]));
+        });
+    }
     setup::save_item(
         &d.p,
         SetupKind::CardType,

@@ -84,8 +84,8 @@ describe("CardForge foundation", () => {
     await nav("Cards");
     await heading("Cards");
     await listView();
-    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 38, {
-      timeoutMsg: "expected the 38 demo cards",
+    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 76, {
+      timeoutMsg: "expected the 76 demo cards",
     });
     await snap("cards");
   });
@@ -133,7 +133,7 @@ describe("CardForge foundation", () => {
     const box = await $('input[type="search"]');
     await box.click();
     for (let i = 0; i < "embers".length; i++) await browser.keys("Backspace");
-    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 39, { timeoutMsg: "all cards back" });
+    await browser.waitUntil(async () => (await $$('table[aria-label="Cards"] tbody tr')).length === 77, { timeoutMsg: "all cards back" });
     await snap("cards-list");
     await (await $("button=Grid")).click();
     await (await $('ul[aria-label="Cards"]')).waitForDisplayed();
@@ -159,15 +159,15 @@ describe("CardForge foundation", () => {
     const csv = path.join(dataRoot, "cards.csv");
     const json = path.join(dataRoot, "cards.json");
     const invoke = (cmd, args) => browser.execute((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
-    assert.equal(await invoke("export_cards", { query: {}, format: "csv", destFile: csv }), 39);
-    assert.equal(await invoke("export_cards", { query: {}, format: "json", destFile: json }), 39);
+    assert.equal(await invoke("export_cards", { query: {}, format: "csv", destFile: csv }), 77);
+    assert.equal(await invoke("export_cards", { query: {}, format: "json", destFile: json }), 77);
     assert.match(fs.readFileSync(csv, "utf8"), /Ash Drake/);
     const preview = await invoke("import_cards", { file: csv, options: { onConflict: "copy", commit: false }, confirmed: false });
-    assert.equal(preview.added, 39, JSON.stringify(preview));
+    assert.equal(preview.added, 77, JSON.stringify(preview));
     assert.equal(preview.problems.length, 0, JSON.stringify(preview.problems));
     assert.equal(preview.committed, false);
     const page = await invoke("query_cards", { query: {} });
-    assert.equal(page.total, 39, "the preview wrote nothing");
+    assert.equal(page.total, 77, "the preview wrote nothing");
   });
 
   it("imports an image asset and displays it through the asset protocol", async () => {
