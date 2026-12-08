@@ -293,6 +293,12 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: installed
+                .decks
+                .iter()
+                .take(2)
+                .map(|id| decks::get(installed.project.db(), id).unwrap().leader_id)
+                .collect(),
         },
     );
     assert!(game.is_ok(), "{:?}", game.err());

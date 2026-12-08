@@ -572,6 +572,28 @@ pub fn collect(s: &State) -> Vec<Ref> {
             }
         }
     }
+    if let Some(l) = &s.rules.deck.leader {
+        let detail = format!("{} rule", l.label);
+        let e = &l.eligible;
+        for (ids, kind) in [
+            (&e.card_type_ids, SetupKind::CardType),
+            (&e.rarity_ids, SetupKind::Rarity),
+            (&l.always_allowed_elements, SetupKind::Element),
+        ] {
+            for id in ids {
+                out.push(Ref {
+                    from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                    target: Target::Item(kind, id.clone()),
+                });
+            }
+        }
+        if !l.start_zone.is_empty() {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail, true),
+                target: Target::Zone(l.start_zone.clone()),
+            });
+        }
+    }
     for c in &s.cards {
         let trash = if c.deleted_at.is_some() {
             ", in trash"

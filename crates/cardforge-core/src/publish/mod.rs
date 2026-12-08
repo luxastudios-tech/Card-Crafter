@@ -468,10 +468,25 @@ pub fn publish(
                 count: e.count,
             });
         }
+        let leader = match &deck.leader_id {
+            Some(l) => Some(
+                card_keys
+                    .get(l.as_str())
+                    .ok_or_else(|| {
+                        refuse(format!(
+                            "the leader of deck \"{}\" is not in the game",
+                            deck.name
+                        ))
+                    })?
+                    .to_string(),
+            ),
+            None => None,
+        };
         published.push(PublishedDeck {
             name: deck.name,
             description: deck.description,
             cards,
+            leader,
         });
     }
 
@@ -639,6 +654,7 @@ pub fn install_game(
                     name: d.name.clone(),
                     description: d.description.clone(),
                     cards: entries,
+                    leader_id: d.leader.as_deref().map(card_id).transpose()?,
                 },
             )?;
             deck_ids.push(deck.id);

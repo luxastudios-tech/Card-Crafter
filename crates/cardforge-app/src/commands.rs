@@ -812,8 +812,8 @@ pub fn delete_deck(state: State<'_, AppState>, id: String, confirmed: bool) -> C
 
 /// Check cards against the deck rules (a saved deck, or the editor's draft).
 #[tauri::command]
-pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>) -> Cmd<DeckReport> {
-    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards)))
+pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>, leader_id: Option<String>) -> Cmd<DeckReport> {
+    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards, leader_id.as_deref())))
 }
 
 #[tauri::command]

@@ -93,9 +93,42 @@ describe("deck builder", () => {
     await user.click(within(deck).getByRole("button", { name: "Save deck" }));
     await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
     const input: DeckInput = mockApi.saveDeck.mock.lastCall![0];
-    expect(input).toEqual({ id: null, name: "My burn", description: "", cards: [{ cardId: byName("Ember Scout").id, count: 1 }] });
+    expect(input).toEqual({ id: null, name: "My burn", description: "", cards: [{ cardId: byName("Ember Scout").id, count: 1 }], leaderId: null });
     expect(await screen.findByText(/Saved “My burn”/)).toBeInTheDocument();
     expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "My burn" })).toBeInTheDocument();
+  });
+
+  it("picks a leader when the game has a leader rule and checks the deck with it", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    snap.rules.deck.leader = { label: "Commander", matchElements: true, eligible: { tags: ["Legendary"] } };
+    mockApi.getSetup.mockResolvedValue(snap);
+    const pyra = byName("Pyra, the Undying Flame");
+    const fire = snap.elements.find((e) => e.name === "Fire")!.id;
+    mockApi.checkDeckCards.mockImplementation(async (entries: DeckEntry[], leaderId?: string | null) => ({
+      ...report(entries),
+      leader: { label: "Commander", cardId: leaderId ?? null, elements: leaderId ? [fire] : [], allowedElements: leaderId ? [fire] : [], countsTowardSize: false },
+    }));
+    go("#/decks/new");
+    const collection = await screen.findByLabelText("Collection");
+    const panel = screen.getByLabelText("Commander");
+    expect(within(panel).getByText(/Choose one with ★/)).toBeInTheDocument();
+    await user.click(within(collection).getByRole("button", { name: "Make Pyra, the Undying Flame the Commander" }));
+    await waitFor(() => expect(mockApi.checkDeckCards).toHaveBeenLastCalledWith([], pyra.id));
+    expect(within(panel).getByRole("button", { name: "Pyra, the Undying Flame" })).toBeInTheDocument();
+    expect(await within(panel).findByText(/Cards must use only Fire/)).toBeInTheDocument();
+    // Filter the collection to cards that fit the leader.
+    await user.click(await within(collection).findByLabelText("Only cards that fit the Commander"));
+    expect(within(collection).queryByRole("button", { name: "Brook Sprite" })).not.toBeInTheDocument();
+    expect(within(collection).getByRole("button", { name: "Ember Scout" })).toBeInTheDocument();
+    expect(within(collection).getByRole("button", { name: "Iron Blade" })).toBeInTheDocument();
+
+    const deck = screen.getByLabelText("Deck");
+    await user.type(within(deck).getByLabelText("Deck name"), "Pyra");
+    mockApi.saveDeck.mockResolvedValue({ id: "d-pyra", name: "Pyra", description: "", isDemo: false, cards: [], leaderId: pyra.id, createdAt: "", updatedAt: "" });
+    await user.click(within(deck).getByRole("button", { name: "Save deck" }));
+    await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
+    expect(mockApi.saveDeck.mock.lastCall![0].leaderId).toBe(pyra.id);
   });
 
   it("filters the collection by card type", async () => {

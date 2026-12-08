@@ -941,6 +941,8 @@ export interface MatchCardView {
   faceDown: boolean;
   /** Face down and not the viewer's: cardId, name and cardTypeId are empty. */
   hidden: boolean;
+  /** The card is its owner's leader (games with a leader rule). */
+  leader?: boolean;
 }
 export interface MatchZoneView {
   zone: string;
@@ -1018,6 +1020,8 @@ export interface BenchSetup {
   seats?: { name?: string; key?: string }[];
   /** Ask at every response window even if the rules auto-pass. */
   alwaysAsk?: boolean;
+  /** Each player's leader card id (games with a leader rule). */
+  leaders?: (string | null)[];
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -1242,6 +1246,36 @@ export interface DeckRules {
   allowedElements?: string[];
   maxElements?: number | null;
   custom?: DeckRule[];
+  /** Each deck picks one leader card; missing means decks have none. */
+  leader?: LeaderRule;
+}
+
+/** Which cards may lead a deck. Every list that is set must be met. */
+export interface LeaderEligibility {
+  /** One of these card types. */
+  cardTypeIds?: string[];
+  /** One of these rarities. */
+  rarityIds?: string[];
+  /** Every one of these tags (tag fields, or words of a one-line text field). */
+  tags?: string[];
+}
+
+export interface LeaderRule {
+  /** What the game calls a leader ("Leader", "Commander", "Hero"…). */
+  label: string;
+  eligible?: LeaderEligibility;
+  /** The leader counts toward the deck size. */
+  countsTowardSize?: boolean;
+  /** Zone the leader starts a match in; missing or empty: the hand. */
+  startZone?: string;
+  /** The leader can be played from its starting zone. */
+  playableFromStart?: boolean;
+  /** Every card must match the leader's elements (cards with no element are always allowed). */
+  matchElements?: boolean;
+  /** Only check cards whose element cost names an element. */
+  onlyElementCosts?: boolean;
+  /** Elements always allowed, whatever the leader's elements. */
+  alwaysAllowedElements?: string[];
 }
 
 export interface DeckEntry {
@@ -1255,6 +1289,8 @@ export interface Deck {
   description: string;
   isDemo: boolean;
   cards: DeckEntry[];
+  /** The deck's leader card, for games with a leader rule. */
+  leaderId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1264,9 +1300,20 @@ export interface DeckInput {
   name: string;
   description: string;
   cards: DeckEntry[];
+  leaderId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement";
+
+export interface LeaderReport {
+  label: string;
+  cardId: string | null;
+  /** The leader's elements (element fields and element cost). */
+  elements: string[];
+  /** With "match the leader's elements" on: the elements cards may use. */
+  allowedElements: string[];
+  countsTowardSize: boolean;
+}
 
 export interface DeckProblem {
   kind: DeckProblemKind;
@@ -1289,6 +1336,8 @@ export interface DeckReport {
   elements: string[];
   rules: DeckRuleCount[];
   problems: DeckProblem[];
+  /** Present when the game has a leader rule. */
+  leader?: LeaderReport;
 }
 
 export interface DeckImport {

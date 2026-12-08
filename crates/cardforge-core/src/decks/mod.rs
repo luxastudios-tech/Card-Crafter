@@ -44,12 +44,16 @@ pub struct Deck {
     pub description: String,
     pub is_demo: bool,
     pub cards: Vec<DeckEntry>,
+    /// The deck's leader card, when the game has a leader rule. Kept apart
+    /// from `cards`.
+    #[serde(default)]
+    pub leader_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
 
 impl Deck {
-    /// Cards counting copies.
+    /// Cards counting copies (not the leader).
     pub fn size(&self) -> u32 {
         self.cards.iter().map(|e| e.count).sum()
     }
@@ -74,12 +78,16 @@ pub struct DeckInput {
     pub description: String,
     #[serde(default)]
     pub cards: Vec<DeckEntry>,
+    #[serde(default)]
+    pub leader_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Default)]
 struct DeckData {
     #[serde(default)]
     cards: Vec<DeckEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leader: Option<String>,
 }
 
 const COLUMNS: &str = "id, name, description, is_demo, data, created_at, updated_at";
@@ -93,6 +101,7 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
         description: r.get(2)?,
         is_demo: r.get::<_, i64>(3)? != 0,
         cards: d.cards,
+        leader_id: d.leader,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
     })
@@ -144,7 +153,9 @@ fn name_taken(tx: &Transaction<'_>, name: &str, except: Option<&str>) -> CoreRes
 
 /// Check the parts of a deck that do not depend on the game's rules, and
 /// merge repeated entries for the same card.
-fn clean(input: &DeckInput) -> CoreResult<(String, String, Vec<DeckEntry>)> {
+type Cleaned = (String, String, Vec<DeckEntry>, Option<String>);
+
+fn clean(input: &DeckInput) -> CoreResult<Cleaned> {
     let name = input.name.trim().to_string();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         return Err(CoreError::Validation(format!(
@@ -178,11 +189,18 @@ fn clean(input: &DeckInput) -> CoreResult<(String, String, Vec<DeckEntry>)> {
             e.card_id
         )));
     }
-    Ok((name, input.description.trim().to_string(), cards))
+    let leader = match input.leader_id.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(id) => {
+            validate::uuid(id)?;
+            Some(id.to_string())
+        }
+    };
+    Ok((name, input.description.trim().to_string(), cards, leader))
 }
 
 fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<Deck> {
-    let (name, description, cards) = clean(input)?;
+    let (name, description, cards, leader) = clean(input)?;
     let existing = match &input.id {
         Some(id) => get_tx(tx, id)?,
         None => None,
@@ -192,7 +210,7 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
             "a deck called \"{name}\""
         )));
     }
-    let data = serde_json::to_string(&DeckData { cards }).unwrap_or_default();
+    let data = serde_json::to_string(&DeckData { cards, leader }).unwrap_or_default();
     let now = now_iso();
     let id = match existing {
         // Editing a demo deck makes it the user's own.
@@ -251,6 +269,7 @@ pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
                 name: name.into(),
                 description: d.description,
                 cards: d.cards,
+                leader_id: d.leader_id,
             },
             false,
         )
@@ -292,6 +311,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                 name,
                 description: d.description,
                 cards: d.cards,
+                leader_id: d.leader_id,
             },
             false,
         )
@@ -346,6 +366,17 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
             if cards.is_empty() {
                 continue;
             }
+            let mut leader_id = None;
+            if let Some(l) = d.leader_id {
+                let present: i64 = tx.query_row(
+                    "SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL",
+                    [&l],
+                    |r| r.get(0),
+                )?;
+                if present > 0 {
+                    leader_id = Some(l);
+                }
+            }
             save_tx(
                 tx,
                 &DeckInput {
@@ -353,6 +384,7 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
                     name: d.name,
                     description: d.description,
                     cards,
+                    leader_id,
                 },
                 true,
             )?;
@@ -391,6 +423,25 @@ pub enum ProblemKind {
     Element,
     ElementCount,
     Rule,
+    /// No leader chosen, a leader that is gone, or one that may not lead.
+    Leader,
+    /// A card does not match the leader's elements.
+    LeaderElement,
+}
+
+/// The deck's leader, for games with a leader rule.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaderReport {
+    /// What the game calls a leader.
+    pub label: String,
+    pub card_id: Option<String>,
+    /// The leader's elements (element fields and element cost).
+    pub elements: Vec<String>,
+    /// With "match the leader's elements" on: the elements cards may use
+    /// (the leader's and the always-allowed ones). Empty when off.
+    pub allowed_elements: Vec<String>,
+    pub counts_toward_size: bool,
 }
 
 /// A count a deck rule is about, for the editor's live totals.
@@ -414,6 +465,9 @@ pub struct DeckReport {
     pub elements: Vec<String>,
     pub rules: Vec<RuleCount>,
     pub problems: Vec<DeckProblem>,
+    /// Present when the game has a leader rule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader: Option<LeaderReport>,
 }
 
 /// What a card is, for deck checks.
@@ -424,6 +478,19 @@ struct CardFacts<'a> {
     rarities: Vec<String>,
     keywords: Vec<String>,
     tags: Vec<String>,
+    /// Elements named in the card's element cost (not "any").
+    cost_elements: Vec<String>,
+}
+
+impl CardFacts<'_> {
+    /// The card's elements and the elements of its cost, for leader checks.
+    fn identity(&self) -> BTreeSet<String> {
+        self.elements
+            .iter()
+            .chain(&self.cost_elements)
+            .cloned()
+            .collect()
+    }
 }
 
 fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
@@ -454,6 +521,21 @@ fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
         }
         None => (vec![], vec![], vec![], vec![]),
     };
+    let mut cost_elements: Vec<String> = vec![];
+    if let Some(t) = ty {
+        for f in t.fields.iter().filter(|f| f.kind == FieldKind::ElementCost) {
+            if let Some(obj) = card.values.get(&f.id).and_then(|v| v.as_object()) {
+                for (k, v) in obj {
+                    if k != ANY_ELEMENT
+                        && v.as_f64().is_some_and(|n| n > 0.0)
+                        && !cost_elements.contains(k)
+                    {
+                        cost_elements.push(k.clone());
+                    }
+                }
+            }
+        }
+    }
     CardFacts {
         card,
         ty,
@@ -461,6 +543,7 @@ fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
         rarities,
         keywords,
         tags,
+        cost_elements,
     }
 }
 
@@ -503,11 +586,181 @@ fn cards_word(n: u32) -> String {
     }
 }
 
-/// Check a deck's cards against the project's deck rules.
-pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
+fn names(state: &State, ids: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<String> {
+    ids.into_iter()
+        .map(|b| {
+            state
+                .name_of(SetupKind::Element, b.as_ref())
+                .unwrap_or("an unknown element")
+                .to_string()
+        })
+        .collect()
+}
+
+/// Why a card may not lead a deck under `rule`, if it may not.
+fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<String> {
+    let e = &rule.eligible;
+    let mut needs = vec![];
+    if !e.card_type_ids.is_empty() && !e.card_type_ids.contains(&f.card.card_type_id) {
+        let n: Vec<&str> = e
+            .card_type_ids
+            .iter()
+            .filter_map(|t| state.name_of(SetupKind::CardType, t))
+            .collect();
+        needs.push(format!("be a {}", n.join(" or ")));
+    }
+    if !e.rarity_ids.is_empty() && !f.rarities.iter().any(|r| e.rarity_ids.contains(r)) {
+        let n: Vec<&str> = e
+            .rarity_ids
+            .iter()
+            .filter_map(|r| state.name_of(SetupKind::Rarity, r))
+            .collect();
+        needs.push(format!("be {}", n.join(" or ")));
+    }
+    // Tags come from tag fields, and from the words of one-line text fields
+    // (so a Supertype of "Legendary" counts as the tag Legendary).
+    let mut labels: Vec<&str> = f.tags.iter().map(String::as_str).collect();
+    if let Some(t) = f.ty {
+        for field in t.fields.iter().filter(|x| x.kind == FieldKind::Text) {
+            if let Some(v) = f.card.values.get(&field.id).and_then(|v| v.as_str()) {
+                labels.extend(
+                    v.split(|c: char| c.is_whitespace() || c == ',')
+                        .filter(|w| !w.is_empty()),
+                );
+                labels.push(v.trim());
+            }
+        }
+    }
+    let missing: Vec<&str> = e
+        .tags
+        .iter()
+        .map(|t| t.trim())
+        .filter(|t| !labels.iter().any(|x| x.eq_ignore_ascii_case(t)))
+        .collect();
+    if !missing.is_empty() {
+        needs.push(format!(
+            "have the tag{} {}",
+            if missing.len() == 1 { "" } else { "s" },
+            missing.join(", ")
+        ));
+    }
+    if needs.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "{} cannot be the {}: it must {}",
+            f.card.name,
+            rule.label,
+            needs.join(" and ")
+        ))
+    }
+}
+
+/// Check a deck's cards (and its leader, for games with a leader rule)
+/// against the project's deck rules.
+pub fn check(state: &State, deck_cards: &[DeckEntry], leader_id: Option<&str>) -> DeckReport {
     let rules = &state.rules.deck;
+    let leader_rule = rules.leader.as_ref();
+    let leader_id = leader_id.filter(|_| leader_rule.is_some());
     let mut problems = vec![];
-    let size: u32 = cards.iter().map(|e| e.count).sum();
+    let live_card = |id: &str| {
+        state
+            .cards
+            .iter()
+            .find(|c| c.id == id && c.deleted_at.is_none())
+    };
+    // The leader counts as one copy of its card for copy limits, elements
+    // and custom rules; for size only when the rule says so.
+    let mut owned: Vec<DeckEntry> = deck_cards.to_vec();
+    if let Some(l) = leader_id {
+        match owned.iter_mut().find(|e| e.card_id == l) {
+            Some(e) => e.count += 1,
+            None => owned.push(DeckEntry {
+                card_id: l.to_string(),
+                count: 1,
+            }),
+        }
+    }
+    let cards = &owned[..];
+    let mut size: u32 = deck_cards.iter().map(|e| e.count).sum();
+    let mut leader_report = None;
+    if let Some(rule) = leader_rule {
+        let mut report = LeaderReport {
+            label: rule.label.clone(),
+            card_id: leader_id.map(String::from),
+            elements: vec![],
+            allowed_elements: vec![],
+            counts_toward_size: rule.counts_toward_size,
+        };
+        match leader_id {
+            None => problems.push(DeckProblem {
+                kind: ProblemKind::Leader,
+                message: format!("choose a {} for the deck", rule.label),
+                card_ids: vec![],
+            }),
+            Some(l) => {
+                if rule.counts_toward_size {
+                    size += 1;
+                }
+                match live_card(l) {
+                    None => problems.push(DeckProblem {
+                        kind: ProblemKind::Leader,
+                        message: format!(
+                            "the deck's {} is no longer in the project (deleted or in the trash)",
+                            rule.label
+                        ),
+                        card_ids: vec![l.to_string()],
+                    }),
+                    Some(c) => {
+                        let f = facts(state, c);
+                        if let Some(why) = not_eligible(state, &f, rule) {
+                            problems.push(DeckProblem {
+                                kind: ProblemKind::Leader,
+                                message: why,
+                                card_ids: vec![l.to_string()],
+                            });
+                        }
+                        let own = f.identity();
+                        if rule.match_elements {
+                            let mut allowed = own.clone();
+                            allowed.extend(rule.always_allowed_elements.iter().cloned());
+                            report.allowed_elements = allowed.into_iter().collect();
+                        }
+                        report.elements = own.into_iter().collect();
+                    }
+                }
+            }
+        }
+        if rule.match_elements && leader_id.is_some_and(|l| live_card(l).is_some()) {
+            for e in deck_cards {
+                let Some(c) = live_card(&e.card_id) else {
+                    continue;
+                };
+                let f = facts(state, c);
+                if rule.only_element_costs && f.cost_elements.is_empty() {
+                    continue;
+                }
+                let bad: Vec<String> = f
+                    .identity()
+                    .into_iter()
+                    .filter(|x| !report.allowed_elements.contains(x))
+                    .collect();
+                if !bad.is_empty() {
+                    problems.push(DeckProblem {
+                        kind: ProblemKind::LeaderElement,
+                        message: format!(
+                            "{} is {}, which the {} does not have",
+                            c.name,
+                            names(state, &bad).join(" and "),
+                            rule.label
+                        ),
+                        card_ids: vec![e.card_id.clone()],
+                    });
+                }
+            }
+        }
+        leader_report = Some(report);
+    }
     let live: Vec<(&DeckEntry, CardFacts<'_>)> = cards
         .iter()
         .filter_map(|e| {
@@ -519,7 +772,7 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
         })
         .collect();
 
-    let missing: Vec<String> = cards
+    let missing: Vec<String> = deck_cards
         .iter()
         .filter(|e| !live.iter().any(|(x, _)| x.card_id == e.card_id))
         .map(|e| e.card_id.clone())
@@ -680,6 +933,7 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
         elements: used.into_iter().collect(),
         rules: counts,
         problems,
+        leader: leader_report,
     }
 }
 
@@ -687,7 +941,7 @@ pub fn check(state: &State, cards: &[DeckEntry]) -> DeckReport {
 pub fn check_deck(project: &Project, id: &str) -> CoreResult<DeckReport> {
     let deck = get(project.db(), id)?;
     let state = State::load(&project.db().conn())?;
-    Ok(check(&state, &deck.cards))
+    Ok(check(&state, &deck.cards, deck.leader_id.as_deref()))
 }
 
 // ------------------------------------------------------------------ files
@@ -705,6 +959,9 @@ pub struct DeckFile {
     #[serde(default)]
     pub description: String,
     pub cards: Vec<DeckFileEntry>,
+    /// The deck's leader (older files have none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<DeckFileEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -743,6 +1000,11 @@ pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
                 count: e.count,
             })
             .collect(),
+        leader: deck.leader_id.as_ref().map(|id| DeckFileEntry {
+            card_id: Some(id.clone()),
+            name: name_of(id),
+            count: 1,
+        }),
     })
 }
 
@@ -821,6 +1083,29 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
             }),
         }
     }
+    let leader_id = file.leader.as_ref().and_then(|e| {
+        let found = e
+            .card_id
+            .as_ref()
+            .and_then(|id| live.iter().find(|c| c.id == *id))
+            .or_else(|| {
+                let c = live.iter().find(|c| {
+                    !e.name.trim().is_empty() && c.name.eq_ignore_ascii_case(e.name.trim())
+                });
+                if c.is_some() {
+                    by_name.push(e.name.clone());
+                }
+                c
+            });
+        if found.is_none() {
+            unmatched.push(if e.name.is_empty() {
+                e.card_id.clone().unwrap_or_default()
+            } else {
+                e.name.clone()
+            });
+        }
+        found.map(|c| c.id.clone())
+    });
     let entries: Vec<DeckEntry> = order
         .into_iter()
         .map(|id| DeckEntry {
@@ -848,6 +1133,7 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 name,
                 description,
                 cards: entries,
+                leader_id,
             },
             false,
         )

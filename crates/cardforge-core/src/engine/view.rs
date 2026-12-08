@@ -181,6 +181,9 @@ pub struct CardView {
     /// Face down and not the viewer's: only its number and state are known
     /// (`cardId`, `name` and `cardTypeId` are empty).
     pub hidden: bool,
+    /// The card is its owner's leader (games with a leader rule).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub leader: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -301,7 +304,9 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         if i.face_down && !knows_face_down(viewer, Some(i.controller)) {
                             hidden_view(i)
                         } else {
-                            card_view(def, i)
+                            let mut v = card_view(def, i);
+                            v.leader = s.leaders.contains(&Some(i.id));
+                            v
                         }
                     })
                     .collect();
@@ -449,6 +454,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         tapped: i.tapped,
         face_down: true,
         hidden: true,
+        leader: false,
     }
 }
 
@@ -521,6 +527,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         tapped: i.tapped,
         face_down: i.face_down,
         hidden: false,
+        leader: false,
     }
 }
 

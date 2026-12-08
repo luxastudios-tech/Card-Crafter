@@ -71,6 +71,11 @@ pub struct MatchSetup {
     /// at every response window.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub always_ask: bool,
+    /// Each player's leader card (games with a leader rule), by player.
+    /// It starts the match in the leader rule's starting zone (else the
+    /// hand) instead of being shuffled into the deck.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaders: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -137,6 +142,28 @@ impl Game {
                 let card = def.cards.get(id).ok_or_else(|| {
                     EngineError::Setup(format!(
                         "player {}'s deck names a card that does not exist ({id})",
+                        p + 1
+                    ))
+                })?;
+                if !def.card_types.contains_key(&card.card_type_id) {
+                    return Err(EngineError::Setup(format!(
+                        "card \"{}\" has a card type that no longer exists",
+                        card.name
+                    )));
+                }
+            }
+        }
+        if setup.leaders.len() > players {
+            return Err(EngineError::Setup(format!(
+                "this game is for {players} players, but {} leaders were given",
+                setup.leaders.len()
+            )));
+        }
+        for (p, id) in setup.leaders.iter().enumerate() {
+            if let Some(id) = id {
+                let card = def.cards.get(id).ok_or_else(|| {
+                    EngineError::Setup(format!(
+                        "player {}'s leader is a card that does not exist ({id})",
                         p + 1
                     ))
                 })?;
@@ -221,6 +248,7 @@ impl Game {
             priority: None,
             resume: None,
             phase_window: None,
+            leaders: vec![],
         };
         let mut game = Game {
             def,
@@ -384,6 +412,64 @@ impl Game {
         self.state = r.s;
         Ok(())
     }
+}
+
+/// Where leaders start a match: the leader rule's zone, else the hand.
+pub(crate) fn leader_zone(def: &GameDef) -> String {
+    def.rules
+        .deck
+        .leader
+        .as_ref()
+        .map(|l| l.start_zone.clone())
+        .filter(|z| !z.is_empty() && def.zone(z).is_some())
+        .unwrap_or_else(|| def.hand_zone.clone())
+}
+
+/// The player's leader, when it is in its starting zone and the leader rule
+/// lets it be played from there.
+pub(crate) fn leader_playable_from_start(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+) -> Option<InstanceId> {
+    if !def
+        .rules
+        .deck
+        .leader
+        .as_ref()
+        .is_some_and(|l| l.playable_from_start)
+    {
+        return None;
+    }
+    let id = s.leaders.get(player).copied().flatten()?;
+    let zone_id = leader_zone(def);
+    let shared = def.zone(&zone_id).is_some_and(|z| z.shared);
+    let owner = if shared { None } else { Some(player) };
+    let zone = s
+        .zones
+        .iter()
+        .position(|z| z.zone_id == zone_id && z.owner == owner)?;
+    s.instances
+        .get(&id)
+        .filter(|i| i.zone == zone)
+        .map(|i| i.id)
+}
+
+/// Cards `player` may try to play: those in their hand, and their leader
+/// while the leader rule lets it be played from its starting zone.
+pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
+    let mut out: Vec<InstanceId> = s
+        .zones
+        .iter()
+        .find(|z| z.zone_id == def.hand_zone && z.owner == Some(player))
+        .map(|z| z.cards.clone())
+        .unwrap_or_default();
+    if let Some(id) = leader_playable_from_start(def, s, player) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
 }
 
 fn clamp(r: &crate::setup::model::ResourceData, v: i64) -> i64 {
@@ -630,8 +716,46 @@ impl Runner<'_> {
 
     // ------------------------------------------------------------ setup and turns
 
+    pub(crate) fn leader_zone(&self) -> String {
+        leader_zone(self.def)
+    }
+
+    /// Cards `player` may try to play: their hand, and their leader while
+    /// the leader rule lets it be played from its starting zone.
+    pub(crate) fn playable_sources(&self, player: usize) -> Vec<InstanceId> {
+        playable_sources(self.def, &self.s, player)
+    }
+
     fn setup(&mut self, setup: &MatchSetup) -> Result<(), EngineError> {
         let deck_zone = self.def.deck_zone.clone();
+        let leader_zone = self.leader_zone();
+        self.s.leaders = vec![None; setup.decks.len()];
+        for (p, leader) in setup.leaders.iter().enumerate() {
+            let Some(card_id) = leader else { continue };
+            let zone = self.player_zone(&leader_zone, p)?;
+            let id = self.s.next_instance;
+            self.s.next_instance += 1;
+            self.s.instances.insert(
+                id,
+                CardInstance {
+                    id,
+                    card_id: card_id.clone(),
+                    owner: p,
+                    controller: p,
+                    zone,
+                    overrides: BTreeMap::new(),
+                    modifiers: vec![],
+                    counters: BTreeMap::new(),
+                    attached_to: None,
+                    used_this_turn: vec![],
+                    token: false,
+                    tapped: false,
+                    face_down: false,
+                },
+            );
+            self.s.zones[zone].cards.push(id);
+            self.s.leaders[p] = Some(id);
+        }
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing

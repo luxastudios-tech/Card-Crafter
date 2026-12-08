@@ -59,12 +59,8 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
     out.pass = works(def, s, player, &Command::Pass);
     out.next_phase = works(def, s, player, &Command::NextPhase);
     out.end_turn = works(def, s, player, &Command::EndTurn);
-    let hand = s
-        .zones
-        .iter()
-        .position(|z| z.zone_id == def.hand_zone && z.owner == Some(player));
-    if let Some(h) = hand {
-        for &id in &s.zones[h].cards {
+    {
+        for id in super::playable_sources(def, s, player) {
             let Some(card) = s.instances.get(&id).and_then(|i| def.cards.get(&i.card_id)) else {
                 continue;
             };
@@ -74,7 +70,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
                 .filter(|z| works(def, s, player, &Command::play(id, Some(z.clone()))))
                 .collect();
             if !zones.is_empty() {
-                out.play.push(PlayableCard { instance: id, zones });
+                out.play.push(PlayableCard {
+                    instance: id,
+                    zones,
+                });
             }
         }
     }
@@ -83,7 +82,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             continue;
         }
         for h in values::usable_abilities(def, inst) {
-            if !matches!(h.ability.trigger, crate::setup::ability::Trigger::Activated { .. }) {
+            if !matches!(
+                h.ability.trigger,
+                crate::setup::ability::Trigger::Activated { .. }
+            ) {
                 continue;
             }
             let cmd = Command::Activate {
@@ -100,6 +102,7 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             }
         }
     }
-    out.activate.sort_by(|a, b| (a.instance, &a.ability).cmp(&(b.instance, &b.ability)));
+    out.activate
+        .sort_by(|a, b| (a.instance, &a.ability).cmp(&(b.instance, &b.ability)));
     out
 }

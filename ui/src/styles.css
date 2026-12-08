@@ -320,6 +320,10 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-preview { display: flex; justify-content: center; }
 .deck-report { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .deck-report p { margin: 0 0 4px; }
+.deck-leader { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.deck-leader h4 { margin: 0 0 4px; }
+.deck-leader p { margin: 4px 0 0; }
+.deck-leader.has-problem { border-left: 3px solid var(--bad); }
 .deck-editor h4 { margin: 8px 0 4px; }
 
 /* Game table (Game Studio > Play). Theme variables come from rules.table.theme;
@@ -443,3 +447,4 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .designer-properties .table-editor { grid-template-columns: 1fr; }
 .table-num input { width: 80px; }
 .designer-layers li { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.indent { margin-left: 22px; }

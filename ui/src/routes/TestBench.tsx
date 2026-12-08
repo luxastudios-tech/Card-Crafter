@@ -58,6 +58,16 @@ export function expand(entries: DeckEntry[], cards: Card[]): string[] {
 }
 
 export const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
+
+/** What the game calls a leader. */
+export const leaderLabel = (snap: SetupSnapshot) => snap.rules.deck.leader?.label.trim() || "Leader";
+
+/** The deck's leader card id to start a match with: only when the game has a leader rule and the card still exists. */
+export function leaderOf(deck: Deck, cards: Card[], snap: SetupSnapshot): string | null {
+  if (!snap.rules.deck.leader || !deck.leaderId) return null;
+  return cards.some((c) => c.id === deck.leaderId) ? deck.leaderId : null;
+}
+
 export const playerName = (p: number) => `Player ${p + 1}`;
 
 /** What a player sees in an option list. */
@@ -68,7 +78,7 @@ export function optionLabel(o: OptionView): string {
 
 // ------------------------------------------------------------------ setup
 
-export function DeckChoice({ index, decks, reports, value, onChange }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void }) {
+export function DeckChoice({ index, decks, reports, value, onChange, cards }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void; cards?: Map<string, Card> }) {
   const deck = decks.find((d) => d.id === value);
   const report = deck ? reports[deck.id] : undefined;
   return (
@@ -88,6 +98,11 @@ export function DeckChoice({ index, decks, reports, value, onChange }: { index: 
       {deck && (
         <p className="small">
           {deckSize(deck)} cards <DeckBadge report={report} /> · <a href={`#/decks/${deck.id}`}>Edit in Deck Builder</a>
+        </p>
+      )}
+      {deck && report?.leader && (
+        <p className="small" aria-label={`${playerName(index)} ${report.leader.label}`}>
+          {report.leader.label}: {report.leader.cardId ? cards?.get(report.leader.cardId)?.name ?? "a deleted card" : <span className="danger-text">none chosen</span>}
         </p>
       )}
       {deck?.description && <p className="muted small">{deck.description}</p>}
@@ -141,6 +156,7 @@ export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
         )}
         <span className="bench-card-caption small">
           {name}
+          {c.leader && <span className="badge good">{leaderLabel(ctx.snap)}</span>}
           {c.tapped && <span className="badge">tapped</span>}
           {c.faceDown && !c.hidden && <span className="badge">face down</span>}
           {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
@@ -662,7 +678,9 @@ export function TestBench() {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      const s = await api.getSetup();
+      setSnap(s);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -724,6 +742,7 @@ export function TestBench() {
                 key={i}
                 index={i}
                 decks={decks}
+                cards={cardMap}
                 reports={reports}
                 value={setup.deckIds[i]}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}

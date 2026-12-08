@@ -1061,6 +1061,76 @@ pub struct DeckRules {
     /// or may have ("at most 3 Spells", "at least 1 Legendary").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom: Vec<DeckRule>,
+    /// Optional leader rule: each deck picks one card to lead it (like a
+    /// commander). None: decks have no leader.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader: Option<LeaderRule>,
+}
+
+/// Each deck names one leader card. The creator names the role ("Leader",
+/// "Commander", "Hero"...), says which cards may lead, where the leader
+/// starts a match and whether the deck must follow its elements.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LeaderRule {
+    /// What the game calls a leader.
+    pub label: String,
+    /// Which cards may lead a deck.
+    pub eligible: LeaderEligibility,
+    /// The leader counts toward the deck's size (it always counts for copy
+    /// limits and custom rules).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counts_toward_size: bool,
+    /// Zone the leader starts a match in; empty: the player's hand.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub start_zone: String,
+    /// The leader can be played from its starting zone as if from the hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub playable_from_start: bool,
+    /// Every card must match the leader's elements: each element of the
+    /// card (its element fields and the elements named in its element cost)
+    /// must be one of the leader's, or always allowed. Cards with no element
+    /// at all are always allowed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub match_elements: bool,
+    /// Only check cards whose element cost names an element; other cards
+    /// are allowed whatever their element fields say.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_element_costs: bool,
+    /// Elements always allowed, whatever the leader's elements.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub always_allowed_elements: Vec<String>,
+}
+
+impl Default for LeaderRule {
+    fn default() -> Self {
+        Self {
+            label: "Leader".into(),
+            eligible: LeaderEligibility::default(),
+            counts_toward_size: false,
+            start_zone: String::new(),
+            playable_from_start: false,
+            match_elements: false,
+            only_element_costs: false,
+            always_allowed_elements: vec![],
+        }
+    }
+}
+
+/// Which cards may lead a deck. Every list that is set must be met; all
+/// empty: any card may lead.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LeaderEligibility {
+    /// The leader is one of these card types.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_type_ids: Vec<String>,
+    /// The leader has one of these rarities.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rarity_ids: Vec<String>,
+    /// The leader has every one of these tags (case-insensitive).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// One creator-defined deck rule.

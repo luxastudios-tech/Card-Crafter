@@ -17,7 +17,7 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, playerName } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
 
@@ -207,7 +207,7 @@ export function GameTable() {
         setSeeAll(false);
         setRevealed(true);
         const seats = setup.names.map((name) => ({ name: name.trim() }));
-        return conn.start({ decks: decksIds, seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name) ? seats : [] }, { type: "player", player: 0 });
+        return conn.start({ decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name) ? seats : [] }, { type: "player", player: 0 });
       });
     return (
       <div className="stack">
@@ -224,6 +224,7 @@ export function GameTable() {
                 key={i}
                 index={i}
                 decks={decks}
+                cards={cardMap}
                 reports={reports}
                 value={setup.deckIds[i]}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}

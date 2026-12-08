@@ -317,6 +317,9 @@ pub struct MatchState {
     /// been offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_window: Option<(u32, usize)>,
+    /// Each player's leader card instance (games with a leader rule).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaders: Vec<Option<InstanceId>>,
 }
 
 /// Where "go to phase" is taking the turn.

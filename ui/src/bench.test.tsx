@@ -155,6 +155,27 @@ describe("test bench setup", () => {
     expect(saved.deckIds).toEqual([decks[0].id, decks[2].id]);
   });
 
+  it("starts each player with their deck's leader when the game has a leader rule", async () => {
+    const user = userEvent.setup();
+    const s = demoSnapshot();
+    s.rules.deck.leader = { label: "Commander" };
+    mockApi.getSetup.mockResolvedValue(s);
+    const pyra = cards.find((c) => c.name === "Pyra, the Undying Flame")!;
+    const withLeader = decks.map((d, i) => (i === 0 ? { ...d, leaderId: pyra.id } : d));
+    mockApi.listDecks.mockResolvedValue(withLeader);
+    mockApi.checkDeck.mockImplementation(async (id: string) => ({ ...goodReport, leader: { label: "Commander", cardId: id === decks[0].id ? pyra.id : null, elements: [], allowedElements: [], countsTowardSize: false } }));
+    mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
+    go();
+    const p1 = await screen.findByLabelText("Player 1 setup");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    expect(within(p1).getByLabelText("Player 1 Commander")).toHaveTextContent("Commander: Pyra, the Undying Flame");
+    expect(screen.getByLabelText("Player 2 Commander")).toHaveTextContent("none chosen");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+    expect(mockApi.startTestMatch.mock.lastCall![0].leaders).toEqual([pyra.id, null]);
+  });
+
   it("needs decks that follow the rules unless testing allows them", async () => {
     const user = userEvent.setup();
     mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
