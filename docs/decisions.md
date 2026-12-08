@@ -110,4 +110,7 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-06 | `CARDFORGE_DATA_ROOT` environment override | Lets tests run against a throwaway profile; also a basis for a future portable mode |
 | 2026-12-06 | Code lives in the existing `luxastudios-tech/Card-Crafter` repository | Requested by the project owner |
 | 2026-12-06 | Phase 1 architecture approved | [Architecture proposal](https://claude.ai/artifact/VWsfn1D3FLHRcUjtKkSgpC): Tauri 2 + React/TypeScript + headless Rust core, per-project SQLite, Lua 5.4 via mlua, NSIS per-user installer built by GitHub Actions |
+| 2026-12-08 | Card types are played face up unless set otherwise; `ENGINE_RULES_VERSION` 2 | Requested by the project owner after play testing. Before, any card could be played face down at the player's choice; old records that did so no longer replay, so the rules version went up |
+| 2026-12-08 | Face-down play is set per card type and overridden by keywords (also granted ones), not by a new ability kind | Keywords are already how cards carry rules, and effects can grant them, so "an effect makes it play face down" needs nothing new |
+| 2026-12-08 | The draw limit is "Cards drawn each turn"; card effects never count against it | One number for both draw modes; matches "draw one card at the start of the turn" |
 | 2026-12-07 | Code is all rights reserved (source-available); user-made content is never claimed | The owner keeps every option open for later distribution; an open license can still be added later, but can never be withdrawn from shared copies |

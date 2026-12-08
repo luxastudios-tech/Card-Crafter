@@ -354,8 +354,11 @@ function CostRow({ c, card, ctx }: { c: Component; card: CardLike; ctx: RenderCo
   // the generic amount show one symbol with the number.
   const symbols: { key: string; color: string; icon: string | null; label: string; text?: string }[] = [];
   const elemental = c.field ? ctx.snap.cardTypes.find((t) => t.id === card.cardTypeId)?.data.fields.find((f) => f.id === c.field)?.kind === "elementCost" : entries.some((e) => e.key === "any") || entries.every((e) => ctx.snap.elements.some((x) => x.id === e.key));
+  // Repeat: one symbol per point for every cost (up to 10); Number: always one symbol with the amount.
+  const style = c.costStyle ?? "auto";
+  const maxRepeat = style === "repeat" ? 10 : style === "number" ? 0 : 4;
   for (const e of entries) {
-    if (elemental && e.key !== "any" && e.amount >= 1 && e.amount <= 4) {
+    if ((style === "repeat" || elemental) && e.key !== "any" && e.amount >= 1 && e.amount <= maxRepeat) {
       for (let i = 0; i < e.amount; i++) symbols.push({ key: `${e.key}-${i}`, color: e.color, icon: e.iconAssetId, label: e.label, text: e.iconAssetId ? "" : undefined });
     } else {
       symbols.push({ key: e.key, color: e.color, icon: e.iconAssetId, label: e.label, text: String(e.amount) });

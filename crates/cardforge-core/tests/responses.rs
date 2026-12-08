@@ -89,7 +89,7 @@ impl World {
             &p,
             SetupKind::CardType,
             "Trap",
-            json!({"fields": fields(), "restrictions": {"playZones": ["field"]}}),
+            json!({"fields": fields(), "restrictions": {"playZones": ["field"]}, "playFace": "down"}),
         );
         World {
             _dir: dir,

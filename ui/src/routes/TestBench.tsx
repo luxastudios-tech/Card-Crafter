@@ -184,10 +184,15 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
           {z.visibility !== "public" ? ` · ${z.visibility === "owner" ? "owner only" : "hidden"}` : ""}
         </span>
         <span className="spacer" />
+        {z.role === "deck" && owner !== null && ctx.view.draw?.mode === "manual" && owner === ctx.view.activePlayer && (
+          <button type="button" className="small primary" disabled={!ctx.view.draw.left} onClick={() => act({ type: "drawCard" }, owner)} title={`Draw for the turn (limit ${ctx.view.draw.limit})`}>
+            Draw ({ctx.view.draw.left} left)
+          </button>
+        )}
         {z.role === "deck" && owner !== null && ctx.view.developerMode && (
           <>
-            <button type="button" className="small" onClick={() => act({ type: "draw", player: owner, count: 1 })}>
-              Draw
+            <button type="button" className="small" onClick={() => act({ type: "draw", player: owner, count: 1 })} title="Developer tool: draws a card, ignoring the draw limit">
+              Draw extra
             </button>
             <button type="button" className="small" onClick={() => act({ type: "shuffle", zone: z.zone, owner })}>
               Shuffle
@@ -244,6 +249,10 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const inHand = zone?.role === "hand";
   const numberFields = (ty?.data.fields ?? []).filter((f) => ["text", "longText", "number", "boolean", "choice"].includes(f.kind));
   const moveTarget = snap.rules.zones.find((z) => z.id === moveZone);
+  // Face up, face down or the player's choice: the card type and keywords decide.
+  const face = view.actions?.play.find((p) => p.instance === c.instance)?.face ?? c.playFace ?? "up";
+  // A player's own view lists the cards they may reveal; the developer view allows any of theirs in play.
+  const canReveal = c.faceDown && !c.hidden && (view.actions ? (view.actions.reveal ?? []).includes(c.instance) : view.reveal !== false && zone?.role === "play");
 
   function play() {
     act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
@@ -355,18 +364,32 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
             </details>
           )}
           <div className="row wrap">
-            <button type="button" className="primary" onClick={play}>
-              Play
-            </button>
-            <button type="button" onClick={playFaceDown}>
-              Play face down
-            </button>
+            {face !== "down" && (
+              <button type="button" className="primary" onClick={play}>
+                {face === "choice" ? "Play face up" : "Play"}
+              </button>
+            )}
+            {face !== "up" && (
+              <button type="button" className={face === "down" ? "primary" : undefined} onClick={playFaceDown}>
+                Play face down
+              </button>
+            )}
             <button type="button" onClick={() => act({ type: "discard", instance: c.instance }, c.controller)}>
               Discard
             </button>
           </div>
         </div>
       )}
+
+      {canReveal && (
+        <div className="row wrap">
+          <button type="button" className="primary" onClick={() => act({ type: "reveal", instance: c.instance }, c.controller)} title="Turn this card face up for everyone to see">
+            Reveal
+          </button>
+          <span className="muted small">Turns it face up, which sets off its &quot;turned face up&quot; abilities.</span>
+        </div>
+      )}
+      {c.faceDown && !c.hidden && c.activated.some((a) => a.fromFaceDown) && <p className="muted small">Abilities marked &quot;from face down&quot; can be used while it is face down; using one turns it face up.</p>}
 
       {c.activated.length > 0 && (
         <div className="stack tight">
@@ -382,6 +405,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               >
                 {a.name}
                 {a.speed === "response" ? " (response)" : ""}
+                {c.faceDown && a.fromFaceDown ? " (from face down)" : ""}
               </button>
             ))}
           </div>

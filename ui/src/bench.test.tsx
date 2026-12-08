@@ -233,7 +233,7 @@ describe("test bench match", () => {
     // Resources, drawing and turn controls.
     await user.click(screen.getByRole("button", { name: "Raise Energy of Player 2" }));
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "adjustResource", player: 1, resource: snap.resources.find((r) => r.name === "Energy")!.id, amount: 1 }, { type: "developer" });
-    await user.click(within(p2).getAllByRole("button", { name: "Draw" })[0]);
+    await user.click(within(p2).getAllByRole("button", { name: "Draw extra" })[0]);
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "draw", player: 1, count: 1 }, { type: "developer" });
     await user.click(screen.getByRole("button", { name: "End turn" }));
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "endTurn" }, { type: "developer" });
@@ -268,6 +268,8 @@ describe("test bench match", () => {
     const tapped: MatchCardView = { ...inst(3, "Spark Archer", 0), tapped: true };
     const v = matchView();
     v.zones = v.zones.map((z) => (z.zone === "field" && z.owner === 1 ? { ...z, cards: [...(z.cards ?? []), hidden] } : z.zone === "field" && z.owner === 0 ? { ...z, cards: [tapped] } : z));
+    // Cards whose type lets the player choose get both buttons.
+    v.zones = v.zones.map((z) => (z.zone === "hand" ? { ...z, cards: (z.cards ?? []).map((c) => ({ ...c, playFace: "choice" as const })) } : z));
     mockApi.testMatchView.mockResolvedValue(bench(v));
     mockApi.testMatchCommand.mockResolvedValue(bench(v));
     go();
@@ -343,5 +345,41 @@ describe("test bench match", () => {
     await waitFor(() => expect(mockApi.restartTestMatch).toHaveBeenCalledWith({ type: "player", player: 1 }));
     await user.click(screen.getByRole("button", { name: "New match" }));
     expect(await screen.findByRole("button", { name: "Start match" })).toBeInTheDocument();
+  });
+
+  it("offers only the plays the card type allows, reveals face-down cards and draws within the limit", async () => {
+    const user = userEvent.setup();
+    const v = matchView({ draw: { mode: "manual", limit: 1, left: 1 }, reveal: true });
+    const own: MatchCardView = { ...inst(3, "Spark Archer", 0), faceDown: true };
+    v.zones = v.zones.map((z) =>
+      z.zone === "hand" && z.owner === 0
+        ? { ...z, cards: [{ ...inst(1, "Fireball", 0), playFace: "up" as const }, { ...inst(2, "Ember Scout", 0), playFace: "down" as const }] }
+        : z.zone === "field" && z.owner === 0
+          ? { ...z, cards: [own] }
+          : z,
+    );
+    mockApi.testMatchView.mockResolvedValue(bench(v));
+    mockApi.testMatchCommand.mockResolvedValue(bench(v));
+    go();
+    const p1 = await screen.findByLabelText("Player 1");
+    const details = () => within(screen.getByLabelText("Card details"));
+
+    await user.click(within(p1).getByRole("button", { name: "Fireball (#1)" }));
+    expect(details().getByRole("button", { name: "Play" })).toBeInTheDocument();
+    expect(details().queryByRole("button", { name: "Play face down" })).toBeNull();
+
+    await user.click(within(p1).getByRole("button", { name: "Ember Scout (#2)" }));
+    expect(details().queryByRole("button", { name: "Play" })).toBeNull();
+    await user.click(details().getByRole("button", { name: "Play face down" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "playCard", instance: 2, zone: null, onto: null, payment: [], faceDown: true }, { type: "developer" });
+
+    await user.click(within(p1).getByRole("button", { name: "Spark Archer (#3)" }));
+    await user.click(details().getByRole("button", { name: "Reveal" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "reveal", instance: 3 }, { type: "developer" });
+
+    await user.click(within(p1).getByRole("button", { name: "Draw (1 left)" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "drawCard" }, { type: "developer" });
+    // Only the active player draws for the turn.
+    expect(within(screen.getByLabelText("Player 2")).queryByRole("button", { name: /left\)/ })).toBeNull();
   });
 });

@@ -376,6 +376,11 @@ export function GameTable() {
           ))}
         </ol>
         <span className="spacer" />
+        {view.draw?.mode === "manual" && view.draw.left > 0 && (developer || can?.draw) && (
+          <button type="button" className="primary" disabled={busy || !!finished} onClick={() => act({ type: "drawCard" }, view.activePlayer)} title="Or click your deck">
+            Draw ({view.draw.left} left)
+          </button>
+        )}
         <button type="button" disabled={busy || !!finished || !canNext} onClick={() => act({ type: "nextPhase" }, developer ? view.activePlayer : seat)}>
           Next phase
         </button>

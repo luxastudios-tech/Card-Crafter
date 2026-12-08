@@ -69,7 +69,7 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
-  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
+  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
   return (
     <li className="table-slot">
@@ -164,6 +164,10 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
     ctx.act({ type: "playCard", instance, zone: z.zone, payment: [] }, dragged.controller);
   };
   const devDraw = z.role === "deck" && z.owner !== null && ctx.view.developerMode;
+  // Manual draw: the active player draws from their own deck, up to the draw limit.
+  const draw = ctx.view.draw;
+  const ownDraw = z.role === "deck" && z.owner !== null && draw?.mode === "manual" && z.owner === ctx.view.activePlayer && (ctx.view.actions ? !!ctx.view.actions.draw : ctx.view.developerMode && draw.left > 0);
+  const drawNow = () => ownDraw && ctx.act({ type: "drawCard" }, z.owner!);
   const cards = z.cards;
   return (
     <section
@@ -183,9 +187,14 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
         <span className="table-count" aria-label={`${label}: ${z.count} ${z.count === 1 ? "card" : "cards"}`}>
           {z.count}
         </span>
+        {ownDraw && (
+          <button type="button" className="small primary" onClick={drawNow} title={`Draw for the turn (limit ${draw!.limit})`}>
+            Draw ({draw!.left} left)
+          </button>
+        )}
         {devDraw && (
-          <button type="button" className="small" onClick={() => ctx.act({ type: "draw", player: z.owner!, count: 1 })}>
-            Draw
+          <button type="button" className="small" onClick={() => ctx.act({ type: "draw", player: z.owner!, count: 1 })} title="Developer tool: draws a card, ignoring the draw limit">
+            Draw extra
           </button>
         )}
       </header>
@@ -198,7 +207,13 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
               <TableCard c={cards[0]} ctx={ctx} draggable={false} />
             </ul>
           ) : (
-            <CardBack layout={ctx.layout} label={`${label}: ${z.count} face-down cards`} />
+            ownDraw ? (
+              <button type="button" className="table-draw" onClick={drawNow} aria-label={`Draw from ${label}`} title="Click to draw">
+                <CardBack layout={ctx.layout} label={`${label}: ${z.count} face-down cards`} />
+              </button>
+            ) : (
+              <CardBack layout={ctx.layout} label={`${label}: ${z.count} face-down cards`} />
+            )
           )}
         </div>
       ) : cards === null ? (

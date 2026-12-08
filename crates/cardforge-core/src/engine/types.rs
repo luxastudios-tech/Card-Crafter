@@ -317,6 +317,10 @@ pub struct MatchState {
     /// been offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_window: Option<(u32, usize)>,
+    /// Manual draw: cards the active player drew from their deck themselves
+    /// this turn (counted against the draw limit).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub turn_draws: u32,
     /// Each player's leader card instance (games with a leader rule).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leaders: Vec<Option<InstanceId>>,
@@ -381,6 +385,14 @@ pub enum Command {
     },
     /// Pass: do not respond (responses on).
     Pass,
+    /// Draw a card from your deck yourself (manual draw rule), within the
+    /// turn's draw limit, during your draw phase.
+    DrawCard,
+    /// Turn one of your face-down cards in play face up.
+    #[serde(rename_all = "camelCase")]
+    Reveal {
+        instance: InstanceId,
+    },
     /// Answer the pending choice with indexes into its options.
     #[serde(rename_all = "camelCase")]
     Choose {
@@ -650,4 +662,8 @@ pub enum EngineError {
     /// The command was chosen on an older view of the match.
     #[error("the match changed before this action arrived; look again and retry")]
     Stale { expected: usize, got: usize },
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }

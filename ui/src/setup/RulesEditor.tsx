@@ -59,6 +59,59 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
       </fieldset>
 
       <fieldset>
+        <legend>Drawing cards</legend>
+        <p className="muted small">
+          "Cards drawn each turn" is the draw limit: the most cards a player draws for their turn. Cards drawn by card effects never count against it. The draw happens in the draw phase (set under Phases).
+        </p>
+        <div className="row wrap">
+          <label>
+            How the turn's cards are drawn
+            <select aria-label="Draw mode" value={rules.turn.drawMode ?? "automatic"} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawMode: e.target.value === "manual" ? "manual" : undefined } })}>
+              <option value="automatic">Automatically, when the draw phase starts</option>
+              <option value="manual">By the player, clicking their deck during the draw phase</option>
+            </select>
+          </label>
+          {rules.turn.drawMode === "manual" && (
+            <Check
+              label="Draw any cards left when the draw phase ends"
+              checked={rules.turn.drawRequired ?? true}
+              disabled={disabled}
+              onChange={(v) => set({ turn: { ...rules.turn, drawRequired: v ? undefined : false } })}
+            />
+          )}
+        </div>
+        <p className="muted small">
+          {rules.turn.drawMode === "manual"
+            ? `Each turn the active player may draw up to ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} from their deck. ${(rules.turn.drawRequired ?? true) ? "Cards they have not drawn are drawn for them when the phase ends." : "Cards they do not draw are skipped."}`
+            : `Each turn the active player draws ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} on their own; players cannot draw more themselves.`}
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Face-down cards</legend>
+        <Check
+          label="Cards can be played face down"
+          checked={rules.faceDown?.enabled ?? true}
+          disabled={disabled}
+          onChange={(enabled) => set({ faceDown: { enabled, reveal: rules.faceDown?.reveal ?? true } })}
+        />
+        {(rules.faceDown?.enabled ?? true) ? (
+          <>
+            <p className="muted small">Each card type says whether its cards are played face up (the default), face down, or as the player chooses. A keyword can change that for the cards that have it.</p>
+            <Check
+              label="Players may reveal (turn face up) their own face-down cards on their turn"
+              checked={rules.faceDown?.reveal ?? true}
+              disabled={disabled}
+              onChange={(reveal) => set({ faceDown: { enabled: true, reveal } })}
+            />
+            {!(rules.faceDown?.reveal ?? true) && <p className="muted small">Only abilities turn face-down cards face up, such as one that can be used while face down.</p>}
+          </>
+        ) : (
+          <p className="muted small">Every card is played face up, whatever its card type or keywords say.</p>
+        )}
+      </fieldset>
+
+      <fieldset>
         <legend>Zones</legend>
         <p className="muted small">The places cards can be. Each player gets their own copy of a zone unless it is shared.</p>
         <table className="table compact">
