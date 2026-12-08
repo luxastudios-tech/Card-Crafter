@@ -716,6 +716,43 @@ fn install_tx(
         };
         plans.push((item, plan));
     }
+
+    // 2b. Card ids, decided before anything is mapped, so abilities and cards
+    // can name cards in any order. Cards that the setup names (such as the
+    // token a "create a token" ability makes) come even without sample cards.
+    // A card whose name the project already has is the project's card.
+    let needed_cards = content::needed_cards(setup, cards_file);
+    let mut new_cards: HashSet<String> = HashSet::new();
+    for c in &cards_file.cards {
+        if !ctx.opts.include_cards && !needed_cards.contains(&c.key) {
+            continue;
+        }
+        let same_name: Option<String> = tx
+            .query_row(
+                "SELECT id FROM cards WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL ORDER BY is_demo DESC LIMIT 1",
+                [c.name.trim()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = same_name {
+            ids.insert(c.key.clone(), id);
+            continue;
+        }
+        // Only the official demo keeps its card ids (demo decks refer to them).
+        let kept = match (&c.id, ctx.pkg.official && ctx.demo) {
+            (Some(id), true) => {
+                let n: i64 =
+                    tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [id], |r| {
+                        r.get(0)
+                    })?;
+                (n == 0).then(|| id.clone())
+            }
+            _ => None,
+        };
+        let id = kept.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        ids.insert(c.key.clone(), id);
+        new_cards.insert(c.key.clone());
+    }
     let reverse: HashMap<String, String> =
         ids.iter().map(|(k, v)| (v.clone(), k.clone())).collect();
 
@@ -909,82 +946,73 @@ fn install_tx(
         report.effects_added.push(id);
     }
 
-    // 7. Sample cards.
-    if ctx.opts.include_cards {
-        for c in &cards_file.cards {
-            let Some(card_type_id) = ids.get(&c.card_type).cloned() else {
-                report.cards_skipped.push(format!(
-                    "\"{}\" (its card type is not in the addon)",
-                    c.name
-                ));
-                continue;
-            };
-            let name_taken: i64 = tx.query_row(
-                "SELECT count(*) FROM cards WHERE name = ?1 COLLATE NOCASE",
-                [c.name.trim()],
-                |r| r.get(0),
-            )?;
-            if name_taken > 0 {
-                if ctx.demo {
-                    let row: Option<(String, String, String)> = tx
-                        .query_row(
-                            "SELECT id, name, data FROM cards WHERE name = ?1 COLLATE NOCASE AND is_demo = 1 AND deleted_at IS NULL",
-                            [c.name.trim()],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                        )
-                        .optional()?;
-                    if let Some((id, name, data)) = row {
-                        let data: Value = serde_json::from_str(&data).unwrap_or_default();
-                        record_current(tx, &m.id, &c.key, "card", &id, &m.version, &name, &data)?;
-                    }
+    // 7. Sample cards (and the cards the setup needs).
+    for c in cards_file
+        .cards
+        .iter()
+        .filter(|c| ctx.opts.include_cards || needed_cards.contains(&c.key))
+    {
+        let Some(card_type_id) = ids.get(&c.card_type).cloned() else {
+            report.cards_skipped.push(format!(
+                "\"{}\" (its card type is not in the addon)",
+                c.name
+            ));
+            continue;
+        };
+        if !new_cards.contains(&c.key) {
+            if ctx.demo {
+                let row: Option<(String, String, String)> = tx
+                    .query_row(
+                        "SELECT id, name, data FROM cards WHERE name = ?1 COLLATE NOCASE AND is_demo = 1 AND deleted_at IS NULL",
+                        [c.name.trim()],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                if let Some((id, name, data)) = row {
+                    let data: Value = serde_json::from_str(&data).unwrap_or_default();
+                    record_current(tx, &m.id, &c.key, "card", &id, &m.version, &name, &data)?;
                 }
-                report.cards_skipped.push(format!(
-                    "\"{}\" (a card with this name is already in the project)",
-                    c.name
-                ));
-                continue;
             }
-            let mut values = Value::Object(c.values.clone());
-            Mapper::new(&ids).value(&mut values);
-            let template_id = c.template.as_ref().map(|t| ids.get(t).cloned());
-            // Only the official demo keeps its card ids (demo decks refer to them).
-            let id = match (&c.id, ctx.pkg.official && ctx.demo) {
-                (Some(id), true) => {
-                    let n: i64 =
-                        tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [id], |r| {
-                            r.get(0)
-                        })?;
-                    (n == 0).then(|| id.clone())
-                }
-                _ => None,
-            };
-            let input = CardInput {
-                id: id.clone(),
-                card_type_id,
-                name: c.name.clone(),
-                values: values.as_object().cloned().unwrap_or_default(),
-                parked: None,
-                template_id,
-                layout: None,
-            };
-            tx.execute_batch("SAVEPOINT addon_card")?;
-            match cards::save_tx(tx, input, ctx.demo || id.is_some()) {
-                Ok(card) => {
-                    tx.execute_batch("RELEASE addon_card")?;
-                    let data = serde_json::to_value(&card.values).unwrap_or_default();
-                    let (base, hash) = base_of(&card.name, &data);
-                    record(
-                        tx, &m.id, &c.key, "card", &card.id, &m.version, &base, &hash,
-                    )?;
-                    report.cards_added += 1;
-                }
-                Err(e) => {
-                    tx.execute_batch("ROLLBACK TO addon_card; RELEASE addon_card")?;
-                    report.cards_skipped.push(keyed(
-                        format!("\"{}\" ({})", c.name, super::message(e)),
-                        &reverse,
-                    ));
-                }
+            report.cards_skipped.push(format!(
+                "\"{}\" (a card with this name is already in the project)",
+                c.name
+            ));
+            continue;
+        }
+        let mut values = Value::Object(c.values.clone());
+        Mapper::new(&ids).value(&mut values);
+        let template_id = c.template.as_ref().map(|t| ids.get(t).cloned());
+        let input = CardInput {
+            id: ids.get(&c.key).cloned(),
+            card_type_id,
+            name: c.name.clone(),
+            values: values.as_object().cloned().unwrap_or_default(),
+            parked: None,
+            template_id,
+            layout: None,
+        };
+        tx.execute_batch("SAVEPOINT addon_card")?;
+        let saved = if ctx.demo {
+            cards::save_tx(tx, input, true)
+        } else {
+            cards::insert_with_id_tx(tx, input)
+        };
+        match saved {
+            Ok(card) => {
+                tx.execute_batch("RELEASE addon_card")?;
+                let data = serde_json::to_value(&card.values).unwrap_or_default();
+                let (base, hash) = base_of(&card.name, &data);
+                record(
+                    tx, &m.id, &c.key, "card", &card.id, &m.version, &base, &hash,
+                )?;
+                report.cards_added += 1;
+            }
+            Err(e) => {
+                tx.execute_batch("ROLLBACK TO addon_card; RELEASE addon_card")?;
+                report.cards_skipped.push(keyed(
+                    format!("\"{}\" ({})", c.name, super::message(e)),
+                    &reverse,
+                ));
             }
         }
     }

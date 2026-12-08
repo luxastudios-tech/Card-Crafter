@@ -109,6 +109,9 @@ pub struct PlannedCard {
     pub id: String,
     pub name: String,
     pub key: String,
+    /// Why a card that was not chosen is included (an ability names it).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needed_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -186,6 +189,48 @@ pub fn slug(s: &str) -> String {
     }
     out.truncate(40);
     out.trim_end_matches('-').to_string()
+}
+
+/// The stored data of a holder in the export walk, and how to name it.
+fn holder_data(state: &State, kind: &str, id: &str) -> (Option<Value>, String) {
+    if kind == "rules" {
+        return (
+            serde_json::to_value(&state.rules).ok(),
+            "the game rules".into(),
+        );
+    }
+    if kind == "card" {
+        return match state.cards.iter().find(|c| c.id == id) {
+            Some(c) => (
+                Some(Value::Object(c.values.clone())),
+                format!("card \"{}\"", c.name),
+            ),
+            None => (None, String::new()),
+        };
+    }
+    let Some(k) = kind_of(kind) else {
+        return (None, String::new());
+    };
+    let item = match k {
+        SetupKind::CardType => state.card_types.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Element => state.elements.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Resource => state.resources.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Keyword => state.keywords.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Requirement => state
+            .requirements
+            .iter()
+            .map(|(i, _)| i)
+            .find(|i| i.id == id),
+        SetupKind::Rarity => state.rarities.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Template => state.templates.iter().map(|(i, _)| i).find(|i| i.id == id),
+    };
+    match item {
+        Some(i) => (
+            Some(i.data.clone()),
+            format!("{} \"{}\"", k.label(), i.name),
+        ),
+        None => (None, String::new()),
+    }
 }
 
 fn kind_of(code: &str) -> Option<SetupKind> {
@@ -555,7 +600,48 @@ fn build(
         queue.push_back(("rules".into(), "rules".into()));
     }
 
+    // Cards that included data names (for example the token a "create a
+    // token" ability makes) come too; they are not references in
+    // `setup::refs`, so they are found by their ids.
+    let card_ids: HashSet<String> = state
+        .cards
+        .iter()
+        .filter(|c| c.deleted_at.is_none())
+        .map(|c| c.id.clone())
+        .collect();
+    let mut card_needed: HashMap<String, Vec<String>> = HashMap::new();
+    let mut card_deps: Vec<(String, (String, String, String))> = vec![];
+
     while let Some(src) = queue.pop_front() {
+        let (data, holder) = holder_data(&state, &src.0, &src.1);
+        let mut named = BTreeSet::new();
+        if let Some(v) = &data {
+            super::content::named_in(v, &card_ids, &mut named);
+        }
+        for id in named {
+            if id == src.1 && src.0 == "card" {
+                continue;
+            }
+            if let Some(dep) = owned
+                .get(&("card".to_string(), id.clone()))
+                .filter(|_| !req.copy_dependencies)
+            {
+                card_deps.push((id, dep.clone()));
+                continue;
+            }
+            if seen_cards.insert(id.clone()) {
+                if let Some(c) = state.cards.iter().find(|c| c.id == id) {
+                    cards.push(c);
+                    queue.push_back(("card".into(), id.clone()));
+                }
+            }
+            if !req.cards.contains(&id) {
+                let w = card_needed.entry(id).or_default();
+                if !w.contains(&holder) {
+                    w.push(holder.clone());
+                }
+            }
+        }
         for r in by_source.get(&src).into_iter().flatten() {
             if !r.from.blocking {
                 continue;
@@ -670,6 +756,7 @@ fn build(
             id: c.id.clone(),
             name: c.name.clone(),
             key,
+            needed_by: card_needed.get(&c.id).cloned().unwrap_or_default(),
         });
     }
 
@@ -703,6 +790,19 @@ fn build(
         .collect();
     for p in included.values() {
         map.insert(p.id.clone(), p.key.clone());
+    }
+    for c in &plan.cards {
+        map.insert(c.id.clone(), c.key.clone());
+    }
+    for (id, (key, addon, version)) in &card_deps {
+        map.insert(id.clone(), format!("{addon}:{key}"));
+        if !plan.dependencies.iter().any(|d| &d.id == addon) {
+            plan.dependencies.push(Dependency {
+                id: addon.clone(),
+                version: format!("^{version}"),
+                optional: false,
+            });
+        }
     }
 
     // Assets.

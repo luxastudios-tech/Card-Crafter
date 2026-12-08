@@ -352,6 +352,14 @@ struct Ctx<'a> {
     swaps: Vec<(PathBuf, Option<PathBuf>)>,
 }
 
+/// Placeholder ids for what the update would add: well-formed ids (so the
+/// new version's items validate) that no real item has.
+const PLACEHOLDER: &str = "ffffffff-ffff-4fff-bfff-";
+
+fn placeholder(n: usize) -> String {
+    format!("{PLACEHOLDER}{n:012x}")
+}
+
 /// Map the package's references to project ids: items through the addon's
 /// rows, dependencies through theirs, assets by path or identical file.
 /// Unknown targets get placeholders, so a change to them is seen as a change.
@@ -408,25 +416,26 @@ fn id_map(
                 ids.insert(e.path.clone(), id);
             }
             None if placeholders => {
-                ids.insert(e.path.clone(), format!("new-asset:{}", e.path));
+                ids.insert(e.path.clone(), placeholder(ids.len()));
             }
             None => {}
         }
     }
     if placeholders {
-        for it in &content_items(pkg)? {
-            ids.entry(it.key.clone())
-                .or_insert_with(|| format!("new-item:{}", it.key));
+        let (setup, cards) = content::parse(pkg).map_err(|e| refuse(e.join("; ")))?;
+        let keys = setup
+            .items
+            .iter()
+            .map(|i| &i.key)
+            .chain(cards.cards.iter().map(|c| &c.key));
+        for key in keys {
+            if !ids.contains_key(key) {
+                let p = placeholder(ids.len());
+                ids.insert(key.clone(), p);
+            }
         }
     }
     Ok(ids)
-}
-
-fn content_items(pkg: &Package) -> CoreResult<Vec<ContentItem>> {
-    Ok(content::parse(pkg)
-        .map_err(|e| refuse(e.join("; ")))?
-        .0
-        .items)
 }
 
 /// The new version's item as it would be stored: references mapped, validated.
@@ -625,11 +634,12 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
     // Sample cards.
     let had_cards = rows.values().any(|r| r.kind == "card");
     let include_cards = opts.include_new_cards.unwrap_or(had_cards);
+    let needed = content::needed_cards(ctx.setup, ctx.cards);
     for c in &ctx.cards.cards {
         seen.insert(c.key.clone());
         match rows.get(&c.key) {
             None => {
-                if include_cards {
+                if include_cards || needed.contains(&c.key) {
                     out.push(UpdateRow {
                         key: c.key.clone(),
                         kind: "card".into(),
@@ -838,7 +848,7 @@ fn card_copy(
     let Some(card_type_id) = ids.get(&c.card_type).cloned() else {
         return Ok(None);
     };
-    if card_type_id.starts_with("new-item:") {
+    if card_type_id.starts_with(PLACEHOLDER) {
         return Ok(Some(ItemCopy {
             name: c.name.clone(),
             data: Value::Object(c.values.clone()),
@@ -1198,7 +1208,36 @@ fn update_tx(
         )?;
     }
 
-    // 2. Ids for items that are added, added back or copied.
+    // 2. Ids for new cards first (abilities and cards can name them); a new
+    // card whose name the project already has is the project's card.
+    let mut new_cards: HashSet<String> = HashSet::new();
+    for r in analysis
+        .rows
+        .iter()
+        .filter(|r| r.kind == "card" && r.status == RowStatus::Added)
+    {
+        let Some(c) = ctx.cards.cards.iter().find(|c| c.key == r.key) else {
+            continue;
+        };
+        let same_name: Option<String> = tx
+            .query_row(
+                "SELECT id FROM cards WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL LIMIT 1",
+                [c.name.trim()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match same_name {
+            Some(id) => {
+                ids.insert(c.key.clone(), id);
+            }
+            None => {
+                ids.insert(c.key.clone(), uuid::Uuid::new_v4().to_string());
+                new_cards.insert(c.key.clone());
+            }
+        }
+    }
+
+    // 2b. Ids for items that are added, added back or copied.
     let existing = existing_items(tx)?;
     let mut taken: HashMap<SetupKind, HashSet<String>> = existing
         .iter()
@@ -1492,19 +1531,12 @@ fn update_tx(
             }
             continue;
         }
-        if r.status == RowStatus::Added {
-            let taken: i64 = tx.query_row(
-                "SELECT count(*) FROM cards WHERE name = ?1 COLLATE NOCASE",
-                [c.name.trim()],
-                |r| r.get(0),
-            )?;
-            if taken > 0 {
-                report.skipped.push(format!(
-                    "card \"{}\" (a card with this name is already in the project)",
-                    c.name
-                ));
-                continue;
-            }
+        if r.status == RowStatus::Added && !new_cards.contains(&c.key) {
+            report.skipped.push(format!(
+                "card \"{}\" (a card with this name is already in the project)",
+                c.name
+            ));
+            continue;
         }
         let Some(card_type_id) = ids.get(&c.card_type).cloned() else {
             report.skipped.push(format!(
@@ -1515,8 +1547,9 @@ fn update_tx(
         };
         let mut values = Value::Object(c.values.clone());
         Mapper::new(&ids).value(&mut values);
+        let is_new = existing.is_none();
         let input = CardInput {
-            id: existing.clone(),
+            id: existing.clone().or_else(|| ids.get(&c.key).cloned()),
             card_type_id,
             name: c.name.clone(),
             values: values.as_object().cloned().unwrap_or_default(),
@@ -1525,7 +1558,12 @@ fn update_tx(
             layout: None,
         };
         tx.execute_batch("SAVEPOINT addon_card")?;
-        match cards::save_tx(tx, input, false) {
+        let saved = if is_new {
+            cards::insert_with_id_tx(tx, input)
+        } else {
+            cards::save_tx(tx, input, false)
+        };
+        match saved {
             Ok(card) => {
                 tx.execute_batch("RELEASE addon_card")?;
                 let copy = ItemCopy {
@@ -1825,9 +1863,83 @@ fn remove_tx(
             needed_by.join(", ")
         )));
     }
+    // A sample card is deleted only if nothing that stays names it (a kept
+    // ability that creates it as a token, say). Whether something stays is
+    // known only after the attempt, so a card found named afterwards is kept
+    // and the attempt runs again.
+    let mut keep: HashMap<String, String> = HashMap::new();
+    loop {
+        tx.execute_batch("SAVEPOINT addon_remove_all")?;
+        let mut effects = vec![];
+        let mut deleted = vec![];
+        let report = remove_attempt(tx, root, addon_id, &name, &keep, &mut effects, &mut deleted)?;
+        let named = cards_named_by_others(tx, &deleted)?;
+        if named.is_empty() {
+            tx.execute_batch("RELEASE addon_remove_all")?;
+            effects_out.extend(effects);
+            return Ok(report);
+        }
+        tx.execute_batch("ROLLBACK TO addon_remove_all; RELEASE addon_remove_all")?;
+        let before = keep.len();
+        keep.extend(named);
+        if keep.len() == before {
+            return Err(CoreError::Other("removal did not settle".into()));
+        }
+    }
+}
+
+/// Of `ids`, the cards that some item, the rules or another card still names,
+/// with who names them.
+fn cards_named_by_others(
+    tx: &Transaction<'_>,
+    ids: &[String],
+) -> CoreResult<HashMap<String, String>> {
+    let mut out: HashMap<String, String> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let known: HashSet<String> = ids.iter().cloned().collect();
+    let state = State::load(tx)?;
+    let note = |v: &Value, who: String, out: &mut HashMap<String, String>| {
+        let mut found = BTreeSet::new();
+        content::named_in(v, &known, &mut found);
+        for id in found {
+            out.entry(id).or_insert_with(|| who.clone());
+        }
+    };
+    for k in SetupKind::ALL {
+        for it in crate::setup::list_items(tx, k)? {
+            note(&it.data, format!("{} \"{}\"", k.label(), it.name), &mut out);
+        }
+    }
+    note(
+        &serde_json::to_value(&state.rules).unwrap_or_default(),
+        "the game rules".into(),
+        &mut out,
+    );
+    for c in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
+        note(
+            &Value::Object(c.values.clone()),
+            format!("card \"{}\"", c.name),
+            &mut out,
+        );
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn remove_attempt(
+    tx: &Transaction<'_>,
+    root: &Path,
+    addon_id: &str,
+    name: &str,
+    keep: &HashMap<String, String>,
+    effects_out: &mut Vec<(String, PathBuf)>,
+    deleted_cards: &mut Vec<String>,
+) -> CoreResult<RemovalReport> {
     let mut report = RemovalReport {
         addon_id: addon_id.into(),
-        name: name.clone(),
+        name: name.to_string(),
         ..Default::default()
     };
     let rows = rows_of(tx, addon_id)?;
@@ -1847,8 +1959,13 @@ fn remove_tx(
     // Sample cards the person did not edit.
     for (key, row) in rows.iter().filter(|(_, r)| r.kind == "card") {
         if let Some(c) = current_card(tx, &row.item_id)? {
-            if hash_of(&c) == row.base_hash {
+            if let Some(who) = keep.get(&row.item_id) {
+                report
+                    .kept
+                    .push(format!("card \"{}\": still used by {who}", c.name));
+            } else if hash_of(&c) == row.base_hash {
                 tx.execute("DELETE FROM cards WHERE id = ?1", [&row.item_id])?;
+                deleted_cards.push(row.item_id.clone());
                 report.removed.push(format!("card \"{}\"", c.name));
             } else {
                 report

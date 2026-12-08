@@ -389,6 +389,10 @@ pub fn check(pkg: &Package) -> ContentReport {
     for i in &setup.items {
         ids.insert(i.key.clone(), uuid::Uuid::new_v4().to_string());
     }
+    // Cards get their ids first too, so abilities and cards can name cards.
+    for c in &cards_file.cards {
+        ids.insert(c.key.clone(), uuid::Uuid::new_v4().to_string());
+    }
     for a in pkg.assets() {
         ids.insert(a.path.clone(), uuid::Uuid::new_v4().to_string());
     }
@@ -449,6 +453,47 @@ pub fn check(pkg: &Package) -> ContentReport {
             .push(format!("the content could not be checked: {e}")),
     }
     r
+}
+
+/// Every string in `v` that is one of `known` (card ids or card keys).
+pub(crate) fn named_in(v: &Value, known: &HashSet<String>, out: &mut BTreeSet<String>) {
+    match v {
+        Value::String(s) if known.contains(s) => {
+            out.insert(s.clone());
+        }
+        Value::Array(a) => a.iter().for_each(|x| named_in(x, known, out)),
+        Value::Object(o) => o.values().for_each(|x| named_in(x, known, out)),
+        _ => {}
+    }
+}
+
+/// Keys of the sample cards that the setup items or rules name (for example
+/// the token a "create a token" ability makes), and the cards those name in
+/// turn. They are installed even when sample cards are not.
+pub(crate) fn needed_cards(setup: &SetupFile, cards: &CardsFile) -> BTreeSet<String> {
+    let keys: HashSet<String> = cards.cards.iter().map(|c| c.key.clone()).collect();
+    let mut out = BTreeSet::new();
+    for it in &setup.items {
+        named_in(&it.data, &keys, &mut out);
+    }
+    if let Some(r) = &setup.rules {
+        named_in(
+            &serde_json::to_value(r).unwrap_or_default(),
+            &keys,
+            &mut out,
+        );
+    }
+    loop {
+        let mut more = BTreeSet::new();
+        for c in cards.cards.iter().filter(|c| out.contains(&c.key)) {
+            named_in(&Value::Object(c.values.clone()), &keys, &mut more);
+        }
+        let before = out.len();
+        out.extend(more);
+        if out.len() == before {
+            return out;
+        }
+    }
 }
 
 /// Put back item keys and asset paths in a message that names ids.
@@ -571,7 +616,7 @@ fn dry_run(
                 },
             };
             let input = CardInput {
-                id: None,
+                id: ids.get(&c.key).cloned(),
                 card_type_id: card_type_id.clone(),
                 name: c.name.clone(),
                 values: c.values.clone(),
@@ -580,7 +625,7 @@ fn dry_run(
                 layout: None,
             };
             tx.execute_batch("SAVEPOINT addon_card")?;
-            match cards::save_tx(tx, input, false) {
+            match cards::insert_with_id_tx(tx, input) {
                 Ok(_) => tx.execute_batch("RELEASE addon_card")?,
                 Err(e) => {
                     tx.execute_batch("ROLLBACK TO addon_card; RELEASE addon_card")?;

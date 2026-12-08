@@ -1335,7 +1335,7 @@ export interface PlannedItem {
 
 export interface ExportPlan {
   items: PlannedItem[];
-  cards: { id: string; name: string; key: string }[];
+  cards: { id: string; name: string; key: string; neededBy?: string[] }[];
   assets: { id: string; path: string; neededBy: string[] }[];
   effects: { id: string; name: string | null; version: string | null; bundled: boolean; usedBy: string[] }[];
   dependencies: { id: string; version: string; optional: boolean }[];

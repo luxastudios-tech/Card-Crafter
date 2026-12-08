@@ -236,7 +236,12 @@ fn every_row_of_the_update_table() {
     let pk = pkg(&n, &d);
 
     let plan = update::plan(&p, &pk, &sandbox()).unwrap();
-    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    assert!(
+        plan.blockers.is_empty(),
+        "{:?} {:?}",
+        plan.blockers,
+        plan.report.errors
+    );
     assert_eq!(
         (plan.from_version.as_str(), plan.to_version.as_str()),
         ("1.0.0", "1.1.0")
@@ -663,4 +668,82 @@ fn removing_an_untouched_addon_removes_everything() {
     );
     assert!(!p.root().join("assets/icons/fire.png").exists());
     assert!(!p.root().join("effects/echo").exists());
+}
+
+#[test]
+fn removal_keeps_a_card_that_a_kept_card_names() {
+    let d = tempfile::tempdir().unwrap();
+    let (mut p, _) = installed_v1(&d);
+    edit_card(&p, "Bone Caller", "Mine now.");
+    let skeleton = card(&p, "Skeleton");
+    assert_eq!(
+        card(&p, "Bone Caller").values["abilities"][0]["steps"][0]["params"]["card"],
+        json!(skeleton.id),
+        "the install linked the token to the installed card"
+    );
+    let r = update::remove(&mut p, "tester.five-realms", true).unwrap();
+    assert!(
+        r.kept
+            .iter()
+            .any(|k| k.contains("Skeleton") && k.contains("Bone Caller")),
+        "{r:#?}"
+    );
+    assert_eq!(card(&p, "Skeleton").id, skeleton.id);
+    assert!(cards::list(p.db(), &Default::default())
+        .unwrap()
+        .iter()
+        .all(|c| c.name != "Ember Scout"));
+}
+
+#[test]
+fn an_update_links_new_cards_that_abilities_name() {
+    let d = tempfile::tempdir().unwrap();
+    let mut p = project(&d, "Tokens");
+    let b = v1();
+    // Installed without sample cards.
+    install::install(&mut p, &pkg(&b, &d), &sandbox(), &InstallOptions::default()).unwrap();
+    let mut n = v2_from(&b);
+    let mut c = n.json("content/cards.json");
+    c["cards"].as_array_mut().unwrap().push(json!({
+        "key": "card.spark-token", "cardType": "cardtype.unit", "name": "Spark token",
+        "values": { "attack": 1, "health": 1, "cost": { "resource.energy": 0 }, "element": ["element.fire"] }
+    }));
+    n.set_json("content/cards.json", &c);
+    n.edit_setup(|s| {
+        for it in s["items"].as_array_mut().unwrap() {
+            if it["key"] == "keyword.echo" {
+                it["data"]["behavior"][0]["steps"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({
+                        "do": "effect", "effect": "cardforge.create-token", "target": "controller",
+                        "params": { "card": "card.spark-token", "zone": "field", "count": 1 }
+                    }));
+            }
+        }
+    });
+    let pk = pkg(&n, &d);
+    let plan = update::plan(&p, &pk, &sandbox()).unwrap();
+    assert!(
+        plan.blockers.is_empty(),
+        "{:?} {:?}",
+        plan.blockers,
+        plan.report.errors
+    );
+    assert_eq!(row(&plan, "card.spark-token").status, RowStatus::Added);
+    assert!(
+        plan.rows
+            .iter()
+            .all(|r| r.kind != "card" || r.key == "card.spark-token"),
+        "{:#?}",
+        plan.rows
+    );
+    let r = update::update(&mut p, &pk, &sandbox(), &UpdateOptions::default()).unwrap();
+    assert_eq!(r.cards_added, 1, "{r:?}");
+    let token = card(&p, "Spark token");
+    let echo = item(&p, SetupKind::Keyword, "Echo").unwrap();
+    assert_eq!(
+        echo.data["behavior"][0]["steps"][1]["params"]["card"],
+        json!(token.id)
+    );
 }

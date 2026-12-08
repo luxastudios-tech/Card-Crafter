@@ -563,3 +563,128 @@ fn an_asset_in_the_other_folder_is_packed_by_its_type() {
         1
     );
 }
+
+/// Replace every id in `v` with a label that is the same in both projects.
+fn normalize(v: &mut Value, labels: &std::collections::HashMap<String, String>) {
+    match v {
+        Value::String(s) => {
+            if let Some(l) = labels.get(s.as_str()) {
+                *s = l.clone();
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| normalize(x, labels)),
+        Value::Object(o) => {
+            let old = std::mem::take(o);
+            for (k, mut x) in old {
+                normalize(&mut x, labels);
+                o.insert(labels.get(&k).cloned().unwrap_or(k), x);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The whole game as plain data, with ids replaced by names (assets by hash).
+fn game_data(p: &Project) -> Value {
+    let conn = p.db().conn();
+    let mut labels = std::collections::HashMap::new();
+    for k in SetupKind::ALL {
+        for i in setup::list_items(&conn, k).unwrap() {
+            labels.insert(i.id.clone(), format!("{}:{}", k.label(), i.name));
+        }
+    }
+    drop(conn);
+    let all = cards::list(p.db(), &Default::default()).unwrap();
+    for c in &all {
+        labels.insert(c.id.clone(), format!("card:{}", c.name));
+    }
+    let conn = p.db().conn();
+    {
+        let mut st = conn.prepare("SELECT id, sha256 FROM assets").unwrap();
+        for r in st
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .unwrap()
+        {
+            let (id, sha) = r.unwrap();
+            labels.insert(id, format!("asset:{sha}"));
+        }
+    }
+    let mut items = BTreeMap::new();
+    for k in SetupKind::ALL {
+        for i in setup::list_items(&conn, k).unwrap() {
+            let mut data = i.data.clone();
+            normalize(&mut data, &labels);
+            items.insert(format!("{}:{}", k.label(), i.name), data);
+        }
+    }
+    drop(conn);
+    let mut card_data = BTreeMap::new();
+    for c in &all {
+        let mut v = serde_json::json!({ "type": c.card_type_id, "values": c.values, "template": c.template_id });
+        normalize(&mut v, &labels);
+        card_data.insert(c.name.clone(), v);
+    }
+    let mut rules = serde_json::to_value(setup::get_rules(p.db()).unwrap()).unwrap();
+    normalize(&mut rules, &labels);
+    serde_json::json!({ "rules": rules, "items": items, "cards": card_data })
+}
+
+#[test]
+fn a_demo_round_trip_keeps_every_link_including_cards_naming_cards() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = Project::create(d.path(), "Demo author", "").unwrap();
+    setup::demo::add(&a).unwrap();
+    let mut req = request(&a);
+    req.cards = cards::list(a.db(), &Default::default())
+        .unwrap()
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let reg = registry(&a);
+    let r = export::export(&mut a, &reg, &sandbox(), &req, None).unwrap();
+    assert_eq!(r.report.status, AddonStatus::Valid, "{:?}", r.report.errors);
+    let mut b = Project::create(&d.path().join("b"), "Fresh", "").unwrap();
+    install::install(
+        &mut b,
+        &read(&r.path),
+        &sandbox(),
+        &InstallOptions {
+            include_cards: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (ga, gb) = (game_data(&a), game_data(&b));
+    if ga != gb {
+        for (k, v) in ga["cards"].as_object().unwrap() {
+            assert_eq!(Some(v), gb["cards"].get(k), "card {k}");
+        }
+        assert_eq!(ga, gb);
+    }
+}
+
+#[test]
+fn a_card_an_ability_names_comes_along() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = Project::create(d.path(), "Demo author", "").unwrap();
+    setup::demo::add(&a).unwrap();
+    let all = cards::list(a.db(), &Default::default()).unwrap();
+    let caller = all.iter().find(|c| c.name == "Bone Caller").unwrap();
+    let mut req = request(&a);
+    req.cards = vec![caller.id.clone()];
+    let plan = export::plan(&a, &registry(&a), &req).unwrap();
+    let skeleton = plan
+        .cards
+        .iter()
+        .find(|c| c.name == "Skeleton")
+        .unwrap_or_else(|| panic!("{:?}", plan.cards));
+    assert_eq!(skeleton.needed_by, ["card \"Bone Caller\""]);
+    let reg = registry(&a);
+    let r = export::export(&mut a, &reg, &sandbox(), &req, None).unwrap();
+    assert_eq!(r.report.status, AddonStatus::Valid, "{:?}", r.report.errors);
+    let cards_json: Value =
+        serde_json::from_str(read(&r.path).text("content/cards.json").unwrap()).unwrap();
+    let text = cards_json.to_string();
+    assert!(!text.contains(&skeleton.id), "no raw card ids in the file");
+    assert!(text.contains(&format!("\"{}\"", skeleton.key)));
+}
