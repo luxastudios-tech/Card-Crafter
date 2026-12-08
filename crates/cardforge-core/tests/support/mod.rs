@@ -50,6 +50,13 @@ pub fn demo() -> Demo {
         );
         keys.insert(it["id"].as_str().unwrap().to_string(), key);
     }
+    // Cards can name cards (a "create a token" ability names its token).
+    for c in d["cards"].as_array().unwrap() {
+        keys.insert(
+            c["id"].as_str().unwrap().to_string(),
+            format!("card.{}", slug(c["name"].as_str().unwrap())),
+        );
+    }
     let mut text = serde_json::to_string(&d).unwrap();
     for (id, key) in &keys {
         text = text.replace(&format!("\"{id}\""), &format!("\"{key}\""));
