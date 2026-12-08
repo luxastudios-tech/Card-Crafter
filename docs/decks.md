@@ -22,12 +22,31 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `element` | A card has an element that is not in the allowed list (an empty list allows every element) |
 | `elementCount` | The deck mixes more elements than "most elements in one deck" |
 | `rule` | A custom rule's count is below its minimum or above its maximum |
+| `leader` | The game has a leader rule and the deck has no leader, its leader was deleted, or its leader may not lead |
+| `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 
 ### Custom rules
 
 A custom rule has a name, a filter and a minimum, a maximum or both. The filter picks cards by one of: card type, element, keyword (set on the card or written in its text), rarity, or tag (in a Tags field, ignoring case). For example "Spells: card type Spell, at most 3", or "Champions: tag Champion, at least 1". Copies count: two copies of a Spell count as 2.
 
 Game rules that name an element, card type, keyword or rarity in deck rules block deleting that item, like other references.
+
+## Leader rule
+
+A game can turn on a leader rule (Rules > Deck building > Leader), like a commander in other games. Each deck then names one card as its leader, kept apart from the deck's cards (`leaderId` on the deck). The creator sets:
+
+| Setting | What it does |
+| --- | --- |
+| Name for the leader | What the game calls it ("Leader", "Commander", "Hero"…). Problems, the Deck Builder and the table use this name. |
+| Which cards can lead | Tags it must have (all of them), card types (any of them) and rarities (any of them). Nothing set: any card. Tags come from tag fields, or from the words of a one-line text field, so a Supertype of "Legendary" counts as the tag Legendary. |
+| Starts the match in | A zone (for example a "Command zone" with the Other role, or the play area). Default: the hand. The leader is never shuffled into the deck. |
+| Can be played from there | The leader can be played from its starting zone as if from the hand, while it is there. |
+| Counts toward the deck size | Off by default (a 60-card deck plus its leader). The leader always counts as one copy of its card for copy limits, elements and custom rules. |
+| Every card must match the leader's elements | Each element of a card must be one of the leader's elements, or always allowed. A card's elements are its element fields plus the elements named in its element cost ("any" does not count). Cards with no element are always allowed. |
+| Only check cards that have an elemental cost | For games where the element cost is what matters: cards whose element cost names no element are allowed whatever their element fields say. |
+| Elements always allowed | Exceptions: these elements may be in any deck, whatever the leader is. |
+
+The check report has a `leader` part with the leader's elements and the elements cards may use, which the Deck Builder shows. Rules that name a card type, rarity, element or zone in the leader rule block deleting it.
 
 ## Demo decks
 
@@ -44,25 +63,27 @@ A deck exports to a JSON file (`.cfdeck`):
   "exportedWith": "CardForge 0.1.0",
   "name": "Fire demo deck",
   "description": "...",
-  "cards": [{ "cardId": "cf0de007-...", "name": "Ember Scout", "count": 3 }]
+  "cards": [{ "cardId": "cf0de007-...", "name": "Ember Scout", "count": 3 }],
+  "leader": { "cardId": "cf0de007-...", "name": "Pyra, the Undying Flame", "count": 1 }
 }
 ```
 
-Importing creates a new deck. Each entry is matched to a card by id, then by name (ignoring case; cards in the trash are ignored). The result lists entries matched by name and entries with no matching card, which are left out. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
+`leader` is optional (older files have none). Importing creates a new deck. Each entry, and the leader, is matched to a card by id, then by name (ignoring case; cards in the trash are ignored). The result lists entries matched by name and entries with no matching card, which are left out. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
 
 ## Deck Builder screen
 
 **Deck Builder** in the navigation lists the project's decks with their size and whether they follow the rules. Picking one opens it next to the collection:
 
 - **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card.
+- **Leader** (games with a leader rule): ★ next to a card in the collection makes it the deck's leader; the leader box shows it, its elements and which elements cards may use. "Only cards that fit the leader" filters the collection.
 - **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
 - **Save deck**, **Duplicate**, **Export** and **Delete** (with confirmation). Leaving a deck with unsaved changes asks first.
 - **New deck** and **Import deck** at the top. With no decks, the screen offers to add the demo decks.
 
 ## Test bench
 
-The test bench picks a saved deck for each player. A deck that breaks the rules shows its problems and stops the match from starting, unless "Allow decks that break the rules (testing)" is ticked.
+The test bench and the game table pick a saved deck for each player, and show each deck's leader when the game has a leader rule. The leader is passed to the match (`leaders` in the match setup) and starts in the leader rule's zone; the table marks it with the leader's name. A deck that breaks the rules shows its problems and stops the match from starting, unless "Allow decks that break the rules (testing)" is ticked.
 
 ## App commands
 
-`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards, for the editor), `export_deck`, `import_deck`.
+`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`.

@@ -13,10 +13,11 @@ interface Draft {
   name: string;
   description: string;
   cards: DeckEntry[];
+  leaderId: string | null;
 }
 
-const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [] };
-const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards });
+const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null };
+const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
@@ -36,6 +37,23 @@ function cardElements(card: Card, type: SetupItem<CardTypeData> | undefined): st
       else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && ids.push(x));
     });
   return ids;
+}
+
+/** A card's elements for leader checks: its element fields and the elements in its element cost. */
+export function cardIdentity(card: Card, type: SetupItem<CardTypeData> | undefined): { elements: string[]; costElements: string[] } {
+  const costElements: string[] = [];
+  type?.data.fields
+    .filter((f) => f.kind === "elementCost")
+    .forEach((f) => {
+      const v = card.values[f.id];
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        Object.entries(v as Record<string, unknown>).forEach(([k, n]) => {
+          if (k !== "any" && typeof n === "number" && n > 0 && !costElements.includes(k)) costElements.push(k);
+        });
+      }
+    });
+  const elements = cardElements(card, type);
+  return { elements: [...new Set([...elements, ...costElements])], costElements };
 }
 
 /** Check every deck; a deck that cannot be checked is left out. */
@@ -71,6 +89,7 @@ export function DeckBuilder() {
   const [search, setSearch] = useState("");
   const [typeId, setTypeId] = useState("");
   const [elementId, setElementId] = useState("");
+  const [fitsLeader, setFitsLeader] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
@@ -130,12 +149,12 @@ export function DeckBuilder() {
     }
     const t = setTimeout(() => {
       api
-        .checkDeckCards(draft.cards)
+        .checkDeckCards(draft.cards, draft.leaderId)
         .then(setReport)
         .catch((e) => setError(errorMessage(e)));
     }, 150);
     return () => clearTimeout(t);
-  }, [draft?.cards]);
+  }, [draft?.cards, draft?.leaderId]);
 
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
@@ -143,7 +162,9 @@ export function DeckBuilder() {
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
-  const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 : !sameDraft(draft, saved));
+  const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 || draft.leaderId !== null : !sameDraft(draft, saved));
+  const leaderRule = snap.rules.deck.leader;
+  const leaderLabel = leaderRule?.label || "Leader";
   /** Run `f`, asking first when the open deck has unsaved changes. */
   const guard = (f: () => void) => (dirty ? setDiscard(() => f) : f());
   const leave = () => {
@@ -190,7 +211,7 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards });
+      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId });
       setSaved(toDraft(d));
       setDraft(toDraft(d));
       await refreshDecks();
@@ -252,12 +273,23 @@ export function DeckBuilder() {
     });
 
   const words = search.trim().toLowerCase();
+  const allowed = report?.leader?.allowedElements ?? [];
+  const canFilterLeader = !!leaderRule?.matchElements && !!report?.leader?.cardId && allowed.length > 0;
+  /** Whether a card fits the leader's elements (the same check as the deck rules). */
+  const fits = (c: Card) => {
+    const id = cardIdentity(c, typeOf.get(c.cardTypeId));
+    if (leaderRule?.onlyElementCosts && id.costElements.length === 0) return true;
+    return id.elements.every((e) => allowed.includes(e));
+  };
   const collection = cards.filter(
     (c) =>
       (!words || c.name.toLowerCase().includes(words)) &&
       (!typeId || c.cardTypeId === typeId) &&
-      (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)),
+      (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)) &&
+      (!fitsLeader || !canFilterLeader || fits(c)),
   );
+  const leaderCard = draft?.leaderId ? cardById.get(draft.leaderId) : undefined;
+  const leaderProblems = (report?.problems ?? []).filter((p) => p.kind === "leader");
   const problemCards = new Set((report?.problems ?? []).flatMap((p) => p.cardIds ?? []));
   const groups = snap.cardTypes
     .map((t) => ({ type: t, entries: (draft?.cards ?? []).filter((e) => cardById.get(e.cardId)?.cardTypeId === t.id) }))
@@ -345,6 +377,12 @@ export function DeckBuilder() {
                     ))}
                   </select>
                 )}
+                {canFilterLeader && (
+                  <label className="check">
+                    <input type="checkbox" checked={fitsLeader} onChange={(e) => setFitsLeader(e.target.checked)} />
+                    Only cards that fit the {leaderLabel}
+                  </label>
+                )}
               </div>
               <ul className="deck-cards">
                 {collection.map((c) => {
@@ -361,6 +399,12 @@ export function DeckBuilder() {
                         {fieldText(c, "cost", t, snap) && ` · ${fieldText(c, "cost", t, snap)}`}
                       </span>
                       {n > 0 && <span className="badge">{n}</span>}
+                      {draft.leaderId === c.id && <span className="badge good">{leaderLabel}</span>}
+                      {leaderRule && draft.leaderId !== c.id && (
+                        <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setDraft({ ...draft, leaderId: c.id })} title={`Make this card the deck's ${leaderLabel}`}>
+                          ★
+                        </button>
+                      )}
                       <button type="button" aria-label={`Add ${c.name}`} onClick={() => setCount(c.id, n + 1)}>
                         +
                       </button>
@@ -405,10 +449,41 @@ export function DeckBuilder() {
                 {dirty && <span className="muted small">Unsaved changes</span>}
               </div>
 
+              {leaderRule && (
+                <div className={`deck-leader${leaderProblems.length > 0 ? " has-problem" : ""}`} aria-label={leaderLabel}>
+                  <h4>{leaderLabel}</h4>
+                  {draft.leaderId ? (
+                    <div className="row">
+                      {leaderCard ? (
+                        <button type="button" className="link grow" onClick={() => setPreview(leaderCard.id)}>
+                          {leaderCard.name}
+                        </button>
+                      ) : (
+                        <span className="grow muted">A deleted card</span>
+                      )}
+                      {report?.leader && report.leader.elements.length > 0 && (
+                        <span className="muted small">{report.leader.elements.map((e) => snap.elements.find((x) => x.id === e)?.name ?? "?").join(" / ")}</span>
+                      )}
+                      <button type="button" onClick={() => setDraft({ ...draft, leaderId: null })}>
+                        Clear
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="muted small">Choose one with ★ in the collection.</p>
+                  )}
+                  {leaderRule.matchElements && report?.leader?.cardId && (
+                    <p className="muted small">
+                      Cards must use only {allowed.length > 0 ? allowed.map((e) => snap.elements.find((x) => x.id === e)?.name ?? "?").join(", ") : "no element"}
+                      {leaderRule.onlyElementCosts ? " in their element cost" : ""}; cards with no element are always allowed.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {report && (
                 <div className="deck-report" aria-label="Deck check">
                   <p>
-                    <strong>{report.size} cards</strong> <span className="muted small">({sizeText(report)} allowed)</span> <DeckBadge report={report} />
+                    <strong>{report.size} cards</strong> <span className="muted small">({sizeText(report)} allowed{report.leader && !report.leader.countsTowardSize ? `, not counting the ${leaderLabel}` : ""})</span> <DeckBadge report={report} />
                   </p>
                   {report.rules.length > 0 && (
                     <ul className="plain-list small">

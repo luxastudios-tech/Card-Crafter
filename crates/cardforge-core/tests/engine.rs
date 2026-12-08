@@ -55,6 +55,7 @@ fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
         developer_mode: dev,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     }
 }
 
@@ -235,6 +236,7 @@ fn board_state_and_combined_requirements() {
             developer_mode: true,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -299,6 +301,7 @@ fn elemental_requirement_counts_elements() {
             developer_mode: true,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -746,6 +749,7 @@ fn same_seed_and_commands_replay_exactly() {
         developer_mode: true,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     };
     let mut g = Game::new(def.clone(), s.clone()).unwrap();
     for _ in 0..4 {
@@ -806,6 +810,7 @@ fn match_setup_is_checked() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .err()
@@ -880,6 +885,7 @@ fn games_without_phases_or_resources_still_run() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -1037,6 +1043,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         developer: true,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1077,6 +1084,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 developer: true,
                 seats: vec![],
                 always_ask: false,
+                leaders: vec![],
             },
         )
         .unwrap();
@@ -1420,8 +1428,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
         conflicts: vec![],
     };
     // A setup from the UI without `developer` is a developer match.
-    let dev: BenchSetup =
-        serde_json::from_value(serde_json::json!({"decks": [[], []]})).unwrap();
+    let dev: BenchSetup = serde_json::from_value(serde_json::json!({"decks": [[], []]})).unwrap();
     assert!(dev.developer);
     let mut b = Bench::start(
         &f.project,
@@ -1433,6 +1440,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             developer: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -1442,7 +1450,14 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
     // Nobody can look at both hands, and developer commands are refused.
     assert!(b.view(Viewer::Developer, None).is_err());
     let r = b
-        .apply(1, Command::Draw { player: 1, count: 1 }, Viewer::Player(1))
+        .apply(
+            1,
+            Command::Draw {
+                player: 1,
+                count: 1,
+            },
+            Viewer::Player(1),
+        )
         .unwrap();
     assert!(r.error.is_some());
     // Player 1 may not act on Player 2's turn.
@@ -1456,7 +1471,11 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
 #[test]
 fn players_get_their_available_actions_and_a_version() {
     let f = Fixture::new();
-    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(EMBER_SCOUT, 10), false)).unwrap();
+    let mut g = Game::new(
+        f.def(),
+        setup(deck(EMBER_SCOUT, 10), deck(EMBER_SCOUT, 10), false),
+    )
+    .unwrap();
     let v = g.view(Viewer::Player(0)).unwrap();
     assert_eq!(v.version, 0);
     let a = v.actions.expect("a player's view lists their actions");
@@ -1478,11 +1497,13 @@ fn players_get_their_available_actions_and_a_version() {
     // Every listed play really works.
     let first = a.play[0].instance;
     let mut copy = Game::replay(f.def(), g.record()).unwrap();
-    copy.apply(0, Command::play(first, Some("field".into()))).unwrap();
+    copy.apply(0, Command::play(first, Some("field".into())))
+        .unwrap();
 
     // A command chosen on an older view is refused and changes nothing.
     let version = v.version;
-    g.apply_at(0, Command::play(first, None), Some(version)).unwrap();
+    g.apply_at(0, Command::play(first, None), Some(version))
+        .unwrap();
     let hash = g.state_hash();
     let err = g.apply_at(0, Command::EndTurn, Some(version)).unwrap_err();
     assert!(matches!(err, EngineError::Stale { .. }), "{err}");
@@ -1493,7 +1514,11 @@ fn players_get_their_available_actions_and_a_version() {
 #[test]
 fn spectators_see_public_information_only() {
     let f = Fixture::new();
-    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false)).unwrap();
+    let mut g = Game::new(
+        f.def(),
+        setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false),
+    )
+    .unwrap();
     while g.state().phase != 2 {
         g.apply(0, Command::NextPhase).unwrap();
     }
@@ -1510,7 +1535,10 @@ fn spectators_see_public_information_only() {
     // Nothing in the view names a card in a hand.
     let json = serde_json::to_string(&v).unwrap();
     for id in &zone(&g, "hand", 1).cards {
-        assert!(!json.contains(&format!("\"instance\":{id},")), "hand card {id} leaked");
+        assert!(
+            !json.contains(&format!("\"instance\":{id},")),
+            "hand card {id} leaked"
+        );
     }
     assert!(!json.contains("Fireball"), "Player 2's hand is not named");
 }
@@ -1520,7 +1548,10 @@ fn seats_name_the_players_and_records_carry_versions() {
     let f = Fixture::new();
     let mut s = setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false);
     s.seats = vec![
-        Seat { name: "Ana".into(), key: None },
+        Seat {
+            name: "Ana".into(),
+            key: None,
+        },
         Seat::default(),
     ];
     let g = Game::new(f.def(), s).unwrap();
@@ -1560,6 +1591,7 @@ fn the_table_match_is_saved_and_resumes() {
             developer: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -1571,4 +1603,61 @@ fn the_table_match_is_saved_and_resumes() {
     Bench::clear_saved(&f.project);
     assert_eq!(Bench::saved(&f.project), None);
     assert!(Bench::resume(&f.project, &reg).is_err());
+}
+
+#[test]
+fn leaders_start_in_their_zone_and_can_be_played_from_it() {
+    let f = Fixture::new();
+    f.edit_rules(|r| {
+        r.zones.push(Zone {
+            id: "command".into(),
+            name: "Command zone".into(),
+            role: ZoneRole::Other,
+            visibility: Visibility::Public,
+            ordered: false,
+            shared: false,
+            max_cards: Some(1),
+        });
+        r.deck.leader = Some(LeaderRule {
+            label: "Commander".into(),
+            start_zone: "command".into(),
+            ..Default::default()
+        });
+    });
+    let mut s = setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), false);
+    s.leaders = vec![Some(EMBER_SCOUT.into()), None];
+    let mut g = Game::new(f.def(), s.clone()).unwrap();
+    // The leader is not shuffled into the deck.
+    assert_eq!(zone(&g, "command", 0).cards.len(), 1);
+    assert_eq!(zone(&g, "command", 1).cards.len(), 0);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
+    let leader = zone(&g, "command", 0).cards[0];
+    assert_eq!(g.state().leaders, vec![Some(leader), None]);
+    // Not playable from there unless the rule says so.
+    assert!(g.apply(0, Command::play(leader, None)).is_err());
+
+    f.edit_rules(|r| r.deck.leader.as_mut().unwrap().playable_from_start = true);
+    let mut g2 = Game::new(f.def(), s.clone()).unwrap();
+    let leader = zone(&g2, "command", 0).cards[0];
+    let view = g2.view(Viewer::Player(0)).unwrap();
+    assert!(view
+        .actions
+        .as_ref()
+        .unwrap()
+        .play
+        .iter()
+        .any(|p| p.instance == leader));
+    g2.apply(0, Command::play(leader, None)).unwrap();
+    assert!(zone(&g2, "field", 0).cards.contains(&leader));
+    // Once it has left its zone it is played like any other card.
+    assert!(zone(&g2, "command", 0).cards.is_empty());
+
+    // An unknown leader card is refused; no leader rule: the leader starts in hand.
+    let mut bad = s.clone();
+    bad.leaders = vec![Some("00000000-0000-4000-8000-000000000000".into()), None];
+    assert!(Game::new(f.def(), bad).is_err());
+    f.edit_rules(|r| r.deck.leader = None);
+    g = Game::new(f.def(), s).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 6);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
 }

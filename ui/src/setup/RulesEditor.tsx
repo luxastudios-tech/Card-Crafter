@@ -1,7 +1,7 @@
 // Editor for the project's game rules document.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { Asset, DeckCardFilter, DeckRule, DeckRules, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import type { Asset, DeckCardFilter, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
@@ -414,7 +414,119 @@ function tidyDeck(d: DeckRules): DeckRules {
   if (!out.allowedElements?.length) delete out.allowedElements;
   if (out.maxElements === null || out.maxElements === undefined) delete out.maxElements;
   if (!out.custom?.length) delete out.custom;
+  if (!out.leader) delete out.leader;
   return out;
+}
+
+/** Drop empty optional leader settings. */
+function tidyLeader(l: LeaderRule): LeaderRule {
+  const out: LeaderRule = { ...l };
+  const e = { ...(out.eligible ?? {}) };
+  if (!e.cardTypeIds?.length) delete e.cardTypeIds;
+  if (!e.rarityIds?.length) delete e.rarityIds;
+  if (!e.tags?.length) delete e.tags;
+  if (Object.keys(e).length) out.eligible = e;
+  else delete out.eligible;
+  if (!out.startZone) delete out.startZone;
+  if (!out.startZone) delete out.playableFromStart;
+  if (!out.alwaysAllowedElements?.length) delete out.alwaysAllowedElements;
+  for (const k of ["countsTowardSize", "playableFromStart", "matchElements", "onlyElementCosts"] as const) if (!out[k]) delete out[k];
+  if (!out.matchElements) {
+    delete out.onlyElementCosts;
+    delete out.alwaysAllowedElements;
+  }
+  return out;
+}
+
+/** A comma-separated list, committed when the field loses focus. */
+function ListInput({ label, value, disabled, onChange }: { label: string; value: string[]; disabled?: boolean; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join(", "));
+  useEffect(() => setText(value.join(", ")), [value.join("\u0000")]);
+  const commit = () => onChange([...new Set(text.split(",").map((t) => t.trim()).filter((t) => t.length > 0).map((t) => t.slice(0, 40)))]);
+  return (
+    <label>
+      {label}
+      <input value={text} disabled={disabled} placeholder="e.g. Legendary" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+    </label>
+  );
+}
+
+/** Toggle `id` in a list. */
+const toggle = (list: string[] | undefined, id: string, on: boolean) => (on ? [...(list ?? []).filter((x) => x !== id), id] : (list ?? []).filter((x) => x !== id));
+
+function LeaderEditor({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (l: LeaderRule | undefined) => void }) {
+  const l = rules.deck.leader;
+  const label = l?.label.trim() || "Leader";
+  const set = (patch: Partial<LeaderRule>) => l && onChange(tidyLeader({ ...l, ...patch }));
+  const eligible = l?.eligible ?? {};
+  return (
+    <div className="stack leader-rule" data-testid="leader-rule">
+      <Check label="Each deck has a leader card (like a commander)" checked={!!l} disabled={disabled} onChange={(on) => onChange(on ? { label: "Leader" } : undefined)} />
+      {l && (
+        <>
+          <div className="row wrap">
+            <label>
+              Name for the leader
+              <input value={l.label} maxLength={40} disabled={disabled} placeholder="Leader" onChange={(e) => onChange({ ...l, label: e.target.value })} />
+            </label>
+            <label>
+              The {label} starts the match in
+              <select value={l.startZone ?? ""} disabled={disabled} onChange={(e) => set({ startZone: e.target.value })}>
+                <option value="">the hand</option>
+                {rules.zones
+                  .filter((z) => z.role !== "hand" && z.role !== "deck")
+                  .map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+          <div className="row wrap">
+            {!!l.startZone && <Check label={`Can be played from there`} checked={!!l.playableFromStart} disabled={disabled} onChange={(v) => set({ playableFromStart: v })} />}
+            <Check label="Counts toward the deck size" checked={!!l.countsTowardSize} disabled={disabled} onChange={(v) => set({ countsTowardSize: v })} />
+          </div>
+          <p className="small">Which cards can be the {label} (nothing set = any card)</p>
+          <ListInput label="Tags it must have (comma separated)" value={eligible.tags ?? []} disabled={disabled} onChange={(tags) => set({ eligible: { ...eligible, tags } })} />
+          <p className="muted small">Tags come from tag fields, or the words of a one-line text field such as a Supertype of “Legendary”.</p>
+          {snap.cardTypes.length > 0 && (
+            <div className="row wrap" aria-label={`${label} card types`}>
+              <span className="small">Card type:</span>
+              {snap.cardTypes.map((t) => (
+                <Check key={t.id} label={t.name} checked={(eligible.cardTypeIds ?? []).includes(t.id)} disabled={disabled} onChange={(on) => set({ eligible: { ...eligible, cardTypeIds: toggle(eligible.cardTypeIds, t.id, on) } })} />
+              ))}
+            </div>
+          )}
+          {snap.rarities.length > 0 && (
+            <div className="row wrap" aria-label={`${label} rarities`}>
+              <span className="small">Rarity:</span>
+              {snap.rarities.map((r) => (
+                <Check key={r.id} label={r.name} checked={(eligible.rarityIds ?? []).includes(r.id)} disabled={disabled} onChange={(on) => set({ eligible: { ...eligible, rarityIds: toggle(eligible.rarityIds, r.id, on) } })} />
+              ))}
+            </div>
+          )}
+          {snap.elements.length > 0 && (
+            <>
+              <Check label={`Every card must match the ${label}'s elements`} checked={!!l.matchElements} disabled={disabled} onChange={(v) => set({ matchElements: v })} />
+              {l.matchElements && (
+                <div className="stack indent">
+                  <p className="muted small">A card's elements are its element fields and the elements in its element cost. Cards with no element are always allowed.</p>
+                  <Check label="Only check cards that have an elemental cost" checked={!!l.onlyElementCosts} disabled={disabled} onChange={(v) => set({ onlyElementCosts: v })} />
+                  <p className="small">Elements always allowed (exceptions)</p>
+                  <div className="row wrap" aria-label="Always allowed elements">
+                    {snap.elements.map((e) => (
+                      <Check key={e.id} label={e.name} checked={(l.alwaysAllowedElements ?? []).includes(e.id)} disabled={disabled} onChange={(on) => set({ alwaysAllowedElements: toggle(l.alwaysAllowedElements, e.id, on) })} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 const FILTER_KINDS: { key: keyof DeckCardFilter; label: string }[] = [
@@ -510,6 +622,8 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
           Add deck rule
         </button>
       </div>
+      <p className="small">Leader</p>
+      <LeaderEditor rules={rules} snap={snap} disabled={disabled} onChange={(leader) => change({ leader })} />
       <p className="muted small">The Deck Builder checks decks against these limits.</p>
     </>
   );

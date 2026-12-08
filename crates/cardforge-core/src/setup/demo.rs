@@ -27,6 +27,9 @@ pub struct DemoDeck {
     pub name: String,
     pub description: String,
     pub cards: Vec<DeckEntry>,
+    /// The deck's leader card, for games with a leader rule.
+    #[serde(default)]
+    pub leader_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]

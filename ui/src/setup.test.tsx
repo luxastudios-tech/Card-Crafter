@@ -278,6 +278,34 @@ describe("game setup", () => {
     expect(deck.custom).toEqual([{ name: "Spells", filter: { cardTypeId: "cf0de006-0000-4000-8000-000000000002" }, min: null, max: 3 }]);
   });
 
+  it("sets a leader rule with eligibility, element matching and exceptions", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(await screen.findByRole("checkbox", { name: /Each deck has a leader card/ }));
+    const box = screen.getByTestId("leader-rule");
+    const name = within(box).getByLabelText("Name for the leader");
+    await user.clear(name);
+    await user.type(name, "Commander");
+    await user.type(within(box).getByLabelText(/Tags it must have/), "Legendary, Hero");
+    await user.tab();
+    await user.click(within(within(box).getByLabelText("Commander card types")).getByRole("checkbox", { name: "Unit" }));
+    await user.selectOptions(within(box).getByLabelText(/starts the match in/), "Field");
+    await user.click(within(box).getByRole("checkbox", { name: "Can be played from there" }));
+    await user.click(within(box).getByRole("checkbox", { name: "Every card must match the Commander's elements" }));
+    await user.click(within(within(box).getByLabelText("Always allowed elements")).getByRole("checkbox", { name: "Shadow" }));
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].deck.leader).toEqual({
+      label: "Commander",
+      eligible: { tags: ["Legendary", "Hero"], cardTypeIds: ["cf0de006-0000-4000-8000-000000000001"] },
+      startZone: "field",
+      playableFromStart: true,
+      matchElements: true,
+      alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000005"],
+    });
+  });
+
   it("adds demo content to an empty project", async () => {
     const user = userEvent.setup();
     mockApi.getSetup.mockResolvedValueOnce(emptySnapshot());

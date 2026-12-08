@@ -131,6 +131,7 @@ impl World {
                 developer_mode: true,
                 seats: vec![],
                 always_ask: false,
+                leaders: vec![],
             },
         )
         .unwrap()
@@ -719,7 +720,11 @@ fn always_ask_turns_auto_pass_off_for_one_match() {
     setup.always_ask = true;
     let mut g = Game::new(w.def(), setup).unwrap();
     g.apply(0, Command::EndTurn).unwrap();
-    assert_eq!((g.state().turn, priority(&g)), (1, Some(1)), "Player 2 is asked even with nothing to play");
+    assert_eq!(
+        (g.state().turn, priority(&g)),
+        (1, Some(1)),
+        "Player 2 is asked even with nothing to play"
+    );
     g.apply(1, Command::Pass).unwrap();
     g.apply(0, Command::Pass).unwrap();
     assert_eq!(g.state().turn, 2);

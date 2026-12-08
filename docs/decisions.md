@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-08 | Leader rule (like a commander): the leader is stored apart from the deck's cards, counts as a copy for copy limits but toward size only if the creator says so, and starts in a creator-chosen zone instead of the deck | Requested by the project owner; keeps 60+1 decks natural while letting other games count it. A card's elements for matching are its element fields plus its element cost, so it works for games that use either; "only check cards with an elemental cost" covers games where only the cost matters |
 | 2026-12-07 | Phase 8 online multiplayer plan approved by the project owner: [plan](https://claude.ai/artifact/VdPfwiD3MreHhw2gM8FAx7). Its Phase 7 preparation is built into the table now: actions list, view versions, spectator view, seats, record versions, always ask, saved matches, one match connection, deterministic Lua | Owner review; online play can be added without rebuilding the table |
 | 2026-12-07 | Table design plan approved by the project owner as written ([plan](https://claude.ai/artifact/2CTnkg3WGtrsd4E3psH7XM)) | Owner review |
 | 2026-12-07 | Table designer is its own milestone before publishing (owner's choice). Designs are stored in `rules.table` as boxes in percent of a 16:9 table, for the viewer's side; the opponent's side mirrors unless designed separately | Published games carry their look; percent boxes keep a design identical at any window size; mirroring halves the work for symmetric games |

@@ -174,6 +174,7 @@ impl World {
                 developer_mode: true,
                 seats: vec![],
                 always_ask: false,
+                leaders: vec![],
             },
         )
         .unwrap()

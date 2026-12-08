@@ -89,8 +89,9 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
         onClick={() => ctx.onSelect(c)}
       >
         {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
-        {(c.faceDown && !c.hidden) || c.token || Object.keys(c.counters).length > 0 ? (
+        {(c.faceDown && !c.hidden) || c.token || c.leader || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
+            {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
             {c.faceDown && !c.hidden && <span className="badge">face down</span>}
             {c.token && <span className="badge">token</span>}
             {Object.entries(c.counters).map(([k, n]) => (
