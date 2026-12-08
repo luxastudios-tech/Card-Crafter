@@ -373,10 +373,10 @@ fn read_from<R: Read + Seek>(r: R) -> CoreResult<VerifiedGame> {
     let sig_raw = files
         .remove(SIGNATURE_FILE)
         .ok_or_else(|| refuse(format!("{MODIFIED} (it is not signed)")))?;
-    let sig: SignatureFile =
-        serde_json::from_slice(&sig_raw).map_err(|_| refuse(format!("{MODIFIED} (damaged signature)")))?;
-    let manifest: GameManifest = serde_json::from_slice(&raw)
-        .map_err(|e| refuse(format!("game.json is not valid: {e}")))?;
+    let sig: SignatureFile = serde_json::from_slice(&sig_raw)
+        .map_err(|_| refuse(format!("{MODIFIED} (damaged signature)")))?;
+    let manifest: GameManifest =
+        serde_json::from_slice(&raw).map_err(|e| refuse(format!("game.json is not valid: {e}")))?;
     if sig.algorithm != "ed25519"
         || sig.public_key != manifest.publisher.public_key
         || !key::verify(&manifest.publisher.public_key, &raw, &sig.signature)

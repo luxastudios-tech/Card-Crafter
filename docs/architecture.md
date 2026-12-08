@@ -10,7 +10,7 @@ Tauri shell            (crates/cardforge-app)   commands.rs, protocol.rs, state.
       │  plain Rust calls
       ▼
 cardforge-core         (crates/cardforge-core)  no Tauri, no UI dependencies
-  config      project      db      assets      backup      extensions      scripting      engine      addons
+  config      project      db      assets      backup      extensions      scripting      engine      addons      publish
       │
       ▼
 User data on disk: config.json, project folders (project.json + game.db + assets/), CustomEffects/
@@ -29,6 +29,7 @@ User data on disk: config.json, project folders (project.json + game.db + assets
 | Module | Responsibility | Docs |
 | --- | --- | --- |
 | `addons` | `.cfaddon` packages: manifest, safe reader, checks, install with conflict choices and preview, export with stable keys, three-way updates and removal, provenance, the demo as an official addon | [addons.md](addons.md) |
+| `publish` | Signed `.cfgame` packages: publisher key (Ed25519) with backup and restore, pre-publish checks, the signed package format and its reader, installing a published game into a fresh project, update rules | [publishing.md](publishing.md) |
 | `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |
 | `project` | Create, open, save, duplicate, list and validate projects; single-writer lock | [project-format.md](project-format.md) |
 | `db` | Per-project SQLite: connection, migrations, transactions, integrity checks | [database.md](database.md) |

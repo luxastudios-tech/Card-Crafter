@@ -52,6 +52,9 @@ fn refuse(msg: impl Into<String>) -> CoreError {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PublishRequest {
+    /// The game id, like `author.game-name`. Only used until the first
+    /// publish or addon export; after that the id is fixed.
+    pub game_id: String,
     pub name: String,
     pub version: String,
     pub description: String,
@@ -94,6 +97,8 @@ pub struct PublishDefaults {
     pub request: PublishRequest,
     /// Fixed after the first publish (or addon export), so updates replace the installed game.
     pub game_id: String,
+    /// False once the id is fixed (after the first publish or addon export).
+    pub game_id_editable: bool,
     pub previous_version: Option<String>,
     pub last_published_at: Option<String>,
     pub last_package_hash: Option<String>,
@@ -119,6 +124,7 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         s.game_id.clone()
     };
     let mut request = s.request.clone();
+    request.game_id = game_id.clone();
     if request.name.trim().is_empty() {
         request.name = project.manifest().name.clone();
         request.description = project.manifest().description.clone();
@@ -136,6 +142,7 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
     Ok(PublishDefaults {
         request,
         game_id,
+        game_id_editable: s.game_id.is_empty() && !addon.exported_before,
         previous_version: s.last_version,
         last_published_at: s.last_published_at,
         last_package_hash: s.last_package_hash,
@@ -162,7 +169,12 @@ impl PublishCheck {
     }
 }
 
-fn export_request(project: &Project, game_id: &str, req: &PublishRequest, author: &str) -> CoreResult<ExportRequest> {
+fn export_request(
+    project: &Project,
+    game_id: &str,
+    req: &PublishRequest,
+    author: &str,
+) -> CoreResult<ExportRequest> {
     let conn = project.db().conn();
     let state = State::load(&conn)?;
     let items: Vec<ItemRef> = SetupKind::ALL
@@ -206,15 +218,21 @@ pub fn check(
     req: &PublishRequest,
 ) -> CoreResult<PublishCheck> {
     let d = defaults(project)?;
+    let game_id = if d.game_id_editable && !req.game_id.trim().is_empty() {
+        req.game_id.trim().to_string()
+    } else {
+        d.game_id.clone()
+    };
     let mut c = PublishCheck {
-        game_id: d.game_id.clone(),
+        game_id: game_id.clone(),
         has_key: key.is_some(),
         ..Default::default()
     };
     let name = req.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
-        c.errors
-            .push(format!("the game needs a name of 1 to {MAX_NAME} characters"));
+        c.errors.push(format!(
+            "the game needs a name of 1 to {MAX_NAME} characters"
+        ));
     }
     if req.description.chars().count() > MAX_DESCRIPTION {
         c.errors.push(format!(
@@ -246,7 +264,11 @@ pub fn check(
     }
     let conn = project.db().conn();
     let state = State::load(&conn)?;
-    let live: Vec<_> = state.cards.iter().filter(|x| x.deleted_at.is_none()).collect();
+    let live: Vec<_> = state
+        .cards
+        .iter()
+        .filter(|x| x.deleted_at.is_none())
+        .collect();
     c.cards = live.len();
     if live.is_empty() {
         c.errors.push("the project has no cards to publish".into());
@@ -276,9 +298,9 @@ pub fn check(
 
     // Decks.
     match req.deck_mode {
-        DeckMode::Premade if req.decks.is_empty() => c.errors.push(
-            "pick at least one premade deck, or let players build their own decks".into(),
-        ),
+        DeckMode::Premade if req.decks.is_empty() => c
+            .errors
+            .push("pick at least one premade deck, or let players build their own decks".into()),
         DeckMode::Builder if req.decks.is_empty() => c
             .warnings
             .push("players start with no decks and must build their own".into()),
@@ -292,7 +314,8 @@ pub fn check(
         let deck = match decks::get(project.db(), id) {
             Ok(d) => d,
             Err(_) => {
-                c.errors.push(format!("the deck with id {id} no longer exists"));
+                c.errors
+                    .push(format!("the deck with id {id} no longer exists"));
                 continue;
             }
         };
@@ -312,7 +335,9 @@ pub fn check(
     if let Some(id) = &req.cover_asset_id {
         match cover_bytes(project, id) {
             Ok(_) => {}
-            Err(e) => c.errors.push(format!("cover: {}", crate::addons::message(e))),
+            Err(e) => c
+                .errors
+                .push(format!("cover: {}", crate::addons::message(e))),
         }
     }
 
@@ -328,7 +353,7 @@ pub fn check(
     }
     let ereq = export_request(
         project,
-        &d.game_id,
+        &game_id,
         &content_req,
         key.map(|k| k.name()).unwrap_or(""),
     )?;
@@ -376,10 +401,11 @@ pub struct PublishResult {
 pub fn default_path(project: &Project, req: &PublishRequest) -> PathBuf {
     let s = export::slug(&req.name);
     let name = if s.is_empty() { "game".to_string() } else { s };
-    project
-        .root()
-        .join("exports")
-        .join(format!("{name}-{}.{}", req.version.trim(), game::EXTENSION))
+    project.root().join("exports").join(format!(
+        "{name}-{}.{}",
+        req.version.trim(),
+        game::EXTENSION
+    ))
 }
 
 /// Publish the game. Nothing is written unless every check passes and the
@@ -575,7 +601,11 @@ pub fn install_game(
         let card_id = |key: &str| -> CoreResult<String> {
             ids.get(&("card".to_string(), key.to_string()))
                 .cloned()
-                .ok_or_else(|| refuse(format!("the game names a card \"{key}\" it does not contain")))
+                .ok_or_else(|| {
+                    refuse(format!(
+                        "the game names a card \"{key}\" it does not contain"
+                    ))
+                })
         };
         for (key, layout) in &game.faces.layouts {
             let id = card_id(key)?;

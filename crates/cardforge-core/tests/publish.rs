@@ -198,7 +198,10 @@ fn published() -> Published {
         .find(|c| c.name == "Fireball")
         .unwrap();
     let mut layout = serde_json::Map::new();
-    layout.insert("name".into(), json!({ "fontSize": 30.0, "text": "FIREBALL!" }));
+    layout.insert(
+        "name".into(),
+        json!({ "fontSize": 30.0, "text": "FIREBALL!" }),
+    );
     cards::save(
         &project,
         cards::CardInput {
@@ -240,14 +243,25 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
     assert_eq!(g.decks.len(), 2);
     assert!(g.package_hash.starts_with("sha256:"));
     // Reading the same bytes again gives the same package hash.
-    assert_eq!(game::read_bytes(&p.bytes).unwrap().package_hash, g.package_hash);
+    assert_eq!(
+        game::read_bytes(&p.bytes).unwrap().package_hash,
+        g.package_hash
+    );
 
     let target = tempfile::tempdir().unwrap();
     let installed = publish::install_game(&g, target.path(), &sandbox()).unwrap();
     let (a, b) = (game_data(&installed.project), game_data(&p.project));
     if a != b {
-        std::fs::write("/tmp/pub_installed.json", serde_json::to_string_pretty(&a).unwrap()).unwrap();
-        std::fs::write("/tmp/pub_source.json", serde_json::to_string_pretty(&b).unwrap()).unwrap();
+        std::fs::write(
+            "/tmp/pub_installed.json",
+            serde_json::to_string_pretty(&a).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            "/tmp/pub_source.json",
+            serde_json::to_string_pretty(&b).unwrap(),
+        )
+        .unwrap();
         panic!("the reopened game differs; see /tmp/pub_*.json");
     }
 
@@ -292,7 +306,9 @@ fn a_changed_byte_is_refused() {
     let p = published();
     // A deck list changed after publishing.
     let bad = edit(&p.bytes, "content/decks.json", |b| {
-        let s = String::from_utf8(b.clone()).unwrap().replacen("\"count\": 2", "\"count\": 3", 1);
+        let s = String::from_utf8(b.clone())
+            .unwrap()
+            .replacen("\"count\": 2", "\"count\": 3", 1);
         *b = s.into_bytes();
     });
     let e = message(game::read_bytes(&bad).unwrap_err());
@@ -307,14 +323,19 @@ fn a_changed_byte_is_refused() {
 
     // The manifest itself edited (a new name) without the key.
     let bad = edit(&p.bytes, "game.json", |b| {
-        let s = String::from_utf8(b.clone()).unwrap().replace("Five Realms", "My Realms");
+        let s = String::from_utf8(b.clone())
+            .unwrap()
+            .replace("Five Realms", "My Realms");
         *b = s.into_bytes();
     });
     let e = message(game::read_bytes(&bad).unwrap_err());
     assert!(e.contains("signature does not match"), "{e}");
 
     // The signature removed.
-    let files: Vec<_> = unzip(&p.bytes).into_iter().filter(|(n, _)| n != "game.sig").collect();
+    let files: Vec<_> = unzip(&p.bytes)
+        .into_iter()
+        .filter(|(n, _)| n != "game.sig")
+        .collect();
     assert!(message(game::read_bytes(&rezip(&files)).unwrap_err()).contains("not signed"));
 
     // An extra file added.
@@ -331,7 +352,12 @@ fn a_different_key_cannot_pass_as_the_publisher_or_update_the_game() {
 
     // Claiming the original publisher's key with another key's signature.
     let mut files = unzip(&p.bytes);
-    let raw = files.iter().find(|(n, _)| n == "game.json").unwrap().1.clone();
+    let raw = files
+        .iter()
+        .find(|(n, _)| n == "game.json")
+        .unwrap()
+        .1
+        .clone();
     for (n, b) in files.iter_mut() {
         if n == "game.sig" {
             *b = serde_json::to_vec(&SignatureFile {
@@ -371,14 +397,30 @@ fn a_newer_format_asks_for_a_newer_cardforge() {
     let p = published();
     let k = &p.key;
     for (what, f) in [
-        ("game format", Box::new(|m: &mut GameManifest| m.format_version = 99) as Box<dyn Fn(&mut GameManifest)>),
-        ("rules engine", Box::new(|m: &mut GameManifest| m.compatibility.engine_rules_version = 99)),
-        ("version 99.0.0", Box::new(|m: &mut GameManifest| m.compatibility.min_app_version = "99.0.0".into())),
-        ("content format", Box::new(|m: &mut GameManifest| m.compatibility.content_format = 99)),
+        (
+            "game format",
+            Box::new(|m: &mut GameManifest| m.format_version = 99)
+                as Box<dyn Fn(&mut GameManifest)>,
+        ),
+        (
+            "rules engine",
+            Box::new(|m: &mut GameManifest| m.compatibility.engine_rules_version = 99),
+        ),
+        (
+            "version 99.0.0",
+            Box::new(|m: &mut GameManifest| m.compatibility.min_app_version = "99.0.0".into()),
+        ),
+        (
+            "content format",
+            Box::new(|m: &mut GameManifest| m.compatibility.content_format = 99),
+        ),
     ] {
         let bytes = resign(&p.bytes, k, |m| f(m));
         let e = message(game::read_bytes(&bytes).unwrap_err());
-        assert!(e.contains("newer CardForge") && e.contains(what), "{what}: {e}");
+        assert!(
+            e.contains("newer CardForge") && e.contains(what),
+            "{what}: {e}"
+        );
     }
     let e = message(game::read_bytes(b"not a zip").unwrap_err());
     assert!(e.contains("not a CardForge game"), "{e}");
@@ -400,11 +442,25 @@ fn checks_block_a_publish_and_nothing_is_written() {
     let mut req = request(&project);
     req.decks.clear();
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
-    assert!(c.errors.iter().any(|e| e.contains("at least one premade deck")));
+    assert!(c
+        .errors
+        .iter()
+        .any(|e| e.contains("at least one premade deck")));
     req.deck_mode = DeckMode::Builder;
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
     assert!(c.ok(), "{:?}", c.errors);
     assert!(c.warnings.iter().any(|w| w.contains("build their own")));
+
+    // The game id can be chosen before the first publish, and must be valid.
+    assert!(publish::defaults(&project).unwrap().game_id_editable);
+    let mut req = request(&project);
+    req.game_id = "Bad Id".into();
+    let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
+    assert!(c.errors.iter().any(|e| e.contains("Bad Id")), "{:?}", c.errors);
+    req.game_id = "studio.five-realms".into();
+    let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
+    assert!(c.ok(), "{:?}", c.errors);
+    assert_eq!(c.game_id, "studio.five-realms");
 
     // Bad version and name.
     let mut req = request(&project);
@@ -417,26 +473,47 @@ fn checks_block_a_publish_and_nothing_is_written() {
     project
         .db()
         .conn()
-        .execute("UPDATE cards SET template_version = 0 WHERE name = 'Fireball'", [])
+        .execute_batch(
+            "INSERT INTO template_versions(template_id, version, data, note, created_at)
+               SELECT template_id, 2, data, 'v2', created_at FROM template_versions WHERE version = 1;
+             UPDATE cards SET template_version = 1 WHERE name = 'Fireball';",
+        )
         .unwrap();
     let c = publish::check(&project, &reg, Some(&key), &request(&project)).unwrap();
-    assert!(c.errors.iter().any(|e| e.contains("Fireball") && e.contains("older version")), "{:?}", c.errors);
+    assert!(
+        c.errors
+            .iter()
+            .any(|e| e.contains("Fireball") && e.contains("older version")),
+        "{:?}",
+        c.errors
+    );
     let r = request(&project);
     let e = publish::publish(&mut project, &reg, &sandbox(), &key, &r, None).unwrap_err();
     assert!(message(e).contains("not published"));
-    assert!(!project.root().join("exports").exists() || std::fs::read_dir(project.root().join("exports")).unwrap().next().is_none());
+    assert!(
+        !project.root().join("exports").exists()
+            || std::fs::read_dir(project.root().join("exports"))
+                .unwrap()
+                .next()
+                .is_none()
+    );
     project
         .db()
         .conn()
-        .execute("UPDATE cards SET template_version = NULL WHERE name = 'Fireball'", [])
+        .execute("DELETE FROM template_versions WHERE version = 2", [])
         .unwrap();
 
     // Publish, then the same version again is refused, and the next one is suggested.
     let req = request(&project);
     publish::publish(&mut project, &reg, &sandbox(), &key, &req, None).unwrap();
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
-    assert!(c.errors.iter().any(|e| e.contains("not newer")), "{:?}", c.errors);
+    assert!(
+        c.errors.iter().any(|e| e.contains("not newer")),
+        "{:?}",
+        c.errors
+    );
     let d = publish::defaults(&project).unwrap();
+    assert!(!d.game_id_editable, "the id is fixed after the first publish");
     assert_eq!(d.request.version, "1.0.1");
     assert_eq!(d.previous_version.as_deref(), Some("1.0.0"));
     assert_eq!(d.request.decks, req.decks, "the deck choice is remembered");

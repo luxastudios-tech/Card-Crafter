@@ -1360,3 +1360,59 @@ export interface ExportResult {
   plan: ExportPlan;
   report: AddonReport;
 }
+
+// ------------------------------------------------------------------ publish
+
+export type DeckMode = "premade" | "builder";
+
+export interface PublishRequest {
+  gameId: string;
+  name: string;
+  version: string;
+  description: string;
+  decks: string[];
+  deckMode: DeckMode;
+  coverAssetId: string | null;
+}
+
+export interface PublishDefaults {
+  request: PublishRequest;
+  gameId: string;
+  gameIdEditable: boolean;
+  previousVersion: string | null;
+  lastPublishedAt: string | null;
+  lastPackageHash: string | null;
+}
+
+export interface PublisherKeyInfo {
+  name: string;
+  publicKey: string;
+  fingerprint: string;
+  createdAt: string;
+  backedUpAt: string | null;
+}
+
+export interface PublishScreen {
+  defaults: PublishDefaults;
+  key: PublisherKeyInfo | null;
+}
+
+export interface PublishCheck {
+  errors: string[];
+  warnings: string[];
+  cards: number;
+  decks: number;
+  assets: number;
+  effects: number;
+  gameId: string;
+  hasKey: boolean;
+}
+
+export interface PublishResult {
+  path: string;
+  gameId: string;
+  version: string;
+  packageHash: string;
+  publisher: PublisherKeyInfo;
+  check: PublishCheck;
+}

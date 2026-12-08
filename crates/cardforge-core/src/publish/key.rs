@@ -76,8 +76,7 @@ pub struct KeyInfo {
 /// SHA-256 in groups of four.
 pub fn fingerprint(public_key: &str) -> String {
     let h = hex::encode(Sha256::digest(public_key.as_bytes()));
-    h[..16]
-        .as_bytes()
+    h.as_bytes()[..16]
         .chunks(4)
         .map(|c| std::str::from_utf8(c).unwrap_or_default())
         .collect::<Vec<_>>()
