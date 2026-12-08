@@ -530,6 +530,7 @@ export function TemplateDesigner() {
               c={selected}
               doc={doc}
               fields={fields}
+              keywords={snap.keywords.map((k) => k.name)}
               assets={assets}
               disabled={readOnly}
               onChange={(c) => updateComponent(c, selected.id)}

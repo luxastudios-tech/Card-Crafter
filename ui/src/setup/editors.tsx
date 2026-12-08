@@ -10,6 +10,7 @@ import type {
   KeywordKind,
   KeywordParam,
   KeywordParamKind,
+  PlayFace,
   RarityData,
   RequirementData,
   ResourceData,
@@ -275,6 +276,15 @@ export function KeywordEditor({ data, onChange, snap, disabled }: EditorProps<Ke
         <input value={data.reminderText} maxLength={200} disabled={disabled} onChange={(e) => onChange({ ...data, reminderText: e.target.value })} placeholder="Short text shown on cards" />
       </label>
       <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
+      <label>
+        Cards with this keyword are played
+        <select aria-label="Keyword play face" value={data.playFace ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, playFace: e.target.value ? (e.target.value as PlayFace) : undefined })}>
+          <option value="">As their card type says</option>
+          <option value="up">Face up</option>
+          <option value="down">Face down</option>
+          <option value="choice">Face up or face down, as the player chooses</option>
+        </select>
+      </label>
       <fieldset className="ability-block">
         <legend>Values per card</legend>
         <KeywordParamsEditor value={params} disabled={disabled} onChange={(p) => onChange({ ...data, parameters: p.length ? p : undefined })} />
@@ -588,6 +598,19 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
           </select>
         </label>
         {data.speed === "response" && !snap.rules.turn.responses?.enabled && <p className="muted small">Responding is off in Rules, so these cards are played like normal cards until it is turned on.</p>}
+        <label>
+          Played
+          <select aria-label="Played face up or down" value={data.playFace ?? "up"} disabled={disabled} onChange={(e) => onChange({ ...data, playFace: e.target.value === "up" ? undefined : (e.target.value as PlayFace) })}>
+            <option value="up">Face up</option>
+            <option value="down">Face down (traps, hidden cards)</option>
+            <option value="choice">Face up or face down, as the player chooses</option>
+          </select>
+        </label>
+        {snap.rules.faceDown?.enabled === false ? (
+          <p className="muted small">Face-down cards are turned off in Rules, so every card is played face up.</p>
+        ) : (
+          <p className="muted small">A keyword on a card can change this, for example a &quot;Hidden&quot; keyword set to face down.</p>
+        )}
       </fieldset>
       {data.fields.some((f) => f.kind === "elementCost") && (
         <fieldset>

@@ -252,7 +252,13 @@ export interface CardTypeData {
   afterPlay?: string;
   /** When cards of this type can be played (with responses on); missing = normal. */
   speed?: Speed;
+  /** Face up (missing), face down, or the player's choice. Keywords can change it. */
+  playFace?: PlayFace;
 }
+
+export type PlayFace = "up" | "down" | "choice";
+export type DrawMode = "automatic" | "manual";
+export type CostStyle = "auto" | "repeat" | "number";
 
 /** Normal: on your own turn with nothing waiting. Response: also in response. */
 export type Speed = "normal" | "response";
@@ -305,6 +311,8 @@ export interface KeywordData {
   /** Values the keyword takes per card, such as the 2 in "Cheaper 2". */
   parameters?: KeywordParam[];
   behavior: Ability[] | null;
+  /** Cards with this keyword are played this way, whatever their card type says. */
+  playFace?: PlayFace | null;
 }
 
 export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";
@@ -482,7 +490,8 @@ export interface GameRules {
   phases: Phase[];
   setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules };
+  /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -491,6 +500,8 @@ export interface GameRules {
   elementPayment?: ElementPayment;
   /** How the game table shows zones, the card back and the table's look. */
   table?: TableLayout;
+  /** Face-down cards: allowed at all (default true), and whether players may reveal their own (default true). */
+  faceDown?: { enabled: boolean; reveal: boolean };
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
@@ -825,6 +836,8 @@ export interface Component {
   fit: "cover" | "contain" | "stretch";
   crop: Crop;
   field: string | null;
+  /** Cost: repeat the symbol per point, or one symbol with the number; missing = auto. */
+  costStyle?: CostStyle;
 }
 
 export interface TemplateData {
@@ -902,13 +915,17 @@ export interface MatchPlayerView {
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
-  play: { instance: number; zones: string[] }[];
+  play: { instance: number; zones: string[]; face?: PlayFace }[];
   activate: { instance: number; ability: string }[];
   pass: boolean;
   nextPhase: boolean;
   endTurn: boolean;
   choose: boolean;
   concede: boolean;
+  /** Manual draw: may draw a card from their deck now. */
+  draw?: boolean;
+  /** Face-down cards they may turn face up now. */
+  reveal?: number[];
 }
 export interface MatchKeywordView {
   id: string;
@@ -943,6 +960,8 @@ export interface MatchCardView {
   hidden: boolean;
   /** The card is its owner's leader (games with a leader rule). */
   leader?: boolean;
+  /** How it would be played (card type and keywords); missing for hidden cards. */
+  playFace?: PlayFace;
 }
 export interface MatchZoneView {
   zone: string;
@@ -1000,6 +1019,10 @@ export interface MatchView {
   /** Accepted commands so far; sent back with each command. */
   version: number;
   actions?: MatchActions;
+  /** How cards are drawn; `left`: what the active player may still draw themselves now. */
+  draw?: { mode: DrawMode; limit: number; left: number };
+  /** Whether players may turn their own face-down cards face up. */
+  reveal?: boolean;
 }
 export interface BenchView {
   view: MatchView;
@@ -1028,6 +1051,8 @@ export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
   | { type: "pass" }
+  | { type: "drawCard" }
+  | { type: "reveal"; instance: number }
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }

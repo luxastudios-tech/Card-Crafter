@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
+import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { scanKeywords } from "../render/resolve";
@@ -240,6 +241,9 @@ function KeywordHint({ text, snap }: { text: string; snap: SetupSnapshot }) {
   );
 }
 
+/** Keywords, suggested after "{" in card text. */
+const keywordSuggestions = (snap: SetupSnapshot): BraceSuggestion[] => snap.keywords.map((k) => ({ key: k.name, hint: k.data.reminderText || "keyword" }));
+
 export function FieldInput({ field, value, onChange, snap, assets, disabled, label }: FieldInputProps) {
   const name = label ?? field.label;
   const opt = (v: string) => onChange(v === "" ? undefined : v);
@@ -251,9 +255,9 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
       return (
         <div className="stack tight">
           {field.kind === "text" ? (
-            <input aria-label={name} value={text} maxLength={max} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)} />
+            <BraceInput aria-label={name} value={text} maxLength={max} disabled={disabled} suggestions={keywordSuggestions(snap)} onValueChange={(v) => onChange(v || undefined)} />
           ) : (
-            <textarea aria-label={name} rows={4} value={text} maxLength={max} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)} />
+            <BraceInput multiline aria-label={name} rows={4} value={text} maxLength={max} disabled={disabled} suggestions={keywordSuggestions(snap)} onValueChange={(v) => onChange(v || undefined)} />
           )}
           {!label && <LengthHint field={field} value={text} />}
           {!label && <KeywordHint text={text} snap={snap} />}

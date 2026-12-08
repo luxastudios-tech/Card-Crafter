@@ -49,6 +49,19 @@ pub struct MatchView {
     /// For a player's own view: what they may do right now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<super::actions::Actions>,
+    /// How the turn's cards are drawn, and how many the active player may
+    /// still draw from their deck now (manual draw; 0 otherwise).
+    pub draw: DrawView,
+    /// Whether players may turn their own face-down cards face up.
+    pub reveal: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawView {
+    pub mode: crate::setup::model::DrawMode,
+    pub limit: u32,
+    pub left: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -184,6 +197,10 @@ pub struct CardView {
     /// The card is its owner's leader (games with a leader rule).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub leader: bool,
+    /// How it would be played: face up, face down or the player's choice
+    /// (card type and keywords). Empty for hidden cards.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_face: Option<crate::setup::model::PlayFace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -397,6 +414,12 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             .collect(),
         version: 0,
         actions: None,
+        draw: DrawView {
+            mode: def.rules.turn.draw_mode,
+            limit: def.rules.turn.draw_per_turn,
+            left: super::manual_draws_left(def, s),
+        },
+        reveal: def.rules.face_down.enabled && def.rules.face_down.reveal,
     }
 }
 
@@ -455,6 +478,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         face_down: true,
         hidden: true,
         leader: false,
+        play_face: None,
     }
 }
 
@@ -528,6 +552,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         face_down: i.face_down,
         hidden: false,
         leader: false,
+        play_face: Some(super::values::play_face(def, i)),
     }
 }
 

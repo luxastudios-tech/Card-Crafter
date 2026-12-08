@@ -259,6 +259,31 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
   });
 
+  it("sets manual drawing and face-down rules", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.selectOptions(await screen.findByLabelText("Draw mode"), "manual");
+    await user.click(screen.getByLabelText("Draw any cards left when the draw phase ends"));
+    expect(screen.getByText(/Cards they do not draw are skipped/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Players may reveal/));
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const saved = mockApi.saveRules.mock.calls[0][0];
+    expect(saved.turn).toMatchObject({ drawMode: "manual", drawRequired: false });
+    expect(saved.faceDown).toEqual({ enabled: true, reveal: false });
+  });
+
+  it("sets how a card type and a keyword are played", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Spell/ }));
+    await user.selectOptions(await screen.findByLabelText("Played face up or down"), "down");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Spell" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveSetupItem.mock.calls[0][1].data.playFace).toBe("down");
+  });
+
   it("sets deck-building limits and custom deck rules", async () => {
     const user = userEvent.setup();
     await openSetup();

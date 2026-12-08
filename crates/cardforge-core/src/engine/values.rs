@@ -298,3 +298,31 @@ pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
         .flat_map(super::def::strings)
         .collect()
 }
+
+/// How this card is put into play: its keywords (also granted ones) first,
+/// then its card type. Face down wins over "choice", which wins over face
+/// up. With face-down cards off in the rules, always face up.
+pub fn play_face(def: &GameDef, inst: &CardInstance) -> crate::setup::model::PlayFace {
+    use crate::setup::model::PlayFace;
+    if !def.rules.face_down.enabled {
+        return PlayFace::Up;
+    }
+    let from_keywords: Vec<PlayFace> = keywords(def, inst)
+        .iter()
+        .filter_map(|(k, _)| def.keyword(k).and_then(|d| d.play_face))
+        .collect();
+    if from_keywords.contains(&PlayFace::Down) {
+        return PlayFace::Down;
+    }
+    if from_keywords.contains(&PlayFace::Choice) {
+        return PlayFace::Choice;
+    }
+    if from_keywords.contains(&PlayFace::Up) {
+        return PlayFace::Up;
+    }
+    def.cards
+        .get(&inst.card_id)
+        .and_then(|c| def.card_types.get(&c.card_type_id))
+        .map(|(_, t)| t.play_face)
+        .unwrap_or_default()
+}

@@ -1,12 +1,13 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
 import { SIZE_PRESETS, type FieldOption } from "./model";
+import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -292,6 +293,21 @@ function IconPicker({ value, images, onChange, disabled }: { value: string | nul
   );
 }
 
+/** What "{" suggests in template text: placeholders, the card type's fields, then keywords. */
+export function textSuggestions(fields: FieldOption[], bound: boolean, keywords: string[]): BraceSuggestion[] {
+  const out: BraceSuggestion[] = [];
+  const add = (key: string, hint: string) => {
+    if (key && !out.some((x) => x.key.toLowerCase() === key.toLowerCase())) out.push({ key, hint });
+  };
+  if (bound) add("value", "the chosen card field");
+  add("name", "card name");
+  add("type", "card type");
+  add("element", "all elements");
+  for (const f of fields) add(f.id, f.label);
+  for (const k of keywords) add(k, "keyword (shown in bold)");
+  return out;
+}
+
 function fieldSelect(label: string, value: string | null, options: FieldOption[], onChange: (v: string | null) => void, disabled?: boolean, emptyLabel = "—") {
   return (
     <label>
@@ -317,6 +333,7 @@ export function ComponentProperties({
   fields,
   assets,
   disabled,
+  keywords = [],
 }: {
   c: Component;
   doc: TemplateData;
@@ -326,8 +343,11 @@ export function ComponentProperties({
   fields: FieldOption[];
   assets: Asset[];
   disabled?: boolean;
+  /** Keyword names, suggested after "{" in text. */
+  keywords?: string[];
 }) {
   const set = (p: Partial<Component>) => onChange({ ...c, ...p });
+  const braceSuggestions = textSuggestions(fields, !!c.field, keywords);
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const align = (how: string) => {
     const pos: Record<string, Partial<Component>> = {
@@ -377,10 +397,10 @@ export function ComponentProperties({
           {fieldSelect("Card field", c.field, fields, (field) => set({ field, name: c.name === "Field" || fields.some((f) => f.label === c.name) ? fields.find((f) => f.id === field)?.label ?? c.name : c.name }), disabled, "None (your own text)")}
           <label>
             {c.field ? "Format (optional)" : "Text"}
-            <input aria-label={c.field ? "Format" : "Text"} value={c.text} maxLength={5000} disabled={disabled} placeholder={c.field ? "{value}" : ""} onChange={(e) => set({ text: e.target.value })} />
+            <BraceInput aria-label={c.field ? "Format" : "Text"} value={c.text} maxLength={5000} disabled={disabled} placeholder={c.field ? "{value}" : "Type { to insert a card value"} suggestions={braceSuggestions} onValueChange={(text) => set({ text })} />
           </label>
           <small className="muted">
-            {c.field ? "Leave empty to show the value as is, or write e.g. +{value}. " : ""}Insert card values with {"{name}"}, {"{type}"}, {"{element}"} or any field key in braces.
+            {c.field ? "Leave empty to show the value as is, or write e.g. +{value}. " : ""}Type {"{"} to pick a card value: {"{name}"}, {"{type}"}, {"{element}"}, any field key, or a keyword.
           </small>
         </fieldset>
       )}
@@ -412,6 +432,16 @@ export function ComponentProperties({
       )}
       {c.kind === "elementIcons" && fieldSelect("Element field", c.field, fields.filter((f) => f.kind === "element" || f.kind === "elementCost"), (field) => set({ field }), disabled, "First element field")}
       {c.kind === "cost" && fieldSelect("Cost field", c.field, fields.filter((f) => f.kind === "cost" || f.kind === "elementCost"), (field) => set({ field }), disabled, "First cost field")}
+      {c.kind === "cost" && (
+        <label>
+          Show amounts as
+          <select aria-label="Cost style" value={c.costStyle ?? "auto"} disabled={disabled} onChange={(e) => set({ costStyle: e.target.value === "auto" ? undefined : (e.target.value as CostStyle) })}>
+            <option value="auto">Automatic: element costs repeat the icon (up to 4), others show a number</option>
+            <option value="repeat">Repeated icons: 3 Fire shows three Fire icons (up to 10)</option>
+            <option value="number">Number in the icon: 3 Fire shows one Fire icon with a 3</option>
+          </select>
+        </label>
+      )}
       {c.kind === "keywords" && fieldSelect("Keywords field", c.field, fields.filter((f) => f.kind === "keywords"), (field) => set({ field }), disabled, "First keywords field")}
       {(c.kind === "elementIcons" || c.kind === "cost") && (
         <div className="row wrap">
