@@ -50,4 +50,14 @@ export const dialogs = {
   async saveAddon(defaultName: string): Promise<string | null> {
     return save({ title: "Export addon", defaultPath: defaultName, filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
   },
+  async saveGame(defaultName: string): Promise<string | null> {
+    return save({ title: "Publish game", defaultPath: defaultName, filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
+  },
+  async saveKeyBackup(defaultName: string): Promise<string | null> {
+    return save({ title: "Back up publisher key", defaultPath: defaultName, filters: [{ name: "CardForge publisher key", extensions: ["cfkey"] }] });
+  },
+  async pickKeyBackup(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Restore publisher key", filters: [{ name: "CardForge publisher key", extensions: ["cfkey"] }] });
+    return typeof r === "string" ? r : null;
+  },
 };

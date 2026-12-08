@@ -9,6 +9,7 @@ import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
 import { ExportAddon } from "./routes/ExportAddon";
+import { Publish } from "./routes/Publish";
 import { TestBench } from "./routes/TestBench";
 import { GameTable } from "./routes/GameTable";
 import { TableDesigner } from "./routes/TableDesigner";
@@ -101,6 +102,7 @@ function Shell() {
               <Route path="/bench" element={<TestBench />} />
               <Route path="/game" element={<GameTable />} />
               <Route path="/table-designer" element={<TableDesigner />} />
+              <Route path="/publish" element={<Publish />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

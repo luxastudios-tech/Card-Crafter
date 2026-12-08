@@ -16,6 +16,7 @@ pub mod extensions;
 pub mod fsutil;
 pub mod images;
 pub mod project;
+pub mod publish;
 pub mod scripting;
 pub mod setup;
 
