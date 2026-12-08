@@ -87,7 +87,7 @@ pub(crate) struct LuaHost {
 impl LuaHost {
     fn get(&self) -> Result<&Sandbox, String> {
         self.cell
-            .get_or_init(|| Sandbox::new(Limits::default()).map_err(|e| e.to_string()))
+            .get_or_init(|| Sandbox::new(Limits::deterministic()).map_err(|e| e.to_string()))
             .as_ref()
             .map_err(|e| e.clone())
     }

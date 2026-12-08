@@ -469,6 +469,202 @@ pub struct TableLayout {
     /// Colors, images and fonts of the table.
     #[serde(skip_serializing_if = "TableTheme::is_default")]
     pub theme: TableTheme,
+    /// `auto`: zones sit in areas by role (or by `ZoneLayout.area`).
+    /// `free`: zones sit in the boxes placed in the table designer.
+    #[serde(skip_serializing_if = "is_auto_mode")]
+    pub mode: TableMode,
+    /// Free layout: whether other players' sides mirror the viewer's side
+    /// or use their own boxes (`ZoneLayout.opponent_box`).
+    #[serde(skip_serializing_if = "is_mirror")]
+    pub opponent: OpponentLayout,
+    /// Free layout: playmats, images, text and shapes, drawn under the zones
+    /// in list order. They never take clicks.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<TableLayer>,
+    /// Free layout: where each player's name and resources are shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player_info: Option<TableBox>,
+    /// Which side the card details, choices and log sit on.
+    #[serde(skip_serializing_if = "is_right")]
+    pub panel: PanelSide,
+}
+
+/// A box on the table, in percent of the table (a 16:9 surface): `x`, `y`
+/// from the top left. Boxes for a player's own zones are given for the
+/// player at the bottom (the viewer).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TableBox {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl TableBox {
+    /// The same box on the opposite side of the table (turned half a turn).
+    pub fn mirrored(&self) -> TableBox {
+        TableBox {
+            x: 100.0 - self.x - self.w,
+            y: 100.0 - self.y - self.h,
+            w: self.w,
+            h: self.h,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TableMode {
+    #[default]
+    Auto,
+    Free,
+}
+
+fn is_auto_mode(m: &TableMode) -> bool {
+    *m == TableMode::Auto
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OpponentLayout {
+    #[default]
+    Mirror,
+    Own,
+}
+
+fn is_mirror(o: &OpponentLayout) -> bool {
+    *o == OpponentLayout::Mirror
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PanelSide {
+    #[default]
+    Right,
+    Left,
+}
+
+fn is_right(p: &PanelSide) -> bool {
+    *p == PanelSide::Right
+}
+
+/// Which players' sides a layer is drawn for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LayerSide {
+    /// Once, where it is placed.
+    #[default]
+    Table,
+    /// For the viewer's side, and mirrored for every other player's side.
+    EachPlayer,
+}
+
+/// A decoration on the table (a playmat, a picture, a title, a shape).
+// No deny_unknown_fields here: serde does not support it with `flatten`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TableLayer {
+    /// Unique within the table; the designer uses it to select the layer.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(flatten)]
+    pub kind: LayerKind,
+    #[serde(rename = "box")]
+    pub area: TableBox,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: f64,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub opacity: f64,
+    #[serde(default, skip_serializing_if = "is_table_side")]
+    pub side: LayerSide,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+fn one() -> f64 {
+    1.0
+}
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+fn is_table_side(s: &LayerSide) -> bool {
+    *s == LayerSide::Table
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LayerKind {
+    #[serde(rename_all = "camelCase")]
+    Image {
+        asset_id: String,
+        #[serde(default, skip_serializing_if = "is_cover")]
+        fit: BackgroundFit,
+    },
+    #[serde(rename_all = "camelCase")]
+    Text {
+        text: String,
+        /// Percent of the table's height.
+        #[serde(default = "text_size")]
+        size: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bold: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    Shape {
+        #[serde(default)]
+        shape: LayerShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border: Option<String>,
+        /// Corner rounding, percent of the table's height.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        radius: f64,
+    },
+}
+
+fn text_size() -> f64 {
+    4.0
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LayerShape {
+    #[default]
+    Rectangle,
+    Ellipse,
+}
+
+/// The look of one zone's frame on the table. Unset fields use the theme.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ZoneFrame {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    /// Corner rounding in pixels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_label: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_frame: bool,
+}
+
+impl ZoneFrame {
+    pub fn is_default(&self) -> bool {
+        *self == ZoneFrame::default()
+    }
 }
 
 /// How the game table looks. Every field is optional: unset fields use the
@@ -503,6 +699,10 @@ pub struct TableTheme {
     /// A font family name installed on the player's computer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// A font file from the project's assets; used before `font_family`, and
+    /// travels with the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_asset_id: Option<String>,
 }
 
 impl TableTheme {
@@ -517,6 +717,9 @@ impl TableTheme {
         }
         if let Some(a) = &self.mat_asset_id {
             out.push(("table playmat", a.as_str()));
+        }
+        if let Some(a) = &self.font_asset_id {
+            out.push(("table font", a.as_str()));
         }
         out
     }
@@ -542,6 +745,21 @@ impl TableLayout {
     pub fn is_default(&self) -> bool {
         *self == TableLayout::default()
     }
+    /// Every asset the table uses (card back, theme, image layers), with
+    /// what it is used for.
+    pub fn assets(&self) -> Vec<(&'static str, &str)> {
+        let mut out = vec![];
+        if let Some(a) = &self.card_back_asset_id {
+            out.push(("card back", a.as_str()));
+        }
+        out.extend(self.theme.assets());
+        for l in &self.layers {
+            if let LayerKind::Image { asset_id, .. } = &l.kind {
+                out.push(("table image", asset_id.as_str()));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -551,6 +769,21 @@ pub struct ZoneLayout {
     pub area: TableArea,
     #[serde(skip_serializing_if = "is_auto_display")]
     pub display: ZoneDisplay,
+    /// Free layout: the zone's box for the viewer's side (shared zones: the
+    /// one box on the table). None: placed automatically in a free layout too.
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    pub area_box: Option<TableBox>,
+    /// Free layout with `opponent: own`: the box on the other players' side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opponent_box: Option<TableBox>,
+    /// Card height in this zone, in percent of the table's height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card_size: Option<f64>,
+    /// Shown instead of the zone's name on the table.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "ZoneFrame::is_default")]
+    pub frame: ZoneFrame,
 }
 
 fn is_auto_area(a: &TableArea) -> bool {

@@ -433,10 +433,46 @@ fn with_table<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> C
 #[tauri::command]
 pub fn start_table_match(state: State<'_, AppState>, setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
     let reg = registry(&state)?;
-    let table = state.with_project(|p| Bench::start(p, &reg, setup))?;
+    let table = state.with_project(|p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
     let view = table.view(viewer, None)?;
     *table_guard(&state) = Some(table);
     Ok(view)
+}
+
+/// Save the table match after a change; a failed save is logged, not fatal.
+fn save_table(t: &Bench, p: &Project) {
+    if let Err(e) = t.save_record(p) {
+        tracing::warn!("could not save the table match: {e}");
+    }
+}
+
+/// How many commands the saved table match has, if one can be resumed.
+#[tauri::command]
+pub fn saved_table_match(state: State<'_, AppState>) -> Cmd<Option<usize>> {
+    state.with_project(|p| Ok(Bench::saved(p)))
+}
+
+/// Resume the saved table match (replayed on the project as it is now).
+#[tauri::command]
+pub fn resume_table_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let table = state.with_project(|p| Bench::resume(p, &reg))?;
+    let view = table.view(viewer, None)?;
+    *table_guard(&state) = Some(table);
+    Ok(view)
+}
+
+/// Throw away the saved table match.
+#[tauri::command]
+pub fn discard_saved_table_match(state: State<'_, AppState>) -> Cmd<()> {
+    state.with_project(|p| {
+        Bench::clear_saved(p);
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -449,8 +485,14 @@ pub fn table_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Optio
 }
 
 #[tauri::command]
-pub fn table_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer) -> Cmd<BenchView> {
-    with_table(&state, |b, _| b.apply(player, command, viewer))
+pub fn table_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer, version: Option<usize>) -> Cmd<BenchView> {
+    with_table(&state, |b, p| {
+        let v = b.apply_at(player, command, viewer, version)?;
+        if v.error.is_none() {
+            save_table(b, p);
+        }
+        Ok(v)
+    })
 }
 
 #[tauri::command]
@@ -458,12 +500,17 @@ pub fn restart_table_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Be
     let reg = registry(&state)?;
     with_table(&state, |b, p| {
         b.restart(p, &reg)?;
+        save_table(b, p);
         b.view(viewer, None)
     })
 }
 
 #[tauri::command]
 pub fn end_table_match(state: State<'_, AppState>) {
+    let _ = state.with_project(|p| {
+        Bench::clear_saved(p);
+        Ok(())
+    });
     *table_guard(&state) = None;
 }
 

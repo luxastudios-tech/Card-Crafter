@@ -53,6 +53,8 @@ fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
         decks: vec![a, b],
         first_player: Some(0),
         developer_mode: dev,
+        seats: vec![],
+        always_ask: false,
     }
 }
 
@@ -231,6 +233,8 @@ fn board_state_and_combined_requirements() {
             decks: vec![a, deck(TIDE_WARDEN, 10)],
             first_player: Some(0),
             developer_mode: true,
+            seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -293,6 +297,8 @@ fn elemental_requirement_counts_elements() {
             decks: vec![a, deck(TIDE_WARDEN, 10)],
             first_player: Some(0),
             developer_mode: true,
+            seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -738,6 +744,8 @@ fn same_seed_and_commands_replay_exactly() {
         decks: vec![a.clone(), a.clone()],
         first_player: None,
         developer_mode: true,
+        seats: vec![],
+        always_ask: false,
     };
     let mut g = Game::new(def.clone(), s.clone()).unwrap();
     for _ in 0..4 {
@@ -796,6 +804,8 @@ fn match_setup_is_checked() {
             decks: vec![deck(EMBER_SCOUT, 3)],
             first_player: None,
             developer_mode: false,
+            seats: vec![],
+            always_ask: false,
         },
     )
     .err()
@@ -868,6 +878,8 @@ fn games_without_phases_or_resources_still_run() {
             decks: vec![deck(&card.id, 4)],
             first_player: None,
             developer_mode: false,
+            seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -1023,6 +1035,8 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         seed: Some(11),
         first_player: Some(0),
         developer: true,
+        seats: vec![],
+        always_ask: false,
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1061,6 +1075,8 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 seed: Some(11),
                 first_player: Some(0),
                 developer: true,
+                seats: vec![],
+                always_ask: false,
             },
         )
         .unwrap();
@@ -1415,6 +1431,8 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             seed: Some(5),
             first_player: Some(1),
             developer: false,
+            seats: vec![],
+            always_ask: false,
         },
     )
     .unwrap();
@@ -1433,4 +1451,124 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
     let r = b.apply(1, Command::EndTurn, Viewer::Player(1)).unwrap();
     assert!(r.error.is_none(), "{:?}", r.error);
     assert_eq!(r.to_act, 0);
+}
+
+#[test]
+fn players_get_their_available_actions_and_a_version() {
+    let f = Fixture::new();
+    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(EMBER_SCOUT, 10), false)).unwrap();
+    let v = g.view(Viewer::Player(0)).unwrap();
+    assert_eq!(v.version, 0);
+    let a = v.actions.expect("a player's view lists their actions");
+    assert!(a.next_phase && a.end_turn && a.concede && !a.pass);
+    // Player 2 may not act on Player 1's turn.
+    let b = g.view(Viewer::Player(1)).unwrap().actions.unwrap();
+    assert!(!b.next_phase && !b.end_turn && b.play.is_empty());
+    // The developer view has no action list.
+    assert!(g.view(Viewer::Spectator).unwrap().actions.is_none());
+
+    // In the Main phase with energy, the scouts in hand can be played to the Field.
+    while g.state().phase != 2 {
+        g.apply(0, Command::NextPhase).unwrap();
+    }
+    let v = g.view(Viewer::Player(0)).unwrap();
+    let a = v.actions.unwrap();
+    assert!(!a.play.is_empty(), "{a:?}");
+    assert!(a.play.iter().all(|p| p.zones == vec!["field".to_string()]));
+    // Every listed play really works.
+    let first = a.play[0].instance;
+    let mut copy = Game::replay(f.def(), g.record()).unwrap();
+    copy.apply(0, Command::play(first, Some("field".into()))).unwrap();
+
+    // A command chosen on an older view is refused and changes nothing.
+    let version = v.version;
+    g.apply_at(0, Command::play(first, None), Some(version)).unwrap();
+    let hash = g.state_hash();
+    let err = g.apply_at(0, Command::EndTurn, Some(version)).unwrap_err();
+    assert!(matches!(err, EngineError::Stale { .. }), "{err}");
+    assert_eq!(g.state_hash(), hash);
+    assert_eq!(g.view(Viewer::Player(0)).unwrap().version, version + 1);
+}
+
+#[test]
+fn spectators_see_public_information_only() {
+    let f = Fixture::new();
+    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false)).unwrap();
+    while g.state().phase != 2 {
+        g.apply(0, Command::NextPhase).unwrap();
+    }
+    let scout = zone(&g, "hand", 0).cards[0];
+    g.apply(0, Command::play(scout, None)).unwrap();
+    let v = g.view(Viewer::Spectator).unwrap();
+    for z in &v.zones {
+        match z.zone.as_str() {
+            "hand" | "deck" => assert!(z.cards.is_none(), "{} is hidden from spectators", z.zone),
+            "field" if z.owner == Some(0) => assert_eq!(z.cards.as_ref().unwrap().len(), 1),
+            _ => {}
+        }
+    }
+    // Nothing in the view names a card in a hand.
+    let json = serde_json::to_string(&v).unwrap();
+    for id in &zone(&g, "hand", 1).cards {
+        assert!(!json.contains(&format!("\"instance\":{id},")), "hand card {id} leaked");
+    }
+    assert!(!json.contains("Fireball"), "Player 2's hand is not named");
+}
+
+#[test]
+fn seats_name_the_players_and_records_carry_versions() {
+    let f = Fixture::new();
+    let mut s = setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false);
+    s.seats = vec![
+        Seat { name: "Ana".into(), key: None },
+        Seat::default(),
+    ];
+    let g = Game::new(f.def(), s).unwrap();
+    let v = g.view(Viewer::Player(1)).unwrap();
+    assert_eq!(v.players[0].name.as_deref(), Some("Ana"));
+    assert_eq!(v.players[1].name, None);
+    assert_eq!(g.record().rules_version, ENGINE_RULES_VERSION);
+    let json = serde_json::to_value(g.record()).unwrap();
+    assert_eq!(json["rulesVersion"], ENGINE_RULES_VERSION);
+    // Older records without the new fields still load.
+    let old: MatchRecord = serde_json::from_value(serde_json::json!({
+        "setup": {"seed": 1, "decks": [[], []]},
+        "commands": []
+    }))
+    .unwrap();
+    assert_eq!(old.rules_version, 0);
+    assert!(old.setup.seats.is_empty());
+}
+
+#[test]
+fn the_table_match_is_saved_and_resumes() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::new();
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
+    assert_eq!(Bench::saved(&f.project), None);
+    let mut b = Bench::start(
+        &f.project,
+        &reg,
+        BenchSetup {
+            decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+            seed: Some(3),
+            first_player: Some(0),
+            developer: false,
+            seats: vec![],
+            always_ask: false,
+        },
+    )
+    .unwrap();
+    b.apply(0, Command::EndTurn, Viewer::Player(0)).unwrap();
+    b.save_record(&f.project).unwrap();
+    assert_eq!(Bench::saved(&f.project), Some(1));
+    let resumed = Bench::resume(&f.project, &reg).unwrap();
+    assert_eq!(resumed.game().state_hash(), b.game().state_hash());
+    Bench::clear_saved(&f.project);
+    assert_eq!(Bench::saved(&f.project), None);
+    assert!(Bench::resume(&f.project, &reg).is_err());
 }

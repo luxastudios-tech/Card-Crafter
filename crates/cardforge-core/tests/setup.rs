@@ -821,6 +821,7 @@ fn table_look_is_validated_and_its_images_are_in_use() {
         ZoneLayout {
             area: TableArea::Main,
             display: ZoneDisplay::Row,
+            ..Default::default()
         },
     );
     setup::save_rules(&p, &r).unwrap();
@@ -832,4 +833,42 @@ fn table_look_is_validated_and_its_images_are_in_use() {
     assert_eq!(snap.rules.table, r.table);
     let plain = serde_json::to_value(basic_rules()).unwrap();
     assert!(plain.get("table").is_none());
+}
+
+#[test]
+fn free_table_layout_round_trips_and_is_validated() {
+    let (_d, p) = new_project();
+    let mut r = basic_rules();
+    r.table = serde_json::from_value(json!({
+        "mode": "free",
+        "panel": "left",
+        "playerInfo": {"x": 2, "y": 88, "w": 20, "h": 8},
+        "zones": {
+            "field": {"box": {"x": 10, "y": 55, "w": 70, "h": 22}, "cardSize": 18, "label": "Battlefield",
+                       "frame": {"fill": "#102030", "radius": 12, "opacity": 0.8, "hideLabel": true}},
+            "deck": {"box": {"x": 85, "y": 60, "w": 10, "h": 18}, "opponentBox": {"x": 5, "y": 5, "w": 10, "h": 18}}
+        },
+        "opponent": "own",
+        "layers": [
+            {"id": "mat", "kind": "shape", "fill": "#2f6b45", "radius": 3, "box": {"x": 5, "y": 52, "w": 90, "h": 46}, "side": "eachPlayer"},
+            {"id": "title", "name": "Title", "kind": "text", "text": "Duel", "size": 6, "bold": true, "box": {"x": 40, "y": 45, "w": 20, "h": 10}, "rotation": -5, "opacity": 0.5}
+        ]
+    }))
+    .unwrap();
+    setup::save_rules(&p, &r).unwrap();
+    let snap = setup::snapshot(p.db()).unwrap();
+    assert_eq!(snap.rules.table, r.table);
+    assert_eq!(snap.rules.table.mode, TableMode::Free);
+    let b = snap.rules.table.zones["field"].area_box.unwrap();
+    assert_eq!(b.mirrored(), TableBox { x: 20.0, y: 23.0, w: 70.0, h: 22.0 });
+
+    let mut bad = r.clone();
+    bad.table.zones.get_mut("field").unwrap().area_box = Some(TableBox { x: 10.0, y: 10.0, w: 0.0, h: 5.0 });
+    assert!(setup::save_rules(&p, &bad).unwrap_err().to_string().contains("Field"));
+    let mut bad = r.clone();
+    bad.table.layers.push(bad.table.layers[0].clone());
+    assert!(setup::save_rules(&p, &bad).unwrap_err().to_string().contains("unique id"));
+    let mut bad = r.clone();
+    bad.table.layers.push(serde_json::from_value(json!({"id": "pic", "kind": "image", "assetId": "nope", "box": {"x": 0, "y": 0, "w": 10, "h": 10}})).unwrap());
+    assert!(setup::save_rules(&p, &bad).is_err(), "an image layer must use an existing asset");
 }

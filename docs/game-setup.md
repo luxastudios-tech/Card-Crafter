@@ -46,7 +46,23 @@ Rules > **Table** sets how the game table looks and where zones sit (`rules.tabl
 - **Zone color**, **zone outline**, **text color**, **highlight color** (whose turn it is, selected cards, drop targets), and a **font** installed on the computer.
 - **Zone placement**: for each zone, where it sits on its owner's side (middle, side column, player's edge) and how its cards are shown (pile, row, fan). "By role" places hands at the edge as a fan, decks and discard piles in the side column as piles, and play areas in the middle as rows. Shared zones always sit in the middle of the table.
 
-A small preview beside the settings shows the colors and images. The card back and the table images are references like any other: an image in use cannot be deleted, and addon export carries them. A full drag-and-drop table designer is planned as a separate milestone.
+A small preview beside the settings shows the colors and images. The card back and the table images are references like any other: an image in use cannot be deleted, and addon export carries them.
+
+**Automatic layout** places zones by the settings above. **Designed layout** (`mode: "free"`) uses what was placed in the table designer.
+
+### Table designer
+
+Rules > Table > **Open the table designer** (`/table-designer`) lays the table out on a canvas, the way the Template Designer lays out cards. The canvas is the real table renderer drawing a sample match with the project's own zones and cards, seen by Player 1 (so the other hand shows card backs).
+
+- **Start from** a preset (Classic, Wide arena, Compact). A preset places every zone, adds a playmat for each side and a player info box, and keeps the look and any decorations.
+- **Zones**: drag a zone's box to move it, drag its corner to resize, or type Left, Top, Width and Height (percent of the table). Each zone can set how its cards show, the card height, a label shown instead of its name, frame fill, outline, corner rounding and opacity, and can hide its name or its frame. Zones not placed yet are listed under "Not placed yet" and sit below the table until placed.
+- **The other player's side** mirrors yours (turned half a turn) unless "Designed separately" is chosen; then each zone gets a second box for the opponent. Shared zones have one box.
+- **Layers**: images, text and shapes with position, size, rotation, opacity, order (bring forward, send backward), duplicate and delete. "Repeat on the other player's side" draws a layer again, turned, for the opponent (a playmat). Layers are drawn under the zones and never take clicks.
+- **Player info** (each player's name and resources) can be placed on the table; the opponent's is the mirror. Without it, player info shows above the table.
+- **Side panel** puts card details, choices and the log on the right or the left. A **font file** from the project's assets can be used for the table's text, so the font travels with the game.
+- Snap to a 1%, 2.5% or 5% grid, undo and redo (Ctrl+Z, Ctrl+Y), Discard changes, and Save table. Saving reads the latest rules and replaces only `rules.table`, so other rule changes saved meanwhile are kept.
+
+Positions are percent of a 16:9 table that scales to the window, so a design looks the same on any screen size. In a zone without a card height, cards fit the zone's height.
 
 ## References and deleting
 

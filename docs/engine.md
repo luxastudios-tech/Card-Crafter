@@ -101,10 +101,25 @@ App commands: `start_test_match`, `test_match_view`, `test_match_command`, `rest
 - **Two players, one device** (`developer: false`): a normal match. The engine refuses the developer view and developer commands, so each player only ever receives their own view. `BenchView.toAct` names who must act now (the player choosing, else the player who may respond, else the active player). When it is not the player at the device, the table shows only a "Pass the device to Player N" screen; nothing private is on screen until that player presses "I'm Player N, show my cards". Opening the screen on a running match also starts at that screen.
 - **Developer testing** (`developer: true`): the hotseat testing mode with every tool of the test bench (acting player, follow the turn, see both hands, draw, adjust resources, move cards, set values), plus a seed and decks that break the rules.
 - The player at the device sits at the bottom; the other players' sides are mirrored at the top, and shared zones and the stack are in the middle. Each side has a playmat with play zones in the middle, piles in a side column, and the hand at the player's edge. Zones show as a pile (top card or card back, and a count), a row, or a fan. All of this comes from the game rules' table settings (see [game-setup.md](game-setup.md#table)); zones are placed by role when nothing is set.
+- With a designed layout (`rules.table.mode: "free"`), the table is a 16:9 surface with zones, layers and player info where the creator placed them in the table designer; the viewer's zones use their boxes and the first other player's zones the mirror of them (or their own boxes). The Play screen and the designer canvas draw through the same `table/TableRenderer.tsx`.
 - A card dragged from a hand can be dropped on a zone it may be played to (the type's play zones, else play-role zones). The drop sends the same `playCard` command as the Play button; payment cards and "on top of" are still picked in the card details.
 - The turn bar lists the phases with the current one highlighted, with Next phase and End turn (only for the active player, and not while a choice or a response is pending), Concede, Restart and New match. Choices, the Respond panel, card details and the log sit beside the table, reusing the test bench pieces.
 
-App commands: `start_table_match`, `table_match_view`, `table_match_command`, `restart_table_match`, `end_table_match`.
+App commands: `start_table_match`, `table_match_view`, `table_match_command`, `restart_table_match`, `end_table_match`, `saved_table_match`, `resume_table_match`, `discard_saved_table_match`.
+
+## Ready for online play
+
+The table is built so online play (Phase 8) can be added without changing it:
+
+- **Actions**: a player's own view carries `actions` (what they may do now: playable cards with their zones, usable abilities, Pass, Next phase, End turn, choose, concede). Each entry is checked by running the real command on a copy of the match (`engine::actions`). In hotseat, the table's buttons and drag targets come only from this list.
+- **Versions**: every view has `version` (accepted commands so far). The table sends it back with each command; `Game::apply_at` refuses a command chosen on an older view (`EngineError::Stale`) and changes nothing.
+- **Spectators**: `Viewer::Spectator` sees public zones only, no face-down cards, no choice options.
+- **Seats** are separate from decks (`MatchSetup.seats`: a name now, a player key online). Names show on the table; a seat with no name is "Player N".
+- **Records** carry `rulesVersion` (`ENGINE_RULES_VERSION`, bumped when old records would replay differently) and, for published games, `packageHash`.
+- **Always ask**: `MatchSetup.always_ask` turns auto-pass off for one match, so every player is asked at every response window (an online table can force this so a pause never reveals an empty hand).
+- **Saved matches**: the table's match record is written to `matches/table.json` after every accepted command; Game Studio offers to resume it.
+- **One connection**: the UI talks to a match only through `MatchConnection` (`ui/src/table/connection.ts`: start, view, send, restart, end). The table and the test bench each have one; online play adds a third. The hotseat hand-over screen is the same `WaitingScreen` that will show "Waiting for Player N" online.
+- **Determinism**: Lua run by the engine has no wall-clock limit, only the instruction budget and memory cap.
 
 ## Hidden information
 

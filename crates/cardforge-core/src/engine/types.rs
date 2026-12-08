@@ -271,6 +271,11 @@ pub struct MatchState {
     pub phase: usize,
     pub status: Status,
     pub developer_mode: bool,
+    /// Ask every player at every response window, even when the rules skip
+    /// players with nothing to respond with (an online table can force it so
+    /// the pause does not reveal an empty hand).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always_ask: bool,
     pub rng: u64,
     pub log: Vec<LogEntry>,
     /// Abilities waiting to resolve; the last entry resolves first.
@@ -639,4 +644,7 @@ pub enum EngineError {
     PlayRefused(Vec<String>),
     #[error("replay diverged at command {index}: {message}")]
     Replay { index: usize, message: String },
+    /// The command was chosen on an older view of the match.
+    #[error("the match changed before this action arrived; look again and retry")]
+    Stale { expected: usize, got: usize },
 }

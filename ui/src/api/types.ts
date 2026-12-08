@@ -496,10 +496,48 @@ export interface GameRules {
 export type TableArea = "auto" | "main" | "side" | "edge";
 export type ZoneDisplay = "auto" | "pile" | "row" | "fan";
 export type BackgroundFit = "cover" | "contain" | "tile";
+/** Percent of the 16:9 table, from the top left; for the viewer's side. */
+export interface TableBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface ZoneFrame {
+  fill?: string;
+  border?: string;
+  /** Pixels. */
+  radius?: number;
+  opacity?: number;
+  hideLabel?: boolean;
+  hideFrame?: boolean;
+}
 export interface ZoneLayout {
   area?: TableArea;
   display?: ZoneDisplay;
+  /** Free layout: the zone's box for the viewer's side (shared zones: the one box). */
+  box?: TableBox;
+  /** Free layout with `opponent: "own"`: the box on the other side. */
+  opponentBox?: TableBox;
+  /** Card height in percent of the table's height. */
+  cardSize?: number;
+  label?: string;
+  frame?: ZoneFrame;
 }
+export type LayerKind =
+  | { kind: "image"; assetId: string; fit?: BackgroundFit }
+  | { kind: "text"; text: string; size?: number; color?: string; bold?: boolean }
+  | { kind: "shape"; shape?: "rectangle" | "ellipse"; fill?: string; border?: string; radius?: number };
+export type TableLayer = LayerKind & {
+  id: string;
+  name?: string;
+  box: TableBox;
+  rotation?: number;
+  opacity?: number;
+  /** "eachPlayer": drawn for the viewer's side and turned for the other side. */
+  side?: "table" | "eachPlayer";
+  hidden?: boolean;
+};
 /** Every field optional: unset uses the app's own table look. Colors are #rrggbb. */
 export interface TableTheme {
   backgroundColor?: string;
@@ -512,12 +550,20 @@ export interface TableTheme {
   textColor?: string;
   accentColor?: string;
   fontFamily?: string;
+  /** A font file from the project's assets, used before `fontFamily`. */
+  fontAssetId?: string;
 }
 export interface TableLayout {
   cardBackAssetId?: string;
   /** Zone key -> where and how it is shown. */
   zones?: Record<string, ZoneLayout>;
   theme?: TableTheme;
+  /** "free": zones sit in the boxes placed in the table designer. */
+  mode?: "auto" | "free";
+  opponent?: "mirror" | "own";
+  layers?: TableLayer[];
+  playerInfo?: TableBox;
+  panel?: "right" | "left";
 }
 
 export interface StateCheck {
@@ -837,7 +883,7 @@ export interface UpdatePreview {
 // ---------------------------------------------------------------- test bench
 // Mirrors crates/cardforge-core/src/engine/{view,types,bench}.rs.
 
-export type Viewer = { type: "player"; player: number } | { type: "developer" };
+export type Viewer = { type: "player"; player: number } | { type: "developer" } | { type: "spectator" };
 export type MatchStatus = { type: "playing" } | { type: "finished"; winners: number[]; reason: string };
 export type MatchOutcome = { type: "won"; reason: string } | { type: "lost"; reason: string };
 
@@ -851,6 +897,18 @@ export interface MatchPlayerView {
   resources: MatchAmount[];
   pools: MatchAmount[];
   outcome: MatchOutcome | null;
+  /** The seat's name from the match setup. */
+  name?: string;
+}
+/** What the viewing player may do right now (only in a player's own view). */
+export interface MatchActions {
+  play: { instance: number; zones: string[] }[];
+  activate: { instance: number; ability: string }[];
+  pass: boolean;
+  nextPhase: boolean;
+  endTurn: boolean;
+  choose: boolean;
+  concede: boolean;
 }
 export interface MatchKeywordView {
   id: string;
@@ -937,6 +995,9 @@ export interface MatchView {
   /** With responses on: who may respond now, and who has passed in a row. */
   priority: { player: number; passed: number[] } | null;
   log: MatchLogLine[];
+  /** Accepted commands so far; sent back with each command. */
+  version: number;
+  actions?: MatchActions;
 }
 export interface BenchView {
   view: MatchView;
@@ -953,6 +1014,10 @@ export interface BenchSetup {
   firstPlayer?: number | null;
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
+  /** Who sits in each seat. */
+  seats?: { name?: string; key?: string }[];
+  /** Ask at every response window even if the rules auto-pass. */
+  alwaysAsk?: boolean;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =

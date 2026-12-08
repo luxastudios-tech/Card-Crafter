@@ -16,6 +16,9 @@ pub enum Viewer {
     Player(usize),
     /// Developer testing sees every card, including hands and decks.
     Developer,
+    /// Someone watching (online play): public information only, never a
+    /// hand, deck or face-down card, and no choice options.
+    Spectator,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -40,6 +43,12 @@ pub struct MatchView {
     /// With responses on: the player who may respond now.
     pub priority: Option<Priority>,
     pub log: Vec<LogLine>,
+    /// Accepted commands so far. A command sent with an older version was
+    /// made against an out-of-date view and is refused.
+    pub version: usize,
+    /// For a player's own view: what they may do right now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actions: Option<super::actions::Actions>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -129,6 +138,9 @@ pub struct PlayerView {
     pub resources: Vec<Amount>,
     pub pools: Vec<Amount>,
     pub outcome: Option<Outcome>,
+    /// The seat's name from the match setup, if one was given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -194,8 +206,10 @@ pub struct LogLine {
 
 /// Whether `viewer` may see the cards in a zone.
 pub fn can_see(def: &GameDef, zone: &ZoneState, viewer: Viewer, controller: Option<usize>) -> bool {
-    let Viewer::Player(p) = viewer else {
-        return true;
+    let p = match viewer {
+        Viewer::Developer => return true,
+        Viewer::Spectator => usize::MAX,
+        Viewer::Player(p) => p,
     };
     match def
         .zone(&zone.zone_id)
@@ -270,6 +284,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 resources: named(&p.resources, resource_names.clone()),
                 pools: named(&p.pools, def.elements.clone()),
                 outcome: p.outcome.clone(),
+                name: None,
             })
             .collect(),
         zones: s
@@ -375,6 +390,8 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 }
             })
             .collect(),
+        version: 0,
+        actions: None,
     }
 }
 
@@ -391,6 +408,7 @@ fn knows_face_down(viewer: Viewer, controller: Option<usize>) -> bool {
     match viewer {
         Viewer::Developer => true,
         Viewer::Player(p) => controller == Some(p),
+        Viewer::Spectator => false,
     }
 }
 
