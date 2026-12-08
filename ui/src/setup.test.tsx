@@ -256,7 +256,7 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
     expect(mockApi.saveRules.mock.calls[0][0].turn.drawPhase).toBe("draw");
     expect(mockApi.saveRules.mock.calls[0][0].stateChecks[1]).toEqual({ description: "", field: "attack", atOrBelow: 0, moveTo: "discard" });
-    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
+    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(5);
   });
 
   it("sets manual drawing and face-down rules", async () => {
@@ -288,7 +288,8 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
-    await user.click(await screen.findByRole("checkbox", { name: "Fire" }));
+    // The first "Fire" box is "elements decks may use"; the leader rule has its own.
+    await user.click((await screen.findAllByRole("checkbox", { name: "Fire" }))[0]);
     await user.type(screen.getByLabelText("Most elements in one deck"), "2");
     await user.click(screen.getByRole("button", { name: "Add deck rule" }));
     const rule = screen.getByTestId("deck-rule");
@@ -307,17 +308,20 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
-    await user.click(await screen.findByRole("checkbox", { name: /Each deck has a leader card/ }));
-    const box = screen.getByTestId("leader-rule");
+    // The demo rules already have a Leader rule (Legendary, Leader zone, matching elements).
+    const box = await screen.findByTestId("leader-rule");
+    expect(within(box).getByRole("checkbox", { name: /Each deck has a leader card/ })).toBeChecked();
     const name = within(box).getByLabelText("Name for the leader");
     await user.clear(name);
     await user.type(name, "Commander");
-    await user.type(within(box).getByLabelText(/Tags it must have/), "Legendary, Hero");
+    const tags = within(box).getByLabelText(/Tags it must have/);
+    expect(tags).toHaveValue("Legendary");
+    await user.type(tags, ", Hero");
     await user.tab();
     await user.click(within(within(box).getByLabelText("Commander card types")).getByRole("checkbox", { name: "Unit" }));
     await user.selectOptions(within(box).getByLabelText(/starts the match in/), "Field");
-    await user.click(within(box).getByRole("checkbox", { name: "Can be played from there" }));
-    await user.click(within(box).getByRole("checkbox", { name: "Every card must match the Commander's elements" }));
+    expect(within(box).getByRole("checkbox", { name: "Can be played from there" })).toBeChecked();
+    expect(within(box).getByRole("checkbox", { name: "Every card must match the Commander's elements" })).toBeChecked();
     await user.click(within(within(box).getByLabelText("Always allowed elements")).getByRole("checkbox", { name: "Shadow" }));
     mockApi.saveRules.mockResolvedValue(undefined);
     await user.click(screen.getByRole("button", { name: "Save rules" }));

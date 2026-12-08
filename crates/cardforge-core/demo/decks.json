@@ -2,7 +2,8 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000001",
     "name": "Fire demo deck",
-    "description": "Fire Imps and burn spells. Legendary: Pyra, the Undying Flame, who gives your other Imps +1 Attack and burns the enemy whenever you play a Fire Spell.",
+    "description": "Demo, 30 cards. Fire Imps and burn spells, led by Pyra, the Undying Flame, who gives your other Imps +1 Attack and burns the enemy whenever you play a Fire Spell.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000013",
     "cards": [
       {
         "cardId": "cf0de007-0000-4000-8000-000000000001",
@@ -10,38 +11,51 @@
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000009",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000002",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000010",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000011",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000006",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000012",
-        "count": 1
+        "count": 3
       },
       {
-        "cardId": "cf0de007-0000-4000-8000-000000000013",
-        "count": 1
+        "cardId": "cf0de007-0000-4000-8000-000000000072",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
       }
     ]
   },
   {
     "id": "cf0de00c-0000-4000-8000-000000000002",
     "name": "Earth demo deck",
-    "description": "Sturdy Golems that grow together. Legendary: Stone Brute, whose other Golems get +1 Attack and +1 Health.",
+    "description": "Demo, 30 cards. Sturdy Golems that grow, led by Stone Brute, who gives your other Golems +1/+1.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000005",
     "cards": [
       {
         "cardId": "cf0de007-0000-4000-8000-000000000020",
@@ -53,30 +67,47 @@
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000021",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000023",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000022",
-        "count": 2
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000042",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000043",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000073",
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000008",
         "count": 2
       },
       {
-        "cardId": "cf0de007-0000-4000-8000-000000000005",
-        "count": 1
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
       }
     ]
   },
   {
     "id": "cf0de00c-0000-4000-8000-000000000003",
     "name": "Water demo deck",
-    "description": "Water Spirits with card draw and healing. Legendary: Nerissa, Tide Queen, who gives your other Spirits +1 Attack and +1 Health, and heals you and draws a card at the start of each of your turns.",
+    "description": "Demo, 30 cards. Card draw, healing and bounce, led by Nerissa, Tide Queen, who heals and draws at the start of your turn.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000019",
     "cards": [
       {
         "cardId": "cf0de007-0000-4000-8000-000000000014",
@@ -84,38 +115,51 @@
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000007",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000018",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000017",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000015",
-        "count": 1
-      },
-      {
-        "cardId": "cf0de007-0000-4000-8000-000000000003",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000016",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000041",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000074",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
         "count": 2
       },
       {
-        "cardId": "cf0de007-0000-4000-8000-000000000019",
-        "count": 1
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
       }
     ]
   },
   {
     "id": "cf0de00c-0000-4000-8000-000000000004",
     "name": "Air demo deck",
-    "description": "Fast Birds that spend Energy on abilities and replay their \"when played\" cards. Legendary: Zephyra, Queen of Storms, who gives your other Birds Swift and can pay Energy to strike enemy Units.",
+    "description": "Demo, 30 cards. Fast Birds that strike first, led by Zephyra, Queen of Storms, who gives your other Birds Swift.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000030",
     "cards": [
       {
         "cardId": "cf0de007-0000-4000-8000-000000000024",
@@ -127,30 +171,47 @@
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000026",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000027",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000028",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000029",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000044",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000075",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
         "count": 2
       },
       {
-        "cardId": "cf0de007-0000-4000-8000-000000000030",
-        "count": 1
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
       }
     ]
   },
   {
     "id": "cf0de00c-0000-4000-8000-000000000005",
     "name": "Shadow demo deck",
-    "description": "Undead that want to die: sacrifice, death triggers, Skeleton tokens and bringing cards back. Legendary: Morvane, the Bone King, who gives your other Undead +1 Attack and makes a Skeleton whenever one of your Units is destroyed.",
+    "description": "Demo, 30 cards. Undead that want to die, led by Morvane, the Bone King, who makes a Skeleton whenever one of your Units is destroyed.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000038",
     "cards": [
       {
         "cardId": "cf0de007-0000-4000-8000-000000000031",
@@ -162,22 +223,226 @@
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000033",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000034",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000035",
-        "count": 2
+        "count": 3
       },
       {
         "cardId": "cf0de007-0000-4000-8000-000000000036",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000045",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000076",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
         "count": 2
       },
       {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000006",
+    "name": "Dawnstorm Crusade",
+    "description": "Demo, 60 cards, Fire, Air and Light. Led by Solara, Dawnstorm Herald: wide boards of Knights, Angels and Swift Units, pushed by spells. Most cards use one or two of the three elements.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000070",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000001",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000009",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000002",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000011",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000006",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000024",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000025",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000027",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000046",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000047",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000048",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000049",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000050",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000057",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000058",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000059",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000060",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000061",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000062",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000063",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 1
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000007",
+    "name": "Veilborn Covenant",
+    "description": "Demo, 60 cards, Shadow and Arcane. Led by Malzeth, the Veiled Lich: Skeletons every turn, Undead that pay off when they die, and Mages that draw cards.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000071",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000031",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000032",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000033",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000034",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000035",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000036",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000045",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000051",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000052",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000053",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000054",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000055",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000056",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000064",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000065",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000066",
+        "count": 3
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000067",
+        "count": 3
+      },
+      {
         "cardId": "cf0de007-0000-4000-8000-000000000038",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000076",
         "count": 1
       }
     ]

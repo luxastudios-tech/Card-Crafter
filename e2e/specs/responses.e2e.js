@@ -106,8 +106,8 @@ describe("CardForge responding", () => {
   it("asks Player 2, then Player 1, before Flame Imp's ability resolves", async () => {
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("7");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await press(await $("button=Start match"));

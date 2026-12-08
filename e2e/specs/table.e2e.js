@@ -90,8 +90,8 @@ describe("CardForge game table", () => {
   it("plays a hotseat match and hands the device over", async () => {
     await nav("Game Studio");
     await heading("Play");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (15 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (30 cards)");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await press(await $("button=Start match"));
     await (await side(1)).waitForDisplayed();
