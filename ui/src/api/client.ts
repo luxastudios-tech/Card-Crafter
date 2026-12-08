@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AddonLibrary,
   AddonProjectView,
   AddonReport,
   ExportDefaults,
@@ -186,6 +187,7 @@ export const api = {
   planAddonExport: (request: ExportRequest) => call<ExportPlan>("plan_addon_export", { request }),
   exportAddon: (request: ExportRequest, destFile: string | null) => call<ExportResult>("export_addon", { request, destFile }),
   installedAddons: () => call<InstalledAddon[]>("installed_addons"),
+  addonLibrary: () => call<AddonLibrary>("addon_library"),
   planAddonUpdate: (path: string) => call<UpdatePlan>("plan_addon_update", { path }),
   previewAddonUpdate: (path: string, options: UpdateOptions) => call<UpdateReport>("preview_addon_update", { path, options }),
   updateAddon: (path: string, options: UpdateOptions) => call<UpdateReport>("update_addon", { path, options }),

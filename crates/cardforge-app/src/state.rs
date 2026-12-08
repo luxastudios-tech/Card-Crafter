@@ -73,7 +73,7 @@ impl AppState {
         for n in &notices {
             tracing::info!(message = %n.message, kind = ?n.kind, "configuration notice");
         }
-        for dir in [&config.projects_directory, &config.custom_effects_directory] {
+        for dir in [&config.projects_directory, &config.custom_effects_directory, &config.addon_library_directory] {
             if let Err(e) = std::fs::create_dir_all(dir) {
                 tracing::warn!(dir = %dir.display(), error = %e, "could not create user folder");
             }

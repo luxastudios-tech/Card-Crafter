@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { InstallOptions, InstallPlan, InstallReport, InstalledAddon, NameChoice, RemovalReport, UpdatePlan } from "../api/types";
+import type { AddonLibrary, InstallOptions, InstallPlan, InstallReport, InstalledAddon, LibraryEntry, NameChoice, RemovalReport, UpdatePlan } from "../api/types";
 import { AddonDetails, InstallSummary } from "../addons/AddonDetails";
 import { RemoveAddonDialog, UpdateWizard } from "../addons/UpdateWizard";
 import { ConfirmDialog, Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
@@ -89,6 +89,18 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
         {step === "details" && (
           <>
             <AddonDetails report={plan.report} />
+            {plan.chain.length > 0 && !blocked && (
+              <Notice kind="info">
+                These dependencies are installed first, from your addon library, in this order:
+                <ol aria-label="Dependencies to install first">
+                  {plan.chain.map((c) => (
+                    <li key={c.id}>
+                      {c.name} {c.version} <span className="muted small">(needed by {c.neededBy})</span>
+                    </li>
+                  ))}
+                </ol>
+              </Notice>
+            )}
             {blocked && (
               <Notice kind="error">
                 This addon cannot be installed into this project:
@@ -204,6 +216,114 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
   );
 }
 
+/** Compare two semantic versions (major.minor.patch; pre-release tags sort first). */
+export function compareVersions(a: string, b: string): number {
+  const parse = (v: string) => {
+    const [core, pre] = v.split("-", 2);
+    return { nums: core.split(".").map((n) => parseInt(n, 10) || 0), pre: pre ?? null };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) {
+    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  if (x.pre === y.pre) return 0;
+  if (x.pre === null) return 1;
+  if (y.pre === null) return -1;
+  return x.pre < y.pre ? -1 : 1;
+}
+
+const STATUS_LABEL = { valid: "Ready", incompatible: "Needs a newer CardForge", invalid: "Cannot be used" } as const;
+
+function LibraryTab({
+  library,
+  installed,
+  busy,
+  readOnly,
+  onReload,
+  onInstall,
+}: {
+  library: AddonLibrary | null;
+  installed: InstalledAddon[];
+  busy: boolean;
+  readOnly: boolean;
+  onReload: () => void;
+  onInstall: (path: string) => void;
+}) {
+  return (
+    <Section
+      title="Addon library"
+      actions={
+        <>
+          <button onClick={onReload}>Reload</button>
+          <button onClick={() => void api.reveal("addonLibrary")}>Show folder</button>
+        </>
+      }
+    >
+      <p className="muted small">
+        Keep .cfaddon files in <span className="mono">{library?.directory ?? "your addon library folder"}</span> (change it in Settings). Installing copies
+        everything into the project; dependencies found here are installed first.
+      </p>
+      {library === null ? (
+        <p className="muted">Loading…</p>
+      ) : library.entries.length === 0 ? (
+        <p className="muted">The library is empty. Put .cfaddon files in the folder, then choose Reload.</p>
+      ) : (
+        <table className="table" aria-label="Addon library">
+          <thead>
+            <tr>
+              <th>Addon</th>
+              <th>Version</th>
+              <th>Status</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {library.entries.map((e) => {
+              const m = e.manifest;
+              const here = m && installed.find((a) => a.id === m.id);
+              return (
+                <tr key={e.path}>
+                  <td>
+                    <strong>{m?.name ?? e.fileName}</strong>
+                    {m?.author && <span className="muted"> · by {m.author}</span>}
+                    <div className="muted small mono">{e.fileName}</div>
+                    {m && m.dependencies.length > 0 && (
+                      <div className="muted small">Needs: {m.dependencies.map((d) => `${d.id} ${d.version}${d.optional ? " (optional)" : ""}`).join(", ")}</div>
+                    )}
+                  </td>
+                  <td>{m?.version ?? "—"}</td>
+                  <td>
+                    <span className={e.status === "valid" ? undefined : "danger-text"}>{STATUS_LABEL[e.status]}</span>
+                    {e.problems.length > 0 && (
+                      <ul className="small">
+                        {e.problems.map((p) => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td>
+                    {e.status === "valid" &&
+                      (here && here.version === m!.version ? (
+                        <span className="muted small">Installed</span>
+                      ) : (
+                        <button disabled={busy || readOnly} aria-label={`Install ${m?.name} ${m?.version}`} onClick={() => onInstall(e.path)}>
+                          {here ? "Update to this" : "Install"}
+                        </button>
+                      ))}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </Section>
+  );
+}
+
 export function Addons() {
   const { project } = useApp();
   const [installed, setInstalled] = useState<InstalledAddon[] | null>(null);
@@ -212,6 +332,8 @@ export function Addons() {
   const [updating, setUpdating] = useState<{ path: string; plan: UpdatePlan } | null>(null);
   const [removing, setRemoving] = useState<RemovalReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"project" | "library">("project");
+  const [library, setLibrary] = useState<AddonLibrary | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -220,6 +342,16 @@ export function Addons() {
       setError(errorMessage(e));
     }
   }, []);
+  const loadLibrary = useCallback(async () => {
+    try {
+      setLibrary(await api.addonLibrary());
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }, []);
+  useEffect(() => {
+    if (project) void loadLibrary();
+  }, [loadLibrary, project]);
   useEffect(() => {
     if (project) void load();
   }, [load, project]);
@@ -231,7 +363,11 @@ export function Addons() {
   const choose = async () => {
     setError(null);
     const path = await dialogs.pickAddon();
-    if (!path) return;
+    if (path) await openFile(path);
+  };
+
+  const openFile = async (path: string) => {
+    setError(null);
     setBusy(true);
     try {
       const plan = await api.planAddonInstall(path);
@@ -247,9 +383,9 @@ export function Addons() {
     }
   };
 
-  const chooseUpdate = async (addon: InstalledAddon) => {
+  const chooseUpdate = async (addon: InstalledAddon, fromLibrary?: string) => {
     setError(null);
-    const path = await dialogs.pickAddon();
+    const path = fromLibrary ?? (await dialogs.pickAddon());
     if (!path) return;
     setBusy(true);
     try {
@@ -284,6 +420,12 @@ export function Addons() {
     void load();
   };
 
+  /** The newest valid library file of an installed addon, if newer than installed. */
+  const newer = (a: InstalledAddon): LibraryEntry | undefined =>
+    (library?.entries ?? [])
+      .filter((e) => e.status === "valid" && e.manifest?.id === a.id && compareVersions(e.manifest.version, a.version) > 0)
+      .sort((x, y) => compareVersions(y.manifest!.version, x.manifest!.version))[0];
+
   return (
     <>
       <PageHeader
@@ -305,6 +447,26 @@ export function Addons() {
           {error}
         </Notice>
       )}
+      <div className="tabs" role="tablist" aria-label="Addon lists">
+        <button role="tab" aria-selected={tab === "project"} className={tab === "project" ? "active" : ""} onClick={() => setTab("project")}>
+          This project
+        </button>
+        <button role="tab" aria-selected={tab === "library"} className={tab === "library" ? "active" : ""} onClick={() => setTab("library")}>
+          Library
+          {library && <span className="count">{library.entries.length}</span>}
+        </button>
+      </div>
+      {tab === "library" && (
+        <LibraryTab
+          library={library}
+          installed={installed ?? []}
+          busy={busy}
+          readOnly={project.readOnly}
+          onReload={() => void loadLibrary()}
+          onInstall={(path) => void openFile(path)}
+        />
+      )}
+      {tab === "project" && (
       <Section title="Installed in this project">
         {installed === null ? (
           <p className="muted">Loading…</p>
@@ -344,6 +506,16 @@ export function Addons() {
                       </Link>
                     ) : (
                       <>
+                        {newer(a) && (
+                          <button
+                            className="primary"
+                            disabled={busy || project.readOnly}
+                            aria-label={`Update ${a.name} to ${newer(a)!.manifest!.version}`}
+                            onClick={() => void chooseUpdate(a, newer(a)!.path)}
+                          >
+                            Update to {newer(a)!.manifest!.version}
+                          </button>
+                        )}
                         <button disabled={busy || project.readOnly} aria-label={`Update ${a.name}`} onClick={() => void chooseUpdate(a)}>
                           Update…
                         </button>
@@ -359,12 +531,16 @@ export function Addons() {
           </table>
         )}
       </Section>
+      )}
       {wizard && (
         <InstallWizard
           path={wizard.path}
           plan={wizard.plan}
           onClose={() => setWizard(null)}
-          onInstalled={changed}
+          onInstalled={() => {
+            changed();
+            void loadLibrary();
+          }}
         />
       )}
       {updating && <UpdateWizard path={updating.path} plan={updating.plan} onClose={() => setUpdating(null)} onUpdated={changed} />}

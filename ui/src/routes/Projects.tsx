@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { AddonReport, ListedProject, ValidationReport } from "../api/types";
+import type { AddonReport, LibraryEntry, ListedProject, ValidationReport } from "../api/types";
 import { AddonDetails } from "../addons/AddonDetails";
 import { Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
@@ -153,10 +153,26 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [includeCards, setIncludeCards] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [games, setGames] = useState<LibraryEntry[]>([]);
 
-  async function chooseAddon() {
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const lib = await api.addonLibrary();
+        if (live) setGames(lib.entries.filter((e) => e.status === "valid" && e.manifest?.type === "game"));
+      } catch {
+        // The library is a convenience; without it, a file can still be chosen.
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function chooseAddon(fromLibrary?: string) {
     setError(null);
-    const path = await dialogs.pickAddon();
+    const path = fromLibrary ?? (await dialogs.pickAddon());
     if (!path) return;
     try {
       const report = await api.inspectAddon(path);
@@ -234,6 +250,19 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
             <button type="button" onClick={() => void chooseAddon()}>
               Start from an addon…
             </button>
+            {games.length > 0 && (
+              <label>
+                Or start from a game addon in your library
+                <select value="" onChange={(e) => e.target.value && void chooseAddon(e.target.value)} aria-label="Game addon from the library">
+                  <option value="">Choose…</option>
+                  {games.map((g) => (
+                    <option key={g.path} value={g.path}>
+                      {g.manifest!.name} {g.manifest!.version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </>
         )}
         {error && <Notice kind="error">{error}</Notice>}

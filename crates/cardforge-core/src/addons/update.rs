@@ -25,7 +25,9 @@
 //! that nothing else uses, keeps (and detaches) the rest, and says why.
 
 use super::content::{self, keyed, CardsFile, ContentItem, Mapper, SetupFile};
-use super::install::{base_of, existing_items, package_hash, plan_with, record, refuse, renamed};
+use super::install::{
+    base_of, existing_items, package_hash, plan_with, record, refuse, renamed, without_absent,
+};
 use super::manifest::AddonType;
 use super::package::{self, EntryKind, Package};
 use super::AddonReport;
@@ -922,6 +924,10 @@ fn plan_inner(
     let mut unchanged = 0;
     if blockers.is_empty() {
         let (setup, cards) = content::parse(pkg).map_err(|e| refuse(e.join("; ")))?;
+        let (setup, cards, _) = {
+            let conn = project.db().conn();
+            without_absent(&conn, &pkg.manifest, &setup, &cards)?
+        };
         let root = project.root().to_path_buf();
         let ctx = Ctx {
             root: &root,
@@ -1016,6 +1022,10 @@ pub fn preview(
         },
     )?;
     let (setup, cards) = content::parse(pkg).map_err(|e| refuse(e.join("; ")))?;
+    let (setup, cards, _) = {
+        let conn = project.db().conn();
+        without_absent(&conn, &pkg.manifest, &setup, &cards)?
+    };
     let root = project.root().to_path_buf();
     let mut ctx = Ctx {
         root: &root,
@@ -1054,6 +1064,10 @@ pub fn update(
     let plan = plan_inner(project, pkg, sandbox, opts)?;
     check(&plan, opts)?;
     let (setup, cards) = content::parse(pkg).map_err(|e| refuse(e.join("; ")))?;
+    let (setup, cards, _) = {
+        let conn = project.db().conn();
+        without_absent(&conn, &pkg.manifest, &setup, &cards)?
+    };
     let backup = crate::backup::create_safety_backup(project, "addon-update")?;
     let root = project.root().to_path_buf();
     let mut ctx = Ctx {

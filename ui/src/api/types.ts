@@ -18,6 +18,7 @@ export interface AppConfig {
   configVersion: number;
   projectsDirectory: string;
   customEffectsDirectory: string;
+  addonLibraryDirectory: string;
   recentProjects: RecentProject[];
   ui: { theme: Theme; window: { width: number; height: number; maximized: boolean } };
   backups: { onOpen: boolean; keep: number };
@@ -182,12 +183,13 @@ export interface EffectReport {
 export interface SettingsPatch {
   projectsDirectory?: string;
   customEffectsDirectory?: string;
+  addonLibraryDirectory?: string;
   theme?: Theme;
   backupOnOpen?: boolean;
   backupsKeep?: number;
 }
 
-export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "logs" | "config";
+export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "logs" | "config";
 
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
@@ -1093,11 +1095,34 @@ export interface AddonConflict {
   default: NameChoice;
 }
 
+export interface ChainStep {
+  path: string;
+  id: string;
+  name: string;
+  version: string;
+  neededBy: string;
+}
+
 export interface InstallPlan {
   report: AddonReport;
   conflicts: AddonConflict[];
   rulesConflict: boolean;
   blockers: string[];
+  /** Dependencies installed first from the addon library, in order. */
+  chain: ChainStep[];
+}
+
+export interface LibraryEntry {
+  path: string;
+  fileName: string;
+  status: AddonStatus;
+  manifest?: AddonManifest;
+  problems: string[];
+}
+
+export interface AddonLibrary {
+  directory: string;
+  entries: LibraryEntry[];
 }
 
 export interface InstallOptions {
@@ -1125,6 +1150,7 @@ export interface InstallReport {
   rules: string;
   warnings: string[];
   backup?: string;
+  dependenciesInstalled: InstallReport[];
 }
 
 export interface InstalledAddon {
