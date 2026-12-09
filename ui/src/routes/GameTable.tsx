@@ -377,8 +377,17 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
     <div className="game-table" style={themeStyle(layout)}>
       <TableFontFace layout={layout} />
       <div className="table-bar" role="toolbar" aria-label="Turn">
-        <strong>Turn {view.turn}</strong>
-        <span>{nameOf(view.activePlayer)}'s turn</span>
+        {view.mulligan !== undefined ? (
+          <>
+            <strong>Before the first turn</strong>
+            <span>{nameOf(view.mulligan)} is deciding whether to mulligan</span>
+          </>
+        ) : (
+          <>
+            <strong>Turn {view.turn}</strong>
+            <span>{nameOf(view.activePlayer)}'s turn</span>
+          </>
+        )}
         <ol className="table-phases" aria-label="Phases">
           {snap.rules.phases.map((p, i) => (
             <li key={p.id} className={i === view.phase.index ? "current" : undefined} aria-current={i === view.phase.index ? "step" : undefined}>

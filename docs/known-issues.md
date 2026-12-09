@@ -18,7 +18,9 @@
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
 | Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older CardForge | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
-| Engine | Custom win conditions are not run (custom effects, requirements, conditions and payments are) | The rule is kept but never ends a match | Add a win-condition effect kind if wanted |
+| Engine | Custom win conditions described only in words are not run | The rule is kept but never ends a match | Use "A player wins or loses when a condition is met", which runs any condition, including a custom Lua condition effect |
+| Engine | A turn limit ends the match as the limit turn ends, before that turn's "end of turn" abilities resolve | Abilities waiting at that moment do not change the result | Resolve them first if a game needs it |
+| Engine | Mulligans shuffle the whole hand back; there is no "put cards on the bottom" style of mulligan | The fewer-cards and free-first options cover the common styles | Add a bottom-of-deck mulligan if wanted |
 | Lua | Scripts run by the match engine have no wall-clock limit (so results match on every PC); a single long built-in call can run longer than the instruction budget suggests | Bounded by the 1,000,000-instruction budget and the 16 MB memory cap | Watch for slow built-ins when online play arrives |
 | Lua | A script's functions (`execute`, `check`, `pay`) are checked when it first runs, not at discovery | A broken script shows as valid until used; the log then says why it failed | Run the module at discovery if wanted |
 | Lua | Scripts see the board as it was when they started; their own queued actions are not visible until the script ends | Read first, then act | By design (actions apply only if the whole script succeeds) |
@@ -36,7 +38,7 @@
 | Engine | "Go to phase" only moves forward; there are no extra phases or repeated phases | "Take an extra combat phase" cannot be built yet | Add if a game needs it |
 | Engine | Once a face-down card is turned face up, earlier log lines about it stay hidden from the opponent; a card moved face down from a public zone was already seen there | Expected for hidden information | None planned |
 | Engine | Only played cards can enter play face down; effects that move or summon cards put them in face up (turn them face down afterwards) | One extra step | Add a face-down option to move and summon if wanted |
-| Engine | "Tapped" and "face down" are fixed names in the editor and logs | Games that say "exhausted" or "set" can still use them | Allow renaming the states per project if wanted |
+| Engine | Words for card states (Rules) rename tapped and face down in the match log and on card badges; editor labels, buttons and engine messages keep "tapped" and "face down" | Creators see the usual words while building | Use the words in more places if wanted |
 | Engine | Tokens that leave play stay in their new zone as cards | Creators can move or ignore them | Add a "tokens cease to exist" rule if wanted |
 | Decks | Deck rules are fixed kinds (size, copies, elements, counted rules); a Lua deck rule is not possible yet | Custom counted rules cover most "at most/at least N of a kind" limits | Add scripted deck rules if a game needs them |
 | Decks | Decks do not stop a card from being deleted; the deck reports the missing card when checked | Restore the card from the trash or edit the deck | Offer to fix decks when a card is deleted |

@@ -54,6 +54,12 @@ pub struct MatchView {
     pub draw: DrawView,
     /// Whether players may turn their own face-down cards face up.
     pub reveal: bool,
+    /// The game's own words for card states, when it sets any.
+    #[serde(skip_serializing_if = "crate::setup::model::GameTerms::is_default")]
+    pub terms: crate::setup::model::GameTerms,
+    /// Before the first turn: the player deciding whether to mulligan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mulligan: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -420,6 +426,8 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             left: super::manual_draws_left(def, s),
         },
         reveal: def.rules.face_down.enabled && def.rules.face_down.reveal,
+        terms: def.rules.terms.clone(),
+        mulligan: s.mulligan.as_ref().map(|m| m.player),
     }
 }
 
@@ -798,13 +806,18 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             value,
             ..
         } => {
-            let what = match (state, value) {
-                (CardStateKind::Tapped, true) => "was tapped",
-                (CardStateKind::Tapped, false) => "was untapped",
-                (CardStateKind::FaceDown, true) => "was turned face down",
-                (CardStateKind::FaceDown, false) => "was turned face up",
+            let t = &def.rules.terms;
+            let (custom, word) = match (state, value) {
+                (CardStateKind::Tapped, true) => (&t.tapped, "was tapped"),
+                (CardStateKind::Tapped, false) => (&t.untapped, "was untapped"),
+                (CardStateKind::FaceDown, true) => (&t.face_down, "was turned face down"),
+                (CardStateKind::FaceDown, false) => (&t.face_up, "was turned face up"),
             };
-            format!("{} {what}.", card(card_id))
+            if custom.trim().is_empty() {
+                format!("{} {word}.", card(card_id))
+            } else {
+                format!("{} is now {}.", card(card_id), custom.trim())
+            }
         }
         Event::ResourceChanged {
             player: p,

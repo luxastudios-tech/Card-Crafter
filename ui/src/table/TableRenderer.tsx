@@ -4,6 +4,7 @@
 // through render/CardFace. Presentation only: it never decides what a
 // player may see; it draws the view the engine sent.
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
@@ -92,7 +93,7 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
         {(c.faceDown && !c.hidden) || c.token || c.leader || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
-            {c.faceDown && !c.hidden && <span className="badge">face down</span>}
+            {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
             {c.token && <span className="badge">token</span>}
             {Object.entries(c.counters).map(([k, n]) => (
               <span key={k} className="badge">

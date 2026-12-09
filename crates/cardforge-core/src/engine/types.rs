@@ -335,6 +335,21 @@ pub struct MatchState {
     /// Each player's leader card instance (games with a leader rule).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leaders: Vec<Option<InstanceId>>,
+    /// Before the first turn: players deciding whether to mulligan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mulligan: Option<MulliganState>,
+}
+
+/// Mulligans in progress, before the first turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MulliganState {
+    /// The player deciding now.
+    pub player: usize,
+    /// Mulligans each player has taken.
+    pub taken: Vec<u32>,
+    /// Players who still have to decide, in order (after `player`).
+    pub waiting: Vec<usize>,
 }
 
 /// Where "go to phase" is taking the turn.

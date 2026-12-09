@@ -44,6 +44,8 @@ use std::sync::Arc;
 /// Most cards a single command may move through state checks, as a guard
 /// against rules that keep moving the same cards.
 const MAX_STATE_CHECK_ROUNDS: usize = 100;
+/// Choice key of the "keep or mulligan" question.
+pub(crate) const MULLIGAN_KEY: &str = "__mulligan";
 /// Most cards a player can start with in their deck.
 pub const MAX_DECK_CARDS: usize = 2_000;
 
@@ -276,6 +278,7 @@ impl Game {
             resume: None,
             phase_window: None,
             leaders: vec![],
+            mulligan: None,
         };
         let mut game = Game {
             def,
@@ -826,13 +829,159 @@ impl Runner<'_> {
         self.emit(Event::MatchStarted {
             first_player: self.s.first_player,
         });
+        let first = self.s.first_player;
         for p in 0..players {
-            let hand = self.def.rules.setup.starting_hand;
+            let hand = self.opening_hand_size(p, 0);
             self.draw(p, hand, MoveCause::Setup);
         }
-        let first = self.s.first_player;
-        self.start_turn(first);
+        if self.def.rules.setup.mulligan.is_some() {
+            let order: Vec<usize> = (0..players).map(|i| (first + i) % players).collect();
+            self.s.mulligan = Some(MulliganState {
+                player: order[0],
+                taken: vec![0; players],
+                waiting: order[1..].to_vec(),
+            });
+            self.ask_mulligan();
+            return Ok(());
+        }
+        self.begin_first_turn();
         Ok(())
+    }
+
+    /// Cards in a player's opening hand after `mulligans` mulligans.
+    fn opening_hand_size(&self, player: usize, mulligans: u32) -> u32 {
+        let setup = &self.def.rules.setup;
+        let mut n = setup.starting_hand;
+        if player != self.s.first_player {
+            n += setup.later_player_cards;
+        }
+        if let Some(m) = &setup.mulligan {
+            let counted = if m.free_first {
+                mulligans.saturating_sub(1)
+            } else {
+                mulligans
+            };
+            n = n.saturating_sub(counted.saturating_mul(m.fewer_each_time));
+        }
+        n
+    }
+
+    /// Offer the deciding player a mulligan, or keep their hand when they
+    /// have none left.
+    fn ask_mulligan(&mut self) {
+        let Some(m) = self.s.mulligan.clone() else {
+            return;
+        };
+        let max = self.def.rules.setup.mulligan.as_ref().map_or(0, |r| r.max);
+        let taken = m.taken[m.player];
+        if taken >= max {
+            self.next_mulligan_player();
+            return;
+        }
+        let next = self.opening_hand_size(m.player, taken + 1);
+        let prompt = format!(
+            "Keep this hand, or shuffle it into the {} and draw {next} card{}? ({} of {max} mulligan{} left)",
+            self.def.zone_name(&self.def.deck_zone),
+            if next == 1 { "" } else { "s" },
+            max - taken,
+            if max == 1 { "" } else { "s" },
+        );
+        self.s.choice = Some(PendingChoice {
+            player: m.player,
+            prompt: prompt.clone(),
+            options: vec![],
+            min: 1,
+            max: 1,
+            key: MULLIGAN_KEY.into(),
+            labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
+        });
+        self.emit(Event::ChoiceRequested {
+            player: m.player,
+            prompt,
+        });
+    }
+
+    /// The deciding player answered: 0 keeps, 1 mulligans.
+    pub(crate) fn answer_mulligan(&mut self, answer: usize) {
+        let Some(mut m) = self.s.mulligan.clone() else {
+            return;
+        };
+        let p = m.player;
+        if answer == 0 {
+            self.note(format!("Player {} keeps their hand.", p + 1));
+            self.next_mulligan_player();
+            return;
+        }
+        m.taken[p] += 1;
+        let size = self.opening_hand_size(p, m.taken[p]);
+        self.s.mulligan = Some(m);
+        let (Ok(deck), Ok(hand)) = (
+            self.player_zone(&self.def.deck_zone.clone(), p),
+            self.player_zone(&self.def.hand_zone.clone(), p),
+        ) else {
+            self.next_mulligan_player();
+            return;
+        };
+        let cards = self.s.zones[hand].cards.clone();
+        for id in cards {
+            self.move_card(id, deck, Position::Top, MoveCause::Setup);
+        }
+        self.shuffle(deck);
+        self.note(format!(
+            "Player {} takes a mulligan and draws {size} card{}.",
+            p + 1,
+            if size == 1 { "" } else { "s" }
+        ));
+        self.draw(p, size, MoveCause::Setup);
+        self.ask_mulligan();
+    }
+
+    fn next_mulligan_player(&mut self) {
+        let Some(mut m) = self.s.mulligan.clone() else {
+            return;
+        };
+        if m.waiting.is_empty() {
+            self.s.mulligan = None;
+            self.begin_first_turn();
+            return;
+        }
+        m.player = m.waiting.remove(0);
+        self.s.mulligan = Some(m);
+        self.ask_mulligan();
+    }
+
+    /// After the opening hands are settled: opening deals, starting bonuses
+    /// for later players, then the first turn.
+    fn begin_first_turn(&mut self) {
+        let players = self.s.players.len();
+        let first = self.s.first_player;
+        let deals = self.def.rules.setup.opening_deals.clone();
+        let deck_zone = self.def.deck_zone.clone();
+        for d in &deals {
+            for p in 0..players {
+                let (Ok(deck), Some(to)) = (
+                    self.player_zone(&deck_zone, p),
+                    self.zone_index(&d.zone, Some(p)),
+                ) else {
+                    continue;
+                };
+                for _ in 0..d.count {
+                    let Some(&top) = self.s.zones[deck].cards.first() else {
+                        break;
+                    };
+                    self.move_card_as(top, to, Position::Top, MoveCause::Setup, d.face_down);
+                }
+            }
+        }
+        let bonus = self.def.rules.setup.later_player_resources.clone();
+        for p in (0..players).filter(|p| *p != first) {
+            for (r, n) in &bonus {
+                if let Some(&have) = self.s.players[p].resources.get(r) {
+                    self.set_resource(p, r, have + n);
+                }
+            }
+        }
+        self.start_turn(first);
     }
 
     fn start_turn(&mut self, player: usize) {
@@ -861,8 +1010,33 @@ impl Runner<'_> {
         self.enter_phase(0);
     }
 
+    /// Whether the rules skip phase `index` on this turn (a phase skipped on
+    /// the first turn). The last phase of a turn is never skipped here.
+    fn skips_phase(&self, index: usize) -> bool {
+        use crate::setup::model::FirstTurnSkip;
+        let Some(p) = self.def.rules.phases.get(index) else {
+            return false;
+        };
+        if index + 1 >= self.def.phase_ids().len() {
+            return false;
+        }
+        match p.skip_first_turn {
+            None => false,
+            Some(FirstTurnSkip::FirstPlayer) => self.s.turn == 1,
+            Some(FirstTurnSkip::EveryPlayer) => self.s.turn as usize <= self.s.players.len(),
+        }
+    }
+
     fn enter_phase(&mut self, index: usize) {
         let phases = self.def.phase_ids();
+        if self.skips_phase(index) {
+            self.note(format!(
+                "The {} phase is skipped on the first turn.",
+                self.def.phase_name(&phases[index])
+            ));
+            self.enter_phase(index + 1);
+            return;
+        }
         self.s.phase = index;
         let phase = phases[index].clone();
         let player = self.s.active_player;
@@ -1023,7 +1197,61 @@ impl Runner<'_> {
         self.expire_turn();
         // The next turn starts once "end of turn" abilities have resolved.
         self.s.next_turn = Some(next);
+        self.turn_limit();
         Ok(())
+    }
+
+    /// A turn limit: once that many turns have ended, the player with the
+    /// most of the resource wins (nobody on a tie or without a resource).
+    fn turn_limit(&mut self) {
+        let limit = self.def.rules.win_conditions.iter().find_map(|w| match w {
+            WinCondition::TurnLimit { turns, resource_id } => Some((*turns, resource_id.clone())),
+            _ => None,
+        });
+        let Some((turns, resource)) = limit else {
+            return;
+        };
+        if self.s.turn < turns || self.s.status != Status::Playing {
+            return;
+        }
+        let alive: Vec<usize> = (0..self.s.players.len())
+            .filter(|p| self.s.players[*p].outcome.is_none())
+            .collect();
+        let mut winners = vec![];
+        if let Some(r) = &resource {
+            let amount = |p: usize| self.s.players[p].resources.get(r).copied().unwrap_or(0);
+            if let Some(best) = alive.iter().map(|p| amount(*p)).max() {
+                let top: Vec<usize> = alive
+                    .iter()
+                    .copied()
+                    .filter(|p| amount(*p) == best)
+                    .collect();
+                if top.len() == 1 {
+                    winners = top;
+                }
+            }
+        }
+        self.s.next_turn = None;
+        let reason = match (&resource, winners.as_slice()) {
+            (Some(r), [w]) => {
+                let reason = format!(
+                    "the turn limit ({turns}) was reached with the most {}",
+                    self.def.resource_name(r)
+                );
+                self.win(*w, reason.clone());
+                reason
+            }
+            (Some(r), _) => format!(
+                "the turn limit ({turns}) was reached with a tie for the most {}",
+                self.def.resource_name(r)
+            ),
+            (None, _) => format!("the turn limit ({turns}) was reached"),
+        };
+        self.s.status = Status::Finished {
+            winners: winners.clone(),
+            reason: reason.clone(),
+        };
+        self.emit(Event::MatchEnded { winners, reason });
     }
 
     /// Draw `count` cards from the player's deck. Drawing from an empty deck
@@ -1477,8 +1705,45 @@ impl Runner<'_> {
                             break;
                         }
                     }
-                    // Checked when a draw fails; custom conditions need effects.
-                    WinCondition::EmptyZoneDraw { .. } | WinCondition::Custom { .. } => {}
+                    WinCondition::Condition {
+                        condition,
+                        result,
+                        description,
+                    } => {
+                        // Not before the first turn (while mulligans are
+                        // decided, nothing is on the table yet).
+                        if self.s.turn == 0 {
+                            continue;
+                        }
+                        let eval = conditions::Eval {
+                            def: self.def,
+                            s: &self.s,
+                            ctx: conditions::Ctx {
+                                controller: p,
+                                ..Default::default()
+                            },
+                            lua: Some(&self.lua),
+                        };
+                        let (mut pay, mut fails, mut notes) = (BTreeMap::new(), vec![], vec![]);
+                        if !eval.eval(condition, &mut pay, &mut fails, &mut notes) {
+                            continue;
+                        }
+                        let reason = if description.trim().is_empty() {
+                            eval.describe(condition)
+                        } else {
+                            description.trim().to_string()
+                        };
+                        match result {
+                            crate::setup::model::WinResult::Win => self.win(p, reason),
+                            crate::setup::model::WinResult::Lose => self.lose(p, reason),
+                        }
+                        break;
+                    }
+                    // Checked when a draw fails or a turn ends; custom
+                    // conditions need effects.
+                    WinCondition::EmptyZoneDraw { .. }
+                    | WinCondition::Custom { .. }
+                    | WinCondition::TurnLimit { .. } => {}
                 }
             }
         }

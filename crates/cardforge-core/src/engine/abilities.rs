@@ -767,6 +767,11 @@ impl Runner<'_> {
                 .ok_or_else(|| EngineError::Invalid(format!("there is no option {i}")))?
                 .clone();
             self.s.choice = None;
+            if c.key == super::MULLIGAN_KEY {
+                let _ = label;
+                self.answer_mulligan(*i);
+                return Ok(());
+            }
             let Some(mut b) = self.s.building.take() else {
                 return Ok(());
             };

@@ -490,18 +490,57 @@ export interface Phase {
   description: string;
   /** With responses on: the other players may respond before this phase ends. */
   responseWindow?: boolean;
+  /** Skip this phase on the first player's first turn, or on every player's first turn. */
+  skipFirstTurn?: "firstPlayer" | "everyPlayer";
 }
 export type WinCondition =
   | { type: "resourceAtOrBelow"; resourceId: string; value: number }
   | { type: "resourceAtOrAbove"; resourceId: string; value: number }
   | { type: "emptyZoneDraw"; zone: string }
-  | { type: "custom"; description: string };
+  | { type: "custom"; description: string }
+  /** A player wins (or loses) as soon as the condition holds with them as "you". */
+  | { type: "condition"; condition: Condition; result?: "win" | "lose"; description?: string }
+  /** After this many turns (every player's turns count), the most of the resource wins; nobody on a tie. */
+  | { type: "turnLimit"; turns: number; resourceId?: string | null };
+
+/** Mulligans: shuffle the opening hand back and draw again. */
+export interface MulliganRules {
+  max: number;
+  /** Each mulligan draws this many fewer cards. */
+  fewerEachTime?: number;
+  /** The first mulligan draws a full hand. */
+  freeFirst?: boolean;
+}
+/** Cards moved from each player's deck to a zone before the first turn. */
+export interface OpeningDeal {
+  zone: string;
+  count: number;
+  faceDown?: boolean;
+}
+export interface SetupRules {
+  startingHand: number;
+  firstPlayer: "random" | "choose";
+  firstTurnDraw: boolean;
+  mulligan?: MulliganRules;
+  /** Extra opening-hand cards for every player who does not go first. */
+  laterPlayerCards?: number;
+  /** Resource id -> extra starting amount for every player who does not go first. */
+  laterPlayerResources?: Record<string, number>;
+  openingDeals?: OpeningDeal[];
+}
+/** The game's own words for card states; empty or missing: the default word. */
+export interface GameTerms {
+  tapped?: string;
+  untapped?: string;
+  faceDown?: string;
+  faceUp?: string;
+}
 
 export interface GameRules {
   players: number;
   zones: Zone[];
   phases: Phase[];
-  setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
+  setup: SetupRules;
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
   turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
@@ -515,6 +554,8 @@ export interface GameRules {
   table?: TableLayout;
   /** Face-down cards: allowed at all (default true), and whether players may reveal their own (default true). */
   faceDown?: { enabled: boolean; reveal: boolean };
+  /** The game's own words for tapped and face down. */
+  terms?: GameTerms;
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
@@ -1036,6 +1077,10 @@ export interface MatchView {
   draw?: { mode: DrawMode; limit: number; left: number };
   /** Whether players may turn their own face-down cards face up. */
   reveal?: boolean;
+  /** The game's own words for card states, when it sets any. */
+  terms?: GameTerms;
+  /** Before the first turn: the player deciding whether to mulligan. */
+  mulligan?: number;
 }
 export interface BenchView {
   view: MatchView;

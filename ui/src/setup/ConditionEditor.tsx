@@ -43,7 +43,9 @@ const TYPE_LABELS: Record<CondType, string> = {
 };
 
 /** Which condition types each place offers. */
-const MODE_TYPES: Record<"requirement" | "ability", CondType[]> = {
+const MODE_TYPES: Record<"requirement" | "ability" | "match", CondType[]> = {
+  /** Game rules checked for each player (win conditions): no card, nothing paid. */
+  match: ["all", "any", "not", "resourceAtLeast", "cardCount", "turnOf", "phaseIs", "poolAtLeast", "custom"],
   requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "custom"],
   ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
 };
@@ -107,7 +109,7 @@ export function ConditionEditor({
   snap: SetupSnapshot;
   disabled?: boolean;
   depth?: number;
-  mode?: "requirement" | "ability";
+  mode?: "requirement" | "ability" | "match";
   /** Cards a condition can be about ("this", "that card", target groups). */
   subjects?: Option[];
 }) {
@@ -139,7 +141,7 @@ export function ConditionEditor({
           )}
           {depth < 6 && (
             <div>
-              <button type="button" disabled={disabled} onClick={() => onChange({ ...value, conditions: [...value.conditions, defaultCondition(mode === "ability" ? "cardCount" : "resourceCost", snap)] })}>
+              <button type="button" disabled={disabled} onClick={() => onChange({ ...value, conditions: [...value.conditions, defaultCondition(mode === "requirement" ? "resourceCost" : "cardCount", snap)] })}>
                 Add condition
               </button>
             </div>

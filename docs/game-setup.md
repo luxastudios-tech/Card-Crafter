@@ -12,7 +12,7 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters** and **behavior** | Behavior is a list of abilities the keyword gives a card, built with the visual ability editor; parameters (**Values per card**) are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
 | Rarities | Name, color, order | |
-| Rules | Players, zones, turn phases, starting hand, draws per turn and the phase they happen in, maximum hand size, first player, win conditions, state checks, deck-building limits (size, copies, copies per rarity, allowed elements, most elements per deck, custom rules, an optional leader rule) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
+| Rules | Players, zones, turn phases (each can be skipped on the first turn), starting hand, mulligans, a bonus for players going later, opening deals into zones, draws per turn and the phase they happen in, maximum hand size, first player, words for card states, win conditions (including condition-based rules and a turn limit), state checks, deck-building limits (size, copies, copies per rarity, allowed elements, most elements per deck, custom rules, an optional leader rule) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
 
