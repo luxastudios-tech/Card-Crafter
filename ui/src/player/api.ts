@@ -57,6 +57,26 @@ export interface PlayerDeck extends Deck {
   missingCards: number;
 }
 
+export interface CardOwnership {
+  cardId: string;
+  /** Copies pulled from packs. */
+  pulled: number;
+  /** Copies the player may use; null: as many as the deck rules allow. */
+  allowed: number | null;
+}
+
+export interface PackStatus {
+  enabled: boolean;
+  packsOpened: number;
+  cards: CardOwnership[];
+}
+
+export interface PackOpening {
+  packId: string;
+  cards: { cardId: string; new: boolean; pulled: number }[];
+  status: PackStatus;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -72,6 +92,8 @@ export const playerApi = {
   decks: () => call<PlayerDeck[]>("list_decks"),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
+  packStatus: () => call<PackStatus>("pack_status"),
+  openPack: (packId: string) => call<PackOpening>("open_pack", { packId }),
 };
 
 export async function pickGameFile(): Promise<string | null> {

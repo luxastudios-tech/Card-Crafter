@@ -6,7 +6,7 @@ import type { Card, DeckEntry, DeckReport, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge } from "../routes/DeckBuilder";
-import { playerApi, type PlayerDeck } from "./api";
+import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
 interface Draft {
   id: string | null;
@@ -31,10 +31,13 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState<PlayerDeck | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Games with card packs: what the player has unlocked. */
+  const [owned, setOwned] = useState<PackStatus | null>(null);
 
   const load = useCallback(async () => {
     try {
       const [s, c, d] = await Promise.all([api.getSetup(), api.listCards({}), playerApi.decks()]);
+      setOwned(s.rules.packs?.enabled ? await playerApi.packStatus() : null);
       setSnap(s);
       setCards(c);
       setDecks(d);
@@ -53,10 +56,19 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   }, [load]);
 
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  /** Copies of a card the player may use (Infinity: as many as the deck rules allow). */
+  const allowedOf = useMemo(() => {
+    const m = new Map((owned?.cards ?? []).map((o) => [o.cardId, o.allowed]));
+    return (id: string) => {
+      const a = m.get(id);
+      return a === undefined || a === null ? Infinity : a;
+    };
+  }, [owned]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return cards.filter((c) => !q || c.name.toLowerCase().includes(q));
-  }, [cards, search]);
+    return cards.filter((c) => (!q || c.name.toLowerCase().includes(q)) && allowedOf(c.id) > 0);
+  }, [cards, search, allowedOf]);
+  const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0).length : 0;
 
   if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
@@ -147,8 +159,13 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
           </button>
         </div>
         <div className="grid-2">
-          <Section title="All cards">
+          <Section title={owned ? "Your cards" : "All cards"}>
             <input type="search" aria-label="Search cards" placeholder="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {lockedCount > 0 && (
+              <p className="small muted">
+                {lockedCount} locked card{lockedCount === 1 ? " is" : "s are"} not shown. Open packs to unlock more.
+              </p>
+            )}
             <ul className="deck-cards" style={{ maxHeight: 480, overflowY: "auto" }}>
               {shown.map((c) => (
                 <li key={c.id} className="row">
@@ -166,9 +183,10 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
                     −
                   </button>
                   <span aria-label={`${c.name} copies`}>{countOf(c.id)}</span>
-                  <button type="button" aria-label={`Add ${c.name}`} onClick={() => setCount(c.id, countOf(c.id) + 1)}>
+                  <button type="button" aria-label={`Add ${c.name}`} disabled={countOf(c.id) >= allowedOf(c.id)} onClick={() => setCount(c.id, countOf(c.id) + 1)}>
                     +
                   </button>
+                  {Number.isFinite(allowedOf(c.id)) && <span className="small muted">of {allowedOf(c.id)}</span>}
                 </li>
               ))}
             </ul>

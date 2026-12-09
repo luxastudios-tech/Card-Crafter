@@ -5,6 +5,7 @@ import { NAV_ITEMS } from "./nav";
 import { CardEditor } from "./routes/CardEditor";
 import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
+import { CardPacks } from "./routes/CardPacks";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
@@ -95,6 +96,7 @@ function Shell() {
               <Route path="/templates" element={<Templates />} />
               <Route path="/templates/:id" element={<TemplateDesigner />} />
               <Route path="/effects" element={<Effects />} />
+              <Route path="/packs" element={<CardPacks />} />
               <Route path="/decks" element={<DeckBuilder />} />
               <Route path="/decks/:id" element={<DeckBuilder />} />
               <Route path="/addons" element={<Addons />} />

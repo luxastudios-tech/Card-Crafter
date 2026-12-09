@@ -556,6 +556,42 @@ export interface GameRules {
   faceDown?: { enabled: boolean; reveal: boolean };
   /** The game's own words for tapped and face down. */
   terms?: GameTerms;
+  /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
+  packs?: PackRules;
+}
+
+/** "unlock": one pull unlocks a card for good; "copies": each pull is one copy. */
+export type CollectionMode = "unlock" | "copies";
+
+export interface PackRules {
+  enabled: boolean;
+  collection?: CollectionMode;
+  /** Card ids a player must pull from a pack; every other card is unlocked by default. */
+  lockedCards?: string[];
+  packs?: CardPack[];
+}
+
+export interface CardPack {
+  id: string;
+  name: string;
+  description?: string;
+  cardsPerPack: number;
+  /** Card ids the pack can hold. */
+  cards: string[];
+  /** Rarity id -> relative weight; missing rarities weigh 10. */
+  rarityWeights?: Record<string, number>;
+  noDuplicates?: boolean;
+  look: PackLook;
+}
+
+export interface PackLook {
+  color: string;
+  color2: string;
+  textColor: string;
+  imageAssetId?: string | null;
+  imageFit: "cover" | "window";
+  tagline?: string;
+  foil: boolean;
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
@@ -1410,7 +1446,7 @@ export interface DeckInput {
   leaderId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked";
 
 export interface LeaderReport {
   label: string;
