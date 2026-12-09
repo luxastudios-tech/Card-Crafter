@@ -506,6 +506,56 @@ pub struct GameRules {
     /// Whether cards can be face down, and whether players may turn them up.
     #[serde(skip_serializing_if = "FaceDownRules::is_default")]
     pub face_down: FaceDownRules,
+    /// The game's own words for engine card states ("Exhausted" for tapped,
+    /// "Set" for face down), used in the match log and on the table.
+    #[serde(skip_serializing_if = "GameTerms::is_default")]
+    pub terms: GameTerms,
+}
+
+/// A game's own names for the engine's card states. Empty: the default
+/// word ("Tapped", "Untapped", "Face down", "Face up").
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct GameTerms {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tapped: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub untapped: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub face_down: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub face_up: String,
+}
+
+impl GameTerms {
+    pub fn is_default(&self) -> bool {
+        *self == GameTerms::default()
+    }
+
+    fn pick<'a>(word: &'a str, default: &'a str) -> &'a str {
+        let w = word.trim();
+        if w.is_empty() {
+            default
+        } else {
+            w
+        }
+    }
+
+    pub fn tapped(&self) -> &str {
+        Self::pick(&self.tapped, "Tapped")
+    }
+
+    pub fn untapped(&self) -> &str {
+        Self::pick(&self.untapped, "Untapped")
+    }
+
+    pub fn face_down(&self) -> &str {
+        Self::pick(&self.face_down, "Face down")
+    }
+
+    pub fn face_up(&self) -> &str {
+        Self::pick(&self.face_up, "Face up")
+    }
 }
 
 /// Face-down cards. With `enabled` off every card is played face up,
@@ -937,6 +987,7 @@ impl Default for GameRules {
             element_payment: ElementPayment::Pool,
             table: TableLayout::default(),
             face_down: FaceDownRules::default(),
+            terms: GameTerms::default(),
         }
     }
 }
@@ -994,6 +1045,20 @@ pub struct Phase {
     /// respond (for example in an end step).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub response_window: bool,
+    /// Skip this phase on the first turn: only the first player's first
+    /// turn, or every player's first turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_first_turn: Option<FirstTurnSkip>,
+}
+
+/// Whose first turn skips a phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FirstTurnSkip {
+    /// Only the very first turn of the match (the player going first).
+    FirstPlayer,
+    /// Each player's first turn.
+    EveryPlayer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1011,6 +1076,25 @@ pub struct SetupRules {
     pub first_player: FirstPlayer,
     /// Whether the first player draws on their first turn.
     pub first_turn_draw: bool,
+    /// Players may shuffle their opening hand back and draw a new one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mulligan: Option<MulliganRules>,
+    /// Extra cards in the opening hand of every player who does not go
+    /// first (to make up for going second).
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub later_player_cards: u32,
+    /// Resource id -> extra starting amount for every player who does not
+    /// go first.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub later_player_resources: BTreeMap<String, i64>,
+    /// Cards dealt from each player's deck into other zones before the
+    /// first turn (prize cards, life cards, shields).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub opening_deals: Vec<OpeningDeal>,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 impl Default for SetupRules {
@@ -1019,8 +1103,51 @@ impl Default for SetupRules {
             starting_hand: 5,
             first_player: FirstPlayer::Random,
             first_turn_draw: false,
+            mulligan: None,
+            later_player_cards: 0,
+            later_player_resources: BTreeMap::new(),
+            opening_deals: vec![],
         }
     }
+}
+
+/// Mulligans: after the opening hands are drawn, each player in turn order
+/// may shuffle their hand into their deck and draw again.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct MulliganRules {
+    /// Most mulligans one player may take.
+    pub max: u32,
+    /// Each mulligan draws this many cards fewer than the one before.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub fewer_each_time: u32,
+    /// The first mulligan draws a full hand (the reduction starts with the
+    /// second).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub free_first: bool,
+}
+
+impl Default for MulliganRules {
+    fn default() -> Self {
+        Self {
+            max: 1,
+            fewer_each_time: 0,
+            free_first: false,
+        }
+    }
+}
+
+/// Before the first turn, move cards from the top of each player's deck to
+/// one of their zones.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpeningDeal {
+    /// Zone key; each player's own copy (or the shared zone).
+    pub zone: String,
+    pub count: u32,
+    /// The dealt cards are face down in that zone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub face_down: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1151,6 +1278,35 @@ pub enum WinCondition {
     EmptyZoneDraw { zone: String },
     #[serde(rename_all = "camelCase")]
     Custom { description: String },
+    /// A player wins (or loses) as soon as a condition holds for them, with
+    /// that player as "you" ("control 5 Units", "have no cards in hand").
+    #[serde(rename_all = "camelCase")]
+    Condition {
+        condition: Condition,
+        #[serde(default)]
+        result: WinResult,
+        /// Shown as the reason ("controls five Dragons").
+        #[serde(default)]
+        description: String,
+    },
+    /// The match ends once this many turns have ended (counting every
+    /// player's turns). The player with the most of the resource wins; with
+    /// no resource, or on a tie, nobody wins.
+    #[serde(rename_all = "camelCase")]
+    TurnLimit {
+        turns: u32,
+        #[serde(default)]
+        resource_id: Option<String>,
+    },
+}
+
+/// What meeting a condition win rule does to the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WinResult {
+    #[default]
+    Win,
+    Lose,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

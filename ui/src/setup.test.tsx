@@ -275,6 +275,49 @@ describe("game setup", () => {
     expect(saved.faceDown).toEqual({ enabled: true, reveal: false });
   });
 
+  it("sets mulligans, a going-second bonus, opening deals, first-turn skips, words for states and new win conditions", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(await screen.findByLabelText(/Players may mulligan/));
+    const max = screen.getByLabelText("Most mulligans per player");
+    await user.clear(max);
+    await user.type(max, "2");
+    await user.clear(screen.getByLabelText("Cards fewer each time"));
+    await user.type(screen.getByLabelText("Cards fewer each time"), "1");
+    await user.click(screen.getByLabelText("The first mulligan is free (full hand)"));
+    expect(screen.getByText(/drawing 7, then 6 cards/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Extra cards in the opening hand"));
+    await user.type(screen.getByLabelText("Extra cards in the opening hand"), "1");
+    await user.click(screen.getByRole("button", { name: "Add opening deal" }));
+    await user.selectOptions(screen.getByLabelText("Opening deal zone"), "Leader zone");
+    await user.click(within(screen.getByTestId("opening-deal")).getByLabelText("Face down"));
+    await user.type(screen.getByLabelText("Word for tapped"), "Exhausted");
+    await user.selectOptions(screen.getByLabelText("Main on the first turn"), "firstPlayer");
+
+    await user.click(screen.getByRole("button", { name: "Add win condition" }));
+    const kinds = screen.getAllByLabelText("Condition").filter((el) => within(el).queryByText("The match ends after a number of turns"));
+    await user.selectOptions(kinds[kinds.length - 1], "turnLimit");
+    await user.selectOptions(screen.getByLabelText("Turn limit winner"), "The player with the most Health");
+    await user.click(screen.getByRole("button", { name: "Add win condition" }));
+    const again = screen.getAllByLabelText("Condition").filter((el) => within(el).queryByText("The match ends after a number of turns"));
+    await user.selectOptions(again[again.length - 1], "condition");
+    await user.selectOptions(screen.getByLabelText("Win or lose"), "lose");
+
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const saved = mockApi.saveRules.mock.calls[0][0];
+    expect(saved.setup.mulligan).toEqual({ max: 2, fewerEachTime: 1, freeFirst: true });
+    expect(saved.setup.laterPlayerCards).toBe(1);
+    expect(saved.setup.openingDeals).toEqual([{ zone: "command", count: 1, faceDown: true }]);
+    expect(saved.terms).toEqual({ tapped: "Exhausted" });
+    expect(saved.phases.find((p: { id: string }) => p.id === "main").skipFirstTurn).toBe("firstPlayer");
+    const health = mockApi.saveRules.mock.calls[0][0].winConditions.find((w: { type: string }) => w.type === "turnLimit");
+    expect(health.turns).toBe(20);
+    expect(health.resourceId).toBeTruthy();
+    expect(saved.winConditions.at(-1)).toMatchObject({ type: "condition", result: "lose", condition: { type: "cardCount", zone: "field", count: 5 } });
+  });
+
   it("sets how a card type and a keyword are played", async () => {
     const user = userEvent.setup();
     await openSetup();

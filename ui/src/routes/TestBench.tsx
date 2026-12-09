@@ -3,6 +3,7 @@
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { termLower } from "../table/terms";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
@@ -180,8 +181,8 @@ export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
         <span className="bench-card-caption small">
           {name}
           {c.leader && <span className="badge good">{leaderLabel(ctx.snap)}</span>}
-          {c.tapped && <span className="badge">tapped</span>}
-          {c.faceDown && !c.hidden && <span className="badge">face down</span>}
+          {c.tapped && <span className="badge">{termLower(ctx.view.terms, "tapped")}</span>}
+          {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
           {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
           {c.changed.length > 0 && (
             <span className="badge warning" title={`Changed: ${c.changed.join(", ")}`}>
@@ -300,8 +301,8 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
         <span className="muted small">
           #{c.instance} · {zone?.name ?? "?"} · owner {playerName(c.owner)}
           {c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
-          {c.tapped ? " · tapped" : ""}
-          {c.faceDown ? " · face down" : ""}
+          {c.tapped ? ` · ${termLower(view.terms, "tapped")}` : ""}
+          {c.faceDown ? ` · ${termLower(view.terms, "faceDown")}` : ""}
         </span>
       </div>
       {printed && !c.hidden && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
@@ -873,7 +874,7 @@ export function TestBench() {
         title="Test bench"
         subtitle={
           <span>
-            Turn {view.turn} · {playerName(view.activePlayer)}'s turn · {view.phase.name}
+            {view.mulligan !== undefined ? `Before the first turn · ${playerName(view.mulligan)} is deciding whether to mulligan` : `Turn ${view.turn} · ${playerName(view.activePlayer)}'s turn · ${view.phase.name}`}
             <span className="muted small"> · seed {bench.seed}</span>
           </span>
         }

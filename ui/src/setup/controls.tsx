@@ -8,6 +8,7 @@ export function NumberInput({
   onChange,
   allowEmpty,
   min,
+  max,
   disabled,
 }: {
   label: string;
@@ -15,6 +16,7 @@ export function NumberInput({
   onChange: (v: number | null) => void;
   allowEmpty?: boolean;
   min?: number;
+  max?: number;
   disabled?: boolean;
 }) {
   return (
@@ -25,6 +27,7 @@ export function NumberInput({
         className="narrow"
         value={value ?? ""}
         min={min}
+        max={max}
         disabled={disabled}
         placeholder={allowEmpty ? "None" : undefined}
         onChange={(e) => {

@@ -25,13 +25,19 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 
 ## Turn flow
 
-1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand.
+1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand (plus `setup.laterPlayerCards` for every player who does not go first).
+   - **Mulligans** (`setup.mulligan`): before the first turn, each player in turn order (first player first) gets a "Keep / Mulligan (draw N)" decision (`PendingChoice` with the key `__mulligan`, answered with `Choose`). A mulligan shuffles the hand into the deck and draws again, `fewerEachTime` cards fewer per mulligan (the first one is free with `freeFirst`), up to `max` mulligans. `MatchState.mulligan` holds who is deciding; the view says so as `mulligan` (a player index). The turn counter stays at 0 until everyone has kept.
+   - **Opening deals** (`setup.openingDeals`): after the hands are settled, `count` cards move from the top of each player's deck to their copy of `zone`, face down when `faceDown` is set (hidden from other players by the engine, like any face-down card). The deck and hand cannot be dealt to.
+   - **Bonus for going later** (`setup.laterPlayerResources`): every player who does not go first adds these amounts to their starting resources.
+   - Then the first turn starts.
 2. **Turn start:** the turn counter goes up (it counts every player's turns) and the first phase begins.
 3. **Entering a phase:** resources whose generation phase is this phase (or the first phase, when none is set) generate for the active player; a resource that loses unspent amounts first drops to its minimum. If this is the draw phase (`turn.drawPhase`, default the first phase), the active player draws, except on the match's first turn when `setup.firstTurnDraw` is off. See [Drawing](#drawing) for manual draws.
 4. **Next phase** moves on; leaving a phase ends "until end of phase" changes. After the last phase the turn ends ("this turn" changes end, once-per-turn abilities reset, "end of turn" abilities resolve) and passes to the next player who has not lost. **End turn** runs through the remaining phases (so their generation, draws and abilities happen) and passes.
 5. **Maximum hand size:** ending the turn is refused while the hand is over the maximum. **Discard** is allowed only then.
 
 A game without phases has one unnamed phase called "Turn".
+
+**Phases skipped on the first turn.** A phase with `skipFirstTurn: "firstPlayer"` is skipped on the match's first turn; with `"everyPlayer"`, on each player's first turn (turns 1 to the number of players). The log says so. The last phase of a turn is never skipped, and at least one phase must happen on the first turn.
 
 ## Drawing
 
@@ -48,6 +54,8 @@ A game without phases has one unnamed phase called "Turn".
 - `rules.faceDown.enabled: false` turns face-down play off: every card is played face up. Effects can still turn cards face down.
 - **Revealing:** with `rules.faceDown.reveal` (default on), a player may send `Reveal { instance }` on their own turn, when nothing is waiting, for a face-down card they control in a Play zone. It turns face up (setting off "turned face up" abilities) and the log names it. Off: only abilities turn cards face up (for example one with "Can be used while face down").
 - Views give each visible card its `playFace`, the actions list each playable card's `face` and the cards the player may `reveal`, and the view says whether revealing is allowed. The card details show Play, Play face down, or both, and **Reveal** for your own face-down cards. Your own face-down cards are drawn dimmed on the table.
+
+**Words for card states.** `rules.terms` (`tapped`, `untapped`, `faceDown`, `faceUp`, each up to 24 characters) are the game's own names for the states. The log then says "Fireball is now Exhausted." instead of "Fireball was tapped.", the view carries `terms`, and the test bench and table use the words on card badges. Empty words keep the defaults.
 
 ## Responding
 
@@ -87,7 +95,7 @@ When something fails, the error lists every unmet condition in words, for exampl
 Abilities, the stack and choices run here too; the full order is in [mechanics.md](mechanics.md#resolution).
 
 1. **State checks** (`stateChecks` in the rules): a card in a Play zone whose number field is at or below a value moves to a zone, for example "health at or below 0 moves to the discard pile". Checks repeat until nothing moves, at most 100 rounds.
-2. **Win conditions:** a resource at or below a value loses, at or above wins. Drawing from an empty deck loses when the rules have that condition (checked at the draw). Custom win conditions are not checked yet (see known issues).
+2. **Win conditions:** a resource at or below a value loses, at or above wins. A **condition** win rule (`{ type: "condition", condition, result: "win" | "lose", description }`) is checked for each player with that player as "you" (the condition editor's "match" mode: resource amounts, card counts, pools, whose turn, the phase, custom Lua conditions; nothing is paid and no card is "this"); the description, or the condition in words, is the reason. Condition rules are not checked before the first turn. Drawing from an empty deck loses when the rules have that condition (checked at the draw). A **turn limit** (`{ type: "turnLimit", turns, resourceId }`) is checked when a turn ends: once `turns` turns have ended, the match ends and the player with the most of the resource wins (nobody on a tie or without a resource). Custom win conditions described in words are not checked (see known issues).
 3. **End of match:** when a player has won, when only one player is left in a game of two or more, or when no player is left.
 
 ## Developer test matches

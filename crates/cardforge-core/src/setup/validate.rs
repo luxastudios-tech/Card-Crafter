@@ -985,7 +985,89 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             WinCondition::Custom { description } if description.trim().is_empty() => {
                 return Err(bad("a custom win condition needs a description"))
             }
+            WinCondition::Condition {
+                condition,
+                description,
+                ..
+            } => {
+                crate::effects::check_match_condition(condition)
+                    .map_err(|e| bad(format!("win condition: {e}")))?;
+                text(description, MAX_TEXT, "a win condition description")?;
+            }
+            WinCondition::TurnLimit { turns, resource_id } => {
+                if !(1..=1000).contains(turns) {
+                    return Err(bad("a turn limit must be 1 to 1000 turns"));
+                }
+                if let Some(r) = resource_id {
+                    uuid(r)?;
+                }
+            }
             _ => {}
+        }
+    }
+    if r.win_conditions.len() > 20 {
+        return Err(bad("a game can have at most 20 win conditions"));
+    }
+    for p in &r.phases {
+        if p.skip_first_turn.is_some() && r.phases.len() < 2 {
+            return Err(bad(format!(
+                "phase \"{}\" cannot be skipped on the first turn: the turn has no other phase",
+                p.name
+            )));
+        }
+    }
+    if r.phases.len() > 1 && r.phases.iter().all(|p| p.skip_first_turn.is_some()) {
+        return Err(bad("at least one phase must happen on the first turn"));
+    }
+    let s = &r.setup;
+    if let Some(m) = &s.mulligan {
+        if !(1..=10).contains(&m.max) {
+            return Err(bad("players may take 1 to 10 mulligans"));
+        }
+        if m.fewer_each_time > 10 {
+            return Err(bad("a mulligan can draw at most 10 cards fewer"));
+        }
+    }
+    if s.later_player_cards > 20 {
+        return Err(bad("players going later can get at most 20 extra cards"));
+    }
+    for (id, n) in &s.later_player_resources {
+        uuid(id)?;
+        if n.abs() > 1_000_000 {
+            return Err(bad("a starting resource bonus is too large"));
+        }
+    }
+    if s.opening_deals.len() > 10 {
+        return Err(bad(
+            "a game can deal cards to at most 10 zones before the first turn",
+        ));
+    }
+    for d in &s.opening_deals {
+        if !is_slug(&d.zone) {
+            return Err(bad("each opening deal needs a zone"));
+        }
+        if !(1..=100).contains(&d.count) {
+            return Err(bad("an opening deal moves 1 to 100 cards"));
+        }
+        match r.zones.iter().find(|z| z.id == d.zone) {
+            Some(z) if matches!(z.role, ZoneRole::Deck | ZoneRole::Hand) => {
+                return Err(bad(format!(
+                    "cards cannot be dealt to \"{}\": it is the deck or the hand (use the starting hand instead)",
+                    z.name
+                )))
+            }
+            _ => {}
+        }
+    }
+    let t = &r.terms;
+    for (w, what) in [
+        (&t.tapped, "the word for tapped"),
+        (&t.untapped, "the word for untapped"),
+        (&t.face_down, "the word for face down"),
+        (&t.face_up, "the word for face up"),
+    ] {
+        if w.chars().count() > 24 {
+            return Err(bad(format!("{what} can be at most 24 characters")));
         }
     }
     for k in r.deck.max_copies_by_rarity.keys() {

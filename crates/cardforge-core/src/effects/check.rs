@@ -293,6 +293,15 @@ enum Ctx<'a> {
     Requirement,
     /// An ability; the flag says whether "each" is available.
     Ability(&'a Scope<'a>, bool),
+    /// A game rule checked for each player (a win condition): there is no
+    /// card, and nothing is paid.
+    Match,
+}
+
+/// Validate a condition checked for each player by the game rules.
+pub(crate) fn validate_match_condition(c: &Condition) -> Result<(), String> {
+    let mut nodes = 0;
+    validate_condition(c, &Ctx::Match, 1, &mut nodes)
 }
 
 /// Validate a summoning requirement's condition tree.
@@ -320,6 +329,7 @@ fn validate_condition(
         let ok = match ctx {
             Ctx::Requirement => s == REF_THIS,
             Ctx::Ability(scope, each) => scope.subject_ok(s, *each),
+            Ctx::Match => false,
         };
         if ok {
             Ok(())
@@ -349,6 +359,12 @@ fn validate_condition(
             }
             if matches!(ctx, Ctx::Ability(..)) {
                 return Err("\"pay a resource\" is a summoning condition; give activated abilities a cost instead".into());
+            }
+            if matches!(ctx, Ctx::Match) {
+                return Err(
+                    "\"pay a resource\" is a summoning condition; use \"have at least\" here"
+                        .into(),
+                );
             }
         }
         Condition::ResourceAtLeast { resource_id, .. } => need_uuid(resource_id, "resource")?,
