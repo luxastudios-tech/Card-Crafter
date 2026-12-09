@@ -1,0 +1,660 @@
+# CardForge user guide
+
+This guide walks through making a trading card game in CardForge from an empty project to a game your friends can play. It is written for game creators, not programmers. Every step uses CardForge's visual editors; Lua scripting is optional and has its own guide, [Writing custom effects in Lua](lua-guide.md).
+
+The other files in `docs/` describe how each part works in technical detail. This guide links to them where you might want more.
+
+## Contents
+
+1. [How CardForge thinks about a game](#1-how-cardforge-thinks-about-a-game)
+2. [Projects](#2-projects)
+3. [Game setup: the building blocks](#3-game-setup-the-building-blocks)
+4. [Elements](#4-elements)
+5. [Resources](#5-resources)
+6. [Card types and their fields](#6-card-types-and-their-fields)
+7. [Rarities and keywords](#7-rarities-and-keywords)
+8. [Summoning requirements](#8-summoning-requirements)
+9. [Game rules](#9-game-rules)
+10. [Templates: how cards look](#10-templates-how-cards-look)
+11. [Making cards](#11-making-cards)
+12. [Abilities and effects](#12-abilities-and-effects)
+13. [Decks and the Deck Builder](#13-decks-and-the-deck-builder)
+14. [Testing on the test bench](#14-testing-on-the-test-bench)
+15. [The table designer](#15-the-table-designer)
+16. [Playing in Game Studio](#16-playing-in-game-studio)
+17. [Addons: sharing parts of a game](#17-addons-sharing-parts-of-a-game)
+18. [Publishing a finished game](#18-publishing-a-finished-game)
+19. [CardForge Player](#19-cardforge-player)
+20. [Where your files live](#20-where-your-files-live)
+21. [A checklist for a new game](#21-a-checklist-for-a-new-game)
+
+---
+
+## 1. How CardForge thinks about a game
+
+CardForge knows nothing about any particular card game. It does not assume mana, creatures, attacking, or even turns with phases. Everything a game has, you define:
+
+| You define | Examples |
+| --- | --- |
+| **Elements** | Fire, Water, Shadow; or Clubs and Spades; or none at all |
+| **Resources** | Energy, Gold, Health, Action points |
+| **Card types** | Unit, Spell, Equipment, Location, Hero |
+| **Fields** on each card type | Attack, Health, Cost, Rules text, Artwork |
+| **Keywords** | Swift, Guard, Rally 2 |
+| **Rules** | Zones, turn phases, hand size, how a player wins, deck limits |
+| **Templates** | What each card type looks like |
+| **Abilities** | "When this card is played, deal 3 damage to an enemy Unit" |
+
+You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. CardForge refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
+
+The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Deck Builder**, **Test bench**, **Game Studio**, **Publish**.
+
+**Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
+
+---
+
+## 2. Projects
+
+Each game is a **project**: a folder of its own with a database, its artwork and its custom effects. Projects never share data, and making a game never changes CardForge itself.
+
+### Creating a project
+
+1. Open **Projects** and click **New project**.
+2. Give it a name and an optional description.
+3. Tick **Include demo content** if you want the example game to learn from, or leave it unticked to start empty.
+4. Click **Create project**.
+
+You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
+
+### Working with projects
+
+On the **Projects** screen, **Duplicate** makes a full copy of a project with a new identity. Use it before a risky experiment.
+
+**Current project** in the sidebar shows the open project's details and its tools:
+
+- **Export…** writes a `.cfproj` file: the whole project in one file, including cards and decks, for moving to another computer or keeping as an archive. **Import .cfproj…** on the Projects screen opens one.
+- **Back up now** saves a copy inside the project's `backups` folder. CardForge also backs up automatically each time a project is opened (you can change how many it keeps in **Settings**). **Restore…** puts a backup back, and first saves the current state so a restore can be undone.
+- **Assets** holds the project's images and fonts. Every image picker in CardForge also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
+- **Close project**.
+
+Only one CardForge window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
+
+More detail: [project-format.md](project-format.md), [assets.md](assets.md).
+
+---
+
+## 3. Game setup: the building blocks
+
+**Game setup** has a tab for each kind of building block: Card types, Elements, Resources, Keywords, Summoning requirements, Rarities and Rules. Each tab lists its items; click one to edit it, or **New** to add one.
+
+Things to know before you start:
+
+- **References are checked.** If a card type names a zone that does not exist, the save is refused and the message says why. If you try to delete an element that cards use, CardForge lists the cards instead. A small check at the top of the screen reports any problems in the setup.
+- **Demo content** can be added to an existing project with **Add demo content**, and removed with **Remove demo content**. Removing only deletes demo items your own content does not use, and tells you what it kept.
+- **Rule sets.** **Export rule set** saves all of the setup (not the cards) to a file, and **Import rule set** brings one into another project. This is a one-time copy. If you want something you can update later, use an [addon](#17-addons-sharing-parts-of-a-game) instead.
+
+More detail: [game-setup.md](game-setup.md).
+
+---
+
+## 4. Elements
+
+Elements are the "colors" or "factions" of your game. A game can have none, two, or twenty.
+
+Each element has:
+
+- a **name**, **description** and **color** (templates can paint a card in its element's color);
+- an **icon** (upload a PNG with a transparent background, or an SVG);
+- **interactions** with other elements: a label per other element, such as "strong", "weak" or "immune", or any word you choose up to 24 characters. Labels do nothing by themselves. Abilities can test them ("if Fire is *strong* against that card, deal 1 more damage").
+- an optional **element pool** setup: a starting amount, a maximum, and a phase when the active player's pool empties. Pools are how a game pays element costs, like mana from lands. If your game pays an element with a resource instead, choose that resource under **Pay with**.
+
+Cards can have one element or several. When a card has several, the **first** one decides its main color in templates.
+
+---
+
+## 5. Resources
+
+Resources are numbers each player has. Health is a resource. So are energy, gold, action points and victory points. CardForge does not assume any of them.
+
+Each resource has:
+
+- a **starting value**, a **minimum** and an optional **maximum**;
+- **generation**: how much the active player gains each turn, in which phase, and whether unspent amounts are lost at the end of the turn ("Unspent amount is lost each turn");
+- a color and an icon.
+
+A resource is also how most games are won or lost. You connect that in the [rules](#9-game-rules), for example "a player whose Health is at or below 0 loses".
+
+---
+
+## 6. Card types and their fields
+
+A card type is a kind of card: Unit, Spell, Equipment, Location. The card type decides **which fields** its cards have. There is no fixed list of card properties: a Spell can have only a name, a cost and rules text, while a Unit adds Attack, Health and artwork.
+
+### Fields
+
+Click **Add field** on a card type and choose a kind:
+
+| Field kind | Use it for |
+| --- | --- |
+| Text, Long text | Names, subtypes, rules text, flavor text. Can have a maximum and a recommended length. |
+| Number | Attack, Health, Level. Optional minimum and maximum. |
+| Yes/no | Flags such as "Unique". |
+| Choice | A pick from a list, optionally several. |
+| Tags | Free labels such as "Legendary" or "Champion". Deck rules and the leader rule can filter by tags. |
+| Image | The card's artwork. |
+| Element | The card's element, or several in order. |
+| Keywords | Keywords the card has, with their values (Rally 2). |
+| Rarity | The card's rarity. |
+| Cost | An amount of each resource ("3 Energy"). |
+| Element cost | An amount of each element plus "Any" ("2 Fire, 1 Any"), drawn with element icons. |
+| Summoning requirements | Extra conditions for playing this one card. |
+| Abilities | What the card does, built in the [ability editor](#12-abilities-and-effects). |
+
+Each field has a **key** (a short internal name such as `attack`, used by templates and abilities), a **label** shown in the editor, a **required** switch and an optional **default**. Pick keys carefully: they are how templates, abilities and Lua scripts find the value.
+
+### Other card type settings
+
+- **Default template**: how cards of this type look (see [Templates](#10-templates-how-cards-look)).
+- **Color**: used by templates that paint by card type.
+- **Copies per deck**: overrides the game's copy limit for this type (for example 1 for Heroes).
+- **Play zones**: where cards of this type go when played. Leave empty to allow any zone with the Play role.
+- **After play**: a zone the card moves to after its "when played" abilities resolve. Spells usually go to the discard pile.
+- **Summoning requirements** that every card of this type must meet.
+- **Element costs are paid**: the way this type pays element costs, if it differs from the game's default (see [Element costs](#element-costs)).
+- **Speed**: Normal, or Response if these cards can be played in answer to the opponent (see [Responding](#responding)).
+- **Played**: face up (the default), face down (traps, hidden cards) or the player's choice.
+
+### Changing a card's type later
+
+You can change a card's type at any time. Values that fit the new type move across. Anything else is **kept aside** on the card and listed under the form, with **Put back** and **Discard**, so nothing is lost by accident.
+
+---
+
+## 7. Rarities and keywords
+
+### Rarities
+
+A rarity has a name, a color and an order. Templates can color a card by rarity, and the deck rules can limit copies per rarity (for example at most 1 copy of a Legendary).
+
+### Keywords
+
+A keyword is a named rule a card can have: Swift, Guard, Flying, Rally 2. Each keyword has:
+
+- a **kind**: passive, triggered or activated (a label for players);
+- **reminder text** and a **description**;
+- **values per card** (parameters), for keywords like "Rally 2" or "Cheaper 1". Each value has a type (number, text, choice, element, resource or card type), a default and limits;
+- **behavior**: the abilities the keyword gives every card that has it, built with the same [ability editor](#12-abilities-and-effects) as card abilities. Behavior can use the card's keyword value, so one "Rally" keyword works for Rally 1, Rally 2 and Rally 3;
+- **Cards with this keyword are played**: optionally forces face down or the player's choice, overriding the card type.
+
+A keyword with no behavior is only a label. That is fine for keywords you track by hand or plan to build later.
+
+**Keywords in card text.** Write a keyword's name in braces in any text field, like `{Swift}` or `{Rally 2}`. The card then has that keyword (also for its values), templates draw it in bold without the braces, and keyword filters find the card. Typing `{` suggests keywords as you type.
+
+---
+
+## 8. Summoning requirements
+
+A summoning requirement is a condition a card must meet before it can be played. Attach requirements to a card type (every card of the type must meet them) or to a single card through a Summoning requirements field.
+
+Requirements are built from blocks:
+
+| Block | Example |
+| --- | --- |
+| **Pay a resource** | Pay 3 Energy, or pay the card's own cost |
+| **Have at least** | Have at least 5 Health (nothing is paid) |
+| **Count cards in a zone** | Control at least 1 Unit; have exactly 0 cards in hand; at least 2 Fire cards in your discard pile |
+| **Place on a card** | Must be played on top of a "Pup" card (evolution) |
+| **All of these / Any of these / Not** | Combine blocks |
+| **Custom** | Described in words, or checked by a custom Lua condition effect |
+
+When a play fails, the player sees every unmet condition in plain words, for example "Pay the Energy cost: needs 3 Energy to pay (has 2)".
+
+Not every game uses summoning. If yours does not, leave this tab empty.
+
+---
+
+## 9. Game rules
+
+**Game setup > Rules** holds one rules document for the whole game. Each section is described below.
+
+### Players and turns
+
+The number of players, the starting hand size, the maximum hand size (a player over it must discard before ending their turn), and who goes first.
+
+### Zones
+
+Zones are the places cards can be: deck, hand, field, discard pile, a command zone, a shared market. Each zone has:
+
+- a **key** and a **name**;
+- a **role**: deck, hand, play area, discard or other. A game has at most one deck and one hand zone. Cards are played to play-role zones by default;
+- a **visibility**: everyone, owner only (a hand) or nobody (a deck). This is enforced by the game engine, not just hidden on screen: a player's view of the match never contains cards they may not see;
+- whether **order** matters, whether the zone is **shared** by all players, and an optional **card limit**.
+
+### Turn phases
+
+An ordered list of phases, such as Start, Draw, Main, End. A game with no phases has one phase called "Turn". Phases matter because resources generate in a phase, cards are drawn in a phase, and abilities can trigger at the start of one. **Tapped cards untap when their controller's turn starts** is on by default.
+
+### Drawing cards
+
+- **Cards drawn each turn** is the draw limit for the turn.
+- **Draw phase**: when the turn's cards are drawn.
+- **First player draws on turn one**: turn it off to make going first less of an advantage.
+- **Draw mode**: **Automatic** draws the cards when the draw phase starts. **Manual** lets the player click their deck (or the **Draw (N left)** button) during the draw phase, one card at a time, up to the limit. With manual drawing, **Draw any cards left when the draw phase ends** decides whether undrawn cards are drawn for the player or skipped.
+
+Cards drawn by card effects are never limited by the draw limit.
+
+### Face-down cards
+
+- **Cards can be played face down** turns face-down play on or off for the whole game.
+- **Players may reveal their own face-down cards on their turn** adds a **Reveal** button. With it off, only abilities turn cards face up.
+
+Whether a particular card goes face down is set on its card type (**Played**: face up, face down or player's choice) and can be overridden by a keyword. A face-down card is hidden from the opponent by the engine, and its abilities do not work until it is turned face up, except abilities marked "Can be used while face down" (traps).
+
+### Responding
+
+Turn on **Responding** to let players answer each other's actions, the way instants or quick effects work in other games. With it on:
+
+- When something waits to resolve, the other player may play a Response-speed card, use a Response-speed ability, or **Pass**.
+- **Once everyone passes** decides whether everything waiting resolves together, or one item at a time with a new chance to respond after each.
+- **Skip players who have nothing they could respond with** (auto-pass) keeps play from stalling. Turn it off if you never want a pause to reveal that a player has nothing.
+- Each phase can open a response window before it ends.
+
+Card types and activated abilities each have a **Speed**: Normal (only on your own turn while nothing is waiting) or Response. The built-in **Negate** effect cancels the thing an ability responds to. Leave responding off if your game does not need it; nothing about it applies then.
+
+### Checks after every action
+
+State checks run after every action. Each one watches a number field: "a card in a play zone whose `health` is at or below 0 moves to the discard pile". This is how Units die in most games.
+
+### How the game is won
+
+Win conditions: a resource at or below a value loses (Health at 0), a resource at or above a value wins (10 victory points), and drawing from an empty deck loses. Custom win conditions can be written down but are not checked by the engine yet.
+
+### Deck building
+
+- **Minimum** and **maximum deck size**, and **copies of a card** (card types and rarities can set lower limits).
+- **Allowed elements**, and **most elements in one deck** (for example at most 2 colors).
+- **Custom rules**: a name, a filter (card type, element, keyword, rarity or tag) and a minimum and/or maximum. For example "Spells: card type Spell, at most 10" or "Champions: tag Champion, at least 1".
+
+#### The leader rule
+
+Tick **Each deck has a leader card (like a commander)** for games where every deck is led by one special card.
+
+| Setting | What it does |
+| --- | --- |
+| Name for the leader | What your game calls it: Leader, Commander, Hero. The Deck Builder and the table use this name. |
+| Which cards can lead | Tags the card must have, card types and rarities it may be. Nothing set: any card. A one-line text field counts as tags, so a Supertype of "Legendary" counts as the tag Legendary. |
+| Starts the match in | A zone, such as a command zone. Default: the hand. The leader is never shuffled into the deck. |
+| Can be played from there | The leader can be played from its starting zone as if from the hand. |
+| Counts toward the deck size | Off by default, so a 60-card deck plus its leader is valid. |
+| Every card must match the leader's elements | Each card's elements must be among the leader's. Cards with no element are always allowed. |
+| Only check cards that have an elemental cost | Only a card's element cost decides whether it fits, not its element field. |
+| Always allowed elements | Elements any deck may use, whatever its leader. |
+
+### Element costs
+
+How element costs are paid by default (each card type can choose differently):
+
+| Method | How it pays | Familiar from |
+| --- | --- | --- |
+| **Pool** | Spend from the player's element pools | Lands and mana |
+| **Sacrifice** | The player picks cards with the element in a zone; each pays 1, or its number field (such as Level) | Tributes |
+| **Attached** | Cards with the element attached to the card | Energy cards |
+| **Count only** | Have that many cards with the element, without spending them | Devotion, thresholds |
+| **Custom** | Checked and paid by a custom Lua payment effect | Anything else |
+
+### Table
+
+**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
+
+More detail: [game-setup.md](game-setup.md), [engine.md](engine.md).
+
+---
+
+## 10. Templates: how cards look
+
+A template is the visual layout of a card: where the name, art, cost and stats go, and how they are styled. The card editor, the card library, the test bench, the game table and published games all draw cards with the same renderer, so what you design is exactly what players see.
+
+### Creating a template
+
+1. Open **Templates** and click **New template**.
+2. Choose **A layout for <card type>** to start from a frame style that already places that type's fields: **Classic**, **Ornate**, **Full art** or **Minimal**. Or start blank.
+3. Set it as the card type's **default template** (in Game setup, on the card type) so new cards use it.
+
+### The designer
+
+- **Canvas** in the middle: click to select, drag to move, drag a handle to resize (Shift keeps proportions). **Preview card** fills the layout with any real card.
+- **Add** on the left: Card field, Picture box, Cost, Element icons, Keyword list, Stat badge, Text, Rectangle, Circle, Shape, Icon shape and Image.
+- **Layers** on the left: the top of the list is drawn on top.
+- **Properties** on the right: everything about the selected layer, or about the template (size, orientation, background) when nothing is selected.
+
+Useful shortcuts: Ctrl+S save draft, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicate, Ctrl+G group, Ctrl+C / Ctrl+V copy and paste (also into another template or project), arrow keys to nudge.
+
+### Components
+
+| Component | Shows |
+| --- | --- |
+| Card field | Any field of the card, with an optional format such as `ATK {value}` |
+| Text | Fixed text with placeholders such as `{name}` or `{attack}` |
+| Picture box | The card's artwork, with fit, crop zoom and focus |
+| Image | A fixed image: frames, ornaments, logos |
+| Cost | A cost or element cost, drawn with icons. **Show amounts as** Automatic, Repeated icons (3 Fire as three Fire icons) or Number in the icon |
+| Element icons | The card's elements as icons, in order |
+| Keyword list | The card's keywords on one line |
+| Stat badge | A number on a badge shape, such as a shield for Attack |
+| Shapes and Icon shape | Boxes, gems, banners, or your own uploaded icon used as a shape |
+
+Every component can take any shape, a fill of up to 5 colors (blended or split into bands), a border, a shadow or glow, and opacity. Text has font, size, weight, outline, shadow and **shrink to fit**.
+
+**Colors that follow the card.** Any color can be a fixed color, the card's **element color** (its first element), **all element colors** (a gradient of every element, so a Fire and Water card shows red and blue), the **rarity color** or the **card type color**.
+
+**Placeholders and optional parts.** In text formats, `{value}`, `{name}`, `{type}`, `{element}` or any field key such as `{attack}` is replaced by the card's value. Square brackets make a part optional: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Unit - Giant", or just "Unit" when the card has neither. Typing `{` lists what you can insert.
+
+**Show rules** show a component only when conditions hold, for example the "Legendary" banner only when rarity equals Legendary.
+
+**Sizes**: standard (750 × 1050), tarot, mini, square, landscape, or any custom size. Fonts are the built-in families or any font you upload.
+
+### Versions
+
+- **Save draft** keeps your working copy. Cards never see a draft.
+- **Publish** saves a numbered version. Each card stays on the version it was made with, so publishing never changes existing cards by surprise.
+- **Review update** shows every card before and after, and lets you update all, some or none. A single card can also be updated from the card editor.
+
+More detail: [templates.md](templates.md).
+
+---
+
+## 11. Making cards
+
+### The card editor
+
+1. Open **Cards** and click **New card**.
+2. Choose a card type. The form shows exactly that type's fields.
+3. Fill in the fields. The preview on the right draws the card with its template as you type, and problems (a required field left empty, a number over its limit) are shown next to the field.
+4. **Save**, or **Save and add another** to keep going with the same type.
+
+In the editor you can also:
+
+- pick a different **Template** for this one card;
+- **Adjust this card** to hide a layer, change a text size or move the picture crop for this card only;
+- **Save as PNG** to export the card as an image;
+- **Duplicate** the card.
+
+### The library
+
+- **List** and **grid** views. The grid shows every card drawn with its template.
+- **Search** covers names and all text on the card.
+- **Filters** by type, element, rarity, keyword and one field (for example "attack at least 3"), and **sort** by any field.
+- Tick cards to **duplicate**, **bulk edit** (set, clear, add to or remove from one field on many cards), **export** or **move to trash** them together.
+- **Trash** keeps deleted cards until you restore them or empty it.
+
+### Importing and exporting cards
+
+Cards export to JSON (for moving between CardForge projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.
+
+More detail: [cards.md](cards.md).
+
+---
+
+## 12. Abilities and effects
+
+Abilities are what cards do. They are structured data built in a visual editor, never free text that CardForge would have to guess at, so the engine always knows exactly what a card means.
+
+Abilities live in two places:
+
+- on a card, in a field of the **Abilities** kind;
+- on a keyword, as its **behavior**, so every card with the keyword gets it.
+
+### The four blocks
+
+Every ability is built from four blocks:
+
+| Block | Question it answers | Examples |
+| --- | --- | --- |
+| **When** | What sets it off? | When played; when it enters or leaves a zone; when drawn; when destroyed; at the start or end of a turn; at the start of a phase; when a value or resource changes; when turned face up; **activated** (the player uses it, with a cost, optionally once per turn); **ongoing** (always applies while the card is in a zone) |
+| **If** | Is there a condition? | The opponent controls a Unit; this card has Swift; it is your Main phase; Fire is strong against that card |
+| **Choose** | Who or what does it affect? | One enemy Unit; up to two of your cards; all Units in play; the opponent; picked at random |
+| **Do** | What happens? | Deal damage, draw, move, give a keyword; "if… otherwise…"; "for each…"; flip a coin; "you may…"; "choose one…" |
+
+Under the editor, a **plain-language preview** reads the ability back as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the card's rules text, which you can then reword.
+
+### Example: a burn spell
+
+To make "When played, deal 3 damage to an enemy Unit":
+
+1. On the Spell card, add an ability.
+2. **When**: this card is played.
+3. **Choose**: add a target group, cards in the opponent's Field, card type Unit, 1 card, chosen by you.
+4. **Do**: add an effect, **Deal damage**, amount 3, card field `health`, target the group from step 3.
+
+### Example: a keyword with a value
+
+To make "Rally N: when this card is played, your other Units get +N Attack this turn":
+
+1. In **Game setup > Keywords**, create Rally and add a value called `amount` (number, default 1).
+2. In its behavior, add an ability: **When** this card is played; **Choose** all your Units in play, not this card; **Do** Modify a value, field `attack`, amount *the keyword's value* `amount`, until end of turn.
+3. On any card, write `{Rally 2}` in its text or add Rally to its keywords field with the value 2.
+
+### Built-in effects
+
+| Effect | Does |
+| --- | --- |
+| Deal damage, Heal | Lower or raise a card's number field, or a player's resource |
+| Modify a value, Set a value | Change a card's number for a duration |
+| Change a cost | Make cards cheaper or more expensive |
+| Draw cards, Discard | Players draw; cards or random cards from hand are discarded |
+| Move cards, Destroy, Sacrifice | Move cards to a zone (top, bottom or random), to the discard pile, or sacrifice your own |
+| Attach, Detach | Attach cards to another card, so they move with it |
+| Summon | Put cards into play without playing them |
+| Create a token | Make copies of a card that come from no deck |
+| Give a keyword, Remove a keyword | For a duration |
+| Change a resource, Change an element pool | Add, subtract or set |
+| Shuffle, Counters | Shuffle a zone; add or remove named counters |
+| Tap or untap, Turn face down or up | Change a card's state |
+| Negate | Cancel the ability this one responds to (needs Responding) |
+| Go to a phase | Skip ahead to a later phase, or end the turn |
+
+**Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while this card stays where it is. Any change to a card ends when the card changes zone.
+
+### Custom effects
+
+When the built-in effects are not enough, a Lua script can add new ones. Installed custom effects appear in the ability editor next to the built-in ones, with a settings form built from their parameters, so the people making cards never see code. See [Writing custom effects in Lua](lua-guide.md).
+
+The **Effects** screen lists every effect available to the editor, effects that cannot be used and why, the custom effects this project uses, and **Reload** to pick up newly installed ones.
+
+More detail: [mechanics.md](mechanics.md).
+
+---
+
+## 13. Decks and the Deck Builder
+
+### Building a deck
+
+1. Open **Deck Builder** and click **New deck**.
+2. On the left is your **collection**, with search and type and element filters. Click **+** to add a copy.
+3. On the right is the **deck**, grouped by card type, with − and + for copies.
+4. A box shows the deck size, each custom rule's count and every problem, updated as you go. Cards involved in a problem are marked.
+5. **Save deck**.
+
+A deck that breaks the rules can still be saved, so you can keep unfinished decks. It just cannot be used in a normal match.
+
+### Leaders
+
+In games with a leader rule, click **★** next to a card in the collection to make it the deck's leader. The leader box shows it, its elements and which elements other cards may use. Tick **Only cards that fit the leader** to hide cards that would break the element rule.
+
+### Sharing decks
+
+**Export** writes a `.cfdeck` file; **Import deck** reads one. Cards are matched by id, then by name, so a deck can move between two copies of the same game.
+
+More detail: [decks.md](decks.md).
+
+---
+
+## 14. Testing on the test bench
+
+The **Test bench** is where you play both sides of a match yourself to try out your cards and rules. Everything works offline, with no second player.
+
+1. Pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
+2. Optionally set a **seed** (the same seed gives the same shuffles, so you can replay a situation) and who goes first.
+3. Tick **Allow decks that break the rules (testing)** if you want to try an unfinished deck.
+4. Click **Start match**.
+
+During the match:
+
+- **Acting as** picks which player your clicks act for. **Switch side** flips it, and **Follow the turn** switches automatically to whoever must act.
+- **See everything** shows both hands and every deck. **See as Player N** shows exactly what that player would see, so you can check that hidden information stays hidden.
+- Click a card to see it larger with its changed values, and to **Play** it, use its abilities, or use the developer tools: move it to any zone or set a value.
+- Resources and pools have − and + buttons. Decks have **Draw** and **Shuffle**.
+- When a choice is needed (targets, "you may", "choose one"), it appears above the table.
+- **Waiting to resolve** shows the stack, and the **log** lists every event.
+- **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
+
+If a card uses a custom effect that cannot run, the bench lists it at the top.
+
+---
+
+## 15. The table designer
+
+By default the game table places zones automatically by their role: hands at each player's edge, decks and discard piles in a side column, play areas in the middle. To design your own table, open **Game setup > Rules > Table** and click **Open the table designer**.
+
+The canvas is the real game table, drawing a sample match with your own zones and cards.
+
+- **Start from** a preset: Classic, Wide arena or Compact. A preset places every zone, adds a playmat for each side and a player info box.
+- **Zones**: drag a zone to move it and its corner to resize, or type exact positions. Each zone can show its cards as a pile, a row or a fan, and has its own card height, label, frame color, outline, rounding and opacity.
+- **The other player's side** mirrors yours unless you choose **Designed separately**.
+- **Layers**: images, text and shapes drawn under the zones, such as a playmat or a logo. **Repeat on the other player's side** draws a layer again for the opponent.
+- **Player info** (names and resources) can be placed on the table.
+- **Side panel** puts card details, choices and the log on the right or left.
+- Snap to a grid, undo and redo, **Discard changes**, **Save table**.
+
+Positions are percentages of a 16:9 table, so the design looks the same on any screen. Back in Rules > Table, choose **Designed layout** to use it.
+
+---
+
+## 16. Playing in Game Studio
+
+**Game Studio** plays your game the way players will, on the table you designed.
+
+- **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
+- **Developer testing**: the same table with every test bench tool.
+
+Drag a card from your hand onto a zone to play it, or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
+
+---
+
+## 17. Addons: sharing parts of a game
+
+An **addon** is one `.cfaddon` file that sets up a game, or adds to one: card types, elements, resources, keywords, requirements, rarities, templates, rules, the art they use, custom Lua effects and optional sample cards. Use addons to share a game system with another creator, or to split a big game into a core and expansion packs.
+
+There are two kinds:
+
+- a **game** addon brings rules and can start a new project;
+- a **pack** adds items to an existing game and may not bring rules.
+
+### Installing
+
+**Addons > Install addon…**, choose the file, and the wizard walks through:
+
+1. **Details**: what the addon contains, its author and what its scripts may do.
+2. **Choices**: for each item whose name you already use, **Rename** (the default, for example "Fire (Five Realms)"), **Use existing** or **Replace**. Your own rules are kept unless you choose to replace them. Sample cards are off unless you tick them.
+3. **Preview**: exactly what will happen.
+4. **Install**. A backup is made first, and if anything fails nothing is installed.
+
+### Updating and removing
+
+Every installed item remembers which addon it came from. **Update…** with a newer file compares three versions of each item: as installed, as you have it now, and as the new version has it. Items you changed keep your changes by default; when both sides changed something, you choose. Updated templates arrive as new versions, so cards only change when you review the update.
+
+**Remove…** shows what will be removed and what will be kept (anything you changed, or anything still in use).
+
+### Exporting your own
+
+**Addons > Export as addon…** turns any project into an addon:
+
+1. Give it an id like `yourname.game-name` (fixed after the first export, so updates can be matched), a name, a version and a kind.
+2. Choose what goes in. Everything a chosen item needs is added automatically, and the screen says why.
+3. CardForge builds the file, then checks it exactly as someone installing it would, before writing anything.
+
+### The addon library
+
+`Documents\CardForge\Addons\` is a shelf for `.cfaddon` files. **Addons > Library** lists them with their status and offers **Install** or **Update to this**. When an addon depends on another addon, CardForge installs the dependency from the library first.
+
+Addons carry data and sandboxed Lua only. Nothing in an addon can read your files, use the network or run programs.
+
+More detail: [addons.md](addons.md).
+
+---
+
+## 18. Publishing a finished game
+
+**Publish** turns your project into a signed, read-only `.cfgame` file that people play with **CardForge Player**, without the editor. You keep editing your project and publish again for each new version.
+
+### Before your first publish
+
+The first time, enter a **publisher name** (your name or studio) and click **Make my publisher key**. The name is shown in your games and can be changed later; the key cannot. The key is how players' copies know an update really comes from you.
+
+**Back up your key** with **Back up key…** and keep the `.cfkey` file somewhere safe. The Publish screen warns until you do. If you lose the key, you cannot publish updates to your games under the same identity. **Restore from a backup…** puts the key on a new computer.
+
+### Publishing
+
+1. Open **Publish**.
+2. Set the game's **name**, **version** (like `1.0.0`, higher each time), description and optional **cover** image.
+3. Choose how players get decks:
+   - **Players use the premade decks below**: pick the decks that ship with the game.
+   - **Players build their own decks** in the Player, using your deck rules.
+4. The screen checks everything live: the setup has no broken references, every card uses its template's latest published version, every premade deck follows the rules, every custom effect can run. Fix anything it lists.
+5. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
+
+A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
+
+**Standalone game.** A `.cfgame` file on its own needs CardForge Player to open it. To give people something they can just run, use the **Standalone game** section at the bottom of Publish: **Pack the version just published…** (or **Pack a published game…** for an older file) saves `YourGame-1.0.0-windows.zip`. Inside is `YourGame.exe` with the game. Friends unzip it and run the program: no installer, no CardForge, no internet. Their decks are kept when they unzip a newer version, and a newer zip is accepted only if you signed it.
+
+**What a signature does and does not do.** It proves who made the file and that nobody changed it. It does not hide the contents: someone determined can still look at the card data and art inside.
+
+More detail: [publishing.md](publishing.md).
+
+---
+
+## 19. CardForge Player
+
+CardForge Player is a small separate program for playing published games. It has no editors and cannot open or change projects.
+
+- **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
+- **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
+- **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
+- **Play**: the same two-players-one-device table as Game Studio, with the hand-over screen between turns.
+
+A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
+
+---
+
+## 20. Where your files live
+
+| What | Where (Windows) |
+| --- | --- |
+| Projects | `Documents\CardForge\Projects\` |
+| Custom Lua effects for every project | `Documents\CardForge\CustomEffects\` |
+| Addon library | `Documents\CardForge\Addons\` |
+| Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
+| Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
+| CardForge Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
+
+All of these folders can be changed in **Settings > Folders**. Updating or uninstalling CardForge never touches them. **Settings > About** shows the exact paths on your computer.
+
+Inside a project folder, `assets\` holds artwork and fonts, `effects\` holds custom effects that travel with the project, `exports\` holds addons and published games you made, and `backups\` holds backups.
+
+---
+
+## 21. A checklist for a new game
+
+1. **Projects > New project**. Keep the demo content while you learn, or start empty.
+2. **Game setup > Rules**: zones and phases first, since much of the rest names them.
+3. **Resources**, then **Elements** (with icons), then **Rarities**.
+4. **Card types**, with their fields. Keep field keys short and stable (`attack`, `health`, `cost`, `text`).
+5. **Templates**: one per card type, from a frame style. Publish them and set them as defaults.
+6. **Keywords**, with behavior for the ones that do something.
+7. **Summoning requirements**, if your game uses them.
+8. **Rules**: drawing, win conditions, state checks (such as "health at or below 0 goes to the discard pile"), deck building, leader rule, responding, face-down play, element costs.
+9. **Cards**, with abilities.
+10. **Deck Builder**: at least two decks.
+11. **Test bench**: play both sides, fix, **Restart**, repeat.
+12. **Table designer** and **Game Studio** for the real feel.
+13. **Publish** (back up your key), or **Export as addon** to share the system with other creators.
