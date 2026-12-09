@@ -886,6 +886,7 @@ impl Runner<'_> {
             ongoing: None,
             decisions: e.decisions.clone(),
             responds_to: e.responds_to,
+            ability: Some(e.ability.id.clone()),
         };
         let steps = e.ability.steps.clone();
         self.exec_steps(&steps, &ex);
@@ -1162,6 +1163,7 @@ impl Runner<'_> {
                 ongoing: Some(h.ability.id.clone()),
                 decisions: BTreeMap::new(),
                 responds_to: None,
+                ability: None,
             };
             self.exec_steps(&h.ability.steps, &ex);
         }

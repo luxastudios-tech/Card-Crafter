@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use super::ability::*;
+pub use super::visuals::*;
 
 /// The kinds of setup item that live in their own table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -21,18 +22,20 @@ pub enum SetupKind {
     Requirement,
     Rarity,
     Template,
+    VisualEffect,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 7] = [
+    pub const ALL: [SetupKind; 8] = [
         SetupKind::Template,
         SetupKind::Rarity,
         SetupKind::Resource,
         SetupKind::Element,
         SetupKind::Keyword,
         SetupKind::Requirement,
+        SetupKind::VisualEffect,
         SetupKind::CardType,
     ];
 
@@ -45,6 +48,7 @@ impl SetupKind {
             SetupKind::Requirement => "requirements",
             SetupKind::Rarity => "rarities",
             SetupKind::Template => "templates",
+            SetupKind::VisualEffect => "visual_effects",
         }
     }
 
@@ -58,6 +62,7 @@ impl SetupKind {
             SetupKind::Requirement => "summoning requirement",
             SetupKind::Rarity => "rarity",
             SetupKind::Template => "template",
+            SetupKind::VisualEffect => "visual effect",
         }
     }
 }
@@ -119,6 +124,14 @@ pub struct CardTypeData {
     /// it must be untapped to use one (each ability can also ask for it).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities_tap: bool,
+    /// Innate keywords: every card of this type has them (with their
+    /// behaviors and rules), but they are not printed on the card. Same
+    /// format as a Keywords field value: ids, or `{id, values}`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<serde_json::Value>,
+    /// Default visual effects for cards of this type.
+    #[serde(skip_serializing_if = "TypeVisuals::is_empty")]
+    pub visuals: TypeVisuals,
 }
 
 /// How a card is put into play: face up, face down, or the player's choice.

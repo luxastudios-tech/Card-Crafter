@@ -579,6 +579,20 @@ pub enum Event {
         controller: usize,
         ability: String,
     },
+    /// A resolving ability ran one of its actions: which effect, from which
+    /// card, on what. The table uses it for visual effects; it changes
+    /// nothing by itself.
+    #[serde(rename_all = "camelCase")]
+    EffectApplied {
+        source: Option<InstanceId>,
+        card_id: Option<String>,
+        controller: usize,
+        /// The ability's id.
+        ability: String,
+        effect: String,
+        #[serde(default)]
+        targets: Vec<TargetValue>,
+    },
     #[serde(rename_all = "camelCase")]
     AbilityFizzled {
         source: Option<InstanceId>,

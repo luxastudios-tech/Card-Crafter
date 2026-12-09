@@ -100,8 +100,8 @@ fn text_values(def: &GameDef, kw: &KeywordData, rest: &str) -> Map<String, Value
 }
 
 /// The card's keywords with their values: from its keyword fields, from
-/// `{Keyword}` in its text (the field's values win), granted by effects,
-/// minus removed ones.
+/// `{Keyword}` in its text (the field's values win), its card type's innate
+/// keywords, granted by effects, minus removed ones.
 pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, Value>)> {
     let mut out: Vec<(String, Map<String, Value>)> = vec![];
     let Some(card) = def.cards.get(&inst.card_id) else {
@@ -135,6 +135,17 @@ pub fn keywords(def: &GameDef, inst: &CardInstance) -> Vec<(String, Map<String, 
                     }
                 }
                 None => out.push((id.clone(), text_values(def, kw, rest))),
+            }
+        }
+    }
+    // Innate keywords of the card's type: never printed, but they work
+    // like any keyword the card has (the card's own values win).
+    if let Some((_, t)) = def.card_types.get(&card.card_type_id) {
+        for v in &t.keywords {
+            for (id, values) in keyword_entries(v) {
+                if def.keyword(&id).is_some() && !out.iter().any(|(k, _)| *k == id) {
+                    out.push((id, values));
+                }
             }
         }
     }

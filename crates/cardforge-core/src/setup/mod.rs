@@ -22,6 +22,7 @@ pub mod refs;
 pub mod ruleset;
 pub mod templates;
 pub(crate) mod validate;
+pub mod visuals;
 
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
@@ -45,6 +46,7 @@ pub struct SetupSnapshot {
     pub requirements: Vec<SetupItem>,
     pub rarities: Vec<SetupItem>,
     pub templates: Vec<SetupItem>,
+    pub visual_effects: Vec<SetupItem>,
     /// Version, draft and usage status of each template.
     pub template_info: Vec<templates::TemplateInfo>,
     /// Published template versions needed to draw the project's cards.
@@ -101,6 +103,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         requirements: list(SetupKind::Requirement)?,
         rarities: list(SetupKind::Rarity)?,
         templates: list(SetupKind::Template)?,
+        visual_effects: list(SetupKind::VisualEffect)?,
         template_info: templates::info(&conn, &state)?,
         template_versions: templates::versions_in_use(&conn, &state)?,
         rules,
