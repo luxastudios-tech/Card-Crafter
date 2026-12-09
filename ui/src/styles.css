@@ -536,6 +536,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .collection-grid .locked { filter: grayscale(1) brightness(.45); }
 .collection-cell { position: relative; }
 .collection-cell .badge { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); }
-.pack-overlay { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 40%, rgba(40,40,70,.92), rgba(5,5,12,.96)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; overflow: auto; color: #fff; }
-.pack-overlay h2 { margin: 0; }
+.pack-overlay { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 40%, rgba(40,40,70,.97), rgba(5,5,12,.99)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; overflow: auto; }
+.pack-overlay h2 { margin: 0; color: #fff; }
+.pack-overlay > p, .pack-opener > p { color: #fff; }
 .pack-overlay .muted { color: rgba(255,255,255,.7); }
