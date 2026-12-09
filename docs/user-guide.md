@@ -496,6 +496,30 @@ A deck that breaks the rules can still be saved, so you can keep unfinished deck
 
 In games with a leader rule, click **★** next to a card in the collection to make it the deck's leader. The leader box shows it, its elements and which elements other cards may use. Tick **Only cards that fit the leader** to hide cards that would break the element rule.
 
+### Card packs
+
+Card packs are optional. Turn on **Use card packs to unlock cards** at the top
+of the **Card packs** tab (the same switch is in Game setup, Rules, under Deck
+building). Then:
+
+1. Untick **Unlocked by default** for the cards players should have to earn.
+   Ticked cards are in every player's collection from the start. You can also
+   set this on a card in the card editor.
+2. Make packs with **New pack**: a name, a tagline, colors, a picture and an
+   optional foil shine for the outside, how many cards a pack holds, and which
+   cards it can hold. Rarity weights decide how often each rarity comes up
+   (0 means never); the list shows each card's chance per pull.
+3. Choose what a pulled card gives: an unlock (any number of copies, within
+   the deck rules) or one copy.
+4. Click **Try opening** to open the pack the way players will. Nothing is
+   unlocked.
+
+In the published game, **Open packs** sits next to Play and Decks. Players
+drag across the top of a pack to tear it open and click the cards to flip
+them. Their decks can only use cards they have unlocked, and premade decks
+with locked cards cannot be played until those cards are unlocked. CardForge's
+own Deck Builder and test bench always use every card.
+
 ### Sharing decks
 
 **Export** writes a `.cfdeck` file; **Import deck** reads one. Cards are matched by id, then by name, so a deck can move between two copies of the same game.

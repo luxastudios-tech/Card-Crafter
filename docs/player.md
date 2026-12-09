@@ -23,7 +23,8 @@ cardforge-core         player::Library, publish, engine
 - **A game**: Play (the hotseat table with the hand-over screen; developer
   testing is not available) and Decks (premade decks, read-only, and, when
   the game allows it, the player's own decks with a search-and-count
-  editor and the game's deck rules).
+  editor and the game's deck rules), and, for games with card packs, Open
+  packs (see [card-packs.md](card-packs.md)).
 
 ## Data folder
 
@@ -41,6 +42,7 @@ games/<game id>/game.cfgame      the installed file, unchanged
 games/<game id>/cover.<ext>      its cover, if any
 games/<game id>/project/         the game installed as a project (engine and renderer read it)
 decks/<game id>.json             the player's own decks, by card key
+collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md)
 ```
 
 `CARDFORGE_PLAYER_DATA_ROOT` points everything at another folder (used by

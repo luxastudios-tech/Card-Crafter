@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-09 | Card packs live in the game rules (`rules.packs`), with locked cards as a list there rather than a column on each card; a player's pulls live in the Player's data folder by card key | Requested by the project owner as an optional feature. Rules already travel with rule sets, addons and published games and have their ids remapped, so no migration or new export path was needed; off by default, so existing games are unchanged |
 | 2026-12-09 | Mulligans, opening deals, a bonus for later players, first-turn phase skips, condition win rules, turn limits and words for card states are optional rules fields that default to off; old rule sets load unchanged and play exactly as before (no engine rules version change) | Requested as extra customization by the project owner; nothing changes for games that do not use them |
 | 2026-12-09 | A mulligan is an engine decision (`PendingChoice` with the key `__mulligan`) answered with the existing `Choose` command, before turn 1 | The table, test bench, Player, replays and later online play already handle decisions; no new command |
 | 2026-12-09 | Condition win rules reuse the summoning condition tree with a "match" context: no card subject and nothing paid | One condition editor and evaluator; Lua condition effects make any win rule possible |
