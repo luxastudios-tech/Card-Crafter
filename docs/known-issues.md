@@ -2,6 +2,8 @@
 
 | Area | Issue | Impact | Plan |
 | --- | --- | --- | --- |
+| Visual effects | Ongoing (passive) abilities and actions a Lua effect runs from inside its script don't send `effectApplied`, so they play no per-action animation | A Lua effect's own action still animates; passive buffs don't flash | Add events for these if wanted |
+| Visual effects | Animations play only on cards and players that are on screen; a card in a hidden or scrolled-away zone is skipped | Nothing about the match changes | None planned |
 | Installer | Not code-signed | SmartScreen warning on first run | Add signing before public distribution (Phase 9) |
 | Standalone games | The packed Player needs the WebView2 runtime, which a standalone zip cannot install | Windows 10 and 11 include it; older Windows asks for Microsoft's WebView2 runtime | Offer an installer-style export if needed |
 | Standalone games | Not code-signed, like CardForge | SmartScreen warns on first run of the unpacked program | Sign both programs before public distribution (Phase 9) |

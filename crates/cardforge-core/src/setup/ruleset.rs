@@ -119,6 +119,7 @@ pub fn build(snapshot: &SetupSnapshot, name: &str) -> RulesetFile {
         &snapshot.elements,
         &snapshot.keywords,
         &snapshot.requirements,
+        &snapshot.visual_effects,
         &snapshot.card_types,
     ]
     .into_iter()

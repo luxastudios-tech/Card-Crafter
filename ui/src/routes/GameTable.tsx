@@ -3,7 +3,7 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
@@ -48,6 +48,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
+import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 type Mode = "hotseat" | "test";
 
@@ -178,6 +179,9 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
   }, [seat, seeAll]);
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [animations, setAnimations] = useState(animationsEnabled);
+  useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
 
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
@@ -416,6 +420,17 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
         <button type="button" disabled={busy} onClick={() => void endMatch()}>
           New match
         </button>
+        <label className="check" title="Play visual effects when cards are played, act or are destroyed">
+          <input
+            type="checkbox"
+            checked={animations}
+            onChange={(e) => {
+              setAnimations(e.target.checked);
+              setAnimationsEnabled(e.target.checked);
+            }}
+          />
+          Animations
+        </label>
       </div>
       {developer && (
         <div className="table-bar table-dev" role="group" aria-label="Developer testing">
@@ -458,7 +473,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
           }}
         />
       ) : (
-        <div className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
+        <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
           <TableSurface ctx={ctx} />
           <aside className="table-panel stack">
             {layout?.mode === "free" && <StackList view={view} />}
@@ -477,7 +492,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
             <section className="panel" aria-label="Match log">
               <h3>Log</h3>
               <ol className="plain-list small bench-log" reversed>
-                {[...view.log].reverse().map((l) => (
+                {[...view.log].reverse().filter(shownInLog).map((l) => (
                   <li key={l.seq}>
                     <span className="muted">T{l.turn}</span> {l.text}
                   </li>

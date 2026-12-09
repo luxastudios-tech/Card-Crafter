@@ -29,6 +29,9 @@ pub struct Exec {
     pub decisions: BTreeMap<String, usize>,
     /// The stack entry this ability responds to (see `cardforge.negate`).
     pub responds_to: Option<u32>,
+    /// The id of the ability whose steps run (set for abilities resolving
+    /// from the stack; their actions are reported with `EffectApplied`).
+    pub ability: Option<String>,
 }
 
 fn int(v: Option<&Value>) -> i64 {
@@ -62,6 +65,20 @@ impl Runner<'_> {
                         ex,
                     );
                     let params = self.resolve_params(effect, params, ex);
+                    if let (None, Some(ability)) = (&ex.ongoing, &ex.ability) {
+                        let card_id = ex
+                            .source
+                            .and_then(|s| self.s.instances.get(&s))
+                            .map(|i| i.card_id.clone());
+                        self.emit(Event::EffectApplied {
+                            source: ex.source,
+                            card_id,
+                            controller: ex.controller,
+                            ability: ability.clone(),
+                            effect: effect.clone(),
+                            targets: targets.clone(),
+                        });
+                    }
                     self.run_effect(effect, &params, &targets, ex);
                 }
                 Step::If {

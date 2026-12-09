@@ -223,6 +223,11 @@ fn holder_data(state: &State, kind: &str, id: &str) -> (Option<Value>, String) {
             .find(|i| i.id == id),
         SetupKind::Rarity => state.rarities.iter().map(|(i, _)| i).find(|i| i.id == id),
         SetupKind::Template => state.templates.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::VisualEffect => state
+            .visual_effects
+            .iter()
+            .map(|(i, _)| i)
+            .find(|i| i.id == id),
     };
     match item {
         Some(i) => (
@@ -448,6 +453,13 @@ pub(crate) fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> 
         SetupKind::Template => pick(
             state
                 .templates
+                .iter()
+                .map(|(i, _)| (&i.id, &i.name))
+                .collect(),
+        ),
+        SetupKind::VisualEffect => pick(
+            state
+                .visual_effects
                 .iter()
                 .map(|(i, _)| (&i.id, &i.name))
                 .collect(),
@@ -893,6 +905,9 @@ fn build(
     filtered
         .templates
         .retain(|(i, _)| keep(SetupKind::Template, &i.id));
+    filtered
+        .visual_effects
+        .retain(|(i, _)| keep(SetupKind::VisualEffect, &i.id));
     filtered.cards.retain(|c| seen_cards.contains(&c.id));
     if !req.include_rules {
         filtered.rules = Default::default();
@@ -1215,6 +1230,7 @@ fn kind_order(k: SetupKind) -> usize {
         SetupKind::Element,
         SetupKind::Keyword,
         SetupKind::Requirement,
+        SetupKind::VisualEffect,
         SetupKind::CardType,
     ]
     .iter()

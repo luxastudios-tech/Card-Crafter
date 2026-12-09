@@ -566,8 +566,32 @@ pub fn check_values(
     let mut values = Map::new();
     let mut problems = vec![];
     for key in input.keys() {
-        if !ty.fields.iter().any(|f| &f.id == key) {
+        if key != CARD_VISUALS_KEY && !ty.fields.iter().any(|f| &f.id == key) {
             problems.push(format!("\"{key}\" is not a field of this card type"));
+        }
+    }
+    if let Some(v) = input.get(CARD_VISUALS_KEY).filter(|v| !v.is_null()) {
+        match super::visuals::parse_card_visuals(v) {
+            Ok(cv) => {
+                for (what, slot) in cv.slots() {
+                    if let Some(e) = &slot.effect {
+                        let t = refs::Target::Item(SetupKind::VisualEffect, e.clone());
+                        if !state.resolves(&t) {
+                            problems.push(format!(
+                                "visual effect {what}: {}",
+                                state.describe_missing(&t)
+                            ));
+                        }
+                    }
+                }
+                if cv != CardVisuals::default() {
+                    values.insert(
+                        CARD_VISUALS_KEY.into(),
+                        serde_json::to_value(cv).unwrap_or_default(),
+                    );
+                }
+            }
+            Err(e) => problems.push(e),
         }
     }
     for f in &ty.fields {
@@ -784,7 +808,8 @@ fn save_inner(
             .to_string();
         for (k, v) in &old.values {
             let carried = values.get(k).is_some_and(|nv| nv == v);
-            if carried || is_empty_value(Some(v)) {
+            // Visual effect settings belong to the card, not to a field.
+            if carried || k == CARD_VISUALS_KEY || is_empty_value(Some(v)) {
                 continue;
             }
             let label = old_ty

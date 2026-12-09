@@ -101,6 +101,7 @@ fn remove_pass(tx: &Transaction<'_>, report: &mut RemovalReport) -> CoreResult<b
     let mut progress = false;
     for kind in [
         SetupKind::CardType,
+        SetupKind::VisualEffect,
         SetupKind::Requirement,
         SetupKind::Keyword,
         SetupKind::Element,

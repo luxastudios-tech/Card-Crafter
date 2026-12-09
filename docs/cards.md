@@ -4,6 +4,15 @@ Cards live in **Cards** in the sidebar. The core code is in `crates/cardforge-co
 
 ## The card editor
 
+The editor has four tabs (the `?tab=` part of the address opens one directly):
+
+- **Overview** (the default) shows the name, type and the simple fields, plus a short summary: abilities, keywords, the type's innate keywords and whether this card has its own visual effects.
+- **Card configuration** shows every field of the card's type, including abilities and summoning requirements, and any kept-aside values.
+- **Designer** shows the larger preview with the template picker, version updates, **Adjust this card** and **Save as PNG**.
+- **Effects** picks the animations for this card: when it is played, when it is destroyed, per ability and per action (see [visual-effects.md](visual-effects.md)).
+
+Save, Save and add another, and Duplicate stay at the side on every tab.
+
 - **New card** asks for a card type. The form is built from that type's fields (see [game-setup.md](game-setup.md)); there is no fixed list of card properties.
 - Each field kind has its own input: text, long text, number, yes/no, choice, tags, image (from the asset library), element, keywords (with a value input for keywords that take values, such as Rally 1), rarity, cost (one number per resource), element cost (one number per element plus "Any"), summoning requirements and abilities (the visual ability editor, see [mechanics.md](mechanics.md)).
 - **Several elements:** an element field that allows several values shows the card's elements as chips in order. Use the arrows to reorder and **Add to ...** to add one. The first element is marked "first" because it decides the card's element color.
@@ -23,6 +32,7 @@ Values are never lost when a card changes type:
 - Kept-aside values are shown under the form, each with **Put back into ...** (when the current type has a matching field) and **Discard**.
 - Changing back to the old type does not restore parked values on its own; use **Put back** for each one.
 - A card holds at most 200 parked values.
+- The card's visual effect settings (Effects tab) always stay with the card.
 
 ## The card library
 

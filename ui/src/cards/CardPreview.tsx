@@ -22,9 +22,17 @@ interface Props {
   readOnly: boolean;
   /** Called after the card moved to another template version. */
   onUpdated: () => void;
+  /**
+   * simple: only the card and its template's name (Overview, Configuration
+   * and Effects tabs). designer: the template picker and every per-card
+   * adjustment, open (Designer tab). Default: everything, adjustments folded.
+   */
+  mode?: "simple" | "designer" | "full";
+  /** Simple mode: open the Designer tab. */
+  onOpenDesigner?: () => void;
 }
 
-export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated }: Props) {
+export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated, mode = "full", onOpenDesigner }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -74,41 +82,8 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
     onLayout(all);
   };
 
-  return (
-    <aside className="panel stack card-preview" aria-label="Card preview">
-      <label>
-        Template
-        <select aria-label="Template" value={templateChoice ?? ""} disabled={readOnly} onChange={(e) => onTemplateChoice(e.target.value || null)}>
-          <option value="">
-            Card type default{typeDefault ? ` (${snap.templates.find((x) => x.id === typeDefault)?.name ?? "missing"})` : " (none)"}
-          </option>
-          {snap.templates.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {t ? (
-        <>
-          <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
-          <div className="row wrap small">
-            <span className="muted">
-              {snap.templates.find((x) => x.id === t.templateId)?.name}, version {t.version}
-            </span>
-            {outdated && (
-              <button type="button" className="link" disabled={busy || readOnly} onClick={() => void update()}>
-                Update to version {info!.latestVersion}
-              </button>
-            )}
-            <span className="spacer" />
-            <button type="button" onClick={() => void exportImage()}>
-              Save as PNG
-            </button>
-          </div>
-          {!card && templateChoice === null && typeDefault && <p className="muted small">New cards use the latest version of their template.</p>}
-          <details>
-            <summary>Adjust this card</summary>
+  const adjust = t && (
+    <>
             <p className="muted small">These changes apply to this card only and are kept when the template is updated.</p>
             <table className="table compact">
               <tbody>
@@ -177,7 +152,85 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
                   })}
               </tbody>
             </table>
-          </details>
+    </>
+  );
+
+  if (mode === "simple") {
+    return (
+      <aside className="panel stack card-preview" aria-label="Card preview">
+        {t ? (
+          <>
+            <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
+            <div className="row wrap small">
+              <span className="muted">
+                {snap.templates.find((x) => x.id === t.templateId)?.name}, version {t.version}
+              </span>
+              <span className="spacer" />
+              {onOpenDesigner && (
+                <button type="button" className="link" onClick={onOpenDesigner}>
+                  Change the look
+                </button>
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="muted small">
+            No template yet.{" "}
+            {onOpenDesigner && (
+              <button type="button" className="link" onClick={onOpenDesigner}>
+                Pick one in the Designer tab
+              </button>
+            )}
+          </p>
+        )}
+      </aside>
+    );
+  }
+
+  return (
+    <aside className={`panel stack card-preview ${mode === "designer" ? "designer-preview" : ""}`} aria-label="Card preview">
+      <label>
+        Template
+        <select aria-label="Template" value={templateChoice ?? ""} disabled={readOnly} onChange={(e) => onTemplateChoice(e.target.value || null)}>
+          <option value="">
+            Card type default{typeDefault ? ` (${snap.templates.find((x) => x.id === typeDefault)?.name ?? "missing"})` : " (none)"}
+          </option>
+          {snap.templates.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {t ? (
+        <>
+          <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
+          <div className="row wrap small">
+            <span className="muted">
+              {snap.templates.find((x) => x.id === t.templateId)?.name}, version {t.version}
+            </span>
+            {outdated && (
+              <button type="button" className="link" disabled={busy || readOnly} onClick={() => void update()}>
+                Update to version {info!.latestVersion}
+              </button>
+            )}
+            <span className="spacer" />
+            <button type="button" onClick={() => void exportImage()}>
+              Save as PNG
+            </button>
+          </div>
+          {!card && templateChoice === null && typeDefault && <p className="muted small">New cards use the latest version of their template.</p>}
+          {mode === "designer" ? (
+            <section className="stack" aria-label="Adjust this card">
+              <h3>Adjust this card</h3>
+              {adjust}
+            </section>
+          ) : (
+            <details>
+              <summary>Adjust this card</summary>
+              {adjust}
+            </details>
+          )}
         </>
       ) : (
         <p className="muted small">

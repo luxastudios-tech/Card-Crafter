@@ -37,6 +37,7 @@ impl Demo {
             SetupKind::Requirement => &self.snap.requirements,
             SetupKind::Rarity => &self.snap.rarities,
             SetupKind::Template => &self.snap.templates,
+            SetupKind::VisualEffect => &self.snap.visual_effects,
         };
         list.iter()
             .find(|i| i.name == name)

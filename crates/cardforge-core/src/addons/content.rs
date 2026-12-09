@@ -255,6 +255,7 @@ pub(crate) fn content_key(kind: SetupKind) -> &'static str {
         SetupKind::Requirement => "requirements",
         SetupKind::Rarity => "rarities",
         SetupKind::Template => "templates",
+        SetupKind::VisualEffect => "visualEffects",
     }
 }
 

@@ -4,6 +4,14 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-09 | Online multiplayer is on hold; animations and the card editor come first | Owner's choice |
+| 2026-12-09 | Visual effects are an eighth setup kind (`visual_effects`, migration 8) made of layers, not a fixed list of animations | Reuses the generic setup code (references, delete checks, rule sets, addons); layers make them as customizable as the owner asked |
+| 2026-12-09 | Card visual settings live in the card's values under the reserved key `$visuals` | Travels through type changes, rule sets, addons, publishing and import/export with no new column; field ids are UUIDs, so it can't collide |
+| 2026-12-09 | Visual effects resolve in order: card ability, card action, type action, type "any other action"; "No effect" stops the search | The owner asked for type defaults with per-card overrides; one rule decides everywhere |
+| 2026-12-09 | The engine sends an `effectApplied` event for each action a resolving ability runs; it is redacted like other events and hidden from the log people read | The table needs to know what hit what; an event keeps the engine free of UI code and works the same over a network later |
+| 2026-12-09 | Animations are display only, drawn with the Web Animations API in an overlay, and can be turned off | No new dependency; nothing about a match depends on them |
+| 2026-12-09 | Card types can have innate keywords, added in `values::keywords` and not printed | Requested by the owner (e.g. Fighter on all Units); counting them where keywords are read makes behaviors, face-down rules and conditions work with no other change |
+| 2026-12-09 | The card editor has four tabs: Overview (default), Card configuration, Designer, Effects | Requested by the owner to make the editor less overwhelming |
 | 2026-12-09 | Mulligans, opening deals, a bonus for later players, first-turn phase skips, condition win rules, turn limits and words for card states are optional rules fields that default to off; old rule sets load unchanged and play exactly as before (no engine rules version change) | Requested as extra customization by the project owner; nothing changes for games that do not use them |
 | 2026-12-09 | A mulligan is an engine decision (`PendingChoice` with the key `__mulligan`) answered with the existing `Choose` command, before turn 1 | The table, test bench, Player, replays and later online play already handle decisions; no new command |
 | 2026-12-09 | Condition win rules reuse the summoning condition tree with a "match" context: no card subject and nothing paid | One condition editor and evaluator; Lua condition effects make any win rule possible |

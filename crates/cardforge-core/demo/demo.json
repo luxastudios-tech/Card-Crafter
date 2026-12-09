@@ -1253,6 +1253,190 @@
       }
     },
     {
+      "id": "cf0de00c-0000-4000-8000-000000000001",
+      "kind": "visualEffect",
+      "name": "Fireball",
+      "data": {
+        "description": "A blazing ball of fire arcs to the target and bursts.",
+        "layers": [
+          {
+            "kind": "projectile",
+            "color": "#ff7a1a",
+            "color2": "#ffd23f",
+            "glyph": "🔥",
+            "size": 1.2,
+            "durationMs": 550,
+            "trail": true,
+            "arc": true,
+            "spin": true
+          },
+          {
+            "kind": "burst",
+            "color": "#ff7a1a",
+            "color2": "#ffd23f",
+            "glyph": "💥",
+            "size": 1.6,
+            "delayMs": 520,
+            "durationMs": 500
+          },
+          {
+            "kind": "shake",
+            "color": "#ff7a1a",
+            "delayMs": 520,
+            "durationMs": 400
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000002",
+      "kind": "visualEffect",
+      "name": "Arcane bolt",
+      "data": {
+        "description": "A quick bolt of violet light.",
+        "layers": [
+          {
+            "kind": "projectile",
+            "color": "#a46bff",
+            "color2": "#e3d1ff",
+            "size": 0.8,
+            "durationMs": 380,
+            "trail": true
+          },
+          {
+            "kind": "flash",
+            "color": "#a46bff",
+            "delayMs": 360,
+            "durationMs": 300
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000003",
+      "kind": "visualEffect",
+      "name": "Healing light",
+      "data": {
+        "description": "Soft green sparks rise around the target.",
+        "layers": [
+          {
+            "kind": "glow",
+            "color": "#4fd17a",
+            "durationMs": 900
+          },
+          {
+            "kind": "particles",
+            "color": "#4fd17a",
+            "color2": "#c9ffd8",
+            "glyph": "✚",
+            "count": 10,
+            "size": 0.8,
+            "durationMs": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000004",
+      "kind": "visualEffect",
+      "name": "Summon",
+      "data": {
+        "description": "A golden ring as the card arrives.",
+        "layers": [
+          {
+            "kind": "ring",
+            "color": "#ffd23f",
+            "size": 1.8,
+            "durationMs": 600
+          },
+          {
+            "kind": "glow",
+            "color": "#ffd23f",
+            "durationMs": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000005",
+      "kind": "visualEffect",
+      "name": "Shatter",
+      "data": {
+        "description": "The card breaks apart.",
+        "layers": [
+          {
+            "kind": "flash",
+            "color": "#ffffff",
+            "durationMs": 200
+          },
+          {
+            "kind": "particles",
+            "color": "#9aa4b2",
+            "color2": "#5b6573",
+            "glyph": "◆",
+            "count": 16,
+            "size": 0.7,
+            "durationMs": 700,
+            "spin": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000006",
+      "kind": "visualEffect",
+      "name": "Strike",
+      "data": {
+        "description": "A fast slash from attacker to target.",
+        "layers": [
+          {
+            "kind": "projectile",
+            "color": "#ff4d4d",
+            "glyph": "⚔️",
+            "size": 1.0,
+            "durationMs": 300,
+            "easing": "easeIn"
+          },
+          {
+            "kind": "flash",
+            "color": "#ff4d4d",
+            "delayMs": 290,
+            "durationMs": 250
+          },
+          {
+            "kind": "shake",
+            "color": "#ff4d4d",
+            "delayMs": 290,
+            "durationMs": 300
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de00c-0000-4000-8000-000000000007",
+      "kind": "visualEffect",
+      "name": "Empower",
+      "data": {
+        "description": "Blue sparkles around a card that gets stronger.",
+        "layers": [
+          {
+            "kind": "particles",
+            "color": "#4da3ff",
+            "color2": "#d6ebff",
+            "glyph": "✦",
+            "count": 12,
+            "size": 0.7,
+            "durationMs": 800
+          },
+          {
+            "kind": "glow",
+            "color": "#4da3ff",
+            "durationMs": 800
+          }
+        ]
+      }
+    },
+    {
       "id": "cf0de006-0000-4000-8000-000000000001",
       "kind": "cardType",
       "name": "Unit",
@@ -1571,7 +1755,20 @@
             ],
             "text": "Arrives tapped (it cannot attack or block until your next turn) unless it has Swift."
           }
-        ]
+        ],
+        "visuals": {
+          "played": {
+            "effect": "cf0de00c-0000-4000-8000-000000000004"
+          },
+          "destroyed": {
+            "effect": "cf0de00c-0000-4000-8000-000000000005"
+          },
+          "actions": {
+            "cardforge.damage": {
+              "effect": "cf0de00c-0000-4000-8000-000000000006"
+            }
+          }
+        }
       }
     },
     {
@@ -1649,7 +1846,17 @@
           "playZones": []
         },
         "templateId": "cf0de008-0000-4000-8000-000000000002",
-        "afterPlay": "discard"
+        "afterPlay": "discard",
+        "visuals": {
+          "actions": {
+            "cardforge.damage": {
+              "effect": "cf0de00c-0000-4000-8000-000000000002"
+            },
+            "cardforge.heal": {
+              "effect": "cf0de00c-0000-4000-8000-000000000003"
+            }
+          }
+        }
       }
     },
     {
@@ -1725,7 +1932,14 @@
             "field"
           ]
         },
-        "templateId": "cf0de008-0000-4000-8000-000000000003"
+        "templateId": "cf0de008-0000-4000-8000-000000000003",
+        "visuals": {
+          "actions": {
+            "cardforge.modify-value": {
+              "effect": "cf0de00c-0000-4000-8000-000000000007"
+            }
+          }
+        }
       }
     },
     {
@@ -2395,7 +2609,14 @@
               }
             ]
           }
-        ]
+        ],
+        "$visuals": {
+          "abilities": {
+            "cf0de00b-0000-4000-8000-000000000001": {
+              "effect": "cf0de00c-0000-4000-8000-000000000001"
+            }
+          }
+        }
       }
     },
     {
