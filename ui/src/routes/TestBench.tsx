@@ -58,6 +58,16 @@ export function expand(entries: DeckEntry[], cards: Card[]): string[] {
 }
 
 export const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
+
+/** What the game calls a leader. */
+export const leaderLabel = (snap: SetupSnapshot) => snap.rules.deck.leader?.label.trim() || "Leader";
+
+/** The deck's leader card id to start a match with: only when the game has a leader rule and the card still exists. */
+export function leaderOf(deck: Deck, cards: Card[], snap: SetupSnapshot): string | null {
+  if (!snap.rules.deck.leader || !deck.leaderId) return null;
+  return cards.some((c) => c.id === deck.leaderId) ? deck.leaderId : null;
+}
+
 export const playerName = (p: number) => `Player ${p + 1}`;
 
 /** What a player sees in an option list. */
@@ -74,6 +84,7 @@ export function DeckChoice({
   reports,
   value,
   onChange,
+  cards,
   editLink = true,
 }: {
   index: number;
@@ -81,6 +92,7 @@ export function DeckChoice({
   reports: Record<string, DeckReport>;
   value: string;
   onChange: (id: string) => void;
+  cards?: Map<string, Card>;
   editLink?: boolean;
 }) {
   const deck = decks.find((d) => d.id === value);
@@ -108,6 +120,11 @@ export function DeckChoice({
               · <a href={`#/decks/${deck.id}`}>Edit in Deck Builder</a>
             </>
           )}
+        </p>
+      )}
+      {deck && report?.leader && (
+        <p className="small" aria-label={`${playerName(index)} ${report.leader.label}`}>
+          {report.leader.label}: {report.leader.cardId ? cards?.get(report.leader.cardId)?.name ?? "a deleted card" : <span className="danger-text">none chosen</span>}
         </p>
       )}
       {deck?.description && <p className="muted small">{deck.description}</p>}
@@ -161,6 +178,7 @@ export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
         )}
         <span className="bench-card-caption small">
           {name}
+          {c.leader && <span className="badge good">{leaderLabel(ctx.snap)}</span>}
           {c.tapped && <span className="badge">tapped</span>}
           {c.faceDown && !c.hidden && <span className="badge">face down</span>}
           {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
@@ -188,10 +206,15 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
           {z.visibility !== "public" ? ` · ${z.visibility === "owner" ? "owner only" : "hidden"}` : ""}
         </span>
         <span className="spacer" />
+        {z.role === "deck" && owner !== null && ctx.view.draw?.mode === "manual" && owner === ctx.view.activePlayer && (
+          <button type="button" className="small primary" disabled={!ctx.view.draw.left} onClick={() => act({ type: "drawCard" }, owner)} title={`Draw for the turn (limit ${ctx.view.draw.limit})`}>
+            Draw ({ctx.view.draw.left} left)
+          </button>
+        )}
         {z.role === "deck" && owner !== null && ctx.view.developerMode && (
           <>
-            <button type="button" className="small" onClick={() => act({ type: "draw", player: owner, count: 1 })}>
-              Draw
+            <button type="button" className="small" onClick={() => act({ type: "draw", player: owner, count: 1 })} title="Developer tool: draws a card, ignoring the draw limit">
+              Draw extra
             </button>
             <button type="button" className="small" onClick={() => act({ type: "shuffle", zone: z.zone, owner })}>
               Shuffle
@@ -248,6 +271,10 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const inHand = zone?.role === "hand";
   const numberFields = (ty?.data.fields ?? []).filter((f) => ["text", "longText", "number", "boolean", "choice"].includes(f.kind));
   const moveTarget = snap.rules.zones.find((z) => z.id === moveZone);
+  // Face up, face down or the player's choice: the card type and keywords decide.
+  const face = view.actions?.play.find((p) => p.instance === c.instance)?.face ?? c.playFace ?? "up";
+  // A player's own view lists the cards they may reveal; the developer view allows any of theirs in play.
+  const canReveal = c.faceDown && !c.hidden && (view.actions ? (view.actions.reveal ?? []).includes(c.instance) : view.reveal !== false && zone?.role === "play");
 
   function play() {
     act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
@@ -359,18 +386,32 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
             </details>
           )}
           <div className="row wrap">
-            <button type="button" className="primary" onClick={play}>
-              Play
-            </button>
-            <button type="button" onClick={playFaceDown}>
-              Play face down
-            </button>
+            {face !== "down" && (
+              <button type="button" className="primary" onClick={play}>
+                {face === "choice" ? "Play face up" : "Play"}
+              </button>
+            )}
+            {face !== "up" && (
+              <button type="button" className={face === "down" ? "primary" : undefined} onClick={playFaceDown}>
+                Play face down
+              </button>
+            )}
             <button type="button" onClick={() => act({ type: "discard", instance: c.instance }, c.controller)}>
               Discard
             </button>
           </div>
         </div>
       )}
+
+      {canReveal && (
+        <div className="row wrap">
+          <button type="button" className="primary" onClick={() => act({ type: "reveal", instance: c.instance }, c.controller)} title="Turn this card face up for everyone to see">
+            Reveal
+          </button>
+          <span className="muted small">Turns it face up, which sets off its &quot;turned face up&quot; abilities.</span>
+        </div>
+      )}
+      {c.faceDown && !c.hidden && c.activated.some((a) => a.fromFaceDown) && <p className="muted small">Abilities marked &quot;from face down&quot; can be used while it is face down; using one turns it face up.</p>}
 
       {c.activated.length > 0 && (
         <div className="stack tight">
@@ -386,6 +427,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               >
                 {a.name}
                 {a.speed === "response" ? " (response)" : ""}
+                {c.faceDown && a.fromFaceDown ? " (from face down)" : ""}
               </button>
             ))}
           </div>
@@ -682,7 +724,9 @@ export function TestBench() {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      const s = await api.getSetup();
+      setSnap(s);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -744,6 +788,7 @@ export function TestBench() {
                 key={i}
                 index={i}
                 decks={decks}
+                cards={cardMap}
                 reports={reports}
                 value={setup.deckIds[i]}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}

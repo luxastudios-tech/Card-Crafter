@@ -23,6 +23,10 @@ pub struct Actions {
     /// The player has a choice to answer.
     pub choose: bool,
     pub concede: bool,
+    /// Manual draw: the player may draw a card from their deck now.
+    pub draw: bool,
+    /// Face-down cards the player may turn face up now.
+    pub reveal: Vec<InstanceId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -30,6 +34,8 @@ pub struct Actions {
 pub struct PlayableCard {
     pub instance: InstanceId,
     pub zones: Vec<String>,
+    /// Face up, face down, or the player's choice.
+    pub face: crate::setup::model::PlayFace,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -59,12 +65,18 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
     out.pass = works(def, s, player, &Command::Pass);
     out.next_phase = works(def, s, player, &Command::NextPhase);
     out.end_turn = works(def, s, player, &Command::EndTurn);
-    let hand = s
-        .zones
-        .iter()
-        .position(|z| z.zone_id == def.hand_zone && z.owner == Some(player));
-    if let Some(h) = hand {
-        for &id in &s.zones[h].cards {
+    out.draw = works(def, s, player, &Command::DrawCard);
+    if def.rules.face_down.reveal {
+        out.reveal = s
+            .instances
+            .values()
+            .filter(|i| i.controller == player && i.face_down)
+            .filter(|i| works(def, s, player, &Command::Reveal { instance: i.id }))
+            .map(|i| i.id)
+            .collect();
+    }
+    {
+        for id in super::playable_sources(def, s, player) {
             let Some(card) = s.instances.get(&id).and_then(|i| def.cards.get(&i.card_id)) else {
                 continue;
             };
@@ -74,7 +86,11 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
                 .filter(|z| works(def, s, player, &Command::play(id, Some(z.clone()))))
                 .collect();
             if !zones.is_empty() {
-                out.play.push(PlayableCard { instance: id, zones });
+                out.play.push(PlayableCard {
+                    instance: id,
+                    zones,
+                    face: values::play_face(def, &s.instances[&id]),
+                });
             }
         }
     }
@@ -83,7 +99,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             continue;
         }
         for h in values::usable_abilities(def, inst) {
-            if !matches!(h.ability.trigger, crate::setup::ability::Trigger::Activated { .. }) {
+            if !matches!(
+                h.ability.trigger,
+                crate::setup::ability::Trigger::Activated { .. }
+            ) {
                 continue;
             }
             let cmd = Command::Activate {
@@ -100,6 +119,7 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             }
         }
     }
-    out.activate.sort_by(|a, b| (a.instance, &a.ability).cmp(&(b.instance, &b.ability)));
+    out.activate
+        .sort_by(|a, b| (a.instance, &a.ability).cmp(&(b.instance, &b.ability)));
     out
 }

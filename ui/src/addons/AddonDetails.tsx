@@ -131,6 +131,12 @@ export function InstallSummary({ report }: { report: InstallReport }) {
         </li>
       ))}
       {report.backup && <li className="muted">A backup was saved first: {report.backup}</li>}
+      {(report.dependenciesInstalled ?? []).length > 0 && (
+        <li>
+          <strong>Installed first, from your addon library:</strong>{" "}
+          {report.dependenciesInstalled.map((d) => `${d.name} ${d.version}`).join(", ")}
+        </li>
+      )}
     </ul>
   );
 }

@@ -256,14 +256,40 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
     expect(mockApi.saveRules.mock.calls[0][0].turn.drawPhase).toBe("draw");
     expect(mockApi.saveRules.mock.calls[0][0].stateChecks[1]).toEqual({ description: "", field: "attack", atOrBelow: 0, moveTo: "discard" });
-    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(4);
+    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(5);
+  });
+
+  it("sets manual drawing and face-down rules", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.selectOptions(await screen.findByLabelText("Draw mode"), "manual");
+    await user.click(screen.getByLabelText("Draw any cards left when the draw phase ends"));
+    expect(screen.getByText(/Cards they do not draw are skipped/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Players may reveal/));
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const saved = mockApi.saveRules.mock.calls[0][0];
+    expect(saved.turn).toMatchObject({ drawMode: "manual", drawRequired: false });
+    expect(saved.faceDown).toEqual({ enabled: true, reveal: false });
+  });
+
+  it("sets how a card type and a keyword are played", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Spell/ }));
+    await user.selectOptions(await screen.findByLabelText("Played face up or down"), "down");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Spell" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveSetupItem.mock.calls[0][1].data.playFace).toBe("down");
   });
 
   it("sets deck-building limits and custom deck rules", async () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
-    await user.click(await screen.findByRole("checkbox", { name: "Fire" }));
+    // The first "Fire" box is "elements decks may use"; the leader rule has its own.
+    await user.click((await screen.findAllByRole("checkbox", { name: "Fire" }))[0]);
     await user.type(screen.getByLabelText("Most elements in one deck"), "2");
     await user.click(screen.getByRole("button", { name: "Add deck rule" }));
     const rule = screen.getByTestId("deck-rule");
@@ -276,6 +302,37 @@ describe("game setup", () => {
     expect(deck.allowedElements).toEqual(["cf0de003-0000-4000-8000-000000000001"]);
     expect(deck.maxElements).toBe(2);
     expect(deck.custom).toEqual([{ name: "Spells", filter: { cardTypeId: "cf0de006-0000-4000-8000-000000000002" }, min: null, max: 3 }]);
+  });
+
+  it("sets a leader rule with eligibility, element matching and exceptions", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    // The demo rules already have a Leader rule (Legendary, Leader zone, matching elements).
+    const box = await screen.findByTestId("leader-rule");
+    expect(within(box).getByRole("checkbox", { name: /Each deck has a leader card/ })).toBeChecked();
+    const name = within(box).getByLabelText("Name for the leader");
+    await user.clear(name);
+    await user.type(name, "Commander");
+    const tags = within(box).getByLabelText(/Tags it must have/);
+    expect(tags).toHaveValue("Legendary");
+    await user.type(tags, ", Hero");
+    await user.tab();
+    await user.click(within(within(box).getByLabelText("Commander card types")).getByRole("checkbox", { name: "Unit" }));
+    await user.selectOptions(within(box).getByLabelText(/starts the match in/), "Field");
+    expect(within(box).getByRole("checkbox", { name: "Can be played from there" })).toBeChecked();
+    expect(within(box).getByRole("checkbox", { name: "Every card must match the Commander's elements" })).toBeChecked();
+    await user.click(within(within(box).getByLabelText("Always allowed elements")).getByRole("checkbox", { name: "Shadow" }));
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].deck.leader).toEqual({
+      label: "Commander",
+      eligible: { tags: ["Legendary", "Hero"], cardTypeIds: ["cf0de006-0000-4000-8000-000000000001"] },
+      startZone: "field",
+      playableFromStart: true,
+      matchElements: true,
+      alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000005"],
+    });
   });
 
   it("adds demo content to an empty project", async () => {

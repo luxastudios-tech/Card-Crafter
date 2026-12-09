@@ -12,6 +12,8 @@
 //! back and the copied files are deleted again.
 
 use super::content::{self, keyed, plural, CardsFile, ContentItem, Mapper, SetupFile};
+use super::deps::{self, ChainStep};
+use super::library::Library;
 use super::manifest::AddonType;
 use super::package::{self, EntryKind, Package, MANIFEST_FILE};
 use super::{inspect_package, AddonStatus};
@@ -24,7 +26,7 @@ use crate::setup::cards::{self, CardInput};
 use crate::setup::model::{GameRules, SetupKind};
 use crate::setup::refs::{self, kind_code, State, Target};
 use crate::setup::{list_items, load_rules_row, templates, validate};
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -88,6 +90,8 @@ pub struct InstallPlan {
     /// The game addon has rules and so does the project.
     pub rules_conflict: bool,
     pub blockers: Vec<String>,
+    /// Dependencies that come from the addon library, installed first, in order.
+    pub chain: Vec<ChainStep>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -111,6 +115,8 @@ pub struct InstallReport {
     pub warnings: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backup: Option<PathBuf>,
+    /// What installing each dependency from the library did, in order.
+    pub dependencies_installed: Vec<InstallReport>,
 }
 
 /// One addon installed in a project, as listed on the Addons screen.
@@ -190,6 +196,18 @@ pub(crate) fn plan_with(
     sandbox: &Sandbox,
     updating: bool,
 ) -> CoreResult<InstallPlan> {
+    let conn = project.db().conn();
+    plan_conn(&conn, pkg, sandbox, updating)
+}
+
+/// The plan against a connection (or a transaction, when dependencies from
+/// the library were installed into it first). Dependencies must be installed.
+fn plan_conn(
+    conn: &Connection,
+    pkg: &Package,
+    sandbox: &Sandbox,
+    updating: bool,
+) -> CoreResult<InstallPlan> {
     let report = inspect_package(pkg, sandbox);
     let mut blockers = vec![];
     let mut conflicts = vec![];
@@ -205,7 +223,6 @@ pub(crate) fn plan_with(
         AddonStatus::Valid => {}
     }
     let m = &pkg.manifest;
-    let conn = project.db().conn();
     if let Some(v) = conn
         .query_row("SELECT version FROM addons WHERE id = ?1", [&m.id], |r| {
             r.get::<_, String>(0)
@@ -220,7 +237,7 @@ pub(crate) fn plan_with(
         }
     }
     for c in &m.conflicts {
-        if let Some(name) = addon_name(&conn, &c.id)? {
+        if let Some(name) = addon_name(conn, &c.id)? {
             let why = if c.reason.trim().is_empty() {
                 String::new()
             } else {
@@ -248,29 +265,21 @@ pub(crate) fn plan_with(
             ));
         }
     }
-    for d in &m.dependencies {
-        let found = installed.iter().find(|(id, _, _)| id == &d.id);
-        let fits = |v: &str| {
-            semver::VersionReq::parse(&d.version)
-                .ok()
-                .zip(semver::Version::parse(v).ok())
-                .is_some_and(|(req, ver)| req.matches(&ver))
-        };
-        match (found, d.optional) {
-            (None, false) => blockers.push(format!(
-                "it needs the addon {} {} installed first",
-                d.id, d.version
-            )),
-            (Some((_, v, _)), _) if !fits(v) => blockers.push(format!(
-                "it needs {} {}, but this project has version {v}",
-                d.id, d.version
-            )),
-            _ => {}
+    let present = deps::installed(conn)?;
+    blockers.extend(deps::resolve(m, &present, &Library::none()).blockers);
+    if updating {
+        let refusing = deps::dependents_refusing(&present, &m.id, &m.version);
+        if !refusing.is_empty() {
+            blockers.push(format!(
+                "version {} does not fit what other installed addons need: {}",
+                m.version,
+                refusing.join(", ")
+            ));
         }
     }
 
     if report.status != AddonStatus::Invalid {
-        let rules = load_rules_row(&conn)?;
+        let rules = load_rules_row(conn)?;
         if let Some(r) = &rules {
             for z in &report.requires_zones {
                 if !r.zones.iter().any(|x| &x.id == z) {
@@ -291,7 +300,7 @@ pub(crate) fn plan_with(
         }
         rules_conflict = report.has_rules && rules.is_some();
         if let (false, Ok((setup, _))) = (updating, content::parse(pkg)) {
-            let existing = existing_items(&conn)?;
+            let existing = existing_items(conn)?;
             for it in &setup.items {
                 if let Some((_, name, owner)) =
                     existing[&it.kind].get(&it.name.trim().to_lowercase())
@@ -311,7 +320,7 @@ pub(crate) fn plan_with(
                         Some(a) => (
                             format!(
                                 "The addon {} already installed a {} named \"{name}\".",
-                                addon_name(&conn, a)?.unwrap_or_else(|| a.clone()),
+                                addon_name(conn, a)?.unwrap_or_else(|| a.clone()),
                                 it.kind.label()
                             ),
                             vec![NameChoice::Rename, NameChoice::UseExisting],
@@ -334,7 +343,218 @@ pub(crate) fn plan_with(
         conflicts,
         rules_conflict,
         blockers,
+        chain: vec![],
     })
+}
+
+/// The plan, using the addon library for missing dependencies: those found
+/// there are installed first (dependencies before what needs them), so the
+/// addon itself is planned against a project that has them, inside a
+/// transaction that is rolled back.
+pub fn plan_using(
+    project: &Project,
+    pkg: &Package,
+    sandbox: &Sandbox,
+    lib: &Library,
+) -> CoreResult<InstallPlan> {
+    let (res, plain) = {
+        let conn = project.db().conn();
+        let present = deps::installed(&conn)?;
+        (
+            deps::resolve(&pkg.manifest, &present, lib),
+            deps::resolve(&pkg.manifest, &present, &Library::none()).blockers,
+        )
+    };
+    if res.chain.is_empty() || !res.blockers.is_empty() {
+        let mut plan = plan_with(project, pkg, sandbox, false)?;
+        // The library-aware messages replace the plain ones about dependencies.
+        plan.blockers.retain(|b| !plain.contains(b));
+        plan.blockers.extend(res.blockers);
+        return Ok(plan);
+    }
+    let pkgs = read_chain(&res.chain)?;
+    let root = project.root().to_path_buf();
+    let mut out = None;
+    let r = project.db().with_transaction(|tx| {
+        let mut blockers = vec![];
+        for (step, p) in res.chain.iter().zip(&pkgs) {
+            let sp = plan_conn(tx, p, sandbox, false)?;
+            if !sp.blockers.is_empty() {
+                blockers.push(format!(
+                    "{} {} (from the addon library): {}",
+                    step.name,
+                    step.version,
+                    sp.blockers.join("; ")
+                ));
+                break;
+            }
+            let (setup, cards) = content::parse(p).map_err(|e| refuse(e.join("; ")))?;
+            let opts = InstallOptions::default();
+            let mut ctx = Ctx {
+                root: &root,
+                pkg: p,
+                opts: &opts,
+                demo: false,
+                preview: true,
+                created: vec![],
+            };
+            if let Err(e) = install_tx(tx, &mut ctx, &setup, &cards) {
+                blockers.push(format!(
+                    "{} {} (from the addon library): {}",
+                    step.name,
+                    step.version,
+                    super::message(e)
+                ));
+                break;
+            }
+        }
+        let mut plan = plan_conn(tx, pkg, sandbox, false)?;
+        if !blockers.is_empty() {
+            plan.blockers.retain(|b| !plain.contains(b));
+            blockers.extend(std::mem::take(&mut plan.blockers));
+            plan.blockers = blockers;
+        }
+        plan.chain = res.chain.clone();
+        out = Some(plan);
+        Err::<(), _>(CoreError::Cancelled("plan".into()))
+    });
+    match (r, out) {
+        (Err(CoreError::Cancelled(_)), Some(plan)) => Ok(plan),
+        (Err(e), _) => Err(e),
+        (Ok(()), _) => unreachable!("the plan always rolls back"),
+    }
+}
+
+fn read_chain(chain: &[ChainStep]) -> CoreResult<Vec<Package>> {
+    chain
+        .iter()
+        .map(|s| package::read(&s.path, super::Limits::default()))
+        .collect()
+}
+
+/// Like [`preview`], installing dependencies from the library first.
+pub fn preview_using(
+    project: &Project,
+    pkg: &Package,
+    sandbox: &Sandbox,
+    opts: &InstallOptions,
+    lib: &Library,
+) -> CoreResult<InstallReport> {
+    let plan = plan_using(project, pkg, sandbox, lib)?;
+    if plan.chain.is_empty() {
+        return preview(project, pkg, sandbox, opts);
+    }
+    check_plan(&plan, opts)?;
+    let mut created = vec![];
+    let root = project.root().to_path_buf();
+    let mut out = None;
+    let r = project.db().with_transaction(|tx| {
+        out = Some(chain_tx(
+            tx,
+            &root,
+            pkg,
+            &plan.chain,
+            opts,
+            true,
+            &mut created,
+        )?);
+        Err::<(), _>(CoreError::Cancelled("preview".into()))
+    });
+    match (r, out) {
+        (Err(CoreError::Cancelled(_)), Some(report)) => Ok(report),
+        (Err(e), _) => Err(e),
+        (Ok(()), _) => unreachable!("the preview always rolls back"),
+    }
+}
+
+/// Like [`install`], installing dependencies from the library first: one
+/// backup, one transaction for the whole chain.
+pub fn install_using(
+    project: &mut Project,
+    pkg: &Package,
+    sandbox: &Sandbox,
+    opts: &InstallOptions,
+    lib: &Library,
+) -> CoreResult<InstallReport> {
+    if project.is_read_only() {
+        return Err(refuse("project is open read-only"));
+    }
+    let plan = plan_using(project, pkg, sandbox, lib)?;
+    if plan.chain.is_empty() {
+        return install(project, pkg, sandbox, opts);
+    }
+    check_plan(&plan, opts)?;
+    let backup_dir = crate::backup::create_safety_backup(project, "addon")?;
+    let root = project.root().to_path_buf();
+    let mut created = vec![];
+    let result = project
+        .db()
+        .with_transaction(|tx| chain_tx(tx, &root, pkg, &plan.chain, opts, false, &mut created));
+    let mut report = match result {
+        Ok(r) => r,
+        Err(e) => {
+            for p in created.iter().rev() {
+                if p.is_dir() {
+                    let _ = std::fs::remove_dir_all(p);
+                } else {
+                    let _ = std::fs::remove_file(p);
+                }
+            }
+            return Err(e);
+        }
+    };
+    report.backup = Some(backup_dir);
+    project.sync_addons()?;
+    Ok(report)
+}
+
+fn chain_tx(
+    tx: &Transaction<'_>,
+    root: &Path,
+    pkg: &Package,
+    chain: &[ChainStep],
+    opts: &InstallOptions,
+    preview: bool,
+    created: &mut Vec<PathBuf>,
+) -> CoreResult<InstallReport> {
+    let pkgs = read_chain(chain)?;
+    let mut done = vec![];
+    let dep_opts = InstallOptions::default();
+    for (step, p) in chain.iter().zip(&pkgs) {
+        let (setup, cards) = content::parse(p).map_err(|e| refuse(e.join("; ")))?;
+        let mut ctx = Ctx {
+            root,
+            pkg: p,
+            opts: &dep_opts,
+            demo: false,
+            preview,
+            created: vec![],
+        };
+        let r = install_tx(tx, &mut ctx, &setup, &cards);
+        created.append(&mut ctx.created);
+        done.push(r.map_err(|e| {
+            refuse(format!(
+                "nothing was installed: {} {}: {}",
+                step.name,
+                step.version,
+                super::message(e)
+            ))
+        })?);
+    }
+    let (setup, cards) = content::parse(pkg).map_err(|e| refuse(e.join("; ")))?;
+    let mut ctx = Ctx {
+        root,
+        pkg,
+        opts,
+        demo: false,
+        preview,
+        created: vec![],
+    };
+    let r = install_tx(tx, &mut ctx, &setup, &cards);
+    created.append(&mut ctx.created);
+    let mut report = r?;
+    report.dependencies_installed = done;
+    Ok(report)
 }
 
 fn check_plan(plan: &InstallPlan, opts: &InstallOptions) -> CoreResult<()> {
@@ -537,6 +757,45 @@ pub(crate) fn renamed(name: &str, addon: &str, taken: &HashSet<String>) -> Strin
     candidate
 }
 
+/// Optional dependencies of `m` that the project does not have.
+pub(crate) fn absent_optional(
+    conn: &Connection,
+    m: &super::AddonManifest,
+) -> CoreResult<HashSet<String>> {
+    let mut out = HashSet::new();
+    for d in m.dependencies.iter().filter(|d| d.optional) {
+        if addon_name(conn, &d.id)?.is_none() {
+            out.insert(d.id.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Leave out references to absent optional dependencies, with a warning.
+pub(crate) fn without_absent(
+    conn: &Connection,
+    m: &super::AddonManifest,
+    setup: &SetupFile,
+    cards: &CardsFile,
+) -> CoreResult<(SetupFile, CardsFile, Option<String>)> {
+    let absent = absent_optional(conn, m)?;
+    let (mut setup, mut cards) = (setup.clone(), cards.clone());
+    let left_out = content::drop_refs_to(&mut setup, &mut cards, &absent);
+    let warning = (!left_out.is_empty()).then(|| {
+        let mut ids: Vec<&String> = absent.iter().collect();
+        ids.sort();
+        format!(
+            "left out because {} is not installed: {}",
+            ids.iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            left_out.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    });
+    Ok((setup, cards, warning))
+}
+
 fn install_tx(
     tx: &Transaction<'_>,
     ctx: &mut Ctx<'_>,
@@ -551,6 +810,9 @@ fn install_tx(
         preview: ctx.preview,
         ..Default::default()
     };
+    let (setup, cards_file, left_out) = without_absent(tx, m, setup, cards_file)?;
+    let (setup, cards_file) = (&setup, &cards_file);
+    report.warnings.extend(left_out);
     let now = now_iso();
     // First, so the items recorded below can point at it.
     insert_addon_row(tx, ctx.pkg)?;

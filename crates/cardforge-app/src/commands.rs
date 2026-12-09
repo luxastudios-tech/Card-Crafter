@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::library::Library;
 use cardforge_core::publish;
 use cardforge_core::addons::update::{self as addon_update, RemovalReport, UpdateOptions, UpdatePlan, UpdateReport};
 use cardforge_core::addons::export::{self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult};
@@ -60,6 +61,7 @@ pub fn get_config(state: State<'_, AppState>) -> AppConfig {
 pub struct SettingsPatch {
     projects_directory: Option<PathBuf>,
     custom_effects_directory: Option<PathBuf>,
+    addon_library_directory: Option<PathBuf>,
     theme: Option<Theme>,
     backup_on_open: Option<bool>,
     backups_keep: Option<u32>,
@@ -67,7 +69,7 @@ pub struct SettingsPatch {
 
 #[tauri::command]
 pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<AppConfig> {
-    for dir in [&patch.projects_directory, &patch.custom_effects_directory].into_iter().flatten() {
+    for dir in [&patch.projects_directory, &patch.custom_effects_directory, &patch.addon_library_directory].into_iter().flatten() {
         if dir.as_os_str().is_empty() || !dir.is_absolute() {
             return Err(CoreError::Validation(format!("\"{}\" must be a full folder path", dir.display())));
         }
@@ -84,6 +86,9 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         }
         if let Some(v) = patch.custom_effects_directory {
             c.custom_effects_directory = v;
+        }
+        if let Some(v) = patch.addon_library_directory {
+            c.addon_library_directory = v;
         }
         if let Some(v) = patch.theme {
             c.ui.theme = v;
@@ -521,6 +526,7 @@ pub enum RevealTarget {
     Project,
     ProjectsDirectory,
     CustomEffects,
+    AddonLibrary,
     Logs,
     Config,
 }
@@ -533,6 +539,7 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
         RevealTarget::Project => state.with_project(|p| Ok(p.root().to_path_buf()))?,
         RevealTarget::ProjectsDirectory => state.config().projects_directory.clone(),
         RevealTarget::CustomEffects => state.config().custom_effects_directory.clone(),
+        RevealTarget::AddonLibrary => state.config().addon_library_directory.clone(),
         RevealTarget::Logs => state.paths.log_dir.clone(),
         RevealTarget::Config => state.paths.config_dir.clone(),
     };
@@ -606,6 +613,19 @@ fn sync_addons(p: &mut Project) {
     }
 }
 
+/// The addon library folder, checked.
+fn library(state: &State<'_, AppState>, sandbox: &Sandbox) -> Library {
+    let dir = state.config().addon_library_directory.clone();
+    Library::scan(&dir, sandbox)
+}
+
+/// The files in the addon library folder, each with its status.
+#[tauri::command]
+pub fn addon_library(state: State<'_, AppState>) -> Cmd<Library> {
+    let sandbox = addon_sandbox()?;
+    Ok(library(&state, &sandbox))
+}
+
 fn addon_sandbox() -> CoreResult<Sandbox> {
     Sandbox::new(Limits::default())
 }
@@ -625,7 +645,8 @@ pub fn inspect_addon(path: PathBuf) -> Cmd<AddonReport> {
 pub fn plan_addon_install(state: State<'_, AppState>, path: PathBuf) -> Cmd<InstallPlan> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
-    state.with_project(|p| addon_install::plan(p, &pkg, &sandbox))
+    let lib = library(&state, &sandbox);
+    state.with_project(|p| addon_install::plan_using(p, &pkg, &sandbox, &lib))
 }
 
 /// Runs the install and rolls it back, so the person sees exactly what would change.
@@ -633,14 +654,16 @@ pub fn plan_addon_install(state: State<'_, AppState>, path: PathBuf) -> Cmd<Inst
 pub fn preview_addon_install(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
-    state.with_project(|p| addon_install::preview(p, &pkg, &sandbox, &options))
+    let lib = library(&state, &sandbox);
+    state.with_project(|p| addon_install::preview_using(p, &pkg, &sandbox, &options, &lib))
 }
 
 #[tauri::command]
 pub fn install_addon(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
-    state.with_project(|p| addon_install::install(p, &pkg, &sandbox, &options))
+    let lib = library(&state, &sandbox);
+    state.with_project(|p| addon_install::install_using(p, &pkg, &sandbox, &options, &lib))
 }
 
 #[tauri::command]
@@ -734,7 +757,8 @@ pub fn create_project_from_addon(
     let dir = state.config().projects_directory.clone();
     *state.project() = None;
     let mut p = Project::create(&dir, &name, &description)?;
-    let report = match addon_install::install(&mut p, &pkg, &sandbox, &options) {
+    let lib = library(&state, &sandbox);
+    let report = match addon_install::install_using(&mut p, &pkg, &sandbox, &options, &lib) {
         Ok(r) => r,
         Err(e) => {
             let root = p.root().to_path_buf();
@@ -812,8 +836,8 @@ pub fn delete_deck(state: State<'_, AppState>, id: String, confirmed: bool) -> C
 
 /// Check cards against the deck rules (a saved deck, or the editor's draft).
 #[tauri::command]
-pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>) -> Cmd<DeckReport> {
-    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards)))
+pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>, leader_id: Option<String>) -> Cmd<DeckReport> {
+    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards, leader_id.as_deref())))
 }
 
 #[tauri::command]

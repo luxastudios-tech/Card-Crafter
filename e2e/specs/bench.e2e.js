@@ -64,8 +64,8 @@ describe("CardForge test bench", () => {
     await snap("deck-builder");
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (15 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (15 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (30 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("7");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await snap("bench-setup");
@@ -74,7 +74,7 @@ describe("CardForge test bench", () => {
     await (await $('section[aria-label="Hand of Player 2"]')).waitForDisplayed();
     const r = await invoke("test_match_view", { viewer: { type: "developer" } });
     assert.equal(r.ok.seed, 7);
-    assert.deepEqual(r.ok.decks.map((d) => d.length), [15, 15]);
+    assert.deepEqual(r.ok.decks.map((d) => d.length), [30, 30]);
     await snap("bench-match");
   });
 

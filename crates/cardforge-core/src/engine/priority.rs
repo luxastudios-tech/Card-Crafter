@@ -241,8 +241,8 @@ impl Runner<'_> {
     /// need chosen payment cards are not tried with every choice, so this
     /// can miss them (turn auto-pass off for such games).
     pub(crate) fn can_respond(&self, player: usize) -> bool {
-        if let Some(hand) = self.zone_index(&self.def.hand_zone, Some(player)) {
-            for id in self.s.zones[hand].cards.clone() {
+        {
+            for id in self.playable_sources(player) {
                 let Some(card) = self
                     .s
                     .instances

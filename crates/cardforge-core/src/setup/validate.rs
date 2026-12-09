@@ -749,7 +749,9 @@ fn table_box(b: &TableBox, what: &str) -> CoreResult<()> {
     if ok {
         Ok(())
     } else {
-        Err(bad(format!("{what}: the box is outside the table or has no size")))
+        Err(bad(format!(
+            "{what}: the box is outside the table or has no size"
+        )))
     }
 }
 
@@ -773,7 +775,9 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
         }
         if let Some(c) = z.card_size {
             if !(c.is_finite() && (2.0..=60.0).contains(&c)) {
-                return Err(bad(format!("{what}: card size must be 2 to 60 percent of the table")));
+                return Err(bad(format!(
+                    "{what}: card size must be 2 to 60 percent of the table"
+                )));
             }
         }
         if let Some(l) = &z.label {
@@ -798,9 +802,14 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
     }
     let mut ids = HashSet::new();
     for l in &t.layers {
-        let what = format!("table layer \"{}\"", if l.name.is_empty() { &l.id } else { &l.name });
+        let what = format!(
+            "table layer \"{}\"",
+            if l.name.is_empty() { &l.id } else { &l.name }
+        );
         if l.id.is_empty() || l.id.len() > 40 || !ids.insert(l.id.as_str()) {
-            return Err(bad(format!("{what}: needs a unique id of 1 to 40 characters")));
+            return Err(bad(format!(
+                "{what}: needs a unique id of 1 to 40 characters"
+            )));
         }
         text(&l.name, MAX_NAME, &format!("{what} name"))?;
         table_box(&l.area, &what)?;
@@ -816,7 +825,12 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                     return Err(bad(format!("{what}: choose an image")));
                 }
             }
-            LayerKind::Text { text: t, size, color: c, .. } => {
+            LayerKind::Text {
+                text: t,
+                size,
+                color: c,
+                ..
+            } => {
                 text(t, 500, &format!("{what} text"))?;
                 if !(size.is_finite() && (0.5..=50.0).contains(size)) {
                     return Err(bad(format!("{what}: text size must be 0.5 to 50")));
@@ -825,7 +839,12 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                     color(c, &format!("{what} color"))?;
                 }
             }
-            LayerKind::Shape { fill, border, radius, .. } => {
+            LayerKind::Shape {
+                fill,
+                border,
+                radius,
+                ..
+            } => {
                 for c in [fill, border].into_iter().flatten() {
                     color(c, &format!("{what} color"))?;
                 }
@@ -857,7 +876,9 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     }
     if let Some(f) = &t.font_family {
         text(f, 60, "table font")?;
-        if f.chars().any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>')) {
+        if f.chars()
+            .any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>'))
+        {
             return Err(bad("table font: use only the font's name"));
         }
     }
@@ -987,6 +1008,9 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             }
         }
     }
+    if let Some(l) = &r.deck.leader {
+        leader_rule(l, r)?;
+    }
     element_payment(&r.element_payment, "default element payment")?;
     if r.state_checks.len() > 20 {
         return Err(bad("a game can have at most 20 state checks"));
@@ -1002,6 +1026,38 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("a state check needs a zone to move cards to"));
         }
         text(&c.description, MAX_TEXT, "a state check description")?;
+    }
+    Ok(())
+}
+
+fn leader_rule(l: &LeaderRule, r: &GameRules) -> CoreResult<()> {
+    let label = l.label.trim();
+    if label.is_empty() || label.chars().count() > 40 {
+        return Err(bad("the leader rule needs a name of 1 to 40 characters"));
+    }
+    let e = &l.eligible;
+    if e.card_type_ids.len() > 50 || e.rarity_ids.len() > 50 || e.tags.len() > 20 {
+        return Err(bad(format!("{label}: too many eligibility choices")));
+    }
+    for id in e.card_type_ids.iter().chain(&e.rarity_ids) {
+        uuid(id)?;
+    }
+    for t in &e.tags {
+        if t.trim().is_empty() || t.chars().count() > 40 {
+            return Err(bad(format!("{label}: a tag needs 1 to 40 characters")));
+        }
+    }
+    if !l.start_zone.is_empty() && !r.zones.iter().any(|z| z.id == l.start_zone) {
+        return Err(bad(format!(
+            "{label}: the starting zone \"{}\" is not one of the game's zones",
+            l.start_zone
+        )));
+    }
+    if l.always_allowed_elements.len() > 100 {
+        return Err(bad(format!("{label}: too many always-allowed elements")));
+    }
+    for id in &l.always_allowed_elements {
+        uuid(id)?;
     }
     Ok(())
 }

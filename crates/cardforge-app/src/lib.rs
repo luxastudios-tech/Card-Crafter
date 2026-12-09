@@ -48,6 +48,7 @@ pub fn run() {
             commands::preview_addon_install,
             commands::install_addon,
             commands::installed_addons,
+            commands::addon_library,
             commands::plan_addon_update,
             commands::preview_addon_update,
             commands::update_addon,

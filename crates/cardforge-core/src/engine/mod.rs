@@ -34,7 +34,7 @@ pub use scripts::Script;
 pub use types::*;
 pub use view::{MatchView, Viewer};
 
-use crate::setup::model::{WinCondition, ZoneRole};
+use crate::setup::model::{CardStateKind, DrawMode, PlayFace, Speed, WinCondition, ZoneRole};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -71,6 +71,11 @@ pub struct MatchSetup {
     /// at every response window.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub always_ask: bool,
+    /// Each player's leader card (games with a leader rule), by player.
+    /// It starts the match in the leader rule's starting zone (else the
+    /// hand) instead of being shuffled into the deck.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leaders: Vec<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -83,9 +88,34 @@ pub struct Seat {
     pub key: Option<String>,
 }
 
+/// Whether `index` is the phase in which the turn's cards are drawn.
+pub(crate) fn is_draw_phase(def: &GameDef, index: usize) -> bool {
+    let p = &def.rules.turn.draw_phase;
+    if p.is_empty() {
+        return index == 0;
+    }
+    def.phase_ids().get(index) == Some(p)
+}
+
+/// Cards the active player may still draw themselves this turn (manual
+/// draw), 0 outside their draw phase.
+pub(crate) fn manual_draws_left(def: &GameDef, s: &MatchState) -> u32 {
+    let t = &def.rules.turn;
+    if t.draw_mode != DrawMode::Manual
+        || s.status != Status::Playing
+        || !is_draw_phase(def, s.phase)
+    {
+        return 0;
+    }
+    if s.turn == 1 && !def.rules.setup.first_turn_draw {
+        return 0;
+    }
+    t.draw_per_turn.saturating_sub(s.turn_draws)
+}
+
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 1;
+pub const ENGINE_RULES_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,6 +167,28 @@ impl Game {
                 let card = def.cards.get(id).ok_or_else(|| {
                     EngineError::Setup(format!(
                         "player {}'s deck names a card that does not exist ({id})",
+                        p + 1
+                    ))
+                })?;
+                if !def.card_types.contains_key(&card.card_type_id) {
+                    return Err(EngineError::Setup(format!(
+                        "card \"{}\" has a card type that no longer exists",
+                        card.name
+                    )));
+                }
+            }
+        }
+        if setup.leaders.len() > players {
+            return Err(EngineError::Setup(format!(
+                "this game is for {players} players, but {} leaders were given",
+                setup.leaders.len()
+            )));
+        }
+        for (p, id) in setup.leaders.iter().enumerate() {
+            if let Some(id) = id {
+                let card = def.cards.get(id).ok_or_else(|| {
+                    EngineError::Setup(format!(
+                        "player {}'s leader is a card that does not exist ({id})",
                         p + 1
                     ))
                 })?;
@@ -207,6 +259,7 @@ impl Game {
             status: Status::Playing,
             developer_mode: setup.developer_mode,
             always_ask: setup.always_ask,
+            turn_draws: 0,
             rng: rng::seed(setup.seed),
             log: vec![],
             stack: vec![],
@@ -221,6 +274,7 @@ impl Game {
             priority: None,
             resume: None,
             phase_window: None,
+            leaders: vec![],
         };
         let mut game = Game {
             def,
@@ -384,6 +438,64 @@ impl Game {
         self.state = r.s;
         Ok(())
     }
+}
+
+/// Where leaders start a match: the leader rule's zone, else the hand.
+pub(crate) fn leader_zone(def: &GameDef) -> String {
+    def.rules
+        .deck
+        .leader
+        .as_ref()
+        .map(|l| l.start_zone.clone())
+        .filter(|z| !z.is_empty() && def.zone(z).is_some())
+        .unwrap_or_else(|| def.hand_zone.clone())
+}
+
+/// The player's leader, when it is in its starting zone and the leader rule
+/// lets it be played from there.
+pub(crate) fn leader_playable_from_start(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+) -> Option<InstanceId> {
+    if !def
+        .rules
+        .deck
+        .leader
+        .as_ref()
+        .is_some_and(|l| l.playable_from_start)
+    {
+        return None;
+    }
+    let id = s.leaders.get(player).copied().flatten()?;
+    let zone_id = leader_zone(def);
+    let shared = def.zone(&zone_id).is_some_and(|z| z.shared);
+    let owner = if shared { None } else { Some(player) };
+    let zone = s
+        .zones
+        .iter()
+        .position(|z| z.zone_id == zone_id && z.owner == owner)?;
+    s.instances
+        .get(&id)
+        .filter(|i| i.zone == zone)
+        .map(|i| i.id)
+}
+
+/// Cards `player` may try to play: those in their hand, and their leader
+/// while the leader rule lets it be played from its starting zone.
+pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
+    let mut out: Vec<InstanceId> = s
+        .zones
+        .iter()
+        .find(|z| z.zone_id == def.hand_zone && z.owner == Some(player))
+        .map(|z| z.cards.clone())
+        .unwrap_or_default();
+    if let Some(id) = leader_playable_from_start(def, s, player) {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
 }
 
 fn clamp(r: &crate::setup::model::ResourceData, v: i64) -> i64 {
@@ -630,8 +742,46 @@ impl Runner<'_> {
 
     // ------------------------------------------------------------ setup and turns
 
+    pub(crate) fn leader_zone(&self) -> String {
+        leader_zone(self.def)
+    }
+
+    /// Cards `player` may try to play: their hand, and their leader while
+    /// the leader rule lets it be played from its starting zone.
+    pub(crate) fn playable_sources(&self, player: usize) -> Vec<InstanceId> {
+        playable_sources(self.def, &self.s, player)
+    }
+
     fn setup(&mut self, setup: &MatchSetup) -> Result<(), EngineError> {
         let deck_zone = self.def.deck_zone.clone();
+        let leader_zone = self.leader_zone();
+        self.s.leaders = vec![None; setup.decks.len()];
+        for (p, leader) in setup.leaders.iter().enumerate() {
+            let Some(card_id) = leader else { continue };
+            let zone = self.player_zone(&leader_zone, p)?;
+            let id = self.s.next_instance;
+            self.s.next_instance += 1;
+            self.s.instances.insert(
+                id,
+                CardInstance {
+                    id,
+                    card_id: card_id.clone(),
+                    owner: p,
+                    controller: p,
+                    zone,
+                    overrides: BTreeMap::new(),
+                    modifiers: vec![],
+                    counters: BTreeMap::new(),
+                    attached_to: None,
+                    used_this_turn: vec![],
+                    token: false,
+                    tapped: false,
+                    face_down: false,
+                },
+            );
+            self.s.zones[zone].cards.push(id);
+            self.s.leaders[p] = Some(id);
+        }
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing
@@ -686,6 +836,7 @@ impl Runner<'_> {
 
     fn start_turn(&mut self, player: usize) {
         self.s.turn += 1;
+        self.s.turn_draws = 0;
         self.s.active_player = player;
         self.emit(Event::TurnStarted {
             player,
@@ -755,10 +906,60 @@ impl Runner<'_> {
             let skip = self.s.turn == 1 && !self.def.rules.setup.first_turn_draw;
             if skip {
                 self.note("The first player does not draw on the first turn.");
-            } else {
+            } else if self.def.rules.turn.draw_mode == DrawMode::Automatic {
                 self.draw(player, self.def.rules.turn.draw_per_turn, MoveCause::Draw);
             }
         }
+    }
+
+    /// Whether a card is played face down: its card type and keywords decide,
+    /// and the player's wish counts only when they leave it to the player.
+    fn played_face_down(&self, id: InstanceId, wish: bool) -> Result<bool, EngineError> {
+        let inst = self.instance(id)?;
+        match values::play_face(self.def, inst) {
+            PlayFace::Down => Ok(true),
+            PlayFace::Choice => Ok(wish),
+            PlayFace::Up if wish => {
+                let ty = self
+                    .def
+                    .cards
+                    .get(&inst.card_id)
+                    .map(|c| self.def.type_name(&c.card_type_id))
+                    .unwrap_or_default();
+                Err(EngineError::Invalid(if self.def.rules.face_down.enabled {
+                    format!("{ty} cards are played face up")
+                } else {
+                    "this game has no face-down cards".into()
+                }))
+            }
+            PlayFace::Up => Ok(false),
+        }
+    }
+
+    pub(crate) fn is_draw_phase(&self, index: usize) -> bool {
+        is_draw_phase(self.def, index)
+    }
+
+    pub(crate) fn manual_draws_left(&self) -> u32 {
+        manual_draws_left(self.def, &self.s)
+    }
+
+    /// Leaving the draw phase with manual draw: draw what is left, when the
+    /// rules say the draw is required.
+    fn finish_manual_draw(&mut self) {
+        let left = self.manual_draws_left();
+        if left == 0 || !self.def.rules.turn.draw_required {
+            return;
+        }
+        let player = self.s.active_player;
+        self.note(format!(
+            "Player {} draws the {} card{} left for this turn.",
+            player + 1,
+            left,
+            if left == 1 { "" } else { "s" }
+        ));
+        self.s.turn_draws += left;
+        self.draw(player, left, MoveCause::Draw);
     }
 
     fn next_phase(&mut self, player: usize) -> Result<(), EngineError> {
@@ -767,6 +968,7 @@ impl Runner<'_> {
             return Err(EngineError::Invalid("the turn is already ending".into()));
         }
         if self.s.phase + 1 < count {
+            self.finish_manual_draw();
             self.expire_phase(self.s.phase);
             self.enter_phase(self.s.phase + 1);
             return Ok(());
@@ -779,6 +981,7 @@ impl Runner<'_> {
     fn skip_to(&mut self, phase: Option<usize>) -> Result<(), EngineError> {
         match phase {
             Some(i) if i > self.s.phase && i < self.def.phase_ids().len() => {
+                self.finish_manual_draw();
                 self.expire_phase(self.s.phase);
                 self.enter_phase(i);
                 Ok(())
@@ -790,6 +993,7 @@ impl Runner<'_> {
 
     /// End the active player's turn from whatever phase it is in.
     fn end_turn_now(&mut self, player: usize) -> Result<(), EngineError> {
+        self.finish_manual_draw();
         if let Some(max) = self.def.rules.turn.max_hand_size {
             let hand = self.player_zone(&self.def.hand_zone.clone(), player)?;
             let n = self.s.zones[hand].cards.len();
@@ -895,6 +1099,68 @@ impl Runner<'_> {
         }
         match command {
             Command::Pass => self.pass(player),
+            Command::DrawCard => {
+                self.check_timing(player, Speed::Normal)?;
+                if player != self.s.active_player {
+                    return Err(EngineError::NotYourTurn);
+                }
+                if self.def.rules.turn.draw_mode != DrawMode::Manual {
+                    return Err(EngineError::Invalid(
+                        "cards are drawn automatically in this game".into(),
+                    ));
+                }
+                if !self.is_draw_phase(self.s.phase) {
+                    let id = self.def.rules.turn.draw_phase.clone();
+                    let name = if id.is_empty() {
+                        self.def
+                            .phase_ids()
+                            .first()
+                            .map(|p| self.def.phase_name(p))
+                            .unwrap_or_else(|| "Turn".into())
+                    } else {
+                        self.def.phase_name(&id)
+                    };
+                    return Err(EngineError::Invalid(format!(
+                        "cards can only be drawn in the {name} phase"
+                    )));
+                }
+                if self.manual_draws_left() == 0 {
+                    return Err(EngineError::Invalid(format!(
+                        "you have drawn all you may this turn (the draw limit is {})",
+                        if self.s.turn == 1 && !self.def.rules.setup.first_turn_draw {
+                            0
+                        } else {
+                            self.def.rules.turn.draw_per_turn
+                        }
+                    )));
+                }
+                self.s.turn_draws += 1;
+                self.draw(player, 1, MoveCause::Draw);
+                Ok(())
+            }
+            Command::Reveal { instance } => {
+                self.check_timing(player, Speed::Normal)?;
+                if !self.def.rules.face_down.reveal {
+                    return Err(EngineError::Invalid(
+                        "face-down cards can only be turned face up by abilities in this game"
+                            .into(),
+                    ));
+                }
+                let inst = self.instance(*instance)?.clone();
+                if inst.controller != player {
+                    return Err(EngineError::Invalid("you do not control this card".into()));
+                }
+                if !inst.face_down {
+                    return Err(EngineError::Invalid("this card is already face up".into()));
+                }
+                if !self.is_play_zone(inst.zone) {
+                    return Err(EngineError::Invalid(
+                        "only face-down cards in play can be revealed".into(),
+                    ));
+                }
+                self.set_card_state(*instance, CardStateKind::FaceDown, false);
+                Ok(())
+            }
             Command::NextPhase if self.responses_on() => {
                 self.own_turn(player)?;
                 let turn = self.s.turn;
@@ -946,7 +1212,8 @@ impl Runner<'_> {
                     },
                 };
                 let plan = self.plan_play(player, *instance, args)?;
-                self.execute_play(player, *instance, plan, *face_down);
+                let face_down = self.played_face_down(*instance, *face_down)?;
+                self.execute_play(player, *instance, plan, face_down);
                 // A response: everyone gets to answer it, so passing starts over.
                 self.s.priority = None;
                 Ok(())

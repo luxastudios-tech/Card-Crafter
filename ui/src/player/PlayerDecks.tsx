@@ -13,6 +13,8 @@ interface Draft {
   name: string;
   description: string;
   cards: DeckEntry[];
+  /** The deck's leader (games with a leader rule). */
+  leaderId: string | null;
 }
 
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
@@ -73,7 +75,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards });
+      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId });
       setDraft(null);
       await load();
     } catch (e) {
@@ -93,8 +95,15 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     }
   }
 
-  const deckList = (d: { cards: DeckEntry[] }) => (
+  const deckList = (d: { cards: DeckEntry[]; leaderId?: string | null }) => (
     <ul className="deck-cards">
+      {snap.rules.deck.leader && d.leaderId && (
+        <li>
+          <button type="button" className="link" onClick={() => setPreview(d.leaderId!)}>
+            {snap.rules.deck.leader.label || "Leader"}: {byId.get(d.leaderId)?.name ?? "Unknown card"}
+          </button>
+        </li>
+      )}
       {d.cards.map((e) => (
         <li key={e.cardId}>
           <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
@@ -105,7 +114,11 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     </ul>
   );
 
+  const leaderRule = snap.rules.deck.leader;
+  const leaderLabel = leaderRule?.label || "Leader";
+
   if (draft) {
+    const leader = draft.leaderId ? byId.get(draft.leaderId) : undefined;
     return (
       <div className="stack" aria-label="Deck editor">
         {error && <Notice kind="error">{error}</Notice>}
@@ -115,6 +128,16 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
             <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
           <span className="muted">{size(draft.cards)} cards</span>
+          {leaderRule && (
+            <span className="row" aria-label={leaderLabel}>
+              {leaderLabel}: {leader ? <strong>{leader.name}</strong> : <span className="muted">none</span>}
+              {leader && (
+                <button type="button" className="link small" onClick={() => setDraft({ ...draft, leaderId: null })}>
+                  Clear
+                </button>
+              )}
+            </span>
+          )}
           <span className="spacer" />
           <button type="button" className="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
             Save deck
@@ -133,6 +156,12 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
                     {c.name}
                   </button>
                   <span className="spacer" />
+                  {leaderRule && draft.leaderId !== c.id && (
+                    <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setDraft({ ...draft, leaderId: c.id })}>
+                      Make {leaderLabel}
+                    </button>
+                  )}
+                  {leaderRule && draft.leaderId === c.id && <span className="badge good">{leaderLabel}</span>}
                   <button type="button" aria-label={`Remove ${c.name}`} disabled={countOf(c.id) === 0} onClick={() => setCount(c.id, countOf(c.id) - 1)}>
                     −
                   </button>
@@ -160,7 +189,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
           title="Decks"
           actions={
             canBuild ? (
-              <button type="button" onClick={() => setDraft({ id: null, name: "New deck", description: "", cards: [] })}>
+              <button type="button" onClick={() => setDraft({ id: null, name: "New deck", description: "", cards: [], leaderId: null })}>
                 New deck
               </button>
             ) : undefined
@@ -179,13 +208,13 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards })}>
+                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null })}>
                     Copy
                   </button>
                 )}
                 {canBuild && !d.premade && (
                   <>
-                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards })}>
+                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null })}>
                       Edit
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(d)}>

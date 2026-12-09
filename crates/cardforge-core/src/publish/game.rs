@@ -131,6 +131,9 @@ pub struct PublishedDeck {
     #[serde(default)]
     pub description: String,
     pub cards: Vec<DeckCard>,
+    /// The deck's leader, by card key (games with a leader rule).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

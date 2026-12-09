@@ -128,7 +128,34 @@
         "color": "#6b21a8",
         "iconAssetId": null,
         "relations": {
-          "cf0de003-0000-4000-8000-000000000002": "strong"
+          "cf0de003-0000-4000-8000-000000000002": "strong",
+          "cf0de003-0000-4000-8000-000000000006": "weak"
+        }
+      }
+    },
+    {
+      "id": "cf0de003-0000-4000-8000-000000000006",
+      "kind": "element",
+      "name": "Light",
+      "data": {
+        "description": "Example element. Strong against Shadow. Healing, Knights and protection.",
+        "color": "#f4c430",
+        "iconAssetId": null,
+        "relations": {
+          "cf0de003-0000-4000-8000-000000000005": "strong"
+        }
+      }
+    },
+    {
+      "id": "cf0de003-0000-4000-8000-000000000007",
+      "kind": "element",
+      "name": "Arcane",
+      "data": {
+        "description": "Example element. Strong against Light. Spells, Mages and card draw.",
+        "color": "#d63384",
+        "iconAssetId": null,
+        "relations": {
+          "cf0de003-0000-4000-8000-000000000006": "strong"
         }
       }
     },
@@ -1695,6 +1722,15 @@
         "ordered": true,
         "shared": false,
         "maxCards": null
+      },
+      {
+        "id": "command",
+        "name": "Leader zone",
+        "role": "other",
+        "visibility": "public",
+        "ordered": false,
+        "shared": false,
+        "maxCards": 1
       }
     ],
     "phases": [
@@ -1740,11 +1776,22 @@
       }
     ],
     "deck": {
-      "minSize": 15,
-      "maxSize": 40,
+      "minSize": 30,
+      "maxSize": 60,
       "maxCopies": 3,
       "maxCopiesByRarity": {
         "cf0de001-0000-4000-8000-000000000003": 2
+      },
+      "leader": {
+        "label": "Leader",
+        "eligible": {
+          "tags": [
+            "Legendary"
+          ]
+        },
+        "startZone": "command",
+        "playableFromStart": true,
+        "matchElements": true
       }
     },
     "stateChecks": [
@@ -3723,6 +3770,1878 @@
                 "params": {
                   "card": "cf0de007-0000-4000-8000-000000000037",
                   "zone": "field",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "supertype": "Legendary"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000039",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000003",
+      "name": "Traveler's Lantern",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "attack_bonus": 1,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Attach to a Unit you control. It gets +1 Attack. When played: draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000032",
+            "name": "Equip",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "bearer",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to equip"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.attach",
+                "target": "this",
+                "params": {
+                  "onto": "bearer"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "bearer",
+                "params": {
+                  "field": "attack",
+                  "amount": {
+                    "$field": "attack_bonus",
+                    "of": "this"
+                  }
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000040",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000003",
+      "name": "Guardian Shield",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "attack_bonus": 0,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Attach to a Unit you control. It gets +3 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000033",
+            "name": "Equip",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "bearer",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to equip"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.attach",
+                "target": "this",
+                "params": {
+                  "onto": "bearer"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "bearer",
+                "params": {
+                  "field": "health",
+                  "amount": 3
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000041",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Wave Dancer",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
+        "attack": 1,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Spirit"
+        ],
+        "text": "When played: gain 1 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000034",
+            "name": "Ebb",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000042",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Granite Sentry",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "attack": 1,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Golem"
+        ],
+        "text": "{Guard}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000043",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Quake Stomp",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Deal 2 damage to an enemy Unit.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000035",
+            "name": "Quake Stomp",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 2,
+                  "field": "health"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000044",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Wind Sprite",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "attack": 1,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Bird"
+        ],
+        "text": "{Swift}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000045",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Crypt Shade",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005"
+        ],
+        "attack": 2,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Undead"
+        ],
+        "text": "When destroyed: draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000036",
+            "name": "Fade",
+            "trigger": {
+              "event": "destroyed",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000046",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Dawn Acolyte",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 1,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Cleric"
+        ],
+        "text": "When played: gain 2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000037",
+            "name": "Blessing",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000047",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Radiant Squire",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 2,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Knight"
+        ],
+        "text": "{Guard}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000048",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Shield of Dawn",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "A Unit you control gets +2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000038",
+            "name": "Shield of Dawn",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "ally",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to protect"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "ally",
+                "params": {
+                  "field": "health",
+                  "amount": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000049",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Sunlance",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 2 damage to an enemy Unit. Gain 2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000039",
+            "name": "Sunlance",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 2,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000050",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Lightbringer Captain",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 4
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 3,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Knight"
+        ],
+        "text": "Your other Knights get +1 Attack.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000040",
+            "name": "Banner of Dawn",
+            "trigger": {
+              "event": "ongoing"
+            },
+            "targets": [
+              {
+                "key": "kin",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Knight",
+                  "excludeSelf": true
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "attack",
+                  "amount": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000051",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Rune Scholar",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 1,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Mage"
+        ],
+        "text": "When played: draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000041",
+            "name": "Study",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000052",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Arcane Bolt",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 2 damage to an enemy Unit.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000042",
+            "name": "Arcane Bolt",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 2,
+                  "field": "health"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000053",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Mana Wisp",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 1,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Spirit"
+        ],
+        "text": "When played: gain 1 Energy.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000043",
+            "name": "Spark",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000001",
+                  "cap": false
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000054",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Spellweaver",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 2,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Mage"
+        ],
+        "text": "Whenever you play a Spell, deal 1 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000044",
+            "name": "Weave",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "mine",
+                "cardTypeId": "cf0de006-0000-4000-8000-000000000002"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000055",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Insight",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Draw 2 cards.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000045",
+            "name": "Insight",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000056",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Arcane Golem",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 4
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 4,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Construct"
+        ],
+        "text": "{Guard}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000057",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Ashwing Drake",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "attack": 3,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Dragon"
+        ],
+        "text": "{Swift}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000058",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Cinder Gale",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 1 damage to each enemy Unit.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000046",
+            "name": "Cinder Gale",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "foes",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "foes",
+                "params": {
+                  "amount": 1,
+                  "field": "health"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000059",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Skyglass Seraph",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 4
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 3,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Angel"
+        ],
+        "text": "{Swift}. When played: gain 2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000047",
+            "name": "Glimmer",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000060",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Dawn Wind",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Your Units get +1 Attack this turn. Draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000048",
+            "name": "Dawn Wind",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "allies",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "allies",
+                "params": {
+                  "field": "attack",
+                  "amount": 1,
+                  "duration": {
+                    "type": "endOfTurn"
+                  }
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000061",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Sunforged Paladin",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 3,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Knight"
+        ],
+        "text": "{Guard}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000062",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Purifying Flame",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Deal 3 damage to an enemy Unit. Gain 3 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000049",
+            "name": "Purifying Flame",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 3,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 3,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000063",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Prism Phoenix",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 5
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000004",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 4,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "subtypes": [
+          "Phoenix"
+        ],
+        "text": "{Swift}. When played: deal 2 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000050",
+            "name": "Prismatic Burst",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000064",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Hexbound Ghoul",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 2,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Undead"
+        ],
+        "text": "When played: create a Skeleton.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000051",
+            "name": "Bound Bones",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.create-token",
+                "target": "controller",
+                "params": {
+                  "card": "cf0de007-0000-4000-8000-000000000037",
+                  "zone": "field",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000065",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Soul Siphon",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 2 damage to an enemy Unit. Gain 2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000052",
+            "name": "Soul Siphon",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 2,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000066",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Veil Wraith",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 3,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Undead"
+        ],
+        "text": "When destroyed: deal 2 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000053",
+            "name": "Parting Curse",
+            "trigger": {
+              "event": "destroyed",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000067",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Grimoire of Bones",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Create two Skeletons. Draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000054",
+            "name": "Grimoire of Bones",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.create-token",
+                "target": "controller",
+                "params": {
+                  "card": "cf0de007-0000-4000-8000-000000000037",
+                  "zone": "field",
+                  "count": 2
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000068",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Mirror Tide",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Return an enemy Unit to its owner's hand. Draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000055",
+            "name": "Mirror Tide",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.move",
+                "target": "victim",
+                "params": {
+                  "to": "hand",
+                  "side": "owner"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000069",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Sanctum Golem",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 2,
+        "health": 5,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "subtypes": [
+          "Golem"
+        ],
+        "text": "{Guard}."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000072",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Flame Juggler",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
+        "attack": 2,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Imp"
+        ],
+        "text": "When played: deal 1 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000056",
+            "name": "Juggle",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000073",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Mountain Ram",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "attack": 3,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Beast"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000074",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Tidal Surge",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Draw 2 cards. Gain 2 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000057",
+            "name": "Tidal Surge",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 2
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000075",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Gust",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 1 damage to an enemy Unit. Draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000058",
+            "name": "Gust",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose an enemy Unit"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 1,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000076",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Bone Hound",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005"
+        ],
+        "attack": 2,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "subtypes": [
+          "Undead"
+        ],
+        "text": "When destroyed: create a Skeleton.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000059",
+            "name": "Rattle",
+            "trigger": {
+              "event": "destroyed",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.create-token",
+                "target": "controller",
+                "params": {
+                  "card": "cf0de007-0000-4000-8000-000000000037",
+                  "zone": "field",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000070",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Solara, Dawnstorm Herald",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 5
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000004",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 4,
+        "health": 5,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005",
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "subtypes": [
+          "Angel"
+        ],
+        "text": "{Swift}. Your other Units get +1 Attack. Whenever you play a Spell, deal 1 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000060",
+            "name": "Herald of Dawn",
+            "trigger": {
+              "event": "ongoing"
+            },
+            "targets": [
+              {
+                "key": "allies",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                  "excludeSelf": true
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "allies",
+                "params": {
+                  "field": "attack",
+                  "amount": 1
+                }
+              }
+            ]
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000061",
+            "name": "Storm Hymn",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "mine",
+                "cardTypeId": "cf0de006-0000-4000-8000-000000000002"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ],
+        "supertype": "Legendary"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000071",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Malzeth, the Veiled Lich",
+      "values": {
+        "cost": {
+          "cf0de002-0000-4000-8000-000000000001": 5
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 3,
+        "health": 6,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "subtypes": [
+          "Undead",
+          "Mage"
+        ],
+        "text": "At the start of your turn, create a Skeleton. Whenever one of your Units is destroyed, draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000062",
+            "name": "Restless Dead",
+            "trigger": {
+              "event": "turnStarts",
+              "whose": "self"
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.create-token",
+                "target": "controller",
+                "params": {
+                  "card": "cf0de007-0000-4000-8000-000000000037",
+                  "zone": "field",
+                  "count": 1
+                }
+              }
+            ]
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000063",
+            "name": "Whispers of the Veil",
+            "trigger": {
+              "event": "destroyed",
+              "source": {
+                "who": "mine",
+                "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
                   "count": 1
                 }
               }

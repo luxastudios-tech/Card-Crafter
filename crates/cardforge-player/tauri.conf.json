@@ -15,6 +15,7 @@
     "windows": [
       {
         "label": "main",
+        "dragDropEnabled": false,
         "title": "CardForge Player",
         "url": "player.html",
         "width": 1280,

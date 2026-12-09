@@ -364,7 +364,7 @@ fn reorder_requires_every_item() {
 fn demo_content_is_complete_consistent_and_idempotent() {
     let (_d, p) = new_project();
     let report = demo::add(&p).unwrap();
-    assert_eq!(report.cards_added, 38, "{report:?}");
+    assert_eq!(report.cards_added, 76, "{report:?}");
     assert!(report.cards_skipped.is_empty(), "{report:?}");
     let snap = setup::snapshot(p.db()).unwrap();
     for (label, n) in [
@@ -388,7 +388,7 @@ fn demo_content_is_complete_consistent_and_idempotent() {
     );
     assert_eq!(
         cards::list(p.db(), &CardQuery::default()).unwrap().len(),
-        38
+        76
     );
 }
 
@@ -667,7 +667,7 @@ fn cards_are_validated_against_their_type() {
         },
     )
     .unwrap();
-    assert_eq!(spells.len(), 13);
+    assert_eq!(spells.len(), 26);
     let none = cards::list(
         p.db(),
         &CardQuery {
@@ -708,8 +708,8 @@ fn setup_survives_reopen() {
     )
     .unwrap();
     let snap = setup::snapshot(p.db()).unwrap();
-    assert_eq!(snap.card_count, 38);
-    assert_eq!(snap.rules.zones.len(), 4);
+    assert_eq!(snap.card_count, 76);
+    assert_eq!(snap.rules.zones.len(), 5);
 }
 
 #[test]

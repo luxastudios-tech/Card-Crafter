@@ -15,10 +15,24 @@ const UNIT: &str = "cf0de006-0000-4000-8000-000000000001";
 const SPELL: &str = "cf0de006-0000-4000-8000-000000000002";
 const FIRE_DECK: &str = "cf0de00c-0000-4000-8000-000000000001";
 
-fn demo_project() -> (tempfile::TempDir, Project) {
+/// A project with the demo content and its own rules (30 to 60 cards and
+/// a Legendary leader).
+fn demo_rules_project() -> (tempfile::TempDir, Project) {
     let d = tempfile::tempdir().unwrap();
     let p = Project::create(d.path(), "Deck Test", "").unwrap();
     demo::add(&p).unwrap();
+    (d, p)
+}
+
+/// The demo cards with simple deck rules (15 to 40 cards, no leader), so
+/// each check can be tried on its own.
+fn demo_project() -> (tempfile::TempDir, Project) {
+    let (d, p) = demo_rules_project();
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.deck.min_size = 15;
+    r.deck.max_size = Some(40);
+    r.deck.leader = None;
+    setup::save_rules(&p, &r).unwrap();
     (d, p)
 }
 
@@ -46,6 +60,7 @@ fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
         name: name.into(),
         description: String::new(),
         cards,
+        leader_id: None,
     }
 }
 
@@ -57,7 +72,7 @@ fn set_deck_rules(p: &Project, f: impl FnOnce(&mut DeckRules)) {
 
 fn kinds(p: &Project, cards: &[DeckEntry]) -> Vec<ProblemKind> {
     let state = State::load(&p.db().conn()).unwrap();
-    decks::check(&state, cards)
+    decks::check(&state, cards, None)
         .problems
         .into_iter()
         .map(|x| x.kind)
@@ -142,24 +157,38 @@ fn decks_survive_reopening() {
 
 #[test]
 fn demo_decks_are_valid_under_the_demo_rules() {
-    let (_d, p) = demo_project();
-    assert_eq!(decks::add_demo(&p).unwrap(), 5);
+    let (_d, p) = demo_rules_project();
+    assert_eq!(decks::add_demo(&p).unwrap(), 7);
     assert_eq!(decks::add_demo(&p).unwrap(), 0, "adding twice adds nothing");
     let all = decks::list(p.db()).unwrap();
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 7);
     for d in &all {
         assert!(d.is_demo);
+        assert!(d.leader_id.is_some(), "{} has a leader", d.name);
         let report = decks::check_deck(&p, &d.id).unwrap();
         assert!(report.valid, "{}: {:?}", d.name, report.problems);
-        assert_eq!(report.size, 15);
+        let big = ["Dawnstorm Crusade", "Veilborn Covenant"].contains(&d.name.as_str());
+        assert_eq!(report.size, if big { 60 } else { 30 }, "{}", d.name);
+        // Every card fits the leader's elements.
+        let leader = report.leader.as_ref().unwrap();
+        assert!(report.elements.iter().all(|e| leader.elements.contains(e)), "{}", d.name);
+        if big {
+            assert!((2..=3).contains(&leader.elements.len()), "{}", d.name);
+        }
     }
     let fire = decks::check_deck(&p, FIRE_DECK).unwrap();
     assert_eq!(fire.elements, vec![FIRE.to_string()]);
+    // The leader rule really applies: a Water card in the Fire deck breaks it.
+    let mut fire_deck = decks::get(p.db(), FIRE_DECK).unwrap();
+    fire_deck.cards[0] = entry(&card_id(&p, "Brook Sprite"), 3);
+    let state = State::load(&p.db().conn()).unwrap();
+    let r = decks::check(&state, &fire_deck.cards, fire_deck.leader_id.as_deref());
+    assert!(r.problems.iter().any(|x| x.kind == ProblemKind::LeaderElement));
 
     // Editing a demo deck makes it the user's own, so removing the demo keeps it.
     let water = all.iter().find(|d| d.name == "Water demo deck").unwrap();
     decks::rename(&p, &water.id, "My water deck").unwrap();
-    assert_eq!(decks::remove_demo(&p).unwrap(), 4);
+    assert_eq!(decks::remove_demo(&p).unwrap(), 6);
     let left = decks::list(p.db()).unwrap();
     assert_eq!(left.len(), 1);
     assert!(!left[0].is_demo);
@@ -167,13 +196,13 @@ fn demo_decks_are_valid_under_the_demo_rules() {
 
 #[test]
 fn demo_decks_skip_cards_the_project_lacks() {
-    let (_d, p) = demo_project();
+    let (_d, p) = demo_rules_project();
     let scout = card_id(&p, "Ember Scout");
     cards::trash(&p, std::slice::from_ref(&scout)).unwrap();
     decks::add_demo(&p).unwrap();
     let fire = decks::get(p.db(), FIRE_DECK).unwrap();
     assert!(!fire.cards.iter().any(|e| e.card_id == scout));
-    assert_eq!(fire.size(), 12);
+    assert_eq!(fire.size(), 27);
 }
 
 #[test]
@@ -184,7 +213,7 @@ fn size_and_copy_limits_are_checked() {
     // Demo rules: 15 to 40 cards, 3 copies, Rare at most 2.
     assert_eq!(kinds(&p, &[entry(&scout, 3)]), vec![ProblemKind::TooFew]);
     let state = State::load(&p.db().conn()).unwrap();
-    let r = decks::check(&state, &[entry(&scout, 4), entry(&pyra, 3)]);
+    let r = decks::check(&state, &[entry(&scout, 4), entry(&pyra, 3)], None);
     let copies: Vec<_> = r
         .problems
         .iter()
@@ -335,6 +364,7 @@ fn custom_rules_count_matching_cards() {
     let r = decks::check(
         &state,
         &[entry(&scout, 3), entry(&bolt, 2), entry(&fireball, 2)],
+        None,
     );
     assert_eq!(
         r.rules
@@ -351,7 +381,7 @@ fn custom_rules_count_matching_cards() {
         .unwrap();
     assert_eq!(spells.card_ids, vec![bolt.clone(), fireball.clone()]);
     let pyra = card_id(&p, "Pyra, the Undying Flame");
-    assert!(decks::check(&state, &[entry(&bolt, 2), entry(&pyra, 1)]).valid);
+    assert!(decks::check(&state, &[entry(&bolt, 2), entry(&pyra, 1)], None).valid);
 }
 
 #[test]
@@ -401,10 +431,7 @@ fn deck_files_round_trip_and_match_by_name() {
     decks::add_demo(&p).unwrap();
     let file = decks::export(&p, FIRE_DECK).unwrap();
     assert_eq!(file.format, "cardforge-deck");
-    assert!(file
-        .cards
-        .iter()
-        .any(|e| e.name == "Pyra, the Undying Flame"));
+    assert_eq!(file.leader.as_ref().unwrap().name, "Pyra, the Undying Flame");
     let json = serde_json::to_string(&file).unwrap();
     let back: DeckFile = serde_json::from_str(&json).unwrap();
 
@@ -433,10 +460,22 @@ fn deck_files_round_trip_and_match_by_name() {
                 count: 1,
             },
         ],
+        leader: Some(DeckFileEntry {
+            card_id: None,
+            name: "pyra, the undying flame".into(),
+            count: 1,
+        }),
     };
     let imp = decks::import(&p, &file).unwrap();
     assert_eq!(imp.deck.cards, vec![entry(&card_id(&p, "Ember Scout"), 2)]);
-    assert_eq!(imp.matched_by_name, vec!["ember scout"]);
+    assert_eq!(
+        imp.deck.leader_id,
+        Some(card_id(&p, "Pyra, the Undying Flame"))
+    );
+    assert_eq!(
+        imp.matched_by_name,
+        vec!["ember scout", "pyra, the undying flame"]
+    );
     assert_eq!(imp.unmatched, vec!["Unknown Card"]);
 
     let mut bad = file.clone();
@@ -477,4 +516,183 @@ fn deck_files_are_written_and_read() {
     assert_eq!(f.name, "Fire demo deck");
     std::fs::write(&path, b"not json").unwrap();
     assert!(decks::read_file(&path).is_err());
+}
+
+fn check_with_leader(p: &Project, cards: &[DeckEntry], leader: Option<&str>) -> decks::DeckReport {
+    let state = State::load(&p.db().conn()).unwrap();
+    decks::check(&state, cards, leader)
+}
+
+#[test]
+fn leader_rule_checks_the_leader_and_its_elements() {
+    let (_d, p) = demo_project();
+    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let scout = card_id(&p, "Ember Scout");
+    let sprite = card_id(&p, "Brook Sprite");
+    let warden = card_id(&p, "Tide Warden"); // Water and Earth
+    let blade = card_id(&p, "Iron Blade"); // no element
+    let base = vec![
+        entry(&scout, 3),
+        entry(&blade, 2),
+        entry(&sprite, 3),
+        entry(&warden, 3),
+        entry(&card_id(&p, "Flame Imp"), 3),
+        entry(&card_id(&p, "Spark Archer"), 1),
+    ];
+
+    // Without a leader rule the leader is ignored.
+    let r = check_with_leader(&p, &base, Some(&pyra));
+    assert!(r.leader.is_none());
+    assert!(r.valid, "{:?}", r.problems);
+
+    set_deck_rules(&p, |d| {
+        d.leader = Some(LeaderRule {
+            label: "Champion".into(),
+            ..Default::default()
+        })
+    });
+    // A deck needs a leader, named as the game calls it.
+    let r = check_with_leader(&p, &base, None);
+    assert_eq!(r.problems[0].kind, ProblemKind::Leader);
+    assert!(
+        r.problems[0].message.contains("Champion"),
+        "{}",
+        r.problems[0].message
+    );
+    let r = check_with_leader(&p, &base, Some(&pyra));
+    assert!(r.valid, "{:?}", r.problems);
+    assert_eq!(r.leader.as_ref().unwrap().elements, vec![FIRE.to_string()]);
+    assert_eq!(r.size, 15);
+
+    // Eligibility: tags (tag fields or words of a text field such as Supertype),
+    // card types and rarities.
+    set_deck_rules(&p, |d| {
+        let l = d.leader.as_mut().unwrap();
+        l.eligible.tags = vec!["legendary".into()];
+        l.eligible.card_type_ids = vec![UNIT.into()];
+        l.eligible.rarity_ids = vec![RARE.into()];
+    });
+    assert!(check_with_leader(&p, &base, Some(&pyra)).valid);
+    let r = check_with_leader(&p, &base, Some(&scout));
+    let msg = &r
+        .problems
+        .iter()
+        .find(|x| x.kind == ProblemKind::Leader)
+        .unwrap()
+        .message;
+    assert!(msg.contains("Ember Scout cannot be the Champion"), "{msg}");
+    assert!(
+        msg.contains("Legendary") || msg.contains("legendary"),
+        "{msg}"
+    );
+    assert!(msg.contains("Rare"), "{msg}");
+
+    // The leader counts as a copy, and toward size when the rule says so.
+    let r = check_with_leader(&p, &[entry(&pyra, 2)], Some(&pyra));
+    assert!(r.problems.iter().any(|x| x.kind == ProblemKind::Copies));
+    set_deck_rules(&p, |d| d.leader.as_mut().unwrap().counts_toward_size = true);
+    assert_eq!(check_with_leader(&p, &base, Some(&pyra)).size, 16);
+
+    // Match the leader's elements: Water cards are out, no-element cards stay.
+    set_deck_rules(&p, |d| d.leader.as_mut().unwrap().match_elements = true);
+    let r = check_with_leader(&p, &base, Some(&pyra));
+    let off: Vec<&str> = r
+        .problems
+        .iter()
+        .filter(|x| x.kind == ProblemKind::LeaderElement)
+        .flat_map(|x| x.card_ids.iter().map(String::as_str))
+        .collect();
+    assert_eq!(off, vec![sprite.as_str(), warden.as_str()]);
+    let warden_msg = r
+        .problems
+        .iter()
+        .find(|x| x.card_ids == vec![warden.clone()])
+        .unwrap();
+    assert!(
+        warden_msg.message.contains("Water and Earth"),
+        "{}",
+        warden_msg.message
+    );
+
+    // Always-allowed elements.
+    set_deck_rules(&p, |d| {
+        d.leader.as_mut().unwrap().always_allowed_elements = vec![WATER.into()]
+    });
+    let r = check_with_leader(&p, &base, Some(&pyra));
+    let off: Vec<&String> = r
+        .problems
+        .iter()
+        .filter(|x| x.kind == ProblemKind::LeaderElement)
+        .flat_map(|x| &x.card_ids)
+        .collect();
+    assert_eq!(off, vec![&warden]);
+    assert_eq!(r.leader.unwrap().allowed_elements.len(), 2);
+
+    // Only element costs: demo cards cost Energy, so none are checked.
+    set_deck_rules(&p, |d| d.leader.as_mut().unwrap().only_element_costs = true);
+    let r = check_with_leader(&p, &base, Some(&pyra));
+    assert!(!r
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::LeaderElement));
+
+    // Saved decks keep their leader; a deleted leader is reported.
+    let mut i = input("Pyra", base.clone());
+    i.leader_id = Some(pyra.clone());
+    let d = decks::save(&p, i).unwrap();
+    assert_eq!(d.leader_id.as_deref(), Some(pyra.as_str()));
+    let c = decks::duplicate(&p, &d.id).unwrap();
+    assert_eq!(c.leader_id, d.leader_id);
+    let f = decks::export(&p, &d.id).unwrap();
+    assert_eq!(f.leader.unwrap().name, "Pyra, the Undying Flame");
+    cards::trash(&p, std::slice::from_ref(&pyra)).unwrap();
+    let r = decks::check_deck(&p, &d.id).unwrap();
+    assert!(r
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::Leader && x.card_ids == vec![pyra.clone()]));
+    assert!(!r
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::MissingCard));
+}
+
+#[test]
+fn leader_rules_are_validated_and_block_deletes() {
+    let (_d, p) = demo_project();
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.deck.leader = Some(LeaderRule {
+        label: " ".into(),
+        ..Default::default()
+    });
+    assert!(setup::save_rules(&p, &r).is_err());
+    r.deck.leader = Some(LeaderRule {
+        start_zone: "nowhere".into(),
+        ..Default::default()
+    });
+    assert!(setup::save_rules(&p, &r).is_err());
+    r.deck.leader = Some(LeaderRule {
+        eligible: LeaderEligibility {
+            tags: vec!["".into()],
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    assert!(setup::save_rules(&p, &r).is_err());
+    r.deck.leader = Some(LeaderRule {
+        start_zone: "field".into(),
+        always_allowed_elements: vec![WATER.into()],
+        ..Default::default()
+    });
+    setup::save_rules(&p, &r).unwrap();
+    // The always-allowed element is now in use by the rules.
+    let state = State::load(&p.db().conn()).unwrap();
+    let used = cardforge_core::setup::refs::usages_of(
+        &state,
+        &cardforge_core::setup::refs::Target::Item(SetupKind::Element, WATER.into()),
+    );
+    assert!(
+        used.iter().any(|u| u.detail.contains("Leader rule")),
+        "{used:?}"
+    );
 }

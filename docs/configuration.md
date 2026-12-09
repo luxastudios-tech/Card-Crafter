@@ -16,6 +16,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
   "configVersion": 1,
   "projectsDirectory": "C:\\Users\\you\\Documents\\CardForge\\Projects",
   "customEffectsDirectory": "C:\\Users\\you\\Documents\\CardForge\\CustomEffects",
+  "addonLibraryDirectory": "C:\\Users\\you\\Documents\\CardForge\\Addons",
   "recentProjects": [
     { "id": "6f1c…", "path": "C:\\…\\Example Game", "name": "Example Game", "openedAt": "2026-12-06T06:30:00Z" }
   ],
@@ -28,6 +29,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
 | --- | --- |
 | `projectsDirectory` | Where new projects are created and listed |
 | `customEffectsDirectory` | Global folder for user-installed effects |
+| `addonLibraryDirectory` | The addon library: `.cfaddon` files to install from, and where missing dependencies are looked up ([addons.md](addons.md)) |
 | `recentProjects` | Up to 15, newest first, de-duplicated by id |
 | `ui.theme` | `system`, `light` or `dark` |
 | `ui.window` | Size and maximized state, restored on next launch |

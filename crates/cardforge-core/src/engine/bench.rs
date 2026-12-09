@@ -32,6 +32,9 @@ pub struct BenchSetup {
     /// Ask at every response window even if the rules auto-pass.
     #[serde(default)]
     pub always_ask: bool,
+    /// Each player's leader card id (games with a leader rule).
+    #[serde(default)]
+    pub leaders: Vec<Option<String>>,
 }
 
 fn yes() -> bool {
@@ -92,6 +95,7 @@ impl Bench {
                 developer_mode: setup.developer,
                 seats: setup.seats,
                 always_ask: setup.always_ask,
+                leaders: setup.leaders,
             },
         )
         .map_err(engine)?;
@@ -158,7 +162,8 @@ impl Bench {
     pub fn save_record(&self, project: &Project) -> CoreResult<()> {
         let path = Self::saved_path(project);
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| CoreError::Other(format!("cannot save the match: {e}")))?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| CoreError::Other(format!("cannot save the match: {e}")))?;
         }
         crate::fsutil::write_json_atomic(&path, self.game.record())
     }

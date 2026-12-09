@@ -106,6 +106,26 @@ pub struct CardTypeData {
     /// When cards of this type can be played (with responses on).
     #[serde(skip_serializing_if = "Speed::is_normal")]
     pub speed: Speed,
+    /// Whether cards of this type are played face up, face down, or as the
+    /// player chooses. A keyword on the card can change it.
+    #[serde(skip_serializing_if = "PlayFace::is_up")]
+    pub play_face: PlayFace,
+}
+
+/// How a card is put into play: face up, face down, or the player's choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayFace {
+    #[default]
+    Up,
+    Down,
+    Choice,
+}
+
+impl PlayFace {
+    pub fn is_up(&self) -> bool {
+        *self == PlayFace::Up
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -254,6 +274,10 @@ pub struct KeywordData {
     pub parameters: Vec<KeywordParam>,
     /// The abilities a card with this keyword has.
     pub behavior: Option<Vec<Ability>>,
+    /// Cards with this keyword are played this way, whatever their card
+    /// type says (for example "Hidden: played face down").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_face: Option<PlayFace>,
 }
 
 // -------------------------------------------------------------- requirements
@@ -452,6 +476,35 @@ pub struct GameRules {
     /// How the game table shows the zones, and the card back.
     #[serde(skip_serializing_if = "TableLayout::is_default")]
     pub table: TableLayout,
+    /// Whether cards can be face down, and whether players may turn them up.
+    #[serde(skip_serializing_if = "FaceDownRules::is_default")]
+    pub face_down: FaceDownRules,
+}
+
+/// Face-down cards. With `enabled` off every card is played face up,
+/// whatever its card type or keywords say.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FaceDownRules {
+    pub enabled: bool,
+    /// Players may turn their own face-down cards in play face up on their
+    /// turn (a "Reveal" action). Off: only abilities turn them up.
+    pub reveal: bool,
+}
+
+impl Default for FaceDownRules {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            reveal: true,
+        }
+    }
+}
+
+impl FaceDownRules {
+    pub fn is_default(&self) -> bool {
+        *self == FaceDownRules::default()
+    }
 }
 
 /// The game table's layout. Everything is optional: zones are placed by
@@ -856,6 +909,7 @@ impl Default for GameRules {
             state_checks: vec![],
             element_payment: ElementPayment::Pool,
             table: TableLayout::default(),
+            face_down: FaceDownRules::default(),
         }
     }
 }
@@ -955,11 +1009,41 @@ pub struct TurnRules {
     /// Whether players may respond to each other's actions.
     #[serde(skip_serializing_if = "ResponseRules::is_off")]
     pub responses: ResponseRules,
+    /// Automatic: the turn's cards are drawn when the draw phase starts.
+    /// Manual: the active player draws them from their deck during the draw
+    /// phase, up to `draw_per_turn` (the draw limit). Effects that draw are
+    /// never limited.
+    #[serde(skip_serializing_if = "DrawMode::is_automatic")]
+    pub draw_mode: DrawMode,
+    /// Manual draw: cards not drawn by the end of the draw phase are drawn
+    /// then (on), or skipped (off).
+    #[serde(skip_serializing_if = "is_true")]
+    pub draw_required: bool,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum DrawMode {
+    #[default]
+    Automatic,
+    Manual,
+}
+
+impl DrawMode {
+    pub fn is_automatic(&self) -> bool {
+        *self == DrawMode::Automatic
+    }
 }
 
 impl Default for TurnRules {
     fn default() -> Self {
         Self {
+            draw_mode: DrawMode::Automatic,
+            draw_required: true,
             draw_per_turn: 1,
             max_hand_size: None,
             draw_phase: String::new(),
@@ -1061,6 +1145,76 @@ pub struct DeckRules {
     /// or may have ("at most 3 Spells", "at least 1 Legendary").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom: Vec<DeckRule>,
+    /// Optional leader rule: each deck picks one card to lead it (like a
+    /// commander). None: decks have no leader.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader: Option<LeaderRule>,
+}
+
+/// Each deck names one leader card. The creator names the role ("Leader",
+/// "Commander", "Hero"...), says which cards may lead, where the leader
+/// starts a match and whether the deck must follow its elements.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LeaderRule {
+    /// What the game calls a leader.
+    pub label: String,
+    /// Which cards may lead a deck.
+    pub eligible: LeaderEligibility,
+    /// The leader counts toward the deck's size (it always counts for copy
+    /// limits and custom rules).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub counts_toward_size: bool,
+    /// Zone the leader starts a match in; empty: the player's hand.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub start_zone: String,
+    /// The leader can be played from its starting zone as if from the hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub playable_from_start: bool,
+    /// Every card must match the leader's elements: each element of the
+    /// card (its element fields and the elements named in its element cost)
+    /// must be one of the leader's, or always allowed. Cards with no element
+    /// at all are always allowed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub match_elements: bool,
+    /// Only check cards whose element cost names an element; other cards
+    /// are allowed whatever their element fields say.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_element_costs: bool,
+    /// Elements always allowed, whatever the leader's elements.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub always_allowed_elements: Vec<String>,
+}
+
+impl Default for LeaderRule {
+    fn default() -> Self {
+        Self {
+            label: "Leader".into(),
+            eligible: LeaderEligibility::default(),
+            counts_toward_size: false,
+            start_zone: String::new(),
+            playable_from_start: false,
+            match_elements: false,
+            only_element_costs: false,
+            always_allowed_elements: vec![],
+        }
+    }
+}
+
+/// Which cards may lead a deck. Every list that is set must be met; all
+/// empty: any card may lead.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LeaderEligibility {
+    /// The leader is one of these card types.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_type_ids: Vec<String>,
+    /// The leader has one of these rarities.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rarity_ids: Vec<String>,
+    /// The leader has every one of these tags (case-insensitive).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 /// One creator-defined deck rule.
@@ -1425,6 +1579,29 @@ pub struct Component {
     pub crop: Crop,
     // Element icons, keywords and cost: the card field to read.
     pub field: Option<String>,
+    /// Cost: how amounts are drawn (repeat the symbol, or one symbol with
+    /// the number in it).
+    #[serde(skip_serializing_if = "CostStyle::is_auto")]
+    pub cost_style: CostStyle,
+}
+
+/// How a cost component draws an amount such as 3 Fire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum CostStyle {
+    /// Element costs repeat the symbol up to 4 times; other amounts show a number.
+    #[default]
+    Auto,
+    /// Repeat the symbol once per point (up to 10), for every cost.
+    Repeat,
+    /// One symbol with the amount written in it.
+    Number,
+}
+
+impl CostStyle {
+    pub fn is_auto(&self) -> bool {
+        *self == CostStyle::Auto
+    }
 }
 
 impl Default for Component {
@@ -1459,6 +1636,7 @@ impl Default for Component {
             fit: ImageFit::Cover,
             crop: Crop::default(),
             field: None,
+            cost_style: CostStyle::Auto,
         }
     }
 }

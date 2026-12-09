@@ -320,6 +320,10 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-preview { display: flex; justify-content: center; }
 .deck-report { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .deck-report p { margin: 0 0 4px; }
+.deck-leader { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.deck-leader h4 { margin: 0 0 4px; }
+.deck-leader p { margin: 4px 0 0; }
+.deck-leader.has-problem { border-left: 3px solid var(--bad); }
 .deck-editor h4 { margin: 8px 0 4px; }
 
 /* Game table (Game Studio > Play). Theme variables come from rules.table.theme;
@@ -396,6 +400,10 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .table-cards .table-back { width: 64px; }
 .table-pile { display: flex; justify-content: center; }
 .table-pile .table-card { width: 72px; }
+/* Your own face-down card: you see it, dimmed, so it reads as hidden to the others. */
+.table-card.own-face-down > :first-child { opacity: 0.55; filter: grayscale(0.4); }
+.table-draw { display: block; padding: 0; border: none; background: none; cursor: pointer; border-radius: 6px; }
+.table-draw:hover { outline: 2px solid var(--t-accent); outline-offset: 2px; }
 .table-stack { padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.4); max-width: 420px; }
 .table-panel .panel { max-height: none; }
 .table-handover { margin: 10vh auto; max-width: 480px; padding: 28px; border-radius: 14px; background: rgba(0, 0, 0, 0.6); text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; }
@@ -443,6 +451,15 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .designer-properties .table-editor { grid-template-columns: 1fr; }
 .table-num input { width: 80px; }
 .designer-layers li { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.indent { margin-left: 22px; }
+
+/* "{" suggestions in template and card text */
+.brace-input { position: relative; display: flex; flex-direction: column; }
+.brace-input > input, .brace-input > textarea { width: 100%; box-sizing: border-box; }
+.brace-list { position: absolute; top: 100%; left: 0; z-index: 50; min-width: 220px; max-width: 360px; margin: 2px 0 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.brace-list li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.brace-list li.active { background: var(--accent); color: var(--accent-text); }
+.brace-list li.active .muted { color: inherit; opacity: 0.85; }
 
 /* CardForge Player */
 .player-content { max-width: none; padding: 20px 28px; }

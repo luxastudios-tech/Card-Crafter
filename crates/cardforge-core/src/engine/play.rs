@@ -62,7 +62,9 @@ impl Runner<'_> {
             self.check_timing(player, Default::default())?;
         }
         let hand = self.zone_index(&self.def.hand_zone, Some(player));
-        if Some(inst.zone) != hand {
+        if Some(inst.zone) != hand
+            && super::leader_playable_from_start(self.def, &self.s, player) != Some(id)
+        {
             return Err(EngineError::Invalid(format!(
                 "only cards in your {} can be played",
                 self.def.zone_name(&self.def.hand_zone)

@@ -13,8 +13,10 @@
 
 pub mod content;
 pub mod demo;
+pub mod deps;
 pub mod export;
 pub mod install;
+pub mod library;
 pub mod manifest;
 pub mod package;
 pub mod update;

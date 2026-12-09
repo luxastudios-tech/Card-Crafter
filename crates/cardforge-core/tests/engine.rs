@@ -55,6 +55,7 @@ fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
         developer_mode: dev,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     }
 }
 
@@ -235,6 +236,7 @@ fn board_state_and_combined_requirements() {
             developer_mode: true,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -299,6 +301,7 @@ fn elemental_requirement_counts_elements() {
             developer_mode: true,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -746,6 +749,7 @@ fn same_seed_and_commands_replay_exactly() {
         developer_mode: true,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     };
     let mut g = Game::new(def.clone(), s.clone()).unwrap();
     for _ in 0..4 {
@@ -806,6 +810,7 @@ fn match_setup_is_checked() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .err()
@@ -880,6 +885,7 @@ fn games_without_phases_or_resources_still_run() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -908,6 +914,14 @@ const MOSS_GOLEM: &str = "cf0de007-0000-4000-8000-000000000004";
 const HEALING_RAIN: &str = "cf0de007-0000-4000-8000-000000000007";
 const IRON_BLADE: &str = "cf0de007-0000-4000-8000-000000000008";
 
+/// A developer match between two demo decks, with their leaders.
+fn demo_match(f: &Fixture, a: usize, b: usize) -> Game {
+    let decks = demo::decks();
+    let mut s = setup(decks[a].card_ids(), decks[b].card_ids(), true);
+    s.leaders = vec![decks[a].leader_id.clone(), decks[b].leader_id.clone()];
+    Game::new(f.def(), s).unwrap()
+}
+
 fn from_deck(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
     let find = |z: &str| {
         zone(g, z, p)
@@ -918,7 +932,8 @@ fn from_deck(g: &mut Game, p: usize, card: &str, to: &str) -> InstanceId {
     };
     let id = find("deck")
         .or_else(|| find("hand"))
-        .expect("card in deck or hand");
+        .or_else(|| find("command"))
+        .unwrap_or_else(|| panic!("{card} in deck, hand or leader zone"));
     g.apply(
         p,
         Command::MoveCard {
@@ -1037,6 +1052,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         developer: true,
         seats: vec![],
         always_ask: false,
+        leaders: vec![],
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1077,6 +1093,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 developer: true,
                 seats: vec![],
                 always_ask: false,
+                leaders: vec![],
             },
         )
         .unwrap();
@@ -1121,7 +1138,7 @@ fn zone_of(g: &Game, id: InstanceId) -> String {
 }
 
 #[test]
-fn demo_decks_are_complete_and_each_has_one_legendary() {
+fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
     let f = Fixture::new();
     let state = State::load(&f.project.db().conn()).unwrap();
     let def = GameDef::from_state(&state).unwrap();
@@ -1133,30 +1150,33 @@ fn demo_decks_are_complete_and_each_has_one_legendary() {
             "Earth demo deck",
             "Water demo deck",
             "Air demo deck",
-            "Shadow demo deck"
+            "Shadow demo deck",
+            "Dawnstorm Crusade",
+            "Veilborn Covenant"
         ]
     );
     for d in &decks {
         let ids = d.card_ids();
-        assert_eq!(ids.len(), 15, "{}", d.name);
+        let big = d.name == "Dawnstorm Crusade" || d.name == "Veilborn Covenant";
+        assert_eq!(ids.len(), if big { 60 } else { 30 }, "{}", d.name);
         assert!(
             ids.iter().all(|c| def.cards.contains_key(c)),
             "{} uses only demo cards",
             d.name
         );
-        let legendary: Vec<_> = d
-            .cards
-            .iter()
-            .filter(|e| def.cards[&e.card_id].values.get("supertype") == Some(&json!("Legendary")))
-            .collect();
-        assert_eq!(legendary.len(), 1, "{} has one legendary", d.name);
-        assert_eq!(legendary[0].count, 1);
-        // A match starts with any pair of them.
-        Game::new(
-            Arc::new(def.clone()),
-            setup(ids.clone(), decks[0].card_ids(), false),
-        )
-        .unwrap();
+        let leader = d.leader_id.as_ref().expect("every demo deck has a leader");
+        assert_eq!(
+            def.cards[leader].values.get("supertype"),
+            Some(&json!("Legendary")),
+            "{} is led by a Legendary",
+            d.name
+        );
+        assert!(!d.cards.iter().any(|e| &e.card_id == leader), "{}", d.name);
+        // A match starts with any pair of them, each leader in the Leader zone.
+        let mut s = setup(ids.clone(), decks[0].card_ids(), false);
+        s.leaders = vec![Some(leader.clone()), decks[0].leader_id.clone()];
+        let g = Game::new(Arc::new(def.clone()), s).unwrap();
+        assert_eq!(zone(&g, "command", 0).cards.len(), 1, "{}", d.name);
     }
 }
 
@@ -1170,12 +1190,7 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     const BOULDER_OX: &str = "cf0de007-0000-4000-8000-000000000021";
     const NERISSA: &str = "cf0de007-0000-4000-8000-000000000019";
     let f = Fixture::new();
-    let decks = demo::decks();
-    let mut g = Game::new(
-        f.def(),
-        setup(decks[0].card_ids(), decks[1].card_ids(), true),
-    )
-    .unwrap();
+    let mut g = demo_match(&f, 0, 1);
     g.apply(
         0,
         Command::AdjustResource {
@@ -1259,8 +1274,7 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     );
 
     // Nerissa: at the start of your turn, heal 2 and draw.
-    let water = demo::decks()[2].card_ids();
-    let mut g = Game::new(f.def(), setup(water.clone(), water, true)).unwrap();
+    let mut g = demo_match(&f, 2, 2);
     from_deck(&mut g, 1, NERISSA, "field");
     g.apply(
         1,
@@ -1302,12 +1316,7 @@ fn air_and_shadow_decks_play_differently() {
     const DIVE: &str = "cf0de00b-0000-4000-8000-000000000018";
     const FEAST: &str = "cf0de00b-0000-4000-8000-000000000027";
     let f = Fixture::new();
-    let decks = demo::decks();
-    let mut g = Game::new(
-        f.def(),
-        setup(decks[3].card_ids(), decks[4].card_ids(), true),
-    )
-    .unwrap();
+    let mut g = demo_match(&f, 3, 4);
     g.apply(
         0,
         Command::AdjustResource {
@@ -1400,8 +1409,14 @@ fn air_and_shadow_decks_play_differently() {
     // The Ghoul eats a Skeleton to grow (and Morvane makes another).
     let ghoul = from_deck(&mut g, 1, GHOUL, "field");
     activate(&mut g, 1, ghoul, FEAST).unwrap();
-    if g.view(Viewer::Player(1)).unwrap().choice.is_some() {
-        g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    if let Some(choice) = g.view(Viewer::Player(1)).unwrap().choice {
+        // Eat a Skeleton (not Morvane).
+        let skeleton = choice
+            .options
+            .iter()
+            .position(|o| matches!(o, view::OptionView::Card { instance, .. } if g.state().instances[instance].card_id == SKELETON))
+            .unwrap();
+        g.apply(1, Command::Choose { options: vec![skeleton] }).unwrap();
     }
     assert_eq!(
         (value(&g, ghoul, "attack"), value(&g, ghoul, "health")),
@@ -1420,8 +1435,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
         conflicts: vec![],
     };
     // A setup from the UI without `developer` is a developer match.
-    let dev: BenchSetup =
-        serde_json::from_value(serde_json::json!({"decks": [[], []]})).unwrap();
+    let dev: BenchSetup = serde_json::from_value(serde_json::json!({"decks": [[], []]})).unwrap();
     assert!(dev.developer);
     let mut b = Bench::start(
         &f.project,
@@ -1433,6 +1447,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             developer: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -1442,7 +1457,14 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
     // Nobody can look at both hands, and developer commands are refused.
     assert!(b.view(Viewer::Developer, None).is_err());
     let r = b
-        .apply(1, Command::Draw { player: 1, count: 1 }, Viewer::Player(1))
+        .apply(
+            1,
+            Command::Draw {
+                player: 1,
+                count: 1,
+            },
+            Viewer::Player(1),
+        )
         .unwrap();
     assert!(r.error.is_some());
     // Player 1 may not act on Player 2's turn.
@@ -1456,7 +1478,11 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
 #[test]
 fn players_get_their_available_actions_and_a_version() {
     let f = Fixture::new();
-    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(EMBER_SCOUT, 10), false)).unwrap();
+    let mut g = Game::new(
+        f.def(),
+        setup(deck(EMBER_SCOUT, 10), deck(EMBER_SCOUT, 10), false),
+    )
+    .unwrap();
     let v = g.view(Viewer::Player(0)).unwrap();
     assert_eq!(v.version, 0);
     let a = v.actions.expect("a player's view lists their actions");
@@ -1478,11 +1504,13 @@ fn players_get_their_available_actions_and_a_version() {
     // Every listed play really works.
     let first = a.play[0].instance;
     let mut copy = Game::replay(f.def(), g.record()).unwrap();
-    copy.apply(0, Command::play(first, Some("field".into()))).unwrap();
+    copy.apply(0, Command::play(first, Some("field".into())))
+        .unwrap();
 
     // A command chosen on an older view is refused and changes nothing.
     let version = v.version;
-    g.apply_at(0, Command::play(first, None), Some(version)).unwrap();
+    g.apply_at(0, Command::play(first, None), Some(version))
+        .unwrap();
     let hash = g.state_hash();
     let err = g.apply_at(0, Command::EndTurn, Some(version)).unwrap_err();
     assert!(matches!(err, EngineError::Stale { .. }), "{err}");
@@ -1493,7 +1521,11 @@ fn players_get_their_available_actions_and_a_version() {
 #[test]
 fn spectators_see_public_information_only() {
     let f = Fixture::new();
-    let mut g = Game::new(f.def(), setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false)).unwrap();
+    let mut g = Game::new(
+        f.def(),
+        setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false),
+    )
+    .unwrap();
     while g.state().phase != 2 {
         g.apply(0, Command::NextPhase).unwrap();
     }
@@ -1510,7 +1542,10 @@ fn spectators_see_public_information_only() {
     // Nothing in the view names a card in a hand.
     let json = serde_json::to_string(&v).unwrap();
     for id in &zone(&g, "hand", 1).cards {
-        assert!(!json.contains(&format!("\"instance\":{id},")), "hand card {id} leaked");
+        assert!(
+            !json.contains(&format!("\"instance\":{id},")),
+            "hand card {id} leaked"
+        );
     }
     assert!(!json.contains("Fireball"), "Player 2's hand is not named");
 }
@@ -1520,7 +1555,10 @@ fn seats_name_the_players_and_records_carry_versions() {
     let f = Fixture::new();
     let mut s = setup(deck(EMBER_SCOUT, 10), deck(FIREBALL, 10), false);
     s.seats = vec![
-        Seat { name: "Ana".into(), key: None },
+        Seat {
+            name: "Ana".into(),
+            key: None,
+        },
         Seat::default(),
     ];
     let g = Game::new(f.def(), s).unwrap();
@@ -1560,6 +1598,7 @@ fn the_table_match_is_saved_and_resumes() {
             developer: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![],
         },
     )
     .unwrap();
@@ -1571,4 +1610,55 @@ fn the_table_match_is_saved_and_resumes() {
     Bench::clear_saved(&f.project);
     assert_eq!(Bench::saved(&f.project), None);
     assert!(Bench::resume(&f.project, &reg).is_err());
+}
+
+#[test]
+fn leaders_start_in_their_zone_and_can_be_played_from_it() {
+    let f = Fixture::new();
+    // The demo rules have a Leader zone; start with a rule that does not
+    // let the leader be played from it.
+    f.edit_rules(|r| {
+        assert!(r.zones.iter().any(|z| z.id == "command"));
+        r.deck.leader = Some(LeaderRule {
+            label: "Commander".into(),
+            start_zone: "command".into(),
+            ..Default::default()
+        });
+    });
+    let mut s = setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), false);
+    s.leaders = vec![Some(EMBER_SCOUT.into()), None];
+    let mut g = Game::new(f.def(), s.clone()).unwrap();
+    // The leader is not shuffled into the deck.
+    assert_eq!(zone(&g, "command", 0).cards.len(), 1);
+    assert_eq!(zone(&g, "command", 1).cards.len(), 0);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
+    let leader = zone(&g, "command", 0).cards[0];
+    assert_eq!(g.state().leaders, vec![Some(leader), None]);
+    // Not playable from there unless the rule says so.
+    assert!(g.apply(0, Command::play(leader, None)).is_err());
+
+    f.edit_rules(|r| r.deck.leader.as_mut().unwrap().playable_from_start = true);
+    let mut g2 = Game::new(f.def(), s.clone()).unwrap();
+    let leader = zone(&g2, "command", 0).cards[0];
+    let view = g2.view(Viewer::Player(0)).unwrap();
+    assert!(view
+        .actions
+        .as_ref()
+        .unwrap()
+        .play
+        .iter()
+        .any(|p| p.instance == leader));
+    g2.apply(0, Command::play(leader, None)).unwrap();
+    assert!(zone(&g2, "field", 0).cards.contains(&leader));
+    // Once it has left its zone it is played like any other card.
+    assert!(zone(&g2, "command", 0).cards.is_empty());
+
+    // An unknown leader card is refused; no leader rule: the leader starts in hand.
+    let mut bad = s.clone();
+    bad.leaders = vec![Some("00000000-0000-4000-8000-000000000000".into()), None];
+    assert!(Game::new(f.def(), bad).is_err());
+    f.edit_rules(|r| r.deck.leader = None);
+    g = Game::new(f.def(), s).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 6);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
 }

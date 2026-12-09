@@ -92,6 +92,9 @@ struct StoredDeck {
     #[serde(default)]
     description: String,
     cards: Vec<game::DeckCard>,
+    /// The deck's leader, by card key (games with a leader rule).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leader: Option<String>,
     created_at: String,
     updated_at: String,
 }
@@ -405,6 +408,13 @@ impl Library {
                             }
                         })
                         .collect();
+                    let leader_id = d.leader.as_ref().and_then(|k| {
+                        let id = by_key.get(k).cloned();
+                        if id.is_none() {
+                            missing += 1;
+                        }
+                        id
+                    });
                     PlayerDeck {
                         deck: Deck {
                             id: d.id,
@@ -412,6 +422,7 @@ impl Library {
                             description: d.description,
                             is_demo: false,
                             cards,
+                            leader_id,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
@@ -464,6 +475,15 @@ impl Library {
                 count: e.count,
             });
         }
+        let leader = match &input.leader_id {
+            Some(id) => Some(
+                by_id
+                    .get(id)
+                    .cloned()
+                    .ok_or_else(|| refuse("the deck's leader is not in this game"))?,
+            ),
+            None => None,
+        };
         let mut store = self.load_decks(game_id)?;
         let now = now_iso();
         let id = match &input.id {
@@ -478,6 +498,7 @@ impl Library {
                 d.name = name.to_string();
                 d.description = input.description.trim().to_string();
                 d.cards = cards;
+                d.leader = leader;
                 d.updated_at = now;
                 id.clone()
             }
@@ -491,6 +512,7 @@ impl Library {
                     name: name.to_string(),
                     description: input.description.trim().to_string(),
                     cards,
+                    leader,
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -527,7 +549,11 @@ impl Library {
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
         let state = State::load(&project.db().conn())?;
-        Ok(decks::check(&state, &deck.deck.cards))
+        Ok(decks::check(
+            &state,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+        ))
     }
 }
 

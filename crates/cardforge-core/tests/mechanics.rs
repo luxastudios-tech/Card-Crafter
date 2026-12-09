@@ -121,7 +121,7 @@ impl World {
             &p,
             SetupKind::CardType,
             "Unit",
-            json!({"fields": unit_fields(), "requirementIds": [pay], "restrictions": {"playZones": ["field"]}}),
+            json!({"fields": unit_fields(), "requirementIds": [pay], "restrictions": {"playZones": ["field"]}, "playFace": "choice"}),
         );
         let spell = item(
             &p,
@@ -174,6 +174,7 @@ impl World {
                 developer_mode: true,
                 seats: vec![],
                 always_ask: false,
+                leaders: vec![],
             },
         )
         .unwrap()

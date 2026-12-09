@@ -455,6 +455,64 @@ pub fn check(pkg: &Package) -> ContentReport {
     r
 }
 
+/// Leave out every reference to the items of `absent` addons (optional
+/// dependencies that are not installed): list elements and object entries
+/// that name one are removed. Returns the references left out.
+pub(crate) fn drop_refs_to(
+    setup: &mut SetupFile,
+    cards: &mut CardsFile,
+    absent: &HashSet<String>,
+) -> BTreeSet<String> {
+    fn gone(s: &str, absent: &HashSet<String>) -> bool {
+        dependency_ref(s).is_some_and(|(a, _)| absent.contains(a))
+    }
+    fn strip(v: &mut Value, absent: &HashSet<String>, out: &mut BTreeSet<String>) -> bool {
+        match v {
+            Value::String(s) if gone(s, absent) => {
+                out.insert(s.clone());
+                true
+            }
+            Value::Array(a) => {
+                a.retain_mut(|x| !strip(x, absent, out));
+                false
+            }
+            Value::Object(o) => {
+                let keys: Vec<String> = o.keys().cloned().collect();
+                for k in keys {
+                    if gone(&k, absent) {
+                        out.insert(k.clone());
+                        o.remove(&k);
+                    } else if strip(o.get_mut(&k).expect("key listed"), absent, out) {
+                        o.remove(&k);
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+    let mut out = BTreeSet::new();
+    if absent.is_empty() {
+        return out;
+    }
+    for it in setup.items.iter_mut() {
+        strip(&mut it.data, absent, &mut out);
+    }
+    if let Some(r) = &setup.rules {
+        let mut v = serde_json::to_value(r).unwrap_or_default();
+        strip(&mut v, absent, &mut out);
+        if let Ok(r) = serde_json::from_value(v) {
+            setup.rules = Some(r);
+        }
+    }
+    for c in cards.cards.iter_mut() {
+        let mut v = Value::Object(std::mem::take(&mut c.values));
+        strip(&mut v, absent, &mut out);
+        c.values = v.as_object().cloned().unwrap_or_default();
+    }
+    out
+}
+
 /// Every string in `v` that is one of `known` (card ids or card keys).
 pub(crate) fn named_in(v: &Value, known: &HashSet<String>, out: &mut BTreeSet<String>) {
     match v {

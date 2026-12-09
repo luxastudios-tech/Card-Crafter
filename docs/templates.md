@@ -30,7 +30,7 @@ Templates are data like every other setup item: a template never contains game r
 | Text | Fixed text, which may include placeholders. |
 | Picture box | The card's artwork, from an image field. Fit is cover, contain or stretch, with crop zoom and focus. |
 | Image | A fixed image from the asset library (frames, ornaments, logos). |
-| Cost | An element cost field, drawn with each element's icon (repeated up to 4, then icon plus number). "Any" amounts come first as a number in a circle. |
+| Cost | A cost or element cost field, drawn with each element's (or resource's) icon. **Show amounts as**: Automatic (element costs repeat the icon up to 4 times, then icon plus number; resource costs show the number), Repeated icons (3 Fire is three Fire icons, for every cost, up to 10) or Number in the icon. "Any" amounts always come first as a number in a circle. |
 | Element icons | The card's elements as icons, in the card's order. |
 | Keyword list | The keywords of a keywords field, joined in one line. |
 | Stat badge | A card number (attack, health, …) on a badge shape: starts as an element-colored shield with a gradient, white border, shadow and outlined number. |
@@ -64,6 +64,8 @@ Element, rarity and type colors have a fallback color for cards that have no val
 The demo templates' outer frames use **All element colors**, so multi-element demo cards like Tide Warden show both colors. The Classic, Ornate and Full art frame styles do the same.
 
 ### Placeholders
+
+Typing `{` in a Text or Card field format opens a list of what can go there: `{value}`, the placeholders, the card type's fields and the project's keywords. Keep typing to filter, use the arrow keys and Enter (or Tab, or a click) to insert, Escape to close. Card text fields in the card editor suggest keywords the same way.
 
 In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing. Put optional parts in square brackets: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Spell - Spirit", or just "Spell" when the card has no supertype or subtypes. A bracketed part appears only when every placeholder inside it has a value.
 

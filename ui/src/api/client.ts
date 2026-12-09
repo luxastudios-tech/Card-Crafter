@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AddonLibrary,
   PublishCheck,
   PublishRequest,
   PublishResult,
@@ -139,7 +140,7 @@ export const api = {
   duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
-  checkDeckCards: (cards: DeckEntry[]) => call<DeckReport>("check_deck_cards", { cards }),
+  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<DeckImport>("import_deck", { file }),
   listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),
@@ -203,6 +204,7 @@ export const api = {
   standaloneZipName: (gameFile: string) => call<string>("standalone_zip_name", { gameFile }),
   exportStandalone: (gameFile: string, destFile: string) => call<StandaloneResult>("export_standalone", { gameFile, destFile }),
   installedAddons: () => call<InstalledAddon[]>("installed_addons"),
+  addonLibrary: () => call<AddonLibrary>("addon_library"),
   planAddonUpdate: (path: string) => call<UpdatePlan>("plan_addon_update", { path }),
   previewAddonUpdate: (path: string, options: UpdateOptions) => call<UpdateReport>("preview_addon_update", { path, options }),
   updateAddon: (path: string, options: UpdateOptions) => call<UpdateReport>("update_addon", { path, options }),

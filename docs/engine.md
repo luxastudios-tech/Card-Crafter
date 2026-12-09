@@ -27,11 +27,27 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 
 1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand.
 2. **Turn start:** the turn counter goes up (it counts every player's turns) and the first phase begins.
-3. **Entering a phase:** resources whose generation phase is this phase (or the first phase, when none is set) generate for the active player; a resource that loses unspent amounts first drops to its minimum. If this is the draw phase (`turn.drawPhase`, default the first phase), the active player draws, except on the match's first turn when `setup.firstTurnDraw` is off.
+3. **Entering a phase:** resources whose generation phase is this phase (or the first phase, when none is set) generate for the active player; a resource that loses unspent amounts first drops to its minimum. If this is the draw phase (`turn.drawPhase`, default the first phase), the active player draws, except on the match's first turn when `setup.firstTurnDraw` is off. See [Drawing](#drawing) for manual draws.
 4. **Next phase** moves on; leaving a phase ends "until end of phase" changes. After the last phase the turn ends ("this turn" changes end, once-per-turn abilities reset, "end of turn" abilities resolve) and passes to the next player who has not lost. **End turn** runs through the remaining phases (so their generation, draws and abilities happen) and passes.
 5. **Maximum hand size:** ending the turn is refused while the hand is over the maximum. **Discard** is allowed only then.
 
 A game without phases has one unnamed phase called "Turn".
+
+## Drawing
+
+`turn.drawPerTurn` is the **draw limit**: how many cards a player draws for their turn. Cards drawn by effects (`cardforge.draw`, Lua) never count against it.
+
+- **Automatic** (`turn.drawMode` missing or `"automatic"`, the default): the cards are drawn when the draw phase starts, as before. Players cannot draw more themselves.
+- **Manual** (`"manual"`): nothing is drawn on its own. The active player sends `DrawCard` during their draw phase, one card at a time, up to the limit (0 on the first turn when the first player does not draw). `MatchState.turnDraws` counts them and starts over each turn. When the draw phase ends (Next phase, End turn or "go to phase"), the cards not drawn yet are drawn for them, or skipped when `turn.drawRequired` is `false`.
+- The view carries `draw: { mode, limit, left }`, and a player's actions say whether `draw` works now. The table shows a **Draw (N left)** button on the deck and in the turn bar, and clicking the deck draws. In developer matches the old free draw is still there as **Draw extra** (the developer `Draw` command, which ignores the limit).
+
+## Face-down cards
+
+- Each card type has `playFace`: `up` (default), `down` (traps) or `choice` (the player picks). A keyword with `playFace` overrides the card type for every card that has it, also when an effect grants the keyword; several keywords: face down wins, then choice, then face up. `values::play_face` decides.
+- `PlayCard` with `faceDown: true` is refused for a card that must be played face up ("Unit cards are played face up"); a card that must go face down goes face down whatever the command says.
+- `rules.faceDown.enabled: false` turns face-down play off: every card is played face up. Effects can still turn cards face down.
+- **Revealing:** with `rules.faceDown.reveal` (default on), a player may send `Reveal { instance }` on their own turn, when nothing is waiting, for a face-down card they control in a Play zone. It turns face up (setting off "turned face up" abilities) and the log names it. Off: only abilities turn cards face up (for example one with "Can be used while face down").
+- Views give each visible card its `playFace`, the actions list each playable card's `face` and the cards the player may `reveal`, and the view says whether revealing is allowed. The card details show Play, Play face down, or both, and **Reveal** for your own face-down cards. Your own face-down cards are drawn dimmed on the table.
 
 ## Responding
 
@@ -116,6 +132,7 @@ The table is built so online play (Phase 8) can be added without changing it:
 - **Spectators**: `Viewer::Spectator` sees public zones only, no face-down cards, no choice options.
 - **Seats** are separate from decks (`MatchSetup.seats`: a name now, a player key online). Names show on the table; a seat with no name is "Player N".
 - **Records** carry `rulesVersion` (`ENGINE_RULES_VERSION`, bumped when old records would replay differently) and, for published games, `packageHash`.
+- **Leaders**: `MatchSetup.leaders` names each player's leader card (games with a leader rule; see [decks.md](decks.md)). It is placed in the leader rule's starting zone (else the hand) before the decks are shuffled, and `MatchState.leaders` remembers which instance it is. With "can be played from there" on, the leader can be played from that zone while it is in it; the player's playable cards include it. Views mark it with `leader: true`. Matches without leaders replay exactly as before.
 - **Always ask**: `MatchSetup.always_ask` turns auto-pass off for one match, so every player is asked at every response window (an online table can force this so a pause never reveals an empty hand).
 - **Saved matches**: the table's match record is written to `matches/table.json` after every accepted command; Game Studio offers to resume it.
 - **One connection**: the UI talks to a match only through `MatchConnection` (`ui/src/table/connection.ts`: start, view, send, restart, end). The table and the test bench each have one; online play adds a third. The hotseat hand-over screen is the same `WaitingScreen` that will show "Waiting for Player N" online.

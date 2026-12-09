@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
-import type { AddonReport, InstallPlan, InstallReport, InstalledAddon, RemovalReport, UpdatePlan, UpdateReport } from "./api/types";
+import type { AddonLibrary, AddonReport, InstallPlan, InstallReport, InstalledAddon, RemovalReport, UpdatePlan, UpdateReport } from "./api/types";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -16,6 +16,8 @@ const mockApi = vi.hoisted(() => ({
   previewAddonInstall: vi.fn(),
   installAddon: vi.fn(),
   installedAddons: vi.fn(),
+  addonLibrary: vi.fn(),
+  reveal: vi.fn(),
   planAddonUpdate: vi.fn(),
   previewAddonUpdate: vi.fn(),
   updateAddon: vi.fn(),
@@ -71,6 +73,7 @@ const plan = (over: Partial<InstallPlan> = {}): InstallPlan => ({
   ],
   rulesConflict: true,
   blockers: [],
+  chain: [],
   ...over,
 });
 
@@ -91,6 +94,7 @@ const result = (preview: boolean): InstallReport => ({
   cardsSkipped: [],
   rules: "This project's game rules were kept.",
   warnings: [],
+  dependenciesInstalled: [],
 });
 
 beforeEach(() => {
@@ -101,6 +105,7 @@ beforeEach(() => {
   mockApi.currentProject.mockResolvedValue(projectView);
   mockApi.listProjects.mockResolvedValue([]);
   mockApi.installedAddons.mockResolvedValue([]);
+  mockApi.addonLibrary.mockResolvedValue({ directory: "C:/Users/me/Documents/CardForge/Addons", entries: [] });
   mockApi.effectLibrary.mockResolvedValue([]);
   mockApi.listAssets.mockResolvedValue([]);
   mockApi.listBackups.mockResolvedValue([]);
@@ -362,7 +367,77 @@ describe("updating and removing addons", () => {
   });
 });
 
+const shelf = (): AddonLibrary => ({
+  directory: "C:/Users/me/Documents/CardForge/Addons",
+  entries: [
+    { path: "C:/lib/realms-1.1.cfaddon", fileName: "realms-1.1.cfaddon", status: "valid", manifest: { ...report().manifest!, version: "1.1.0" }, problems: [] },
+    {
+      path: "C:/lib/storm.cfaddon",
+      fileName: "storm.cfaddon",
+      status: "valid",
+      manifest: { ...report().manifest!, id: "tester.storm", name: "Storm pack", type: "pack", dependencies: [{ id: "tester.five-realms", version: "^1.0", optional: false }] },
+      problems: [],
+    },
+    { path: "C:/lib/broken.cfaddon", fileName: "broken.cfaddon", status: "invalid", problems: ["this file is not a valid addon package (zip)"] },
+  ],
+});
+
+describe("addon library", () => {
+  it("lists library files with their status and installs one with its dependencies first", async () => {
+    const user = userEvent.setup();
+    mockApi.addonLibrary.mockResolvedValue(shelf());
+    await openAddons();
+    await user.click(screen.getByRole("tab", { name: /Library/ }));
+    const table = await screen.findByRole("table", { name: "Addon library" });
+    expect(within(table).getByText("Cannot be used")).toBeInTheDocument();
+    expect(within(table).getByText("this file is not a valid addon package (zip)")).toBeInTheDocument();
+    expect(within(table).getByText(/Needs: tester.five-realms \^1.0/)).toBeInTheDocument();
+
+    mockApi.planAddonInstall.mockResolvedValue(
+      plan({
+        report: report({ manifest: { ...report().manifest!, id: "tester.storm", name: "Storm pack", type: "pack" } }),
+        conflicts: [],
+        rulesConflict: false,
+        chain: [{ path: "C:/lib/realms-1.1.cfaddon", id: "tester.five-realms", name: "Five Realms", version: "1.1.0", neededBy: "Storm pack (^1.0)" }],
+      }),
+    );
+    await user.click(within(table).getByRole("button", { name: "Install Storm pack 1.0.0" }));
+    expect(mockApi.planAddonInstall).toHaveBeenCalledWith("C:/lib/storm.cfaddon");
+    const dialog = await screen.findByRole("dialog", { name: "Install Storm pack" });
+    expect(within(dialog).getByRole("list", { name: "Dependencies to install first" })).toHaveTextContent("Five Realms 1.1.0 (needed by Storm pack (^1.0))");
+  });
+
+  it("offers the newer library version of an installed addon", async () => {
+    const user = userEvent.setup();
+    mockApi.installedAddons.mockResolvedValue([realms]);
+    mockApi.addonLibrary.mockResolvedValue(shelf());
+    await openAddons();
+    mockApi.planAddonUpdate.mockResolvedValue(updatePlan());
+    await user.click(await screen.findByRole("button", { name: "Update Five Realms to 1.1.0" }));
+    expect(mockApi.planAddonUpdate).toHaveBeenCalledWith("C:/lib/realms-1.1.cfaddon");
+    expect(mockDialogs.pickAddon).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog", { name: "Update Five Realms" })).toBeInTheDocument();
+  });
+});
+
 describe("new project from an addon", () => {
+  it("can start from a game addon in the library", async () => {
+    const user = userEvent.setup();
+    mockApi.currentProject.mockResolvedValue(null);
+    mockApi.addonLibrary.mockResolvedValue(shelf());
+    window.location.hash = "#/projects";
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    const pick = await within(dialog).findByRole("combobox", { name: "Game addon from the library" });
+    expect(within(pick).queryByText(/Storm pack/)).not.toBeInTheDocument();
+    mockApi.inspectAddon.mockResolvedValue(report({ manifest: { ...report().manifest!, version: "1.1.0" } }));
+    await user.selectOptions(pick, "C:/lib/realms-1.1.cfaddon");
+    expect(mockApi.inspectAddon).toHaveBeenCalledWith("C:/lib/realms-1.1.cfaddon");
+    expect(await within(dialog).findByDisplayValue("Five Realms")).toBeInTheDocument();
+    expect(mockDialogs.pickAddon).not.toHaveBeenCalled();
+  });
+
   it("creates the project with the addon installed", async () => {
     const user = userEvent.setup();
     mockApi.currentProject.mockResolvedValue(null);

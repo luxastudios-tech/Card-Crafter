@@ -284,6 +284,11 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
     let state = State::load(&installed.project.db().conn()).unwrap();
     let def = Arc::new(GameDef::from_state(&state).unwrap());
     let deck = |id: &str| decks::get(installed.project.db(), id).unwrap().card_ids();
+    // Premade decks keep their leaders (the demo game has a leader rule).
+    assert!(installed
+        .decks
+        .iter()
+        .all(|id| decks::get(installed.project.db(), id).unwrap().leader_id.is_some()));
     let game = Game::new(
         def,
         MatchSetup {
@@ -293,6 +298,12 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: installed
+                .decks
+                .iter()
+                .take(2)
+                .map(|id| decks::get(installed.project.db(), id).unwrap().leader_id)
+                .collect(),
         },
     );
     assert!(game.is_ok(), "{:?}", game.err());

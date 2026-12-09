@@ -152,7 +152,7 @@ describe("game table setup", () => {
     await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
     const [setup, viewer] = mockApi.startTableMatch.mock.lastCall!;
     expect(setup.developer).toBe(false);
-    expect(setup.decks[0]).toHaveLength(15);
+    expect(setup.decks[0]).toHaveLength(30);
     expect(viewer).toEqual({ type: "player", player: 0 });
     expect(await screen.findByLabelText("Player 1's side")).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("table-setup:p1")!).mode).toBe("hotseat");

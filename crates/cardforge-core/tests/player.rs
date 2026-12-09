@@ -123,6 +123,7 @@ fn a_game_installs_opens_and_plays() {
             developer_mode: false,
             seats: vec![],
             always_ask: false,
+            leaders: vec![ds[0].deck.leader_id.clone(), ds[1].deck.leader_id.clone()],
         },
     );
     assert!(game.is_ok(), "{:?}", game.err());
@@ -147,6 +148,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
                 name: "My deck".into(),
                 description: String::new(),
                 cards: premade.cards.clone(),
+                leader_id: None,
             },
         )
         .unwrap();
@@ -162,6 +164,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
                 name: "Changed".into(),
                 description: String::new(),
                 cards: vec![],
+                leader_id: None,
             },
         )
         .unwrap_err();
@@ -275,6 +278,7 @@ fn only_the_same_publisher_can_update() {
                     card_id: card,
                     count: 1,
                 }],
+                leader_id: None,
             },
         )
         .unwrap_err();
@@ -402,4 +406,75 @@ fn standalone_names_are_safe_file_names() {
     assert_eq!(file_name("con"), "con game");
     assert_eq!(file_name("Café des Dés"), "Café des Dés");
     assert!(file_name(&"x".repeat(200)).len() <= 60);
+}
+
+#[test]
+fn a_players_deck_keeps_its_leader_across_an_update() {
+    let mut author = Author::new();
+    let v1 = author.publish("1.0.0", DeckMode::Builder);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&v1, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let premade = lib.decks(&g.id, &project).unwrap()[0].deck.clone();
+    let leader = premade
+        .leader_id
+        .clone()
+        .expect("the demo game's decks have leaders");
+    let mine = lib
+        .save_deck(
+            &g.id,
+            &project,
+            DeckInput {
+                id: None,
+                name: "Mine".into(),
+                description: String::new(),
+                cards: premade.cards.clone(),
+                leader_id: Some(leader.clone()),
+            },
+        )
+        .unwrap();
+    assert_eq!(mine.deck.leader_id.as_deref(), Some(leader.as_str()));
+    assert!(lib.check_deck(&g.id, &project, &mine.deck.id).unwrap().valid);
+    drop(project);
+
+    let v2 = author.publish("1.1.0", DeckMode::Builder);
+    lib.install(&v2, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let after = lib
+        .decks(&g.id, &project)
+        .unwrap()
+        .into_iter()
+        .find(|d| d.deck.name == "Mine")
+        .unwrap();
+    // Ids change with a new install; the leader is the same card by key.
+    let name_of = |p: &Project, id: &str| {
+        State::load(&p.db().conn())
+            .unwrap()
+            .cards
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .name
+    };
+    assert_eq!(after.missing_cards, 0);
+    let new_leader = after.deck.leader_id.clone().expect("leader kept");
+    assert_eq!(name_of(&project, &new_leader), premade_leader_name(&author, &premade));
+    assert!(lib.check_deck(&g.id, &project, &after.deck.id).unwrap().valid);
+}
+
+fn premade_leader_name(author: &Author, deck: &decks::Deck) -> String {
+    let premade = decks::list(author.project.db())
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == deck.name)
+        .unwrap();
+    let id = premade.leader_id.unwrap();
+    State::load(&author.project.db().conn())
+        .unwrap()
+        .cards
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .name
 }

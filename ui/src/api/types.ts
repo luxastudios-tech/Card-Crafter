@@ -18,6 +18,7 @@ export interface AppConfig {
   configVersion: number;
   projectsDirectory: string;
   customEffectsDirectory: string;
+  addonLibraryDirectory: string;
   recentProjects: RecentProject[];
   ui: { theme: Theme; window: { width: number; height: number; maximized: boolean } };
   backups: { onOpen: boolean; keep: number };
@@ -182,12 +183,13 @@ export interface EffectReport {
 export interface SettingsPatch {
   projectsDirectory?: string;
   customEffectsDirectory?: string;
+  addonLibraryDirectory?: string;
   theme?: Theme;
   backupOnOpen?: boolean;
   backupsKeep?: number;
 }
 
-export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "logs" | "config";
+export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "logs" | "config";
 
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
@@ -252,7 +254,13 @@ export interface CardTypeData {
   afterPlay?: string;
   /** When cards of this type can be played (with responses on); missing = normal. */
   speed?: Speed;
+  /** Face up (missing), face down, or the player's choice. Keywords can change it. */
+  playFace?: PlayFace;
 }
+
+export type PlayFace = "up" | "down" | "choice";
+export type DrawMode = "automatic" | "manual";
+export type CostStyle = "auto" | "repeat" | "number";
 
 /** Normal: on your own turn with nothing waiting. Response: also in response. */
 export type Speed = "normal" | "response";
@@ -305,6 +313,8 @@ export interface KeywordData {
   /** Values the keyword takes per card, such as the 2 in "Cheaper 2". */
   parameters?: KeywordParam[];
   behavior: Ability[] | null;
+  /** Cards with this keyword are played this way, whatever their card type says. */
+  playFace?: PlayFace | null;
 }
 
 export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";
@@ -482,7 +492,8 @@ export interface GameRules {
   phases: Phase[];
   setup: { startingHand: number; firstPlayer: "random" | "choose"; firstTurnDraw: boolean };
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules };
+  /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -491,6 +502,8 @@ export interface GameRules {
   elementPayment?: ElementPayment;
   /** How the game table shows zones, the card back and the table's look. */
   table?: TableLayout;
+  /** Face-down cards: allowed at all (default true), and whether players may reveal their own (default true). */
+  faceDown?: { enabled: boolean; reveal: boolean };
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
@@ -825,6 +838,8 @@ export interface Component {
   fit: "cover" | "contain" | "stretch";
   crop: Crop;
   field: string | null;
+  /** Cost: repeat the symbol per point, or one symbol with the number; missing = auto. */
+  costStyle?: CostStyle;
 }
 
 export interface TemplateData {
@@ -902,13 +917,17 @@ export interface MatchPlayerView {
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
-  play: { instance: number; zones: string[] }[];
+  play: { instance: number; zones: string[]; face?: PlayFace }[];
   activate: { instance: number; ability: string }[];
   pass: boolean;
   nextPhase: boolean;
   endTurn: boolean;
   choose: boolean;
   concede: boolean;
+  /** Manual draw: may draw a card from their deck now. */
+  draw?: boolean;
+  /** Face-down cards they may turn face up now. */
+  reveal?: number[];
 }
 export interface MatchKeywordView {
   id: string;
@@ -941,6 +960,10 @@ export interface MatchCardView {
   faceDown: boolean;
   /** Face down and not the viewer's: cardId, name and cardTypeId are empty. */
   hidden: boolean;
+  /** The card is its owner's leader (games with a leader rule). */
+  leader?: boolean;
+  /** How it would be played (card type and keywords); missing for hidden cards. */
+  playFace?: PlayFace;
 }
 export interface MatchZoneView {
   zone: string;
@@ -998,6 +1021,10 @@ export interface MatchView {
   /** Accepted commands so far; sent back with each command. */
   version: number;
   actions?: MatchActions;
+  /** How cards are drawn; `left`: what the active player may still draw themselves now. */
+  draw?: { mode: DrawMode; limit: number; left: number };
+  /** Whether players may turn their own face-down cards face up. */
+  reveal?: boolean;
 }
 export interface BenchView {
   view: MatchView;
@@ -1018,12 +1045,16 @@ export interface BenchSetup {
   seats?: { name?: string; key?: string }[];
   /** Ask at every response window even if the rules auto-pass. */
   alwaysAsk?: boolean;
+  /** Each player's leader card id (games with a leader rule). */
+  leaders?: (string | null)[];
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
   | { type: "pass" }
+  | { type: "drawCard" }
+  | { type: "reveal"; instance: number }
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }
@@ -1093,11 +1124,34 @@ export interface AddonConflict {
   default: NameChoice;
 }
 
+export interface ChainStep {
+  path: string;
+  id: string;
+  name: string;
+  version: string;
+  neededBy: string;
+}
+
 export interface InstallPlan {
   report: AddonReport;
   conflicts: AddonConflict[];
   rulesConflict: boolean;
   blockers: string[];
+  /** Dependencies installed first from the addon library, in order. */
+  chain: ChainStep[];
+}
+
+export interface LibraryEntry {
+  path: string;
+  fileName: string;
+  status: AddonStatus;
+  manifest?: AddonManifest;
+  problems: string[];
+}
+
+export interface AddonLibrary {
+  directory: string;
+  entries: LibraryEntry[];
 }
 
 export interface InstallOptions {
@@ -1125,6 +1179,7 @@ export interface InstallReport {
   rules: string;
   warnings: string[];
   backup?: string;
+  dependenciesInstalled: InstallReport[];
 }
 
 export interface InstalledAddon {
@@ -1242,6 +1297,36 @@ export interface DeckRules {
   allowedElements?: string[];
   maxElements?: number | null;
   custom?: DeckRule[];
+  /** Each deck picks one leader card; missing means decks have none. */
+  leader?: LeaderRule;
+}
+
+/** Which cards may lead a deck. Every list that is set must be met. */
+export interface LeaderEligibility {
+  /** One of these card types. */
+  cardTypeIds?: string[];
+  /** One of these rarities. */
+  rarityIds?: string[];
+  /** Every one of these tags (tag fields, or words of a one-line text field). */
+  tags?: string[];
+}
+
+export interface LeaderRule {
+  /** What the game calls a leader ("Leader", "Commander", "Hero"…). */
+  label: string;
+  eligible?: LeaderEligibility;
+  /** The leader counts toward the deck size. */
+  countsTowardSize?: boolean;
+  /** Zone the leader starts a match in; missing or empty: the hand. */
+  startZone?: string;
+  /** The leader can be played from its starting zone. */
+  playableFromStart?: boolean;
+  /** Every card must match the leader's elements (cards with no element are always allowed). */
+  matchElements?: boolean;
+  /** Only check cards whose element cost names an element. */
+  onlyElementCosts?: boolean;
+  /** Elements always allowed, whatever the leader's elements. */
+  alwaysAllowedElements?: string[];
 }
 
 export interface DeckEntry {
@@ -1255,6 +1340,8 @@ export interface Deck {
   description: string;
   isDemo: boolean;
   cards: DeckEntry[];
+  /** The deck's leader card, for games with a leader rule. */
+  leaderId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1264,9 +1351,20 @@ export interface DeckInput {
   name: string;
   description: string;
   cards: DeckEntry[];
+  leaderId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement";
+
+export interface LeaderReport {
+  label: string;
+  cardId: string | null;
+  /** The leader's elements (element fields and element cost). */
+  elements: string[];
+  /** With "match the leader's elements" on: the elements cards may use. */
+  allowedElements: string[];
+  countsTowardSize: boolean;
+}
 
 export interface DeckProblem {
   kind: DeckProblemKind;
@@ -1289,6 +1387,8 @@ export interface DeckReport {
   elements: string[];
   rules: DeckRuleCount[];
   problems: DeckProblem[];
+  /** Present when the game has a leader rule. */
+  leader?: LeaderReport;
 }
 
 export interface DeckImport {

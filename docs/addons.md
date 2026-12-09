@@ -185,6 +185,22 @@ In the app: **Addons → Remove…**. A preview lists what will be removed and w
 
 Removal is refused while another installed addon depends on it. The demo content is removed from **Game setup → Remove demo content**, which has its own preview.
 
+## Dependencies
+
+Dependencies are checked, never downloaded (`addons::deps`).
+
+- **Where they come from.** A required dependency must be installed in the project already, or be a valid file in the addon library. Library dependencies are installed first, dependencies before the addons that need them, choosing the highest version that fits the range. The install plan lists them in order ("installed first, from your addon library"), and the whole chain is one preview, one backup and one transaction. Dependencies install with the default choices (rename on name clashes, keep the project's rules, no sample cards).
+- **Ranges** use semver (`^1.0`, `>=1.2 <2`). If the project already has a version that does not fit, the install is refused and the installed addons that need the current version are named ("Thunder pack needs Five Realms ^2.0, but this project has version 1.0.0 (Storm pack needs ^1.0)"). Within one chain, two addons that need versions no single version fits are refused as a **version clash** naming both. Updating an addon to a version that an installed addon's range does not accept is refused the same way.
+- **Cycles** are refused at install, naming the addons ("dependency cycle: Alpha needs Beta needs Alpha").
+- **Optional dependencies** are never installed automatically. When one is absent, references to its items are left out (list entries and object entries that name one are removed), with a warning listing what was skipped.
+- **Removing** an addon is refused while another installed addon needs it (see Removing).
+
+## Addon library
+
+A global folder, `Documents\CardForge\Addons\` by default, set in **Settings → Folders** next to the custom effects folder (`addonLibraryDirectory` in the configuration). It is a shelf of `.cfaddon` files: projects never depend on it, because installing copies everything in.
+
+**Addons → Library** lists each file with its status: **Ready** (valid), **Needs a newer CardForge** (incompatible) or **Cannot be used** (invalid, with the reasons), the same checks as any addon file. Actions: **Reload**, **Show folder**, and **Install** (or **Update to this** for a newer version of an installed addon). On **This project**, an installed addon with a newer valid version in the library shows **Update to <version>**. **New project** can also start from a game addon in the library.
+
 ## Exporting
 
 In the app: **Addons → Export as addon…**. Any project can export; there is no separate authoring tool.
@@ -214,5 +230,5 @@ The first export gives each item an item key from its kind and name (`element.fi
 | 2 (done) | Install into a new or existing project with conflict choices, a preview, a backup and one transaction; provenance tables; the install wizard; demo content becomes the official `cardforge.demo` addon |
 | 3 (done) | Export as addon from any project, with automatic references, stable keys and a check install |
 | 4 (done) | Updates (three-way, user edits kept by default) and removal |
-| 5 | Dependencies and the addon library folder |
+| 5 (done) | Dependencies and the addon library folder |
 | 6 | An original example addon, an authoring guide, `.cfeffect` as an effects-only pack |
