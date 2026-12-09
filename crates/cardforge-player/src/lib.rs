@@ -15,10 +15,7 @@ pub fn run() {
         .setup(|app| {
             let state = PlayerState::initialize(app.handle())?;
             app.manage(state);
-            tracing::info!(
-                version = env!("CARGO_PKG_VERSION"),
-                "CardForge Player started"
-            );
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "CardForge Player started");
             Ok(())
         })
         .register_uri_scheme_protocol("cfasset", protocol::handle)
