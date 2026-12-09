@@ -8,7 +8,7 @@ import { paintColors } from "./render/resolve";
 import { CardSvg } from "./render/CardSvg";
 import { shapePath } from "./render/shapes";
 import { align, bounds, cloneInto, distribute, pasteInto, readClipboard, copyToClipboard, withGroup } from "./templates/arrange";
-import { FRAME_STYLES, baseComponent, emptyTemplate, fixed, normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
+import { FRAME_STYLES, GENRE_FRAMES, baseComponent, emptyTemplate, fixed, normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -116,6 +116,67 @@ describe("richer drawing", () => {
         expect(c.x).toBeGreaterThanOrEqual(-1);
         expect(c.x + c.w).toBeLessThanOrEqual(751);
         expect(c.y + c.h).toBeLessThanOrEqual(1051);
+      }
+    }
+  });
+});
+
+describe("genre frame styles", () => {
+  const warden = cards.find((c) => c.name === "Tide Warden")!;
+  const water = snap.elements.find((e) => e.name === "Water")!.data.color;
+  const earth = snap.elements.find((e) => e.name === "Earth")!.data.color;
+
+  it("are offered with the other frame styles", () => {
+    expect(GENRE_FRAMES.map((g) => g.label)).toEqual(["Grimoire", "Duelist", "Wildlands"]);
+    for (const g of GENRE_FRAMES) expect(FRAME_STYLES.some((fs) => fs.id === g.id)).toBe(true);
+  });
+
+  it("color the frame, plates and panels from every element of the card", () => {
+    const main: Record<string, string[]> = {
+      grimoire: ["Frame", "Name plate", "Type plate", "Text box", "Power box"],
+      duelist: ["Card color", "Name box", "Text box"],
+      wildlands: ["Body", "Footer rule"],
+    };
+    for (const g of GENRE_FRAMES) {
+      const comps = starterLayout(unit, 750, 1050, g.id);
+      for (const name of main[g.id]) {
+        const c = comps.find((x) => x.name === name)!;
+        expect(c, `${g.id} ${name}`).toBeDefined();
+        expect(c.fill?.type).toBe("elements");
+        // A two-element card shows both colors, side by side or diagonally.
+        expect(paintColors(c.fill, warden, snap)).toEqual([water, earth]);
+        // Pale panels are a light layer over the same colors, grouped with it.
+        const tint = comps.find((x) => x.name === `${name} tint`);
+        if (tint) {
+          expect(tint.group).toBe(c.group);
+          expect(tint.opacity).toBeGreaterThan(0);
+          expect(tint.opacity).toBeLessThan(1);
+        }
+      }
+      // Drawn: the frame's gradient carries both element colors.
+      const tpl = { ...emptyTemplate(750, 1050), components: comps };
+      const { container, unmount } = render(<CardSvg template={tpl} card={warden} ctx={ctx} />);
+      const frame = comps.find((x) => x.name === main[g.id][0])!;
+      const stops = [...container.querySelectorAll(`[data-component="${frame.id}"] linearGradient stop`)].map((st) => st.getAttribute("stop-color"));
+      expect(stops).toEqual(expect.arrayContaining([water, earth]));
+      unmount();
+    }
+  });
+
+  it("place stats and costs only when the card type has them", () => {
+    const spell = snap.cardTypes.find((t) => t.name === "Spell")!;
+    for (const g of GENRE_FRAMES) {
+      const comps = starterLayout(spell, 750, 1050, g.id);
+      expect(comps.some((c) => c.kind === "cost")).toBe(true);
+      expect(comps.some((c) => c.name === "Power box" || c.name === "Stats" || c.field === "attack" || c.field === "health")).toBe(false);
+      const unitComps = starterLayout(unit, 750, 1050, g.id);
+      expect(unitComps.some((c) => c.text.includes("{attack}") || c.field === "attack")).toBe(true);
+    }
+    // Scaled to another size, everything stays on the card.
+    for (const g of GENRE_FRAMES) {
+      for (const c of starterLayout(unit, 525, 750, g.id)) {
+        expect(c.x + c.w).toBeLessThanOrEqual(526);
+        expect(c.y + c.h).toBeLessThanOrEqual(751);
       }
     }
   });
