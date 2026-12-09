@@ -61,7 +61,7 @@ describe("CardForge demo game", () => {
     await (await $('aside[aria-label="Decks"]')).$("button=Dawnstorm Crusade").click();
     const deck = await $('section[aria-label="Deck"]');
     await deck.$("span=Valid").waitForDisplayed();
-    await deck.$("strong=60 cards").waitForDisplayed();
+    await deck.$("strong=75 cards").waitForDisplayed();
     await (await $('[aria-label="Leader"]')).$("button=Solara, Dawnstorm Herald").waitForDisplayed();
     await snap("1-dawnstorm-crusade");
     await (await $('aside[aria-label="Decks"]')).$("button=Veilborn Covenant").click();
@@ -80,8 +80,8 @@ describe("CardForge demo game", () => {
   it("starts a commander match with each leader in its Leader zone, playable from there", async () => {
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Dawnstorm Crusade (60 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Veilborn Covenant (60 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Dawnstorm Crusade (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Veilborn Covenant (75 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("3");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await (await $("button=Start match")).click();
@@ -90,11 +90,11 @@ describe("CardForge demo game", () => {
     const leaderZone = v.zones.find((z) => z.zone === "command" && z.owner === 0);
     assert.equal(leaderZone.name, "Leader zone");
     assert.equal(leaderZone.cards[0].name, "Solara, Dawnstorm Herald");
-    // With enough Energy in the Main phase, the leader can be played from its zone.
+    // With Fire, Air and Light in the pool in the Main phase, the leader can be played from its zone.
     const send = (command) => invoke("test_match_command", { player: 0, command, viewer: { type: "player", player: 0 } });
-    await send({ type: "adjustResource", player: 0, resource: "cf0de002-0000-4000-8000-000000000001", amount: 10 });
     let view = (await send({ type: "nextPhase" })).ok.view;
     while (view.phase.id !== "main") view = (await send({ type: "nextPhase" })).ok.view;
+    for (const e of ["001", "004", "006"]) view = (await send({ type: "adjustPool", player: 0, element: `cf0de003-0000-4000-8000-000000000${e}`, amount: 2 })).ok.view;
     const id = leaderZone.cards[0].instance;
     assert.ok(view.actions.play.some((p) => p.instance === id), JSON.stringify(view.actions.play));
     const played = (await send({ type: "playCard", instance: id })).ok;

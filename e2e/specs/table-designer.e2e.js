@@ -115,8 +115,8 @@ describe("CardForge table designer", () => {
     await nav("Game Studio");
     await heading("Play");
     await press(await $("button=Developer testing"));
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (30 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (75 cards)");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await press(await $("button=Start match"));
     const stage = await $(".table-stage");

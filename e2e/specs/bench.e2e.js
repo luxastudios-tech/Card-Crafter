@@ -64,8 +64,8 @@ describe("CardForge test bench", () => {
     await snap("deck-builder");
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (30 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (75 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("7");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await snap("bench-setup");
@@ -74,16 +74,16 @@ describe("CardForge test bench", () => {
     await (await $('section[aria-label="Hand of Player 2"]')).waitForDisplayed();
     const r = await invoke("test_match_view", { viewer: { type: "developer" } });
     assert.equal(r.ok.seed, 7);
-    assert.deepEqual(r.ok.decks.map((d) => d.length), [30, 30]);
+    assert.deepEqual(r.ok.decks.map((d) => d.length), [75, 75]);
     await snap("bench-match");
   });
 
   it("plays a card for Player 1 and its ability hits Player 2", async () => {
-    // Go to the Main phase and give Player 1 plenty of Energy.
+    // Go to the Main phase and give Player 1 the Fire a land would add.
     for (let i = 0; i < 2; i++) await (await $("button=Next phase")).click();
     await browser.waitUntil(async () => (await $("h1=Test bench").$("..").getText()).includes("Main"), { timeoutMsg: "Main phase" });
-    for (let i = 0; i < 3; i++) await (await $('button[aria-label="Raise Energy of Player 1"]')).click();
-    await browser.waitUntil(async () => (await (await $('strong[aria-label="Energy of Player 1"]')).getText()) === "5", { timeoutMsg: "Energy raised" });
+    await (await $('button[aria-label="Raise Fire pool of Player 1"]')).click();
+    await browser.waitUntil(async () => (await (await $('strong[aria-label="Fire pool of Player 1"]')).getText()) === "1", { timeoutMsg: "Fire added" });
     // Fetch a Flame Imp into the hand with a developer command, then play it from the screen.
     const v = await invoke("test_match_view", { viewer: { type: "developer" } });
     const imp = v.ok.view.zones.filter((z) => z.owner === 0).flatMap((z) => z.cards ?? []).find((c) => c.cardId === FLAME_IMP);

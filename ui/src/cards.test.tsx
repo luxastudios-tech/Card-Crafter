@@ -68,7 +68,7 @@ describe("card library", () => {
     const row = within(table).getByText("Ember Scout").closest("tr")!;
     expect(row).toHaveTextContent("Unit");
     expect(row).toHaveTextContent("Fire");
-    expect(row).toHaveTextContent("1 Energy");
+    expect(row).toHaveTextContent("1 Fire");
     expect(row).toHaveTextContent("Common");
     expect(screen.getByText(`1–${cards.length} of ${cards.length}`)).toBeInTheDocument();
   });
@@ -193,7 +193,7 @@ describe("card editor", () => {
     go(`#/cards/${scout.id}`);
     expect(await screen.findByDisplayValue("Ember Scout")).toBeInTheDocument();
     expect(screen.getByLabelText("Attack")).toHaveValue(1);
-    expect(screen.getByLabelText("Cost Energy")).toHaveValue(1);
+    expect(screen.getByLabelText("Cost Fire")).toHaveValue(1);
     expect(screen.getByRole("group", { name: "Keywords" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Attack"));
     await user.type(screen.getByLabelText("Attack"), "4");
@@ -227,7 +227,7 @@ describe("card editor", () => {
     await user.selectOptions(screen.getByLabelText("Card type"), "Spell");
     expect(screen.getByText(/Spell has no field for: Attack, Health, Keywords/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Attack")).toBeNull();
-    expect(screen.getByLabelText("Cost Energy")).toHaveValue(1);
+    expect(screen.getByLabelText("Cost Fire")).toHaveValue(1);
   });
 
   it("shows parked values with put back and discard", async () => {
@@ -256,7 +256,8 @@ describe("card editor", () => {
     expect(screen.getByLabelText("Card type")).toHaveValue(spell);
     expect(screen.getByLabelText("Rarity")).toHaveValue(idOf(snap.rarities, "Common"));
     await user.type(screen.getByLabelText("Name"), "Frost Bolt");
-    await user.type(screen.getByLabelText("Cost Energy"), "2");
+    await user.type(screen.getByLabelText("Cost Any"), "1");
+    await user.type(screen.getByLabelText("Cost Water"), "1");
     await user.selectOptions(screen.getByLabelText("Add to Element"), "Water");
     await user.selectOptions(screen.getByLabelText("Add to Element"), "Fire");
     // The first element drives element color; the order can be changed.
@@ -273,7 +274,7 @@ describe("card editor", () => {
     await user.click(screen.getByRole("button", { name: "Create card" }));
     const sent = mockApi.saveCard.mock.calls[0][0];
     expect(sent).toMatchObject({ id: null, cardTypeId: spell, name: "Frost Bolt", parked: null, templateId: null, layout: {} });
-    expect(sent.values.cost).toEqual({ [idOf(snap.resources, "Energy")]: 2 });
+    expect(sent.values.cost).toEqual({ any: 1, [idOf(snap.elements, "Water")]: 1 });
     expect(sent.values.element).toEqual([idOf(snap.elements, "Fire"), idOf(snap.elements, "Water")]);
   });
 

@@ -50,7 +50,7 @@ The check report has a `leader` part with the leader's elements and the elements
 
 ## Demo decks
 
-Adding the demo content adds the seven demo decks (five of 30 cards, two of 60), with their leaders, as saved decks flagged as demo. Entries for demo cards the project no longer has are left out. Editing a demo deck makes it the user's own. Removing the demo content removes the demo decks that are still flagged as demo.
+Adding the demo content adds the seven demo decks (all of 75 cards, 30 of them lands), with their leaders, as saved decks flagged as demo. Entries for demo cards the project no longer has are left out. Editing a demo deck makes it the user's own. Removing the demo content removes the demo decks that are still flagged as demo.
 
 ## Deck files
 

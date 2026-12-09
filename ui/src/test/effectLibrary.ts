@@ -5,6 +5,18 @@ const builtin = (e: Omit<LibraryEffect, "version" | "source" | "kind"> & Partial
 
 export const effectLibrary: LibraryEffect[] = [
   builtin({
+    id: "cardforge.modify-pool",
+    name: "Change an element pool",
+    description: "Adds to, subtracts from or sets an element pool of target players.",
+    targets: "players",
+    modifier: false,
+    params: [
+      { key: "element", label: "Element", kind: "element", required: true },
+      { key: "amount", label: "Amount", kind: "integer", required: true },
+      { key: "mode", label: "How", kind: "choice", required: false, default: "add", options: ["add", "subtract", "set"] },
+    ],
+  }),
+  builtin({
     id: "cardforge.damage",
     name: "Deal damage",
     description: "Lowers a number field of target cards, or a resource of target players.",

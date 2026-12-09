@@ -84,12 +84,24 @@ Two steps let a player decide what an ability does. Both are answered while the 
 - In the match, a decision is a choice like a target choice (`Choose { options: [index] }`): for "you may", 0 is yes and 1 is no; for "choose one", the option's index. The chooser's view lists the options as labels.
 - Answers are stored on the stack entry, so replays and the state hash include them.
 
+## Innate abilities of card types
+
+A card type can have abilities of its own (`abilities` on the card type, edited under **Innate abilities**). Every card of that type has them, after its own abilities and before its keywords' behaviors; on the stack they come from the card type (`AbilityOrigin::CardType`). They use the same editor, triggers, costs, targets and steps as card abilities, and cannot use keyword values. A face-down card keeps only the innate activated abilities marked "can be used while face down".
+
+- `abilitiesTap: true` makes every activated ability of a card of this type tap the card (as if each had "tap this card" in its cost).
+- `restrictions.maxPlaysPerTurn` limits how many cards of the type each player may play per turn (`PlayerState.playsThisTurn`, cleared when a turn starts). Effects that summon or move cards do not count.
+- A type's own abilities may name the type itself (Units attacking Units) without stopping the type from being deleted.
+
+**One of this card's elements.** An element setting can be `{"$element": "this"}` (or another card name: `trigger`, a target key). It becomes that card's element when the ability resolves. When the card has several elements, its controller picks one before the ability goes on the stack (the choice is stored as the decision `$element:<card name>`). A land is a card type with the innate ability "Tap: change an element pool, add 1 of this card's element to you".
+
 ## Tapped and face-down cards
 
 Every card in a match can be **tapped** (turned sideways, such as after attacking or using an ability) and **face down**. Both are cleared when the card changes zone.
 
 - `cardforge.tap` (tap or untap) and `cardforge.turn-face` (down or up) change them; the developer command `SetCardState` does too. Each change is logged.
 - An activated ability's cost can include `"tap": true` (and a "you may" cost too): it can only be used while the card is untapped, and using it taps the card.
+- Any ability can instead have `"tapAfter": true` ("Then tap this card" under **Do**): once it has resolved, its card is tapped if it is still in a Play zone. This is not a cost, so it also works on triggered abilities and on cards that are already tapped.
+- A card type with "Using an ability taps the card" adds the tap cost to all of its cards' activated abilities.
 - Rules: `turn.untapEachTurn` (default on) untaps the active player's cards when their turn starts.
 - Filters (`tapped`, `faceDown`), the `cardState` condition and the `turnedFaceUp` trigger let abilities react to them.
 - A card can be **played face down** (`PlayCard { faceDown: true }`). The engine hides a face-down card's identity from every player except its controller: their view shows a card with only its number, state and counters (`hidden: true`), and log lines, stack entries and choices do not name it. Scripts see the same. The developer view sees everything.

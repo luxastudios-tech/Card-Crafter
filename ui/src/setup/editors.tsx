@@ -635,7 +635,7 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
           disabled={disabled}
           onChange={() => onChange({ ...data, abilitiesTap: !data.abilitiesTap || undefined })}
         />
-        <AbilityListEditor label="Innate abilities" value={data.abilities ?? []} snap={snap} disabled={disabled} onChange={(abilities) => onChange({ ...data, abilities: abilities.length ? abilities : undefined })} />
+        <AbilityListEditor label="Innate ability list" value={data.abilities ?? []} snap={snap} disabled={disabled} onChange={(abilities) => onChange({ ...data, abilities: abilities.length ? abilities : undefined })} />
       </fieldset>
       {data.fields.some((f) => f.kind === "elementCost") && (
         <fieldset>
