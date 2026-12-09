@@ -15,6 +15,7 @@ pub mod error;
 pub mod extensions;
 pub mod fsutil;
 pub mod images;
+pub mod packs;
 pub mod player;
 pub mod project;
 pub mod publish;

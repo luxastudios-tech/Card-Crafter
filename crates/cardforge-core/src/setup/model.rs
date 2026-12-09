@@ -497,6 +497,141 @@ pub struct GameRules {
     /// "Set" for face down), used in the match log and on the table.
     #[serde(skip_serializing_if = "GameTerms::is_default")]
     pub terms: GameTerms,
+    /// Optional card packs: players of the published game open packs to
+    /// unlock cards, and build decks only from cards they have.
+    #[serde(skip_serializing_if = "PackRules::is_default")]
+    pub packs: PackRules,
+}
+
+/// Card packs. Off by default; a game that turns them on decides which
+/// cards every player starts with and what each pack can hold.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PackRules {
+    /// Players unlock cards by opening packs. Off: every card is available.
+    pub enabled: bool,
+    /// What pulling a card gives the player.
+    #[serde(skip_serializing_if = "CollectionMode::is_unlock")]
+    pub collection: CollectionMode,
+    /// Cards that must be pulled from a pack. Every other card is unlocked
+    /// from the start (with no copy limit beyond the deck rules).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locked_cards: Vec<String>,
+    /// Packs a player can open, in the order they are shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<CardPack>,
+}
+
+impl PackRules {
+    pub fn is_default(&self) -> bool {
+        *self == PackRules::default()
+    }
+
+    /// Whether a card is available without pulling it.
+    pub fn unlocked_by_default(&self, card_id: &str) -> bool {
+        !self.enabled || !self.locked_cards.iter().any(|c| c == card_id)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CollectionMode {
+    /// Pulling a card once unlocks it; decks may use as many copies as the
+    /// deck rules allow.
+    #[default]
+    Unlock,
+    /// Each pulled card is one copy; decks may use only the copies owned.
+    Copies,
+}
+
+impl CollectionMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == CollectionMode::Unlock
+    }
+}
+
+/// One kind of pack: its contents and how it looks.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardPack {
+    /// Stable id (a UUID), so players' records survive renames.
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Cards pulled each time the pack is opened.
+    pub cards_per_pack: u32,
+    /// Cards the pack can hold, by card id.
+    pub cards: Vec<String>,
+    /// Rarity id -> how likely a card of that rarity is, relative to the
+    /// others. Missing rarities (and cards without one) weigh 10.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rarity_weights: BTreeMap<String, u32>,
+    /// A pack never holds the same card twice.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_duplicates: bool,
+    pub look: PackLook,
+}
+
+/// Weight of a rarity that has none set.
+pub const DEFAULT_RARITY_WEIGHT: u32 = 10;
+
+impl Default for CardPack {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            description: String::new(),
+            cards_per_pack: 5,
+            cards: vec![],
+            rarity_weights: BTreeMap::new(),
+            no_duplicates: false,
+            look: PackLook::default(),
+        }
+    }
+}
+
+/// How a pack looks on the outside.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PackLook {
+    /// Main color, and a second color it fades into.
+    pub color: String,
+    pub color2: String,
+    pub text_color: String,
+    /// Picture on the front of the pack.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// How the picture fills the front: "cover" (the whole front) or "window"
+    /// (a framed picture under the name).
+    pub image_fit: PackImageFit,
+    /// Short line under the name ("5 cards", "Booster"…).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tagline: String,
+    /// A moving foil shine across the pack.
+    pub foil: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PackImageFit {
+    Cover,
+    #[default]
+    Window,
+}
+
+impl Default for PackLook {
+    fn default() -> Self {
+        Self {
+            color: "#3b5bdb".into(),
+            color2: "#7048e8".into(),
+            text_color: "#ffffff".into(),
+            image_asset_id: None,
+            image_fit: PackImageFit::Window,
+            tagline: String::new(),
+            foil: true,
+        }
+    }
 }
 
 /// A game's own names for the engine's card states. Empty: the default
@@ -975,6 +1110,7 @@ impl Default for GameRules {
             table: TableLayout::default(),
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
+            packs: PackRules::default(),
         }
     }
 }

@@ -427,6 +427,9 @@ pub enum ProblemKind {
     Leader,
     /// A card does not match the leader's elements.
     LeaderElement,
+    /// Games with card packs: a card the player has not unlocked, or more
+    /// copies than the player owns.
+    Locked,
 }
 
 /// The deck's leader, for games with a leader rule.
@@ -491,6 +494,11 @@ impl CardFacts<'_> {
             .cloned()
             .collect()
     }
+}
+
+/// Rarity ids a card has (from its rarity fields).
+pub(crate) fn card_rarities(state: &State, card: &Card) -> Vec<String> {
+    facts(state, card).rarities
 }
 
 fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {

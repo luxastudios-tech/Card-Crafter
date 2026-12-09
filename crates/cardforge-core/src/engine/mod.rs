@@ -20,7 +20,7 @@ mod effects;
 mod payment;
 mod play;
 mod priority;
-mod rng;
+pub(crate) mod rng;
 mod scripts;
 mod types;
 pub mod values;
