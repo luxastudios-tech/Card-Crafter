@@ -256,11 +256,11 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
   border-color: var(--accent);
 }
 .frame-style svg {
-  max-height: 200px;
+  max-height: 170px;
   width: auto;
   max-width: 100%;
 }
-.modal:has(.frame-styles) { width: min(680px, 94vw); }
+.modal:has(.frame-styles) { width: min(760px, 94vw); }
 
 /* Visual effect editor */
 .ability-list { gap: 8px; }

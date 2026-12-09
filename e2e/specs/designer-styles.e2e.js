@@ -58,7 +58,7 @@ describe("CardForge designer styles", () => {
     await (await $("button*=New template")).click();
     const d = await $('[role="dialog"]');
     await d.$('input[aria-label="Name"]').setValue("Ornate unit");
-    await browser.waitUntil(async () => (await d.$$('[role="radiogroup"] svg[role="img"]')).length === 4, { timeoutMsg: "4 frame previews" });
+    await browser.waitUntil(async () => (await d.$$('[role="radiogroup"] svg[role="img"]')).length === 7, { timeoutMsg: "7 frame previews" });
     await d.$('button[aria-label="Ornate"]').click();
     await d.$("label*=Make it the default").$("input").click();
     await snap("styles-new-template");
