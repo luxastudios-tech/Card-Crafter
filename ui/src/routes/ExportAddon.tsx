@@ -18,6 +18,7 @@ const KINDS: { kind: SetupKind; key: keyof SetupSnapshot; label: string }[] = [
   { kind: "requirement", key: "requirements", label: "Summoning requirements" },
   { kind: "rarity", key: "rarities", label: "Rarities" },
   { kind: "template", key: "templates", label: "Templates" },
+  { kind: "visualEffect", key: "visualEffects", label: "Visual effects" },
 ];
 
 const KIND_LABEL: Record<SetupKind, string> = {
@@ -28,6 +29,7 @@ const KIND_LABEL: Record<SetupKind, string> = {
   requirement: "Summoning requirement",
   rarity: "Rarity",
   template: "Template",
+  visualEffect: "Visual effect",
 };
 
 const sel = (kind: SetupKind, id: string) => `${kind}:${id}`;

@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, CardTypeData, FieldDef, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
+import { CARD_VISUALS_KEY } from "../api/types";
+import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
@@ -11,6 +13,17 @@ import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 
 type Values = Record<string, unknown>;
+
+export type CardTab = "overview" | "config" | "designer" | "effects";
+const TABS: { id: CardTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "config", label: "Card configuration" },
+  { id: "designer", label: "Designer" },
+  { id: "effects", label: "Effects" },
+];
+
+/** Fields shown on the Overview tab; the rest are in Card configuration. */
+const ADVANCED_KINDS: FieldKind[] = ["abilities", "requirements", "keywords", "tags"];
 
 function isEmpty(v: unknown) {
   return v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
@@ -30,6 +43,11 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(values)) {
     if (isEmpty(v)) continue;
+    // Visual effect settings belong to the card, whatever its type.
+    if (k === CARD_VISUALS_KEY) {
+      kept[k] = v;
+      continue;
+    }
     const old = from?.data.fields.find((f) => f.id === k);
     const next = to.data.fields.find((f) => f.id === k);
     if (next && (!old || (old.kind === next.kind && !!old.multiple === !!next.multiple))) kept[k] = v;
@@ -73,6 +91,8 @@ export function CardEditor() {
   const [templateChoice, setTemplateChoice] = useState<string | null>(null);
   const [layout, setLayout] = useState<Record<string, LayoutOverride>>({});
   const [reload, setReload] = useState(0);
+  const tabParam = search.get("tab") as CardTab | null;
+  const [tab, setTab] = useState<CardTab>(TABS.some((t) => t.id === tabParam) ? tabParam! : "overview");
 
   useEffect(() => {
     if (!project) return;
@@ -213,6 +233,59 @@ export function CardEditor() {
     setTouched(true);
   };
   const dirty = touched || isNew;
+  const visuals = values[CARD_VISUALS_KEY] as CardVisuals | undefined;
+  const basicFields = (type?.data.fields ?? []).filter((f) => !ADVANCED_KINDS.includes(f.kind));
+  const fieldBox = (f: FieldDef, help: boolean) => (
+    <div key={f.id} className={`field ${f.kind === "longText" || f.kind === "keywords" || f.kind === "requirements" ? "wide" : ""}`}>
+      <span className="field-label">
+        {f.label}
+        {f.required && <span aria-hidden> *</span>}
+      </span>
+      <FieldInput field={f} value={values[f.id]} snap={snap} assets={assets} disabled={readOnly} onChange={(v) => (setValues({ ...values, [f.id]: v }), setTouched(true))} />
+      {help && f.help && <small className="muted">{f.help}</small>}
+      {problems[f.id] && touched && <small className="error">{problems[f.id]}</small>}
+    </div>
+  );
+  const abilities = cardAbilities(type, values);
+  const keywordFields = (type?.data.fields ?? []).filter((f) => f.kind === "keywords");
+  const keywordCount = keywordFields.reduce((n, f) => n + (Array.isArray(values[f.id]) ? (values[f.id] as unknown[]).length : values[f.id] ? 1 : 0), 0);
+  const innate = (type?.data.keywords ?? []).map((k) => snap.keywords.find((x) => x.id === (typeof k === "string" ? k : k.id))?.name).filter(Boolean);
+  const visualCount = visuals ? [visuals.played, visuals.destroyed].filter(Boolean).length + Object.keys(visuals.abilities ?? {}).length + Object.keys(visuals.actions ?? {}).length : 0;
+  const summary: [string, string][] = [
+    ["Abilities", abilities.length ? abilities.map((a, i) => a.name || `Ability ${i + 1}`).join(", ") : "None"],
+    ["Keywords", keywordFields.length ? (keywordCount ? `${keywordCount} set` : "None") : "This card type has no keyword field"],
+    ...(innate.length ? ([["Innate keywords", `${innate.join(", ")} (from ${type?.name})`]] as [string, string][]) : []),
+    ["Visual effects", visualCount ? `${visualCount} set on this card` : `${type?.name ?? "Card type"} defaults`],
+  ];
+  const nameAndType = (
+    <div className="grid-2">
+      <label>
+        Name
+        <input value={name} maxLength={60} disabled={readOnly} onChange={(e) => (setName(e.target.value), setTouched(true))} required aria-invalid={!name.trim() && touched} />
+      </label>
+      <label>
+        Card type
+        <select value={typeId} disabled={readOnly} onChange={(e) => changeType(e.target.value)}>
+          {snap.cardTypes.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+  const previewProps = {
+    snap,
+    draft: { name, cardTypeId: typeId, values },
+    card,
+    templateChoice,
+    onTemplateChoice: (t: string | null) => (setTemplateChoice(t), setTouched(true)),
+    layout,
+    onLayout: (l: Record<string, LayoutOverride>) => (setLayout(l), setTouched(true)),
+    readOnly,
+    onUpdated: () => setReload((n) => n + 1),
+  };
 
   return (
     <>
@@ -239,43 +312,68 @@ export function CardEditor() {
         </Notice>
       )}
       {card?.isDemo && <Notice kind="info">This is a demo card. Saving a change makes it your own.</Notice>}
-      <div className="editor-layout">
-      <form className="panel stack card-form" onSubmit={(e) => void save(e, "stay")}>
-        <div className="grid-2">
-          <label>
-            Name
-            <input value={name} maxLength={60} disabled={readOnly} onChange={(e) => (setName(e.target.value), setTouched(true))} required aria-invalid={!name.trim() && touched} />
-          </label>
-          <label>
-            Card type
-            <select value={typeId} disabled={readOnly} onChange={(e) => changeType(e.target.value)}>
-              {snap.cardTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {dropped.length > 0 && (
-          <Notice kind="info">
-            {type?.name} has no field for: {dropped.join(", ")}. Those values are kept aside on this card when you save, and you can put them back
-            later.
-          </Notice>
-        )}
+      <div className="tabs card-tabs" role="tablist" aria-label="Card editor">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <form className={tab === "designer" ? "stack" : "editor-layout"} onSubmit={(e) => void save(e, "stay")}>
+        {tab === "designer" ? (
+          <CardPreview {...previewProps} mode="designer" />
+        ) : (
+          <div className="panel stack card-form" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+            {tab !== "effects" && nameAndType}
+            {dropped.length > 0 && (
+              <Notice kind="info">
+                {type?.name} has no field for: {dropped.join(", ")}. Those values are kept aside on this card when you save, and you can put them back
+                later.
+              </Notice>
+            )}
+            {tab === "overview" && (
+              <>
+                {type?.data.description && <p className="muted small">{type.data.description}</p>}
+                <div className="field-grid">{basicFields.map((f) => fieldBox(f, false))}</div>
+                {Object.keys(parked).length > 0 && (
+                  <Notice kind="info">
+                    This card has values kept aside after a type change. See them in{" "}
+                    <button type="button" className="link" onClick={() => setTab("config")}>
+                      Card configuration
+                    </button>
+                    .
+                  </Notice>
+                )}
+                <dl className="overview-summary" aria-label="Card summary">
+                  {summary.map(([k, v]) => (
+                    <div key={k} style={{ display: "contents" }}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="muted small">
+                  Keywords, abilities, summoning requirements and every other setting are in{" "}
+                  <button type="button" className="link" onClick={() => setTab("config")}>
+                    Card configuration
+                  </button>
+                  ; the card&apos;s look in{" "}
+                  <button type="button" className="link" onClick={() => setTab("designer")}>
+                    Designer
+                  </button>
+                  ; animations in{" "}
+                  <button type="button" className="link" onClick={() => setTab("effects")}>
+                    Effects
+                  </button>
+                  .
+                </p>
+              </>
+            )}
+            {tab === "config" && (
+              <>
         {type?.data.fields.length === 0 && <p className="muted">This card type has no fields besides the name.</p>}
         <div className="field-grid">
-          {type?.data.fields.map((f) => (
-            <div key={f.id} className={`field ${f.kind === "longText" || f.kind === "keywords" || f.kind === "requirements" ? "wide" : ""}`}>
-              <span className="field-label">
-                {f.label}
-                {f.required && <span aria-hidden> *</span>}
-              </span>
-              <FieldInput field={f} value={values[f.id]} snap={snap} assets={assets} disabled={readOnly} onChange={(v) => (setValues({ ...values, [f.id]: v }), setTouched(true))} />
-              {f.help && <small className="muted">{f.help}</small>}
-              {problems[f.id] && touched && <small className="error">{problems[f.id]}</small>}
-            </div>
-          ))}
+          {type?.data.fields.map((f) => fieldBox(f, true))}
         </div>
         {type && type.data.requirementIds.length > 0 && (
           <p className="muted small">Every {type.name} must also meet: {type.data.requirementIds.map((r) => nameOf(snap.requirements, r)).join(", ")}.</p>
@@ -310,7 +408,38 @@ export function CardEditor() {
             </table>
           </fieldset>
         )}
-        {error && <Notice kind="error">{error}</Notice>}
+              </>
+            )}
+            {tab === "effects" && (
+              <CardEffectsTab
+                snap={snap}
+                type={type}
+                values={values}
+                value={visuals}
+                disabled={readOnly}
+                onChange={(v) => {
+                  const next = { ...values };
+                  if (v) next[CARD_VISUALS_KEY] = v;
+                  else delete next[CARD_VISUALS_KEY];
+                  setValues(next);
+                  setTouched(true);
+                }}
+              />
+            )}
+            {tab !== "config" && Object.keys(problems).length > 0 && touched && (
+              <Notice kind="warning">
+                Some fields need attention in{" "}
+                <button type="button" className="link" onClick={() => setTab("config")}>
+                  Card configuration
+                </button>
+                .
+              </Notice>
+            )}
+          </div>
+        )}
+        {tab !== "designer" && <CardPreview {...previewProps} mode="simple" onOpenDesigner={() => setTab("designer")} />}
+        <div className="panel editor-actions">
+            {error && <Notice kind="error">{error}</Notice>}
         {saved && !touched && <Notice kind="success">{saved}</Notice>}
         <div className="actions sticky-actions">
           <button type="submit" className="primary" disabled={readOnly || !dirty}>
@@ -323,19 +452,8 @@ export function CardEditor() {
             {dirty && !readOnly ? "Cancel" : "Close"}
           </button>
         </div>
+        </div>
       </form>
-      <CardPreview
-        snap={snap}
-        draft={{ name, cardTypeId: typeId, values }}
-        card={card}
-        templateChoice={templateChoice}
-        onTemplateChoice={(t) => (setTemplateChoice(t), setTouched(true))}
-        layout={layout}
-        onLayout={(l) => (setLayout(l), setTouched(true))}
-        readOnly={readOnly}
-        onUpdated={() => setReload((n) => n + 1)}
-      />
-      </div>
       {confirmTrash && (
         <ConfirmDialog
           title={`Move "${card?.name}" to the trash?`}

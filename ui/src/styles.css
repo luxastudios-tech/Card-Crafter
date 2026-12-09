@@ -470,3 +470,31 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .player-cover-empty { background: linear-gradient(135deg, var(--accent, #6d4aff), #222); opacity: 0.6; }
 .player-game-header { align-items: center; gap: 12px; }
 .player-game-header h1 { margin: 0; font-size: 1.4rem; }
+
+/* ---------------------------------------------------------- visual effects */
+.vfx-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 1000; overflow: hidden; }
+.vfx-piece { position: fixed; pointer-events: none; display: flex; align-items: center; justify-content: center; line-height: 1; will-change: transform, opacity; }
+.vfx-piece img { width: 100%; height: 100%; object-fit: contain; }
+.vfx-ring { border-radius: 50%; box-sizing: border-box; }
+.vfx-glow, .vfx-flash { border-radius: 8px; }
+.vfx-flash { mix-blend-mode: screen; }
+.vfx-text { font-weight: 800; white-space: nowrap; }
+.vfx-stage { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.vfx-stage-card { width: 70px; height: 98px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2, var(--bg)); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--muted); }
+.vfx-stage-card.target { margin-left: 120px; }
+.vfx-layer { gap: 8px; }
+.vfx-slot { display: flex; flex-direction: column; gap: 6px; }
+.vfx-slot-label { min-width: 260px; }
+.vfx-slot-options { padding-left: 12px; border-left: 2px solid var(--border); }
+.vfx-mini-play { align-self: flex-end; }
+.card-tabs { margin-bottom: 4px; }
+.overview-summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; }
+.overview-summary dt { color: var(--muted); }
+.overview-summary dd { margin: 0; }
+.designer-tab { display: grid; grid-template-columns: minmax(260px, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .designer-tab { grid-template-columns: 1fr; } }
+.designer-preview { position: static; display: grid; grid-template-columns: minmax(240px, 400px) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+.designer-preview > * { grid-column: 2; }
+.designer-preview > .preview-face { grid-column: 1; grid-row: 1 / span 8; position: sticky; top: 0; }
+@media (max-width: 1000px) { .designer-preview { grid-template-columns: 1fr; } .designer-preview > * , .designer-preview > .preview-face { grid-column: 1; grid-row: auto; position: static; } }
+.editor-actions { position: sticky; bottom: 0; z-index: 5; }

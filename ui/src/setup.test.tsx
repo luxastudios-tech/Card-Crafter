@@ -46,6 +46,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   templates: [],
   templateInfo: [],
   templateVersions: [],
+  visualEffects: [],
   rules: {
     players: 2,
     zones: [],
@@ -375,5 +376,47 @@ describe("game setup", () => {
     mockApi.removeDemoContent.mockResolvedValue({ removed: ["x"], kept: [], rulesRemoved: true });
     await user.click(within(dialog).getByRole("button", { name: "Remove demo content" }));
     expect(mockApi.removeDemoContent).toHaveBeenCalledWith(true);
+  });
+
+  it("makes visual effects next to card types, from a preset", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Visual effects/ }));
+    expect(await screen.findByRole("button", { name: /^Fireball/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New visual effect" }));
+    await user.type(screen.getByLabelText("Name"), "Frost nova");
+    await user.selectOptions(screen.getByLabelText("Start from a preset"), "Ice shard");
+    expect(screen.getByLabelText("Kind of layer 1")).toHaveValue("projectile");
+    await user.click(screen.getByRole("button", { name: "Add a layer" }));
+    await user.selectOptions(screen.getByLabelText("Kind of layer 3"), "ring");
+    expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "visualEffect", name: "Frost nova" });
+    await user.click(screen.getByRole("button", { name: "Create visual effect" }));
+    const [kind, item] = mockApi.saveSetupItem.mock.calls[0];
+    expect(kind).toBe("visualEffect");
+    expect(item.data.layers.map((l: { kind: string }) => l.kind)).toEqual(["projectile", "particles", "ring"]);
+    expect(item.data.layers[0].glyph).toBe("❄️");
+  });
+
+  it("gives a card type innate keywords and default visual effects", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Unit/ }));
+    const innate = await screen.findByRole("group", { name: "Innate keywords" });
+    await user.click(within(innate).getByRole("checkbox", { name: "Guard" }));
+    expect(screen.getByLabelText("When a card is played")).toHaveDisplayValue("Summon");
+    expect(screen.getByLabelText("When an ability uses Deal damage")).toHaveDisplayValue("Strike");
+    await user.selectOptions(screen.getByLabelText("When a card is destroyed"), "None");
+    await user.selectOptions(screen.getByLabelText("Add a card action"), "Change an element pool");
+    await user.click(screen.getByRole("button", { name: "Add action" }));
+    await user.selectOptions(screen.getByLabelText("When an ability uses Change an element pool"), "Empower");
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Unit" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const data = mockApi.saveSetupItem.mock.calls[0][1].data;
+    const id = (n: string) => demoSnapshot().visualEffects.find((v) => v.name === n)!.id;
+    expect(data.keywords).toEqual([demoSnapshot().keywords.find((k) => k.name === "Guard")!.id]);
+    expect(data.visuals.destroyed).toBeUndefined();
+    expect(data.visuals.played).toEqual({ effect: id("Summon") });
+    expect(data.visuals.actions["cardforge.modify-pool"]).toEqual({ effect: id("Empower") });
   });
 });

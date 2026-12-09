@@ -24,6 +24,7 @@ import {
   type EditorProps,
 } from "../setup/editors";
 import { RulesEditor } from "../setup/RulesEditor";
+import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
 import { useApp } from "../state/AppContext";
 
 type Tab = SetupKind | "rules";
@@ -50,6 +51,19 @@ const KINDS: KindConfig[] = [
     empty: () => emptyCardType(),
     Editor: CardTypeEditor,
     summary: (i) => `${(i.data as { fields: unknown[] }).fields.length} fields`,
+  },
+  {
+    kind: "visualEffect",
+    tab: "Visual effects",
+    singular: "visual effect",
+    intro: "Animations played on the game table: when a card is played or destroyed, and when its abilities act (a fireball flying to its target). Card types set defaults; each card can change them.",
+    items: (s) => s.visualEffects,
+    empty: () => emptyVisualEffect(),
+    Editor: VisualEffectEditor,
+    summary: (i) => {
+      const d = i.data as { description: string; layers: unknown[] };
+      return d.description || `${d.layers.length} layers`;
+    },
   },
   {
     kind: "element",
@@ -136,7 +150,7 @@ export function GameSetup() {
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
   const hasDemo =
-    !!snap && [snap.cardTypes, snap.elements, snap.resources, snap.keywords, snap.requirements, snap.rarities].some((l) => l.some((i) => i.isDemo));
+    !!snap && [snap.cardTypes, snap.elements, snap.resources, snap.keywords, snap.requirements, snap.rarities, snap.visualEffects].some((l) => l.some((i) => i.isDemo));
 
   async function addDemo() {
     setError(null);

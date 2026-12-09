@@ -76,6 +76,7 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
       <button
         type="button"
         className={cls}
+        data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
         title={name}
@@ -110,7 +111,7 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
 export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"][number]; ctx: TableCtx; style?: CSSProperties }) {
   const { view } = ctx;
   return (
-    <div className="table-side-head" style={style}>
+    <div className="table-side-head" style={style} data-player={player.index}>
       <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}

@@ -2,7 +2,7 @@
 // rules and cards. Pick a list of cards for each player, start, then act for
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
@@ -26,6 +26,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
+import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -168,7 +169,7 @@ export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
   const name = cardName(c);
   return (
     <li>
-      <button type="button" className={cls} aria-label={`${name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
+      <button type="button" className={cls} data-instance={c.instance} aria-label={`${name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
         {c.hidden ? (
           <span className="bench-card-text bench-card-back">Face down</span>
         ) : face ? (
@@ -602,7 +603,7 @@ function PlayerPanel({ p, view, act, children }: { p: MatchView["players"][numbe
     </span>
   );
   return (
-    <section className={`panel bench-player${view.activePlayer === p.index ? " active" : ""}`} aria-label={playerName(p.index)}>
+    <section className={`panel bench-player${view.activePlayer === p.index ? " active" : ""}`} aria-label={playerName(p.index)} data-player={p.index}>
       <div className="row wrap">
         <h3>
           {playerName(p.index)}
@@ -700,6 +701,9 @@ export function TestBench() {
   }, [seat, developerView]);
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const benchRef = useRef<HTMLDivElement>(null);
+  const [animations, setAnimations] = useState(animationsEnabled);
+  useTableVisuals(benchRef, bench?.view, snap, cardMap, animations);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -899,6 +903,17 @@ export function TestBench() {
           <input type="checkbox" checked={followTurn} onChange={(e) => setFollowTurn(e.target.checked)} />
           Follow the turn
         </label>
+        <label className="check" title="Play visual effects when cards are played, act or are destroyed">
+          <input
+            type="checkbox"
+            checked={animations}
+            onChange={(e) => {
+              setAnimations(e.target.checked);
+              setAnimationsEnabled(e.target.checked);
+            }}
+          />
+          Animations
+        </label>
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
@@ -932,7 +947,7 @@ export function TestBench() {
         </div>
       )}
 
-      <div className="bench-layout">
+      <div className="bench-layout" ref={benchRef}>
         <div className="stack">
           {[...view.players].reverse().map((p) => (
             <PlayerPanel key={p.index} p={p} view={view} act={act}>
@@ -977,7 +992,7 @@ export function TestBench() {
           <section className="panel" aria-label="Match log">
             <h3>Log</h3>
             <ol className="plain-list small bench-log" reversed>
-              {[...view.log].reverse().map((l) => (
+              {[...view.log].reverse().filter(shownInLog).map((l) => (
                 <li key={l.seq}>
                   <span className="muted">T{l.turn}</span> {l.text}
                 </li>

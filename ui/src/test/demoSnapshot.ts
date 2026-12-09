@@ -26,6 +26,7 @@ export function demoSnapshot(): SetupSnapshot {
       requirements: of("requirement"),
       rarities: of("rarity"),
       templates: of("template"),
+      visualEffects: of("visualEffect"),
       templateInfo: of("template").map((t) => ({ id: t.id, latestVersion: 1, hasDraftChanges: false, cardCount: 0, outdatedCount: 0 })),
       templateVersions: of("template").map((t) => ({ templateId: t.id, version: 1, data: t.data, note: "", createdAt: "2026-12-06T00:00:00Z" })),
       rules: demo.rules as GameRules,

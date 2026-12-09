@@ -194,7 +194,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -265,7 +265,74 @@ export interface CardTypeData {
   abilities?: Ability[];
   /** Using any activated ability taps the card (it must be untapped). */
   abilitiesTap?: boolean;
+  /** Innate keywords: every card of this type has them, but they are not printed. Same format as a Keywords field. */
+  keywords?: KeywordEntry[];
+  /** Default visual effects for cards of this type. */
+  visuals?: TypeVisuals;
 }
+
+// ---------------------------------------------------------------- visual effects
+// Mirrors crates/cardforge-core/src/setup/visuals.rs.
+
+export type VisualLayerKind = "projectile" | "beam" | "burst" | "ring" | "particles" | "glow" | "shake" | "flash" | "text";
+export type VisualEasing = "easeOut" | "easeIn" | "linear" | "bounce";
+
+export interface VisualLayer {
+  kind: VisualLayerKind;
+  /** Non-travelling layers: on each target (default) or on the source card. */
+  at?: "target" | "source";
+  color: string;
+  color2?: string | null;
+  /** Symbol or emoji (the text itself for text layers). */
+  glyph?: string;
+  imageAssetId?: string | null;
+  size: number;
+  delayMs: number;
+  durationMs: number;
+  easing?: VisualEasing;
+  count?: number;
+  trail?: boolean;
+  arc?: boolean;
+  spin?: boolean;
+  opacity?: number;
+}
+
+export interface VisualEffectData {
+  description: string;
+  layers: VisualLayer[];
+}
+
+/** Which visual effect plays at one moment. Nothing set = the default applies; `off` = play nothing. */
+export interface VisualSlot {
+  effect?: string | null;
+  off?: boolean;
+  color?: string | null;
+  scale?: number | null;
+  speed?: number | null;
+}
+
+export interface TypeVisuals {
+  played?: VisualSlot;
+  destroyed?: VisualSlot;
+  /** Any action without its own entry. */
+  action?: VisualSlot;
+  /** Effect id (such as cardforge.damage) -> visual. */
+  actions?: Record<string, VisualSlot>;
+}
+
+/** A card's own settings, stored in its values under CARD_VISUALS_KEY. */
+export interface CardVisuals {
+  played?: VisualSlot;
+  destroyed?: VisualSlot;
+  /** The card's own ability id -> visual played once when that ability is used. */
+  abilities?: Record<string, VisualSlot>;
+  actions?: Record<string, VisualSlot>;
+}
+
+export const CARD_VISUALS_KEY = "$visuals";
+
+/** A keyword a card (or card type) has: its id, or its id with parameter values. */
+export type KeywordEntry = string | { id: string; values?: Record<string, unknown> };
 
 export type PlayFace = "up" | "down" | "choice";
 export type DrawMode = "automatic" | "manual";
@@ -610,6 +677,7 @@ export interface SetupSnapshot {
   requirements: SetupItem<RequirementData>[];
   rarities: SetupItem<RarityData>[];
   templates: SetupItem<TemplateData>[];
+  visualEffects: SetupItem<VisualEffectData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1011,7 +1079,20 @@ export interface MatchLogLine {
   seq: number;
   turn: number;
   text: string;
+  /** The engine event behind the line (redacted for the viewer). */
+  event?: MatchEvent;
 }
+export interface ZoneRefView {
+  zone: string;
+  owner: number | null;
+}
+/** The engine events the table reacts to; other events have other types. */
+export type MatchEvent =
+  | { type: "cardPlayed"; instance: number | null; cardId: string | null; player: number; to: ZoneRefView; faceDown?: boolean }
+  | { type: "cardMoved"; instance: number | null; cardId: string | null; from: ZoneRefView; to: ZoneRefView; cause: string; faceDown?: boolean }
+  | { type: "effectApplied"; source: number | null; cardId: string | null; controller: number; ability: string; effect: string; targets: ({ type: "card"; instance: number } | { type: "player"; player: number })[] }
+  | { type: "abilityResolved"; source: number | null; cardId: string | null; controller: number; ability: string }
+  | { type: string; [k: string]: unknown };
 export interface MatchView {
   viewer: Viewer;
   turn: number;
