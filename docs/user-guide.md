@@ -163,6 +163,8 @@ Each field has a **key** (a short internal name such as `attack`, used by templa
 - **Element costs are paid**: the way this type pays element costs, if it differs from the game's default (see [Element costs](#element-costs)).
 - **Speed**: Normal, or Response if these cards can be played in answer to the opponent (see [Responding](#responding)).
 - **Played**: face up (the default), face down (traps, hidden cards) or the player's choice.
+- **Innate keywords**: keywords every card of this type has without showing them. For example, give Units "Fighter" so they all fight the way that keyword says. They work like keywords on the card (behaviors, face-down rules, conditions that check for a keyword), but they aren't drawn on the card.
+- **Visual effects**: the animations for cards of this type when they are played, when they are destroyed, and when their abilities use an action (see [Visual effects](#visual-effects)).
 
 ### Changing a card's type later
 
@@ -368,16 +370,21 @@ More detail: [templates.md](templates.md).
 ### The card editor
 
 1. Open **Cards** and click **New card**.
-2. Choose a card type. The form shows exactly that type's fields.
+2. Choose a card type. The **Overview** tab shows the name and simple fields; **Card configuration** shows every field of that type, including abilities.
 3. Fill in the fields. The preview on the right draws the card with its template as you type, and problems (a required field left empty, a number over its limit) are shown next to the field.
 4. **Save**, or **Save and add another** to keep going with the same type.
 
 In the editor you can also:
 
-- pick a different **Template** for this one card;
+- use the **Designer** tab to pick a different **Template** for this one card;
 - **Adjust this card** to hide a layer, change a text size or move the picture crop for this card only;
 - **Save as PNG** to export the card as an image;
-- **Duplicate** the card.
+- **Duplicate** the card;
+- use the **Effects** tab to choose this card's animations.
+
+### Visual effects
+
+**Game setup → Visual effects** holds the animations: a fireball that flies to its target, a heal that glows, a shatter when a unit dies. Start from a preset and change the layers, colors, glyph, size and timing; **Preview** plays it. Card types pick the defaults (played, destroyed, per action), and each card's **Effects** tab can change them, change their color, size or speed, or turn one off. The **Animations** checkbox on the test bench and in Game Studio turns them all off. Details: [visual-effects.md](visual-effects.md).
 
 ### The library
 

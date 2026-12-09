@@ -106,6 +106,14 @@ addon_export_keys(addon_id REFERENCES addon_exports ON DELETE CASCADE, kind, ite
 
 The item keys an exported addon uses, kept so later exports reuse them. See [addons.md](addons.md#exporting). Full DDL: [`0007_addon_exports.sql`](../crates/cardforge-core/migrations/0007_addon_exports.sql).
 
+## Schema version 8 (visual effects)
+
+```sql
+visual_effects(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+```
+
+The same shape as the other setup tables. Card type defaults are `visuals` in the card type's `data`, and card settings are the `$visuals` key in the card's values. See [visual-effects.md](visual-effects.md). Full DDL: [`0008_visual_effects.sql`](../crates/cardforge-core/migrations/0008_visual_effects.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

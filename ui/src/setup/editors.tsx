@@ -427,7 +427,7 @@ function FieldRow({
         <label>
           Type
           <select value={field.kind} disabled={disabled} onChange={(e) => setKind(e.target.value as FieldKind)}>
-            {(field.kind === "abilities" ? [...SELECTABLE_FIELD_KINDS, field.kind] : SELECTABLE_FIELD_KINDS).map((k) => (
+            {(field.kind === "abilities" && !SELECTABLE_FIELD_KINDS.includes(field.kind) ? [...SELECTABLE_FIELD_KINDS, field.kind] : SELECTABLE_FIELD_KINDS).map((k) => (
               <option key={k} value={k}>
                 {FIELD_KIND_LABELS[k]}
               </option>

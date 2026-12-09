@@ -95,17 +95,35 @@ export function planVisuals(lines: MatchLogLine[], view: MatchView, snap: SetupS
   return out;
 }
 
+/**
+ * How far the table around an old position moved between two measurements:
+ * the vertical move of the card that stayed put nearest to it (a zone above
+ * that grew pushes everything below it down, but nothing above it).
+ */
+export function layoutShift(before: Map<number, Rect>, now: Map<number, Rect>, moved: Set<number>, at: Rect): { x: number; y: number } {
+  let best: { d: number; y: number } | null = null;
+  for (const [i, r] of now) {
+    const b = before.get(i);
+    if (!b || moved.has(i)) continue;
+    const d = Math.abs(b.top - at.top);
+    if (!best || d < best.d) best = { d, y: r.top - b.top };
+  }
+  return { x: 0, y: best?.y ?? 0 };
+}
+
 function measure(root: HTMLElement | null): { cards: Map<number, Rect>; players: Map<number, Rect> } {
   const cards = new Map<number, Rect>();
   const players = new Map<number, Rect>();
   if (!root) return { cards, players };
+  // Relative to the table, so scrolling between two updates changes nothing.
+  const o = root.getBoundingClientRect();
   root.querySelectorAll<HTMLElement>("[data-instance]").forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0) cards.set(Number(el.dataset.instance), { left: r.left, top: r.top, width: r.width, height: r.height });
+    if (r.width > 0) cards.set(Number(el.dataset.instance), { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height });
   });
   root.querySelectorAll<HTMLElement>("[data-player]").forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.width > 0) players.set(Number(el.dataset.player), { left: r.left, top: r.top, width: Math.min(r.width, 160), height: Math.min(r.height, 60) });
+    if (r.width > 0) players.set(Number(el.dataset.player), { left: r.left - o.left, top: r.top - o.top, width: Math.min(r.width, 160), height: Math.min(r.height, 60) });
   });
   return { cards, players };
 }
@@ -136,12 +154,25 @@ export function useTableVisuals(root: React.RefObject<HTMLElement | null>, view:
     const plan = planVisuals(fresh, view, snap, cards);
     if (!plan.length) return;
     const el = (i: number) => root.current?.querySelector<HTMLElement>(`[data-instance="${i}"]`) ?? null;
+    // Cards that changed zone in this update are drawn where they were (a
+    // destroyed target, not its new place in the discard pile).
+    const moved = new Set(fresh.flatMap((l) => (l.event?.type === "cardMoved" && typeof l.event.instance === "number" ? [l.event.instance] : [])));
+    // Table-relative positions back to the screen.
+    const o = root.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const screen = (r: Rect | undefined) => r && { ...r, left: r.left + o.left, top: r.top + o.top };
+    // Old positions follow the cards that stayed put nearby (a zone above
+    // that grew pushed them down).
+    const old = (r: Rect | undefined) => {
+      if (!r) return undefined;
+      const shift = layoutShift(before.cards, now.cards, moved, r);
+      return screen({ ...r, left: r.left + shift.x, top: r.top + shift.y });
+    };
     const spot = (t: number | { player: number }, preferOld: boolean): Spot | null => {
       if (typeof t === "number") {
-        const rect = preferOld ? before.cards.get(t) ?? now.cards.get(t) : now.cards.get(t) ?? before.cards.get(t);
-        return rect ? { rect, el: now.cards.has(t) ? el(t) : null } : null;
+        const rect = preferOld ? old(before.cards.get(t)) ?? screen(now.cards.get(t)) : screen(now.cards.get(t)) ?? old(before.cards.get(t));
+        return rect ? { rect, el: !preferOld && now.cards.has(t) ? el(t) : null } : null;
       }
-      const rect = now.players.get(t.player) ?? before.players.get(t.player);
+      const rect = screen(now.players.get(t.player)) ?? old(before.players.get(t.player));
       return rect ? { rect } : null;
     };
     const overlay = vfxOverlay();
@@ -151,7 +182,7 @@ export function useTableVisuals(root: React.RefObject<HTMLElement | null>, view:
       // played from hand, a spell now in the discard pile); targets where
       // they are now, or where they were if they are gone.
       const from = p.from === null ? null : spot(p.from, true);
-      const to = p.to.map((t) => spot(t, typeof t === "number" && !now.cards.has(t))).filter((s): s is Spot => !!s);
+      const to = p.to.map((t) => spot(t, typeof t === "number" && (moved.has(t) || !now.cards.has(t)))).filter((s): s is Spot => !!s);
       if (!from && !to.length) continue;
       playVisual({ effect: p.picked.effect, slot: p.picked.slot as VisualSlot, from, to, overlay, delayMs: at });
       // Effects follow each other, overlapping a little; long chains are compressed.
