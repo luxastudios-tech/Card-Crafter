@@ -2,6 +2,8 @@
 
 CardForge embeds **Lua 5.4** (compiled in through the `mlua` crate). Scripts run inside the Rust core, never in the interface. Visual effect editing remains the main way to build effects; scripting is optional. API 1.0 (Phase 1) proved the sandbox; API 1.1 (Phase 5, milestone 3) connects scripts to real matches.
 
+For a step-by-step guide with examples and recipes, see [Writing custom effects in Lua](lua-guide.md). This page is the technical reference for the API and the sandbox.
+
 ## Kinds of effect
 
 The manifest's `kind` (see [extensions.md](extensions.md)) says what the script is for and which functions its table must have:

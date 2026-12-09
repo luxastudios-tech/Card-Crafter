@@ -41,6 +41,8 @@ docs/                   documentation (start with docs/architecture.md)
 
 | Topic | File |
 | --- | --- |
+| **User guide: making a game end to end** | [docs/user-guide.md](docs/user-guide.md) |
+| **Writing custom effects in Lua (guide and reference)** | [docs/lua-guide.md](docs/lua-guide.md) |
 | Architecture and modules | [docs/architecture.md](docs/architecture.md) |
 | Project folder format | [docs/project-format.md](docs/project-format.md) |
 | Database | [docs/database.md](docs/database.md) |
@@ -51,7 +53,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
-| Lua scripting API and security | [docs/scripting.md](docs/scripting.md) |
+| Lua scripting API and security (technical) | [docs/scripting.md](docs/scripting.md) |
 | Development, testing, packaging | [docs/development.md](docs/development.md) |
 | Decisions log | [docs/decisions.md](docs/decisions.md) |
 | Known issues | [docs/known-issues.md](docs/known-issues.md) |
