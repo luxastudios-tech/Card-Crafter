@@ -1519,6 +1519,24 @@ export interface PublishCheck {
   hasKey: boolean;
 }
 
+/** Whether CardForge Player came with this copy of CardForge, to pack standalone games. */
+export interface StandaloneInfo {
+  available: boolean;
+  /** "windows", "linux" or "macos": where a packed game runs. */
+  platform: string | null;
+  playerPath: string | null;
+}
+
+export interface StandaloneResult {
+  path: string;
+  /** The program's name in the zip, such as "Five Realms.exe". */
+  program: string;
+  gameId: string;
+  version: string;
+  platform: string;
+  size: number;
+}
+
 export interface PublishResult {
   path: string;
   gameId: string;

@@ -1,0 +1,84 @@
+//! Publish the demo game as a signed `.cfgame` into a folder (used by the
+//! CardForge Player end-to-end tests and handy for trying the Player).
+//!
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--pack <player program>]`
+//!
+//! The game id is fixed and the publisher key is kept in the key folder
+//! (default: `<output folder>/demo-key`), so a later run with a new version
+//! makes a real update of the earlier file. A new key folder makes a file from
+//! a different publisher. `--pack` also writes a standalone zip of the game
+//! with that CardForge Player program, as CardForge's Publish screen does.
+
+use cardforge_core::decks;
+use cardforge_core::extensions::{self, EffectSource};
+use cardforge_core::project::Project;
+use cardforge_core::publish::{self, game::DeckMode, key::KeyStore};
+use cardforge_core::scripting::{Limits, Sandbox};
+use cardforge_core::setup::demo;
+use std::path::PathBuf;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut all: Vec<String> = std::env::args().skip(1).collect();
+    let pack = match all.iter().position(|a| a == "--pack") {
+        Some(i) if i + 1 < all.len() => {
+            let exe = PathBuf::from(all.remove(i + 1));
+            all.remove(i);
+            Some(exe)
+        }
+        Some(_) => return Err("--pack needs the path of the Player program".into()),
+        None => None,
+    };
+    let mut args = all.into_iter();
+    let out = PathBuf::from(
+        args.next()
+            .ok_or("usage: publish_demo <output folder> [version]")?,
+    );
+    let version = args.next().unwrap_or_else(|| "1.0.0".into());
+    let key_dir = args
+        .next()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| out.join("demo-key"));
+    std::fs::create_dir_all(&out)?;
+    let work = std::env::temp_dir().join(format!("cardforge-publish-demo-{}", std::process::id()));
+    let mut project = Project::create(&work, "Five Realms", "The CardForge demo game.")?;
+    demo::add(&project)?;
+    decks::add_demo(&project)?;
+    let sandbox = Sandbox::new(Limits::default())?;
+    let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");
+    let reg = extensions::discover(
+        &[
+            (EffectSource::Official, official.clone()),
+            (EffectSource::Project, project.root().join("effects")),
+        ],
+        &sandbox,
+    );
+    let store = KeyStore::new(&key_dir);
+    let key = match store.load()? {
+        Some(k) => k,
+        None => store.create("CardForge Demo")?,
+    };
+    let mut req = publish::defaults(&project)?.request;
+    req.game_id = "demo.five-realms".into();
+    req.version = version.clone();
+    req.deck_mode = DeckMode::Builder;
+    req.decks = decks::list(project.db())?
+        .into_iter()
+        .take(2)
+        .map(|d| d.id)
+        .collect();
+    let dest = out.join(format!("five-realms-{version}.cfgame"));
+    let res = publish::publish(&mut project, &reg, &sandbox, &key, &req, Some(&dest))?;
+    drop(project);
+    let _ = std::fs::remove_dir_all(&work);
+    println!("{}", res.path.display());
+    if let Some(exe) = pack {
+        let zip = out.join(publish::standalone::default_zip_name(
+            "Five Realms",
+            &version,
+            &exe,
+        ));
+        let packed = publish::standalone::pack(&res.path, &exe, &official, &zip)?;
+        println!("{}", packed.path.display());
+    }
+    Ok(())
+}

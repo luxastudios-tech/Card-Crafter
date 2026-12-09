@@ -605,7 +605,7 @@ The first time, enter a **publisher name** (your name or studio) and click **Mak
 
 A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
 
-**Standalone game.** With CardForge Player installed, the Publish screen can also pack a published game into a Windows `.zip` holding the game and the Player, so friends can unzip it and play without installing anything.
+**Standalone game.** A `.cfgame` file on its own needs CardForge Player to open it. To give people something they can just run, use the **Standalone game** section at the bottom of Publish: **Pack the version just published…** (or **Pack a published game…** for an older file) saves `YourGame-1.0.0-windows.zip`. Inside is `YourGame.exe` with the game. Friends unzip it and run the program: no installer, no CardForge, no internet. Their decks are kept when they unzip a newer version, and a newer zip is accepted only if you signed it.
 
 **What a signature does and does not do.** It proves who made the file and that nobody changed it. It does not hide the contents: someone determined can still look at the card data and art inside.
 
@@ -615,8 +615,6 @@ More detail: [publishing.md](publishing.md).
 
 ## 19. CardForge Player
 
-> CardForge Player is added in the Player release (Phase 7, milestone 5). This section describes it as built in that release.
-
 CardForge Player is a small separate program for playing published games. It has no editors and cannot open or change projects.
 
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
@@ -624,7 +622,7 @@ CardForge Player is a small separate program for playing published games. It has
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
 - **Play**: the same two-players-one-device table as Game Studio, with the hand-over screen between turns.
 
-A standalone game zip opens straight into its game.
+A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
 
 ---
 
@@ -637,6 +635,7 @@ A standalone game zip opens straight into its game.
 | Addon library | `Documents\CardForge\Addons\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
+| CardForge Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
 
 All of these folders can be changed in **Settings > Folders**. Updating or uninstalling CardForge never touches them. **Settings > About** shows the exact paths on your computer.
 

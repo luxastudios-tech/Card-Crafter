@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Asset, Deck, PublishCheck, PublishDefaults, PublishRequest, PublishResult, PublisherKeyInfo } from "../api/types";
+import type { Asset, Deck, PublishCheck, PublishDefaults, PublishRequest, PublishResult, PublisherKeyInfo, StandaloneInfo, StandaloneResult } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
@@ -98,6 +98,79 @@ function KeyPanel({ keyInfo, onChange, readOnly }: { keyInfo: PublisherKeyInfo |
         </button>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
+    </div>
+  );
+}
+
+const PLATFORM: Record<string, string> = { windows: "Windows", linux: "Linux", macos: "macOS" };
+
+function megabytes(n: number) {
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Pack a published game with CardForge Player into a zip that runs on its own. */
+function StandalonePanel({ latest }: { latest: string | null }) {
+  const [info, setInfo] = useState<StandaloneInfo | null>(null);
+  const [done, setDone] = useState<StandaloneResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.standaloneInfo().then(setInfo, (e) => setError(errorMessage(e)));
+  }, []);
+
+  async function pack(gameFile: string | null) {
+    setError(null);
+    setDone(null);
+    const file = gameFile ?? (await dialogs.pickGame());
+    if (!file) return;
+    try {
+      const dest = await dialogs.saveStandalone(await api.standaloneZipName(file));
+      if (!dest) return;
+      setBusy(true);
+      setDone(await api.exportStandalone(file, dest));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!info) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
+  if (!info.available) {
+    return <p className="muted">CardForge Player did not come with this copy of CardForge, so standalone games can't be packed here. Reinstall CardForge to get it.</p>;
+  }
+  const platform = PLATFORM[info.platform ?? ""] ?? info.platform;
+  return (
+    <div className="stack" aria-label="Standalone game">
+      <p>
+        Pack a published game with CardForge Player into one zip for {platform}. Players unpack it and run the program inside: it opens straight into your
+        game, with no CardForge, installer or internet connection needed. Their decks are kept when they unpack a newer version.
+      </p>
+      {error && (
+        <Notice kind="error" onDismiss={() => setError(null)}>
+          {error}
+        </Notice>
+      )}
+      {done && (
+        <Notice kind="success">
+          <p>
+            Saved <code>{done.path}</code> ({megabytes(done.size)}). Players unpack it and run <strong>{done.program}</strong>.
+          </p>
+        </Notice>
+      )}
+      <div className="row">
+        {latest && (
+          <button className="primary" disabled={busy} onClick={() => void pack(latest)}>
+            {busy ? "Packing…" : "Pack the version just published…"}
+          </button>
+        )}
+        <button disabled={busy} onClick={() => void pack(null)}>
+          Pack a published game…
+        </button>
+      </div>
+      {platform === "Windows" && (
+        <p className="small muted">Windows 10 and 11 have everything it needs. Older Windows may ask for Microsoft's WebView2 runtime.</p>
+      )}
     </div>
   );
 }
@@ -205,7 +278,7 @@ export function Publish() {
           </p>
           <p className="small">
             Package fingerprint <code>{result.packageHash.slice(7, 23)}</code>, signed by {result.publisher.name} (key {result.publisher.fingerprint}).
-            CardForge Player, which opens this file, is the next milestone.
+            Players open it in CardForge Player, or pack it below as a standalone game.
           </p>
         </Notice>
       )}
@@ -321,6 +394,10 @@ export function Publish() {
             </div>
           </div>
         )}
+      </Section>
+
+      <Section title="Standalone game">
+        <StandalonePanel latest={result?.path ?? null} />
       </Section>
     </>
   );

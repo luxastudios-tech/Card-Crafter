@@ -1,12 +1,13 @@
 # Verifies the NSIS installer end to end on a Windows machine:
 #   1. silent per-user install
 #   2. first launch creates settings and logs OUTSIDE the install folder
-#   3. a user project survives a reinstall (update) and an uninstall
-# Run from the repository root after `npx tauri build`.
+#   3. CardForge Player is installed with it, for standalone exports
+#   4. a user project survives a reinstall (update) and an uninstall
+# Run from the repository root after `npm run build:installer`.
 $ErrorActionPreference = "Stop"
 
 $installer = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-if (-not $installer) { throw "installer not found; run 'npx tauri build' first" }
+if (-not $installer) { throw "installer not found; run 'npm run build:installer' first" }
 Write-Host "Installer: $($installer.FullName)"
 
 $installDir = Join-Path $env:LOCALAPPDATA "CardForge"
@@ -52,6 +53,13 @@ if (-not (Test-Path (Join-Path $installDir "resources/builtin/effects/debug-log/
     -not (Test-Path (Join-Path $installDir "builtin/effects/debug-log/effect.json"))) {
   Get-ChildItem $installDir -Recurse | Select-Object -First 40 | Format-Table FullName
   throw "official effects were not installed"
+}
+
+# CardForge Player ships inside CardForge, for standalone game exports.
+if (-not (Test-Path (Join-Path $installDir "resources/player/cardforge-player.exe")) -and
+    -not (Test-Path (Join-Path $installDir "player/cardforge-player.exe"))) {
+  Get-ChildItem $installDir -Recurse | Select-Object -First 40 | Format-Table FullName
+  throw "CardForge Player was not installed"
 }
 
 # Simulate a user project inside the user data folder.

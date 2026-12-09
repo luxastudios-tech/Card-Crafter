@@ -1,0 +1,52 @@
+//! CardForge Player: a small program that installs and plays published
+//! `.cfgame` games. It shares the core engine and the card and table
+//! renderers with CardForge, and has no editors.
+
+mod commands;
+mod protocol;
+mod state;
+
+use state::PlayerState;
+use tauri::Manager;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let state = PlayerState::initialize(app.handle())?;
+            app.manage(state);
+            tracing::info!(version = env!("CARGO_PKG_VERSION"), "CardForge Player started");
+            Ok(())
+        })
+        .register_uri_scheme_protocol("cfasset", protocol::handle)
+        .invoke_handler(tauri::generate_handler![
+            commands::player_info,
+            commands::log_frontend_error,
+            commands::library_games,
+            commands::check_game_file,
+            commands::install_game_file,
+            commands::remove_game,
+            commands::game_cover,
+            commands::open_game,
+            commands::current_game,
+            commands::close_game,
+            commands::get_setup,
+            commands::list_cards,
+            commands::list_assets,
+            commands::asset_data_url,
+            commands::list_decks,
+            commands::check_deck,
+            commands::save_deck,
+            commands::delete_deck,
+            commands::start_table_match,
+            commands::saved_table_match,
+            commands::resume_table_match,
+            commands::discard_saved_table_match,
+            commands::table_match_view,
+            commands::table_match_command,
+            commands::restart_table_match,
+            commands::end_table_match,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running CardForge Player");
+}

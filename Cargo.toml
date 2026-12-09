@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cardforge-core", "crates/cardforge-app"]
+members = ["crates/cardforge-core", "crates/cardforge-app", "crates/cardforge-player"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,3 +13,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 tracing = "0.1"
+
+# Compression is very slow unoptimized; development builds pack zips (backups,
+# addons, published games, standalone exports) at release speed.
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3

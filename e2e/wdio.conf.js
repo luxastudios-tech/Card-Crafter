@@ -21,6 +21,7 @@ export const config = {
   hostname: "127.0.0.1",
   port: 4444,
   specs: ["./specs/**/*.e2e.js"],
+  exclude: ["./specs/player/**"],
   maxInstances: 1,
   capabilities: [{ maxInstances: 1, "tauri:options": { application } }],
   logLevel: "warn",

@@ -15,6 +15,9 @@ const mockApi = vi.hoisted(() => ({
   backupPublisherKey: vi.fn(),
   restorePublisherKey: vi.fn(),
   publishGame: vi.fn(),
+  standaloneInfo: vi.fn(),
+  standaloneZipName: vi.fn(),
+  exportStandalone: vi.fn(),
   listDecks: vi.fn(),
   listAssets: vi.fn(),
   logFrontendError: vi.fn(),
@@ -24,7 +27,14 @@ vi.mock("./api/client", async (orig) => {
   const actual = await orig<typeof import("./api/client")>();
   return { ...actual, api: mockApi };
 });
-const mockDialogs = vi.hoisted(() => ({ saveGame: vi.fn(), saveKeyBackup: vi.fn(), pickKeyBackup: vi.fn(), pickFiles: vi.fn() }));
+const mockDialogs = vi.hoisted(() => ({
+  saveGame: vi.fn(),
+  saveKeyBackup: vi.fn(),
+  pickKeyBackup: vi.fn(),
+  pickFiles: vi.fn(),
+  pickGame: vi.fn(),
+  saveStandalone: vi.fn(),
+}));
 vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
 
 import { App } from "./App";
@@ -78,6 +88,7 @@ beforeEach(() => {
   mockApi.checkPublish.mockResolvedValue(check());
   mockApi.listDecks.mockResolvedValue([deck("d1", "Fire Deck"), deck("d2", "Water Deck")]);
   mockApi.listAssets.mockResolvedValue([]);
+  mockApi.standaloneInfo.mockResolvedValue({ available: true, platform: "windows", playerPath: "C:/CardForge/player/cardforge-player.exe" });
   mockApi.logFrontendError.mockResolvedValue(undefined);
 });
 
@@ -169,5 +180,47 @@ describe("publish", () => {
     expect(await screen.findByText(/five-realms-1.0.0.cfgame/)).toBeInTheDocument();
     expect(await screen.findByDisplayValue("1.0.1")).toBeInTheDocument();
     expect(screen.getByText(/Last published: 1.0.0/)).toBeInTheDocument();
+  });
+
+  it("packs the version just published as a standalone zip", async () => {
+    const user = userEvent.setup();
+    const file = "/p/exports/five-realms-1.0.0.cfgame";
+    mockApi.publishGame.mockResolvedValue({ path: file, gameId: "me.five-realms", version: "1.0.0", packageHash: "sha256:0123456789abcdef0123456789abcdef", publisher: key(), check: check() });
+    mockApi.standaloneZipName.mockResolvedValue("FiveRealms-1.0.0-windows.zip");
+    mockDialogs.saveStandalone.mockResolvedValue("/out/FiveRealms-1.0.0-windows.zip");
+    mockApi.exportStandalone.mockResolvedValue({ path: "/out/FiveRealms-1.0.0-windows.zip", program: "Five Realms.exe", gameId: "me.five-realms", version: "1.0.0", platform: "windows", size: 12 * 1024 * 1024 });
+    await openPublish();
+    expect(await screen.findByText(/one zip for Windows/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pack the version just published…" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish to the project's exports folder" }));
+    await user.click(await screen.findByRole("button", { name: "Pack the version just published…" }));
+    expect(mockDialogs.saveStandalone).toHaveBeenCalledWith("FiveRealms-1.0.0-windows.zip");
+    expect(mockApi.exportStandalone).toHaveBeenCalledWith(file, "/out/FiveRealms-1.0.0-windows.zip");
+    expect(await screen.findByText("Five Realms.exe")).toBeInTheDocument();
+    expect(screen.getByText(/12.0 MB/)).toBeInTheDocument();
+  });
+
+  it("packs any published game, and stops when a dialog is cancelled", async () => {
+    const user = userEvent.setup();
+    await openPublish();
+    mockDialogs.pickGame.mockResolvedValue(null);
+    await user.click(await screen.findByRole("button", { name: "Pack a published game…" }));
+    expect(mockApi.standaloneZipName).not.toHaveBeenCalled();
+    mockDialogs.pickGame.mockResolvedValue("/games/old.cfgame");
+    mockApi.standaloneZipName.mockResolvedValue("Old-0.9.0-windows.zip");
+    mockDialogs.saveStandalone.mockResolvedValue(null);
+    await user.click(screen.getByRole("button", { name: "Pack a published game…" }));
+    await vi.waitFor(() => expect(mockDialogs.saveStandalone).toHaveBeenCalledWith("Old-0.9.0-windows.zip"));
+    expect(mockApi.exportStandalone).not.toHaveBeenCalled();
+    mockApi.standaloneZipName.mockRejectedValue({ code: "validation", message: "the game's signature does not match" });
+    await user.click(screen.getByRole("button", { name: "Pack a published game…" }));
+    expect(await screen.findByText(/signature does not match/)).toBeInTheDocument();
+  });
+
+  it("says when CardForge Player did not come with this copy", async () => {
+    mockApi.standaloneInfo.mockResolvedValue({ available: false, platform: null, playerPath: null });
+    await openPublish();
+    expect(await screen.findByText(/standalone games can't be packed here/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pack a published game…" })).not.toBeInTheDocument();
   });
 });
