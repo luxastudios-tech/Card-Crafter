@@ -460,3 +460,13 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .brace-list li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .brace-list li.active { background: var(--accent); color: var(--accent-text); }
 .brace-list li.active .muted { color: inherit; opacity: 0.85; }
+
+/* CardForge Player */
+.player-content { max-width: none; padding: 20px 28px; }
+.player-library { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.player-library li { display: flex; gap: 14px; align-items: flex-start; }
+.player-library h3 { margin: 0; }
+.player-cover { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; flex: none; }
+.player-cover-empty { background: linear-gradient(135deg, var(--accent, #6d4aff), #222); opacity: 0.6; }
+.player-game-header { align-items: center; gap: 12px; }
+.player-game-header h1 { margin: 0; font-size: 1.4rem; }

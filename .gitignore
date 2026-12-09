@@ -4,3 +4,4 @@ ui/dist/
 *.log
 .DS_Store
 /crates/cardforge-app/gen/
+/crates/cardforge-player/gen/

@@ -78,7 +78,23 @@ export function optionLabel(o: OptionView): string {
 
 // ------------------------------------------------------------------ setup
 
-export function DeckChoice({ index, decks, reports, value, onChange, cards }: { index: number; decks: Deck[]; reports: Record<string, DeckReport>; value: string; onChange: (id: string) => void; cards?: Map<string, Card> }) {
+export function DeckChoice({
+  index,
+  decks,
+  reports,
+  value,
+  onChange,
+  cards,
+  editLink = true,
+}: {
+  index: number;
+  decks: Deck[];
+  reports: Record<string, DeckReport>;
+  value: string;
+  onChange: (id: string) => void;
+  cards?: Map<string, Card>;
+  editLink?: boolean;
+}) {
   const deck = decks.find((d) => d.id === value);
   const report = deck ? reports[deck.id] : undefined;
   return (
@@ -97,7 +113,13 @@ export function DeckChoice({ index, decks, reports, value, onChange, cards }: { 
       </label>
       {deck && (
         <p className="small">
-          {deckSize(deck)} cards <DeckBadge report={report} /> · <a href={`#/decks/${deck.id}`}>Edit in Deck Builder</a>
+          {deckSize(deck)} cards <DeckBadge report={report} />
+          {editLink && (
+            <>
+              {" "}
+              · <a href={`#/decks/${deck.id}`}>Edit in Deck Builder</a>
+            </>
+          )}
         </p>
       )}
       {deck && report?.leader && (

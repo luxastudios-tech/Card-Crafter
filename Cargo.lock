@@ -421,6 +421,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cardforge-player"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "cardforge-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -53,6 +53,8 @@ docs/                   documentation (start with docs/architecture.md)
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
+| Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
+| CardForge Player and standalone game zips | [docs/player.md](docs/player.md) |
 | Lua scripting API and security (technical) | [docs/scripting.md](docs/scripting.md) |
 | Development, testing, packaging | [docs/development.md](docs/development.md) |
 | Decisions log | [docs/decisions.md](docs/decisions.md) |

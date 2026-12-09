@@ -1,0 +1,131 @@
+# CardForge Player and standalone games
+
+CardForge Player is a second, small program that plays games published from
+CardForge ([publishing.md](publishing.md)). It is built from the same core
+engine and the same card and table renderer as CardForge, so a game plays
+exactly as it did in Game Studio. It cannot open, create or change projects.
+
+```
+React UI, player.html  (ui/src/player/, shares routes/GameTable.tsx and the card renderer)
+      │  invoke(...)   same command names as CardForge for cards, decks and the table
+      ▼
+Tauri shell            (crates/cardforge-player)   commands.rs, protocol.rs, state.rs
+      ▼
+cardforge-core         player::Library, publish, engine
+```
+
+## Screens
+
+- **Your games**: the library. "Open a game file…" checks a `.cfgame` and
+  shows who published it, then offers Install, Update, or says why it is
+  refused. Remove takes a game out of the library and keeps the player's
+  decks for it.
+- **A game**: Play (the hotseat table with the hand-over screen; developer
+  testing is not available) and Decks (premade decks, read-only, and, when
+  the game allows it, the player's own decks with a search-and-count
+  editor and the game's deck rules).
+
+## Data folder
+
+The Player keeps its own folder, separate from CardForge's and from the
+program:
+
+| OS | Folder |
+| --- | --- |
+| Windows | `%APPDATA%\com.cardforge.player\` (logs in `%LOCALAPPDATA%\com.cardforge.player\logs\`) |
+| Linux | `~/.local/share/com.cardforge.player/` |
+
+```
+games/<game id>/installed.json   what is installed: name, version, publisher key, package hash
+games/<game id>/game.cfgame      the installed file, unchanged
+games/<game id>/cover.<ext>      its cover, if any
+games/<game id>/project/         the game installed as a project (engine and renderer read it)
+decks/<game id>.json             the player's own decks, by card key
+```
+
+`CARDFORGE_PLAYER_DATA_ROOT` points everything at another folder (used by
+tests).
+
+## Installing and updating
+
+`player::Library::check` reads the file with every check of the `.cfgame`
+reader, then decides:
+
+| Situation | Action |
+| --- | --- |
+| Game not in the library | Install |
+| Same game, same publisher key, newer version | Update from the installed version |
+| Same game, same package hash | Already installed |
+| Different publisher key | Refused: only the original publisher can update a game |
+| Same or older version | Refused |
+
+An install builds the new game in a staging folder and swaps it in only when
+everything succeeded, so a failed install or update leaves the library as it
+was. The game's open match is closed first.
+
+## Players' decks
+
+Players' decks name cards by the stable keys the publisher's CardForge
+recorded, not by database ids, and live outside the game's folder. An
+update replaces the game but keeps the decks. A deck card that is no longer
+in the new version is reported as missing, and the deck rules decide if
+the deck can still be used.
+
+## Standalone games
+
+On the Publish screen, **Standalone game** packs a published `.cfgame` into
+one zip, `<Game>-<version>-windows.zip`:
+
+```
+Five Realms/
+  Five Realms.exe                  CardForge Player, renamed
+  demo.five-realms-1.0.0.cfgame    the signed game, unchanged
+  builtin/effects/…                CardForge's official effects
+  README.txt
+```
+
+A player unpacks it and runs the program. When the Player finds a `.cfgame`
+next to itself, it installs it into its library (or updates the installed
+copy, with the same rules as above) and opens straight into that game,
+without the library screen. The window carries the game's name.
+
+Because decks live in the Player's data folder, a player can delete the
+unpacked folder and unpack a newer version without losing them, and a newer
+zip from someone else's key is refused.
+
+Where CardForge finds the Player to pack: `CARDFORGE_PLAYER_EXE`, then the
+copy installed with CardForge (`player\cardforge-player.exe` in the install
+folder), then next to CardForge itself (a development build). The packed
+program is the Player for the system CardForge runs on, so CardForge on
+Windows makes Windows zips.
+
+`publish::standalone::pack` checks the game first and writes to a temporary
+file, so a damaged game or a missing Player never leaves a zip behind.
+
+## Building
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev:player` | The Player with hot reload |
+| `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
+| `npm run build:installer` | Release Player, then the CardForge installer with the Player inside |
+| `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip |
+
+Build the Player with the Tauri CLI (`tauri build`), not plain `cargo
+build`: a plain cargo build loads the UI from the dev server and shows a
+blank window when run on its own.
+
+## Tests
+
+- `crates/cardforge-core/tests/player.rs`: install, update, publisher
+  check, damaged files, players' decks across updates, premade decks
+  read-only, the standalone zip (contents, unpacking, install) and refusals.
+- `ui/src/player.test.tsx`: library, install prompt, refusal, removal, and
+  opening straight into a bundled game.
+- `e2e/specs/player/player.e2e.js` (`npm run test:player` in `e2e/`): the
+  real Player as a standalone export: opens into its game, plays a hotseat
+  match with the other hand hidden, builds a deck, and takes an update only
+  from the same publisher while keeping the deck.
+- `scripts/windows-standalone-check.ps1` (CI, Windows): unpacks and runs a
+  standalone zip built with the release Player, updates it from a newer zip
+  while keeping a deck, and refuses a zip signed by another key.

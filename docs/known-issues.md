@@ -3,6 +3,11 @@
 | Area | Issue | Impact | Plan |
 | --- | --- | --- | --- |
 | Installer | Not code-signed | SmartScreen warning on first run | Add signing before public distribution (Phase 9) |
+| Standalone games | The packed Player needs the WebView2 runtime, which a standalone zip cannot install | Windows 10 and 11 include it; older Windows asks for Microsoft's WebView2 runtime | Offer an installer-style export if needed |
+| Standalone games | Not code-signed, like CardForge | SmartScreen warns on first run of the unpacked program | Sign both programs before public distribution (Phase 9) |
+| Standalone games | CardForge packs the Player for the system it runs on (Windows makes Windows zips) | No Linux or macOS zips from Windows | Ship other Players with CardForge if wanted |
+| CardForge Player | During a match only the table shows; the Decks tab and the library come back with New match | One extra click | Add a menu during matches if wanted |
+| CardForge Player | All standalone games share one Player data folder, so each game's decks are kept by game id | Two unrelated games with the same id would share decks; ids are author-prefixed and fixed per publisher | None planned |
 | Installer | WebView2 bootstrapper needs internet if WebView2 is missing | Only affects PCs without WebView2 (rare on Windows 10 and 11) | Offer an offline-installer variant if needed |
 | Lua | Wall-clock and instruction limits are checked between VM instructions; a single long C call (for example `table.concat` on a huge table) can overrun 250 ms slightly | Bounded by the 16 MB memory limit | Revisit with the real engine in Phase 5 |
 | Lua | Pattern functions limit subject size (8 KB) and repetition operators (2) | Rare legitimate patterns may be refused | Tune limits when real effects exist |

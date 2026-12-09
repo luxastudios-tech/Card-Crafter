@@ -75,7 +75,8 @@ The game content then goes through every check of the addon reader.
 
 `publish::install_game` installs a verified package into a fresh project
 (game content with cards, layout adjustments, premade decks), which is what
-CardForge Player plays (milestone 5).
+CardForge Player plays. The Player's library, its update rules and
+standalone zips are described in [player.md](player.md).
 
 `publish::check_update` decides whether a newer package may replace an
 installed game: same game id, same publisher key, and a newer version.

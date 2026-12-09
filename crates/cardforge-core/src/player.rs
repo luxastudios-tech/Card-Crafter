@@ -1,0 +1,574 @@
+//! CardForge Player's game library (Phase 7, milestone 5).
+//!
+//! The Player keeps its own data folder, separate from CardForge's:
+//!
+//! ```text
+//! <player data>/
+//!   games/<game id>/          one installed game
+//!     installed.json          what the library shows (name, version, publisher, package hash…)
+//!     game.cfgame             the verified package it was installed from
+//!     cover.<ext>             the cover, if the game has one
+//!     project/                the game installed as a project, which the engine plays
+//!   decks/<game id>.json      players' own decks, by card key, kept across updates
+//! ```
+//!
+//! Installing verifies the package (signature, hashes, format) and installs
+//! it into a staging folder first; the installed game is only replaced once
+//! the new one is complete. An update must come from the same publisher key
+//! with a newer version ([`crate::publish::check_update`]).
+
+use crate::addons::install;
+use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
+use crate::error::{CoreError, CoreResult, IoContext};
+use crate::fsutil::{now_iso, read_json, write_json_atomic};
+use crate::project::{OpenOptions, Project};
+use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
+use crate::publish::{self, key};
+use crate::scripting::Sandbox;
+use crate::setup::refs::State;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const INSTALLED_FILE: &str = "installed.json";
+const PACKAGE_FILE: &str = "game.cfgame";
+const PROJECT_DIR: &str = "project";
+const MAX_DECKS: usize = 500;
+const MAX_DECK_NAME: usize = 80;
+
+fn refuse(msg: impl Into<String>) -> CoreError {
+    CoreError::Validation(msg.into())
+}
+
+/// One installed game, as the library lists it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledGame {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub publisher: String,
+    pub publisher_key: String,
+    pub fingerprint: String,
+    pub package_hash: String,
+    pub deck_mode: DeckMode,
+    pub premade_decks: usize,
+    /// File name of the cover inside the game's folder.
+    pub cover: Option<String>,
+    pub published_at: String,
+    pub installed_at: String,
+}
+
+/// What opening a `.cfgame` would do, before anything changes.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", tag = "action")]
+pub enum InstallAction {
+    /// Not in the library yet.
+    Install,
+    /// A newer version from the same publisher.
+    Update { from: String },
+    /// This exact package is already installed.
+    AlreadyInstalled,
+    /// Refused, with the reason (another publisher, an older version…).
+    Refused { reason: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallCheck {
+    pub manifest: GameManifest,
+    pub fingerprint: String,
+    pub package_hash: String,
+    pub action: InstallAction,
+}
+
+/// A player's deck on disk: cards by their key in the game, so it survives updates.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct StoredDeck {
+    id: String,
+    name: String,
+    #[serde(default)]
+    description: String,
+    cards: Vec<game::DeckCard>,
+    /// The deck's leader, by card key (games with a leader rule).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leader: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeckStore {
+    #[serde(default)]
+    decks: Vec<StoredDeck>,
+}
+
+/// A deck the player can pick: premade decks are read-only.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerDeck {
+    #[serde(flatten)]
+    pub deck: Deck,
+    pub premade: bool,
+    /// Cards of the deck that are no longer in this version of the game.
+    pub missing_cards: u32,
+}
+
+/// The Player's data folder.
+#[derive(Debug, Clone)]
+pub struct Library {
+    root: PathBuf,
+}
+
+/// Folder names for game ids: they are already `a-z 0-9 . - _`.
+fn folder_name(id: &str) -> CoreResult<String> {
+    if id.is_empty()
+        || id.len() > 120
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'))
+        || id.starts_with('.')
+    {
+        return Err(refuse(format!("\"{id}\" is not a valid game id")));
+    }
+    Ok(id.to_string())
+}
+
+impl Library {
+    pub fn new(data_dir: &Path) -> Self {
+        Library {
+            root: data_dir.to_path_buf(),
+        }
+    }
+
+    fn games_dir(&self) -> PathBuf {
+        self.root.join("games")
+    }
+
+    fn game_dir(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self.games_dir().join(folder_name(id)?))
+    }
+
+    fn decks_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("decks")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    /// Every installed game, by name. Broken folders are skipped.
+    pub fn list(&self) -> CoreResult<Vec<InstalledGame>> {
+        let dir = self.games_dir();
+        if !dir.exists() {
+            return Ok(vec![]);
+        }
+        let mut out = vec![];
+        for e in std::fs::read_dir(&dir).at(&dir)? {
+            let e = e.at(&dir)?;
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let p = e.path().join(INSTALLED_FILE);
+            match read_json::<InstalledGame>(&p) {
+                Ok(g) if e.path().join(PROJECT_DIR).exists() => out.push(g),
+                Ok(_) => tracing::warn!(game = %name, "installed game has no project; skipped"),
+                Err(err) => {
+                    tracing::warn!(game = %name, %err, "installed game unreadable; skipped")
+                }
+            }
+        }
+        out.sort_by_key(|a| a.name.to_lowercase());
+        Ok(out)
+    }
+
+    pub fn get(&self, id: &str) -> CoreResult<InstalledGame> {
+        let p = self.game_dir(id)?.join(INSTALLED_FILE);
+        if !p.exists() {
+            return Err(CoreError::NotFound(format!("game {id}")));
+        }
+        read_json(&p)
+    }
+
+    /// Path of the game's cover image, if it has one.
+    pub fn cover_path(&self, id: &str) -> CoreResult<Option<PathBuf>> {
+        let g = self.get(id)?;
+        g.cover
+            .map(|c| self.game_dir(id).map(|d| d.join(c)))
+            .transpose()
+    }
+
+    fn action(&self, g: &VerifiedGame) -> InstallAction {
+        match self.get(&g.manifest.id) {
+            Err(_) => InstallAction::Install,
+            Ok(installed) if installed.package_hash == g.package_hash => {
+                InstallAction::AlreadyInstalled
+            }
+            Ok(installed) => {
+                let current = GameManifest {
+                    id: installed.id.clone(),
+                    name: installed.name.clone(),
+                    version: installed.version.clone(),
+                    publisher: game::Publisher {
+                        name: installed.publisher.clone(),
+                        public_key: installed.publisher_key.clone(),
+                    },
+                    ..g.manifest.clone()
+                };
+                match publish::check_update(&current, &g.manifest) {
+                    Ok(()) => InstallAction::Update {
+                        from: installed.version,
+                    },
+                    Err(e) => InstallAction::Refused {
+                        reason: crate::addons::message(e),
+                    },
+                }
+            }
+        }
+    }
+
+    /// Check a `.cfgame` and say what installing it would do. Changes nothing.
+    pub fn check(&self, path: &Path) -> CoreResult<InstallCheck> {
+        let g = game::read(path)?;
+        Ok(InstallCheck {
+            fingerprint: key::fingerprint(&g.manifest.publisher.public_key),
+            package_hash: g.package_hash.clone(),
+            action: self.action(&g),
+            manifest: g.manifest,
+        })
+    }
+
+    /// Install or update a game from a `.cfgame`. The installed version stays
+    /// untouched until the new one is completely installed.
+    pub fn install(&self, path: &Path, sandbox: &Sandbox) -> CoreResult<InstalledGame> {
+        let bytes = std::fs::read(path).at(path)?;
+        let g = game::read_bytes(&bytes)?;
+        match self.action(&g) {
+            InstallAction::Refused { reason } => return Err(refuse(reason)),
+            InstallAction::AlreadyInstalled => return self.get(&g.manifest.id),
+            InstallAction::Install | InstallAction::Update { .. } => {}
+        }
+        let id = folder_name(&g.manifest.id)?;
+        let games = self.games_dir();
+        std::fs::create_dir_all(&games).at(&games)?;
+        let staging = games.join(format!(".staging-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir(&staging).at(&staging)?;
+        let result = (|| -> CoreResult<InstalledGame> {
+            // The project folder is named by the game; move it to `project/`.
+            let installed = publish::install_game(&g, &staging.join("tmp"), sandbox)?;
+            let built = installed.project.root().to_path_buf();
+            drop(installed);
+            std::fs::rename(&built, staging.join(PROJECT_DIR)).at(&built)?;
+            let _ = std::fs::remove_dir_all(staging.join("tmp"));
+            std::fs::write(staging.join(PACKAGE_FILE), &bytes).at(&staging)?;
+            let cover = match &g.cover {
+                Some((t, b)) => {
+                    let name = format!("cover.{}", t.extension());
+                    std::fs::write(staging.join(&name), b).at(&staging)?;
+                    Some(name)
+                }
+                None => None,
+            };
+            let m = &g.manifest;
+            let info = InstalledGame {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                version: m.version.clone(),
+                description: m.description.clone(),
+                publisher: m.publisher.name.clone(),
+                publisher_key: m.publisher.public_key.clone(),
+                fingerprint: key::fingerprint(&m.publisher.public_key),
+                package_hash: g.package_hash.clone(),
+                deck_mode: m.decks,
+                premade_decks: g.decks.len(),
+                cover,
+                published_at: m.published_at.clone(),
+                installed_at: now_iso(),
+            };
+            write_json_atomic(&staging.join(INSTALLED_FILE), &info)?;
+            Ok(info)
+        })();
+        let info = match result {
+            Ok(i) => i,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(e);
+            }
+        };
+        // Swap: the old version is moved aside, then removed.
+        let target = games.join(&id);
+        let old = games.join(format!(".old-{}", uuid::Uuid::new_v4().simple()));
+        if target.exists() {
+            std::fs::rename(&target, &old).at(&target)?;
+        }
+        if let Err(e) = std::fs::rename(&staging, &target) {
+            if old.exists() {
+                let _ = std::fs::rename(&old, &target);
+            }
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(CoreError::io(&target, e));
+        }
+        let _ = std::fs::remove_dir_all(&old);
+        Ok(info)
+    }
+
+    /// Remove an installed game. The player's own decks for it are kept, so
+    /// installing it again brings them back.
+    pub fn remove(&self, id: &str) -> CoreResult<()> {
+        let dir = self.game_dir(id)?;
+        if !dir.exists() {
+            return Err(CoreError::NotFound(format!("game {id}")));
+        }
+        let trash = self
+            .games_dir()
+            .join(format!(".old-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::rename(&dir, &trash).at(&dir)?;
+        let _ = std::fs::remove_dir_all(&trash);
+        Ok(())
+    }
+
+    /// Open an installed game's project for play.
+    pub fn open(&self, id: &str) -> CoreResult<Project> {
+        let root = self.game_dir(id)?.join(PROJECT_DIR);
+        if !root.exists() {
+            return Err(CoreError::NotFound(format!("game {id}")));
+        }
+        Project::open(
+            &root,
+            OpenOptions {
+                backup_on_open: false,
+                keep_backups: 0,
+            },
+        )
+    }
+
+    // -------------------------------------------------------------- decks
+
+    fn load_decks(&self, id: &str) -> CoreResult<DeckStore> {
+        let p = self.decks_file(id)?;
+        if !p.exists() {
+            return Ok(DeckStore::default());
+        }
+        read_json(&p)
+    }
+
+    fn save_decks(&self, id: &str, store: &DeckStore) -> CoreResult<()> {
+        write_json_atomic(&self.decks_file(id)?, store)
+    }
+
+    /// Card key -> card id in the installed game, and back.
+    fn card_maps(
+        project: &Project,
+        game_id: &str,
+    ) -> CoreResult<(HashMap<String, String>, HashMap<String, String>)> {
+        let ids = install::item_ids(project, game_id)?;
+        let mut by_key = HashMap::new();
+        let mut by_id = HashMap::new();
+        for ((kind, key), id) in ids {
+            if kind == "card" {
+                by_id.insert(id.clone(), key.clone());
+                by_key.insert(key, id);
+            }
+        }
+        Ok((by_key, by_id))
+    }
+
+    /// Premade decks first, then the player's own, by name.
+    pub fn decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
+        let mut out: Vec<PlayerDeck> = decks::list(project.db())?
+            .into_iter()
+            .map(|deck| PlayerDeck {
+                deck,
+                premade: true,
+                missing_cards: 0,
+            })
+            .collect();
+        if self.get(game_id)?.deck_mode == DeckMode::Builder {
+            let (by_key, _) = Self::card_maps(project, game_id)?;
+            let mut own: Vec<PlayerDeck> = self
+                .load_decks(game_id)?
+                .decks
+                .into_iter()
+                .map(|d| {
+                    let mut missing = 0;
+                    let cards = d
+                        .cards
+                        .iter()
+                        .filter_map(|c| match by_key.get(&c.card) {
+                            Some(id) => Some(DeckEntry {
+                                card_id: id.clone(),
+                                count: c.count,
+                            }),
+                            None => {
+                                missing += c.count;
+                                None
+                            }
+                        })
+                        .collect();
+                    let leader_id = d.leader.as_ref().and_then(|k| {
+                        let id = by_key.get(k).cloned();
+                        if id.is_none() {
+                            missing += 1;
+                        }
+                        id
+                    });
+                    PlayerDeck {
+                        deck: Deck {
+                            id: d.id,
+                            name: d.name,
+                            description: d.description,
+                            is_demo: false,
+                            cards,
+                            leader_id,
+                            created_at: d.created_at,
+                            updated_at: d.updated_at,
+                        },
+                        premade: false,
+                        missing_cards: missing,
+                    }
+                })
+                .collect();
+            own.sort_by_key(|a| a.deck.name.to_lowercase());
+            out.extend(own);
+        }
+        Ok(out)
+    }
+
+    fn require_builder(&self, game_id: &str) -> CoreResult<()> {
+        if self.get(game_id)?.deck_mode != DeckMode::Builder {
+            return Err(refuse(
+                "this game only uses its premade decks; its publisher did not allow building decks",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Save one of the player's decks (a new one without an id). Premade
+    /// decks cannot be changed.
+    pub fn save_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        input: DeckInput,
+    ) -> CoreResult<PlayerDeck> {
+        self.require_builder(game_id)?;
+        let name = input.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_DECK_NAME {
+            return Err(refuse(format!(
+                "a deck name must be 1 to {MAX_DECK_NAME} characters"
+            )));
+        }
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut cards = vec![];
+        for e in &input.cards {
+            let key = by_id
+                .get(&e.card_id)
+                .ok_or_else(|| refuse("the deck has a card that is not in this game"))?;
+            if e.count == 0 || e.count > 999 {
+                return Err(refuse("a card count must be 1 to 999"));
+            }
+            cards.push(game::DeckCard {
+                card: key.clone(),
+                count: e.count,
+            });
+        }
+        let leader = match &input.leader_id {
+            Some(id) => Some(
+                by_id
+                    .get(id)
+                    .cloned()
+                    .ok_or_else(|| refuse("the deck's leader is not in this game"))?,
+            ),
+            None => None,
+        };
+        let mut store = self.load_decks(game_id)?;
+        let now = now_iso();
+        let id = match &input.id {
+            Some(id) => {
+                let d = store
+                    .decks
+                    .iter_mut()
+                    .find(|d| &d.id == id)
+                    .ok_or_else(|| {
+                        refuse("premade decks cannot be changed; duplicate one to make your own")
+                    })?;
+                d.name = name.to_string();
+                d.description = input.description.trim().to_string();
+                d.cards = cards;
+                d.leader = leader;
+                d.updated_at = now;
+                id.clone()
+            }
+            None => {
+                if store.decks.len() >= MAX_DECKS {
+                    return Err(refuse(format!("at most {MAX_DECKS} decks per game")));
+                }
+                let id = uuid::Uuid::new_v4().to_string();
+                store.decks.push(StoredDeck {
+                    id: id.clone(),
+                    name: name.to_string(),
+                    description: input.description.trim().to_string(),
+                    cards,
+                    leader,
+                    created_at: now.clone(),
+                    updated_at: now,
+                });
+                id
+            }
+        };
+        self.save_decks(game_id, &store)?;
+        self.decks(game_id, project)?
+            .into_iter()
+            .find(|d| d.deck.id == id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+    }
+
+    pub fn delete_deck(&self, game_id: &str, deck_id: &str) -> CoreResult<()> {
+        let mut store = self.load_decks(game_id)?;
+        let before = store.decks.len();
+        store.decks.retain(|d| d.id != deck_id);
+        if store.decks.len() == before {
+            return Err(refuse("premade decks cannot be deleted"));
+        }
+        self.save_decks(game_id, &store)
+    }
+
+    /// Check any deck (premade or the player's) against the game's deck rules.
+    pub fn check_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        deck_id: &str,
+    ) -> CoreResult<DeckReport> {
+        let deck = self
+            .decks(game_id, project)?
+            .into_iter()
+            .find(|d| d.deck.id == deck_id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
+        let state = State::load(&project.db().conn())?;
+        Ok(decks::check(
+            &state,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+        ))
+    }
+}
+
+/// A standalone export ships one game next to the Player: the first
+/// `.cfgame` in the program's folder, if any.
+pub fn bundled_game(exe_dir: &Path) -> Option<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(exe_dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(game::EXTENSION))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().next()
+}

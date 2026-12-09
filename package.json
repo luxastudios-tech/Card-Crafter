@@ -4,8 +4,11 @@
   "version": "0.1.0",
   "description": "CardForge: custom trading card game creation studio",
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build",
+    "dev": "cd crates/cardforge-app && tauri dev",
+    "dev:player": "cd crates/cardforge-player && tauri dev",
+    "build": "cd crates/cardforge-app && tauri build",
+    "build:player": "cd crates/cardforge-player && tauri build",
+    "build:installer": "cd crates/cardforge-player && tauri build --no-bundle && cd ../cardforge-app && tauri build --config tauri.installer.conf.json",
     "tauri": "tauri",
     "test": "cargo test --workspace && cd ui && npm test",
     "test:core": "cargo test -p cardforge-core",

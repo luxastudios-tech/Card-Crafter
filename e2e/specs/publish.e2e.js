@@ -117,4 +117,26 @@ describe("CardForge publishing", () => {
     const refused = await invoke("inspect_game_file", { path: bad });
     assert.ok(refused.err, "a changed file is refused");
   });
+
+  it("packs the published game as a standalone zip", async () => {
+    // The Player is found next to CardForge in a development build.
+    const sa = (await invoke("standalone_info", {})).ok;
+    if (!sa.available) {
+      console.log("CardForge Player is not built next to CardForge; skipping the standalone pack");
+      return;
+    }
+    const section = await $('[aria-label="Standalone game"]');
+    await section.scrollIntoView();
+    await (await section.$("button=Pack the version just published…")).waitForDisplayed();
+    await snap("publish-standalone");
+    const project = (await invoke("current_project", {})).ok;
+    const file = path.join(project.summary.path, "exports", "five-realms-1.0.0.cfgame");
+    const name = (await invoke("standalone_zip_name", { gameFile: file })).ok;
+    assert.match(name, /^FiveRealms-1\.0\.0-(windows|linux|macos)\.zip$/);
+    const dest = path.join(project.summary.path, "exports", name);
+    const r = await invoke("export_standalone", { gameFile: file, destFile: dest });
+    assert.ok(r.ok, JSON.stringify(r.err));
+    assert.ok(fs.statSync(dest).size > 1000000, "the zip holds the Player program");
+    assert.equal(r.ok.version, "1.0.0");
+  });
 });

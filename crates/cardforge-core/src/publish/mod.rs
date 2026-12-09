@@ -14,6 +14,7 @@
 
 pub mod game;
 pub mod key;
+pub mod standalone;
 
 use crate::addons::export::{self, ExportDetails, ExportRequest, ItemRef};
 use crate::addons::install::{self, InstallOptions, RulesChoice};
