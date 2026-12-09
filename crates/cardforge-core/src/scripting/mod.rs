@@ -339,11 +339,13 @@ impl Sandbox {
         self.budget.used.set(0);
         self.budget.max.set(self.limits.instructions);
         // A zero wall clock means no deadline (engine runs: see `deterministic`).
-        self.budget.deadline.set(if self.limits.wall_clock.is_zero() {
-            None
-        } else {
-            Some(Instant::now() + self.limits.wall_clock)
-        });
+        self.budget
+            .deadline
+            .set(if self.limits.wall_clock.is_zero() {
+                None
+            } else {
+                Some(Instant::now() + self.limits.wall_clock)
+            });
         *self.budget.tripped.borrow_mut() = None;
         *self.budget.denied.borrow_mut() = None;
 

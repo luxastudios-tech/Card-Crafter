@@ -124,6 +124,29 @@ impl Runner<'_> {
                 ));
             }
         }
+        if let Some(max) = self
+            .def
+            .card_types
+            .get(&card.card_type_id)
+            .and_then(|(_, t)| t.restrictions.max_plays_per_turn)
+        {
+            let played = self.s.players[player]
+                .plays_this_turn
+                .get(&card.card_type_id)
+                .copied()
+                .unwrap_or(0);
+            if played >= max {
+                let ty = self.def.type_name(&card.card_type_id);
+                reasons.push(if max == 0 {
+                    format!("{ty} cards cannot be played")
+                } else {
+                    format!(
+                        "you can play {max} {ty} card{} per turn, and you already did this turn",
+                        if max == 1 { "" } else { "s" }
+                    )
+                });
+            }
+        }
 
         let eval = Eval {
             def: self.def,
@@ -208,6 +231,22 @@ impl Runner<'_> {
             self.set_resource(player, resource, have - amount);
         }
         self.pay_elements(player, &plan.elements);
+        if let Some(t) = self
+            .s
+            .instances
+            .get(&id)
+            .and_then(|i| self.def.cards.get(&i.card_id))
+            .map(|c| c.card_type_id.clone())
+        {
+            let limited = self
+                .def
+                .card_types
+                .get(&t)
+                .is_some_and(|(_, d)| d.restrictions.max_plays_per_turn.is_some());
+            if limited {
+                *self.s.players[player].plays_this_turn.entry(t).or_insert(0) += 1;
+            }
+        }
         self.move_card_as(
             id,
             plan.zone_index,
@@ -263,6 +302,7 @@ impl Runner<'_> {
                     cost: AbilityCost::default(),
                     targets: vec![],
                     steps: vec![],
+                    tap_after: false,
                     text: String::new(),
                 },
                 params: Default::default(),

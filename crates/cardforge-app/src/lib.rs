@@ -17,7 +17,10 @@ pub fn run() {
             let window_state = state.config().ui.window.clone();
             app.manage(state);
             if let Some(w) = app.get_webview_window("main") {
-                let _ = w.set_size(tauri::LogicalSize::new(window_state.width as f64, window_state.height as f64));
+                let _ = w.set_size(tauri::LogicalSize::new(
+                    window_state.width as f64,
+                    window_state.height as f64,
+                ));
                 if window_state.maximized {
                     let _ = w.maximize();
                 }

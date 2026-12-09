@@ -367,6 +367,11 @@ fn card_type(d: &CardTypeData) -> CoreResult<()> {
         uuid(t)?;
     }
     text(&d.description, MAX_LONG_TEXT, "the description")?;
+    crate::effects::validate_abilities(&d.abilities, crate::effects::AbilityHome::Card)
+        .map_err(|e| bad(format!("innate abilities: {e}")))?;
+    if d.restrictions.max_plays_per_turn.is_some_and(|n| n > 99) {
+        return Err(bad("plays per turn can be at most 99"));
+    }
     if d.fields.len() > MAX_FIELDS {
         return Err(bad(format!(
             "a card type can have at most {MAX_FIELDS} fields"

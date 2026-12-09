@@ -133,7 +133,7 @@ describe("test bench setup", () => {
     go();
     const p1 = await screen.findByLabelText("Player 1 setup");
     expect(screen.getByRole("button", { name: "Start match" })).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText("Player 1 deck"), "Fire demo deck (30 cards)");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), "Fire demo deck (75 cards)");
     await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
     expect(within(p1).getByText("Valid")).toBeInTheDocument();
     expect(within(p1).getByRole("link", { name: "Edit in Deck Builder" })).toHaveAttribute("href", `#/decks/${decks[0].id}`);
@@ -142,8 +142,8 @@ describe("test bench setup", () => {
     await user.click(screen.getByRole("button", { name: "Start match" }));
     await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
     const [setup, viewer] = mockApi.startTestMatch.mock.lastCall!;
-    expect(setup.decks[0]).toHaveLength(30);
-    expect(setup.decks[1]).toHaveLength(30);
+    expect(setup.decks[0]).toHaveLength(75);
+    expect(setup.decks[1]).toHaveLength(75);
     expect(setup.decks[0].filter((id: string) => id === decks[0].cards[0].cardId)).toHaveLength(decks[0].cards[0].count);
     expect(setup.seed).toBe(123);
     expect(setup.firstPlayer).toBe(1);

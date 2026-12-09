@@ -657,6 +657,17 @@ fn param_value(
                 }
             };
         }
+        if let Some(of) = o.get(crate::setup::ability::ELEMENT_REF) {
+            if kind != ParamKind::Element {
+                return Err("only an element can be \"one of a card's elements\"".into());
+            }
+            let of = of.as_str().unwrap_or_default();
+            return if scope.subject_ok(of, in_each) {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card here"))
+            };
+        }
         if let Some(field) = o.get("$field") {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
                 return Err("only numbers and text can come from a card's value".into());

@@ -128,7 +128,14 @@ pub enum TargetValue {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AbilityOrigin {
     Card,
-    Keyword { keyword: String },
+    Keyword {
+        keyword: String,
+    },
+    /// An innate ability of the card's type.
+    #[serde(rename_all = "camelCase")]
+    CardType {
+        card_type: String,
+    },
 }
 
 /// An ability waiting to resolve.
@@ -237,6 +244,10 @@ pub struct PlayerState {
     /// Element id -> amount in this player's element pool.
     pub pools: BTreeMap<String, i64>,
     pub outcome: Option<Outcome>,
+    /// Card type id -> cards of that type this player played this turn
+    /// (for card types with a plays-per-turn limit).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plays_this_turn: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

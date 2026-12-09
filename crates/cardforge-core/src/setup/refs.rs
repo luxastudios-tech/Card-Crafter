@@ -408,6 +408,24 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Item(SetupKind::Template, t.clone()),
             });
         }
+        // A type's own abilities naming the type itself (Units attacking
+        // Units) do not stop it from being deleted.
+        let mut own = vec![];
+        abilities_refs(
+            &d.abilities,
+            &|detail| {
+                usage(
+                    "cardType",
+                    &i.id,
+                    &i.name,
+                    format!("innate abilities, {detail}"),
+                    true,
+                )
+            },
+            &mut own,
+        );
+        let me = Target::Item(SetupKind::CardType, i.id.clone());
+        out.extend(own.into_iter().filter(|r| r.target != me));
     }
     for (i, d) in &s.templates {
         template_asset_refs(

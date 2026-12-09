@@ -65,8 +65,8 @@ describe("CardForge Player", () => {
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await press(await $("button=Start match"));
     await (await side(1)).waitForDisplayed();
-    assert.ok((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length >= 5);
-    assert.ok(await (await side(2)).$('ul[aria-label="5 face-down cards"]').isExisting());
+    assert.ok((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length >= 7);
+    assert.ok(await (await side(2)).$('ul[aria-label="7 face-down cards"]').isExisting());
     // The Player never shows both hands: asking for the developer's view gets Player 1's.
     const dev = await invoke("table_match_view", { viewer: { type: "developer" } });
     const p1view = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });

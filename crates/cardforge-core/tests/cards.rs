@@ -422,8 +422,8 @@ fn bulk_edit_applies_where_it_fits_and_reports_the_rest() {
     let scout = d.card("Ember Scout");
     assert_eq!(
         scout.values["keywords"].as_array().unwrap().len(),
-        2,
-        "Fighter and Swift, no duplicate keyword added"
+        1,
+        "Ember Scout already had Swift: no duplicate keyword added"
     );
 
     let r = cards::bulk_edit(
@@ -442,8 +442,8 @@ fn bulk_edit_applies_where_it_fits_and_reports_the_rest() {
             .as_array()
             .unwrap()
             .len(),
-        1,
-        "only Fighter is left"
+        0,
+        "Swift is gone"
     );
 
     let r = cards::bulk_edit(
@@ -686,7 +686,7 @@ fn csv_round_trip_and_problem_report() {
     let text = String::from_utf8(std::fs::read(&file).unwrap()).unwrap();
     assert!(
         text.contains("Ember Scout")
-            && text.contains("1 Energy")
+            && text.contains("1 Fire; 2 Any")
             && text.contains("Fire attunement"),
         "{text}"
     );
@@ -718,10 +718,10 @@ fn csv_round_trip_and_problem_report() {
     std::fs::write(
         &sheet,
         "Name,Type,Cost,Element,Attack,Health,Rarity,Keywords,Flavor\n\
-         Lava Hound,Unit,3 Energy,fire,3,2,Common,Swift; Guard,Woof\n\
+         Lava Hound,Unit,1 Fire; 2 Any,fire,3,2,Common,Swift; Guard,Woof\n\
          Bad Cost,Unit,three,Fire,1,1,Common,,\n\
-         Ghost,Wraith,1 Energy,Fire,1,1,Common,,\n\
-         No Health,Unit,1 Energy,Water,1,,Common,,\n\
+         Ghost,Wraith,1 Fire,Fire,1,1,Common,,\n\
+         No Health,Unit,1 Water,Water,1,,Common,,\n\
          ,,,,,,,,\n",
     )
     .unwrap();
@@ -770,7 +770,7 @@ fn csv_round_trip_and_problem_report() {
     assert_eq!(hound.values["keywords"].as_array().unwrap().len(), 2);
     assert_eq!(
         hound.values["cost"],
-        json!({ d.id(SetupKind::Resource, "Energy"): 3 })
+        json!({ d.id(SetupKind::Element, "Fire"): 1, "any": 2 })
     );
 }
 

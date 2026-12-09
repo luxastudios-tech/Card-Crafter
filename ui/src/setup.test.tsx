@@ -86,7 +86,7 @@ describe("game setup", () => {
     await openSetup();
     const list = await screen.findByRole("list", { name: "Card types list" });
     expect(within(list).getByText("Unit")).toBeInTheDocument();
-    expect(within(list).getAllByText("Demo")).toHaveLength(3);
+    expect(within(list).getAllByText("Demo")).toHaveLength(4);
     expect(screen.getByDisplayValue("Unit")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Attack")).toBeInTheDocument();
   });
@@ -256,7 +256,7 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].setup.startingHand).toBe(7);
     expect(mockApi.saveRules.mock.calls[0][0].turn.drawPhase).toBe("draw");
     expect(mockApi.saveRules.mock.calls[0][0].stateChecks[1]).toEqual({ description: "", field: "attack", atOrBelow: 0, moveTo: "discard" });
-    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(5);
+    expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(6);
   });
 
   it("sets manual drawing and face-down rules", async () => {
@@ -282,6 +282,25 @@ describe("game setup", () => {
     mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Spell" });
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(mockApi.saveSetupItem.mock.calls[0][1].data.playFace).toBe("down");
+  });
+
+  it("shows a card type's innate abilities, abilities that tap, and plays per turn", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Land/ }));
+    const innate = await screen.findByRole("group", { name: "Innate abilities" });
+    expect(within(innate).getByRole("button", { name: /Tap for an element/ })).toBeInTheDocument();
+    expect(within(innate).getByText("Tap: add 1 of this land's element to your pool.")).toBeInTheDocument();
+    const plays = screen.getByLabelText(/Plays per turn for each player/);
+    expect(plays).toHaveValue(1);
+    await user.clear(plays);
+    await user.click(screen.getByLabelText("Using an ability taps the card (it must be untapped to use one)"));
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Land" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const data = mockApi.saveSetupItem.mock.calls[0][1].data;
+    expect(data.restrictions.maxPlaysPerTurn).toBeUndefined();
+    expect(data.abilitiesTap).toBe(true);
+    expect(data.abilities).toHaveLength(1);
   });
 
   it("sets deck-building limits and custom deck rules", async () => {

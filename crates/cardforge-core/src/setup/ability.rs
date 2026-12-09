@@ -38,6 +38,10 @@ pub struct Ability {
     pub targets: Vec<TargetSpec>,
     #[serde(default)]
     pub steps: Vec<Step>,
+    /// Tap the ability's card once the ability has resolved (whatever its
+    /// trigger, and also when the card is already tapped).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tap_after: bool,
     /// Optional rules text written by the creator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
@@ -423,6 +427,65 @@ pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) ->
         }
     }
     None
+}
+
+/// Parameter value meaning "one of this card's elements":
+/// `{"$element": "this"}` (or another card name such as "trigger" or a
+/// target key). When that card has several elements, its controller picks
+/// one before the ability goes on the stack.
+pub const ELEMENT_REF: &str = "$element";
+
+/// The decision key under which the element picked for a card name is kept.
+pub fn element_decision_key(of: &str) -> String {
+    format!("{ELEMENT_REF}:{of}")
+}
+
+/// The card names used with `$element` anywhere in the steps, in order,
+/// without repeats.
+pub fn element_refs(list: &[Step]) -> Vec<String> {
+    fn walk(list: &[Step], out: &mut Vec<String>) {
+        for s in list {
+            match s {
+                Step::Effect { params, .. } => {
+                    for v in params.values() {
+                        if let Some(r) = v
+                            .as_object()
+                            .and_then(|o| o.get(ELEMENT_REF))
+                            .and_then(|r| r.as_str())
+                        {
+                            if !out.iter().any(|x| x == r) {
+                                out.push(r.to_string());
+                            }
+                        }
+                    }
+                }
+                Step::If {
+                    then, otherwise, ..
+                }
+                | Step::May {
+                    steps: then,
+                    otherwise,
+                    ..
+                } => {
+                    walk(then, out);
+                    walk(otherwise, out);
+                }
+                Step::ForEach { steps, .. } => walk(steps, out),
+                Step::CoinFlip { heads, tails } => {
+                    walk(heads, out);
+                    walk(tails, out);
+                }
+                Step::ChooseOne { options, .. } => {
+                    for o in options {
+                        walk(&o.steps, out);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    walk(list, &mut out);
+    out
 }
 
 /// How long a change made by an effect lasts.

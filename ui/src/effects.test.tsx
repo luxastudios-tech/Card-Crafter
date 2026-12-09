@@ -306,13 +306,36 @@ describe("coin flips, tapped and face-down cards", () => {
     );
   });
 
+  it("describes and edits \"this card's element\" and tapping after it resolves", async () => {
+    const user = userEvent.setup();
+    const land: Ability = {
+      id: "l",
+      trigger: { event: "activated" },
+      cost: { tap: true },
+      steps: [{ do: "effect", effect: "cardforge.modify-pool", target: "controller", params: { element: { $element: "this" }, amount: 1 } }],
+    };
+    expect(describeAbility(land, ctx)).toBe("Activate (tap this card): you gain 1 of this card's element in your pool.");
+    expect(describeAbility({ ...land, cost: undefined, tapAfter: true }, ctx)).toBe("Activate: you gain 1 of this card's element in your pool, then tap this card.");
+    let value: Ability[] = [];
+    render(<Harness initial={[land]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const element = screen.getByLabelText("Element");
+    expect(element).toHaveValue("@this");
+    await user.selectOptions(element, "Fire");
+    expect((value[0].steps[0] as { params: Record<string, unknown> }).params.element).toBe(snap.elements.find((e) => e.name === "Fire")!.id);
+    await user.selectOptions(element, "@this");
+    expect((value[0].steps[0] as { params: Record<string, unknown> }).params.element).toEqual({ $element: "this" });
+    await user.click(screen.getByRole("checkbox", { name: /Then tap this card/ }));
+    expect(value[0].tapAfter).toBe(true);
+  });
+
   it("adds a coin flip and a tap cost in the editor", async () => {
     const user = userEvent.setup();
     let value: Ability[] = [];
     const start: Ability = { id: "c", trigger: { event: "activated" }, steps: [{ do: "effect", effect: "cardforge.draw", params: {} }] };
     render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
     await user.click(screen.getByRole("button", { name: /Ability 1/ }));
-    await user.click(screen.getByRole("checkbox", { name: "Tap this card" }));
+    await user.click(screen.getByRole("checkbox", { name: "Tap this card (it must be untapped to use this)" }));
     expect(value[0].cost).toEqual({ tap: true });
     await user.selectOptions(within(screen.getByRole("group", { name: "Do" })).getAllByLabelText("Step")[0], "coinFlip");
     expect(value[0].steps[0]).toEqual({ do: "coinFlip", heads: [], tails: [] });

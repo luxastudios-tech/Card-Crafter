@@ -247,6 +247,7 @@ impl Game {
                         })
                         .collect(),
                     outcome: None,
+                    plays_this_turn: BTreeMap::new(),
                 })
                 .collect(),
             zones,
@@ -837,6 +838,9 @@ impl Runner<'_> {
     fn start_turn(&mut self, player: usize) {
         self.s.turn += 1;
         self.s.turn_draws = 0;
+        for p in &mut self.s.players {
+            p.plays_this_turn.clear();
+        }
         self.s.active_player = player;
         self.emit(Event::TurnStarted {
             player,

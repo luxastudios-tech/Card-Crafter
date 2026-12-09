@@ -54,9 +54,9 @@ fn valid_game_addon_passes_every_check() {
         "content was not installed into the in-memory project"
     );
     assert!(r.has_rules);
-    assert_eq!(r.counts["cardTypes"], 3);
-    assert_eq!(r.counts["keywords"], 7);
-    assert_eq!(r.counts["templates"], 3);
+    assert_eq!(r.counts["cardTypes"], 4);
+    assert_eq!(r.counts["keywords"], 5);
+    assert_eq!(r.counts["templates"], 4);
     assert_eq!(r.counts["assets"], 1);
     assert_eq!(r.counts["effects"], 1);
     assert!(r.counts["cards"] >= 30, "{}", r.counts["cards"]);
@@ -412,7 +412,7 @@ fn contents_must_match() {
     let mut b = Builder::game();
     b.fix_counts = false;
     b.manifest["contents"] = json!({"cardTypes": 1});
-    refused(&b, "says it holds 1 cardTypes, but the content has 3");
+    refused(&b, "says it holds 1 cardTypes, but the content has 4");
 }
 
 // ---------------------------------------------------------------- effects

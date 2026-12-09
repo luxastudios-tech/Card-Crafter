@@ -207,7 +207,7 @@ Requirements are built from blocks:
 | **All of these / Any of these / Not** | Combine blocks |
 | **Custom** | Described in words, or checked by a custom Lua condition effect |
 
-When a play fails, the player sees every unmet condition in plain words, for example "Pay the Energy cost: needs 3 Energy to pay (has 2)".
+When a play fails, the player sees every unmet condition in plain words, for example "needs 1 Fire in the pool (has 0)" when an element cost is short.
 
 Not every game uses summoning. If yours does not, leave this tab empty.
 

@@ -74,3 +74,5 @@
 | Publish | CardForge Player, which opens `.cfgame` files, is not built yet | Published files can be checked and installed by the core (tests do this) | Milestone 5 |
 | Publish | A published game's whole content is held in memory while it is checked | Fine for typical games; a game with gigabytes of art would need a lot of memory | Stream the inner package if needed |
 | Publish | The `.exe` of a standalone export will not be code-signed | Windows SmartScreen warns when friends run it | Phase 9 |
+| Engine | Lands are not tapped automatically when a card is played; the player taps each land (its "Tap for an element" ability) to fill the pool first | One extra click per land | Add an "auto-pay from lands" option to the pool payment method if wanted |
+| Engine | Blocking is a data ability on the demo's Unit type ("Attack the player" lets the opponent pick an untapped Unit); there is no separate engine combat step | Only one blocker per attack, chosen when the attack goes on the stack | Add multi-blocker steps if a game needs them |

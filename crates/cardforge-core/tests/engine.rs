@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 const ENERGY: &str = "cf0de002-0000-4000-8000-000000000001";
 const HEALTH: &str = "cf0de002-0000-4000-8000-000000000002";
+const PAY_ENERGY: &str = "cf0de005-0000-4000-8000-000000000001";
 const FIRE: &str = "cf0de003-0000-4000-8000-000000000001";
 const EMBER_SCOUT: &str = "cf0de007-0000-4000-8000-000000000001";
 const TIDE_WARDEN: &str = "cf0de007-0000-4000-8000-000000000003";
@@ -24,7 +25,63 @@ struct Fixture {
 }
 
 impl Fixture {
+    /// The demo turned back into an Energy game (cards cost Energy, a
+    /// starting hand of 5), so the engine tests below keep testing summoning
+    /// requirements and resource costs. See `Fixture::demo` for the demo as
+    /// it ships, with lands.
     fn new() -> Fixture {
+        let f = Fixture::demo();
+        f.edit_rules(|r| r.setup.starting_hand = 5);
+        let conn = f.project.db().conn();
+        let state = State::load(&conn).unwrap();
+        drop(conn);
+        for (item, t) in &state.card_types {
+            if !t.fields.iter().any(|x| x.id == "cost") {
+                continue;
+            }
+            let mut t = t.clone();
+            for x in &mut t.fields {
+                if x.id == "cost" {
+                    x.kind = FieldKind::Cost;
+                }
+            }
+            t.requirement_ids.insert(0, PAY_ENERGY.into());
+            setup::save_item(
+                &f.project,
+                SetupKind::CardType,
+                setup::ItemInput {
+                    id: Some(item.id.clone()),
+                    name: item.name.clone(),
+                    data: serde_json::to_value(&t).unwrap(),
+                },
+            )
+            .unwrap();
+        }
+        for c in state.cards.iter().filter(|c| c.values.contains_key("cost")) {
+            let total: i64 = c.values["cost"]
+                .as_object()
+                .unwrap()
+                .values()
+                .filter_map(|v| v.as_i64())
+                .sum();
+            let mut values = c.values.clone();
+            values.insert("cost".into(), json!({ ENERGY: total }));
+            cardforge_core::setup::cards::save(
+                &f.project,
+                cardforge_core::setup::cards::CardInput::values_only(
+                    Some(c.id.clone()),
+                    c.card_type_id.clone(),
+                    c.name.clone(),
+                    values,
+                ),
+            )
+            .unwrap_or_else(|e| panic!("{}: {e}", c.name));
+        }
+        f
+    }
+
+    /// The demo as it ships: lands, element costs, Units that tap to attack.
+    fn demo() -> Fixture {
         let dir = tempfile::tempdir().unwrap();
         let project = Project::create(dir.path(), "Engine Test", "").unwrap();
         demo::add(&project).unwrap();
@@ -1107,9 +1164,28 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
     assert_eq!(b.view(Viewer::Developer, None).unwrap().commands, 0);
 }
 
+const LAND_TYPE: &str = "cf0de006-0000-4000-8000-000000000004";
 const SWIFT_KW: &str = "cf0de004-0000-4000-8000-000000000001";
 const ATTACK_UNIT: &str = "cf0de00a-0000-4000-8000-000000000002";
 const ATTACK_PLAYER: &str = "cf0de00a-0000-4000-8000-000000000003";
+const TAP_FOR_ELEMENT: &str = "cf0de00a-0000-4000-8000-000000000005";
+
+/// Developer: put plenty of every element in a player's pool (the demo's
+/// pools empty at the End phase).
+fn fill_pools(g: &mut Game, p: usize) {
+    let elements: Vec<String> = g.state().players[p].pools.keys().cloned().collect();
+    for e in elements {
+        g.apply(
+            p,
+            Command::AdjustPool {
+                player: p,
+                element: e,
+                amount: 20,
+            },
+        )
+        .unwrap();
+    }
+}
 
 fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) -> Result<(), EngineError> {
     g.apply(
@@ -1139,7 +1215,7 @@ fn zone_of(g: &Game, id: InstanceId) -> String {
 
 #[test]
 fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
-    let f = Fixture::new();
+    let f = Fixture::demo();
     let state = State::load(&f.project.db().conn()).unwrap();
     let def = GameDef::from_state(&state).unwrap();
     let decks = demo::decks();
@@ -1157,8 +1233,12 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
     );
     for d in &decks {
         let ids = d.card_ids();
-        let big = d.name == "Dawnstorm Crusade" || d.name == "Veilborn Covenant";
-        assert_eq!(ids.len(), if big { 60 } else { 30 }, "{}", d.name);
+        assert_eq!(ids.len(), 75, "{}", d.name);
+        let lands = ids
+            .iter()
+            .filter(|c| def.cards[*c].card_type_id == LAND_TYPE)
+            .count();
+        assert_eq!(lands, 30, "{} has 30 lands", d.name);
         assert!(
             ids.iter().all(|c| def.cards.contains_key(c)),
             "{} uses only demo cards",
@@ -1181,7 +1261,7 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
 }
 
 #[test]
-fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
+fn demo_units_tap_to_attack_and_legendaries_work() {
     const FLAME_IMP: &str = "cf0de007-0000-4000-8000-000000000009";
     const BLAZING_HOUND: &str = "cf0de007-0000-4000-8000-000000000010";
     const SEARING_BOLT: &str = "cf0de007-0000-4000-8000-000000000011";
@@ -1189,20 +1269,12 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
     const BOULDER_OX: &str = "cf0de007-0000-4000-8000-000000000021";
     const NERISSA: &str = "cf0de007-0000-4000-8000-000000000019";
-    let f = Fixture::new();
+    let f = Fixture::demo();
     let mut g = demo_match(&f, 0, 1);
-    g.apply(
-        0,
-        Command::AdjustResource {
-            player: 0,
-            resource: ENERGY.into(),
-            amount: 10,
-        },
-    )
-    .unwrap();
     to_main(&mut g);
+    fill_pools(&mut g, 0);
 
-    // A Unit that was just played cannot attack; with Swift it can.
+    // A Unit that was just played arrives tapped and cannot attack; with Swift it can.
     let imp = from_deck(&mut g, 0, FLAME_IMP, "hand");
     g.apply(0, Command::play(imp, None)).unwrap();
     assert_eq!(res(&g, 1, HEALTH), 19, "Flame Imp: 1 damage when played");
@@ -1210,13 +1282,14 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
         activate(&mut g, 0, imp, ATTACK_PLAYER).is_err(),
         "just played"
     );
+    assert!(g.state().instances[&imp].tapped, "it arrived tapped");
     let hound = from_deck(&mut g, 0, BLAZING_HOUND, "hand");
     g.apply(0, Command::play(hound, None)).unwrap();
     activate(&mut g, 0, hound, ATTACK_PLAYER).unwrap();
     assert_eq!(res(&g, 1, HEALTH), 16);
     assert!(
         activate(&mut g, 0, hound, ATTACK_PLAYER).is_err(),
-        "once per turn"
+        "attacking tapped it"
     );
 
     // Pyra: Fire Spells also burn the enemy for 1.
@@ -1239,6 +1312,10 @@ fn demo_fighters_attack_once_per_turn_and_legendaries_work() {
     g.apply(0, Command::EndTurn).unwrap();
     g.apply(1, Command::EndTurn).unwrap();
     to_main(&mut g);
+    assert!(
+        !g.state().instances[&imp].tapped,
+        "untapped for its next turn"
+    );
     assert_eq!(
         value(&g, imp, "attack"),
         3,
@@ -1315,18 +1392,11 @@ fn air_and_shadow_decks_play_differently() {
     const MORVANE: &str = "cf0de007-0000-4000-8000-000000000038";
     const DIVE: &str = "cf0de00b-0000-4000-8000-000000000018";
     const FEAST: &str = "cf0de00b-0000-4000-8000-000000000027";
-    let f = Fixture::new();
+    const AIR: &str = "cf0de003-0000-4000-8000-000000000004";
+    let f = Fixture::demo();
     let mut g = demo_match(&f, 3, 4);
-    g.apply(
-        0,
-        Command::AdjustResource {
-            player: 0,
-            resource: ENERGY.into(),
-            amount: 10,
-        },
-    )
-    .unwrap();
     to_main(&mut g);
+    fill_pools(&mut g, 0);
 
     // Air: Zephyra gives other Birds Swift, so a Roc played after her attacks at once.
     from_deck(&mut g, 0, ZEPHYRA, "field");
@@ -1334,11 +1404,14 @@ fn air_and_shadow_decks_play_differently() {
     g.apply(0, Command::play(roc, None)).unwrap();
     activate(&mut g, 0, roc, ATTACK_PLAYER).unwrap();
     assert_eq!(res(&g, 1, HEALTH), 17);
-    // Gale Hawk spends Energy on its ability, once per turn.
+    // Gale Hawk spends Air on its ability, once per turn.
     let hawk = from_deck(&mut g, 0, GALE_HAWK, "field");
-    let energy = res(&g, 0, ENERGY);
+    let air = g.state().players[0].pools[AIR];
     activate(&mut g, 0, hawk, DIVE).unwrap();
-    assert_eq!((res(&g, 1, HEALTH), res(&g, 0, ENERGY)), (16, energy - 1));
+    assert_eq!(
+        (res(&g, 1, HEALTH), g.state().players[0].pools[AIR]),
+        (16, air - 1)
+    );
     assert!(activate(&mut g, 0, hawk, DIVE).is_err(), "once per turn");
     let sparrow = from_deck(&mut g, 0, SKY_SPARROW, "field");
     assert!(values::has_keyword(
@@ -1350,15 +1423,7 @@ fn air_and_shadow_decks_play_differently() {
     // Shadow: Bone Caller makes a Skeleton; Morvane boosts Undead and replaces the fallen.
     g.apply(0, Command::EndTurn).unwrap();
     to_main(&mut g);
-    g.apply(
-        1,
-        Command::AdjustResource {
-            player: 1,
-            resource: ENERGY.into(),
-            amount: 10,
-        },
-    )
-    .unwrap();
+    fill_pools(&mut g, 1);
     let skeletons = |g: &Game| {
         zone(g, "field", 1)
             .cards
@@ -1416,7 +1481,13 @@ fn air_and_shadow_decks_play_differently() {
             .iter()
             .position(|o| matches!(o, view::OptionView::Card { instance, .. } if g.state().instances[instance].card_id == SKELETON))
             .unwrap();
-        g.apply(1, Command::Choose { options: vec![skeleton] }).unwrap();
+        g.apply(
+            1,
+            Command::Choose {
+                options: vec![skeleton],
+            },
+        )
+        .unwrap();
     }
     assert_eq!(
         (value(&g, ghoul, "attack"), value(&g, ghoul, "health")),
@@ -1661,4 +1732,90 @@ fn leaders_start_in_their_zone_and_can_be_played_from_it() {
     g = Game::new(f.def(), s).unwrap();
     assert_eq!(zone(&g, "hand", 0).cards.len(), 6);
     assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
+}
+
+#[test]
+fn demo_lands_pay_for_cards_and_units_can_block() {
+    const EMBER_CRAG: &str = "cf0de007-0000-4000-8000-000000000087";
+    const STORMLIT_CLIFFS: &str = "cf0de007-0000-4000-8000-000000000094";
+    const SPARK_ARCHER: &str = "cf0de007-0000-4000-8000-000000000002";
+    const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
+    const AIR: &str = "cf0de003-0000-4000-8000-000000000004";
+    let f = Fixture::demo();
+    let mut g = demo_match(&f, 5, 1);
+    to_main(&mut g);
+    assert_eq!(
+        zone(&g, "hand", 1).cards.len(),
+        7,
+        "a starting hand of 7 (the first player does not draw on turn 1)"
+    );
+
+    // Ember Scout costs 1 Fire: not without a land.
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "hand");
+    let err = g.apply(0, Command::play(scout, None)).unwrap_err();
+    assert!(err.to_string().contains("Fire pool"), "{err}");
+
+    // One land a turn; it goes to the Lands zone and taps for Fire.
+    let crag = from_deck(&mut g, 0, EMBER_CRAG, "hand");
+    let cliffs = from_deck(&mut g, 0, STORMLIT_CLIFFS, "hand");
+    g.apply(0, Command::play(crag, None)).unwrap();
+    assert_eq!(zone_of(&g, crag), "lands");
+    let err = g.apply(0, Command::play(cliffs, None)).unwrap_err();
+    assert!(err.to_string().contains("1 Land card per turn"), "{err}");
+    activate(&mut g, 0, crag, TAP_FOR_ELEMENT).unwrap();
+    assert_eq!(g.state().players[0].pools[FIRE], 1);
+    assert!(activate(&mut g, 0, crag, TAP_FOR_ELEMENT).is_err());
+    g.apply(0, Command::play(scout, None)).unwrap();
+    assert_eq!(g.state().players[0].pools[FIRE], 0);
+    assert!(
+        !g.state().instances[&scout].tapped,
+        "Swift: it does not arrive tapped"
+    );
+
+    // The pool empties at the End phase; the land untaps next turn.
+    activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 19, "nothing could block");
+    g.apply(0, Command::EndTurn).unwrap();
+
+    // Player 2 sets up an untapped Golem; next turn Player 1 plays the dual land.
+    let golem = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    g.apply(1, Command::EndTurn).unwrap();
+    to_main(&mut g);
+    assert!(!g.state().instances[&crag].tapped);
+    g.apply(0, Command::play(cliffs, None)).unwrap();
+    activate(&mut g, 0, cliffs, TAP_FOR_ELEMENT).unwrap();
+    let choice = g
+        .view(Viewer::Player(0))
+        .unwrap()
+        .choice
+        .expect("which element");
+    assert_eq!(choice.prompt, "Tap for an element: choose an element");
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!(
+        g.state().players[0].pools[AIR],
+        1,
+        "the second element, Air"
+    );
+
+    // Attacking the player: Player 2 may block with the untapped Golem.
+    let archer = from_deck(&mut g, 0, SPARK_ARCHER, "field");
+    activate(&mut g, 0, archer, ATTACK_PLAYER).unwrap();
+    let choice = g.state().choice.clone().expect("the defender may block");
+    assert_eq!(choice.player, 1);
+    assert_eq!((choice.min, choice.max), (0, 1));
+    g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 19, "blocked: no damage to the player");
+    assert_eq!(zone_of(&g, golem), "discard", "2 Attack beats 2 Health");
+    assert_eq!(
+        zone_of(&g, archer),
+        "field",
+        "Ranged: the blocker does not strike back"
+    );
+
+    // Choosing no blocker lets the damage through.
+    let scout2 = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    activate(&mut g, 0, scout2, ATTACK_PLAYER).unwrap();
+    g.apply(1, Command::Choose { options: vec![] }).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), 18);
 }

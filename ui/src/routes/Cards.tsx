@@ -22,7 +22,8 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 function fieldValue(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
-  const f = type?.data.fields.find((x) => x.kind === kind);
+  // The cost column shows a resource cost, or an element cost when the type has no resource cost.
+  const f = type?.data.fields.find((x) => x.kind === kind) ?? (kind === "cost" ? type?.data.fields.find((x) => x.kind === "elementCost") : undefined);
   return f ? formatFieldValue(f, card.values[f.id], snap) : "";
 }
 

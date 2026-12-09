@@ -706,7 +706,7 @@ fn an_update_links_new_cards_that_abilities_name() {
     let mut c = n.json("content/cards.json");
     c["cards"].as_array_mut().unwrap().push(json!({
         "key": "card.spark-token", "cardType": "cardtype.unit", "name": "Spark token",
-        "values": { "attack": 1, "health": 1, "cost": { "resource.energy": 0 }, "element": ["element.fire"] }
+        "values": { "attack": 1, "health": 1, "cost": { "element.fire": 1 }, "element": ["element.fire"] }
     }));
     n.set_json("content/cards.json", &c);
     n.edit_setup(|s| {

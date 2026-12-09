@@ -547,11 +547,11 @@ fn demo_content_is_the_official_demo_addon() {
     let d = tempfile::tempdir().unwrap();
     let p = project(&d, "Demo");
     let r = demo::add(&p).unwrap();
-    assert_eq!(r.cards_added, 76);
+    assert_eq!(r.cards_added, 97);
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, DEMO_ADDON_ID);
-    assert_eq!(list[0].items, 27 + 76);
+    assert_eq!(list[0].items, 27 + 97);
     // The demo keeps its ids, so the demo decks find their cards.
     assert_eq!(
         count(
@@ -568,7 +568,7 @@ fn demo_content_is_the_official_demo_addon() {
         again.added.is_empty() && again.cards_added == 0,
         "{again:?}"
     );
-    assert_eq!(install::installed(&p).unwrap()[0].items, 27 + 76);
+    assert_eq!(install::installed(&p).unwrap()[0].items, 27 + 97);
 
     // Removing it forgets the addon.
     demo::remove(&p, true).unwrap();
@@ -595,7 +595,7 @@ fn demo_items_of_older_projects_are_linked_on_open() {
     .unwrap();
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1, "{list:?}");
-    assert_eq!(list[0].items, 27 + 76);
+    assert_eq!(list[0].items, 27 + 97);
     assert_eq!(p.manifest().addons[0].id, DEMO_ADDON_ID);
 }
 

@@ -90,24 +90,32 @@ describe("CardForge game table", () => {
   it("plays a hotseat match and hands the device over", async () => {
     await nav("Game Studio");
     await heading("Play");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (30 cards)");
-    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
-    await press(await $("button=Start match"));
-    await (await side(1)).waitForDisplayed();
-    // Player 1 sees their own hand, not Player 2's.
-    assert.ok((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length >= 5);
-    assert.ok(await (await side(2)).$('ul[aria-label="5 face-down cards"]').isExisting());
+    // Cards are paid for with lands, so on turn 1 only a land can be played.
+    // The deal is random outside developer testing: deal again until the
+    // opening hand holds a land (30 of the 75 cards are lands).
+    let v;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (attempt > 0) await press(await $("button=New match"));
+      await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+      await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (75 cards)");
+      await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+      await press(await $("button=Start match"));
+      await (await side(1)).waitForDisplayed();
+      await press(await $("button=Next phase"));
+      await press(await $("button=Next phase"));
+      await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) === "Main", { timeoutMsg: "Main phase" });
+      v = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });
+      if (v.ok.view.actions.play.some((p) => p.zones.includes("lands"))) break;
+    }
+    // Player 1 sees their own hand of 7, not Player 2's.
+    assert.ok((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length >= 7);
+    assert.ok(await (await side(2)).$('ul[aria-label="7 face-down cards"]').isExisting());
     const bg = await browser.execute(() => getComputedStyle(document.querySelector(".game-table")).backgroundColor);
     assert.equal(bg, "rgb(90, 58, 34)");
-    await press(await $("button=Next phase"));
-    await press(await $("button=Next phase"));
-    await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) === "Main", { timeoutMsg: "Main phase" });
 
-    // Drag a card the engine says can go on the Field now.
-    const v = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });
-    const playable = v.ok.view.actions.play.find((p) => p.zones.includes("field"));
-    assert.ok(playable, `a card that can go on the Field (${JSON.stringify(v.ok.view.actions)})`);
+    // Drag a land the engine says can be played now onto the Lands zone.
+    const playable = v.ok.view.actions.play.find((p) => p.zones.includes("lands"));
+    assert.ok(playable, `a land that can be played (${JSON.stringify(v.ok.view.actions)})`);
     const card = { instance: playable.instance };
     await browser.execute((inst) => {
       const src = document.querySelector(`button[aria-label$="(#${inst})"]`);
@@ -115,7 +123,7 @@ describe("CardForge game table", () => {
       src.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
       return new Promise((r) =>
         setTimeout(() => {
-          const dst = document.querySelector('section[aria-label="Field of Player 1"]');
+          const dst = document.querySelector('section[aria-label="Lands of Player 1"]');
           dst.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
           dst.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
           r();
@@ -156,7 +164,7 @@ describe("CardForge game table", () => {
     // Player 2 is now at the bottom and sees their hand; Player 1's is hidden.
     const order = await browser.execute(() => [...document.querySelectorAll(".table-side")].map((s) => s.getAttribute("aria-label")));
     assert.deepEqual(order, ["Player 1's side", "Player 2's side"]);
-    assert.ok((await $$('section[aria-label="Hand of Player 2"] button.table-card')).length >= 5);
+    assert.ok((await $$('section[aria-label="Hand of Player 2"] button.table-card')).length >= 7);
     assert.equal((await $$('section[aria-label="Hand of Player 1"] button.table-card')).length, 0);
     await snap("table-hotseat-p2");
   });

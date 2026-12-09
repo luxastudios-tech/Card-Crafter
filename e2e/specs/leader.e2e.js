@@ -120,8 +120,8 @@ describe("CardForge leader rule", () => {
   it("starts the bench match with the leader in its zone", async () => {
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Veilborn Covenant (60 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Veilborn Covenant (75 cards)");
     await (await $('[aria-label="Player 1 Commander"]')).waitForDisplayed();
     assert.match(await (await $('[aria-label="Player 2 Commander"]')).getText(), /Malzeth, the Veiled Lich/);
     await snap("3-bench-leader");
@@ -129,7 +129,7 @@ describe("CardForge leader rule", () => {
     await (await $('section[aria-label="Player 1"]')).waitForDisplayed();
     const r = await invoke("test_match_view", { viewer: { type: "developer" } });
     // Each leader starts in its owner's Leader zone and is not part of the deck.
-    assert.deepEqual(r.ok.decks.map((d) => d.length), [30, 60]);
+    assert.deepEqual(r.ok.decks.map((d) => d.length), [75, 75]);
     const zoneOf = (p) => r.ok.view.zones.find((z) => z.zone === "command" && z.owner === p);
     assert.equal(zoneOf(0).cards[0].cardId, PYRA);
     assert.equal(zoneOf(0).cards[0].leader, true);

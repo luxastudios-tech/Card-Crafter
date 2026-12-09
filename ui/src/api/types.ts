@@ -246,7 +246,12 @@ export interface CardTypeData {
   color: string | null;
   fields: FieldDef[];
   requirementIds: string[];
-  restrictions: { maxCopiesPerDeck: number | null; playZones: string[] };
+  restrictions: {
+    maxCopiesPerDeck: number | null;
+    playZones: string[];
+    /** Cards of this type each player may play per turn; missing = no limit. */
+    maxPlaysPerTurn?: number | null;
+  };
   templateId?: string | null;
   /** How element costs of these cards are paid; missing = the rules' default. */
   elementPayment?: ElementPayment;
@@ -256,6 +261,10 @@ export interface CardTypeData {
   speed?: Speed;
   /** Face up (missing), face down, or the player's choice. Keywords can change it. */
   playFace?: PlayFace;
+  /** Innate abilities every card of this type has. */
+  abilities?: Ability[];
+  /** Using any activated ability taps the card (it must be untapped). */
+  abilitiesTap?: boolean;
 }
 
 export type PlayFace = "up" | "down" | "choice";
@@ -421,6 +430,8 @@ export interface Ability {
   cost?: AbilityCost;
   targets?: TargetSpec[];
   steps: Step[];
+  /** Tap this card once the ability has resolved. */
+  tapAfter?: boolean;
   text?: string;
 }
 

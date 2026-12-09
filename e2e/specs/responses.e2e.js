@@ -106,16 +106,16 @@ describe("CardForge responding", () => {
   it("asks Player 2, then Player 1, before Flame Imp's ability resolves", async () => {
     await nav("Test bench");
     await heading("Test bench");
-    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
-    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Fire demo deck (30 cards)");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
     await (await $('input[aria-label="Seed"]')).setValue("7");
     await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
     await press(await $("button=Start match"));
     await (await $('section[aria-label="Player 1"]')).waitForDisplayed();
     for (let i = 0; i < 2; i++) await press(await $("button=Next phase"));
     await browser.waitUntil(async () => (await $("h1=Test bench").$("..").getText()).includes("Main"), { timeoutMsg: "Main phase" });
-    for (let i = 0; i < 3; i++) await press(await $('button[aria-label="Raise Energy of Player 1"]'));
-    await browser.waitUntil(async () => (await (await $('strong[aria-label="Energy of Player 1"]')).getText()) === "5", { timeoutMsg: "Energy raised" });
+    await press(await $('button[aria-label="Raise Fire pool of Player 1"]'));
+    await browser.waitUntil(async () => (await (await $('strong[aria-label="Fire pool of Player 1"]')).getText()) === "1", { timeoutMsg: "Fire added" });
     const v = await invoke("test_match_view", { viewer: { type: "developer" } });
     const imp = v.ok.view.zones.filter((z) => z.owner === 0).flatMap((z) => z.cards ?? []).find((c) => c.cardId === FLAME_IMP);
     assert.ok(imp, "a Flame Imp is in Player 1's cards");
