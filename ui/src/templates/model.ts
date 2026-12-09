@@ -3,6 +3,7 @@
 import type { CardTypeData, Component, ComponentKind, FieldDef, FontStyle, Gradient, Paint, SetupItem, SetupSnapshot, TemplateData } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import type { CardLike } from "../render/resolve";
+import { genreLayout } from "./genreFrames";
 
 export const SIZE_PRESETS: { id: string; label: string; width: number; height: number }[] = [
   { id: "standard", label: "Standard card (2.5 × 3.5 in)", width: 750, height: 1050 },
@@ -244,21 +245,33 @@ export function fieldOptions(snap: SetupSnapshot, templateId: string | null): Fi
   return out;
 }
 
+/** Frame styles laid out like familiar card-game genres (see genreFrames.ts). */
+export type GenreFrame = "grimoire" | "duelist" | "wildlands";
+
+export const GENRE_FRAMES: { id: GenreFrame; label: string; help: string }[] = [
+  { id: "grimoire", label: "Grimoire", help: "Spell-book frame: element-colored frame, cost in the name bar, tinted type line and text box, power box in the corner" },
+  { id: "duelist", label: "Duelist", help: "Duel frame: element-colored card, emblems in the name box, cost row, square art, stats under a rule" },
+  { id: "wildlands", label: "Wildlands", help: "Creature frame: element-colored body, big health number, silver art window, cost and power beside the ability" },
+];
+
+export const isGenreFrame = (s: string): s is GenreFrame => GENRE_FRAMES.some((g) => g.id === s);
+
 /** A starting layout for a card type: frame, name, artwork, its fields. */
-export type FrameStyle = "classic" | "ornate" | "fullArt" | "minimal";
+export type FrameStyle = "classic" | "ornate" | "fullArt" | "minimal" | GenreFrame;
 
 export const FRAME_STYLES: { id: FrameStyle; label: string; help: string }[] = [
   { id: "classic", label: "Classic", help: "Element-colored frame, light panel, round stat badges" },
   { id: "ornate", label: "Ornate", help: "Gradient frame with gold trim, banner name plate, shield and heart badges" },
   { id: "fullArt", label: "Full art", help: "Artwork covers the card, text on a dark panel" },
   { id: "minimal", label: "Minimal", help: "Clean white card with thin accents" },
+  ...GENRE_FRAMES,
 ];
 
 const GOLD = "#d4af37";
 const INK = "#1d1d1f";
 
 /** The fields a starter layout places, found by kind. */
-function layoutFields(ty: SetupItem<CardTypeData> | undefined) {
+export function layoutFields(ty: SetupItem<CardTypeData> | undefined) {
   const fields = ty?.data.fields ?? [];
   return {
     cost: fields.find((f) => f.kind === "elementCost") ?? fields.find((f) => f.kind === "cost"),
@@ -273,7 +286,7 @@ function layoutFields(ty: SetupItem<CardTypeData> | undefined) {
 
 const isHealth = (key: string) => /health|hp|life|def/i.test(key);
 
-function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardTypeData> | undefined, W: number, H: number): Component[] {
+function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: SetupItem<CardTypeData> | undefined, W: number, H: number): Component[] {
   const s = Math.min(W / 750, H / 1050);
   const r = (n: number) => Math.round(n * s);
   const f = layoutFields(ty);
@@ -393,6 +406,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic">, ty: SetupItem<CardT
 }
 
 export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: number, height: number, style: FrameStyle = "classic"): Component[] {
+  if (isGenreFrame(style)) return genreLayout(style, ty, width, height);
   if (style !== "classic") return styledLayout(style, ty, width, height);
   const s = Math.min(width / 750, height / 1050);
   const W = width;

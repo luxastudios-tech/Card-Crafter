@@ -45,7 +45,15 @@ Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an ima
 
 ### Starting frames
 
-**New template** with "A layout for <type>" offers four frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel) and **Minimal**. Each places the type's fields for you; everything can be changed afterwards.
+**New template** with "A layout for <type>" offers seven frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, and three styles laid out the way familiar card-game genres arrange a card:
+
+- **Grimoire** (spell-book layout): element-colored frame on a black edge, cost at the end of the name bar, type line with the rarity gem, a tinted text box, and a power box such as `2 / 4` in the corner.
+- **Duelist** (duel-monster layout): the whole card in the element colors, element emblems in the name box, a cost row with one symbol per point, square art in a dark bevel, and a tinted text box with the type line on top and the stats under a rule.
+- **Wildlands** (creature layout): element-colored body inside a neutral border, a type tab, a big health number next to the element icons, a silver art window and info ribbon, and an ability line with the cost symbols, the keywords and the power number.
+
+In these three, every part that such a card would color by its card color uses the card's **element colors** instead: frames and plates use All element colors (a two-element card splits side by side, a three-element card shows all three), and the pale name plates, type lines and text boxes are the same element colors under a semi-transparent light layer, grouped with it so they move together. A card with no element uses the fallback gray. The names, shapes and ornaments are CardForge's own; no other game's logos, symbols or frame art are used. The code is in `ui/src/templates/genreFrames.ts`.
+
+Each style places the type's fields for you (a style leaves out what the type does not have, such as stats on a spell); everything can be changed afterwards.
 
 ### Colors
 
