@@ -33,7 +33,7 @@
       "kind": "resource",
       "name": "Energy",
       "data": {
-        "description": "Spent to play cards. Example: you gain 2 at the start of each of your turns, up to 10.",
+        "description": "Example: spent on Unit abilities (cards are paid for with lands). You gain 2 at the start of each of your turns, up to 10.",
         "color": "#3b82f6",
         "iconAssetId": null,
         "startingValue": 0,
@@ -69,12 +69,17 @@
       "kind": "element",
       "name": "Fire",
       "data": {
-        "description": "Example element. Strong against Earth.",
+        "description": "Example element. Strong against Earth. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#e4572e",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000003": "strong",
           "cf0de003-0000-4000-8000-000000000002": "weak"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -83,12 +88,17 @@
       "kind": "element",
       "name": "Water",
       "data": {
-        "description": "Example element. Strong against Fire.",
+        "description": "Example element. Strong against Fire. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#2e86de",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000001": "strong",
           "cf0de003-0000-4000-8000-000000000003": "weak"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -97,12 +107,17 @@
       "kind": "element",
       "name": "Earth",
       "data": {
-        "description": "Example element. Strong against Water.",
+        "description": "Example element. Strong against Water. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#6a994e",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000002": "strong",
           "cf0de003-0000-4000-8000-000000000001": "weak"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -111,11 +126,16 @@
       "kind": "element",
       "name": "Air",
       "data": {
-        "description": "Example element. Strong against Earth.",
+        "description": "Example element. Strong against Earth. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#7dd3fc",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000003": "strong"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -124,12 +144,17 @@
       "kind": "element",
       "name": "Shadow",
       "data": {
-        "description": "Example element. Strong against Water.",
+        "description": "Example element. Strong against Water. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#6b21a8",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000002": "strong",
           "cf0de003-0000-4000-8000-000000000006": "weak"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -138,11 +163,16 @@
       "kind": "element",
       "name": "Light",
       "data": {
-        "description": "Example element. Strong against Shadow. Healing, Knights and protection.",
+        "description": "Example element. Strong against Shadow. Healing, Knights and protection. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#f4c430",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000005": "strong"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -151,11 +181,16 @@
       "kind": "element",
       "name": "Arcane",
       "data": {
-        "description": "Example element. Strong against Light. Spells, Mages and card draw.",
+        "description": "Example element. Strong against Light. Spells, Mages and card draw. Lands of this element add it to your pool; what is left empties at the End phase.",
         "color": "#d63384",
         "iconAssetId": null,
         "relations": {
           "cf0de003-0000-4000-8000-000000000006": "strong"
+        },
+        "pool": {
+          "starting": 0,
+          "max": null,
+          "emptyAtPhase": "end"
         }
       }
     },
@@ -165,7 +200,7 @@
       "name": "Swift",
       "data": {
         "description": "Example keyword.",
-        "reminderText": "Can attack the turn it is played.",
+        "reminderText": "Can attack the turn it is played (it does not arrive tapped).",
         "kind": "passive",
         "behavior": null
       }
@@ -187,7 +222,7 @@
       "name": "Ranged",
       "data": {
         "description": "Example keyword.",
-        "reminderText": "Takes no damage when it attacks.",
+        "reminderText": "Takes no damage back when it attacks or is blocked.",
         "kind": "passive",
         "behavior": null
       }
@@ -255,220 +290,11 @@
       }
     },
     {
-      "id": "cf0de004-0000-4000-8000-000000000005",
-      "kind": "keyword",
-      "name": "Fighter",
-      "data": {
-        "description": "Demo combat, built from ordinary abilities so you can change it: once per turn in your Main phase a Unit attacks an enemy Unit (both deal damage equal to their Attack; Ranged attackers take none back) or the enemy player. Units cannot attack the turn they are played unless they have Swift.",
-        "reminderText": "Once per turn in your Main phase: attack an enemy Unit or the enemy player.",
-        "kind": "triggered",
-        "behavior": [
-          {
-            "abilityVersion": 1,
-            "id": "cf0de00a-0000-4000-8000-000000000002",
-            "name": "Attack a Unit",
-            "trigger": {
-              "event": "activated"
-            },
-            "condition": {
-              "type": "all",
-              "conditions": [
-                {
-                  "type": "turnOf",
-                  "owner": "self"
-                },
-                {
-                  "type": "phaseIs",
-                  "phase": "main"
-                },
-                {
-                  "type": "not",
-                  "condition": {
-                    "type": "hasKeyword",
-                    "keywordId": "cf0de004-0000-4000-8000-000000000006"
-                  }
-                }
-              ]
-            },
-            "targets": [
-              {
-                "key": "defender",
-                "kind": "card",
-                "filter": {
-                  "zone": "field",
-                  "owner": "opponent",
-                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
-                },
-                "count": {
-                  "min": 1,
-                  "max": 1
-                },
-                "chooser": "controller",
-                "prompt": "Choose a Unit to attack"
-              }
-            ],
-            "steps": [
-              {
-                "do": "effect",
-                "effect": "cardforge.damage",
-                "target": "defender",
-                "params": {
-                  "amount": {
-                    "$field": "attack",
-                    "of": "this"
-                  },
-                  "field": "health"
-                }
-              },
-              {
-                "do": "if",
-                "condition": {
-                  "type": "not",
-                  "condition": {
-                    "type": "hasKeyword",
-                    "keywordId": "cf0de004-0000-4000-8000-000000000003"
-                  }
-                },
-                "then": [
-                  {
-                    "do": "effect",
-                    "effect": "cardforge.damage",
-                    "target": "this",
-                    "params": {
-                      "amount": {
-                        "$field": "attack",
-                        "of": "defender"
-                      },
-                      "field": "health"
-                    }
-                  }
-                ]
-              },
-              {
-                "do": "effect",
-                "effect": "cardforge.add-keyword",
-                "target": "this",
-                "params": {
-                  "keyword": "cf0de004-0000-4000-8000-000000000006",
-                  "duration": {
-                    "type": "endOfTurn"
-                  }
-                }
-              }
-            ],
-            "text": "Deal damage equal to this Unit's Attack to an enemy Unit; it strikes back unless this Unit has Ranged."
-          },
-          {
-            "abilityVersion": 1,
-            "id": "cf0de00a-0000-4000-8000-000000000003",
-            "name": "Attack the player",
-            "trigger": {
-              "event": "activated"
-            },
-            "condition": {
-              "type": "all",
-              "conditions": [
-                {
-                  "type": "turnOf",
-                  "owner": "self"
-                },
-                {
-                  "type": "phaseIs",
-                  "phase": "main"
-                },
-                {
-                  "type": "not",
-                  "condition": {
-                    "type": "hasKeyword",
-                    "keywordId": "cf0de004-0000-4000-8000-000000000006"
-                  }
-                }
-              ]
-            },
-            "steps": [
-              {
-                "do": "effect",
-                "effect": "cardforge.damage",
-                "target": "opponent",
-                "params": {
-                  "amount": {
-                    "$field": "attack",
-                    "of": "this"
-                  },
-                  "resource": "cf0de002-0000-4000-8000-000000000002"
-                }
-              },
-              {
-                "do": "effect",
-                "effect": "cardforge.add-keyword",
-                "target": "this",
-                "params": {
-                  "keyword": "cf0de004-0000-4000-8000-000000000006",
-                  "duration": {
-                    "type": "endOfTurn"
-                  }
-                }
-              }
-            ],
-            "text": "Deal damage equal to this Unit's Attack to the enemy player."
-          },
-          {
-            "abilityVersion": 1,
-            "id": "cf0de00a-0000-4000-8000-000000000004",
-            "name": "Getting ready",
-            "trigger": {
-              "event": "played",
-              "source": {
-                "who": "this"
-              }
-            },
-            "steps": [
-              {
-                "do": "if",
-                "condition": {
-                  "type": "not",
-                  "condition": {
-                    "type": "hasKeyword",
-                    "keywordId": "cf0de004-0000-4000-8000-000000000001"
-                  }
-                },
-                "then": [
-                  {
-                    "do": "effect",
-                    "effect": "cardforge.add-keyword",
-                    "target": "this",
-                    "params": {
-                      "keyword": "cf0de004-0000-4000-8000-000000000006",
-                      "duration": {
-                        "type": "endOfTurn"
-                      }
-                    }
-                  }
-                ]
-              }
-            ],
-            "text": "Cannot attack the turn it is played unless it has Swift."
-          }
-        ]
-      }
-    },
-    {
-      "id": "cf0de004-0000-4000-8000-000000000006",
-      "kind": "keyword",
-      "name": "Exhausted",
-      "data": {
-        "description": "Demo marker given by Fighter until the end of the turn.",
-        "reminderText": "Has already attacked (or just arrived) this turn.",
-        "kind": "passive",
-        "behavior": null
-      }
-    },
-    {
       "id": "cf0de005-0000-4000-8000-000000000001",
       "kind": "requirement",
       "name": "Pay the Energy cost",
       "data": {
-        "description": "Example: pay the card's own Energy cost.",
+        "description": "Example: pay the card's own Energy cost. The demo card types no longer use it (lands pay for cards), but it is here to copy.",
         "condition": {
           "type": "resourceCost",
           "resourceId": "cf0de002-0000-4000-8000-000000000001",
@@ -583,7 +409,7 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 520,
+            "w": 400,
             "h": 84,
             "field": "name",
             "font": {
@@ -608,9 +434,9 @@
             "id": "cost",
             "name": "Cost",
             "kind": "cost",
-            "x": 560,
+            "x": 470,
             "y": 48,
-            "w": 138,
+            "w": 228,
             "h": 68,
             "field": "cost",
             "font": {
@@ -950,7 +776,7 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 520,
+            "w": 400,
             "h": 84,
             "field": "name",
             "font": {
@@ -975,9 +801,9 @@
             "id": "cost",
             "name": "Cost",
             "kind": "cost",
-            "x": 560,
+            "x": 470,
             "y": 48,
-            "w": 138,
+            "w": 228,
             "h": 68,
             "field": "cost",
             "font": {
@@ -1196,7 +1022,7 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 520,
+            "w": 400,
             "h": 84,
             "field": "name",
             "font": {
@@ -1221,9 +1047,9 @@
             "id": "cost",
             "name": "Cost",
             "kind": "cost",
-            "x": 560,
+            "x": 470,
             "y": 48,
-            "w": 138,
+            "w": 228,
             "h": 68,
             "field": "cost",
             "font": {
@@ -1431,7 +1257,7 @@
       "kind": "cardType",
       "name": "Unit",
       "data": {
-        "description": "Example card type: a creature that stays on the field.",
+        "description": "Example card type: a creature that stays on the field. Its innate abilities are the demo's combat: tap to attack an enemy Unit or the enemy player, who may block with an untapped Unit. Units arrive tapped unless they have Swift.",
         "color": "#7c5cff",
         "fields": [
           {
@@ -1458,8 +1284,9 @@
           {
             "id": "cost",
             "label": "Cost",
-            "kind": "cost",
-            "required": true
+            "kind": "elementCost",
+            "required": true,
+            "help": "Paid from your element pool: tap lands to fill it."
           },
           {
             "id": "element",
@@ -1516,16 +1343,235 @@
             "required": false
           }
         ],
-        "requirementIds": [
-          "cf0de005-0000-4000-8000-000000000001"
-        ],
+        "requirementIds": [],
         "restrictions": {
           "maxCopiesPerDeck": null,
           "playZones": [
             "field"
           ]
         },
-        "templateId": "cf0de008-0000-4000-8000-000000000001"
+        "templateId": "cf0de008-0000-4000-8000-000000000001",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00a-0000-4000-8000-000000000002",
+            "name": "Attack a Unit",
+            "trigger": {
+              "event": "activated"
+            },
+            "condition": {
+              "type": "all",
+              "conditions": [
+                {
+                  "type": "turnOf",
+                  "owner": "self"
+                },
+                {
+                  "type": "phaseIs",
+                  "phase": "main"
+                }
+              ]
+            },
+            "cost": {
+              "tap": true
+            },
+            "targets": [
+              {
+                "key": "defender",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to attack"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "defender",
+                "params": {
+                  "amount": {
+                    "$field": "attack",
+                    "of": "this"
+                  },
+                  "field": "health"
+                }
+              },
+              {
+                "do": "if",
+                "condition": {
+                  "type": "not",
+                  "condition": {
+                    "type": "hasKeyword",
+                    "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                  }
+                },
+                "then": [
+                  {
+                    "do": "effect",
+                    "effect": "cardforge.damage",
+                    "target": "this",
+                    "params": {
+                      "amount": {
+                        "$field": "attack",
+                        "of": "defender"
+                      },
+                      "field": "health"
+                    }
+                  }
+                ]
+              }
+            ],
+            "text": "Tap: deal damage equal to this Unit's Attack to an enemy Unit; it strikes back unless this Unit has Ranged."
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00a-0000-4000-8000-000000000003",
+            "name": "Attack the player",
+            "trigger": {
+              "event": "activated"
+            },
+            "condition": {
+              "type": "all",
+              "conditions": [
+                {
+                  "type": "turnOf",
+                  "owner": "self"
+                },
+                {
+                  "type": "phaseIs",
+                  "phase": "main"
+                }
+              ]
+            },
+            "cost": {
+              "tap": true
+            },
+            "targets": [
+              {
+                "key": "blocker",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                  "tapped": false
+                },
+                "count": {
+                  "min": 0,
+                  "max": 1
+                },
+                "chooser": "opponent",
+                "prompt": "Block with one of your untapped Units? Choose none to take the damage."
+              }
+            ],
+            "steps": [
+              {
+                "do": "if",
+                "condition": {
+                  "type": "inZone",
+                  "subject": "blocker",
+                  "zone": "field"
+                },
+                "then": [
+                  {
+                    "do": "effect",
+                    "effect": "cardforge.damage",
+                    "target": "blocker",
+                    "params": {
+                      "amount": {
+                        "$field": "attack",
+                        "of": "this"
+                      },
+                      "field": "health"
+                    }
+                  },
+                  {
+                    "do": "if",
+                    "condition": {
+                      "type": "not",
+                      "condition": {
+                        "type": "hasKeyword",
+                        "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                      }
+                    },
+                    "then": [
+                      {
+                        "do": "effect",
+                        "effect": "cardforge.damage",
+                        "target": "this",
+                        "params": {
+                          "amount": {
+                            "$field": "attack",
+                            "of": "blocker"
+                          },
+                          "field": "health"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "else": [
+                  {
+                    "do": "effect",
+                    "effect": "cardforge.damage",
+                    "target": "opponent",
+                    "params": {
+                      "amount": {
+                        "$field": "attack",
+                        "of": "this"
+                      },
+                      "resource": "cf0de002-0000-4000-8000-000000000002"
+                    }
+                  }
+                ]
+              }
+            ],
+            "text": "Tap: attack the enemy player. They may block with an untapped Unit; otherwise they take damage equal to this Unit's Attack."
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00a-0000-4000-8000-000000000004",
+            "name": "Getting ready",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "if",
+                "condition": {
+                  "type": "not",
+                  "condition": {
+                    "type": "hasKeyword",
+                    "keywordId": "cf0de004-0000-4000-8000-000000000001"
+                  }
+                },
+                "then": [
+                  {
+                    "do": "effect",
+                    "effect": "cardforge.tap",
+                    "target": "this",
+                    "params": {
+                      "mode": "tap"
+                    }
+                  }
+                ]
+              }
+            ],
+            "text": "Arrives tapped (it cannot attack or block until your next turn) unless it has Swift."
+          }
+        ]
       }
     },
     {
@@ -1560,8 +1606,9 @@
           {
             "id": "cost",
             "label": "Cost",
-            "kind": "cost",
-            "required": true
+            "kind": "elementCost",
+            "required": true,
+            "help": "Paid from your element pool: tap lands to fill it."
           },
           {
             "id": "element",
@@ -1596,9 +1643,7 @@
             "required": false
           }
         ],
-        "requirementIds": [
-          "cf0de005-0000-4000-8000-000000000001"
-        ],
+        "requirementIds": [],
         "restrictions": {
           "maxCopiesPerDeck": null,
           "playZones": []
@@ -1639,8 +1684,9 @@
           {
             "id": "cost",
             "label": "Cost",
-            "kind": "cost",
-            "required": true
+            "kind": "elementCost",
+            "required": true,
+            "help": "Paid from your element pool: tap lands to fill it."
           },
           {
             "id": "attack_bonus",
@@ -1671,7 +1717,6 @@
           }
         ],
         "requirementIds": [
-          "cf0de005-0000-4000-8000-000000000001",
           "cf0de005-0000-4000-8000-000000000002"
         ],
         "restrictions": {
@@ -1681,6 +1726,308 @@
           ]
         },
         "templateId": "cf0de008-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "id": "cf0de008-0000-4000-8000-000000000004",
+      "kind": "template",
+      "name": "Land frame",
+      "data": {
+        "description": "Example template for lands: no cost, a short rules box.",
+        "width": 750,
+        "height": 1050,
+        "cornerRadius": 36,
+        "background": {
+          "type": "fixed",
+          "color": "#ffffff"
+        },
+        "components": [
+          {
+            "id": "frame",
+            "name": "Frame",
+            "kind": "shape",
+            "x": 0,
+            "y": 0,
+            "w": 750,
+            "h": 1050,
+            "fill": {
+              "type": "elements",
+              "fallback": "#8a8f98"
+            },
+            "radius": 36
+          },
+          {
+            "id": "panel",
+            "name": "Inner panel",
+            "kind": "shape",
+            "x": 24,
+            "y": 24,
+            "w": 702,
+            "h": 1002,
+            "fill": {
+              "type": "fixed",
+              "color": "#fbfaf7"
+            },
+            "radius": 24
+          },
+          {
+            "id": "name_bar",
+            "name": "Name bar",
+            "kind": "shape",
+            "x": 40,
+            "y": 40,
+            "w": 670,
+            "h": 84,
+            "fill": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "radius": 16,
+            "opacity": 0.92
+          },
+          {
+            "id": "name",
+            "name": "Name",
+            "kind": "text",
+            "x": 60,
+            "y": 40,
+            "w": 650,
+            "h": 84,
+            "field": "name",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 44,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 24,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "art",
+            "name": "Artwork",
+            "kind": "image",
+            "x": 40,
+            "y": 136,
+            "w": 670,
+            "h": 470,
+            "imageField": "art",
+            "fill": {
+              "type": "fixed",
+              "color": "#e9e6df"
+            },
+            "stroke": {
+              "type": "element",
+              "fallback": "#8a8f98"
+            },
+            "strokeWidth": 4,
+            "radius": 12
+          },
+          {
+            "id": "elements",
+            "name": "Element icons",
+            "kind": "elementIcons",
+            "x": 56,
+            "y": 540,
+            "w": 300,
+            "h": 52,
+            "field": "element",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 700,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#ffffff"
+              },
+              "autoShrink": true,
+              "minSize": 14,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "type_line",
+            "name": "Type line",
+            "kind": "text",
+            "x": 40,
+            "y": 618,
+            "w": 670,
+            "h": 56,
+            "text": "[{supertype} ]{type}[  ·  {element}]",
+            "fill": {
+              "type": "fixed",
+              "color": "#eeeae2"
+            },
+            "radius": 12,
+            "padding": 18,
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 28,
+              "weight": 600,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "center",
+              "color": {
+                "type": "fixed",
+                "color": "#3a3a3c"
+              },
+              "autoShrink": true,
+              "minSize": 18,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rules",
+            "name": "Rules text",
+            "kind": "text",
+            "x": 56,
+            "y": 690,
+            "w": 638,
+            "h": 300,
+            "field": "text",
+            "font": {
+              "assetId": null,
+              "family": "sans",
+              "size": 32,
+              "weight": 400,
+              "italic": false,
+              "lineHeight": 1.2,
+              "align": "start",
+              "valign": "start",
+              "color": {
+                "type": "fixed",
+                "color": "#1d1d1f"
+              },
+              "autoShrink": true,
+              "minSize": 16,
+              "uppercase": false
+            }
+          },
+          {
+            "id": "rarity",
+            "name": "Rarity gem",
+            "kind": "shape",
+            "x": 357,
+            "y": 968,
+            "w": 36,
+            "h": 36,
+            "shape": "ellipse",
+            "fill": {
+              "type": "rarity",
+              "fallback": "#9a9a9a"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#ffffff"
+            },
+            "strokeWidth": 3,
+            "showWhen": [
+              {
+                "field": "rarity",
+                "op": "notEmpty"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de006-0000-4000-8000-000000000004",
+      "kind": "cardType",
+      "name": "Land",
+      "data": {
+        "description": "Example card type: put one into play each turn, then tap it to add one of its element to your pool. Cards are paid for from the pool.",
+        "color": "#8b6b3d",
+        "fields": [
+          {
+            "id": "supertype",
+            "label": "Supertype",
+            "kind": "text",
+            "required": false,
+            "maxLength": 40,
+            "help": "Shown before the type, e.g. Basic."
+          },
+          {
+            "id": "art",
+            "label": "Artwork",
+            "kind": "image",
+            "required": false
+          },
+          {
+            "id": "element",
+            "label": "Element",
+            "kind": "element",
+            "required": true,
+            "multiple": true,
+            "help": "What it taps for. With several, the player picks one each time."
+          },
+          {
+            "id": "rarity",
+            "label": "Rarity",
+            "kind": "rarity",
+            "required": true,
+            "default": "cf0de001-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "text",
+            "label": "Rules text",
+            "kind": "longText",
+            "required": false
+          }
+        ],
+        "requirementIds": [],
+        "restrictions": {
+          "maxCopiesPerDeck": 40,
+          "playZones": [
+            "lands"
+          ],
+          "maxPlaysPerTurn": 1
+        },
+        "templateId": "cf0de008-0000-4000-8000-000000000004",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00a-0000-4000-8000-000000000005",
+            "name": "Tap for an element",
+            "trigger": {
+              "event": "activated",
+              "zone": "lands"
+            },
+            "cost": {
+              "tap": true
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-pool",
+                "target": "controller",
+                "params": {
+                  "element": {
+                    "$element": "this"
+                  },
+                  "amount": 1
+                }
+              }
+            ],
+            "text": "Tap: add 1 of this land's element to your pool."
+          }
+        ]
       }
     }
   ],
@@ -1715,6 +2062,15 @@
         "maxCards": 5
       },
       {
+        "id": "lands",
+        "name": "Lands",
+        "role": "play",
+        "visibility": "public",
+        "ordered": false,
+        "shared": false,
+        "maxCards": null
+      },
+      {
         "id": "discard",
         "name": "Discard pile",
         "role": "discard",
@@ -1737,7 +2093,7 @@
       {
         "id": "start",
         "name": "Start",
-        "description": "Gain resources."
+        "description": "Untap your cards and gain Energy."
       },
       {
         "id": "draw",
@@ -1747,16 +2103,16 @@
       {
         "id": "main",
         "name": "Main",
-        "description": "Play cards and attack."
+        "description": "Play a land, tap lands for elements, play cards and attack."
       },
       {
         "id": "end",
         "name": "End",
-        "description": "End of turn effects."
+        "description": "Unspent elements empty from your pool."
       }
     ],
     "setup": {
-      "startingHand": 5,
+      "startingHand": 7,
       "firstPlayer": "random",
       "firstTurnDraw": false
     },
@@ -1776,9 +2132,9 @@
       }
     ],
     "deck": {
-      "minSize": 30,
-      "maxSize": 60,
-      "maxCopies": 3,
+      "minSize": 40,
+      "maxSize": 75,
+      "maxCopies": 4,
       "maxCopiesByRarity": {
         "cf0de001-0000-4000-8000-000000000003": 2
       },
@@ -1810,7 +2166,7 @@
       "name": "Ember Scout",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000001": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -1818,7 +2174,6 @@
         "attack": 1,
         "health": 1,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -1834,7 +2189,8 @@
       "name": "Spark Archer",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -1842,7 +2198,6 @@
         "attack": 2,
         "health": 1,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000003"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -1858,7 +2213,9 @@
       "name": "Tide Warden",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002",
@@ -1867,7 +2224,6 @@
         "attack": 2,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002",
           {
             "id": "cf0de004-0000-4000-8000-000000000004",
@@ -1885,7 +2241,8 @@
       "name": "Moss Golem",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -1893,7 +2250,6 @@
         "attack": 1,
         "health": 3,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -1908,7 +2264,8 @@
       "name": "Stone Brute",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000003": 2,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -1916,7 +2273,6 @@
         "attack": 4,
         "health": 5,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           {
             "id": "cf0de004-0000-4000-8000-000000000004",
             "values": {
@@ -1988,7 +2344,8 @@
       "name": "Fireball",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -2047,7 +2404,8 @@
       "name": "Healing Rain",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
@@ -2089,7 +2447,7 @@
       "name": "Iron Blade",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "any": 2
         },
         "attack_bonus": 2,
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -2155,16 +2513,13 @@
       "name": "Flame Imp",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000001": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
         ],
         "attack": 2,
         "health": 1,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "text": "When played: deal 1 damage to the enemy player.",
         "abilities": [
@@ -2202,7 +2557,8 @@
       "name": "Blazing Imp",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -2210,7 +2566,6 @@
         "attack": 3,
         "health": 2,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -2226,7 +2581,7 @@
       "name": "Searing Bolt",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000001": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -2265,7 +2620,8 @@
       "name": "Kindle",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -2323,7 +2679,8 @@
       "name": "Pyra, the Undying Flame",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000001": 2,
+          "any": 3
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
@@ -2331,7 +2688,6 @@
         "attack": 4,
         "health": 3,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
@@ -2410,16 +2766,14 @@
       "name": "Brook Sprite",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
         ],
         "attack": 1,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "text": "When played: draw a card.",
         "abilities": [
@@ -2456,16 +2810,14 @@
       "name": "Mistcaller",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
         ],
         "attack": 2,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "text": "When played: restore 2 Health to yourself.",
         "abilities": [
@@ -2504,7 +2856,8 @@
       "name": "Coral Guardian",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000002": 2,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
@@ -2512,7 +2865,6 @@
         "attack": 3,
         "health": 5,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -2528,7 +2880,8 @@
       "name": "Riptide",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
@@ -2584,7 +2937,8 @@
       "name": "Frost Bolt",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
@@ -2648,16 +3002,14 @@
       "name": "Nerissa, Tide Queen",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000002": 2,
+          "any": 3
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
         ],
         "attack": 3,
         "health": 6,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
         "text": "Your other Spirits get +1 Attack and +1 Health. At the start of your turn, restore 2 Health to yourself and draw a card.",
         "abilities": [
@@ -2748,16 +3100,13 @@
       "name": "Pebble Golem",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000003": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
         ],
         "attack": 1,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Golem"
@@ -2770,16 +3119,14 @@
       "name": "Boulder Ox",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
         ],
         "attack": 3,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Beast"
@@ -2792,7 +3139,8 @@
       "name": "Rockslide",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -2847,7 +3195,8 @@
       "name": "Stoneskin",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -2902,7 +3251,7 @@
       "name": "Sky Sparrow",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -2910,7 +3259,6 @@
         "attack": 1,
         "health": 1,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -2926,21 +3274,19 @@
       "name": "Gale Hawk",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
         ],
         "attack": 2,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Bird"
         ],
-        "text": "Once per turn, in your Main phase, pay 1 Energy: deal 1 damage to the enemy player.",
+        "text": "Once per turn, in your Main phase, pay 1 Air: deal 1 damage to the enemy player.",
         "abilities": [
           {
             "abilityVersion": 1,
@@ -2975,8 +3321,8 @@
               ]
             },
             "cost": {
-              "resources": {
-                "cf0de002-0000-4000-8000-000000000001": 1
+              "elements": {
+                "cf0de003-0000-4000-8000-000000000004": 1
               }
             }
           }
@@ -2989,7 +3335,8 @@
       "name": "Storm Petrel",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -2997,7 +3344,6 @@
         "attack": 2,
         "health": 2,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000003"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -3054,7 +3400,8 @@
       "name": "Cloud Roc",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000004": 2,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -3062,7 +3409,6 @@
         "attack": 3,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000003"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -3078,7 +3424,7 @@
       "name": "Tailwind",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -3144,7 +3490,7 @@
       "name": "Updraft",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -3208,7 +3554,8 @@
       "name": "Zephyra, Queen of Storms",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000004": 2,
+          "any": 3
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -3216,7 +3563,6 @@
         "attack": 3,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001",
           "cf0de004-0000-4000-8000-000000000003"
         ],
@@ -3224,7 +3570,7 @@
         "subtypes": [
           "Bird"
         ],
-        "text": "{Swift}. {Ranged}. Your other Birds have Swift. Once per turn, in your Main phase, pay 2 Energy: deal 2 damage to an enemy Unit.",
+        "text": "{Swift}. {Ranged}. Your other Birds have Swift. Once per turn, in your Main phase, pay 2 Air: deal 2 damage to an enemy Unit.",
         "abilities": [
           {
             "abilityVersion": 1,
@@ -3311,8 +3657,8 @@
               ]
             },
             "cost": {
-              "resources": {
-                "cf0de002-0000-4000-8000-000000000001": 2
+              "elements": {
+                "cf0de003-0000-4000-8000-000000000004": 2
               }
             }
           }
@@ -3326,16 +3672,13 @@
       "name": "Grave Rat",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000005": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 1,
         "health": 1,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -3373,16 +3716,14 @@
       "name": "Bone Caller",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 1,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -3421,7 +3762,8 @@
       "name": "Wailing Wraith",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
@@ -3429,7 +3771,6 @@
         "attack": 2,
         "health": 1,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -3468,16 +3809,14 @@
       "name": "Ghoul",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 2,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "subtypes": [
           "Undead"
@@ -3559,7 +3898,7 @@
       "name": "Dark Pact",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000005": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
@@ -3620,7 +3959,8 @@
       "name": "Raise Dead",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
@@ -3676,16 +4016,13 @@
       "name": "Skeleton",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000005": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 1,
         "health": 1,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -3699,16 +4036,14 @@
       "name": "Morvane, the Bone King",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000005": 2,
+          "any": 3
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 4,
         "health": 4,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
         "subtypes": [
           "Undead"
@@ -3785,7 +4120,7 @@
       "name": "Traveler's Lantern",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "any": 1
         },
         "attack_bonus": 1,
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -3858,7 +4193,7 @@
       "name": "Guardian Shield",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "any": 2
         },
         "attack_bonus": 0,
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -3920,16 +4255,13 @@
       "name": "Wave Dancer",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000002": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
         ],
         "attack": 1,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Spirit"
@@ -3967,7 +4299,8 @@
       "name": "Granite Sentry",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -3975,7 +4308,6 @@
         "attack": 1,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -3991,7 +4323,8 @@
       "name": "Quake Stomp",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
@@ -4047,7 +4380,7 @@
       "name": "Wind Sprite",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -4055,7 +4388,6 @@
         "attack": 1,
         "health": 1,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -4071,16 +4403,14 @@
       "name": "Crypt Shade",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 2,
         "health": 1,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -4117,16 +4447,13 @@
       "name": "Dawn Acolyte",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000006": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000006"
         ],
         "attack": 1,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Cleric"
@@ -4164,7 +4491,8 @@
       "name": "Radiant Squire",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000006"
@@ -4172,7 +4500,6 @@
         "attack": 2,
         "health": 2,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
@@ -4188,7 +4515,8 @@
       "name": "Shield of Dawn",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000006"
@@ -4244,7 +4572,8 @@
       "name": "Sunlance",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000006"
@@ -4309,16 +4638,14 @@
       "name": "Lightbringer Captain",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000006": 2,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000006"
         ],
         "attack": 3,
         "health": 4,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "subtypes": [
           "Knight"
@@ -4370,16 +4697,14 @@
       "name": "Rune Scholar",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
         ],
         "attack": 1,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Mage"
@@ -4416,7 +4741,7 @@
       "name": "Arcane Bolt",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000007": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
@@ -4472,21 +4797,18 @@
       "name": "Mana Wisp",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000007": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
         ],
         "attack": 1,
         "health": 1,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Spirit"
         ],
-        "text": "When played: gain 1 Energy.",
+        "text": "When played: add 1 Arcane to your pool.",
         "abilities": [
           {
             "abilityVersion": 1,
@@ -4501,12 +4823,13 @@
             "steps": [
               {
                 "do": "effect",
-                "effect": "cardforge.heal",
+                "effect": "cardforge.modify-pool",
                 "target": "controller",
                 "params": {
-                  "amount": 1,
-                  "resource": "cf0de002-0000-4000-8000-000000000001",
-                  "cap": false
+                  "element": {
+                    "$element": "this"
+                  },
+                  "amount": 1
                 }
               }
             ]
@@ -4520,16 +4843,14 @@
       "name": "Spellweaver",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
         ],
         "attack": 2,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "subtypes": [
           "Mage"
@@ -4568,7 +4889,8 @@
       "name": "Insight",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
@@ -4606,7 +4928,8 @@
       "name": "Arcane Golem",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000007": 2,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000007"
@@ -4614,7 +4937,6 @@
         "attack": 4,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -4630,7 +4952,9 @@
       "name": "Ashwing Drake",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -4639,7 +4963,6 @@
         "attack": 3,
         "health": 2,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -4655,7 +4978,8 @@
       "name": "Cinder Gale",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -4711,7 +5035,9 @@
       "name": "Skyglass Seraph",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 4
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004",
@@ -4720,7 +5046,6 @@
         "attack": 3,
         "health": 3,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -4760,7 +5085,8 @@
       "name": "Dawn Wind",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004",
@@ -4827,7 +5153,9 @@
       "name": "Sunforged Paladin",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -4836,7 +5164,6 @@
         "attack": 3,
         "health": 3,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -4852,7 +5179,9 @@
       "name": "Purifying Flame",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -4918,7 +5247,10 @@
       "name": "Prism Phoenix",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -4928,7 +5260,6 @@
         "attack": 4,
         "health": 4,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
@@ -4968,7 +5299,8 @@
       "name": "Hexbound Ghoul",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005",
@@ -4976,9 +5308,6 @@
         ],
         "attack": 2,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -5017,7 +5346,8 @@
       "name": "Soul Siphon",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005",
@@ -5083,7 +5413,9 @@
       "name": "Veil Wraith",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005",
@@ -5091,9 +5423,6 @@
         ],
         "attack": 3,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "subtypes": [
           "Undead"
@@ -5131,7 +5460,9 @@
       "name": "Grimoire of Bones",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005",
@@ -5180,7 +5511,8 @@
       "name": "Mirror Tide",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002",
@@ -5245,7 +5577,9 @@
       "name": "Sanctum Golem",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003",
@@ -5254,7 +5588,6 @@
         "attack": 2,
         "health": 5,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000002"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
@@ -5270,16 +5603,14 @@
       "name": "Flame Juggler",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001"
         ],
         "attack": 2,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Imp"
@@ -5317,16 +5648,14 @@
       "name": "Mountain Ram",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000003"
         ],
         "attack": 3,
         "health": 3,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Beast"
@@ -5339,7 +5668,8 @@
       "name": "Tidal Surge",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 3
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000002"
@@ -5386,7 +5716,7 @@
       "name": "Gust",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 1
+          "cf0de003-0000-4000-8000-000000000004": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000004"
@@ -5450,16 +5780,14 @@
       "name": "Bone Hound",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 2
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005"
         ],
         "attack": 2,
         "health": 2,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000001",
         "subtypes": [
           "Undead"
@@ -5498,7 +5826,10 @@
       "name": "Solara, Dawnstorm Herald",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000001",
@@ -5508,7 +5839,6 @@
         "attack": 4,
         "health": 5,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000005",
           "cf0de004-0000-4000-8000-000000000001"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
@@ -5586,7 +5916,9 @@
       "name": "Malzeth, the Veiled Lich",
       "values": {
         "cost": {
-          "cf0de002-0000-4000-8000-000000000001": 5
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 3
         },
         "element": [
           "cf0de003-0000-4000-8000-000000000005",
@@ -5594,9 +5926,6 @@
         ],
         "attack": 3,
         "health": 6,
-        "keywords": [
-          "cf0de004-0000-4000-8000-000000000005"
-        ],
         "rarity": "cf0de001-0000-4000-8000-000000000003",
         "subtypes": [
           "Undead",
@@ -5649,6 +5978,601 @@
           }
         ],
         "supertype": "Legendary"
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000077",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Cinder Hound",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
+        "attack": 2,
+        "health": 1,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Swift}. A blur of sparks and teeth.",
+        "subtypes": [
+          "Imp"
+        ],
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000001"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000078",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Flame Wave",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000001": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Deal 1 damage to each enemy Unit and 1 damage to the enemy player.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000064",
+            "name": "Flame Wave",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "all",
+                "params": {
+                  "amount": 1,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ],
+            "targets": [
+              {
+                "key": "all",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000079",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Cliffside Golem",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000003": 2,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "attack": 3,
+        "health": 5,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "A wall of living rock.",
+        "subtypes": [
+          "Golem"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000080",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Landslide Charge",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000003": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Your Golems get +2 Attack this turn.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000065",
+            "name": "Landslide Charge",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "allies",
+                "params": {
+                  "field": "attack",
+                  "amount": 2,
+                  "duration": {
+                    "type": "endOfTurn"
+                  }
+                }
+              }
+            ],
+            "targets": [
+              {
+                "key": "allies",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Golem"
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000081",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Tide Seer",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000002": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
+        "attack": 1,
+        "health": 3,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "When played: draw a card.",
+        "subtypes": [
+          "Spirit"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000066",
+            "name": "Foresight",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000082",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Soothing Current",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000002": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Restore 2 Health to yourself and draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000067",
+            "name": "Soothing Current",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000083",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Gust Finch",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000004": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "attack": 1,
+        "health": 1,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Swift}. {Ranged}.",
+        "subtypes": [
+          "Bird"
+        ],
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000001",
+          "cf0de004-0000-4000-8000-000000000003"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000084",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Squall",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000004": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Deal 2 damage to an enemy Unit.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000068",
+            "name": "Squall",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 2,
+                  "field": "health"
+                }
+              }
+            ],
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to hit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000085",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Plague Bat",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005"
+        ],
+        "attack": 2,
+        "health": 1,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "When destroyed: deal 1 damage to the enemy player.",
+        "subtypes": [
+          "Undead"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000069",
+            "name": "Last Flight",
+            "trigger": {
+              "event": "destroyed",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000086",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Withering Touch",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000005": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Deal 3 damage to an enemy Unit. You gain 1 Health.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000070",
+            "name": "Withering Touch",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "victim",
+                "params": {
+                  "amount": 3,
+                  "field": "health"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 1,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ],
+            "targets": [
+              {
+                "key": "victim",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                },
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "chooser": "controller",
+                "prompt": "Choose a Unit to wither"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000087",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Ember Crag",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Fire to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000088",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Tidepool Grotto",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Water to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000089",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Mossy Hollow",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Earth to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000090",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Windswept Peak",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Air to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000091",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Gloomfen",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Shadow to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000092",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Sunlit Meadow",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Light to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000093",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Leyline Ruins",
+      "values": {
+        "supertype": "Basic",
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Tap: add 1 Arcane to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000094",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Stormlit Cliffs",
+      "values": {
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000004"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Tap: add 1 Fire or 1 Air to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000095",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Dawnspire Bluff",
+      "values": {
+        "element": [
+          "cf0de003-0000-4000-8000-000000000004",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Tap: add 1 Air or 1 Light to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000096",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Ashen Sanctum",
+      "values": {
+        "element": [
+          "cf0de003-0000-4000-8000-000000000001",
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Tap: add 1 Fire or 1 Light to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000097",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000004",
+      "name": "Veiled Archive",
+      "values": {
+        "element": [
+          "cf0de003-0000-4000-8000-000000000005",
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Tap: add 1 Shadow or 1 Arcane to your pool."
       }
     }
   ]

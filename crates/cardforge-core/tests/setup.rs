@@ -364,7 +364,7 @@ fn reorder_requires_every_item() {
 fn demo_content_is_complete_consistent_and_idempotent() {
     let (_d, p) = new_project();
     let report = demo::add(&p).unwrap();
-    assert_eq!(report.cards_added, 76, "{report:?}");
+    assert_eq!(report.cards_added, 97, "{report:?}");
     assert!(report.cards_skipped.is_empty(), "{report:?}");
     let snap = setup::snapshot(p.db()).unwrap();
     for (label, n) in [
@@ -388,7 +388,7 @@ fn demo_content_is_complete_consistent_and_idempotent() {
     );
     assert_eq!(
         cards::list(p.db(), &CardQuery::default()).unwrap().len(),
-        76
+        97
     );
 }
 
@@ -417,13 +417,6 @@ fn demo_removal_keeps_what_user_content_needs() {
         .unwrap()
         .id
         .clone();
-    let energy = snap
-        .resources
-        .iter()
-        .find(|t| t.name == "Energy")
-        .unwrap()
-        .id
-        .clone();
     // A card of the user's own that uses demo items.
     cards::save(
         &p,
@@ -431,7 +424,7 @@ fn demo_removal_keeps_what_user_content_needs() {
             id: None,
             card_type_id: unit.id.clone(),
             name: "My Dragon".into(),
-            values: json!({"cost": {energy.clone(): 5}, "element": fire, "attack": 5, "health": 5, "rarity": common})
+            values: json!({"cost": {fire.clone(): 2, "any": 3}, "element": fire, "attack": 5, "health": 5, "rarity": common})
                 .as_object()
                 .cloned()
                 .unwrap(),
@@ -621,13 +614,6 @@ fn cards_are_validated_against_their_type() {
         .to_string();
     assert!(err.contains("\"power\" is not a field"), "{err}");
     let ghost = uuid::Uuid::new_v4().to_string();
-    let energy = snap
-        .resources
-        .iter()
-        .find(|r| r.name == "Energy")
-        .unwrap()
-        .id
-        .clone();
     let water = snap
         .elements
         .iter()
@@ -637,14 +623,14 @@ fn cards_are_validated_against_their_type() {
         .clone();
     let err = cards::save(
         &p,
-        input(json!({"cost": {energy.clone(): 1}, "element": ghost, "text": "x"})),
+        input(json!({"cost": {water.clone(): 1}, "element": ghost, "text": "x"})),
     )
     .unwrap_err()
     .to_string();
     assert!(err.contains("no longer exists"), "{err}");
     let card = cards::save(
         &p,
-        input(json!({"cost": {energy: 1}, "element": water, "text": "Splash."})),
+        input(json!({"cost": {water.clone(): 1}, "element": water, "text": "Splash."})),
     )
     .unwrap();
     assert!(card.values.contains_key("rarity"), "default rarity applied");
@@ -667,7 +653,7 @@ fn cards_are_validated_against_their_type() {
         },
     )
     .unwrap();
-    assert_eq!(spells.len(), 26);
+    assert_eq!(spells.len(), 31);
     let none = cards::list(
         p.db(),
         &CardQuery {
@@ -708,8 +694,8 @@ fn setup_survives_reopen() {
     )
     .unwrap();
     let snap = setup::snapshot(p.db()).unwrap();
-    assert_eq!(snap.card_count, 76);
-    assert_eq!(snap.rules.zones.len(), 5);
+    assert_eq!(snap.card_count, 97);
+    assert_eq!(snap.rules.zones.len(), 6);
 }
 
 #[test]

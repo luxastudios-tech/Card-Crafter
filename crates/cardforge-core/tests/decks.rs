@@ -15,7 +15,7 @@ const UNIT: &str = "cf0de006-0000-4000-8000-000000000001";
 const SPELL: &str = "cf0de006-0000-4000-8000-000000000002";
 const FIRE_DECK: &str = "cf0de00c-0000-4000-8000-000000000001";
 
-/// A project with the demo content and its own rules (30 to 60 cards and
+/// A project with the demo content and its own rules (40 to 75 cards and
 /// a Legendary leader).
 fn demo_rules_project() -> (tempfile::TempDir, Project) {
     let d = tempfile::tempdir().unwrap();
@@ -168,7 +168,7 @@ fn demo_decks_are_valid_under_the_demo_rules() {
         let report = decks::check_deck(&p, &d.id).unwrap();
         assert!(report.valid, "{}: {:?}", d.name, report.problems);
         let big = ["Dawnstorm Crusade", "Veilborn Covenant"].contains(&d.name.as_str());
-        assert_eq!(report.size, if big { 60 } else { 30 }, "{}", d.name);
+        assert_eq!(report.size, 75, "{}", d.name);
         // Every card fits the leader's elements.
         let leader = report.leader.as_ref().unwrap();
         assert!(
@@ -209,7 +209,7 @@ fn demo_decks_skip_cards_the_project_lacks() {
     decks::add_demo(&p).unwrap();
     let fire = decks::get(p.db(), FIRE_DECK).unwrap();
     assert!(!fire.cards.iter().any(|e| e.card_id == scout));
-    assert_eq!(fire.size(), 27);
+    assert_eq!(fire.size(), 71);
 }
 
 #[test]
@@ -217,10 +217,10 @@ fn size_and_copy_limits_are_checked() {
     let (_d, p) = demo_project();
     let scout = card_id(&p, "Ember Scout");
     let pyra = card_id(&p, "Pyra, the Undying Flame");
-    // Demo rules: 15 to 40 cards, 3 copies, Rare at most 2.
+    // Demo rules: 15 to 40 cards, 4 copies, Rare at most 2.
     assert_eq!(kinds(&p, &[entry(&scout, 3)]), vec![ProblemKind::TooFew]);
     let state = State::load(&p.db().conn()).unwrap();
-    let r = decks::check(&state, &[entry(&scout, 4), entry(&pyra, 3)], None);
+    let r = decks::check(&state, &[entry(&scout, 5), entry(&pyra, 3)], None);
     let copies: Vec<_> = r
         .problems
         .iter()
@@ -232,7 +232,7 @@ fn size_and_copy_limits_are_checked() {
         .any(|x| x.card_ids == vec![pyra.clone()] && x.message.contains("at most 2")));
     assert!(copies
         .iter()
-        .any(|x| x.card_ids == vec![scout.clone()] && x.message.contains("at most 3")));
+        .any(|x| x.card_ids == vec![scout.clone()] && x.message.contains("at most 4")));
 
     set_deck_rules(&p, |d| {
         d.min_size = 0;
@@ -638,10 +638,11 @@ fn leader_rule_checks_the_leader_and_its_elements() {
     assert_eq!(off, vec![&warden]);
     assert_eq!(r.leader.unwrap().allowed_elements.len(), 2);
 
-    // Only element costs: demo cards cost Energy, so none are checked.
+    // Only element costs: the Water cost of the Water and Earth Tide
+    // Warden is still off; Brook Sprite pays Water too.
     set_deck_rules(&p, |d| d.leader.as_mut().unwrap().only_element_costs = true);
     let r = check_with_leader(&p, &base, Some(&pyra));
-    assert!(!r
+    assert!(r
         .problems
         .iter()
         .any(|x| x.kind == ProblemKind::LeaderElement));
