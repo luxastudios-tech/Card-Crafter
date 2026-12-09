@@ -5,6 +5,8 @@ import type { Asset, DeckCardFilter, DeckRule, DeckRules, LeaderRule, FieldDef, 
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
+import { ConditionEditor } from "./ConditionEditor";
+import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor } from "./PaymentEditor";
 import { TableEditor } from "./TableEditor";
 
@@ -58,6 +60,8 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
         </div>
       </fieldset>
 
+      <MatchStartEditor rules={rules} snap={snap} disabled={disabled} onChange={(setup) => set({ setup })} />
+
       <fieldset>
         <legend>Drawing cards</legend>
         <p className="muted small">
@@ -110,6 +114,18 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           <p className="muted small">Every card is played face up, whatever its card type or keywords say.</p>
         )}
       </fieldset>
+
+      <TermsEditor
+        terms={rules.terms}
+        disabled={disabled}
+        onChange={(terms) =>
+          setRules((r) => {
+            const next = { ...r, terms };
+            if (!terms) delete next.terms;
+            return next;
+          })
+        }
+      />
 
       <fieldset>
         <legend>Zones</legend>
@@ -201,6 +217,25 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               <label className="check" title="Before this phase ends, the other players may respond">
                 <input type="checkbox" aria-label={`Respond before ${p.name} ends`} checked={!!p.responseWindow} disabled={disabled} onChange={(e) => setPhase(i, { ...p, responseWindow: e.target.checked || undefined })} />
                 Respond before it ends
+              </label>
+            )}
+            {rules.phases.length > 1 && (
+              <label>
+                On the first turn
+                <select
+                  aria-label={`${p.name} on the first turn`}
+                  value={p.skipFirstTurn ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const next = { ...p, skipFirstTurn: (e.target.value || undefined) as Phase["skipFirstTurn"] };
+                    if (!next.skipFirstTurn) delete next.skipFirstTurn;
+                    setPhase(i, next);
+                  }}
+                >
+                  <option value="">Happens as usual</option>
+                  <option value="firstPlayer">Skipped on the first player&apos;s first turn</option>
+                  <option value="everyPlayer">Skipped on each player&apos;s first turn</option>
+                </select>
               </label>
             )}
             <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
@@ -345,18 +380,64 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
                   const t = e.target.value as WinCondition["type"];
                   const resourceId = snap.resources[0]?.id ?? "";
                   const zone = rules.zones.find((z) => z.role === "deck")?.id ?? rules.zones[0]?.id ?? "";
+                  const play = rules.zones.find((z) => z.role === "play")?.id ?? zone;
                   setWin(
                     i,
-                    t === "custom" ? { type: t, description: "" } : t === "emptyZoneDraw" ? { type: t, zone } : { type: t, resourceId, value: 0 },
+                    t === "custom"
+                      ? { type: t, description: "" }
+                      : t === "emptyZoneDraw"
+                        ? { type: t, zone }
+                        : t === "condition"
+                          ? { type: t, result: "win", description: "", condition: { type: "cardCount", zone: play, owner: "self", cardTypeId: null, elementId: null, comparison: "atLeast", count: 5 } }
+                          : t === "turnLimit"
+                            ? { type: t, turns: 20, resourceId: null }
+                            : { type: t, resourceId, value: 0 },
                   );
                 }}
               >
                 <option value="resourceAtOrBelow">A player loses when a resource drops to</option>
                 <option value="resourceAtOrAbove">A player wins when a resource reaches</option>
                 <option value="emptyZoneDraw">A player loses when they must draw from an empty zone</option>
+                <option value="condition">A player wins or loses when a condition is met</option>
+                <option value="turnLimit">The match ends after a number of turns</option>
                 <option value="custom">Custom (described in words)</option>
               </select>
             </label>
+            {w.type === "condition" && (
+              <>
+                <label>
+                  The player
+                  <select aria-label="Win or lose" value={w.result ?? "win"} disabled={disabled} onChange={(e) => setWin(i, { ...w, result: e.target.value as "win" | "lose" })}>
+                    <option value="win">wins</option>
+                    <option value="lose">loses</option>
+                  </select>
+                </label>
+                <label className="grow">
+                  Reason shown (optional)
+                  <input value={w.description ?? ""} disabled={disabled} maxLength={200} placeholder="e.g. controls five Dragons" onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
+                </label>
+                <div className="stack win-condition-tree" style={{ flexBasis: "100%" }}>
+                  <p className="muted small">Checked for each player after every action, with that player as &quot;you&quot;.</p>
+                  <ConditionEditor value={w.condition} snap={snap} disabled={disabled} mode="match" onChange={(condition) => setWin(i, { ...w, condition })} />
+                </div>
+              </>
+            )}
+            {w.type === "turnLimit" && (
+              <>
+                <NumberInput label="Turns (every player's turns count)" value={w.turns} min={1} max={1000} disabled={disabled} onChange={(v) => setWin(i, { ...w, turns: v ?? 0 })} />
+                <label>
+                  Then the winner is
+                  <select aria-label="Turn limit winner" value={w.resourceId ?? ""} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value || null })}>
+                    <option value="">Nobody (a draw)</option>
+                    {snap.resources.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        The player with the most {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             {(w.type === "resourceAtOrBelow" || w.type === "resourceAtOrAbove") && (
               <>
                 <label>

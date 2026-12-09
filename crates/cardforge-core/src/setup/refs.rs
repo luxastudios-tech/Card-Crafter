@@ -500,8 +500,46 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 from: usage("rules", "rules", "Game rules", "win conditions", true),
                 target: Target::Zone(zone.clone()),
             }),
-            WinCondition::Custom { .. } => {}
+            WinCondition::Condition { condition, .. } => condition_refs(
+                condition,
+                &|detail| {
+                    usage(
+                        "rules",
+                        "rules",
+                        "Game rules",
+                        format!("win conditions, {detail}"),
+                        true,
+                    )
+                },
+                &mut out,
+            ),
+            WinCondition::TurnLimit {
+                resource_id: Some(r),
+                ..
+            } => out.push(Ref {
+                from: usage("rules", "rules", "Game rules", "turn limit", true),
+                target: Target::Item(SetupKind::Resource, r.clone()),
+            }),
+            WinCondition::Custom { .. } | WinCondition::TurnLimit { .. } => {}
         }
+    }
+    for r in s.rules.setup.later_player_resources.keys() {
+        out.push(Ref {
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                "starting bonus for later players",
+                true,
+            ),
+            target: Target::Item(SetupKind::Resource, r.clone()),
+        });
+    }
+    for d in &s.rules.setup.opening_deals {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "opening deals", true),
+            target: Target::Zone(d.zone.clone()),
+        });
     }
     payment_refs(
         &s.rules.element_payment,

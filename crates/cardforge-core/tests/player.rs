@@ -347,7 +347,10 @@ fn a_standalone_zip_unpacks_into_a_playable_game() {
 
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
     let names: Vec<String> = zip.file_names().map(|n| n.unwrap().to_string()).collect();
-    assert!(names.iter().all(|n| n.starts_with("Five Realms/")), "{names:?}");
+    assert!(
+        names.iter().all(|n| n.starts_with("Five Realms/")),
+        "{names:?}"
+    );
     let mut exe_bytes = vec![];
     zip.by_name("Five Realms/Five Realms.exe")
         .unwrap()
@@ -360,8 +363,14 @@ fn a_standalone_zip_unpacks_into_a_playable_game() {
         .unwrap()
         .read_to_end(&mut game_bytes)
         .unwrap();
-    assert_eq!(game_bytes, std::fs::read(&game).unwrap(), "the game is packed unchanged");
-    assert!(names.iter().any(|n| n.starts_with("Five Realms/builtin/effects/") && n.ends_with(".json")));
+    assert_eq!(
+        game_bytes,
+        std::fs::read(&game).unwrap(),
+        "the game is packed unchanged"
+    );
+    assert!(names
+        .iter()
+        .any(|n| n.starts_with("Five Realms/builtin/effects/") && n.ends_with(".json")));
     assert!(names.contains(&"Five Realms/README.txt".to_string()));
 
     // Unpacked, the folder finds its own game, which installs and opens.
@@ -435,7 +444,11 @@ fn a_players_deck_keeps_its_leader_across_an_update() {
         )
         .unwrap();
     assert_eq!(mine.deck.leader_id.as_deref(), Some(leader.as_str()));
-    assert!(lib.check_deck(&g.id, &project, &mine.deck.id).unwrap().valid);
+    assert!(
+        lib.check_deck(&g.id, &project, &mine.deck.id)
+            .unwrap()
+            .valid
+    );
     drop(project);
 
     let v2 = author.publish("1.1.0", DeckMode::Builder);
@@ -459,8 +472,15 @@ fn a_players_deck_keeps_its_leader_across_an_update() {
     };
     assert_eq!(after.missing_cards, 0);
     let new_leader = after.deck.leader_id.clone().expect("leader kept");
-    assert_eq!(name_of(&project, &new_leader), premade_leader_name(&author, &premade));
-    assert!(lib.check_deck(&g.id, &project, &after.deck.id).unwrap().valid);
+    assert_eq!(
+        name_of(&project, &new_leader),
+        premade_leader_name(&author, &premade)
+    );
+    assert!(
+        lib.check_deck(&g.id, &project, &after.deck.id)
+            .unwrap()
+            .valid
+    );
 }
 
 fn premade_leader_name(author: &Author, deck: &decks::Deck) -> String {

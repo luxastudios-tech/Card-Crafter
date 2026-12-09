@@ -232,7 +232,13 @@ Zones are the places cards can be: deck, hand, field, discard pile, a command zo
 
 ### Turn phases
 
-An ordered list of phases, such as Start, Draw, Main, End. A game with no phases has one phase called "Turn". Phases matter because resources generate in a phase, cards are drawn in a phase, and abilities can trigger at the start of one. **Tapped cards untap when their controller's turn starts** is on by default.
+An ordered list of phases, such as Start, Draw, Main, End. Each phase can be **skipped on the first turn**: only on the first player's first turn ("the player going first cannot attack"), or on each player's first turn. A game with no phases has one phase called "Turn". Phases matter because resources generate in a phase, cards are drawn in a phase, and abilities can trigger at the start of one. **Tapped cards untap when their controller's turn starts** is on by default.
+
+### Starting the match
+
+- **Mulligans**: tick **Players may mulligan** to let each player, in turn order, shuffle their opening hand back and draw a new one before the first turn. Set the **most mulligans per player**, how many **cards fewer** each new hand has, and whether **the first mulligan is free**. The line under the settings spells out the hand sizes ("drawing 7, then 6 cards").
+- **Making up for going second**: **extra cards in the opening hand** and **extra starting** amounts of any resource for every player who does not go first.
+- **Opening deals**: move cards from the top of each deck to another zone before the first turn, optionally face down. This is how prize cards, life cards or shields work: add a zone such as "Prizes" under Zones, then **Add opening deal**.
 
 ### Drawing cards
 
@@ -249,6 +255,10 @@ Cards drawn by card effects are never limited by the draw limit.
 - **Players may reveal their own face-down cards on their turn** adds a **Reveal** button. With it off, only abilities turn cards face up.
 
 Whether a particular card goes face down is set on its card type (**Played**: face up, face down or player's choice) and can be overridden by a keyword. A face-down card is hidden from the opponent by the engine, and its abilities do not work until it is turned face up, except abilities marked "Can be used while face down" (traps).
+
+### Words for card states
+
+If your game says "Exhausted" instead of tapped, or "Set" instead of face down, type your words under **Words for card states**. The match log and the card badges on the test bench and the table use them. Leave a box empty to keep the usual word.
 
 ### Responding
 
@@ -267,7 +277,12 @@ State checks run after every action. Each one watches a number field: "a card in
 
 ### How the game is won
 
-Win conditions: a resource at or below a value loses (Health at 0), a resource at or above a value wins (10 victory points), and drawing from an empty deck loses. Custom win conditions can be written down but are not checked by the engine yet.
+Win conditions: a resource at or below a value loses (Health at 0), a resource at or above a value wins (10 victory points), and drawing from an empty deck loses. Two more are built from blocks:
+
+- **A player wins or loses when a condition is met**: build the condition with the same blocks as summoning requirements (count cards in a zone, have at least an amount of a resource or pool, whose turn it is, the phase, all/any/not, or a custom Lua condition). It is checked for every player after every action, with that player as "you". For example "you control at least 5 Dragons: you win", or "you have 0 cards in your deck and hand: you lose". Give it a reason to show, or the condition is described in words.
+- **The match ends after a number of turns**: every player's turns count. The winner is the player with the most of a resource you pick (victory points), or nobody (a draw). A tie is a draw.
+
+Custom win conditions described only in words are not checked by the engine.
 
 ### Deck building
 
