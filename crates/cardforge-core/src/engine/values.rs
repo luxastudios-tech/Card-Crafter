@@ -181,7 +181,40 @@ pub struct HeldAbility {
     pub params: Map<String, Value>,
 }
 
-/// The card's own abilities, then its keywords' behaviors.
+/// The card's type, if it still exists.
+fn type_of<'a>(def: &'a GameDef, inst: &CardInstance) -> Option<(&'a String, &'a CardTypeData)> {
+    let card = def.cards.get(&inst.card_id)?;
+    def.card_types
+        .get_key_value(&card.card_type_id)
+        .map(|(id, (_, t))| (id, t))
+}
+
+/// Wrap an ability; a card type whose abilities tap the card adds "tap
+/// this card" to the cost of every activated ability.
+fn held(
+    def: &GameDef,
+    inst: &CardInstance,
+    origin: AbilityOrigin,
+    a: &Ability,
+    params: Map<String, Value>,
+) -> HeldAbility {
+    let mut ability = a.clone();
+    if matches!(
+        ability.trigger,
+        crate::setup::ability::Trigger::Activated { .. }
+    ) && type_of(def, inst).is_some_and(|(_, t)| t.abilities_tap)
+    {
+        ability.cost.tap = true;
+    }
+    HeldAbility {
+        origin,
+        ability,
+        params,
+    }
+}
+
+/// The card's own abilities, then its card type's innate abilities, then
+/// its keywords' behaviors.
 pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     let mut out = vec![];
     // A face-down card's abilities do not work until it is turned face up.
@@ -190,23 +223,24 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     }
     if let Some(list) = def.card_abilities.get(&inst.card_id) {
         for a in list {
-            out.push(HeldAbility {
-                origin: AbilityOrigin::Card,
-                ability: a.clone(),
-                params: Map::new(),
-            });
+            out.push(held(def, inst, AbilityOrigin::Card, a, Map::new()));
+        }
+    }
+    if let Some((id, t)) = type_of(def, inst) {
+        for a in &t.abilities {
+            let origin = AbilityOrigin::CardType {
+                card_type: id.clone(),
+            };
+            out.push(held(def, inst, origin, a, Map::new()));
         }
     }
     for (id, values) in keywords(def, inst) {
         if let Some(b) = def.keyword(&id).and_then(|k| k.behavior.as_ref()) {
             for a in b {
-                out.push(HeldAbility {
-                    origin: AbilityOrigin::Keyword {
-                        keyword: id.clone(),
-                    },
-                    ability: a.clone(),
-                    params: values.clone(),
-                });
+                let origin = AbilityOrigin::Keyword {
+                    keyword: id.clone(),
+                };
+                out.push(held(def, inst, origin, a, values.clone()));
             }
         }
     }
@@ -214,31 +248,38 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
 }
 
 /// The abilities a player may use or see on the card now: its abilities,
-/// or for a face-down card only the activated abilities that may be used
-/// while face down.
+/// or for a face-down card only the activated abilities (its own or its
+/// type's) that may be used while face down.
 pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     if !inst.face_down {
         return abilities(def, inst);
     }
-    def.card_abilities
+    let trap = |a: &&Ability| {
+        matches!(
+            a.trigger,
+            crate::setup::ability::Trigger::Activated {
+                from_face_down: true,
+                ..
+            }
+        )
+    };
+    let mut out: Vec<HeldAbility> = def
+        .card_abilities
         .get(&inst.card_id)
         .into_iter()
         .flatten()
-        .filter(|a| {
-            matches!(
-                a.trigger,
-                crate::setup::ability::Trigger::Activated {
-                    from_face_down: true,
-                    ..
-                }
-            )
-        })
-        .map(|a| HeldAbility {
-            origin: AbilityOrigin::Card,
-            ability: a.clone(),
-            params: Map::new(),
-        })
-        .collect()
+        .filter(trap)
+        .map(|a| held(def, inst, AbilityOrigin::Card, a, Map::new()))
+        .collect();
+    if let Some((id, t)) = type_of(def, inst) {
+        for a in t.abilities.iter().filter(trap) {
+            let origin = AbilityOrigin::CardType {
+                card_type: id.clone(),
+            };
+            out.push(held(def, inst, origin, a, Map::new()));
+        }
+    }
+    out
 }
 
 /// What the card costs in one resource, with cost changes applied (never below 0).

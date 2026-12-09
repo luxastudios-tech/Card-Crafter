@@ -179,6 +179,26 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
+                Some(o) if o.contains_key(ELEMENT_REF) => {
+                    let of = o
+                        .get(ELEMENT_REF)
+                        .and_then(|f| f.as_str())
+                        .unwrap_or(REF_THIS);
+                    let pick = ex
+                        .decisions
+                        .get(&element_decision_key(of))
+                        .copied()
+                        .unwrap_or(0);
+                    self.resolve_ref(of, ex)
+                        .iter()
+                        .find_map(|t| match t {
+                            TargetValue::Card { instance } => self.s.instances.get(instance),
+                            TargetValue::Player { .. } => None,
+                        })
+                        .map(|i| values::elements(self.def, i))
+                        .and_then(|els| els.get(pick).or(els.first()).cloned())
+                        .map(Value::from)
+                }
                 _ => Some(v.clone()),
             };
             if let Some(r) = resolved {

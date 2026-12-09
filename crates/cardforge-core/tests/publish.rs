@@ -288,7 +288,10 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
     assert!(installed
         .decks
         .iter()
-        .all(|id| decks::get(installed.project.db(), id).unwrap().leader_id.is_some()));
+        .all(|id| decks::get(installed.project.db(), id)
+            .unwrap()
+            .leader_id
+            .is_some()));
     let game = Game::new(
         def,
         MatchSetup {
@@ -464,7 +467,11 @@ fn checks_block_a_publish_and_nothing_is_written() {
     let mut req = request(&project);
     req.game_id = "Bad Id".into();
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
-    assert!(c.errors.iter().any(|e| e.contains("Bad Id")), "{:?}", c.errors);
+    assert!(
+        c.errors.iter().any(|e| e.contains("Bad Id")),
+        "{:?}",
+        c.errors
+    );
     req.game_id = "studio.five-realms".into();
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
     assert!(c.ok(), "{:?}", c.errors);
@@ -521,7 +528,10 @@ fn checks_block_a_publish_and_nothing_is_written() {
         c.errors
     );
     let d = publish::defaults(&project).unwrap();
-    assert!(!d.game_id_editable, "the id is fixed after the first publish");
+    assert!(
+        !d.game_id_editable,
+        "the id is fixed after the first publish"
+    );
     assert_eq!(d.request.version, "1.0.1");
     assert_eq!(d.previous_version.as_deref(), Some("1.0.0"));
     assert_eq!(d.request.decks, req.decks, "the deck choice is remembered");

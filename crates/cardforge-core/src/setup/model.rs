@@ -110,6 +110,15 @@ pub struct CardTypeData {
     /// player chooses. A keyword on the card can change it.
     #[serde(skip_serializing_if = "PlayFace::is_up")]
     pub play_face: PlayFace,
+    /// Innate abilities: every card of this type has them, on top of its
+    /// own abilities and its keywords' behaviors (for example "Tap: add one
+    /// of this card's element" on a Land, or how a Unit attacks and blocks).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub abilities: Vec<crate::setup::ability::Ability>,
+    /// Using any activated ability of a card of this type taps the card, so
+    /// it must be untapped to use one (each ability can also ask for it).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub abilities_tap: bool,
 }
 
 /// How a card is put into play: face up, face down, or the player's choice.
@@ -135,6 +144,11 @@ pub struct TypeRestrictions {
     pub max_copies_per_deck: Option<u32>,
     /// Zone ids cards of this type may be played to. Empty means no restriction.
     pub play_zones: Vec<String>,
+    /// How many cards of this type each player may play per turn (such as
+    /// one Land a turn). None: no limit. Effects that put cards into play
+    /// without playing them do not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_plays_per_turn: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

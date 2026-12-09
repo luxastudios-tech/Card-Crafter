@@ -3,20 +3,36 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::export::{
+    self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult,
+};
 use cardforge_core::addons::library::Library;
-use cardforge_core::publish;
-use cardforge_core::addons::update::{self as addon_update, RemovalReport, UpdateOptions, UpdatePlan, UpdateReport};
-use cardforge_core::addons::export::{self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult};
-use cardforge_core::addons::{self, install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo}, manifest::AddonType, package, AddonReport};
+use cardforge_core::addons::update::{
+    self as addon_update, RemovalReport, UpdateOptions, UpdatePlan, UpdateReport,
+};
+use cardforge_core::addons::{
+    self,
+    install::{self as addon_install, InstallOptions, InstallPlan, InstallReport, InstalledInfo},
+    manifest::AddonType,
+    package, AddonReport,
+};
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
-use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
+use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
-use cardforge_core::project::{self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport};
+use cardforge_core::project::{
+    self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport,
+};
+use cardforge_core::publish;
 use cardforge_core::scripting::{Limits, Sandbox, API_VERSION};
-use cardforge_core::setup::{self, cards, model::{Card, GameRules, SetupItem, SetupKind}, refs::Usage, ruleset, ItemInput, SetupSnapshot};
+use cardforge_core::setup::{
+    self, cards,
+    model::{Card, GameRules, SetupItem, SetupKind},
+    refs::Usage,
+    ruleset, ItemInput, SetupSnapshot,
+};
 use cardforge_core::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -69,15 +85,27 @@ pub struct SettingsPatch {
 
 #[tauri::command]
 pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<AppConfig> {
-    for dir in [&patch.projects_directory, &patch.custom_effects_directory, &patch.addon_library_directory].into_iter().flatten() {
+    for dir in [
+        &patch.projects_directory,
+        &patch.custom_effects_directory,
+        &patch.addon_library_directory,
+    ]
+    .into_iter()
+    .flatten()
+    {
         if dir.as_os_str().is_empty() || !dir.is_absolute() {
-            return Err(CoreError::Validation(format!("\"{}\" must be a full folder path", dir.display())));
+            return Err(CoreError::Validation(format!(
+                "\"{}\" must be a full folder path",
+                dir.display()
+            )));
         }
         std::fs::create_dir_all(dir).map_err(|e| CoreError::io(dir, e))?;
     }
     if let Some(k) = patch.backups_keep {
         if !(1..=1000).contains(&k) {
-            return Err(CoreError::Validation("backups to keep must be between 1 and 1000".into()));
+            return Err(CoreError::Validation(
+                "backups to keep must be between 1 and 1000".into(),
+            ));
         }
     }
     state.update_config(|c| {
@@ -132,7 +160,11 @@ fn view(p: &Project) -> CoreResult<ProjectView> {
 
 fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
-    let (id, root, name) = (p.id().to_string(), p.root().to_path_buf(), p.manifest().name.clone());
+    let (id, root, name) = (
+        p.id().to_string(),
+        p.root().to_path_buf(),
+        p.manifest().name.clone(),
+    );
     // Replacing the previous project drops it, which closes it and releases its lock.
     *state.project() = Some(p);
     state.update_config(|c| c.touch_recent(&id, &root, &name))?;
@@ -140,7 +172,12 @@ fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
 }
 
 #[tauri::command]
-pub fn create_project(state: State<'_, AppState>, name: String, description: String, include_demo: Option<bool>) -> Cmd<ProjectView> {
+pub fn create_project(
+    state: State<'_, AppState>,
+    name: String,
+    description: String,
+    include_demo: Option<bool>,
+) -> Cmd<ProjectView> {
     let dir = state.config().projects_directory.clone();
     *state.project() = None;
     let mut p = Project::create(&dir, &name, &description)?;
@@ -148,7 +185,9 @@ pub fn create_project(state: State<'_, AppState>, name: String, description: Str
         if let Err(e) = setup::demo::add(&p).and_then(|_| decks::add_demo(&p)) {
             // The project itself is fine; report the demo problem without failing creation.
             tracing::warn!(error = %e, "could not add demo content");
-            p.open_report.warnings.push(format!("the demo content could not be added: {e}"));
+            p.open_report
+                .warnings
+                .push(format!("the demo content could not be added: {e}"));
         }
         sync_addons(&mut p);
     }
@@ -165,7 +204,13 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
         }
     }
     *state.project() = None;
-    let p = Project::open(&path, OpenOptions { backup_on_open: backups.on_open, keep_backups: backups.keep })?;
+    let p = Project::open(
+        &path,
+        OpenOptions {
+            backup_on_open: backups.on_open,
+            keep_backups: backups.keep,
+        },
+    )?;
     install_project(&state, p)
 }
 
@@ -182,12 +227,20 @@ pub fn current_project(state: State<'_, AppState>) -> Cmd<Option<ProjectView>> {
 }
 
 #[tauri::command]
-pub fn update_project(state: State<'_, AppState>, name: Option<String>, description: Option<String>) -> Cmd<ProjectView> {
+pub fn update_project(
+    state: State<'_, AppState>,
+    name: Option<String>,
+    description: Option<String>,
+) -> Cmd<ProjectView> {
     let v = state.with_project(|p| {
         p.update_details(name.as_deref(), description.as_deref())?;
         view(p)
     })?;
-    let (id, root, name) = (v.summary.id.clone(), v.summary.path.clone(), v.summary.name.clone());
+    let (id, root, name) = (
+        v.summary.id.clone(),
+        v.summary.path.clone(),
+        v.summary.name.clone(),
+    );
     state.update_config(|c| {
         if c.recent_projects.iter().any(|r| r.id == id) {
             c.touch_recent(&id, &root, &name)
@@ -197,7 +250,11 @@ pub fn update_project(state: State<'_, AppState>, name: Option<String>, descript
 }
 
 #[tauri::command]
-pub fn duplicate_project(state: State<'_, AppState>, path: PathBuf, new_name: String) -> Cmd<ProjectSummary> {
+pub fn duplicate_project(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    new_name: String,
+) -> Cmd<ProjectSummary> {
     let dir = state.config().projects_directory.clone();
     project::duplicate(&path, &dir, &new_name)
 }
@@ -236,9 +293,27 @@ pub fn import_assets(
     state.with_project(|p| {
         Ok(paths
             .into_iter()
-            .map(|src| match assets::import(p, &src, kind, ImportOptions { on_conflict, allow_duplicate }) {
-                Ok(o) => ImportResult { source: src, outcome: Some(o), error: None },
-                Err(e) => ImportResult { source: src, outcome: None, error: Some(e) },
+            .map(|src| {
+                match assets::import(
+                    p,
+                    &src,
+                    kind,
+                    ImportOptions {
+                        on_conflict,
+                        allow_duplicate,
+                    },
+                ) {
+                    Ok(o) => ImportResult {
+                        source: src,
+                        outcome: Some(o),
+                        error: None,
+                    },
+                    Err(e) => ImportResult {
+                        source: src,
+                        outcome: None,
+                        error: Some(e),
+                    },
+                }
             })
             .collect())
     })
@@ -272,17 +347,31 @@ pub fn create_backup(state: State<'_, AppState>) -> Cmd<PathBuf> {
 /// Restore the open project from one of its backups. The project is closed,
 /// restored (current data saved to a pre-restore backup first), then reopened.
 #[tauri::command]
-pub fn restore_backup(state: State<'_, AppState>, backup_path: PathBuf, confirmed: bool) -> Cmd<ProjectView> {
+pub fn restore_backup(
+    state: State<'_, AppState>,
+    backup_path: PathBuf,
+    confirmed: bool,
+) -> Cmd<ProjectView> {
     let root = state.with_project(|p| Ok(p.root().to_path_buf()))?;
     if !backup_path.starts_with(root.join("backups")) {
-        return Err(CoreError::Validation("backup must be inside this project's backups folder".into()));
+        return Err(CoreError::Validation(
+            "backup must be inside this project's backups folder".into(),
+        ));
     }
     if !confirmed {
-        return Err(CoreError::Cancelled("restoring a backup needs confirmation".into()));
+        return Err(CoreError::Cancelled(
+            "restoring a backup needs confirmation".into(),
+        ));
     }
     *state.project() = None;
     let restore = backup::restore_backup(&root, &backup_path, true);
-    let reopened = Project::open(&root, OpenOptions { backup_on_open: false, keep_backups: 1 })?;
+    let reopened = Project::open(
+        &root,
+        OpenOptions {
+            backup_on_open: false,
+            keep_backups: 1,
+        },
+    )?;
     let v = install_project(&state, reopened)?;
     restore?;
     Ok(v)
@@ -296,7 +385,10 @@ pub fn export_project(state: State<'_, AppState>, dest_file: PathBuf) -> Cmd<Pat
 #[tauri::command]
 pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<ProjectSummary> {
     let dir = state.config().projects_directory.clone();
-    let mut ids: Vec<String> = project::list(&dir)?.into_iter().filter_map(|l| l.summary.map(|s| s.id)).collect();
+    let mut ids: Vec<String> = project::list(&dir)?
+        .into_iter()
+        .filter_map(|l| l.summary.map(|s| s.id))
+        .collect();
     ids.extend(state.config().recent_projects.iter().map(|r| r.id.clone()));
     backup::import_project(&archive, &dir, &ids)
 }
@@ -306,7 +398,10 @@ fn registry(state: &AppState) -> Cmd<Registry> {
     if let Some(p) = state.project().as_ref() {
         sources.push((EffectSource::Project, p.root().join("effects")));
     }
-    sources.push((EffectSource::Custom, state.config().custom_effects_directory.clone()));
+    sources.push((
+        EffectSource::Custom,
+        state.config().custom_effects_directory.clone(),
+    ));
     let sandbox = Sandbox::new(Limits::default())?;
     Ok(extensions::discover(&sources, &sandbox))
 }
@@ -318,7 +413,9 @@ pub fn discover_effects(state: State<'_, AppState>) -> Cmd<Registry> {
 
 /// Every effect the editor can offer (built-in and usable Lua effects).
 #[tauri::command]
-pub fn effect_library(state: State<'_, AppState>) -> Cmd<Vec<cardforge_core::effects::library::LibraryEffect>> {
+pub fn effect_library(
+    state: State<'_, AppState>,
+) -> Cmd<Vec<cardforge_core::effects::library::LibraryEffect>> {
     Ok(cardforge_core::effects::library::build(&registry(&state)?))
 }
 
@@ -360,19 +457,28 @@ fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
 }
 
 /// Run `f` on the bench match of the open project.
-fn with_bench<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
+fn with_bench<T>(
+    state: &AppState,
+    f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
+) -> CoreResult<T> {
     state.with_project(|p| {
         let mut guard = bench_guard(state);
         match guard.as_mut() {
             Some(b) if b.project_id == p.summary().id => f(b, p),
-            _ => Err(CoreError::NotFound("no test match is running; start one first".into())),
+            _ => Err(CoreError::NotFound(
+                "no test match is running; start one first".into(),
+            )),
         }
     })
 }
 
 /// Start a developer (hotseat) match on the open project.
 #[tauri::command]
-pub fn start_test_match(state: State<'_, AppState>, setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
+pub fn start_test_match(
+    state: State<'_, AppState>,
+    setup: BenchSetup,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
     let reg = registry(&state)?;
     let bench = state.with_project(|p| Bench::start(p, &reg, setup))?;
     let view = bench.view(viewer, None)?;
@@ -392,7 +498,12 @@ pub fn test_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Option
 
 /// Run a command for a player; a refused command comes back as `error`.
 #[tauri::command]
-pub fn test_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer) -> Cmd<BenchView> {
+pub fn test_match_command(
+    state: State<'_, AppState>,
+    player: usize,
+    command: Command,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
     with_bench(&state, |b, _| b.apply(player, command, viewer))
 }
 
@@ -424,12 +535,17 @@ fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn with_table<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
+fn with_table<T>(
+    state: &AppState,
+    f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
+) -> CoreResult<T> {
     state.with_project(|p| {
         let mut guard = table_guard(state);
         match guard.as_mut() {
             Some(b) if b.project_id == p.summary().id => f(b, p),
-            _ => Err(CoreError::NotFound("no match is running on the table; start one first".into())),
+            _ => Err(CoreError::NotFound(
+                "no match is running on the table; start one first".into(),
+            )),
         }
     })
 }
@@ -437,7 +553,11 @@ fn with_table<T>(state: &AppState, f: impl FnOnce(&mut Bench, &mut Project) -> C
 /// Start a match on the game table: a hotseat match (`developer: false`)
 /// or a developer test match.
 #[tauri::command]
-pub fn start_table_match(state: State<'_, AppState>, setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
+pub fn start_table_match(
+    state: State<'_, AppState>,
+    setup: BenchSetup,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
     let reg = registry(&state)?;
     let table = state.with_project(|p| {
         let t = Bench::start(p, &reg, setup)?;
@@ -491,7 +611,13 @@ pub fn table_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Optio
 }
 
 #[tauri::command]
-pub fn table_match_command(state: State<'_, AppState>, player: usize, command: Command, viewer: Viewer, version: Option<usize>) -> Cmd<BenchView> {
+pub fn table_match_command(
+    state: State<'_, AppState>,
+    player: usize,
+    command: Command,
+    viewer: Viewer,
+    version: Option<usize>,
+) -> Cmd<BenchView> {
     with_table(&state, |b, p| {
         let v = b.apply_at(player, command, viewer, version)?;
         if v.error.is_none() {
@@ -562,22 +688,39 @@ pub fn get_setup(state: State<'_, AppState>) -> Cmd<SetupSnapshot> {
 }
 
 #[tauri::command]
-pub fn save_setup_item(state: State<'_, AppState>, kind: SetupKind, item: ItemInput) -> Cmd<SetupItem> {
+pub fn save_setup_item(
+    state: State<'_, AppState>,
+    kind: SetupKind,
+    item: ItemInput,
+) -> Cmd<SetupItem> {
     state.with_project(|p| setup::save_item(p, kind, item))
 }
 
 #[tauri::command]
-pub fn setup_item_usages(state: State<'_, AppState>, kind: SetupKind, id: String) -> Cmd<Vec<Usage>> {
+pub fn setup_item_usages(
+    state: State<'_, AppState>,
+    kind: SetupKind,
+    id: String,
+) -> Cmd<Vec<Usage>> {
     state.with_project(|p| setup::usages(p.db(), kind, &id))
 }
 
 #[tauri::command]
-pub fn delete_setup_item(state: State<'_, AppState>, kind: SetupKind, id: String, confirmed: bool) -> Cmd<setup::DeleteReport> {
+pub fn delete_setup_item(
+    state: State<'_, AppState>,
+    kind: SetupKind,
+    id: String,
+    confirmed: bool,
+) -> Cmd<setup::DeleteReport> {
     state.with_project(|p| setup::delete_item(p, kind, &id, confirmed))
 }
 
 #[tauri::command]
-pub fn reorder_setup_items(state: State<'_, AppState>, kind: SetupKind, ids: Vec<String>) -> Cmd<()> {
+pub fn reorder_setup_items(
+    state: State<'_, AppState>,
+    kind: SetupKind,
+    ids: Vec<String>,
+) -> Cmd<()> {
     state.with_project(|p| setup::reorder(p, kind, &ids))
 }
 
@@ -597,7 +740,10 @@ pub fn add_demo_content(state: State<'_, AppState>) -> Cmd<ruleset::ImportReport
 }
 
 #[tauri::command]
-pub fn remove_demo_content(state: State<'_, AppState>, confirmed: bool) -> Cmd<setup::demo::RemovalReport> {
+pub fn remove_demo_content(
+    state: State<'_, AppState>,
+    confirmed: bool,
+) -> Cmd<setup::demo::RemovalReport> {
     state.with_project(|p| {
         let report = setup::demo::remove(p, confirmed)?;
         decks::remove_demo(p)?;
@@ -651,7 +797,11 @@ pub fn plan_addon_install(state: State<'_, AppState>, path: PathBuf) -> Cmd<Inst
 
 /// Runs the install and rolls it back, so the person sees exactly what would change.
 #[tauri::command]
-pub fn preview_addon_install(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
+pub fn preview_addon_install(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    options: InstallOptions,
+) -> Cmd<InstallReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
     let lib = library(&state, &sandbox);
@@ -659,7 +809,11 @@ pub fn preview_addon_install(state: State<'_, AppState>, path: PathBuf, options:
 }
 
 #[tauri::command]
-pub fn install_addon(state: State<'_, AppState>, path: PathBuf, options: InstallOptions) -> Cmd<InstallReport> {
+pub fn install_addon(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    options: InstallOptions,
+) -> Cmd<InstallReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
     let lib = library(&state, &sandbox);
@@ -681,14 +835,22 @@ pub fn plan_addon_update(state: State<'_, AppState>, path: PathBuf) -> Cmd<Updat
 
 /// Runs the update and rolls it back, so the person sees exactly what would change.
 #[tauri::command]
-pub fn preview_addon_update(state: State<'_, AppState>, path: PathBuf, options: UpdateOptions) -> Cmd<UpdateReport> {
+pub fn preview_addon_update(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    options: UpdateOptions,
+) -> Cmd<UpdateReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
     state.with_project(|p| addon_update::preview(p, &pkg, &sandbox, &options))
 }
 
 #[tauri::command]
-pub fn update_addon(state: State<'_, AppState>, path: PathBuf, options: UpdateOptions) -> Cmd<UpdateReport> {
+pub fn update_addon(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    options: UpdateOptions,
+) -> Cmd<UpdateReport> {
     let pkg = read_addon(&path)?;
     let sandbox = addon_sandbox()?;
     state.with_project(|p| addon_update::update(p, &pkg, &sandbox, &options))
@@ -701,7 +863,11 @@ pub fn addon_removal_preview(state: State<'_, AppState>, addon_id: String) -> Cm
 }
 
 #[tauri::command]
-pub fn remove_addon(state: State<'_, AppState>, addon_id: String, confirmed: bool) -> Cmd<RemovalReport> {
+pub fn remove_addon(
+    state: State<'_, AppState>,
+    addon_id: String,
+    confirmed: bool,
+) -> Cmd<RemovalReport> {
     state.with_project(|p| addon_update::remove(p, &addon_id, confirmed))
 }
 
@@ -721,7 +887,11 @@ pub fn plan_addon_export(state: State<'_, AppState>, request: ExportRequest) -> 
 
 /// Writes the addon (to the project's exports folder unless a file is chosen).
 #[tauri::command]
-pub fn export_addon(state: State<'_, AppState>, request: ExportRequest, dest_file: Option<PathBuf>) -> Cmd<ExportResult> {
+pub fn export_addon(
+    state: State<'_, AppState>,
+    request: ExportRequest,
+    dest_file: Option<PathBuf>,
+) -> Cmd<ExportResult> {
     let reg = registry(&state)?;
     let sandbox = addon_sandbox()?;
     state.with_project(|p| addon_export::export(p, &reg, &sandbox, &request, dest_file.as_deref()))
@@ -770,7 +940,10 @@ pub fn create_project_from_addon(
         }
     };
     let project = install_project(&state, p)?;
-    Ok(AddonProjectView { project, install: report })
+    Ok(AddonProjectView {
+        project,
+        install: report,
+    })
 }
 
 #[tauri::command]
@@ -790,13 +963,25 @@ pub struct RulesetPreview {
 #[tauri::command]
 pub fn preview_ruleset(file: PathBuf) -> Cmd<RulesetPreview> {
     let f = ruleset::read_file(&file)?;
-    Ok(RulesetPreview { name: f.name, exported_with: f.exported_with, item_count: f.items.len(), has_rules: f.rules.is_some() })
+    Ok(RulesetPreview {
+        name: f.name,
+        exported_with: f.exported_with,
+        item_count: f.items.len(),
+        has_rules: f.rules.is_some(),
+    })
 }
 
 #[tauri::command]
-pub fn import_ruleset(state: State<'_, AppState>, file: PathBuf, options: ruleset::ImportOptions, confirmed: bool) -> Cmd<ruleset::ImportReport> {
+pub fn import_ruleset(
+    state: State<'_, AppState>,
+    file: PathBuf,
+    options: ruleset::ImportOptions,
+    confirmed: bool,
+) -> Cmd<ruleset::ImportReport> {
     if (options.replace_existing || options.replace_rules) && !confirmed {
-        return Err(CoreError::Cancelled("replacing existing setup needs confirmation".into()));
+        return Err(CoreError::Cancelled(
+            "replacing existing setup needs confirmation".into(),
+        ));
     }
     let f = ruleset::read_file(&file)?;
     state.with_project(|p| ruleset::import(p, &f, options))
@@ -836,8 +1021,18 @@ pub fn delete_deck(state: State<'_, AppState>, id: String, confirmed: bool) -> C
 
 /// Check cards against the deck rules (a saved deck, or the editor's draft).
 #[tauri::command]
-pub fn check_deck_cards(state: State<'_, AppState>, cards: Vec<decks::DeckEntry>, leader_id: Option<String>) -> Cmd<DeckReport> {
-    state.with_project(|p| Ok(decks::check(&setup::refs::State::load(&p.db().conn())?, &cards, leader_id.as_deref())))
+pub fn check_deck_cards(
+    state: State<'_, AppState>,
+    cards: Vec<decks::DeckEntry>,
+    leader_id: Option<String>,
+) -> Cmd<DeckReport> {
+    state.with_project(|p| {
+        Ok(decks::check(
+            &setup::refs::State::load(&p.db().conn())?,
+            &cards,
+            leader_id.as_deref(),
+        ))
+    })
 }
 
 #[tauri::command]
@@ -884,7 +1079,11 @@ pub fn duplicate_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<Vec<
 }
 
 #[tauri::command]
-pub fn bulk_edit_cards(state: State<'_, AppState>, ids: Vec<String>, edit: cards::BulkEdit) -> Cmd<cards::BulkReport> {
+pub fn bulk_edit_cards(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    edit: cards::BulkEdit,
+) -> Cmd<cards::BulkReport> {
     state.with_project(|p| cards::bulk_edit(p, &ids, &edit))
 }
 
@@ -899,7 +1098,11 @@ pub fn restore_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize>
 }
 
 #[tauri::command]
-pub fn delete_cards_forever(state: State<'_, AppState>, ids: Vec<String>, confirmed: bool) -> Cmd<usize> {
+pub fn delete_cards_forever(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    confirmed: bool,
+) -> Cmd<usize> {
     state.with_project(|p| cards::delete_forever(p, &ids, confirmed))
 }
 
@@ -916,7 +1119,12 @@ pub enum CardFileFormat {
 }
 
 #[tauri::command]
-pub fn export_cards(state: State<'_, AppState>, query: cards::CardQuery, format: CardFileFormat, dest_file: PathBuf) -> Cmd<usize> {
+pub fn export_cards(
+    state: State<'_, AppState>,
+    query: cards::CardQuery,
+    format: CardFileFormat,
+    dest_file: PathBuf,
+) -> Cmd<usize> {
     state.with_project(|p| match format {
         CardFileFormat::Json => setup::card_io::export_json(p, &query, &dest_file),
         CardFileFormat::Csv => setup::card_io::export_csv(p, &query, &dest_file),
@@ -924,9 +1132,19 @@ pub fn export_cards(state: State<'_, AppState>, query: cards::CardQuery, format:
 }
 
 #[tauri::command]
-pub fn import_cards(state: State<'_, AppState>, file: PathBuf, options: setup::card_io::CardImportOptions, confirmed: bool) -> Cmd<setup::card_io::CardImportReport> {
-    if options.commit && options.on_conflict == setup::card_io::ConflictPolicy::Replace && !confirmed {
-        return Err(CoreError::Cancelled("replacing existing cards needs confirmation".into()));
+pub fn import_cards(
+    state: State<'_, AppState>,
+    file: PathBuf,
+    options: setup::card_io::CardImportOptions,
+    confirmed: bool,
+) -> Cmd<setup::card_io::CardImportReport> {
+    if options.commit
+        && options.on_conflict == setup::card_io::ConflictPolicy::Replace
+        && !confirmed
+    {
+        return Err(CoreError::Cancelled(
+            "replacing existing cards needs confirmation".into(),
+        ));
     }
     state.with_project(|p| setup::card_io::import(p, &file, options))
 }
@@ -939,27 +1157,47 @@ pub fn publish_template(state: State<'_, AppState>, id: String, note: String) ->
 }
 
 #[tauri::command]
-pub fn template_versions(state: State<'_, AppState>, id: String) -> Cmd<Vec<setup::templates::VersionSummary>> {
+pub fn template_versions(
+    state: State<'_, AppState>,
+    id: String,
+) -> Cmd<Vec<setup::templates::VersionSummary>> {
     state.with_project(|p| setup::templates::versions(p.db(), &id))
 }
 
 #[tauri::command]
-pub fn get_template_version(state: State<'_, AppState>, id: String, version: u32) -> Cmd<setup::model::TemplateVersion> {
+pub fn get_template_version(
+    state: State<'_, AppState>,
+    id: String,
+    version: u32,
+) -> Cmd<setup::model::TemplateVersion> {
     state.with_project(|p| setup::templates::get_version(p.db(), &id, version))
 }
 
 #[tauri::command]
-pub fn template_update_preview(state: State<'_, AppState>, id: String, version: u32) -> Cmd<setup::templates::UpdatePreview> {
+pub fn template_update_preview(
+    state: State<'_, AppState>,
+    id: String,
+    version: u32,
+) -> Cmd<setup::templates::UpdatePreview> {
     state.with_project(|p| setup::templates::update_preview(p.db(), &id, version))
 }
 
 #[tauri::command]
-pub fn apply_template_version(state: State<'_, AppState>, id: String, version: u32, card_ids: Option<Vec<String>>) -> Cmd<usize> {
+pub fn apply_template_version(
+    state: State<'_, AppState>,
+    id: String,
+    version: u32,
+    card_ids: Option<Vec<String>>,
+) -> Cmd<usize> {
     state.with_project(|p| setup::templates::apply_version(p, &id, version, card_ids.as_deref()))
 }
 
 #[tauri::command]
-pub fn restore_template_version(state: State<'_, AppState>, id: String, version: u32) -> Cmd<SetupItem> {
+pub fn restore_template_version(
+    state: State<'_, AppState>,
+    id: String,
+    version: u32,
+) -> Cmd<SetupItem> {
     state.with_project(|p| setup::templates::restore_version(p, &id, version))
 }
 
@@ -997,7 +1235,10 @@ pub fn publish_defaults(state: State<'_, AppState>) -> Cmd<PublishScreen> {
 
 /// What stops a publish of these choices; writes nothing.
 #[tauri::command]
-pub fn check_publish(state: State<'_, AppState>, request: publish::PublishRequest) -> Cmd<publish::PublishCheck> {
+pub fn check_publish(
+    state: State<'_, AppState>,
+    request: publish::PublishRequest,
+) -> Cmd<publish::PublishCheck> {
     let key = key_store(&state).load()?;
     let reg = registry(&state)?;
     state.with_project(|p| publish::check(p, &reg, key.as_ref(), &request))
@@ -1005,7 +1246,10 @@ pub fn check_publish(state: State<'_, AppState>, request: publish::PublishReques
 
 /// Make the publisher key (once).
 #[tauri::command]
-pub fn create_publisher_key(state: State<'_, AppState>, name: String) -> Cmd<publish::key::KeyInfo> {
+pub fn create_publisher_key(
+    state: State<'_, AppState>,
+    name: String,
+) -> Cmd<publish::key::KeyInfo> {
     Ok(key_store(&state).create(&name)?.info())
 }
 
@@ -1015,12 +1259,18 @@ pub fn rename_publisher(state: State<'_, AppState>, name: String) -> Cmd<publish
 }
 
 #[tauri::command]
-pub fn backup_publisher_key(state: State<'_, AppState>, dest_file: PathBuf) -> Cmd<publish::key::KeyInfo> {
+pub fn backup_publisher_key(
+    state: State<'_, AppState>,
+    dest_file: PathBuf,
+) -> Cmd<publish::key::KeyInfo> {
     key_store(&state).backup(&dest_file)
 }
 
 #[tauri::command]
-pub fn restore_publisher_key(state: State<'_, AppState>, file: PathBuf) -> Cmd<publish::key::KeyInfo> {
+pub fn restore_publisher_key(
+    state: State<'_, AppState>,
+    file: PathBuf,
+) -> Cmd<publish::key::KeyInfo> {
     key_store(&state).restore(&file)
 }
 
@@ -1036,7 +1286,8 @@ pub fn publish_game(
         .ok_or_else(|| CoreError::Validation("make a publisher key first".into()))?;
     let reg = registry(&state)?;
     let sandbox = addon_sandbox()?;
-    state.with_project(|p| publish::publish(p, &reg, &sandbox, &key, &request, dest_file.as_deref()))
+    state
+        .with_project(|p| publish::publish(p, &reg, &sandbox, &key, &request, dest_file.as_deref()))
 }
 
 /// Open a `.cfgame` and report what it is, after every check. Changes nothing.

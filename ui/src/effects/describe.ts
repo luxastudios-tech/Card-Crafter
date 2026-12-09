@@ -323,7 +323,14 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `${t} loses ${keywordName(snap, p.keyword)}${dur}`;
     case "cardforge.modify-resource":
     case "cardforge.modify-pool": {
-      const what = s.effect === "cardforge.modify-pool" ? `${elementName(snap, p.element)} in their pool` : resourceName(snap, p.resource);
+      const el =
+        p.element && typeof p.element === "object" && "$element" in (p.element as object)
+          ? (() => {
+              const of = String((p.element as { $element: string }).$element);
+              return of === "this" ? "of this card's element" : `of ${possessive(refText(of, ctx, refs))} element`;
+            })()
+          : elementName(snap, p.element);
+      const what = s.effect === "cardforge.modify-pool" ? `${el} in their pool` : resourceName(snap, p.resource);
       const amount = v("amount");
       if (p.mode === "set") return `set ${possessive(t)} ${what} to ${amount}`;
       if (p.mode === "subtract") return playerVerb(t, `lose ${amount} ${what}`, `loses ${amount} ${what}`).replace("their pool", t === "you" ? "your pool" : "their pool");
@@ -383,6 +390,6 @@ export function describeAbility(a: Ability, ctx: DescribeContext): string {
   for (const t of a.targets ?? []) refs[t.key] = targetText(t, ctx);
   const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "");
   const cond = a.condition ? `, if ${conditionText(a.condition, ctx, refs)}` : "";
-  const body = stepsText(a.steps, ctx, refs);
+  const body = stepsText(a.steps, ctx, refs) + (a.tapAfter ? ", then tap this card" : "");
   return `${head}${cond}: ${body}.`;
 }

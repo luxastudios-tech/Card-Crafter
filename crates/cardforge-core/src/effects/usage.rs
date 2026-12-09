@@ -127,6 +127,11 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
         if let Some(p) = &t.element_payment {
             payment_uses(p, &format!("card type \"{}\"", item.name), &mut out);
         }
+        ability_uses(
+            &t.abilities,
+            &format!("card type \"{}\"", item.name),
+            &mut out,
+        );
     }
     for (item, r) in &state.requirements {
         condition_uses(

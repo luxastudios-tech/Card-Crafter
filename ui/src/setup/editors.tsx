@@ -566,6 +566,18 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
           disabled={disabled}
           onChange={(maxCopiesPerDeck) => onChange({ ...data, restrictions: { ...data.restrictions, maxCopiesPerDeck } })}
         />
+        <NumberInput
+          label="Plays per turn for each player (blank = no limit, such as 1 for lands)"
+          value={data.restrictions.maxPlaysPerTurn ?? null}
+          allowEmpty
+          min={0}
+          disabled={disabled}
+          onChange={(maxPlaysPerTurn) => {
+            const restrictions: CardTypeData["restrictions"] = { ...data.restrictions, maxPlaysPerTurn };
+            if (maxPlaysPerTurn === null) delete restrictions.maxPlaysPerTurn;
+            onChange({ ...data, restrictions });
+          }}
+        />
         <p className="small">Can be played to {data.restrictions.playZones.length === 0 && <span className="muted">(any zone)</span>}</p>
         <div className="row wrap">
           {snap.rules.zones.map((z) => (
@@ -598,11 +610,17 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
           </select>
         </label>
         {data.speed === "response" && !snap.rules.turn.responses?.enabled && <p className="muted small">Responding is off in Rules, so these cards are played like normal cards until it is turned on.</p>}
+      </fieldset>
+      <fieldset className="ability-block">
+        <legend>Innate abilities</legend>
+        <p className="muted small">
+          What every card of this type does or is, on top of its own abilities and keywords. For example, a Trap is always played face down, a Land taps to add one of its element, and a Unit attacks and blocks the way its abilities say (their targets set what it can attack or block).
+        </p>
         <label>
           Played
           <select aria-label="Played face up or down" value={data.playFace ?? "up"} disabled={disabled} onChange={(e) => onChange({ ...data, playFace: e.target.value === "up" ? undefined : (e.target.value as PlayFace) })}>
             <option value="up">Face up</option>
-            <option value="down">Face down (traps, hidden cards)</option>
+            <option value="down">Always face down (traps, hidden cards)</option>
             <option value="choice">Face up or face down, as the player chooses</option>
           </select>
         </label>
@@ -611,6 +629,13 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
         ) : (
           <p className="muted small">A keyword on a card can change this, for example a &quot;Hidden&quot; keyword set to face down.</p>
         )}
+        <Check
+          label="Using an ability taps the card (it must be untapped to use one)"
+          checked={!!data.abilitiesTap}
+          disabled={disabled}
+          onChange={() => onChange({ ...data, abilitiesTap: !data.abilitiesTap || undefined })}
+        />
+        <AbilityListEditor label="Innate abilities" value={data.abilities ?? []} snap={snap} disabled={disabled} onChange={(abilities) => onChange({ ...data, abilities: abilities.length ? abilities : undefined })} />
       </fieldset>
       {data.fields.some((f) => f.kind === "elementCost") && (
         <fieldset>

@@ -785,7 +785,10 @@ fn table_look_is_validated_and_its_images_are_in_use() {
     assert!(setup::save_rules(&p, &r).is_err());
     r.table.theme.font_family = Some("Georgia".into());
     r.table.card_back_asset_id = Some("missing".into());
-    assert!(setup::save_rules(&p, &r).is_err(), "the card back must exist");
+    assert!(
+        setup::save_rules(&p, &r).is_err(),
+        "the card back must exist"
+    );
 
     // A real image as card back and background: removing it is blocked.
     let file = d.path().join("back.png");
@@ -860,15 +863,37 @@ fn free_table_layout_round_trips_and_is_validated() {
     assert_eq!(snap.rules.table, r.table);
     assert_eq!(snap.rules.table.mode, TableMode::Free);
     let b = snap.rules.table.zones["field"].area_box.unwrap();
-    assert_eq!(b.mirrored(), TableBox { x: 20.0, y: 23.0, w: 70.0, h: 22.0 });
+    assert_eq!(
+        b.mirrored(),
+        TableBox {
+            x: 20.0,
+            y: 23.0,
+            w: 70.0,
+            h: 22.0
+        }
+    );
 
     let mut bad = r.clone();
-    bad.table.zones.get_mut("field").unwrap().area_box = Some(TableBox { x: 10.0, y: 10.0, w: 0.0, h: 5.0 });
-    assert!(setup::save_rules(&p, &bad).unwrap_err().to_string().contains("Field"));
+    bad.table.zones.get_mut("field").unwrap().area_box = Some(TableBox {
+        x: 10.0,
+        y: 10.0,
+        w: 0.0,
+        h: 5.0,
+    });
+    assert!(setup::save_rules(&p, &bad)
+        .unwrap_err()
+        .to_string()
+        .contains("Field"));
     let mut bad = r.clone();
     bad.table.layers.push(bad.table.layers[0].clone());
-    assert!(setup::save_rules(&p, &bad).unwrap_err().to_string().contains("unique id"));
+    assert!(setup::save_rules(&p, &bad)
+        .unwrap_err()
+        .to_string()
+        .contains("unique id"));
     let mut bad = r.clone();
     bad.table.layers.push(serde_json::from_value(json!({"id": "pic", "kind": "image", "assetId": "nope", "box": {"x": 0, "y": 0, "w": 10, "h": 10}})).unwrap());
-    assert!(setup::save_rules(&p, &bad).is_err(), "an image layer must use an existing asset");
+    assert!(
+        setup::save_rules(&p, &bad).is_err(),
+        "an image layer must use an existing asset"
+    );
 }

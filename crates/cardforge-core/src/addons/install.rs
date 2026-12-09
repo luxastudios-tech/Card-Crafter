@@ -1528,9 +1528,13 @@ pub(crate) fn item_ids(
     addon_id: &str,
 ) -> CoreResult<HashMap<(String, String), String>> {
     let conn = project.db().conn();
-    let mut st = conn.prepare("SELECT kind, item_key, item_id FROM addon_items WHERE addon_id = ?1")?;
+    let mut st =
+        conn.prepare("SELECT kind, item_key, item_id FROM addon_items WHERE addon_id = ?1")?;
     let rows = st.query_map([addon_id], |r| {
-        Ok(((r.get::<_, String>(0)?, r.get::<_, String>(1)?), r.get::<_, String>(2)?))
+        Ok((
+            (r.get::<_, String>(0)?, r.get::<_, String>(1)?),
+            r.get::<_, String>(2)?,
+        ))
     })?;
     let mut out = HashMap::new();
     for r in rows {

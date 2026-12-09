@@ -171,7 +171,11 @@ fn demo_decks_are_valid_under_the_demo_rules() {
         assert_eq!(report.size, if big { 60 } else { 30 }, "{}", d.name);
         // Every card fits the leader's elements.
         let leader = report.leader.as_ref().unwrap();
-        assert!(report.elements.iter().all(|e| leader.elements.contains(e)), "{}", d.name);
+        assert!(
+            report.elements.iter().all(|e| leader.elements.contains(e)),
+            "{}",
+            d.name
+        );
         if big {
             assert!((2..=3).contains(&leader.elements.len()), "{}", d.name);
         }
@@ -183,7 +187,10 @@ fn demo_decks_are_valid_under_the_demo_rules() {
     fire_deck.cards[0] = entry(&card_id(&p, "Brook Sprite"), 3);
     let state = State::load(&p.db().conn()).unwrap();
     let r = decks::check(&state, &fire_deck.cards, fire_deck.leader_id.as_deref());
-    assert!(r.problems.iter().any(|x| x.kind == ProblemKind::LeaderElement));
+    assert!(r
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::LeaderElement));
 
     // Editing a demo deck makes it the user's own, so removing the demo keeps it.
     let water = all.iter().find(|d| d.name == "Water demo deck").unwrap();
@@ -431,7 +438,10 @@ fn deck_files_round_trip_and_match_by_name() {
     decks::add_demo(&p).unwrap();
     let file = decks::export(&p, FIRE_DECK).unwrap();
     assert_eq!(file.format, "cardforge-deck");
-    assert_eq!(file.leader.as_ref().unwrap().name, "Pyra, the Undying Flame");
+    assert_eq!(
+        file.leader.as_ref().unwrap().name,
+        "Pyra, the Undying Flame"
+    );
     let json = serde_json::to_string(&file).unwrap();
     let back: DeckFile = serde_json::from_str(&json).unwrap();
 

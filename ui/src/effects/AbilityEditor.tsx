@@ -547,7 +547,7 @@ function CostEditor({ value, onChange, snap, disabled }: { value: Ability["cost"
       ))}
       <label className="check">
         <input type="checkbox" checked={!!value?.tap} disabled={disabled} onChange={(e) => setTap(e.target.checked)} />
-        Tap this card
+        Tap this card (it must be untapped to use this)
       </label>
     </div>
   );
@@ -652,6 +652,12 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       <fieldset className="ability-block">
         <legend>Do</legend>
         <StepsEditor steps={value.steps} scope={scope} disabled={disabled} onChange={(steps) => commit({ ...latest.current, steps })} />
+        {value.trigger.event !== "ongoing" && (
+          <label className="check">
+            <input type="checkbox" checked={!!value.tapAfter} disabled={disabled} onChange={(e) => onChange({ ...value, tapAfter: e.target.checked || undefined })} />
+            Then tap this card (after it resolves, even if it was not paid as a cost)
+          </label>
+        )}
       </fieldset>
       <div className="ability-preview">
         <p aria-label="Ability preview">{preview}</p>

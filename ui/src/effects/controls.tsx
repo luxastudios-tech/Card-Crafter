@@ -308,9 +308,22 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
       case "resource":
         input = <Pick label={label} value={str} empty={empty} options={resourceOptions(snap)} disabled={disabled} onChange={setStr} />;
         break;
-      case "element":
-        input = <Pick label={label} value={str} empty={empty} options={elementOptions(snap, true)} disabled={disabled} onChange={setStr} />;
+      case "element": {
+        // "One of a card's elements" is stored as {"$element": "<card>"}.
+        const ref = value && typeof value === "object" && "$element" in value ? String((value as { $element: string }).$element) : null;
+        const fromCards = scope.cardRefs.map((r) => ({ value: `@${r.value}`, label: r.value === "this" ? "This card's element (its player picks when it has several)" : `The element of: ${r.label}` }));
+        input = (
+          <Pick
+            label={label}
+            value={ref !== null ? `@${ref}` : str}
+            empty={empty}
+            options={[...fromCards, ...elementOptions(snap, true)]}
+            disabled={disabled}
+            onChange={(v) => (v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
+          />
+        );
         break;
+      }
       case "keyword":
         input = <Pick label={label} value={str} empty={empty} options={keywordOptions(snap)} disabled={disabled} onChange={setStr} />;
         break;

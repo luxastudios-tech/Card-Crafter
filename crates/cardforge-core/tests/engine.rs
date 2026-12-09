@@ -1416,7 +1416,13 @@ fn air_and_shadow_decks_play_differently() {
             .iter()
             .position(|o| matches!(o, view::OptionView::Card { instance, .. } if g.state().instances[instance].card_id == SKELETON))
             .unwrap();
-        g.apply(1, Command::Choose { options: vec![skeleton] }).unwrap();
+        g.apply(
+            1,
+            Command::Choose {
+                options: vec![skeleton],
+            },
+        )
+        .unwrap();
     }
     assert_eq!(
         (value(&g, ghoul, "attack"), value(&g, ghoul, "health")),

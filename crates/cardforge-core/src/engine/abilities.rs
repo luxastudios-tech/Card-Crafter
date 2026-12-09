@@ -551,6 +551,36 @@ impl Runner<'_> {
                 _ => break,
             }
         }
+        // Then, for "one of this card's elements", which element when the
+        // card has several.
+        for of in element_refs(&e.ability.steps) {
+            let key = element_decision_key(&of);
+            if of == REF_EACH || e.decisions.contains_key(&key) {
+                continue;
+            }
+            let card = match of.as_str() {
+                REF_THIS => e.source,
+                REF_TRIGGER => e.trigger_card,
+                k => e.targets.get(k).and_then(|t| {
+                    t.iter().find_map(|t| match t {
+                        TargetValue::Card { instance } => Some(*instance),
+                        TargetValue::Player { .. } => None,
+                    })
+                }),
+            };
+            let elements = card
+                .and_then(|c| self.s.instances.get(&c))
+                .map(|i| values::elements(self.def, i))
+                .unwrap_or_default();
+            if elements.len() < 2 {
+                continue;
+            }
+            let labels = elements.iter().map(|x| self.def.element_name(x)).collect();
+            let prompt = format!("{}: choose an element", self.ability_name(&e));
+            let player = e.controller;
+            self.ask_decision(e, player, prompt, key, labels);
+            return;
+        }
         if !matches!(e.ability.trigger, Trigger::Activated { .. }) {
             let card_id = e
                 .source
@@ -692,7 +722,7 @@ impl Runner<'_> {
         }
         match &e.origin {
             AbilityOrigin::Keyword { keyword } => self.def.keyword_name(keyword),
-            AbilityOrigin::Card => e
+            AbilityOrigin::Card | AbilityOrigin::CardType { .. } => e
                 .source
                 .and_then(|s| self.s.instances.get(&s))
                 .map(|i| format!("{}'s ability", self.def.card_name(&i.card_id)))
@@ -859,6 +889,16 @@ impl Runner<'_> {
         };
         let steps = e.ability.steps.clone();
         self.exec_steps(&steps, &ex);
+        if e.ability.tap_after {
+            let src = e
+                .source
+                .and_then(|s| self.s.instances.get(&s))
+                .filter(|i| self.is_play_zone(i.zone) && !i.tapped)
+                .map(|i| i.id);
+            if let Some(src) = src {
+                self.set_card_state(src, CardStateKind::Tapped, true);
+            }
+        }
         let card_id = e
             .source
             .and_then(|s| self.s.instances.get(&s))
