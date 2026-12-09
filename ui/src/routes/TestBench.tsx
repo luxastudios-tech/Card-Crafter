@@ -691,13 +691,20 @@ export function TestBench() {
   // The view changes with the seat when viewing as a player.
   useEffect(() => {
     if (!bench) return;
+    // Switching views quickly sends several requests; only the last one counts,
+    // or a slower earlier answer would show the view that was left.
+    let current = true;
     void (async () => {
       try {
-        setBench(await benchConnection.view(viewer));
+        const v = await benchConnection.view(viewer);
+        if (current) setBench(v);
       } catch (e) {
-        setError(errorMessage(e));
+        if (current) setError(errorMessage(e));
       }
     })();
+    return () => {
+      current = false;
+    };
   }, [seat, developerView]);
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
