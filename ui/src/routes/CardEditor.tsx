@@ -91,6 +91,8 @@ export function CardEditor() {
   const [templateChoice, setTemplateChoice] = useState<string | null>(null);
   const [layout, setLayout] = useState<Record<string, LayoutOverride>>({});
   const [reload, setReload] = useState(0);
+  /** Card packs: the card is in every player's collection from the start. */
+  const [unlockedDefault, setUnlockedDefault] = useState(true);
   const tabParam = search.get("tab") as CardTab | null;
   const [tab, setTab] = useState<CardTab>(TABS.some((t) => t.id === tabParam) ? tabParam! : "overview");
 
@@ -113,6 +115,7 @@ export function CardEditor() {
           setParked(c.parked ?? {});
           setTemplateChoice(c.templateId);
           setLayout(c.layout ?? {});
+          setUnlockedDefault(!(s.rules.packs?.lockedCards ?? []).includes(c.id));
         } else {
           const t = s.cardTypes.find((x) => x.id === search.get("type")) ?? s.cardTypes[0];
           setCard(null);
@@ -122,6 +125,7 @@ export function CardEditor() {
           setParked({});
           setTemplateChoice(null);
           setLayout({});
+          setUnlockedDefault(true);
         }
         setDropped([]);
         setTouched(false);
@@ -169,6 +173,19 @@ export function CardEditor() {
     setTouched(true);
   };
 
+  const packsOn = !!snap.rules.packs?.enabled;
+
+  /** Card packs: keep the rules' locked-card list in step with the checkbox. */
+  async function saveUnlocked(cardId: string) {
+    if (!packsOn) return;
+    const fresh = await api.getSetup();
+    const packs = fresh.rules.packs ?? { enabled: false };
+    const list = packs.lockedCards ?? [];
+    if (list.includes(cardId) === !unlockedDefault) return;
+    const lockedCards = unlockedDefault ? list.filter((x) => x !== cardId) : [...list, cardId];
+    await api.saveRules({ ...fresh.rules, packs: { ...packs, lockedCards } });
+  }
+
   async function save(e: FormEvent | null, then: "stay" | "new") {
     e?.preventDefault();
     setError(null);
@@ -180,6 +197,7 @@ export function CardEditor() {
     try {
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v) || Array.isArray(v)));
       const out = await api.saveCard({ id: card?.id ?? null, cardTypeId: typeId, name, values: clean, parked: card ? parked : null, templateId: templateChoice, layout });
+      await saveUnlocked(out.id);
       if (then === "new") {
         setSaved(`Saved "${out.name}".`);
         navigate(`/cards/new?type=${typeId}&after=${out.id}`);
@@ -335,6 +353,26 @@ export function CardEditor() {
               <>
                 {type?.data.description && <p className="muted small">{type.data.description}</p>}
                 <div className="field-grid">{basicFields.map((f) => fieldBox(f, false))}</div>
+                {packsOn && (
+                  <div className="stack" style={{ gap: 2 }}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={unlockedDefault}
+                        disabled={readOnly}
+                        onChange={(e) => {
+                          setUnlockedDefault(e.target.checked);
+                          setTouched(true);
+                        }}
+                      />
+                      Unlocked by default
+                    </label>
+                    <span className="muted small">
+                      {unlockedDefault ? "Every player has this card from the start." : "Players have to pull this card from a card pack."} Set up packs under{" "}
+                      <Link to="/packs">Card packs</Link>.
+                    </span>
+                  </div>
+                )}
                 {Object.keys(parked).length > 0 && (
                   <Notice kind="info">
                     This card has values kept aside after a type change. See them in{" "}

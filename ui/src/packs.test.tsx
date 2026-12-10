@@ -14,6 +14,9 @@ const mockApi = vi.hoisted(() => ({
   listCards: vi.fn(),
   listAssets: vi.fn(),
   saveRules: vi.fn(),
+  getCard: vi.fn(),
+  saveCard: vi.fn(),
+  effectLibrary: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => {
@@ -130,6 +133,29 @@ describe("card packs (studio)", () => {
     expect(within(contents).getByRole("button", { name: "Open another" })).toBeInTheDocument();
     await user.click(within(contents).getByRole("button", { name: "Done" }));
     expect(mockApi.saveRules).not.toHaveBeenCalled();
+  });
+});
+
+describe("card editor: unlocked by default", () => {
+  it("is hidden while packs are off, and saves the card's lock with the rules", async () => {
+    const user = userEvent.setup();
+    const scout = cards.find((c) => c.name === "Ember Scout")!;
+    mockApi.getCard.mockResolvedValue(scout);
+    mockApi.saveCard.mockImplementation(async (c: typeof scout) => ({ ...scout, ...c, parked: {} }));
+    const view = go(`#/cards/${scout.id}`);
+    expect(await screen.findByDisplayValue("Ember Scout")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Unlocked by default" })).toBeNull();
+    view.unmount();
+
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go(`#/cards/${scout.id}`);
+    const box = await screen.findByRole("checkbox", { name: "Unlocked by default" });
+    expect(box).toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(lastPacks()).toEqual({ enabled: true, lockedCards: [scout.id] });
+    expect(mockApi.saveCard).toHaveBeenCalled();
   });
 });
 
