@@ -8,6 +8,7 @@ import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
+import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
 // ------------------------------------------------------------ layout rules
@@ -146,15 +147,17 @@ function useCardDrag(instance: number, enabled: boolean, setDragging: (i: number
   return { onPointerDown, justDragged, pos };
 }
 
-function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; draggable: boolean }) {
+function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; ctx: TableCtx; draggable: boolean; role?: string; slotStyle?: CSSProperties }) {
   const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const hz = ctx.layout?.hoverZoom;
+  const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
   return (
-    <li className="table-slot">
+    <li className="table-slot" style={slotStyle}>
       <button
         type="button"
         className={cls}
@@ -165,12 +168,19 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
         data-draggable={draggable || undefined}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
-        onPointerDown={drag.onPointerDown}
+        onMouseEnter={(e) => zoom.enter(e.currentTarget)}
+        onMouseLeave={zoom.leave}
+        onMouseDown={zoom.leave}
+        onPointerDown={(e) => {
+          zoom.leave();
+          drag.onPointerDown(e);
+        }}
         onClick={() => {
           if (!drag.justDragged.current) ctx.onSelect(c);
         }}
       >
         {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
         {(c.faceDown && !c.hidden) || c.token || c.leader || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
@@ -189,6 +199,7 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
           {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         </div>
       )}
+      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
     </li>
   );
 }
@@ -201,10 +212,19 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
       <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
-      {player.resources.map((r) => (
-        <span key={r.id} className="table-amount">
-          {r.name} <strong aria-label={`${r.name} of ${playerName(player.index)}`}>{r.value}</strong>
-          {view.developerMode && (
+      {player.resources.map((r) => {
+        const res = ctx.snap.resources.find((x) => x.id === r.id)?.data;
+        return (
+        <AmountView
+          key={r.id}
+          id={r.id}
+          name={r.name}
+          value={r.value}
+          label={`${r.name} of ${playerName(player.index)}`}
+          layout={ctx.layout}
+          base={{ color: res?.color, iconAssetId: res?.iconAssetId, max: res?.maxValue ?? res?.startingValue ?? null }}
+          developer={view.developerMode}
+          controls={view.developerMode && (
             <>
               <button type="button" className="small" aria-label={`Lower ${r.name} of ${playerName(player.index)}`} onClick={() => ctx.act({ type: "adjustResource", player: player.index, resource: r.id, amount: -1 })}>
                 −
@@ -214,15 +234,26 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
               </button>
             </>
           )}
-        </span>
-      ))}
+        />
+        );
+      })}
       {player.pools
         .filter((x) => x.value !== 0)
-        .map((x) => (
-          <span key={x.id} className="table-amount">
-            {x.name} pool <strong>{x.value}</strong>
-          </span>
-        ))}
+        .map((x) => {
+          const el = ctx.snap.elements.find((e) => e.id === x.id)?.data;
+          return (
+            <AmountView
+              key={x.id}
+              id={x.id}
+              name={`${x.name} pool`}
+              value={x.value}
+              label={`${x.name} pool of ${playerName(player.index)}`}
+              layout={ctx.layout}
+              base={{ color: el?.color, iconAssetId: el?.iconAssetId, max: el?.pool?.max ?? null }}
+              developer={view.developerMode}
+            />
+          );
+        })}
     </div>
   );
 }
@@ -288,6 +319,8 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   const cards = z.cards;
   return (
     <section
+      data-zone={z.zone}
+      data-owner={z.owner ?? "shared"}
       className={`table-zone display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}`}
       aria-label={label}
       style={{ ...zoneStyle(zl), ...style }}
@@ -316,7 +349,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
             <span className="table-empty">Empty</span>
           ) : cards && cards.length > 0 && z.role !== "deck" ? (
             <ul className="plain-list">
-              <TableCard c={cards[0]} ctx={ctx} draggable={false} />
+              <TableCard c={cards[0]} ctx={ctx} role={z.role} draggable={false} />
             </ul>
           ) : (
             ownDraw ? (
@@ -329,9 +362,9 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
           )}
         </div>
       ) : cards === null ? (
-        <ul className={`table-cards ${display}`} aria-label={`${z.count} face-down cards`}>
+        <ul className={`table-cards ${display}${z.owner !== null && z.owner !== ctx.seat ? " far" : ""}`} aria-label={`${z.count} face-down cards`}>
           {Array.from({ length: Math.min(z.count, 12) }, (_, i) => (
-            <li key={i} className="table-slot">
+            <li key={i} className="table-slot" style={display === "hand" ? handSlotStyle(i, Math.min(z.count, 12), zl?.spread) : undefined}>
               <CardBack layout={ctx.layout} />
             </li>
           ))}
@@ -340,8 +373,8 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
         <span className="table-empty">{droppable ? "Drop here to play" : "Empty"}</span>
       ) : (
         <ul className={`table-cards ${display}`}>
-          {cards.map((c) => (
-            <TableCard key={c.instance} c={c} ctx={ctx} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
+          {cards.map((c, i) => (
+            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
           ))}
         </ul>
       )}

@@ -45,7 +45,21 @@ Rules > **Table** sets how the game table looks and where zones sit (`rules.tabl
 - **Table background** image with a fit (fill, show whole, repeat), and a **background color**.
 - **Playmat** image and color, drawn under each player's side.
 - **Zone color**, **zone outline**, **text color**, **highlight color** (whose turn it is, selected cards, drop targets), and a **font** installed on the computer.
-- **Zone placement**: for each zone, where it sits on its owner's side (middle, side column, player's edge) and how its cards are shown (pile, row, fan). "By role" places hands at the edge as a fan, decks and discard piles in the side column as piles, and play areas in the middle as rows. Shared zones always sit in the middle of the table.
+- **Zone placement**: for each zone, where it sits on its owner's side (middle, side column, player's edge) and how its cards are shown (pile, row, fan, or **held in a hand**). "By role" places hands at the edge as a fan, decks and discard piles in the side column as piles, and play areas in the middle as rows. Shared zones always sit in the middle of the table.
+  - **Held in a hand** fans the cards out on a curve, tilted like cards held in a real hand. **Spread** is the angle from the first card to the last (0 to 120 degrees, default 30); each card tilts at most 14 degrees from its neighbour, and big hands tuck the cards further under each other. The pointed-at card lifts and straightens. The other player's hand of card backs is drawn upside down, as if held across the table.
+  - **Cards drawn from here** (every zone but hands): how a card that moves from this zone into a hand travels there, and an optional visual effect where it lands. Motions: **Slide to the hand** (default), **Slide and turn over** (it leaves face down and turns over on the way, for cards the viewer may see), **Fade in**, or **No movement**. The effect is any visual effect from Game setup, with the usual color, size and speed options. Each zone sets its own, so drawing from the deck and returning a card from the discard pile can look different.
+
+#### Battle screen
+
+The **Battle screen** settings under the zone table change how the match looks while it is played:
+
+- **Enlarge a card when the pointer rests on it**: after the delay (0 to 10 seconds) the card is drawn large (20 to 95 percent of the window's height) above it, or below or beside it when there is no room. It works in every hand arrangement, including "held in a hand". By default only cards in hands are enlarged; **Every face-up card** includes cards in play and the top of discard piles. Card backs are never enlarged, so it shows nothing a player may not see.
+- **Show element icons on cards on the table**: small icons (or colored letters, for elements without an icon) in the corner of each card, from the card's element field.
+- **How amounts look**: for each resource (Energy, Health and so on) and each element pool:
+  - **Shown as**: **Name and number** (default), **Bar** (fills up to the full bar, with the number on it), **Pips** (one icon or dot per point, up to 20, then "+N"), or **Hidden** (not shown to players; the developer view shows it dimmed with its − and + buttons).
+  - **Color** and **Icon** replace the resource's or element's own. **Full bar** is the amount of a full bar or row of pips (1 to 1000); empty uses the resource's maximum, else its starting amount (an element pool's maximum, for pools). **Hide** leaves the name out (the number stays readable to screen readers).
+
+These are only for show: the engine never sees them. Looks name resources and elements, and draw effects name visual effects, as soft references: deleting the resource, element or visual effect removes the look or effect instead of being blocked. The draw animations follow the table bar's **Animations** checkbox and the system's reduced-motion setting, like every other visual effect.
 
 A small preview beside the settings shows the colors and images. The card back and the table images are references like any other: an image in use cannot be deleted, and addon export carries them.
 

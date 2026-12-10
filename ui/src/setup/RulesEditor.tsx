@@ -542,7 +542,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
       <fieldset>
         <legend>Table</legend>
-        <TableEditor rules={rules} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
+        <TableEditor rules={rules} snap={snap} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
       </fieldset>
 
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
