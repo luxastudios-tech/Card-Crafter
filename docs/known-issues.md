@@ -80,6 +80,6 @@
 | Publish | The `.exe` of a standalone export will not be code-signed | Windows SmartScreen warns when friends run it | Phase 9 |
 | Engine | Lands are not tapped automatically when a card is played; the player taps each land (its "Tap for an element" ability) to fill the pool first | One extra click per land | Add an "auto-pay from lands" option to the pool payment method if wanted |
 | Engine | Blocking is a data ability on the demo's Unit type ("Attack the player" lets the opponent pick an untapped Unit); there is no separate engine combat step | Only one blocker per attack, chosen when the attack goes on the stack | Add multi-blocker steps if a game needs them |
-| Computer opponent | It does not try plays that need picked payment cards (sacrifice) or placement on another card (evolution) | It skips those plays and plays the rest | Add payment and placement choices to its candidate moves |
+| Computer opponent | For sacrifice costs it tries only its least valuable cards that can pay, and at most nine cards to play on top of | A cleverer payment may be missed | Search more payment sets if games need it |
 | Computer opponent | Hard is only somewhat stronger than Medium on the demo game (about 5 of 8 matches) | Both are clearly stronger than Easy | A longer look across turns, averaged over several belief copies |
 | Computer opponent | Custom win conditions written in words cannot be read, and custom Lua win conditions only count once met | It plays for board strength in those games | Let creators give the AI hints, or read Lua conditions' progress |

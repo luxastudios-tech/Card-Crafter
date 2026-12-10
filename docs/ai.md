@@ -27,18 +27,24 @@ When the match starts, the computer reads the game's definition and the two deck
   - A number field that a state check removes cards by ("health at or below 0 goes to the discard pile"), or that damage lowers, keeps a card **alive**.
   - A field used as an amount (`{"$field": "attack"}`) is its **strength**.
   - A field used as the amount of damage to a player's goal resource (an attack on the player) is a **direct hit** on that goal.
-- **What a card is worth** comes from its total cost (the creator's own sense of its strength) and its number of abilities. Its current stats are added during the match, so a damaged card is worth less.
+- **What a card is worth** comes from its total cost (the creator's own sense of its strength) and **what its abilities and keywords do**. The computer reads each ability's effects: damage and healing amounts, cards drawn or discarded, removal (destroy, sacrifice, move), stat changes, new cards (summon, tokens), keywords given, resources made, negation, and custom effects (counted as "something useful"). It weighs them by how often they can happen: an always-on ability counts fully, an ability that triggers each turn or can be used again and again counts a lot, and a "when this is played" ability counts little, because the computer sees that result directly when it tries playing the card. Keyword values (such as `{Cheaper 2}`) are used. Its current stats are added during the match, so a damaged card is worth less.
+- **Mana abilities.** Activated abilities that only make resources or elements (a land's "Tap: add one of this card's element") are marked as mana. The computer uses them only to pay for something, never on their own.
 
 ### 2. Thinking about a move
 
 Each time the computer has to act (its turn, a choice, a chance to respond, a mulligan) it decides **one** command (`AiPlayer::choose`):
 
 1. **Belief copy (fair play).** It copies the match and shuffles every card it may not see (the opponent's hand, both decks) among the unseen cards of the same player. It also scrambles the random generator. Every plan is tried on this copy, so it never learns your hand, the order of a deck, or how a coin flip will land.
-2. **Candidate moves.** Playing each card in hand to each zone it may go to (face up and face down where the card allows), using each activated ability, revealing face-down cards, drawing (manual draw rules), discarding when over the hand limit, next phase, passing in a response window, and ending the turn. Each candidate is simulated with the real engine, and anything the engine refuses is dropped. So the computer only ever sends moves the rules allow.
+2. **Candidate moves.** Playing each card in hand to each zone it may go to (face up and face down where the card allows), with picked payment cards for sacrifice-style element costs (its least valuable cards that can pay) and on each of its cards for "place on a card" (evolution) plays. Using each activated ability, revealing face-down cards, drawing (manual draw rules), discarding when over the hand limit, next phase, passing in a response window, and ending the turn. Each candidate is simulated with the real engine, and anything the engine refuses is dropped. So the computer only ever sends moves the rules allow. Two copies of the same unchanged card in the same place are tried only once.
+   - **Paying for a card like a person:** for each card it cannot pay for yet, it uses its mana sources one at a time (sources of the elements the card needs first) until the card can be played, then plays it. The whole line is scored, and the computer sends its first step. The next decision finds the rest again.
 3. **Following through.** After a simulated move it plays out what follows: it answers its own target choices as well as it can, and expects the opponent to answer theirs (blocks, targets) in the way that is worst for the computer. Response windows are passed.
-4. **Scoring a position.** Goal progress for itself minus goal progress for its opponents, plus material: cards in play (worth plus current stats, with tapped fighters worth a little less), cards in hand, spendable resources and element pools. A won match scores highest, and an earlier win scores higher than a later one.
+4. **Scoring a position.** Goal progress for itself minus goal progress for its opponents, plus material: cards in play (worth plus current stats, with tapped fighters worth a little less), cards in hand (its own hand by how good each card is, so it discards its weakest card; an opponent's by count, since it can't see them), spendable resources and element pools. A won match scores highest, and an earlier win scores higher than a later one.
 5. **Planning the turn.** Medium and Hard look several moves ahead within the turn (for example tap lands, then play a card, then attack). They keep the best few moves at each step and stop when nothing beats ending the turn.
-6. **Hard only:** for its best three plans, it also plays out the opponent's likely reply on the belief copy and weighs the plan by how the board looks afterwards. It also counts cards that can hit a player directly as damage already on the way (pressure), so it races and blocks more sensibly.
+6. **Hard only:** for its best three plans, it also plays out the opponent's likely reply on the belief copy and weighs the plan by how the board looks afterwards. It keeps about 45% of its thinking budget for this, every plan is checked against the same guesses of your hidden cards, and if time runs out before every plan has been checked, it compares them without the reply so the comparison stays fair. It also counts cards that can hit a player directly as damage already on the way (pressure), so it races and blocks more sensibly.
+
+7. **Medium's human touch:** among moves that are about as good as the best one, Medium picks one at random, favoring the better ones, so it doesn't play the same line every time. Hard always plays its best move; Easy adds a wider random spread and the odd outright mistake.
+8. **Explaining the move:** the last-move line says why, in plain words, from what its plan changes: "going for the win", "to push your Health down", "to gain Points", "to get closer to the win condition", "to remove one of your cards", "to build up its side of the table", "to draw more cards", or, when it ends its turn with cards left, "keeping its other cards for later".
+9. **Pace:** after each move the engine suggests how long the screen waits before the next one (`aiPauseMs`). It's short after making mana or passing (about 0.35 to 0.45 s), longer after playing a card (about 1.1 s) or using an ability, and it varies a little each time, so it reads like a person playing.
 
 **Mulligans** are decided by a simple hand check: keep a hand with at least two cards it can play early (total cost 3 or less). In decks built on free source cards (lands), keep a hand that has some but not only those.
 
@@ -48,7 +54,8 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 | --- | --- | --- | --- |
 | Moves planned ahead in its turn | 1 | 3 (best 4 at each step) | 4 (best 5 at each step) |
 | Expects your best blocks and answers | No (assumes you pick the first option) | Yes | Yes |
-| Plays out your likely reply | No | No | Yes (top 3 plans) |
+| Plays out your likely reply | No | No | Yes (top 3 plans, averaged over 2 guesses of your hidden cards) |
+| Varies between near-equal moves | Wide random spread | Yes (weighted toward the best) | No |
 | Counts direct-hit cards as pressure | No | Some | More |
 | Weight on pushing you toward losing | 0.9 (relaxed) | 1.0 | 1.35 (aggressive) |
 | Mistakes | Random spread on scores, 12% of moves a random legal move | None | None |
@@ -58,6 +65,8 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 The thinking limits are caps. On the demo game a release build averages about 0.03 s per move on Easy, 0.3–0.6 s on Medium and 1.5–4 s on Hard. Debug builds (`npm run dev`) are several times slower.
 
 **Results on the demo game** (release build, both decks, both seats, 8 matches each): Medium beat Easy 8 of 8, and Hard beat Easy 8 of 8. Hard against Medium is closer (about 5 of 8); see Known limits.
+
+**A different goal, no code change:** a test changes the demo's win condition to "control five lands", and the same AI wins that way (`tests/ai.rs`, `it_plays_for_a_different_win_condition`).
 
 ## Running it in a match
 
@@ -73,7 +82,6 @@ The computer is deterministic: the same match always gives the same move (the te
 
 ## Known limits
 
-- It doesn't try plays that need picked payment cards (sacrifice-style element costs) or placement on another card (evolution). It plays everything else.
 - Custom Lua conditions in win rules count only once met (no partial progress), and custom win conditions written in words can't be read.
 - It knows the card list of both decks (not their order or what is in hand). This is like knowing an opponent's deck archetype.
 - Opponents' face-down cards in play are valued as an average card.

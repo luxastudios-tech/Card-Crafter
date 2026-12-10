@@ -297,3 +297,32 @@ fn profile_levels() {
     });
     for r in results { println!("{r}"); }
 }
+
+#[test]
+#[ignore]
+fn print_match() {
+    let f = Fixture::demo();
+    let def = f.def();
+    let seed: u64 = std::env::var("AI_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
+    let lv = |c: char| match c { 'E' => AiLevel::Easy, 'M' => AiLevel::Medium, _ => AiLevel::Hard };
+    let m = std::env::var("AI_MATCHUP").unwrap_or("HM".into());
+    let levels = [lv(m.chars().next().unwrap()), lv(m.chars().nth(1).unwrap())];
+    let setup = demo_setup(1000 + seed, (seed / 2 % 2) as usize, 1 - (seed / 2 % 2) as usize);
+    let mut g = Game::new(def.clone(), setup.clone()).unwrap();
+    let ais: Vec<AiPlayer> = (0..2).map(|p| AiPlayer::new(&def, p, levels[p], &setup.decks)).collect();
+    for _ in 0..3000 {
+        if g.state().status != Status::Playing { break; }
+        let ai = ais.iter().find(|a| a.to_act(g.state())).unwrap();
+        let mv = ai.choose(&g).unwrap();
+        let before = g.state().log.len();
+        g.apply(ai.player, mv.command.clone()).unwrap();
+        let s = g.state();
+        let hp: Vec<i64> = s.players.iter().map(|p| *p.resources.values().last().unwrap()).collect();
+        println!("T{} P{} {:?} [{}] hp {:?}", s.turn, ai.player + 1, levels[ai.player], mv.reason, hp);
+        for l in &s.log[before..] {
+            let t = view::describe(&def, &l.event);
+            if !t.is_empty() { println!("      {t}"); }
+        }
+    }
+    println!("{:?}", g.state().status);
+}

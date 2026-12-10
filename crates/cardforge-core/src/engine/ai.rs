@@ -710,6 +710,11 @@ struct Thinker<'a> {
     sims: usize,
     started: Instant,
     rng: u64,
+    /// Share of the thinking budget the current stage may use (Hard keeps
+    /// part of it for looking at the opponent's reply).
+    share: f64,
+    /// Seed of the hidden-card guesses used for replies in this decision.
+    reply_seed: u64,
 }
 
 impl<'a> Thinker<'a> {
@@ -727,13 +732,23 @@ impl<'a> Thinker<'a> {
                 set
             },
             sims: 0,
+            share: 1.0,
+            reply_seed: rng::seed(s.rng ^ salt ^ 0x5EED),
             started: Instant::now(),
             rng: rng::seed(s.rng ^ salt),
         }
     }
 
     fn out_of_budget(&self) -> bool {
-        self.sims >= self.set.sims || self.started.elapsed() >= self.set.time
+        self.sims as f64 >= self.set.sims as f64 * self.share
+            || self.started.elapsed().as_secs_f64() >= self.set.time.as_secs_f64() * self.share
+    }
+
+    /// Past the hard stop (half again the level's limits): even the reply
+    /// look-ahead stops.
+    fn past_hard_stop(&self) -> bool {
+        self.sims as f64 >= self.set.sims as f64 * 1.5
+            || self.started.elapsed().as_secs_f64() >= self.set.time.as_secs_f64() * 1.5
     }
 
     fn random(&mut self) -> f64 {
@@ -1170,7 +1185,17 @@ impl<'a> Thinker<'a> {
         let n = self.set.reply_samples.max(1);
         let mut total = 0.0;
         for k in 0..n {
-            let guess = if k == 0 { s.clone() } else { self.belief(s) };
+            // The same guesses for every plan, so plans are compared on
+            // equal terms rather than on luckier shuffles.
+            let guess = if k == 0 {
+                s.clone()
+            } else {
+                let keep = self.rng;
+                self.rng = self.reply_seed.wrapping_add(k as u64);
+                let g = self.belief(s);
+                self.rng = keep;
+                g
+            };
             total += self.reply(&guess);
         }
         total / n as f64
@@ -1188,7 +1213,7 @@ impl<'a> Thinker<'a> {
         }
         let me = self.me;
         for _ in 0..25 {
-            if s.status != Status::Playing || self.out_of_budget() {
+            if s.status != Status::Playing || self.past_hard_stop() {
                 break;
             }
             let actor = s.active_player;
@@ -1237,6 +1262,10 @@ impl<'a> Thinker<'a> {
         let here = self.eval(&s);
         let depth = if responding { 1 } else { self.set.depth };
         let mut scored: Vec<(Command, f64, MatchState)> = vec![];
+        if self.set.reply && !responding {
+            // Keep about 45% of the budget for the reply look-ahead.
+            self.share = 0.55;
+        }
         let kids = self.expand(&s, depth);
         let n_kids = kids.len();
         for (i, (cmd, n, v)) in kids.into_iter().enumerate() {
@@ -1253,19 +1282,26 @@ impl<'a> Thinker<'a> {
         if self.set.reply && !responding {
             scored.sort_by(|a, b| b.1.total_cmp(&a.1));
             scored.truncate(3);
+            self.share = 1.0;
             let stop = self.reply_avg(&s);
-            for i in 0..scored.len() {
-                if self.out_of_budget() {
-                    scored.truncate(i.max(1));
+            let mut mixed = scored.clone();
+            let mut complete = true;
+            for x in mixed.iter_mut() {
+                if self.past_hard_stop() {
+                    complete = false;
                     break;
                 }
-                let r = self.reply_avg(&scored[i].2.clone());
+                let r = self.reply_avg(&x.2.clone());
                 // Keep the plan's own score in the mix so a quiet reply
                 // never outweighs a clear gain.
-                scored[i].1 = 0.5 * r + 0.5 * scored[i].1;
+                x.1 = 0.5 * r + 0.5 * x.1;
             }
-            let stop_mixed = 0.5 * stop + 0.5 * here;
-            return self.pick(&s, scored, stop_mixed, responding);
+            // Compare like with like: only when every plan got its reply.
+            if complete && !self.past_hard_stop() {
+                let stop_mixed = 0.5 * stop + 0.5 * here;
+                return self.pick(&s, mixed, stop_mixed, responding);
+            }
+            return self.pick(&s, scored, here, responding);
         }
         self.pick(&s, scored, here, responding)
     }
@@ -1292,14 +1328,14 @@ impl<'a> Thinker<'a> {
             if let Some(i) = self.soft_pick(scored.iter().map(|x| x.1).collect(), stop + self.set.margin) {
                 let (cmd, _, end) = scored.swap_remove(i);
                 return AiMove {
-                    reason: self.explain(before, &end),
+                    reason: self.explain_move(before, &end, &cmd),
                     command: cmd,
                 };
             }
         }
         match scored.into_iter().next() {
             Some((cmd, v, end)) if v > stop + self.set.margin => AiMove {
-                reason: self.explain(before, &end),
+                reason: self.explain_move(before, &end, &cmd),
                 command: cmd,
             },
             _ => AiMove {
@@ -1317,6 +1353,26 @@ impl<'a> Thinker<'a> {
 
     /// Why a plan is good, in a few words a person would use ("to push
     /// your Health down", "to remove one of your cards").
+    /// Like [`Thinker::explain`]; making mana says it is paying for a card.
+    fn explain_move(&self, before: &MatchState, after: &MatchState, cmd: &Command) -> String {
+        if self.is_mana(before, cmd) {
+            let hand = before
+                .zones
+                .iter()
+                .position(|z| z.zone_id == self.def.hand_zone && z.owner == Some(self.me));
+            let paid_for = before
+                .instances
+                .values()
+                .filter(|i| Some(i.zone) == hand)
+                .find(|i| after.instances.get(&i.id).is_some_and(|a| Some(a.zone) != hand));
+            // Not named: the card is still in its hand, hidden from you.
+            if paid_for.is_some() {
+                return "making mana to play a card".into();
+            }
+        }
+        self.explain(before, after)
+    }
+
     fn explain(&self, before: &MatchState, after: &MatchState) -> String {
         if let Status::Finished { winners, .. } = &after.status {
             if winners.contains(&self.me) {
@@ -1586,7 +1642,22 @@ impl<'a> Thinker<'a> {
                     }
                 }
                 ZoneRole::Hand if z.owner == Some(q) => {
-                    stuff += HAND_CARD * z.cards.len().min(max_hand) as f64;
+                    if q == self.me {
+                        // Its own hand it knows: better cards are worth
+                        // keeping (and the worst one is the one to discard).
+                        stuff += z
+                            .cards
+                            .iter()
+                            .take(max_hand)
+                            .filter_map(|id| s.instances.get(id))
+                            .map(|i| {
+                                let base = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
+                                HAND_CARD - 0.2 + 0.08 * base.min(5.0)
+                            })
+                            .sum::<f64>();
+                    } else {
+                        stuff += HAND_CARD * z.cards.len().min(max_hand) as f64;
+                    }
                 }
                 ZoneRole::Deck if z.owner == Some(q) => {
                     stuff += 0.02 * z.cards.len() as f64;
