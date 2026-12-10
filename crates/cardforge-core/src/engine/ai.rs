@@ -274,6 +274,9 @@ pub struct AiProfile {
     resource_weight: HashMap<String, f64>,
     /// Share of cards that cost nothing (lands, sources), per deck.
     free_share: Vec<f64>,
+    /// Per player: cards in their deck that need an element none of the
+    /// deck's mana sources makes (such a card can never be paid for).
+    no_source: Vec<HashSet<String>>,
     /// Cards that hit every enemy card at once ("1 damage to each enemy
     /// Unit"): the stat they lower and by how much (`i64::MAX` destroys).
     sweepers: HashMap<String, (String, i64)>,
@@ -538,6 +541,50 @@ impl AiProfile {
                 .unwrap_or(0.05);
             resource_weight.insert(r.id.clone(), w);
         }
+        // Cards a deck can never pay for: they need an element (paid from
+        // the pool) that none of the deck's mana sources makes.
+        let is_source = |id: &String| -> bool {
+            let Some(card) = def.cards.get(id) else { return false };
+            let own = def.card_abilities.get(id).is_some_and(|l| l.iter().any(|a| mana_abilities.contains(&a.id)));
+            let typed = def
+                .card_types
+                .get(&card.card_type_id)
+                .is_some_and(|(_, t)| t.abilities.iter().any(|a| mana_abilities.contains(&a.id)));
+            own || typed
+        };
+        let mut no_source = vec![];
+        for (seat, deck) in decks.iter().enumerate() {
+            let sources: HashSet<String> = deck
+                .iter()
+                .filter(|id| is_source(id))
+                .filter_map(|id| def.cards.get(id))
+                .flat_map(|c| def.elements_of(c))
+                .collect();
+            let mut stuck = HashSet::new();
+            if !sources.is_empty() {
+                for id in deck {
+                    let Some(card) = def.cards.get(id) else { continue };
+                    if !matches!(def.element_payment(card), crate::setup::ability::ElementPayment::Pool) {
+                        continue;
+                    }
+                    let needs = def.element_cost(card);
+                    if needs.iter().any(|(e, _)| e != crate::engine::payment::ANY && !sources.contains(e)) {
+                        stuck.insert(id.clone());
+                    }
+                }
+            }
+            if !stuck.is_empty() {
+                let mut names: Vec<String> = stuck.iter().filter_map(|id| def.cards.get(id).map(|c| c.name.clone())).collect();
+                names.sort();
+                names.truncate(4);
+                summary.push(format!(
+                    "Player {}'s deck has no mana source for: {} (kept low in hand, discarded first).",
+                    seat + 1,
+                    names.join(", ")
+                ));
+            }
+            no_source.push(stuck);
+        }
         let mut total = 0.0;
         let mut n = 0.0;
         let mut free_share = vec![];
@@ -572,6 +619,7 @@ impl AiProfile {
             average_card,
             resource_weight,
             free_share,
+            no_source,
             sweepers,
             summary,
         }
@@ -2038,6 +2086,10 @@ impl<'a> Thinker<'a> {
                             .take(max_hand)
                             .filter_map(|id| s.instances.get(id))
                             .map(|i| {
+                                if self.prof.no_source.get(q).is_some_and(|n| n.contains(&i.card_id)) {
+                                    // It can never pay for this card.
+                                    return 0.15;
+                                }
                                 let base = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
                                 // A card that can answer the opponent is worth
                                 // holding until there is something to answer.

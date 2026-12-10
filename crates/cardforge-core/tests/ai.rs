@@ -81,9 +81,28 @@ fn reads_goals_and_stats_from_the_rules() {
     assert!(text.contains("Health"), "{text}");
     assert!(text.contains("health"), "{text}");
     assert!(text.contains("attack"), "{text}");
+    // A card splashed into a deck with no source of its element is noted
+    // as one it can never pay for (and the plain demo decks have none).
+    assert!(!text.contains("no mana source"), "{text}");
+    let decks = demo_setup(1, 0, 1).decks;
+    let foreign = decks[1]
+        .iter()
+        .find(|id| {
+            let card = &def.cards[*id];
+            let need = def.element_cost(card);
+            !need.is_empty() && need.iter().all(|(e, _)| e != "any") && !decks[0].iter().any(|o| def.elements_of(&def.cards[o]).iter().any(|x| need.iter().any(|(e, _)| e == x)))
+        })
+        .expect("a card of an element deck 1 has and deck 0 lacks")
+        .clone();
+    let mut splashed = decks.clone();
+    splashed[0].push(foreign.clone());
+    let p = AiProfile::study(&def, &splashed);
+    let line = p.summary.iter().find(|l| l.contains("no mana source")).expect("no-source line");
+    assert!(line.starts_with("Player 1") && line.contains(&def.cards[&foreign].name), "{line}");
     // Rockslide (1 damage to each enemy Unit) is spotted as a sweeper.
     let all: Vec<Vec<String>> = demo::decks().iter().map(|d| d.card_ids()).collect();
     let p = AiProfile::study(&def, &all);
+    assert!(!p.summary.iter().any(|l| l.contains("no mana source")), "{:?}", p.summary);
     let line = p.summary.iter().find(|l| l.contains("over-committing")).expect("sweeper line");
     assert!(line.contains("Rockslide"), "{line}");
 }
