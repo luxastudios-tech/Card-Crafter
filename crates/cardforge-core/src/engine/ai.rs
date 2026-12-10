@@ -274,6 +274,10 @@ pub struct AiProfile {
     resource_weight: HashMap<String, f64>,
     /// Share of cards that cost nothing (lands, sources), per deck.
     free_share: Vec<f64>,
+    /// The game has luck in its abilities (coin flips, random picks, or
+    /// custom effects, which may use randomness): plans are judged on the
+    /// average of several outcomes.
+    luck: bool,
     /// Per player: cards in their deck that need an element none of the
     /// deck's mana sources makes (such a card can never be paid for).
     no_source: Vec<HashSet<String>>,
@@ -283,6 +287,9 @@ pub struct AiProfile {
     /// Plain summary of what it learned, for the test bench.
     pub summary: Vec<String>,
 }
+
+/// Most outcomes averaged for a move whose result depends on luck.
+const LUCK_SAMPLES: u64 = 16;
 
 /// Score of a won match; earlier wins score a little higher.
 const WIN: f64 = 10_000.0;
@@ -541,6 +548,35 @@ impl AiProfile {
                 .unwrap_or(0.05);
             resource_weight.insert(r.id.clone(), w);
         }
+        // Luck: coin flips, random targets or choices, and custom effects.
+        let luck = {
+            let mut found = false;
+            let mut look = |a: &crate::setup::ability::Ability| {
+                if let Ok(v) = serde_json::to_string(a) {
+                    found |= v.contains("\"coinFlip\"") || v.contains("\"random\"");
+                }
+                if let Ok(v) = serde_json::to_value(&a.steps) {
+                    let mut effects = vec![];
+                    list_effects(&v, &mut effects);
+                    found |= effects.iter().any(|e| !e.starts_with("cardforge."));
+                }
+            };
+            for list in def.card_abilities.values() {
+                list.iter().for_each(&mut look);
+            }
+            for (_, t) in def.card_types.values() {
+                t.abilities.iter().for_each(&mut look);
+            }
+            for (_, _, k) in &def.keywords {
+                if let Some(b) = &k.behavior {
+                    b.iter().for_each(&mut look);
+                }
+            }
+            found
+        };
+        if luck {
+            summary.push("Some abilities depend on luck: it judges them on the average of several outcomes.".into());
+        }
         // Cards a deck can never pay for: they need an element (paid from
         // the pool) that none of the deck's mana sources makes.
         let is_source = |id: &String| -> bool {
@@ -619,6 +655,7 @@ impl AiProfile {
             average_card,
             resource_weight,
             free_share,
+            luck,
             no_source,
             sweepers,
             summary,
@@ -1390,18 +1427,45 @@ impl<'a> Thinker<'a> {
             }
             let Some(n) = self.step(s, self.me, &cmd) else { continue };
             let n = self.settle(n, depth.min(1));
-            let v = self.eval(&n);
+            let v = self.average_luck(s, &cmd, &n, depth.min(1));
             out.push((cmd, n, v));
         }
         if self.free_turn(s) {
-            for (first, n) in self.pay_and_play(s) {
+            for (first, n, before, play) in self.pay_and_play(s) {
                 let n = self.settle(n, depth.min(1));
-                let v = self.eval(&n);
+                let v = self.average_luck(&before, &play, &n, depth.min(1));
                 out.push((first, n, v));
             }
         }
         out.sort_by(|a, b| b.2.total_cmp(&a.2));
         out
+    }
+
+    /// The score of `cmd` from `before` (whose result, settled, is `after`).
+    /// In games with luck it is the average over a few outcomes of the
+    /// random draws (other coin flips, other random picks), so a gamble
+    /// is judged on what it gives on average, not on one guessed outcome.
+    fn average_luck(&mut self, before: &MatchState, cmd: &Command, after: &MatchState, depth: u32) -> f64 {
+        let first = self.eval(after);
+        // Only a move that drew on the random generator (a coin flip, a
+        // random pick, a shuffle, a custom effect's dice) needs more looks.
+        if !self.prof.luck || after.rng == before.rng || self.out_of_budget() {
+            return first;
+        }
+        let mut total = first;
+        let mut n = 1.0;
+        for k in 1..LUCK_SAMPLES {
+            if k >= 4 && self.out_of_budget() {
+                break;
+            }
+            let mut other = before.clone();
+            other.rng = rng::seed(before.rng ^ (0x9E37_79B9_7F4A_7C15u64.wrapping_mul(k)));
+            let Some(m) = self.step(&other, self.me, cmd) else { continue };
+            let m = self.settle(m, depth);
+            total += self.eval(&m);
+            n += 1.0;
+        }
+        total / n
     }
 
     fn is_mana(&self, s: &MatchState, cmd: &Command) -> bool {
@@ -1417,7 +1481,7 @@ impl<'a> Thinker<'a> {
     /// (lands and the like) one by one until the card can be played, then
     /// play it. Returns the first mana command and the state after the play.
     /// The rest of the plan is found again on the next decision.
-    fn pay_and_play(&mut self, s: &MatchState) -> Vec<(Command, MatchState)> {
+    fn pay_and_play(&mut self, s: &MatchState) -> Vec<(Command, MatchState, MatchState, Command)> {
         let mut out = vec![];
         if self.prof.mana_abilities.is_empty() {
             return out;
@@ -1449,8 +1513,11 @@ impl<'a> Thinker<'a> {
             // Sources of the elements it needs first.
             let mut order: Vec<&(InstanceId, String, Vec<String>)> = sources.iter().filter(|x| x.0 != id).collect();
             order.sort_by_key(|x| (!x.2.iter().any(|e| wanted.contains(e)), x.0));
-            let try_play = |t: &mut Self, st: &MatchState| -> Option<MatchState> {
-                zones.iter().find_map(|z| t.step(st, p, &Command::play(id, Some(z.clone()))))
+            let try_play = |t: &mut Self, st: &MatchState| -> Option<(MatchState, Command)> {
+                zones.iter().find_map(|z| {
+                    let play = Command::play(id, Some(z.clone()));
+                    t.step(st, p, &play).map(|n| (n, play))
+                })
             };
             if try_play(self, s).is_some() {
                 continue; // playable already: an ordinary candidate
@@ -1477,8 +1544,8 @@ impl<'a> Thinker<'a> {
                 }
                 st = self.settle(n, 0);
                 first.get_or_insert(cmd);
-                if let Some(done) = try_play(self, &st) {
-                    out.push((first.clone().unwrap(), done));
+                if let Some((done, play)) = try_play(self, &st) {
+                    out.push((first.clone().unwrap(), done, st.clone(), play));
                     break;
                 }
             }
@@ -1513,7 +1580,15 @@ impl<'a> Thinker<'a> {
                 }
                 break;
             }
-            let r = if n.turn == turn { self.search(n, depth - 1) } else { (v, n) };
+            let r = if n.turn == turn {
+                // Keep the luck correction of this move (its averaged
+                // score against the one outcome followed further).
+                let luck = v - self.eval(&n);
+                let r = self.search(n, depth - 1);
+                (r.0 + luck, r.1)
+            } else {
+                (v, n)
+            };
             if r.0 > best.0 {
                 best = r;
             }
@@ -1626,7 +1701,9 @@ impl<'a> Thinker<'a> {
         for (i, (cmd, n, v)) in kids.into_iter().enumerate() {
             let deep = !responding && i < self.set.beam.max(1) && !self.out_of_budget();
             let (v, end) = if deep && n.turn == s.turn {
-                self.search(n, depth.saturating_sub(1))
+                let luck = v - self.eval(&n);
+                let r = self.search(n, depth.saturating_sub(1));
+                (r.0 + luck, r.1)
             } else {
                 (v, n)
             };

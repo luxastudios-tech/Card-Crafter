@@ -334,6 +334,15 @@ fn it_plays_for_a_different_win_condition() {
 /// "Gem" gives you 2 Points, "Thief" takes 1 from your opponent, "Dud" does
 /// nothing.
 fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 4]) {
+    let (dir, def, ids, _) = points_race_with(players, &[]);
+    (dir, def, ids)
+}
+
+/// Extra cards for `points_race_with`: a name and its abilities, built from
+/// the Points resource id.
+type ExtraCard<'a> = (&'a str, &'a dyn Fn(&str) -> serde_json::Value);
+
+fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Arc<GameDef>, [String; 4], Vec<String>) {
     use cardforge_core::setup::model::SetupKind;
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
@@ -416,10 +425,68 @@ fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 4]) {
                         "params": {"resource": points.id, "amount": 3, "mode": "subtract"}}]
         }])),
     );
+    let extra_ids: Vec<String> = extra.iter().map(|(name, abilities)| card(name, Some(abilities(&points.id)))).collect();
     let state = State::load(&p.db().conn()).unwrap();
     let def = Arc::new(GameDef::from_state(&state).unwrap());
     drop(p);
-    (dir, def, [gem, thief, dud, pickpocket])
+    (dir, def, [gem, thief, dud, pickpocket], extra_ids)
+}
+
+/// A coin-flip card that is worse on average than a sure one: it takes the
+/// sure one, rather than betting on one guessed flip.
+#[test]
+fn it_judges_a_gamble_on_its_average() {
+    use serde_json::json;
+    let score = |id: &str, steps: serde_json::Value| {
+        json!([{"abilityVersion": 1, "id": id, "name": "Play", "trigger": {"event": "played"}, "steps": steps}])
+    };
+    let points_step = |r: &str, amount: i64, mode: &str| {
+        json!({"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+               "params": {"resource": r, "amount": amount, "mode": mode}})
+    };
+    // Heads +2, tails -3; the sure card gives +1.
+    let gamble = |r: &str| {
+        score(
+            "a0000000-0000-4000-8000-000000000010",
+            json!([{"do": "coinFlip", "heads": [points_step(r, 2, "add")], "tails": [points_step(r, 3, "subtract")]}]),
+        )
+    };
+    let sure = |r: &str| score("a0000000-0000-4000-8000-000000000011", json!([points_step(r, 1, "add")]));
+    let (_dir, def, _, ids) = points_race_with(2, &[("Gamble", &gamble), ("Sure thing", &sure)]);
+    let (gamble, sure) = (ids[0].clone(), ids[1].clone());
+    let p = AiProfile::study(&def, &[vec![gamble.clone()], vec![]]);
+    assert!(p.summary.iter().any(|l| l.contains("luck")), "{:?}", p.summary);
+    let points = def.resources[0].id.clone();
+    let (mut sure_picks, mut deals) = (0, 0);
+    for seed in 0..8 {
+        let deck: Vec<String> = (0..8).map(|i| if i % 2 == 0 { gamble.clone() } else { sure.clone() }).collect();
+        let setup = MatchSetup {
+            seed,
+            decks: vec![deck.clone(), deck],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        };
+        let mut g = Game::new(def.clone(), setup.clone()).unwrap();
+        g.apply(0, Command::AdjustResource { player: 0, resource: points.clone(), amount: 3 }).unwrap();
+        let hand: Vec<String> = g.state().zones.iter().find(|z| z.zone_id == "hand" && z.owner == Some(0)).unwrap()
+            .cards.iter().map(|i| g.state().instances[i].card_id.clone()).collect();
+        if !(hand.contains(&gamble) && hand.contains(&sure)) {
+            continue;
+        }
+        deals += 1;
+        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+        let mv = ai.choose(&g).unwrap();
+        if let Command::PlayCard { instance, .. } = mv.command {
+            if g.state().instances[&instance].card_id == sure {
+                sure_picks += 1;
+            }
+        }
+    }
+    assert!(deals >= 4, "only {deals} deals had both cards in hand");
+    assert_eq!(sure_picks, deals, "took the sure thing in {sure_picks} of {deals} deals");
 }
 
 #[test]
