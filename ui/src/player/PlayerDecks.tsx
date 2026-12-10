@@ -2,7 +2,9 @@
 // game allows it, the player's own decks built from every card in the game.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
 import type { Card, DeckEntry, DeckReport, SetupSnapshot } from "../api/types";
+import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge } from "../routes/DeckBuilder";
@@ -30,6 +32,8 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PlayerDeck | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [printing, setPrinting] = useState<PlayerDeck | null>(null);
   const [busy, setBusy] = useState(false);
   /** Games with card packs: what the player has unlocked. */
   const [owned, setOwned] = useState<PackStatus | null>(null);
@@ -102,6 +106,38 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     try {
       await playerApi.deleteDeck(d.id);
       await load();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function exportDeck(d: PlayerDeck) {
+    setError(null);
+    setNotice(null);
+    try {
+      const dest = await dialogs.saveDeckFile(`${d.name.replace(/[\\/:*?"<>|]+/g, "_")}.cfdeck`);
+      if (!dest) return;
+      await playerApi.exportDeck(d.id, dest);
+      setNotice(`Exported “${d.name}” to ${dest}.`);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function importDeck() {
+    setError(null);
+    setNotice(null);
+    try {
+      const file = await dialogs.pickDeckFile();
+      if (!file) return;
+      const r = await playerApi.importDeck(file);
+      await load();
+      setViewing(r.deck.id);
+      const parts = [`Imported “${r.deck.name}”.`];
+      if (r.otherSource) parts.push(`The file was made for “${r.otherSource}”, so cards were matched by name.`);
+      if (r.matchedByName.length > 0) parts.push(`Matched by name: ${r.matchedByName.join(", ")}.`);
+      if (r.unmatched.length > 0) parts.push(`Not in this game, left out: ${r.unmatched.join(", ")}.`);
+      setNotice(parts.join(" "));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -201,15 +237,25 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   return (
     <div className="stack" aria-label="Decks">
       {error && <Notice kind="error">{error}</Notice>}
+      {notice && (
+        <Notice kind="success" onDismiss={() => setNotice(null)}>
+          {notice}
+        </Notice>
+      )}
       {!canBuild && <p className="muted">This game is played with its premade decks.</p>}
       <div className="grid-2">
         <Section
           title="Decks"
           actions={
             canBuild ? (
-              <button type="button" onClick={() => setDraft({ id: null, name: "New deck", description: "", cards: [], leaderId: null })}>
-                New deck
-              </button>
+              <>
+                <button type="button" onClick={() => void importDeck()}>
+                  Import deck
+                </button>
+                <button type="button" onClick={() => setDraft({ id: null, name: "New deck", description: "", cards: [], leaderId: null })}>
+                  New deck
+                </button>
+              </>
             ) : undefined
           }
         >
@@ -247,6 +293,14 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
         <Section title={current ? current.name : "Deck"}>
           {current ? (
             <>
+              <div className="row wrap">
+                <button type="button" onClick={() => void exportDeck(current)}>
+                  Export
+                </button>
+                <button type="button" onClick={() => setPrinting(current)}>
+                  Print sheets
+                </button>
+              </div>
               {current.description && <p className="muted">{current.description}</p>}
               {reports[current.id] && !reports[current.id].valid && (
                 <ul className="plain-list small">
@@ -265,6 +319,20 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
           )}
         </Section>
       </div>
+      {printing && (
+        <PrintSheetDialog
+          deckName={printing.name}
+          entries={printing.cards}
+          leaderId={printing.leaderId}
+          cards={byId}
+          snap={snap}
+          onClose={() => setPrinting(null)}
+          onDone={(m) => {
+            setPrinting(null);
+            setNotice(m);
+          }}
+        />
+      )}
       {confirmDelete && (
         <ConfirmDialog
           title="Delete deck"

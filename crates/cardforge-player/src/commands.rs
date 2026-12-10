@@ -7,7 +7,7 @@ use cardforge_core::decks::{DeckInput, DeckReport};
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
-use cardforge_core::player::{InstallCheck, InstalledGame, PackOpening, PackStatus, PlayerDeck};
+use cardforge_core::player::{InstallCheck, InstalledGame, PackOpening, PackStatus, PlayerDeck, PlayerDeckImport};
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
@@ -181,6 +181,25 @@ pub fn list_assets(state: State<'_, PlayerState>) -> Cmd<Vec<assets::Asset>> {
 #[tauri::command]
 pub fn asset_data_url(state: State<'_, PlayerState>, id: String) -> Cmd<String> {
     state.with_game(|_, p| cardforge_core::images::asset_data_url(p, &id))
+}
+
+#[tauri::command]
+pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool, dpi: Option<u32>) -> Cmd<PathBuf> {
+    cardforge_core::images::write_png_at(&dest_file, &data, overwrite, dpi)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn export_deck(state: State<'_, PlayerState>, id: String, dest_file: PathBuf) -> Cmd<PathBuf> {
+    let file = state.with_game(|game, p| state.library.export_deck(game, p, &id))?;
+    cardforge_core::decks::write_file(&file, &dest_file)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn import_deck(state: State<'_, PlayerState>, file: PathBuf) -> Cmd<PlayerDeckImport> {
+    let f = cardforge_core::decks::read_file(&file)?;
+    state.with_game(|game, p| state.library.import_deck(game, p, &f))
 }
 
 #[tauri::command]

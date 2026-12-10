@@ -503,6 +503,13 @@ A deck that breaks the rules can still be saved, so you can keep unfinished deck
 
 In games with a leader rule, click **★** next to a card in the collection to make it the deck's leader. The leader box shows it, its elements and which elements other cards may use. Tick **Only cards that fit the leader** to hide cards that would break the element rule.
 
+### Sharing and printing decks
+
+- **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in CardForge Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
+- **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page".
+
+Players have the same Export, Import deck and Print sheets buttons on the Decks screen of a published game.
+
 ### Card packs
 
 Card packs are optional. Turn on **Use card packs to unlock cards** at the top

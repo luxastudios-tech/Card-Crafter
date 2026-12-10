@@ -166,7 +166,8 @@ export const api = {
     call<number>("apply_template_version", { id, version, cardIds }),
   restoreTemplateVersion: (id: string, version: number) => call<SetupItem>("restore_template_version", { id, version }),
   assetDataUrl: (id: string) => call<string>("asset_data_url", { id }),
-  writePng: (destFile: string, data: string, overwrite: boolean) => call<string>("write_png", { destFile, data, overwrite }),
+  /** `dpi`: the print resolution recorded in the file (print sheets). */
+  writePng: (destFile: string, data: string, overwrite: boolean, dpi?: number) => call<string>("write_png", { destFile, data, overwrite, dpi: dpi ?? null }),
 
   discoverEffects: () => call<EffectRegistry>("discover_effects"),
   effectLibrary: () => call<LibraryEffect[]>("effect_library"),
