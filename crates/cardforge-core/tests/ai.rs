@@ -291,6 +291,20 @@ fn the_developer_sees_what_else_the_computer_weighed() {
     }
 }
 
+/// With "always ask" on (every response window opens, even with nothing
+/// to answer), the computer still answers each one and the match ends.
+#[test]
+fn it_plays_when_every_window_asks() {
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.turn.responses.enabled = true;
+    setup::save_rules(&f.project, &rules).unwrap();
+    let mut s = demo_setup(5, 0, 1);
+    s.always_ask = true;
+    let g = play(f.def(), s, [AiLevel::Easy, AiLevel::Medium], 4000);
+    assert!(matches!(g.state().status, Status::Finished { .. }), "turn {}", g.state().turn);
+}
+
 #[test]
 fn it_plays_for_a_different_win_condition() {
     // Change the demo's goal from "bring Health to 0" to "control five

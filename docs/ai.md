@@ -88,6 +88,17 @@ The computer is a seat setting, not part of the rules: `MatchSetup.seats[i].ai` 
 
 The computer is deterministic: the same match always gives the same move (the tests rely on this).
 
+## Measuring and tuning (developers)
+
+The slow checks in `crates/cardforge-core/tests/ai.rs` are marked `#[ignore]` and run on demand, best in a release build:
+
+- **Level against level:** `AI_MATCHUP=HM AI_SEEDS=32 cargo test --release -p cardforge-core --test ai profile_levels -- --ignored --nocapture`. The two letters are the levels (E, M, H) of the two players. Each deal is played twice with the levels swapped, so use an even number of seeds. Every line shows the winner, the last turn and the average and longest thinking time per move. Comparing the turn of the wins against Easy (`AI_MATCHUP=ME`, `HE`) is a steadier yardstick than head-to-head wins.
+- **One match move by move:** `AI_SEED=4 AI_MATCHUP=ME ... print_match` prints every move with its reason and the log.
+- **Many quick matches with every rule switch on:** `AI_STRESS=16 ... stress_many_matches`.
+- **Try Hard with other settings** without changing code: `CF_AI_HARD="aggr=1.0,pressure=0.3"` before the command. Keys: `depth`, `beam`, `sims`, `reply` (0/1), `samples`, `plans`, `rdepth`, `respond` (0/1), `aggr`, `pressure`, `caution`, `temp`, `margin`, `mulligans`, and the position weights `w.goal`, `w.hand`, `w.life`, `w.power`, `w.tapped`. It changes only Hard, so the other side is a fixed reference.
+
+The level comparisons run without the time limits (`time_limit: false`), so a busy machine doesn't favor the level with the longer limit. With about 32 games, differences under about 5 wins are within chance.
+
 ## Known limits
 
 - Custom Lua conditions in win rules count only once met (no partial progress), and custom win conditions written in words can't be read.
