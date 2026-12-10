@@ -883,3 +883,85 @@ fn free_table_layout_round_trips_and_is_validated() {
         "an image layer must use an existing asset"
     );
 }
+
+#[test]
+fn battle_screen_settings_round_trip_are_validated_and_cleaned_up() {
+    let (_d, p) = new_project();
+    let health = save(
+        &p,
+        SetupKind::Resource,
+        "Health",
+        json!({"color": "#cc2222", "startingValue": 20}),
+    )
+    .unwrap();
+    let fire = save(&p, SetupKind::Element, "Fire", json!({"color": "#ff6600"})).unwrap();
+    let spark = save(
+        &p,
+        SetupKind::VisualEffect,
+        "Spark",
+        json!({"layers": [{"kind": "burst", "color": "#ffcc00"}]}),
+    )
+    .unwrap();
+    let mut r = basic_rules();
+    r.table = serde_json::from_value(json!({
+        "hoverZoom": {"delay": 0.8, "size": 60, "allZones": true},
+        "showElements": true,
+        "amounts": {
+            health.id.clone(): {"style": "bar", "color": "#ff0000", "max": 30, "hideName": true},
+            fire.id.clone(): {"style": "pips"}
+        },
+        "zones": {
+            "hand": {"display": "hand", "spread": 45},
+            "deck": {"drawMotion": "flip", "drawEffect": {"effect": spark.id.clone(), "speed": 2.0}}
+        }
+    }))
+    .unwrap();
+    setup::save_rules(&p, &r).unwrap();
+    let snap = setup::snapshot(p.db()).unwrap();
+    assert_eq!(snap.rules.table, r.table);
+    assert_eq!(snap.rules.table.zones["hand"].display, ZoneDisplay::Hand);
+    assert_eq!(snap.rules.table.zones["deck"].draw_motion, DrawMotion::Flip);
+    assert_eq!(snap.rules.table.amounts[&health.id].style, AmountStyle::Bar);
+
+    // Out-of-range values are refused.
+    for (patch, msg) in [
+        (json!({"hoverZoom": {"delay": 11, "size": 50}}), "delay"),
+        (json!({"hoverZoom": {"delay": 1, "size": 5}}), "size"),
+        (json!({"zones": {"hand": {"spread": 200}}}), "spread"),
+        (
+            json!({"zones": {"deck": {"drawEffect": {"effect": spark.id.clone(), "speed": 9}}}}),
+            "speed",
+        ),
+        (
+            json!({"amounts": {health.id.clone(): {"max": 0}}}),
+            "full bar",
+        ),
+        (
+            json!({"amounts": {health.id.clone(): {"color": "red"}}}),
+            "color",
+        ),
+    ] {
+        let mut bad = basic_rules();
+        bad.table = serde_json::from_value(patch).unwrap();
+        let err = setup::save_rules(&p, &bad).unwrap_err().to_string();
+        assert!(err.contains(msg), "{msg}: {err}");
+    }
+    // A look for a resource that does not exist, or an unknown draw effect, is refused.
+    let mut bad = basic_rules();
+    bad.table = serde_json::from_value(json!({"amounts": {"nope": {"style": "bar"}}})).unwrap();
+    assert!(setup::save_rules(&p, &bad).is_err());
+    let mut bad = basic_rules();
+    bad.table =
+        serde_json::from_value(json!({"zones": {"deck": {"drawEffect": {"effect": "nope"}}}}))
+            .unwrap();
+    assert!(setup::save_rules(&p, &bad).is_err());
+
+    // Deleting what the looks name is not blocked: the looks are removed.
+    setup::delete_item(&p, SetupKind::Resource, &health.id, true).unwrap();
+    setup::delete_item(&p, SetupKind::Element, &fire.id, true).unwrap();
+    setup::delete_item(&p, SetupKind::VisualEffect, &spark.id, true).unwrap();
+    let t = setup::snapshot(p.db()).unwrap().rules.table;
+    assert!(t.amounts.is_empty());
+    assert!(t.zones["deck"].draw_effect.is_none());
+    assert_eq!(t.zones["deck"].draw_motion, DrawMotion::Flip);
+}

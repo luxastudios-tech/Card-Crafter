@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-10 | Battle screen extras (enlarge on hover, cards held in a hand, draw motions and effects per source zone, element icons on cards, resource and element looks) are presentation settings in `rules.table`, drawn by the table renderer; references to resources, elements and visual effects in them are soft | Requested by the project owner; keeps the engine free of display settings and one format for Game Studio, the Player and published games |
 | 2026-12-09 | Card packs live in the game rules (`rules.packs`), with locked cards as a list there rather than a column on each card; a player's pulls live in the Player's data folder by card key | Requested by the project owner as an optional feature. Rules already travel with rule sets, addons and published games and have their ids remapped, so no migration or new export path was needed; off by default, so existing games are unchanged |
 | 2026-12-09 | Online multiplayer is on hold; animations and the card editor come first | Owner's choice |
 | 2026-12-09 | Visual effects are an eighth setup kind (`visual_effects`, migration 8) made of layers, not a fixed list of animations | Reuses the generic setup code (references, delete checks, rule sets, addons); layers make them as customizable as the owner asked |

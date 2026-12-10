@@ -761,6 +761,79 @@ pub struct TableLayout {
     /// Which side the card details, choices and log sit on.
     #[serde(skip_serializing_if = "is_right")]
     pub panel: PanelSide,
+    /// Battle screen: a card the pointer rests on is shown enlarged after a
+    /// delay. None: off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_zoom: Option<HoverZoom>,
+    /// Battle screen: small element icons on the cards on the table.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_elements: bool,
+    /// Battle screen: how each resource and element pool amount is shown,
+    /// by resource or element id. Missing: the name and the number.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub amounts: std::collections::BTreeMap<String, AmountLook>,
+}
+
+/// Enlarge a card when the pointer rests on it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct HoverZoom {
+    /// Seconds the pointer rests on a card before it is enlarged (0 to 10).
+    pub delay: f64,
+    /// Height of the enlarged card, in percent of the window's height (20 to 95).
+    pub size: f64,
+    /// Every face-up card on the table, not only cards in hands.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub all_zones: bool,
+}
+
+impl Default for HoverZoom {
+    fn default() -> Self {
+        Self {
+            delay: 0.6,
+            size: 55.0,
+            all_zones: false,
+        }
+    }
+}
+
+/// How a resource or element amount is drawn on the battle screen.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct AmountLook {
+    #[serde(skip_serializing_if = "is_number_style")]
+    pub style: AmountStyle,
+    /// Replaces the resource's or element's own color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Replaces the resource's or element's own icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
+    /// Show only the icon and the amount, not the name.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_name: bool,
+    /// Bar and pips: the amount of a full bar. None: the resource's maximum,
+    /// else its starting amount (or the current amount when higher).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AmountStyle {
+    /// Name, icon and number.
+    #[default]
+    Number,
+    /// A bar that fills up to the maximum, with the number on it.
+    Bar,
+    /// One icon (or dot) per point.
+    Pips,
+    /// Not shown on the table.
+    Hidden,
+}
+
+fn is_number_style(s: &AmountStyle) -> bool {
+    *s == AmountStyle::Number
 }
 
 /// A box on the table, in percent of the table (a 16:9 surface): `x`, `y`
@@ -1027,6 +1100,11 @@ impl TableLayout {
             out.push(("card back", a.as_str()));
         }
         out.extend(self.theme.assets());
+        for a in self.amounts.values() {
+            if let Some(id) = &a.icon_asset_id {
+                out.push(("table amount icon", id.as_str()));
+            }
+        }
         for l in &self.layers {
             if let LayerKind::Image { asset_id, .. } = &l.kind {
                 out.push(("table image", asset_id.as_str()));
@@ -1058,6 +1136,35 @@ pub struct ZoneLayout {
     pub label: Option<String>,
     #[serde(skip_serializing_if = "ZoneFrame::is_default")]
     pub frame: ZoneFrame,
+    /// Hand display: how far the cards fan out, in degrees from the first
+    /// card to the last (0 to 120). None: 30.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spread: Option<f64>,
+    /// How a card drawn from this zone into a hand travels there.
+    #[serde(skip_serializing_if = "is_slide")]
+    pub draw_motion: DrawMotion,
+    /// A visual effect played on a card drawn from this zone when it lands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draw_effect: Option<crate::setup::visuals::VisualSlot>,
+}
+
+/// How a drawn card travels from its zone to the hand. Only for show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DrawMotion {
+    /// The card slides from the zone to its place in the hand.
+    #[default]
+    Slide,
+    /// It slides face down and turns over on the way.
+    Flip,
+    /// It fades in where it lands.
+    Fade,
+    /// It appears in the hand without moving.
+    None,
+}
+
+fn is_slide(m: &DrawMotion) -> bool {
+    *m == DrawMotion::Slide
 }
 
 fn is_auto_area(a: &TableArea) -> bool {
@@ -1097,6 +1204,8 @@ pub enum ZoneDisplay {
     Row,
     /// Cards overlapping like a hand.
     Fan,
+    /// Cards fanned out on a curve, as if held in a real hand.
+    Hand,
 }
 
 fn is_pool(p: &ElementPayment) -> bool {
