@@ -688,7 +688,7 @@ function HistoryPanel({ tools, view, busy, lookAt }: { tools: BenchTools; view: 
             Step {step} of {total}
             {tools.step === undefined ? " (now)" : ""}
           </p>
-          <ol className="plain-list small bench-log bench-history" reversed>
+          <ol className="plain-list small bench-history" reversed>
             {[...tools.history.keys()].reverse().map((i) => {
               const { action, detail } = stepLabel(tools, i, view);
               const current = i + 1 === step;

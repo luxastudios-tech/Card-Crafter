@@ -308,6 +308,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .bench-choice { border-color: var(--warn); }
 .bench-history-bar { gap: 4px; align-items: center; }
 .bench-history-bar input[type="range"] { min-width: 80px; }
+.bench-history { max-height: 240px; overflow-y: auto; }
 .bench-history button.link { text-align: left; text-decoration: none; }
 .bench-history button.link.current { font-weight: 700; text-decoration: underline; }
 .bench-replays li { padding: 6px 0; border-bottom: 1px solid var(--border); gap: 8px; }
