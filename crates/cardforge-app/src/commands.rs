@@ -18,6 +18,7 @@ use cardforge_core::addons::{
 };
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
+use cardforge_core::packs;
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
@@ -1032,6 +1033,38 @@ pub fn check_deck_cards(
             &cards,
             leader_id.as_deref(),
         ))
+    })
+}
+
+/// Pack test: what a player with this pretend collection would see.
+#[tauri::command]
+pub fn test_pack_status(
+    state: State<'_, AppState>,
+    collection: packs::TestCollection,
+) -> Cmd<packs::PackStatus> {
+    state.with_project(|p| {
+        Ok(packs::test_status(
+            &setup::refs::State::load(&p.db().conn())?,
+            &collection,
+        ))
+    })
+}
+
+/// Pack test: open packs into a pretend collection (nothing is saved).
+#[tauri::command]
+pub fn test_open_packs(
+    state: State<'_, AppState>,
+    collection: packs::TestCollection,
+    pack_id: String,
+    count: u32,
+) -> Cmd<packs::PackOpening> {
+    state.with_project(|p| {
+        packs::test_open(
+            &setup::refs::State::load(&p.db().conn())?,
+            &collection,
+            &pack_id,
+            count,
+        )
     })
 }
 
