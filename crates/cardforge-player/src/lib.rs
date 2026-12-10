@@ -34,6 +34,9 @@ pub fn run() {
             commands::list_cards,
             commands::list_assets,
             commands::asset_data_url,
+            commands::write_png,
+            commands::export_deck,
+            commands::import_deck,
             commands::list_decks,
             commands::check_deck,
             commands::save_deck,
@@ -47,6 +50,7 @@ pub fn run() {
             commands::table_match_view,
             commands::table_match_command,
             commands::table_ai_step,
+            commands::table_match_reward,
             commands::restart_table_match,
             commands::end_table_match,
         ])

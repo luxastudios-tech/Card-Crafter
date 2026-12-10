@@ -538,7 +538,7 @@ fn element_payment(p: &ElementPayment, what: &str) -> CoreResult<()> {
         }
     };
     match p {
-        ElementPayment::Pool => Ok(()),
+        ElementPayment::Pool { .. } => Ok(()),
         ElementPayment::Sacrifice {
             from_zone,
             to_zone,
@@ -825,6 +825,43 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
         if let Some(o) = z.frame.opacity {
             if !(o.is_finite() && (0.0..=1.0).contains(&o)) {
                 return Err(bad(format!("{what}: opacity must be 0 to 1")));
+            }
+        }
+        if let Some(sp) = z.spread {
+            if !(sp.is_finite() && (0.0..=120.0).contains(&sp)) {
+                return Err(bad(format!(
+                    "{what}: the hand's spread must be 0 to 120 degrees"
+                )));
+            }
+        }
+        if let Some(slot) = &z.draw_effect {
+            crate::setup::visuals::validate_slot(slot, &format!("{what} draw effect"))
+                .map_err(bad)?;
+        }
+    }
+    if let Some(h) = &t.hover_zoom {
+        if !(h.delay.is_finite() && (0.0..=10.0).contains(&h.delay)) {
+            return Err(bad("enlarge on hover: the delay must be 0 to 10 seconds"));
+        }
+        if !(h.size.is_finite() && (20.0..=95.0).contains(&h.size)) {
+            return Err(bad(
+                "enlarge on hover: the size must be 20 to 95 percent of the window",
+            ));
+        }
+    }
+    if t.amounts.len() > 200 {
+        return Err(bad("the table can style at most 200 amounts"));
+    }
+    for (id, a) in &t.amounts {
+        if id.is_empty() || id.len() > 100 {
+            return Err(bad("an amount's look names no resource or element"));
+        }
+        if let Some(c) = &a.color {
+            color(c, "amount color")?;
+        }
+        if let Some(m) = a.max {
+            if !(1..=1000).contains(&m) {
+                return Err(bad("an amount's full bar must be 1 to 1000"));
             }
         }
     }
@@ -1148,6 +1185,8 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
 pub const MAX_PACKS: usize = 50;
 pub const MAX_CARDS_PER_PACK: u32 = 30;
 const MAX_PACK_POOL: usize = 5000;
+/// Most packs a player can be given at the start or for one match.
+pub const MAX_EARNED: u32 = 100;
 
 fn packs(p: &PackRules) -> CoreResult<()> {
     if p.packs.len() > MAX_PACKS {
@@ -1159,6 +1198,17 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         return Err(bad(format!(
             "at most {MAX_PACK_POOL} cards can need a pack to unlock"
         )));
+    }
+    let e = &p.earning;
+    if e.starting_packs > MAX_EARNED || e.per_win > MAX_EARNED || e.per_loss > MAX_EARNED {
+        return Err(bad(format!(
+            "earned packs: starting packs and packs per match are 0 to {MAX_EARNED}"
+        )));
+    }
+    if e.min_turns > 1000 {
+        return Err(bad(
+            "earned packs: the turn a match must reach is 0 to 1000",
+        ));
     }
     let mut ids = HashSet::new();
     for pack in &p.packs {

@@ -48,6 +48,10 @@ An effect is a list of **layers** that play together. Each layer has:
 
 An effect holds at most 12 layers. Images are checked like any other asset reference, so a visual effect that uses an image can't lose it.
 
+## Drawing cards
+
+A card drawn into a hand can slide there from the zone it came from, turn over on the way or fade in, and a visual effect can play where it lands. This is set per source zone under **Game setup → Rules → Table → Cards drawn from here** (see [game setup](game-setup.md#table)). The opponent's draws fly a card back to their hand. Code: `ui/src/vfx/draw.ts`.
+
 ## Turning them off
 
 The table bar on the test bench and in Game Studio has an **Animations** checkbox. The choice is saved on this computer. Animations also stay off when the system asks for reduced motion.

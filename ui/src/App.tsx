@@ -12,6 +12,7 @@ import { Addons } from "./routes/Addons";
 import { ExportAddon } from "./routes/ExportAddon";
 import { Publish } from "./routes/Publish";
 import { TestBench } from "./routes/TestBench";
+import { PackTest } from "./routes/PackTest";
 import { GameTable } from "./routes/GameTable";
 import { TableDesigner } from "./routes/TableDesigner";
 import { GameSetup } from "./routes/GameSetup";
@@ -102,6 +103,7 @@ function Shell() {
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />
+              <Route path="/pack-test" element={<PackTest />} />
               <Route path="/game" element={<GameTable />} />
               <Route path="/table-designer" element={<TableDesigner />} />
               <Route path="/publish" element={<Publish />} />

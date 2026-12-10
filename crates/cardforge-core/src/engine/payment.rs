@@ -7,7 +7,9 @@
 use super::scripts::{self, Call, ScriptCtx};
 use super::types::*;
 use super::{values, Runner};
-use crate::setup::model::{ElementPayment, ZoneRole};
+use crate::setup::ability::{Step, Trigger, ELEMENT_REF, REF_CONTROLLER, REF_THIS};
+use crate::setup::model::{CardStateKind, ElementPayment, ZoneRole};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// The element key that any element can pay.
@@ -25,6 +27,27 @@ pub struct ElementPlan {
     pub notes: Vec<String>,
     /// A custom payment effect to run when paying.
     pub custom: Option<CustomPay>,
+    /// Cards tapped to add to the pools first ("tap automatically").
+    pub taps: Vec<AutoTap>,
+}
+
+/// A card tapped while paying: its ability adds `amount` to a pool.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutoTap {
+    pub card: InstanceId,
+    pub ability_id: String,
+    pub once_per_turn: bool,
+    pub element: String,
+    pub amount: i64,
+}
+
+/// A card that can be tapped to add to a pool, and what it can add.
+struct PoolSource {
+    card: InstanceId,
+    ability_id: String,
+    once_per_turn: bool,
+    elements: Vec<String>,
+    amount: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,7 +105,25 @@ impl Runner<'_> {
             return Ok(plan);
         }
         match method {
-            ElementPayment::Pool => self.pay_from_pools(cost, input, &mut plan)?,
+            ElementPayment::Pool { auto_tap } => {
+                let none = BTreeMap::new();
+                if let Err(fails) = self.pay_from_pools(cost, input, &none, &mut plan) {
+                    if !*auto_tap || !input.pool_split.is_empty() {
+                        return Err(fails);
+                    }
+                    let Some(taps) = self.plan_auto_taps(cost, input) else {
+                        return Err(fails);
+                    };
+                    let mut extra: BTreeMap<String, i64> = BTreeMap::new();
+                    for t in &taps {
+                        *extra.entry(t.element.clone()).or_insert(0) += t.amount;
+                    }
+                    plan = ElementPlan::default();
+                    self.pay_from_pools(cost, input, &extra, &mut plan)
+                        .map_err(|_| fails)?;
+                    plan.taps = taps;
+                }
+            }
             ElementPayment::Sacrifice {
                 from_zone,
                 to_zone,
@@ -242,16 +283,19 @@ impl Runner<'_> {
         Ok(plan)
     }
 
+    /// Spend from the pools. `extra` is what cards tapped automatically add.
     fn pay_from_pools(
         &self,
         cost: &[(String, i64)],
         input: &PayInput<'_>,
+        extra: &BTreeMap<String, i64>,
         plan: &mut ElementPlan,
     ) -> Result<(), Vec<String>> {
         let player = &self.s.players[input.player];
         let mut fails = vec![];
         let pool = |e: &str, plan: &ElementPlan| {
-            player.pools.get(e).copied().unwrap_or(0) - plan.pools.get(e).copied().unwrap_or(0)
+            player.pools.get(e).copied().unwrap_or(0) + extra.get(e).copied().unwrap_or(0)
+                - plan.pools.get(e).copied().unwrap_or(0)
         };
         let mut any = 0;
         for (e, n) in cost {
@@ -336,6 +380,192 @@ impl Runner<'_> {
             Ok(())
         } else {
             Err(fails)
+        }
+    }
+
+    /// The player's untapped cards with an ability that only taps the card
+    /// to add a fixed amount to their own pool (such as a land's "tap for
+    /// an element"). Abilities with conditions, targets or other costs are
+    /// left for the player to use by hand.
+    fn pool_sources(&self, input: &PayInput<'_>) -> Vec<PoolSource> {
+        let elements: Vec<&String> = self.def.elements.iter().map(|(id, _)| id).collect();
+        let mut out = vec![];
+        for i in self.s.instances.values() {
+            if i.controller != input.player
+                || i.tapped
+                || i.id == input.card
+                || input.chosen.contains(&i.id)
+            {
+                continue;
+            }
+            for h in values::abilities(self.def, i) {
+                let a = &h.ability;
+                let Trigger::Activated {
+                    once_per_turn,
+                    zone,
+                    ..
+                } = &a.trigger
+                else {
+                    continue;
+                };
+                let cost_ok = a.cost.tap
+                    && a.cost.resources.values().all(|n| *n <= 0)
+                    && a.cost.elements.values().all(|n| *n <= 0);
+                if !cost_ok
+                    || a.condition.is_some()
+                    || !a.targets.is_empty()
+                    || !self.works_in(i, zone)
+                    || (*once_per_turn && i.used_this_turn.contains(&a.id))
+                {
+                    continue;
+                }
+                let [Step::Effect {
+                    effect,
+                    params,
+                    target,
+                }] = a.steps.as_slice()
+                else {
+                    continue;
+                };
+                if effect != "cardforge.modify-pool"
+                    || target.as_deref().unwrap_or(REF_CONTROLLER) != REF_CONTROLLER
+                    || params
+                        .get("mode")
+                        .and_then(|m| m.as_str())
+                        .is_some_and(|m| m != "add")
+                {
+                    continue;
+                }
+                let resolve = |v: Option<&Value>| -> Option<Value> {
+                    let v = v?;
+                    match v.as_object() {
+                        Some(o) if o.contains_key("$param") => o
+                            .get("$param")
+                            .and_then(|p| p.as_str())
+                            .and_then(|p| h.params.get(p))
+                            .cloned(),
+                        Some(o) if o.contains_key(ELEMENT_REF) => {
+                            if o.get(ELEMENT_REF).and_then(|x| x.as_str()) == Some(REF_THIS) {
+                                Some(Value::from(values::elements(self.def, i)))
+                            } else {
+                                None
+                            }
+                        }
+                        Some(_) => None,
+                        None => Some(v.clone()),
+                    }
+                };
+                let Some(amount) = resolve(params.get("amount")).and_then(|v| v.as_i64()) else {
+                    continue;
+                };
+                let can_make: Vec<String> = match resolve(params.get("element")) {
+                    Some(Value::String(e)) => vec![e],
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect(),
+                    _ => vec![],
+                };
+                let can_make: Vec<String> = can_make
+                    .into_iter()
+                    .filter(|e| elements.contains(&e))
+                    .collect();
+                if amount <= 0 || can_make.is_empty() {
+                    continue;
+                }
+                out.push(PoolSource {
+                    card: i.id,
+                    ability_id: a.id.clone(),
+                    once_per_turn: *once_per_turn,
+                    elements: can_make,
+                    amount,
+                });
+                break;
+            }
+        }
+        // Cards that make only one element go first, so flexible ones are
+        // kept for what only they can pay.
+        out.sort_by_key(|s| (s.elements.len(), s.card));
+        out
+    }
+
+    /// Which cards to tap so the pools cover `cost`, or `None` when even
+    /// tapping every source would not be enough.
+    fn plan_auto_taps(&self, cost: &[(String, i64)], input: &PayInput<'_>) -> Option<Vec<AutoTap>> {
+        let player = &self.s.players[input.player];
+        let have = |e: &str| player.pools.get(e).copied().unwrap_or(0).max(0);
+        let backed = |e: &str| {
+            self.def
+                .element_data
+                .get(e)
+                .is_some_and(|d| d.backing_resource_id.is_some())
+        };
+        let mut specific: BTreeMap<String, i64> = BTreeMap::new();
+        let mut any = 0;
+        for (e, n) in cost {
+            if e == ANY {
+                any += n;
+            } else if !backed(e) {
+                *specific.entry(e.clone()).or_insert(0) += n;
+            }
+        }
+        let sources = self.pool_sources(input);
+        let mut used = vec![false; sources.len()];
+        let mut made: BTreeMap<String, i64> = BTreeMap::new();
+        let mut taps = vec![];
+        let mut tap =
+            |k: usize, e: &str, used: &mut Vec<bool>, made: &mut BTreeMap<String, i64>| {
+                used[k] = true;
+                *made.entry(e.to_string()).or_insert(0) += sources[k].amount;
+                taps.push(AutoTap {
+                    card: sources[k].card,
+                    ability_id: sources[k].ability_id.clone(),
+                    once_per_turn: sources[k].once_per_turn,
+                    element: e.to_string(),
+                    amount: sources[k].amount,
+                });
+            };
+        for (e, n) in &specific {
+            for k in 0..sources.len() {
+                if have(e) + made.get(e).copied().unwrap_or(0) >= *n {
+                    break;
+                }
+                if !used[k] && sources[k].elements.contains(e) {
+                    tap(k, e, &mut used, &mut made);
+                }
+            }
+            if have(e) + made.get(e).copied().unwrap_or(0) < *n {
+                return None;
+            }
+        }
+        if any > 0 {
+            let spare = |made: &BTreeMap<String, i64>| -> i64 {
+                self.def
+                    .elements
+                    .iter()
+                    .map(|(e, _)| {
+                        let n = specific.get(e).copied().unwrap_or(0);
+                        (have(e) + made.get(e).copied().unwrap_or(0) - n).max(0)
+                    })
+                    .sum()
+            };
+            for k in 0..sources.len() {
+                if spare(&made) >= any {
+                    break;
+                }
+                if !used[k] {
+                    let e = sources[k].elements[0].clone();
+                    tap(k, &e, &mut used, &mut made);
+                }
+            }
+            if spare(&made) < any {
+                return None;
+            }
+        }
+        if taps.is_empty() {
+            None
+        } else {
+            Some(taps)
         }
     }
 
@@ -460,9 +690,36 @@ impl Runner<'_> {
         for n in &plan.notes {
             self.emit(Event::Note { text: n.clone() });
         }
+        // Cards tapped automatically add to the pools, which then pay.
+        let mut made: BTreeMap<String, i64> = BTreeMap::new();
+        for t in &plan.taps {
+            self.set_card_state(t.card, CardStateKind::Tapped, true);
+            if t.once_per_turn {
+                if let Some(i) = self.s.instances.get_mut(&t.card) {
+                    i.used_this_turn.push(t.ability_id.clone());
+                }
+            }
+            *made.entry(t.element.clone()).or_insert(0) += t.amount;
+            let name = self
+                .s
+                .instances
+                .get(&t.card)
+                .map(|i| self.def.card_name(&i.card_id))
+                .unwrap_or_default();
+            self.note(format!(
+                "{name} was tapped automatically for {} {}.",
+                t.amount,
+                self.def.element_name(&t.element)
+            ));
+        }
         for (e, n) in &plan.pools {
             let have = self.s.players[player].pools.get(e).copied().unwrap_or(0);
-            self.set_pool(player, e, have - n);
+            let add = made.remove(e).unwrap_or(0);
+            self.set_pool(player, e, have + add - n);
+        }
+        for (e, n) in made {
+            let have = self.s.players[player].pools.get(&e).copied().unwrap_or(0);
+            self.set_pool(player, &e, have + n);
         }
         for (r, n) in &plan.resources {
             let have = self.s.players[player]

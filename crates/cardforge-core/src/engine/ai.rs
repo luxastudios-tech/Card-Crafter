@@ -600,7 +600,7 @@ impl AiProfile {
             if !sources.is_empty() {
                 for id in deck {
                     let Some(card) = def.cards.get(id) else { continue };
-                    if !matches!(def.element_payment(card), crate::setup::ability::ElementPayment::Pool) {
+                    if !matches!(def.element_payment(card), crate::setup::ability::ElementPayment::Pool { .. }) {
                         continue;
                     }
                     let needs = def.element_cost(card);

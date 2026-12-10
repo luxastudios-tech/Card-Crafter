@@ -71,7 +71,20 @@ export function PaymentEditor({
         </select>
       </label>
       {v?.method === "pool" && (
-        <p className="muted small">Each element&apos;s pool is set on the element (starting amount, maximum, when it empties). An element can also be paid with a resource instead.</p>
+        <>
+          <p className="muted small">Each element&apos;s pool is set on the element (starting amount, maximum, when it empties). An element can also be paid with a resource instead.</p>
+          <Check
+            label="Tap cards for what the pool is missing (such as lands)"
+            checked={v.autoTap ?? false}
+            disabled={disabled}
+            onChange={(on) => onChange(on ? { method: "pool", autoTap: true } : { method: "pool" })}
+          />
+          {v.autoTap && (
+            <p className="muted small">
+              When a card is played or an ability used and the pool is short, the player&apos;s untapped cards whose ability only taps them to add to their pool are tapped for the rest. Cards that make one element go first. Abilities with conditions, targets or other costs are never used automatically.
+            </p>
+          )}
+        </>
       )}
       {v?.method === "sacrifice" && (
         <div className="row wrap">

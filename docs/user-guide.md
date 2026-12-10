@@ -47,7 +47,7 @@ CardForge knows nothing about any particular card game. It does not assume mana,
 
 You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. CardForge refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
 
-The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Deck Builder**, **Test bench**, **Game Studio**, **Publish**.
+The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Game Studio**, **Publish**.
 
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
@@ -319,9 +319,18 @@ How element costs are paid by default (each card type can choose differently):
 | **Count only** | Have that many cards with the element, without spending them | Devotion, thresholds |
 | **Custom** | Checked and paid by a custom Lua payment effect | Anything else |
 
+With **Pool**, tick **Tap cards for what the pool is missing (such as lands)**
+to pay automatically: when a card is played or an ability used and the pool is
+short, the player's untapped cards are tapped for the rest. Only cards whose
+ability just taps them to add a fixed amount to their own pool count (a land's
+"tap for an element"); abilities with a condition, a target or another cost are
+always used by hand. Cards that make one element are tapped before cards that
+make several, and the log says which cards were tapped. The pool is used
+first, so lands tapped by hand still count.
+
 ### Table
 
-**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
+**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. Each zone can show its cards as a pile, a row, a fan, or **held in a hand** (a curved fan like real cards in your hand), and can choose how cards drawn from it fly to the hand (slide, turn over, fade) and an effect where they land. Under **Battle screen** you can enlarge a card when the pointer rests on it (you set the delay and size), show element icons on cards, and choose how each resource and element pool looks in battle: a number, a bar (good for Health), pips (good for Energy), or hidden, with its own color and icon. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
 
 More detail: [game-setup.md](game-setup.md), [engine.md](engine.md).
 
@@ -503,6 +512,13 @@ A deck that breaks the rules can still be saved, so you can keep unfinished deck
 
 In games with a leader rule, click **★** next to a card in the collection to make it the deck's leader. The leader box shows it, its elements and which elements other cards may use. Tick **Only cards that fit the leader** to hide cards that would break the element rule.
 
+### Sharing and printing decks
+
+- **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in CardForge Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
+- **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page".
+
+Players have the same Export, Import deck and Print sheets buttons on the Decks screen of a published game.
+
 ### Card packs
 
 Card packs are optional. Turn on **Use card packs to unlock cards** at the top
@@ -522,12 +538,25 @@ building). Then:
    card's rarity color, and tick the rarities that get a **big reveal**.
 5. Click **Try opening** to open the pack (or up to 5 at once) the way players
    will. Nothing is unlocked.
+6. Open the **Pack test** tab (or **Test as a player** on the Card packs tab)
+   to play through your packs like a new player of the published game: every
+   pack is listed, you start with the cards unlocked by default, and each pack
+   you open adds to a test collection, with "New!" on cards you did not have.
+   The test collection is kept when you switch tabs; **Start over** forgets it.
+   It uses the saved pack settings and never changes your project.
+7. Choose **How players get packs**: whenever they like, or **earned by playing
+   matches**. Earned packs have a number of packs a new player gets, packs per
+   win and per loss, and the turn a match must reach to earn anything (so
+   conceding at once earns nothing). Earned packs can be spent on any pack.
 
 In the published game, **Open packs** sits next to Play and Decks. Players
 pick how many packs to open (1 to 5) and drag across the top to tear them open and click the cards to flip
 them. Their decks can only use cards they have unlocked, and premade decks
-with locked cards cannot be played until those cards are unlocked. CardForge's
-own Deck Builder and test bench always use every card.
+with locked cards cannot be played until those cards are unlocked. In a game
+that earns packs, the Packs screen shows how many packs the player has to
+open, and the end of each match says what it earned. Player 1's result counts:
+in a hotseat match, that is whoever sits as Player 1. CardForge's own Deck
+Builder and test bench always use every card.
 
 ### Sharing decks
 
@@ -589,7 +618,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 - **Against the computer**: set **Player 2 is played by** to Computer (Easy, Medium or Hard). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, Medium plans its turn and expects your blocks, and Hard races for the win and plays around your likely reply. Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
-Drag a card from your hand onto a zone to play it, or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
+Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
 
 ---
 

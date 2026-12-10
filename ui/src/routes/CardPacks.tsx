@@ -2,9 +2,9 @@
 // starts with, and design each pack (contents, odds and outside look).
 // Packs are part of the game rules, so they are published with the game.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
-import type { Asset, Card, CardPack, CollectionMode, PackRules, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardPack, CollectionMode, PackEarning, PackRules, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
@@ -25,8 +25,14 @@ function tidy(p: PackRules): PackRules {
   if (p.collection && p.collection !== "unlock") out.collection = p.collection;
   if (p.lockedCards?.length) out.lockedCards = p.lockedCards;
   if (p.packs?.length) out.packs = p.packs;
+  const e = p.earning;
+  if (e && (e.enabled || e.startingPacks || e.perWin || e.perLoss || e.minTurns)) out.earning = e;
   return out;
 }
+
+const NO_EARNING: PackEarning = { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 };
+/** Suggested numbers when earning is first turned on. */
+const FIRST_EARNING: PackEarning = { enabled: true, startingPacks: 3, perWin: 1, perLoss: 0, minTurns: 3 };
 
 const same = (a: PackRules, b: PackRules) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
 
@@ -171,6 +177,10 @@ export function CardPacks() {
                 Save changes
               </button>
             </>
+          ) : saved.enabled ? (
+            <Link to="/pack-test" className="button-link" title="Open every pack as a player of the published game would">
+              Test as a player
+            </Link>
           ) : undefined
         }
       />
@@ -194,6 +204,11 @@ export function CardPacks() {
             <option value="copies">{MODE_TEXT.copies}</option>
           </select>
         </label>
+        <EarningSettings
+          value={draft.earning ?? NO_EARNING}
+          disabled={readOnly}
+          onChange={(earning) => setDraft({ ...draft, earning })}
+        />
       </section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>
@@ -502,5 +517,42 @@ export function CardPacks() {
         />
       )}
     </>
+  );
+}
+
+/** How players get packs: open freely, or earn them by playing matches. */
+function EarningSettings({ value, onChange, disabled }: { value: PackEarning; onChange: (e: PackEarning) => void; disabled?: boolean }) {
+  const num = (key: keyof Omit<PackEarning, "enabled">, label: string, max: number) => (
+    <NumberInput label={label} value={value[key]} min={0} max={max} disabled={disabled} onChange={(v) => onChange({ ...value, [key]: Math.max(0, Math.min(max, v ?? 0)) })} />
+  );
+  const fresh = !value.enabled && !value.startingPacks && !value.perWin && !value.perLoss && !value.minTurns;
+  return (
+    <div className="stack tight" role="group" aria-label="Getting packs">
+      <label>
+        How players get packs
+        <select
+          aria-label="How players get packs"
+          value={value.enabled ? "earned" : "free"}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value === "earned" ? (fresh ? FIRST_EARNING : { ...value, enabled: true }) : { ...value, enabled: false })}
+        >
+          <option value="free">They open packs whenever they like</option>
+          <option value="earned">They earn packs by playing matches</option>
+        </select>
+      </label>
+      {value.enabled && (
+        <>
+          <div className="row wrap">
+            {num("startingPacks", "Packs a new player gets", 100)}
+            {num("perWin", "Packs per win", 100)}
+            {num("perLoss", "Packs per loss", 100)}
+            {num("minTurns", "Matches earn from turn", 1000)}
+          </div>
+          <p className="small muted">
+            Earned packs can be spent on any pack. Player 1&apos;s result counts: in a hotseat match that is whoever sits as Player 1. A match pays out once, also after a restart, and a match that ends before the turn above earns nothing, so conceding at once earns nothing. Turns count every player&apos;s turns.
+          </p>
+        </>
+      )}
+    </div>
   );
 }

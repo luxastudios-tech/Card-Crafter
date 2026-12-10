@@ -11,8 +11,11 @@ use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
 use crate::setup::model::{CardPack, CollectionMode, PackRules, DEFAULT_RARITY_WEIGHT};
 use crate::setup::refs::State;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+
+/// Most packs a player can open in one go.
+pub const MAX_OPEN_AT_ONCE: u32 = 5;
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -191,4 +194,120 @@ pub fn ownership(state: &State, pulled: &HashMap<String, u32>) -> Vec<CardOwners
             }
         })
         .collect()
+}
+
+/// The Packs screen: the game's pack settings and what the player owns.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackStatus {
+    pub enabled: bool,
+    pub packs_opened: u64,
+    pub cards: Vec<CardOwnership>,
+    /// Earned packs waiting to be opened; `None` when packs are opened
+    /// freely (and in CardForge's pack test, which never limits opening).
+    pub packs_to_open: Option<u64>,
+    /// The game's earning settings (default when packs are opened freely).
+    pub earning: crate::setup::model::PackEarning,
+}
+
+/// One card out of an opened pack.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PulledCard {
+    pub card_id: String,
+    /// The player could not use this card before.
+    pub new: bool,
+    /// Copies pulled so far, this one included.
+    pub pulled: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackOpening {
+    pub pack_id: String,
+    /// Every card pulled, in order.
+    pub cards: Vec<PulledCard>,
+    /// The same cards, pack by pack (one entry per pack opened).
+    pub packs: Vec<Vec<PulledCard>>,
+    pub status: PackStatus,
+}
+
+/// Open `count` packs of one kind (1 to [`MAX_OPEN_AT_ONCE`]) with fresh
+/// random seeds and add the cards to `pulled` (card id -> copies). Nothing
+/// is added when any pack cannot be opened.
+pub fn open_into(
+    state: &State,
+    pack_id: &str,
+    count: u32,
+    pulled: &mut HashMap<String, u32>,
+) -> CoreResult<Vec<Vec<PulledCard>>> {
+    if !(1..=MAX_OPEN_AT_ONCE).contains(&count) {
+        return Err(refuse(format!(
+            "open 1 to {MAX_OPEN_AT_ONCE} packs at a time"
+        )));
+    }
+    let mut pulls = vec![];
+    for _ in 0..count {
+        pulls.push(open(state, pack_id, random_seed())?);
+    }
+    let rules = &state.rules.packs;
+    Ok(pulls
+        .into_iter()
+        .map(|ids| {
+            ids.into_iter()
+                .map(|id| {
+                    let n = pulled.entry(id.clone()).or_default();
+                    let before = allowed_copies(rules, &id, *n);
+                    *n = n.saturating_add(1);
+                    PulledCard {
+                        card_id: id,
+                        new: before == Some(0),
+                        pulled: *n,
+                    }
+                })
+                .collect()
+        })
+        .collect())
+}
+
+/// A pretend player collection for testing packs in CardForge: kept by
+/// the screen, never stored in the project.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TestCollection {
+    /// Copies pulled, by card id.
+    #[serde(default)]
+    pub cards: HashMap<String, u32>,
+    #[serde(default)]
+    pub packs_opened: u64,
+}
+
+/// What a player with this collection would see on the Packs screen.
+pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
+    PackStatus {
+        enabled: state.rules.packs.enabled,
+        packs_opened: collection.packs_opened,
+        cards: ownership(state, &collection.cards),
+        packs_to_open: None,
+        earning: state.rules.packs.earning.clone(),
+    }
+}
+
+/// Open packs into a pretend collection, the same way CardForge Player
+/// opens them for a player of the published game.
+pub fn test_open(
+    state: &State,
+    collection: &TestCollection,
+    pack_id: &str,
+    count: u32,
+) -> CoreResult<PackOpening> {
+    let mut next = collection.clone();
+    let packs = open_into(state, pack_id, count, &mut next.cards)?;
+    next.packs_opened += count as u64;
+    Ok(PackOpening {
+        pack_id: pack_id.to_string(),
+        cards: packs.iter().flatten().cloned().collect(),
+        packs,
+        status: test_status(state, &next),
+    })
 }

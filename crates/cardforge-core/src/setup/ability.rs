@@ -575,12 +575,18 @@ pub struct PoolSettings {
 
 /// How element costs are paid. Set per card type, with a project default in
 /// the rules.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "method", rename_all = "camelCase", deny_unknown_fields)]
 pub enum ElementPayment {
     /// Spend from the player's element pools (or an element's backing resource).
-    #[default]
-    Pool,
+    /// With `auto_tap`, when the pools are short the player's untapped cards
+    /// whose ability only taps them to add to a pool (such as lands) are
+    /// tapped for what is missing.
+    #[serde(rename_all = "camelCase")]
+    Pool {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        auto_tap: bool,
+    },
     /// Move cards with the element from one zone to another, one per point,
     /// or as many points as a number field (such as level) says.
     #[serde(rename_all = "camelCase")]
@@ -611,4 +617,10 @@ pub enum ElementPayment {
         #[serde(default, skip_serializing_if = "Map::is_empty")]
         params: Map<String, Value>,
     },
+}
+
+impl Default for ElementPayment {
+    fn default() -> Self {
+        ElementPayment::Pool { auto_tap: false }
+    }
 }

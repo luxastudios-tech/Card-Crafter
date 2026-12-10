@@ -267,15 +267,42 @@ describe("game table match", () => {
     await takeDevice(userEvent.setup());
     const card = await screen.findByRole("button", { name: "Ember Scout (#2)" });
     const field = screen.getByLabelText("Field of Player 1");
-    const data = new Map<string, string>();
-    const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? "", effectAllowed: "" };
-    fireEvent.dragStart(card, { dataTransfer });
+    // jsdom has no layout: the pointer is "over" whatever this returns.
+    let under: Element = card;
+    document.elementFromPoint = () => under;
+    fireEvent.pointerDown(card, { pointerId: 1, pointerType: "touch", clientX: 10, clientY: 10 });
+    // A tiny move is still a click, not a drag.
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 12, clientY: 11 });
+    expect(field).not.toHaveClass("droppable");
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 60, clientY: 80 });
     await waitFor(() => expect(field).toHaveClass("droppable"));
     // The other player's zones do not take it.
     expect(screen.getByLabelText("Field of Player 2")).not.toHaveClass("droppable");
-    fireEvent.dragOver(field, { dataTransfer });
-    fireEvent.drop(field, { dataTransfer });
+    under = field;
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 100, clientY: 200 });
+    await waitFor(() => expect(field).toHaveClass("over"));
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 100, clientY: 200 });
     await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "playCard", instance: 2, zone: "field", payment: [] }, { type: "player", player: 0 }, 0));
+  });
+
+  it("cancels a drag with Escape or when dropped outside a zone", async () => {
+    mockApi.tableMatchView.mockResolvedValue(bench(seen(0)));
+    go();
+    await takeDevice(userEvent.setup());
+    const card = await screen.findByRole("button", { name: "Ember Scout (#2)" });
+    const field = screen.getByLabelText("Field of Player 1");
+    document.elementFromPoint = () => document.body;
+    fireEvent.pointerDown(card, { pointerId: 2, pointerType: "mouse", button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 2, clientX: 80, clientY: 90 });
+    await waitFor(() => expect(field).toHaveClass("droppable"));
+    fireEvent.pointerUp(window, { pointerId: 2, clientX: 80, clientY: 90 });
+    await waitFor(() => expect(field).not.toHaveClass("droppable"));
+    fireEvent.pointerDown(card, { pointerId: 3, pointerType: "mouse", button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 80, clientY: 90 });
+    await waitFor(() => expect(field).toHaveClass("droppable"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(field).not.toHaveClass("droppable"));
+    expect(mockApi.tableMatchCommand).not.toHaveBeenCalled();
   });
 
   it("uses the card back and look from the rules", async () => {

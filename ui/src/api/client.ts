@@ -73,6 +73,9 @@ import type {
   VersionSummary,
   MatchCommand,
   Viewer,
+  PackOpening,
+  PackStatus,
+  TestCollection,
 } from "./types";
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -141,6 +144,8 @@ export const api = {
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
   checkDeckCards: (cards: DeckEntry[], leaderId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null }),
+  testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
+  testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<DeckImport>("import_deck", { file }),
   listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),
@@ -165,7 +170,8 @@ export const api = {
     call<number>("apply_template_version", { id, version, cardIds }),
   restoreTemplateVersion: (id: string, version: number) => call<SetupItem>("restore_template_version", { id, version }),
   assetDataUrl: (id: string) => call<string>("asset_data_url", { id }),
-  writePng: (destFile: string, data: string, overwrite: boolean) => call<string>("write_png", { destFile, data, overwrite }),
+  /** `dpi`: the print resolution recorded in the file (print sheets). */
+  writePng: (destFile: string, data: string, overwrite: boolean, dpi?: number) => call<string>("write_png", { destFile, data, overwrite, dpi: dpi ?? null }),
 
   discoverEffects: () => call<EffectRegistry>("discover_effects"),
   effectLibrary: () => call<LibraryEffect[]>("effect_library"),

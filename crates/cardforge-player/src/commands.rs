@@ -7,7 +7,7 @@ use cardforge_core::decks::{DeckInput, DeckReport};
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
-use cardforge_core::player::{InstallCheck, InstalledGame, PackOpening, PackStatus, PlayerDeck};
+use cardforge_core::player::{InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck, PlayerDeckImport};
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
@@ -44,7 +44,10 @@ pub fn player_info(state: State<'_, PlayerState>) -> PlayerInfo {
 
 #[tauri::command]
 pub fn log_frontend_error(message: String, stack: Option<String>) {
-    tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+    // The page decides what it sends; keep one report from flooding the log.
+    let message = cardforge_core::fsutil::clip(&message, 2_000);
+    let stack = cardforge_core::fsutil::clip(&stack.unwrap_or_default(), 8_000);
+    tracing::error!(%message, stack, "frontend error");
 }
 
 // ------------------------------------------------------------------ library
@@ -184,6 +187,25 @@ pub fn asset_data_url(state: State<'_, PlayerState>, id: String) -> Cmd<String> 
 }
 
 #[tauri::command]
+pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool, dpi: Option<u32>) -> Cmd<PathBuf> {
+    cardforge_core::images::write_png_at(&dest_file, &data, overwrite, dpi)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn export_deck(state: State<'_, PlayerState>, id: String, dest_file: PathBuf) -> Cmd<PathBuf> {
+    let file = state.with_game(|game, p| state.library.export_deck(game, p, &id))?;
+    cardforge_core::decks::write_file(&file, &dest_file)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn import_deck(state: State<'_, PlayerState>, file: PathBuf) -> Cmd<PlayerDeckImport> {
+    let f = cardforge_core::decks::read_file(&file)?;
+    state.with_game(|game, p| state.library.import_deck(game, p, &f))
+}
+
+#[tauri::command]
 pub fn list_decks(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerDeck>> {
     state.with_game(|id, p| state.library.decks(id, p))
 }
@@ -225,11 +247,11 @@ fn registry(state: &PlayerState) -> Cmd<Registry> {
     Ok(extensions::discover(&sources, &sandbox()?))
 }
 
-fn with_table<T>(state: &PlayerState, f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
-    state.with_game(|_, p| {
+fn with_table<T>(state: &PlayerState, f: impl FnOnce(&mut Bench, &mut Project, &str) -> CoreResult<T>) -> CoreResult<T> {
+    state.with_game(|game, p| {
         let mut guard = state.table();
         match guard.as_mut() {
-            Some(b) if b.project_id == p.summary().id => f(b, p),
+            Some(b) if b.project_id == p.summary().id => f(b, p, game),
             _ => Err(CoreError::NotFound("no match is running; start one first".into())),
         }
     })
@@ -290,7 +312,7 @@ pub fn discard_saved_table_match(state: State<'_, PlayerState>) -> Cmd<()> {
 
 #[tauri::command]
 pub fn table_match_view(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<Option<BenchView>> {
-    match with_table(&state, |b, _| b.view(player_only(viewer), None)) {
+    match with_table(&state, |b, _, _| b.view(player_only(viewer), None)) {
         Ok(v) => Ok(Some(v)),
         Err(CoreError::NotFound(_)) => Ok(None),
         Err(CoreError::Validation(m)) if m == "no game is open" => Ok(None),
@@ -306,10 +328,15 @@ pub fn table_match_command(
     viewer: Viewer,
     version: Option<usize>,
 ) -> Cmd<BenchView> {
-    with_table(&state, |b, p| {
+    with_table(&state, |b, p, game| {
         let v = b.apply_at(player, command, player_only(viewer), version)?;
         if v.error.is_none() {
             save_table(b, p);
+            // Games that earn packs: a finished match pays out here, in the
+            // core, whatever the screen does next.
+            if let Err(e) = state.library.reward_match(game, p, b.game()) {
+                tracing::warn!("could not give the match's packs: {e}");
+            }
         }
         Ok(v)
     })
@@ -319,24 +346,33 @@ pub fn table_match_command(
 #[tauri::command]
 pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
     let viewer = player_only(viewer);
-    let job = with_table(&state, |b, _| Ok(b.ai_job()))?;
+    let job = with_table(&state, |b, _, _| Ok(b.ai_job()))?;
     let Some(job) = job else {
-        return with_table(&state, |b, _| b.view(viewer, None));
+        return with_table(&state, |b, _, _| b.view(viewer, None));
     };
     let decision = tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
-    with_table(&state, |b, p| {
+    with_table(&state, |b, p, _| {
         let v = b.ai_apply(decision, viewer)?;
         save_table(b, p);
         Ok(v)
     })
 }
 
+/// What the current match earned, once it is finished (games that earn packs).
+#[tauri::command]
+pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {
+    match with_table(&state, |b, p, game| state.library.reward_match(game, p, b.game())) {
+        Err(CoreError::NotFound(_)) => Ok(None),
+        other => other,
+    }
+}
+
 #[tauri::command]
 pub fn restart_table_match(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
     let reg = registry(&state)?;
-    with_table(&state, |b, p| {
+    with_table(&state, |b, p, _| {
         b.restart(p, &reg)?;
         save_table(b, p);
         b.view(player_only(viewer), None)

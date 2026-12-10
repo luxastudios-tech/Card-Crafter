@@ -391,3 +391,111 @@ fn innate_abilities_are_validated_and_do_not_block_deleting_the_type() {
     .unwrap();
     setup::delete_item(&w.p, SetupKind::CardType, &fighter, true).unwrap();
 }
+
+/// Turn on "tap automatically" for the pool payment method.
+fn auto_tap(w: &World) {
+    let mut rules = State::load(&w.p.db().conn()).unwrap().rules;
+    rules.element_payment = ElementPayment::Pool { auto_tap: true };
+    setup::save_rules(&w.p, &rules).unwrap();
+}
+
+#[test]
+fn auto_tap_pays_with_untapped_lands() {
+    let w = World::new();
+    auto_tap(&w);
+    let mountain = w.card(&w.land, "Mountain", json!({"element": [w.fire]}));
+    let lake = w.card(&w.land, "Lake", json!({"element": [w.water]}));
+    let delta = w.card(&w.land, "Delta", json!({"element": [w.fire, w.water]}));
+    let imp = w.card(
+        &w.unit,
+        "Imp",
+        json!({"cost": {(w.fire.clone()): 1, "any": 1}}),
+    );
+    let mut g = w.game(&[(&mountain, 2), (&lake, 1), (&delta, 1), (&imp, 2)]);
+    let m = fetch(&mut g, 0, &mountain, "lands");
+    let d = fetch(&mut g, 0, &delta, "lands");
+    let l = fetch(&mut g, 0, &lake, "lands");
+    let i = fetch(&mut g, 0, &imp, "hand");
+
+    // The actions list offers the Imp although the pools are empty.
+    let view = g.view(Viewer::Player(0)).unwrap();
+    assert!(
+        view.actions
+            .as_ref()
+            .unwrap()
+            .play
+            .iter()
+            .any(|p| p.instance == i),
+        "the Imp can be played by tapping lands"
+    );
+    g.apply(0, Command::play(i, None)).unwrap();
+    assert_eq!(zone_of(&g, i), "field");
+    // Fire comes from the Mountain (single-element first); "any" from the
+    // next single-element land, so the flexible Delta stays untapped.
+    assert!(g.state().instances[&m].tapped);
+    assert!(g.state().instances[&l].tapped);
+    assert!(!g.state().instances[&d].tapped, "the dual land is kept");
+    assert_eq!(pool(&g, 0, &w.fire), 0);
+    assert_eq!(pool(&g, 0, &w.water), 0);
+    let log = serde_json::to_string(&g.view(Viewer::Developer).unwrap()).unwrap();
+    assert!(log.contains("was tapped automatically for 1 Fire"), "{log}");
+}
+
+#[test]
+fn auto_tap_uses_the_pool_first_and_refuses_when_short() {
+    let w = World::new();
+    auto_tap(&w);
+    let mountain = w.card(&w.land, "Mountain", json!({"element": [w.fire]}));
+    let imp = w.card(&w.unit, "Imp", json!({"cost": {(w.fire.clone()): 2}}));
+    let mut g = w.game(&[(&mountain, 3), (&imp, 2)]);
+    let a = fetch(&mut g, 0, &mountain, "lands");
+    let b = fetch(&mut g, 0, &mountain, "lands");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    let j = fetch(&mut g, 0, &imp, "hand");
+    // One Fire is in the pool already (tapped by hand).
+    g.apply(0, activate(a, "mana")).unwrap();
+    assert_eq!(pool(&g, 0, &w.fire), 1);
+    g.apply(0, Command::play(i, None)).unwrap();
+    assert!(
+        g.state().instances[&b].tapped,
+        "only the missing Fire was tapped for"
+    );
+    assert_eq!(pool(&g, 0, &w.fire), 0);
+    // Nothing left: refused with the usual reason, and nothing was tapped.
+    let err = g.apply(0, Command::play(j, None)).unwrap_err().to_string();
+    assert!(err.contains("element cost"), "{err}");
+}
+
+#[test]
+fn auto_tap_is_off_by_default_and_skips_lands_with_other_costs() {
+    let w = World::new();
+    let mountain = w.card(&w.land, "Mountain", json!({"element": [w.fire]}));
+    let imp = w.card(&w.unit, "Imp", json!({"cost": {(w.fire.clone()): 1}}));
+    // A unit whose ability adds Fire but also has a condition is never tapped for you.
+    let shrine = w.card(
+        &w.unit,
+        "Shrine",
+        json!({"abilities": [{
+            "id": "pray", "name": "Pray", "trigger": {"event": "activated"},
+            "cost": {"tap": true},
+            "condition": {"type": "custom", "description": "Only at night"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-pool", "target": "controller",
+                       "params": {"element": w.fire, "amount": 1}}]
+        }]}),
+    );
+    let mut g = w.game(&[(&mountain, 1), (&imp, 1), (&shrine, 1)]);
+    fetch(&mut g, 0, &mountain, "lands");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    let err = g.apply(0, Command::play(i, None)).unwrap_err().to_string();
+    assert!(err.contains("element cost"), "off by default: {err}");
+
+    auto_tap(&w);
+    let mut g = w.game(&[(&shrine, 1), (&imp, 1)]);
+    fetch(&mut g, 0, &shrine, "field");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    let err = g.apply(0, Command::play(i, None)).unwrap_err().to_string();
+    assert!(
+        err.contains("element cost"),
+        "the Shrine is left alone: {err}"
+    );
+}

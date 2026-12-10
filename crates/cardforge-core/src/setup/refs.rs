@@ -628,10 +628,29 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Asset(a.to_string()),
         });
     }
-    for z in s.rules.table.zones.keys() {
+    for (z, zl) in &s.rules.table.zones {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "table layout", false),
             target: Target::Zone(z.clone()),
+        });
+        if let Some(e) = zl.draw_effect.as_ref().and_then(|d| d.effect.as_ref()) {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", "table draw effect", false),
+                target: Target::Item(SetupKind::VisualEffect, e.clone()),
+            });
+        }
+    }
+    for id in s.rules.table.amounts.keys() {
+        // An element's pool, or a resource (also when neither exists, so a
+        // missing one is reported).
+        let kind = if s.elements.iter().any(|(i, _)| &i.id == id) {
+            SetupKind::Element
+        } else {
+            SetupKind::Resource
+        };
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "table amount look", false),
+            target: Target::Item(kind, id.clone()),
         });
     }
     if !s.rules.turn.draw_phase.is_empty() {
@@ -814,6 +833,30 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
                         serde_json::to_string(&d).unwrap_or_default(),
                         now_iso()
                     ],
+                )?;
+            }
+        }
+        ("rules", Target::Item(SetupKind::Resource | SetupKind::Element, id))
+            if u.detail == "table amount look" =>
+        {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                rules.table.amounts.remove(id);
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
+        ("rules", Target::Item(SetupKind::VisualEffect, id)) => {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                for zl in rules.table.zones.values_mut() {
+                    if zl.draw_effect.as_ref().and_then(|d| d.effect.as_ref()) == Some(id) {
+                        zl.draw_effect = None;
+                    }
+                }
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
                 )?;
             }
         }

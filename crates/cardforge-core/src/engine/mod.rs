@@ -386,7 +386,7 @@ impl Game {
         if self.state.choice.is_some() {
             return Err(EngineError::Invalid("a choice has to be made first".into()));
         }
-        let mut scratch = Runner::new(&self.def, self.state.clone());
+        let mut scratch = Runner::new(&self.def, self.state.trial_copy());
         scratch.plan_play(
             player,
             instance,

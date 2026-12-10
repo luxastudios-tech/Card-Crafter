@@ -713,3 +713,31 @@ fn richer_components_are_saved_checked_and_count_their_icons() {
         assert!(r.is_err(), "{path} should be refused");
     }
 }
+
+#[test]
+fn print_sheets_record_their_resolution() {
+    use base64::Engine;
+    // A 1 x 1 PNG.
+    let one = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("sheet.png");
+    cardforge_core::images::write_png_at(&dest, one, false, Some(300)).unwrap();
+    let out = std::fs::read(&dest).unwrap();
+    // pHYs follows IHDR: 8 signature + 25 IHDR bytes.
+    assert_eq!(&out[37..41], b"pHYs");
+    assert_eq!(u32::from_be_bytes(out[41..45].try_into().unwrap()), 11811);
+    assert_eq!(u32::from_be_bytes(out[45..49].try_into().unwrap()), 11811);
+    assert_eq!(out[49], 1);
+    let crc = crc32fast::hash(&out[37..50]);
+    assert_eq!(u32::from_be_bytes(out[50..54].try_into().unwrap()), crc);
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(one)
+        .unwrap();
+    assert_eq!(out.len(), raw.len() + 21);
+    // Setting it again replaces it rather than adding a second one.
+    let twice = cardforge_core::images::with_dpi(&out, 600).unwrap();
+    assert_eq!(twice.len(), out.len());
+    assert_eq!(u32::from_be_bytes(twice[41..45].try_into().unwrap()), 23622);
+    // A truncated file is refused.
+    assert!(cardforge_core::images::with_dpi(&out[..out.len() - 3], 300).is_err());
+}

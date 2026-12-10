@@ -2,7 +2,9 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Deck, DeckInput } from "../api/types";
+import type { Deck, DeckInput, PackOpening, PackStatus } from "../api/types";
+
+export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
 export type DeckMode = "premade" | "builder";
 
@@ -57,26 +59,19 @@ export interface PlayerDeck extends Deck {
   missingCards: number;
 }
 
-export interface CardOwnership {
-  cardId: string;
-  /** Copies pulled from packs. */
-  pulled: number;
-  /** Copies the player may use; null: as many as the deck rules allow. */
-  allowed: number | null;
+export interface PlayerDeckImport {
+  deck: PlayerDeck;
+  matchedByName: string[];
+  unmatched: string[];
+  otherSource?: string;
 }
 
-export interface PackStatus {
-  enabled: boolean;
-  packsOpened: number;
-  cards: CardOwnership[];
-}
-
-export interface PackOpening {
-  packId: string;
-  cards: { cardId: string; new: boolean; pulled: number }[];
-  /** The same cards, pack by pack. */
-  packs: { cardId: string; new: boolean; pulled: number }[][];
-  status: PackStatus;
+/** What a finished match earned (games that earn packs). */
+export interface MatchReward {
+  packs: number;
+  won: boolean;
+  packsToOpen: number;
+  note?: string;
 }
 
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
@@ -94,8 +89,11 @@ export const playerApi = {
   decks: () => call<PlayerDeck[]>("list_decks"),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
+  exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
+  importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
+  matchReward: () => call<MatchReward | null>("table_match_reward"),
 };
 
 export async function pickGameFile(): Promise<string | null> {

@@ -365,7 +365,7 @@ export interface ElementData {
 }
 
 export type ElementPayment =
-  | { method: "pool" }
+  | { method: "pool"; autoTap?: boolean }
   | { method: "sacrifice"; fromZone: string; toZone: string; byField?: string | null }
   | { method: "attached"; consume?: boolean; toZone?: string | null }
   | { method: "countOnly"; zone: string }
@@ -636,6 +636,19 @@ export interface PackRules {
   /** Card ids a player must pull from a pack; every other card is unlocked by default. */
   lockedCards?: string[];
   packs?: CardPack[];
+  /** Players earn packs by playing instead of opening them freely. */
+  earning?: PackEarning;
+}
+
+export interface PackEarning {
+  enabled: boolean;
+  startingPacks: number;
+  /** For a match Player 1 wins. */
+  perWin: number;
+  /** For a finished match Player 1 does not win. */
+  perLoss: number;
+  /** A match must reach this turn to earn anything. */
+  minTurns: number;
 }
 
 export interface CardPack {
@@ -666,7 +679,27 @@ export interface PackLook {
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
-export type ZoneDisplay = "auto" | "pile" | "row" | "fan";
+export type ZoneDisplay = "auto" | "pile" | "row" | "fan" | "hand";
+/** How a card drawn from a zone travels to the hand. */
+export type DrawMotion = "slide" | "flip" | "fade" | "none";
+export type AmountStyle = "number" | "bar" | "pips" | "hidden";
+/** How a resource or element pool amount is drawn on the battle screen. */
+export interface AmountLook {
+  style?: AmountStyle;
+  color?: string;
+  iconAssetId?: string;
+  hideName?: boolean;
+  /** Bar and pips: a full bar. Missing: the resource's maximum, else its starting amount. */
+  max?: number;
+}
+/** Enlarge a card when the pointer rests on it. */
+export interface HoverZoom {
+  /** Seconds. */
+  delay: number;
+  /** Percent of the window's height. */
+  size: number;
+  allZones?: boolean;
+}
 export type BackgroundFit = "cover" | "contain" | "tile";
 /** Percent of the 16:9 table, from the top left; for the viewer's side. */
 export interface TableBox {
@@ -695,6 +728,11 @@ export interface ZoneLayout {
   cardSize?: number;
   label?: string;
   frame?: ZoneFrame;
+  /** Hand display: degrees from the first card to the last. Missing: 30. */
+  spread?: number;
+  /** Cards drawn from this zone into a hand. Missing: slide. */
+  drawMotion?: DrawMotion;
+  drawEffect?: VisualSlot;
 }
 export type LayerKind =
   | { kind: "image"; assetId: string; fit?: BackgroundFit }
@@ -736,6 +774,10 @@ export interface TableLayout {
   layers?: TableLayer[];
   playerInfo?: TableBox;
   panel?: "right" | "left";
+  hoverZoom?: HoverZoom;
+  showElements?: boolean;
+  /** Resource or element id -> how its amount looks in battle. */
+  amounts?: Record<string, AmountLook>;
 }
 
 export interface StateCheck {
@@ -1590,6 +1632,8 @@ export interface DeckImport {
   deck: Deck;
   matchedByName: string[];
   unmatched: string[];
+  /** The file was made for another game or project (its name): cards were matched by name. */
+  otherSource?: string;
 }
 
 // ---- Addon export ----
@@ -1728,4 +1772,40 @@ export interface PublishResult {
   packageHash: string;
   publisher: PublisherKeyInfo;
   check: PublishCheck;
+}
+
+// ------------------------------------------------ opening card packs
+// CardForge Player opens packs for real; the studio's pack test opens them
+// into a pretend collection. Both answer with these.
+
+export interface CardOwnership {
+  cardId: string;
+  /** Copies pulled from packs. */
+  pulled: number;
+  /** Copies the player may use; null: as many as the deck rules allow. */
+  allowed: number | null;
+}
+
+export interface PackStatus {
+  enabled: boolean;
+  packsOpened: number;
+  cards: CardOwnership[];
+  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  packsToOpen?: number | null;
+  earning?: PackEarning;
+}
+
+export interface PackOpening {
+  packId: string;
+  cards: { cardId: string; new: boolean; pulled: number }[];
+  /** The same cards, pack by pack. */
+  packs: { cardId: string; new: boolean; pulled: number }[][];
+  status: PackStatus;
+}
+
+/** The pack test's pretend collection (kept by the screen, never saved in the project). */
+export interface TestCollection {
+  /** Copies pulled, by card id. */
+  cards: Record<string, number>;
+  packsOpened: number;
 }

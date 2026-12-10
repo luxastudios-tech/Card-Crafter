@@ -456,22 +456,27 @@ fn deck_files_round_trip_and_match_by_name() {
         format: "cardforge-deck".into(),
         format_version: 1,
         exported_with: String::new(),
+        game: None,
+        project: None,
         name: "Shared".into(),
         description: "from a friend".into(),
         cards: vec![
             DeckFileEntry {
                 card_id: Some("00000000-0000-4000-8000-000000000001".into()),
+                key: None,
                 name: "ember scout".into(),
                 count: 2,
             },
             DeckFileEntry {
                 card_id: None,
+                key: None,
                 name: "Unknown Card".into(),
                 count: 1,
             },
         ],
         leader: Some(DeckFileEntry {
             card_id: None,
+            key: None,
             name: "pyra, the undying flame".into(),
             count: 1,
         }),
@@ -706,4 +711,29 @@ fn leader_rules_are_validated_and_block_deletes() {
         used.iter().any(|u| u.detail.contains("Leader rule")),
         "{used:?}"
     );
+}
+
+#[test]
+fn an_unpublished_projects_deck_file_names_the_project() {
+    let (_d, p) = demo_project();
+    decks::add_demo(&p).unwrap();
+    let file = decks::export(&p, FIRE_DECK).unwrap();
+    assert!(file.game.is_none());
+    assert_eq!(file.project.as_ref().unwrap().id, p.manifest().id);
+    assert!(file.cards.iter().all(|e| e.key.is_none()));
+    // Same project: no "other source".
+    let imp = decks::import(&p, &file).unwrap();
+    assert_eq!(imp.other_source, None);
+    // Another project: named, cards found by name.
+    let mut other = file.clone();
+    other.project = Some(decks::DeckFileSource {
+        id: "another".into(),
+        name: "Friend's game".into(),
+    });
+    for e in other.cards.iter_mut() {
+        e.card_id = None;
+    }
+    let imp = decks::import(&p, &other).unwrap();
+    assert_eq!(imp.other_source.as_deref(), Some("Friend's game"));
+    assert!(imp.unmatched.is_empty());
 }

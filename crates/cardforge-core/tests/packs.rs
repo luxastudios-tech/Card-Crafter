@@ -2,6 +2,8 @@
 //! of a published game may put in a deck.
 
 use cardforge_core::decks::{self, DeckEntry, DeckInput, ProblemKind};
+use cardforge_core::engine::bench::{Bench, BenchSetup};
+use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::packs;
 use cardforge_core::player::Library;
@@ -10,7 +12,7 @@ use cardforge_core::publish::game::DeckMode;
 use cardforge_core::publish::key::PublisherKey;
 use cardforge_core::publish::{self, PublishRequest};
 use cardforge_core::scripting::{Limits as LuaLimits, Sandbox};
-use cardforge_core::setup::model::{CardPack, CollectionMode, GameRules};
+use cardforge_core::setup::model::{CardPack, CollectionMode, GameRules, PackEarning};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
 use cardforge_core::CoreError;
@@ -390,4 +392,203 @@ fn copies_mode_counts_each_pull() {
         .problems
         .iter()
         .any(|x| x.kind == ProblemKind::Locked && x.message.contains("you own")));
+}
+
+/// Publish with packs earned by playing: 2 to start, 2 per win, 1 per
+/// loss, from turn 3 on.
+fn publish_earning() -> Published {
+    let (dir, mut p) = demo_project();
+    enable_packs(&p, CollectionMode::Unlock);
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.earning = PackEarning {
+        enabled: true,
+        starting_packs: 2,
+        per_win: 2,
+        per_loss: 1,
+        min_turns: 3,
+    };
+    setup::save_rules(&p, &rules).unwrap();
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let mut req: PublishRequest = publish::defaults(&p).unwrap().request;
+    req.version = "1.0.0".into();
+    req.deck_mode = DeckMode::Builder;
+    let reg = registry(&p);
+    let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
+        .unwrap()
+        .path;
+    Published {
+        _author: dir,
+        author: p,
+        key,
+        file,
+    }
+}
+
+fn some_deck(p: &Project) -> Vec<String> {
+    let s = state(p);
+    s.cards.iter().take(20).map(|c| c.id.clone()).collect()
+}
+
+fn table(p: &Project, seed: u64) -> Bench {
+    let d = some_deck(p);
+    Bench::start(
+        p,
+        &registry(p),
+        BenchSetup {
+            decks: vec![d.clone(), d],
+            seed: Some(seed),
+            first_player: Some(0),
+            developer: false,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn packs_can_be_earned_by_playing() {
+    let pubd = publish_earning();
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&pubd.file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+
+    // A new player gets the starting packs and can open only those.
+    let st = lib.pack_status(&g.id, &project).unwrap();
+    assert_eq!(st.packs_to_open, Some(2));
+    assert!(
+        message(lib.open_packs(&g.id, &project, PACK, 3).unwrap_err()).contains("only 2 packs")
+    );
+    let o = lib.open_packs(&g.id, &project, PACK, 2).unwrap();
+    assert_eq!(o.status.packs_to_open, Some(0));
+    assert!(message(lib.open_pack(&g.id, &project, PACK).unwrap_err()).contains("no packs to open"));
+
+    // An unfinished match earns nothing.
+    let mut b = table(&project, 11);
+    assert_eq!(lib.reward_match(&g.id, &project, b.game()).unwrap(), None);
+
+    // Conceding at once earns nothing (the match must reach turn 3).
+    b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+    let r = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert!(r.won);
+    assert_eq!(r.packs, 0);
+    assert!(r.note.unwrap().contains("turn 3"));
+
+    // A win that lasts long enough: 2 packs, once, even after a restart.
+    let mut b = table(&project, 12);
+    for _ in 0..3 {
+        let p = b.game().state().active_player;
+        b.apply(p, Command::EndTurn, Viewer::Player(p)).unwrap();
+    }
+    assert!(b.game().state().turn >= 3);
+    b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+    let r = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!((r.packs, r.won, r.packs_to_open), (2, true, 2));
+    let again = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.packs_to_open, 2, "a match pays out once");
+
+    // A loss earns the loss reward.
+    let mut b = table(&project, 13);
+    for _ in 0..3 {
+        let p = b.game().state().active_player;
+        b.apply(p, Command::EndTurn, Viewer::Player(p)).unwrap();
+    }
+    let p = b.game().state().active_player;
+    b.apply(0, Command::Concede, Viewer::Player(p)).unwrap();
+    let r = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!((r.packs, r.won, r.packs_to_open), (1, false, 3));
+    assert_eq!(
+        lib.pack_status(&g.id, &project).unwrap().packs_to_open,
+        Some(3)
+    );
+    lib.open_packs(&g.id, &project, PACK, 3).unwrap();
+    assert_eq!(
+        lib.pack_status(&g.id, &project).unwrap().packs_to_open,
+        Some(0)
+    );
+    let _ = &pubd.author;
+}
+
+#[test]
+fn earning_settings_are_validated_and_free_games_ignore_rewards() {
+    let (_d, p) = demo_project();
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.enabled = true;
+    rules.packs.earning.enabled = true;
+    rules.packs.earning.per_win = 101;
+    assert!(message(setup::save_rules(&p, &rules).unwrap_err()).contains("0 to 100"));
+    rules.packs.earning = PackEarning::default();
+    setup::save_rules(&p, &rules).unwrap();
+    let json = serde_json::to_string(&setup::get_rules(p.db()).unwrap()).unwrap();
+    assert!(!json.contains("earning"), "nothing is written when off");
+}
+
+#[test]
+fn the_pack_test_opens_into_a_pretend_collection() {
+    let (_d, p) = demo_project();
+    let locked = enable_packs(&p, CollectionMode::Copies);
+    let s = state(&p);
+    let rules_before = setup::get_rules(p.db()).unwrap();
+
+    // A new player: the locked cards are not usable yet, the rest are.
+    let fresh = packs::TestCollection::default();
+    let st = packs::test_status(&s, &fresh);
+    assert!(st.enabled);
+    assert_eq!(st.packs_opened, 0);
+    for c in &st.cards {
+        let want = if locked.contains(&c.card_id) {
+            Some(0)
+        } else {
+            None
+        };
+        assert_eq!(c.allowed, want, "card {}", c.card_id);
+    }
+
+    // Opening adds copies to the collection that was passed in.
+    let o = packs::test_open(&s, &fresh, PACK, 2).unwrap();
+    assert_eq!(o.packs.len(), 2);
+    assert_eq!(o.cards.len(), o.packs.iter().map(Vec::len).sum::<usize>());
+    assert_eq!(o.status.packs_opened, 2);
+    assert!(o.cards.iter().all(|c| locked.contains(&c.card_id)));
+    let first = &o.cards[0];
+    assert!(first.new);
+    assert_eq!(first.pulled, 1);
+    let owned = o
+        .status
+        .cards
+        .iter()
+        .find(|c| c.card_id == first.card_id)
+        .unwrap();
+    assert!(owned.allowed.unwrap() >= 1);
+
+    // Carrying the collection forward: a card already owned is not new.
+    let carried = packs::TestCollection {
+        cards: HashMap::from([(locked[0].clone(), 4)]),
+        packs_opened: 7,
+    };
+    let o = packs::test_open(&s, &carried, PACK, 5).unwrap();
+    assert_eq!(o.status.packs_opened, 12);
+    for c in o.cards.iter().filter(|c| c.card_id == locked[0]) {
+        assert!(!c.new);
+        assert!(c.pulled > 4);
+    }
+
+    // Same limits as the Player, and nothing is written to the project.
+    assert!(packs::test_open(&s, &fresh, PACK, 0).is_err());
+    assert!(packs::test_open(&s, &fresh, PACK, 6).is_err());
+    assert_eq!(setup::get_rules(p.db()).unwrap(), rules_before);
 }
