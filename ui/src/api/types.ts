@@ -365,7 +365,7 @@ export interface ElementData {
 }
 
 export type ElementPayment =
-  | { method: "pool" }
+  | { method: "pool"; autoTap?: boolean }
   | { method: "sacrifice"; fromZone: string; toZone: string; byField?: string | null }
   | { method: "attached"; consume?: boolean; toZone?: string | null }
   | { method: "countOnly"; zone: string }

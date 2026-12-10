@@ -136,7 +136,7 @@ impl Runner<'_> {
     // ------------------------------------------------------------ triggers
 
     /// Whether a card's abilities work where it is now.
-    fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
+    pub(crate) fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
         match zone {
             Some(z) => self.s.zones[inst.zone].zone_id == *z,
             None => self.is_play_zone(inst.zone),

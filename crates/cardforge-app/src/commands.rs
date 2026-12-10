@@ -1295,13 +1295,22 @@ pub fn publish_game(
 /// development build, where both programs land in `target/<profile>/`).
 fn player_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
     use tauri::Manager;
-    let file = if cfg!(windows) { "cardforge-player.exe" } else { "cardforge-player" };
+    let file = if cfg!(windows) {
+        "cardforge-player.exe"
+    } else {
+        "cardforge-player"
+    };
     if let Some(p) = std::env::var_os("CARDFORGE_PLAYER_EXE").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p));
     }
     let candidates = [
-        app.path().resource_dir().ok().map(|d| d.join("player").join(file)),
-        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(file))),
+        app.path()
+            .resource_dir()
+            .ok()
+            .map(|d| d.join("player").join(file)),
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join(file))),
     ];
     candidates.into_iter().flatten().find(|p| p.is_file())
 }
@@ -1328,9 +1337,17 @@ pub fn standalone_info(app: tauri::AppHandle) -> StandaloneInfo {
 /// The zip's suggested file name for a published game.
 #[tauri::command]
 pub fn standalone_zip_name(app: tauri::AppHandle, game_file: PathBuf) -> Cmd<String> {
-    let exe = player_exe(&app).ok_or_else(|| CoreError::Validation("CardForge Player is not installed with this copy of CardForge".into()))?;
+    let exe = player_exe(&app).ok_or_else(|| {
+        CoreError::Validation(
+            "CardForge Player is not installed with this copy of CardForge".into(),
+        )
+    })?;
     let g = publish::game::read(&game_file)?;
-    Ok(publish::standalone::default_zip_name(&g.manifest.name, &g.manifest.version, &exe))
+    Ok(publish::standalone::default_zip_name(
+        &g.manifest.name,
+        &g.manifest.version,
+        &exe,
+    ))
 }
 
 /// Pack a published `.cfgame` with CardForge Player into a zip that runs on its own.
@@ -1342,11 +1359,17 @@ pub async fn export_standalone(
     game_file: PathBuf,
     dest_file: PathBuf,
 ) -> Cmd<publish::standalone::StandaloneResult> {
-    let exe = player_exe(&app).ok_or_else(|| CoreError::Validation("CardForge Player is not installed with this copy of CardForge".into()))?;
+    let exe = player_exe(&app).ok_or_else(|| {
+        CoreError::Validation(
+            "CardForge Player is not installed with this copy of CardForge".into(),
+        )
+    })?;
     let effects = state.paths.official_effects.clone();
-    tauri::async_runtime::spawn_blocking(move || publish::standalone::pack(&game_file, &exe, &effects, &dest_file))
-        .await
-        .map_err(|e| CoreError::Validation(format!("packing stopped unexpectedly: {e}")))?
+    tauri::async_runtime::spawn_blocking(move || {
+        publish::standalone::pack(&game_file, &exe, &effects, &dest_file)
+    })
+    .await
+    .map_err(|e| CoreError::Validation(format!("packing stopped unexpectedly: {e}")))?
 }
 
 /// Open a `.cfgame` and report what it is, after every check. Changes nothing.

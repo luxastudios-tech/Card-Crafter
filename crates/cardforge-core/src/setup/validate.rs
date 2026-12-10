@@ -538,7 +538,7 @@ fn element_payment(p: &ElementPayment, what: &str) -> CoreResult<()> {
         }
     };
     match p {
-        ElementPayment::Pool => Ok(()),
+        ElementPayment::Pool { .. } => Ok(()),
         ElementPayment::Sacrifice {
             from_zone,
             to_zone,

@@ -1100,7 +1100,7 @@ pub enum ZoneDisplay {
 }
 
 fn is_pool(p: &ElementPayment) -> bool {
-    *p == ElementPayment::Pool
+    *p == ElementPayment::default()
 }
 
 /// A rule the engine applies continuously to cards in play zones: when a
@@ -1128,7 +1128,7 @@ impl Default for GameRules {
             win_conditions: vec![],
             deck: DeckRules::default(),
             state_checks: vec![],
-            element_payment: ElementPayment::Pool,
+            element_payment: ElementPayment::default(),
             table: TableLayout::default(),
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
