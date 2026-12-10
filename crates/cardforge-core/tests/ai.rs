@@ -408,10 +408,14 @@ fn profile_levels() {
         let hs: Vec<_> = (0..seeds).map(|seed| {
             let def = def.clone();
             sc.spawn(move || {
-                // Alternate seats so each level plays both decks and both seats.
+                // Each deal is played twice with the levels swapped (same
+                // shuffle, decks and seats), so a deal that decides the game
+                // by itself shows up as one win each, and only real skill
+                // differences add up.
                 let swap = seed % 2 == 1;
                 let lv2 = if swap { [levels[1], levels[0]] } else { levels };
-                let setup = demo_setup(1000 + seed, (seed / 2 % 2) as usize, 1 - (seed / 2 % 2) as usize);
+                let deal = seed / 2;
+                let setup = demo_setup(1000 + deal, (deal % 2) as usize, 1 - (deal % 2) as usize);
                 let mut g = Game::new(def.clone(), setup.clone()).unwrap();
                 // No time limit: many matches share the processor, and only
                 // the thinking budget should differ between levels.
@@ -506,7 +510,7 @@ fn stress_many_matches() {
 fn hard_with_responses() {
     let f = Fixture::demo();
     let mut rules = setup::get_rules(f.project.db()).unwrap();
-    rules.turn.responses.enabled = true;
+    rules.turn.responses.enabled = std::env::var("AI_RESPONSES").as_deref() != Ok("0");
     setup::save_rules(&f.project, &rules).unwrap();
     let seeds: u64 = std::env::var("AI_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let mut hard = 0;

@@ -69,6 +69,10 @@ struct Settings {
     reply: bool,
     /// Guesses of the hidden cards each reply is averaged over.
     reply_samples: u32,
+    /// How many distinct plans the reply look-ahead checks.
+    reply_plans: usize,
+    /// How many moves ahead the opponent plans in the reply look-ahead.
+    reply_depth: u32,
     /// Expect opponents to use their answers (Response-speed cards and
     /// abilities) against its plays, when the game has responding.
     opponent_responds: bool,
@@ -107,6 +111,8 @@ impl Settings {
                         "aggr" => x.aggression = val.parse().unwrap(),
                         "pressure" => x.pressure = val.parse().unwrap(),
                         "samples" => x.reply_samples = val.parse().unwrap(),
+                        "plans" => x.reply_plans = val.parse().unwrap(),
+                        "rdepth" => x.reply_depth = val.parse().unwrap(),
                         "temp" => x.temperature = val.parse().unwrap(),
                         "respond" => x.opponent_responds = val == "1",
                         "sims" => x.sims = val.parse().unwrap(),
@@ -137,6 +143,8 @@ impl Settings {
                 smart_opponent: false,
                 reply: false,
                 reply_samples: 0,
+                reply_plans: 0,
+                reply_depth: 1,
                 opponent_responds: false,
                 aggression: 0.9,
                 mulligans: 0,
@@ -155,6 +163,8 @@ impl Settings {
                 smart_opponent: true,
                 reply: false,
                 reply_samples: 0,
+                reply_plans: 0,
+                reply_depth: 1,
                 opponent_responds: false,
                 aggression: 1.0,
                 mulligans: 1,
@@ -173,6 +183,8 @@ impl Settings {
                 smart_opponent: true,
                 reply: true,
                 reply_samples: 2,
+                reply_plans: 3,
+                reply_depth: 1,
                 opponent_responds: true,
                 aggression: 1.35,
                 mulligans: 2,
@@ -1444,7 +1456,20 @@ impl<'a> Thinker<'a> {
             // The opponent's best single move, scored from their side.
             self.me = actor;
             let here = self.eval(&s);
-            let best = self.expand(&s, 0).into_iter().next();
+            let mut best = self.expand(&s, 0).into_iter().next();
+            // Look a few moves into the opponent's turn (play a card, then
+            // attack with it) when the level asks for it.
+            if self.set.reply_depth > 1 {
+                if let Some((c, n, _)) = best.take() {
+                    let (v, end) = if n.turn == s.turn && n.active_player == actor {
+                        self.search(n, self.set.reply_depth - 1)
+                    } else {
+                        let v = self.eval(&n);
+                        (v, n)
+                    };
+                    best = Some((c, end, v));
+                }
+            }
             self.me = me;
             match best {
                 Some((_, n, v)) if v > here + 0.05 => s = n,
@@ -1493,7 +1518,21 @@ impl<'a> Thinker<'a> {
         // Hard: check the opponent's answer to the best plans.
         if self.set.reply && !responding {
             scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-            scored.truncate(3);
+            // Different first steps often lead to the same end of turn (two
+            // lands tapped in either order): check each distinct plan once,
+            // so the reply look-ahead compares real alternatives.
+            let mut distinct: Vec<(Command, f64, MatchState)> = vec![];
+            for x in scored {
+                if distinct.len() >= self.set.reply_plans {
+                    break;
+                }
+                // Same score: the same board reached another way (the
+                // states themselves differ in their logs).
+                if !distinct.iter().any(|d| (d.1 - x.1).abs() < 1e-9) {
+                    distinct.push(x);
+                }
+            }
+            let scored = distinct;
             self.share = 1.0;
             let stop = self.reply_avg(&s);
             let mut mixed = scored.clone();

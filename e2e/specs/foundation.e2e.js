@@ -30,6 +30,21 @@ const nav = (label) =>
     { timeoutMsg: `navigate to ${label}` },
   );
 
+// Retries a lookup that can hit an element React has just re-created
+// (a stale element on slow CI machines). The step returns false to wait.
+const untilFresh = (step, timeoutMsg) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        return (await step()) !== false;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg },
+  );
+
 async function heading(text) {
   const h = await $(`h1=${text}`);
   await h.waitForDisplayed();
@@ -99,7 +114,10 @@ describe("CardForge foundation", () => {
     await form.$("label=Name").$("input").setValue("Lightning");
     await form.$('input[aria-label="Interaction against Earth"]').setValue("strong");
     await form.$("button=Create element").click();
-    await (await $('ul[aria-label="Elements list"]')).$("strong=Lightning").waitForDisplayed();
+    await untilFresh(
+      async () => (await $('ul[aria-label="Elements list"]')).$("strong=Lightning").isDisplayed(),
+      "Lightning listed",
+    );
     const data = await browser.execute(() => window.__TAURI_INTERNALS__.invoke("get_setup"));
     const lightning = data.elements.find((e) => e.name === "Lightning");
     assert.ok(lightning, "Lightning saved");
