@@ -20,7 +20,7 @@ const MAX_TAG: usize = 30;
 const MAX_DEPENDENCIES: usize = 50;
 
 /// Keys allowed in `contents`, in the order they are shown.
-pub const CONTENT_KEYS: [&str; 10] = [
+pub const CONTENT_KEYS: [&str; 11] = [
     "cardTypes",
     "elements",
     "resources",
@@ -28,6 +28,7 @@ pub const CONTENT_KEYS: [&str; 10] = [
     "requirements",
     "rarities",
     "templates",
+    "visualEffects",
     "assets",
     "effects",
     "cards",

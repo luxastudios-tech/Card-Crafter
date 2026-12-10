@@ -93,7 +93,10 @@ describe("CardForge test bench", () => {
     // The screen picks up the change on its next command; switching the view refreshes it.
     await (await $("button=See as Player 1")).click();
     await (await $("button=See everything")).click();
-    await (await $(`button[aria-label="Flame Imp (#${imp.instance})"]`)).click();
+    // Wait for the refreshed view to show it in the hand before selecting it.
+    const inHand = await (await $('section[aria-label="Hand of Player 1"]')).$(`button[aria-label="Flame Imp (#${imp.instance})"]`);
+    await inHand.waitForDisplayed({ timeoutMsg: "Flame Imp in Player 1's hand" });
+    await inHand.click();
     await (await $('aside[aria-label="Card details"]')).$("button=Play").click();
     await browser.waitUntil(async () => (await (await $('strong[aria-label="Health of Player 2"]')).getText()) === "19", { timeoutMsg: "Flame Imp dealt 1 damage" });
     await (await $('ol.bench-log')).$("li*=Flame Imp").waitForDisplayed();

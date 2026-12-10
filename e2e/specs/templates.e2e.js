@@ -113,6 +113,8 @@ describe("CardForge templates", () => {
     await heading("Tide Warden");
     await (await $('aside[aria-label="Card preview"] svg[role="img"]')).waitForDisplayed();
     await snap("tpl-card-editor");
+    // The template picker is on the Designer tab.
+    await (await $('button[role="tab"]=Designer')).click();
     await (await $('select[aria-label="Template"]')).selectByVisibleText("Spell frame");
     await (await $("button=Save")).click();
     await (await $("div=Saved.")).waitForDisplayed();

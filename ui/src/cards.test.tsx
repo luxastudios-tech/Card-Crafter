@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import type { Card, CardQuery } from "./api/types";
+import { effectLibrary } from "./test/effectLibrary";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -22,6 +23,7 @@ const mockApi = vi.hoisted(() => ({
   emptyCardTrash: vi.fn(),
   exportCards: vi.fn(),
   importCards: vi.fn(),
+  effectLibrary: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 const mockDialogs = vi.hoisted(() => ({ pickCardFile: vi.fn(), saveCardFile: vi.fn() }));
@@ -54,6 +56,7 @@ beforeEach(() => {
     return { cards: list, total: list.length };
   });
   mockApi.logFrontendError.mockResolvedValue(undefined);
+  mockApi.effectLibrary.mockResolvedValue(effectLibrary);
 });
 
 function go(hash: string) {
@@ -194,6 +197,10 @@ describe("card editor", () => {
     expect(await screen.findByDisplayValue("Ember Scout")).toBeInTheDocument();
     expect(screen.getByLabelText("Attack")).toHaveValue(1);
     expect(screen.getByLabelText("Cost Fire")).toHaveValue(1);
+    // The Overview tab is the default; keywords and abilities are in Card configuration.
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("group", { name: "Keywords" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Card configuration" }));
     expect(screen.getByRole("group", { name: "Keywords" })).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Attack"));
     await user.type(screen.getByLabelText("Attack"), "4");
@@ -240,6 +247,8 @@ describe("card editor", () => {
     };
     mockApi.getCard.mockResolvedValue(parkedCard);
     go(`#/cards/${scout.id}`);
+    await screen.findByText(/values kept aside after a type change/);
+    await user.click(screen.getByRole("tab", { name: "Card configuration" }));
     await screen.findByText("Kept aside after a type change");
     await user.click(screen.getByRole("button", { name: "Put back into Attack" }));
     expect(screen.getByLabelText("Attack")).toHaveValue(7);
@@ -268,7 +277,8 @@ describe("card editor", () => {
     // The live preview draws the card with the Spell type's default template.
     const preview = screen.getByRole("complementary", { name: "Card preview" });
     expect(within(preview).getByRole("img", { name: "Frost Bolt" })).toBeInTheDocument();
-    expect(within(preview).getByLabelText("Template")).toHaveDisplayValue("Card type default (Spell frame)");
+    await user.click(screen.getByRole("tab", { name: "Designer" }));
+    expect(within(screen.getByRole("complementary", { name: "Card preview" })).getByLabelText("Template")).toHaveDisplayValue("Card type default (Spell frame)");
     mockApi.saveCard.mockResolvedValue({ ...byName("Fireball"), id: "new-id", name: "Frost Bolt" });
     mockApi.getCard.mockResolvedValue({ ...byName("Fireball"), id: "new-id", name: "Frost Bolt" });
     await user.click(screen.getByRole("button", { name: "Create card" }));
@@ -283,9 +293,11 @@ describe("card editor", () => {
     const scout = byName("Ember Scout");
     mockApi.getCard.mockResolvedValue(scout);
     go(`#/cards/${scout.id}`);
+    await screen.findByDisplayValue("Ember Scout");
+    await user.click(screen.getByRole("tab", { name: "Designer" }));
     const preview = await screen.findByRole("complementary", { name: "Card preview" });
     await user.selectOptions(within(preview).getByLabelText("Template"), "Spell frame");
-    await user.click(within(preview).getByText("Adjust this card"));
+    expect(within(preview).getByRole("region", { name: "Adjust this card" })).toBeInTheDocument();
     await user.click(within(preview).getByLabelText("Hide Rarity gem"));
     await user.type(within(preview).getByLabelText("Text size of Rules text"), "28");
     mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...scout, ...c }));
@@ -312,5 +324,43 @@ describe("trash", () => {
     mockApi.emptyCardTrash.mockResolvedValue(1);
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete permanently" }));
     expect(mockApi.emptyCardTrash).toHaveBeenCalledWith(true);
+  });
+
+  it("sets the card's visual effects in the Effects tab", async () => {
+    const user = userEvent.setup();
+    const fireball = byName("Fireball");
+    mockApi.getCard.mockResolvedValue(fireball);
+    go(`#/cards/${fireball.id}`);
+    await screen.findByDisplayValue("Fireball");
+    expect(screen.getByLabelText("Card summary")).toHaveTextContent("1 set on this card");
+    await user.click(screen.getByRole("tab", { name: "Effects" }));
+    const panel = screen.getByRole("tabpanel", { name: "Effects" });
+    // The ability's own effect, and the Spell type's default for Damage.
+    expect(within(panel).getByLabelText("When Fireball is used")).toHaveDisplayValue("Fireball");
+    expect(within(panel).getByLabelText("When it uses Deal damage")).toHaveDisplayValue("Default (Arcane bolt)");
+    expect(within(panel).getByLabelText("When it is played")).toHaveDisplayValue("Default (none)");
+    await user.selectOptions(within(panel).getByLabelText("When it is played"), "Summon");
+    await user.click(within(panel).getByRole("button", { name: "Adjust When it is played" }));
+    await user.clear(within(panel).getByLabelText("Speed of When it is played"));
+    await user.type(within(panel).getByLabelText("Speed of When it is played"), "2");
+    await user.selectOptions(within(panel).getByLabelText("When it uses Deal damage"), "No effect");
+    mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...fireball, ...c }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const v = mockApi.saveCard.mock.calls[0][0].values.$visuals;
+    expect(v.played).toEqual({ effect: snap.visualEffects.find((x) => x.name === "Summon")!.id, speed: 2 });
+    expect(v.actions["cardforge.damage"]).toEqual({ off: true });
+    expect(Object.values(v.abilities)).toHaveLength(1);
+  });
+
+  it("keeps visual effect settings when the card type changes", async () => {
+    const user = userEvent.setup();
+    const fireball = byName("Fireball");
+    mockApi.getCard.mockResolvedValue(fireball);
+    go(`#/cards/${fireball.id}`);
+    await screen.findByDisplayValue("Fireball");
+    await user.selectOptions(screen.getByLabelText("Card type"), "Unit");
+    expect(screen.queryByText(/\$visuals/)).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Effects" }));
+    expect(screen.getByRole("tabpanel", { name: "Effects" })).toHaveTextContent(/uses what Unit sets/);
   });
 });

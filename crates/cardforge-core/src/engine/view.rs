@@ -657,6 +657,40 @@ fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
                 }
             }
         }
+        Event::EffectApplied {
+            source,
+            card_id,
+            controller,
+            ability,
+            effect,
+            targets,
+        } => {
+            let shown = source.is_none_or(|id| visible(def, s, id, viewer));
+            Event::EffectApplied {
+                source: if shown { *source } else { None },
+                card_id: if shown { card_id.clone() } else { None },
+                controller: *controller,
+                ability: if shown {
+                    ability.clone()
+                } else {
+                    String::new()
+                },
+                effect: effect.clone(),
+                // Card targets only where the viewer can see the card's zone.
+                targets: targets
+                    .iter()
+                    .filter(|t| match t {
+                        TargetValue::Player { .. } => true,
+                        TargetValue::Card { instance } => {
+                            s.instances.get(instance).is_some_and(|i| {
+                                can_see(def, &s.zones[i.zone], viewer, Some(i.controller))
+                            })
+                        }
+                    })
+                    .cloned()
+                    .collect(),
+            }
+        }
         Event::AbilityTriggered { source, .. }
         | Event::AbilityActivated { source, .. }
         | Event::AbilityResolved { source, .. }
@@ -893,6 +927,21 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             )
         }
         Event::AbilityResolved { ability, .. } => format!("{ability} resolved."),
+        Event::EffectApplied {
+            card_id,
+            effect,
+            targets,
+            ..
+        } => {
+            let name = crate::effects::catalog::builtin(effect)
+                .map(|e| e.name.to_string())
+                .unwrap_or_else(|| effect.clone());
+            match targets.len() {
+                0 => format!("{}: {name}.", card(card_id)),
+                1 => format!("{}: {name} (1 target).", card(card_id)),
+                n => format!("{}: {name} ({n} targets).", card(card_id)),
+            }
+        }
         Event::AbilityFizzled {
             ability, reason, ..
         } => format!("{ability} did nothing: {reason}."),

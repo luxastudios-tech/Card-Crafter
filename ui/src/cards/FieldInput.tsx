@@ -7,7 +7,7 @@ import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { scanKeywords } from "../render/resolve";
-import type { Ability, KeywordParam } from "../api/types";
+import type { Ability, KeywordEntry, KeywordParam } from "../api/types";
 import { AbilityListEditor } from "../effects/AbilityEditor";
 
 export interface FieldInputProps {
@@ -43,7 +43,6 @@ function CheckList({ items, value, onChange, label, disabled }: { items: { id: s
   );
 }
 
-type KeywordEntry = string | { id: string; values?: Record<string, unknown> };
 
 function entryId(e: unknown): string | null {
   if (typeof e === "string") return e;
@@ -92,7 +91,7 @@ function KeywordValueInput({ param, value, onChange, snap, label, disabled }: { 
 }
 
 /** Keywords a card has, with their values when the keyword takes any. */
-function KeywordsInput({ value, onChange, snap, label, disabled }: { value: unknown; onChange: (v: unknown) => void; snap: SetupSnapshot; label: string; disabled?: boolean }) {
+export function KeywordsInput({ value, onChange, snap, label, disabled }: { value: unknown; onChange: (v: unknown) => void; snap: SetupSnapshot; label: string; disabled?: boolean }) {
   const entries: KeywordEntry[] = (Array.isArray(value) ? value : value ? [value] : []).filter((e) => entryId(e) !== null) as KeywordEntry[];
   if (snap.keywords.length === 0) return <span className="muted small">None defined in Game setup.</span>;
   const find = (id: string) => entries.find((e) => entryId(e) === id);

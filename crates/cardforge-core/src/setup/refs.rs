@@ -51,6 +51,7 @@ impl Usage {
             "requirement" => "Summoning requirement",
             "rarity" => "Rarity",
             "template" => "Template",
+            "visualEffect" => "Visual effect",
             _ => "Game rules",
         }
     }
@@ -84,6 +85,7 @@ pub fn kind_code(kind: SetupKind) -> &'static str {
         SetupKind::Requirement => "requirement",
         SetupKind::Rarity => "rarity",
         SetupKind::Template => "template",
+        SetupKind::VisualEffect => "visualEffect",
     }
 }
 
@@ -97,6 +99,7 @@ pub struct State {
     pub requirements: Vec<(SetupItem, RequirementData)>,
     pub rarities: Vec<(SetupItem, RarityData)>,
     pub templates: Vec<(SetupItem, TemplateData)>,
+    pub visual_effects: Vec<(SetupItem, VisualEffectData)>,
     /// Published template versions: (template id, version, document).
     pub template_versions: Vec<(String, u32, TemplateData)>,
     pub rules: GameRules,
@@ -146,6 +149,7 @@ impl State {
             requirements: parse(list_items(conn, SetupKind::Requirement)?, &mut problems),
             rarities: parse(list_items(conn, SetupKind::Rarity)?, &mut problems),
             templates: parse(list_items(conn, SetupKind::Template)?, &mut problems),
+            visual_effects: parse(list_items(conn, SetupKind::VisualEffect)?, &mut problems),
             template_versions: {
                 let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
                 let rows = stmt
@@ -426,6 +430,42 @@ pub fn collect(s: &State) -> Vec<Ref> {
         );
         let me = Target::Item(SetupKind::CardType, i.id.clone());
         out.extend(own.into_iter().filter(|r| r.target != me));
+        for k in d.keywords.iter().flat_map(keyword_entries) {
+            out.push(Ref {
+                from: usage("cardType", &i.id, &i.name, "innate keywords", true),
+                target: Target::Item(SetupKind::Keyword, k.0),
+            });
+        }
+        for (what, slot) in d.visuals.slots() {
+            if let Some(e) = &slot.effect {
+                out.push(Ref {
+                    from: usage(
+                        "cardType",
+                        &i.id,
+                        &i.name,
+                        format!("visual effect {what}"),
+                        true,
+                    ),
+                    target: Target::Item(SetupKind::VisualEffect, e.clone()),
+                });
+            }
+        }
+    }
+    for (i, d) in &s.visual_effects {
+        for (n, l) in d.layers.iter().enumerate() {
+            if let Some(a) = &l.image_asset_id {
+                out.push(Ref {
+                    from: usage(
+                        "visualEffect",
+                        &i.id,
+                        &i.name,
+                        format!("image of layer {}", n + 1),
+                        true,
+                    ),
+                    target: Target::Asset(a.clone()),
+                });
+            }
+        }
     }
     for (i, d) in &s.templates {
         template_asset_refs(
@@ -680,6 +720,24 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 from: usage("card", &c.id, &c.name, format!("template{trash}"), true),
                 target: Target::Item(SetupKind::Template, t.clone()),
             });
+        }
+        if let Some(v) = c.values.get(CARD_VISUALS_KEY) {
+            if let Ok(cv) = serde_json::from_value::<CardVisuals>(v.clone()) {
+                for (what, slot) in cv.slots() {
+                    if let Some(e) = &slot.effect {
+                        out.push(Ref {
+                            from: usage(
+                                "card",
+                                &c.id,
+                                &c.name,
+                                format!("visual effect {what}{trash}"),
+                                true,
+                            ),
+                            target: Target::Item(SetupKind::VisualEffect, e.clone()),
+                        });
+                    }
+                }
+            }
         }
         if let Some(t) = s.card_type(&c.card_type_id) {
             for f in &t.fields {

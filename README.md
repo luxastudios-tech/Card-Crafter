@@ -49,6 +49,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Game setup (card types, elements, resources, keywords, requirements, rules, demo content, rule sets) | [docs/game-setup.md](docs/game-setup.md) |
 | Cards (editor, library, search, bulk edit, trash, JSON and CSV import and export) | [docs/cards.md](docs/cards.md) |
 | Templates (designer, components, colors, versions and updates, per-card adjustments, PNG export) | [docs/templates.md](docs/templates.md) |
+| Visual effects (animations when cards are played, act or are destroyed) | [docs/visual-effects.md](docs/visual-effects.md) |
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |

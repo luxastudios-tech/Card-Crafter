@@ -21,6 +21,8 @@ import { Check, ColorInput, IconPicker, MoveButtons, NumberInput, moveItem } fro
 import { FIELD_KIND_LABELS, SELECTABLE_FIELD_KINDS, slugify } from "./format";
 import { AbilityListEditor } from "../effects/AbilityEditor";
 import { PaymentEditor } from "./PaymentEditor";
+import { KeywordsInput } from "../cards/FieldInput";
+import { TypeVisualsEditor } from "../vfx/TypeVisualsEditor";
 
 export interface EditorProps<D> {
   data: D;
@@ -425,7 +427,7 @@ function FieldRow({
         <label>
           Type
           <select value={field.kind} disabled={disabled} onChange={(e) => setKind(e.target.value as FieldKind)}>
-            {(field.kind === "abilities" ? [...SELECTABLE_FIELD_KINDS, field.kind] : SELECTABLE_FIELD_KINDS).map((k) => (
+            {(field.kind === "abilities" && !SELECTABLE_FIELD_KINDS.includes(field.kind) ? [...SELECTABLE_FIELD_KINDS, field.kind] : SELECTABLE_FIELD_KINDS).map((k) => (
               <option key={k} value={k}>
                 {FIELD_KIND_LABELS[k]}
               </option>
@@ -637,6 +639,21 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
         />
         <AbilityListEditor label="Innate ability list" value={data.abilities ?? []} snap={snap} disabled={disabled} onChange={(abilities) => onChange({ ...data, abilities: abilities.length ? abilities : undefined })} />
       </fieldset>
+      <fieldset>
+        <legend>Innate keywords</legend>
+        <p className="muted small">
+          Keywords every card of this type has. They are not printed on the card, but they work like any keyword the card has: their behaviors,
+          face-down rules and &quot;has keyword&quot; checks all count them. For example, give Units a Fighter keyword that lets them attack and block.
+        </p>
+        <KeywordsInput
+          label="Innate keyword list"
+          value={data.keywords ?? []}
+          snap={snap}
+          disabled={disabled}
+          onChange={(v) => onChange({ ...data, keywords: Array.isArray(v) && v.length ? (v as CardTypeData["keywords"]) : undefined })}
+        />
+      </fieldset>
+      <TypeVisualsEditor value={data.visuals} snap={snap} disabled={disabled} onChange={(visuals) => onChange({ ...data, visuals })} />
       {data.fields.some((f) => f.kind === "elementCost") && (
         <fieldset>
           <legend>Element costs</legend>

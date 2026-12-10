@@ -58,6 +58,7 @@ pub struct NameTable {
     pub rarities: BTreeMap<String, String>,
     pub resources: BTreeMap<String, String>,
     pub requirements: BTreeMap<String, String>,
+    pub visual_effects: BTreeMap<String, String>,
     pub assets: BTreeMap<String, String>,
 }
 
@@ -95,6 +96,7 @@ fn name_table(conn: &rusqlite::Connection, state: &State) -> CoreResult<NameTabl
         resources: pairs(&state.resources),
         requirements: pairs(&state.requirements),
         templates: pairs(&state.templates),
+        visual_effects: pairs(&state.visual_effects),
         assets,
     })
 }
@@ -248,10 +250,35 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
             }
         }
     }
+    // Visual effect settings: one JSON column naming effects by name.
+    let with_visuals = list.iter().any(|c| c.values.contains_key(CARD_VISUALS_KEY));
+    let visuals_cell = |c: &Card| -> String {
+        let Some(v) = c.values.get(CARD_VISUALS_KEY) else {
+            return String::new();
+        };
+        let Ok(mut cv) = serde_json::from_value::<CardVisuals>(v.clone()) else {
+            return String::new();
+        };
+        let mut name = |slot: &mut VisualSlot| {
+            if let Some(e) = &slot.effect {
+                if let Some(n) = state.name_of(SetupKind::VisualEffect, e) {
+                    slot.effect = Some(n.to_string());
+                }
+            }
+        };
+        cv.played.iter_mut().for_each(&mut name);
+        cv.destroyed.iter_mut().for_each(&mut name);
+        cv.abilities.values_mut().for_each(&mut name);
+        cv.actions.values_mut().for_each(&mut name);
+        serde_json::to_string(&cv).unwrap_or_default()
+    };
     let mut w = csv::Writer::from_writer(vec![]);
     let csv_err = |e: csv::Error| CoreError::Other(format!("could not write CSV: {e}"));
     let mut header = vec!["id".to_string(), "name".into(), "type".into()];
     header.extend(columns.iter().cloned());
+    if with_visuals {
+        header.push(CARD_VISUALS_KEY.into());
+    }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
         let ty = state.card_type(&c.card_type_id);
@@ -272,6 +299,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
                 _ => String::new(),
             };
             row.push(cell);
+        }
+        if with_visuals {
+            row.push(visuals_cell(c));
         }
         w.write_record(&row).map_err(csv_err)?;
     }
@@ -388,6 +418,11 @@ impl Resolver<'_> {
                 .iter()
                 .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
                 .collect(),
+            SetupKind::VisualEffect => s
+                .visual_effects
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
         }
     }
 
@@ -401,6 +436,7 @@ impl Resolver<'_> {
             SetupKind::Requirement => &n.requirements,
             SetupKind::Rarity => &n.rarities,
             SetupKind::Template => &n.templates,
+            SetupKind::VisualEffect => &n.visual_effects,
         }
     }
 
@@ -536,6 +572,46 @@ impl Resolver<'_> {
             }
             _ => Ok(v.clone()),
         }
+    }
+
+    /// A card's visual effect settings in this project's ids. Slots naming
+    /// a visual effect the project does not have are dropped; their names
+    /// are returned.
+    fn remap_visuals(&self, v: &Value) -> (Value, Vec<String>) {
+        let Ok(mut cv) = serde_json::from_value::<CardVisuals>(v.clone()) else {
+            return (v.clone(), vec![]);
+        };
+        let mut lost = vec![];
+        let mut fix = |slot: &mut VisualSlot| -> bool {
+            let Some(e) = slot.effect.clone() else {
+                return true;
+            };
+            match self.resolve(SetupKind::VisualEffect, &e) {
+                Some(id) => {
+                    slot.effect = Some(id);
+                    true
+                }
+                None => {
+                    lost.push(
+                        self.file_table(SetupKind::VisualEffect)
+                            .get(&e)
+                            .cloned()
+                            .unwrap_or(e),
+                    );
+                    false
+                }
+            }
+        };
+        for s in [&mut cv.played, &mut cv.destroyed] {
+            if let Some(slot) = s {
+                if !fix(slot) {
+                    *s = None;
+                }
+            }
+        }
+        cv.abilities.retain(|_, slot| fix(slot));
+        cv.actions.retain(|_, slot| fix(slot));
+        (serde_json::to_value(cv).unwrap_or_default(), lost)
     }
 
     /// "Rally 2": a keyword name followed by its values, in parameter order.
@@ -903,6 +979,18 @@ fn import_tx(
         let mut errors = vec![];
         if format == "json" {
             for (k, v) in &inc.values {
+                if k == CARD_VISUALS_KEY {
+                    let (v, lost) = resolver.remap_visuals(v);
+                    if !lost.is_empty() {
+                        report.warnings.push(format!(
+                            "\"{}\": visual effects not in this project were left out: {}",
+                            inc.name,
+                            lost.join(", ")
+                        ));
+                    }
+                    values.insert(k.clone(), v);
+                    continue;
+                }
                 match ty.fields.iter().find(|f| &f.id == k) {
                     Some(f) => match resolver.remap_json(f, v) {
                         Ok(v) => {
@@ -915,6 +1003,26 @@ fn import_tx(
             }
         } else {
             for (header, cell) in &inc.cells {
+                if header == CARD_VISUALS_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            let (v, lost) = resolver.remap_visuals(&v);
+                            if !lost.is_empty() {
+                                report.warnings.push(format!(
+                                    "\"{}\": visual effects not in this project were left out: {}",
+                                    inc.name,
+                                    lost.join(", ")
+                                ));
+                            }
+                            values.insert(CARD_VISUALS_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("visual effects: {e}")),
+                    }
+                    continue;
+                }
                 let field = ty
                     .fields
                     .iter()

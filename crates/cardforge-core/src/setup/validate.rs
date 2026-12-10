@@ -153,6 +153,16 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             template(&d)?;
             serde_json::to_value(d)
         }
+        SetupKind::VisualEffect => {
+            let d: VisualEffectData = typed(v, "visual effect")?;
+            validate_effect(&d).map_err(bad)?;
+            for l in &d.layers {
+                if let Some(a) = &l.image_asset_id {
+                    uuid(a)?;
+                }
+            }
+            serde_json::to_value(d)
+        }
     };
     out.map_err(|e| CoreError::Other(e.to_string()))
 }
@@ -369,6 +379,22 @@ fn card_type(d: &CardTypeData) -> CoreResult<()> {
     text(&d.description, MAX_LONG_TEXT, "the description")?;
     crate::effects::validate_abilities(&d.abilities, crate::effects::AbilityHome::Card)
         .map_err(|e| bad(format!("innate abilities: {e}")))?;
+    if d.keywords.len() > 50 {
+        return Err(bad("a card type can have at most 50 innate keywords"));
+    }
+    let entries = d.keywords.iter().flat_map(keyword_entries).count();
+    if entries != d.keywords.len() {
+        return Err(bad("an innate keyword is not a keyword id"));
+    }
+    for (id, _) in d.keywords.iter().flat_map(keyword_entries) {
+        uuid(&id)?;
+    }
+    validate_type_visuals(&d.visuals).map_err(bad)?;
+    for (_, slot) in d.visuals.slots() {
+        if let Some(e) = &slot.effect {
+            uuid(e)?;
+        }
+    }
     if d.restrictions.max_plays_per_turn.is_some_and(|n| n > 99) {
         return Err(bad("plays per turn can be at most 99"));
     }
