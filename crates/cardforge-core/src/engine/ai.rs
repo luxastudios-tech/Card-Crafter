@@ -1646,6 +1646,12 @@ impl<'a> Thinker<'a> {
             }
         }
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        // Play in a person's order: when making mana now and doing something
+        // else first lead to the same end of turn, do the other thing first
+        // and make the mana right before the card it pays for (rather than
+        // tapping lands, then attacking, then playing the card).
+        let non_mana: Vec<f64> = scored.iter().filter(|x| !self.is_mana(before, &x.0)).map(|x| x.1).collect();
+        scored.retain(|x| !self.is_mana(before, &x.0) || !non_mana.iter().any(|v| (v - x.1).abs() < 1e-9));
         let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
         if !scored.is_empty() && self.set.blunder > 0.0 && self.random() < self.set.blunder {
             // A beginner's slip: a reasonable-looking move that isn't the
