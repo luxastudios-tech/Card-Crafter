@@ -1289,6 +1289,8 @@ export interface AiSeat {
   name?: string;
   /** What the computer read from the game's rules before the match. */
   study: string[];
+  /** A creator-made opponent's staged goals now: on track, behind, met. */
+  stages?: string[];
 }
 /** One accepted command of a test match. */
 export interface HistoryStep {

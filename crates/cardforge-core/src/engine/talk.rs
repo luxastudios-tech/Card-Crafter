@@ -107,7 +107,9 @@ impl Talker {
             let end = match &ev {
                 Event::PlayerWon { player, .. } if *player == me => Some(true),
                 Event::PlayerLost { player, .. } if *player == me => Some(false),
-                Event::MatchEnded { winners, .. } if !winners.is_empty() => Some(winners.contains(&me)),
+                Event::MatchEnded { winners, .. } if !winners.is_empty() => {
+                    Some(winners.contains(&me))
+                }
                 _ => None,
             };
             if end.is_some() {
@@ -130,7 +132,8 @@ impl Talker {
                 if (roll >> 11) as f64 / (1u64 << 53) as f64 >= rule.chance {
                     continue;
                 }
-                let lines: Vec<&String> = rule.lines.iter().filter(|l| !l.trim().is_empty()).collect();
+                let lines: Vec<&String> =
+                    rule.lines.iter().filter(|l| !l.trim().is_empty()).collect();
                 let pick = (mix(roll) % lines.len() as u64) as usize;
                 self.last[i] = Some(e.turn);
                 said = Some(TalkLine {
@@ -146,7 +149,14 @@ impl Talker {
         said
     }
 
-    fn fires(&self, def: &GameDef, s: &MatchState, i: usize, ev: &Event, end: Option<bool>) -> bool {
+    fn fires(
+        &self,
+        def: &GameDef,
+        s: &MatchState,
+        i: usize,
+        ev: &Event,
+        end: Option<bool>,
+    ) -> bool {
         let me = self.player;
         let who = |w: TalkWho, q: Option<usize>| match w {
             TalkWho::Anyone => true,
@@ -158,7 +168,9 @@ impl Talker {
             Some(set) => card.as_ref().is_some_and(|c| set.contains(c)),
         };
         let controller = |inst: &Option<InstanceId>, fallback: Option<usize>| {
-            inst.and_then(|i| s.instances.get(&i)).map(|c| c.controller).or(fallback)
+            inst.and_then(|i| s.instances.get(&i))
+                .map(|c| c.controller)
+                .or(fallback)
         };
         let role = |z: &ZoneRef| def.zone(&z.zone).map(|z| z.role);
         match (&self.rules[i].when, ev) {
@@ -166,26 +178,63 @@ impl Talker {
             (TalkTrigger::TurnStarts, Event::TurnStarted { player, .. }) => *player == me,
             (TalkTrigger::Wins, _) => end == Some(true),
             (TalkTrigger::Loses, _) => end == Some(false),
-            (TalkTrigger::CardPlayed { whose, .. }, Event::CardPlayed { card_id, player, .. }) => {
-                card_id.is_some() && card_ok(card_id) && who(*whose, Some(*player))
-            }
-            (TalkTrigger::CardDestroyed { whose, .. }, Event::CardMoved { instance, card_id, from, to, .. }) => {
+            (
+                TalkTrigger::CardPlayed { whose, .. },
+                Event::CardPlayed {
+                    card_id, player, ..
+                },
+            ) => card_id.is_some() && card_ok(card_id) && who(*whose, Some(*player)),
+            (
+                TalkTrigger::CardDestroyed { whose, .. },
+                Event::CardMoved {
+                    instance,
+                    card_id,
+                    from,
+                    to,
+                    ..
+                },
+            ) => {
                 card_id.is_some()
                     && role(from) == Some(ZoneRole::Play)
                     && role(to) == Some(ZoneRole::Discard)
                     && card_ok(card_id)
                     && who(*whose, controller(instance, from.owner))
             }
-            (TalkTrigger::CardMoved { zone_id, whose, .. }, Event::CardMoved { instance, card_id, to, .. }) => {
-                card_id.is_some() && to.zone == *zone_id && card_ok(card_id) && who(*whose, controller(instance, to.owner))
+            (
+                TalkTrigger::CardMoved { zone_id, whose, .. },
+                Event::CardMoved {
+                    instance,
+                    card_id,
+                    to,
+                    ..
+                },
+            ) => {
+                card_id.is_some()
+                    && to.zone == *zone_id
+                    && card_ok(card_id)
+                    && who(*whose, controller(instance, to.owner))
             }
             (
-                TalkTrigger::StatCrosses { resource_id, whose, value, below },
-                Event::ResourceChanged { player, resource, from, to },
+                TalkTrigger::StatCrosses {
+                    resource_id,
+                    whose,
+                    value,
+                    below,
+                },
+                Event::ResourceChanged {
+                    player,
+                    resource,
+                    from,
+                    to,
+                },
             ) => {
                 resource == resource_id
                     && who(*whose, Some(*player))
-                    && if *below { *from > *value && *to <= *value } else { *from < *value && *to >= *value }
+                    && if *below {
+                        *from > *value && *to <= *value
+                    } else {
+                        *from < *value && *to >= *value
+                    }
             }
             _ => false,
         }

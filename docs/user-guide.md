@@ -616,6 +616,12 @@ The editor has these sections (only Identity, Winning and Goals start open; clic
 
 The panel on the right, **How it plays**, sums up the opponent in words as you change it and lists anything that looks wrong, such as a checkpoint above a resource's maximum or a deck that no longer exists. Changes are kept until you press **Save**.
 
+**Try it out**, under the summary, tests the saved opponent. Pick its deck, the other side's deck and who it plays against, then:
+
+- **Watch a match**: a test bench match of it against the computer, with the thinking panel open. The panel shows how each staged goal stands (on track, behind, met).
+- **Play against it**: a normal match against it in Game Studio.
+- **Quick check**: 10 fast matches in the background. It reports how many it won and how long they lasted, and how often each of its goals was met. A goal it never meets may need cards its deck doesn't have, or a lower target.
+
 To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
 
 ---

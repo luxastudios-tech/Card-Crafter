@@ -152,4 +152,29 @@ describe("CardForge AI Opponents", () => {
     await browser.waitUntil(async () => /Super Healer: “Time to heal\.”/.test(await log.getText()), { timeoutMsg: "the line is in the log" });
     await snap("ai-opponents-2-match");
   });
+
+  it("watches a match from its editor, with its staged goals in the thinking panel", async () => {
+    await nav("AI Opponents");
+    await heading("AI Opponents");
+    const row = await $("li*=Super Healer");
+    await row.$("button=Edit").click();
+    await heading("Super Healer");
+    const panel = await $('section[aria-label="Try it out"]');
+    await panel.scrollIntoView({ block: "center" });
+    await (await panel.$('select[aria-label="Its deck for trying out"]')).selectByVisibleText("Earth demo deck");
+    await (await panel.$('select[aria-label="Other side\'s deck"]')).selectByVisibleText("Fire demo deck");
+    await (await panel.$("button=Watch a match")).click();
+    await heading("Test bench");
+    await browser.waitUntil(
+      async () => {
+        const v = (await invoke("test_match_view", { viewer: { type: "developer" } })).ok;
+        return v && v.ai?.length === 2 && v.ai.some((a) => a.name === "Super Healer" && a.stages?.length === 1);
+      },
+      { timeoutMsg: "the watched match starts with both computers" },
+    );
+    const study = await $('details[aria-label="Computer thinking"]');
+    await study.waitForDisplayed();
+    assert.match(await study.getText(), /Staged goals now/);
+    await snap("ai-opponents-3-watch");
+  });
 });

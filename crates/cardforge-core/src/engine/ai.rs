@@ -1084,6 +1084,45 @@ impl AiPlayer {
         }
     }
 
+    /// A quicker copy for background checks (Quick check): the same goals
+    /// and style with a much smaller thinking budget.
+    pub fn hurried(&self) -> AiPlayer {
+        let mut plan = (*self.plan).clone();
+        plan.set.sims = plan.set.sims.min(800);
+        plan.set.time = plan.set.time.min(Duration::from_millis(120));
+        plan.set.reply_samples = plan.set.reply_samples.min(1);
+        AiPlayer { plan: std::sync::Arc::new(plan), ..self.clone() }
+    }
+
+    /// Its staged goals right now, in words, for the thinking panel
+    /// ("Health: aiming for 26 now, 30 by round 5; has 27, on track.").
+    pub fn stage_lines(&self, def: &GameDef, s: &MatchState) -> Vec<String> {
+        self.plan
+            .staged
+            .iter()
+            .zip(self.plan.stages(s, self.player))
+            .map(|(g, st)| {
+                let rn = def.resource_name(&g.resource_id);
+                let whose = if g.target == GoalTarget::Me { String::new() } else { " (its opponent's)".to_string() };
+                let q = match g.target {
+                    GoalTarget::Me => self.player,
+                    _ => (0..s.players.len()).find(|&q| q != self.player).unwrap_or(self.player),
+                };
+                let have = s.players.get(q).and_then(|p| p.resources.get(&g.resource_id)).copied().unwrap_or(0);
+                match st {
+                    StageState::Active { target, checkpoint, round, ahead, .. } => {
+                        let now = target.round() as i64;
+                        let state = if ahead { "on track".to_string() } else { format!("behind by {}", (now - have).abs()) };
+                        format!("{rn}{whose}: aiming for {now} now, {checkpoint} by round {round}; has {have}, {state}.")
+                    }
+                    StageState::Met { value, .. } => format!("{rn}{whose}: met ({value}); holding it. Has {have}."),
+                    StageState::Off => format!("{rn}{whose}: no longer aiming for it."),
+                    StageState::SwitchToWinning => format!("{rn}{whose}: done with this goal; now playing to win."),
+                }
+            })
+            .collect()
+    }
+
     /// The opponent's name, when a creator made it.
     pub fn opponent_name(&self) -> Option<&str> {
         self.plan.name.as_deref()

@@ -4,7 +4,7 @@
 // through the same engine commands the game table will use.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
@@ -774,6 +774,19 @@ export function TestBench() {
   const [saved, setSaved] = useState<string | null>(null);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
+  // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
+  const [params, setParams] = useSearchParams();
+  const watch = params.get("watch") === "1";
+  const [studyOpen, setStudyOpen] = useState(false);
+  const autoStart = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!watch || !loaded || !autoStart.current) return;
+    const go = autoStart.current;
+    autoStart.current = null;
+    setParams({}, { replace: true });
+    setStudyOpen(true);
+    go();
+  }, [watch, loaded, snap, setParams]);
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -897,6 +910,7 @@ export function TestBench() {
       const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
       return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
+  if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
     run(async () => {
       const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
@@ -1268,7 +1282,7 @@ export function TestBench() {
         </div>
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
-          <ComputerStudy table={bench} />
+          <ComputerStudy table={bench} open={studyOpen || undefined} />
           <section className="panel" aria-label="Waiting to resolve">
             <h3>Waiting to resolve</h3>
             {view.stack.length === 0 ? (

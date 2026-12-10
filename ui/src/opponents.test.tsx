@@ -24,6 +24,10 @@ const mockApi = vi.hoisted(() => ({
   deleteSetupItem: vi.fn(),
   reorderSetupItems: vi.fn(),
   previewAiOpponent: vi.fn(),
+  quickCheckAiOpponent: vi.fn(),
+  tableMatchView: vi.fn(),
+  savedTableMatch: vi.fn(),
+  startTableMatch: vi.fn(),
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => {
@@ -59,6 +63,8 @@ beforeEach(() => {
   mockApi.checkDeck.mockResolvedValue(goodReport);
   mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
   mockApi.testMatchView.mockResolvedValue(null);
+  mockApi.tableMatchView.mockResolvedValue(null);
+  mockApi.savedTableMatch.mockResolvedValue(null);
   mockApi.listTestReplays.mockResolvedValue([]);
   mockApi.previewAiOpponent.mockResolvedValue(preview());
   mockApi.reorderSetupItems.mockResolvedValue(undefined);
@@ -265,5 +271,73 @@ describe("opponent picker in the test bench", () => {
     const sent = mockApi.startTestMatch.mock.lastCall![0];
     expect(sent.opponents).toEqual([null, bot.id]);
     expect(sent.seats).toEqual([]);
+  });
+});
+
+describe("trying an opponent out", () => {
+  it("runs a quick check on the saved opponent and shows how it went", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents[0];
+    mockApi.quickCheckAiOpponent.mockResolvedValue({
+      name: "Fire Devotee",
+      against: "Easy",
+      games: 10,
+      wins: 7,
+      losses: 3,
+      draws: 0,
+      unfinished: 0,
+      averageRounds: 8.4,
+      goals: [{ label: "Reach 30 Health", met: 0 }],
+      checkpoints: [{ label: "Health: 25 by round 5", met: 6 }],
+      problems: [],
+    });
+    go(`#/opponents/${devotee.id}`);
+    const panel = await screen.findByLabelText("Try it out");
+    await user.selectOptions(within(panel).getByLabelText("Its deck for trying out"), decks[0].id);
+    await user.selectOptions(within(panel).getByLabelText("Other side's deck"), decks[1].id);
+    // Not with unsaved changes.
+    await user.type(screen.getByLabelText("Description"), "!");
+    expect(within(panel).getByRole("button", { name: "Quick check" })).toBeDisabled();
+    expect(within(panel).getByText("Save your changes first.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(await within(panel).findByRole("button", { name: "Quick check" }));
+    expect(mockApi.quickCheckAiOpponent).toHaveBeenCalledWith({ opponentId: devotee.id, opponentDeckId: decks[0].id, against: "easy", againstDeckId: decks[1].id, games: 10 });
+    const results = await within(panel).findByLabelText("Quick check results");
+    expect(results).toHaveTextContent("Against Easy: 7 won, 3 lost of 10. Matches lasted 8.4 rounds on average.");
+    expect(within(results).getByText("Reach 30 Health").closest("tr")).toHaveTextContent("0 of 10");
+    expect(within(results).getByText("Health: 25 by round 5").closest("tr")).toHaveTextContent("6 of 10");
+    expect(within(results).getByText(/never met may need cards/)).toBeInTheDocument();
+  });
+
+  it("watches a match against the computer on the test bench", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents[0];
+    mockApi.startTestMatch.mockReturnValue(new Promise(() => {}));
+    go(`#/opponents/${devotee.id}`);
+    const panel = await screen.findByLabelText("Try it out");
+    await user.selectOptions(within(panel).getByLabelText("Its deck for trying out"), decks[0].id);
+    await user.selectOptions(within(panel).getByLabelText("Other side's deck"), decks[2].id);
+    await user.selectOptions(within(panel).getByLabelText("Against"), "normal");
+    await user.click(within(panel).getByRole("button", { name: "Watch a match" }));
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+    const sent = mockApi.startTestMatch.mock.lastCall![0];
+    expect(sent.seats).toEqual([{ ai: "normal" }, {}]);
+    expect(sent.opponents).toEqual([null, devotee.id]);
+    expect(window.location.hash).toBe("#/bench");
+  });
+
+  it("plays against it in Game Studio", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents[0];
+    mockApi.startTableMatch.mockReturnValue(new Promise(() => {}));
+    go(`#/opponents/${devotee.id}`);
+    const panel = await screen.findByLabelText("Try it out");
+    await user.selectOptions(within(panel).getByLabelText("Its deck for trying out"), decks[0].id);
+    await user.selectOptions(within(panel).getByLabelText("Other side's deck"), decks[2].id);
+    await user.click(within(panel).getByRole("button", { name: "Play against it" }));
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    const sent = mockApi.startTableMatch.mock.lastCall![0];
+    expect(sent.opponents).toEqual([null, devotee.id]);
+    expect(sent.developer).toBe(false);
   });
 });

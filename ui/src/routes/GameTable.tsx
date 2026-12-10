@@ -4,7 +4,7 @@
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
@@ -90,8 +90,10 @@ function loadSetup(projectId: string): SavedSetup {
 
 export function GameTable() {
   const { project } = useApp();
+  // "Play against it" from AI Opponents: start the saved setup at once.
+  const [params, setParams] = useSearchParams();
   if (!project) return <Navigate to="/projects" replace />;
-  return <PlayTable projectId={project.summary.id} />;
+  return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} />;
 }
 
 /** The match screen. `player`: inside CardForge Player (no developer testing, no editors to point at). */
@@ -99,7 +101,22 @@ export function GameTable() {
  * `afterMatch`: called once a match is over; its text is shown under the
  * result (the Player uses it for packs a match earned). Keep it stable.
  */
-export function PlayTable({ projectId, player = false, header, afterMatch }: { projectId: string; player?: boolean; header?: ReactNode; afterMatch?: () => Promise<string | null> }) {
+export function PlayTable({
+  projectId,
+  player = false,
+  header,
+  afterMatch,
+  autoStart = false,
+  onAutoStarted,
+}: {
+  projectId: string;
+  player?: boolean;
+  header?: ReactNode;
+  afterMatch?: () => Promise<string | null>;
+  autoStart?: boolean;
+  onAutoStarted?: () => void;
+}) {
+  const autoRun = useRef<(() => void) | null>(null);
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -219,6 +236,15 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
   const [animations, setAnimations] = useState(animationsEnabled);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
 
+  useEffect(() => {
+    if (!autoStart || !loaded || !snap) return;
+    const go = autoRun.current;
+    autoRun.current = null;
+    onAutoStarted?.();
+    if (go) go();
+    else if (table) setError("A match is already in progress. End it to start a new one.");
+  }, [autoStart, loaded, snap]);
+
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const layout = snap.rules.table;
@@ -258,6 +284,7 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
           { type: "player", player: 0 },
         );
       });
+    if (autoStart) autoRun.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to start the match."));
     return (
       <div className="stack">
         {header ?? <PageHeader title="Play" subtitle="Play a match of this game at the table: two players on one device, or test both sides yourself." />}

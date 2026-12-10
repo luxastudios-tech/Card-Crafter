@@ -199,6 +199,34 @@ export function newTrigger(type: TalkTrigger["type"], resourceId: string, zoneId
 /** Drop empty settings: an empty filter means "any card". */
 const emptyFilter = (f?: CardFilter) => !f || ![f.cardIds, f.cardTypeIds, f.elementIds, f.keywordIds].some((x) => x && x.length);
 
+/** Quick check: a few fast background matches (`engine::quick`). */
+export interface QuickCheckSetup {
+  opponentId: string;
+  opponentDeckId?: string;
+  /** "easy", "normal" or "opp:<id>". */
+  against: string;
+  againstDeckId: string;
+  games?: number;
+  seed?: number;
+}
+export interface GoalStat {
+  label: string;
+  met: number;
+}
+export interface QuickCheckReport {
+  name: string;
+  against: string;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  unfinished: number;
+  averageRounds: number;
+  goals: GoalStat[];
+  checkpoints: GoalStat[];
+  problems: string[];
+}
+
 /** What the screen shows beside the editor (from the core). */
 export interface OpponentPreview {
   summary: string[];

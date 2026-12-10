@@ -404,6 +404,14 @@ describe("playing against the computer", () => {
     expect(within(log).getByText(/Fire Devotee: “Kneel before the flame.”/)).toBeInTheDocument();
   });
 
+  it("shows a creator-made opponent's staged goals in the thinking panel", async () => {
+    const ai = [{ player: 1, level: "normal" as const, name: "Super Healer", study: ["Plays to win."], stages: ["Health: aiming for 24 now, 30 by round 5; has 22, behind by 2."] }];
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0)), ai });
+    go();
+    const panel = await screen.findByLabelText("Computer thinking");
+    expect(within(panel).getByLabelText("Player 2 staged goals")).toHaveTextContent("behind by 2");
+  });
+
   it("lets the computer move on its turn without a hand-over screen", async () => {
     const ai = [{ player: 1, level: "normal" as const, study: ["Bring the opponent's Health to 0 or less, and keep its own above it."] }];
     const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };

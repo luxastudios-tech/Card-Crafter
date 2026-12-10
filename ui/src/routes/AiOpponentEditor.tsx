@@ -27,6 +27,7 @@ import {
   type Handicap,
   type OpponentData,
   type OpponentPreview,
+  type QuickCheckReport,
   type StagedGoal,
   type TalkRule,
   type TalkTrigger,
@@ -46,6 +47,146 @@ function Part({ title, help, children, open = false }: { title: string; help?: s
       {help && <small className="muted">{help}</small>}
       {children}
     </details>
+  );
+}
+
+/** Watch a match, play against it, or run a quick check (on the saved opponent). */
+function TryItOut({ id, projectId, data, decks, others, dirty }: { id: string; projectId: string; data: OpponentData; decks: Deck[]; others: Opponent[]; dirty: boolean }) {
+  const navigate = useNavigate();
+  const always = data.deck?.type === "always" ? data.deck.deckId : null;
+  const firstDeck = decks[0]?.id ?? "";
+  const [against, setAgainst] = useState("easy");
+  const [itsDeck, setItsDeck] = useState(always ?? data.suggestedDeckId ?? firstDeck);
+  const [otherDeck, setOtherDeck] = useState(decks.find((d) => d.id !== (always ?? data.suggestedDeckId))?.id ?? firstDeck);
+  const [report, setReport] = useState<QuickCheckReport | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const deckOk = (x: string) => decks.some((d) => d.id === x);
+  const ready = !dirty && deckOk(otherDeck) && (!!always || deckOk(itsDeck));
+  const mine = always ?? itsDeck;
+
+  function watch() {
+    localStorage.setItem(`bench-setup:${projectId}`, JSON.stringify({ deckIds: [otherDeck, mine], seed: "", firstPlayer: "", allowInvalid: true, computer: [against, `opp:${id}`] }));
+    navigate("/bench?watch=1");
+  }
+  function play() {
+    let saved: Record<string, unknown> = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(`table-setup:${projectId}`) ?? "{}") as Record<string, unknown>;
+    } catch {
+      saved = {};
+    }
+    localStorage.setItem(`table-setup:${projectId}`, JSON.stringify({ ...saved, deckIds: [otherDeck, mine], computer: `opp:${id}`, mode: "hotseat" }));
+    navigate("/game?start=1");
+  }
+  async function quick() {
+    setRunning(true);
+    setError(null);
+    setReport(null);
+    try {
+      setReport(await api.quickCheckAiOpponent({ opponentId: id, opponentDeckId: always ? undefined : itsDeck, against, againstDeckId: otherDeck, games: 10 }));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+  const pct = (n: number, of: number) => `${n} of ${of}`;
+
+  return (
+    <section className="panel stack tight" aria-label="Try it out">
+      <strong>Try it out</strong>
+      {decks.length === 0 ? (
+        <small className="muted">Make a deck in the Deck Builder first.</small>
+      ) : (
+        <>
+          {!always && (
+            <label>
+              Its deck
+              <select aria-label="Its deck for trying out" value={itsDeck} onChange={(e) => setItsDeck(e.target.value)}>
+                {decks.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            The other side's deck (yours, or its opponent's)
+            <select aria-label="Other side's deck" value={otherDeck} onChange={(e) => setOtherDeck(e.target.value)}>
+              {decks.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Against (Watch a match and Quick check)
+            <select aria-label="Against" value={against} onChange={(e) => setAgainst(e.target.value)}>
+              {AI_LEVELS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  Computer ({l.name})
+                </option>
+              ))}
+              {others.map((o) => (
+                <option key={o.id} value={`opp:${o.id}`}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="row wrap">
+            <button disabled={!ready} onClick={watch} title="A test bench match of it against the computer, with the thinking panel open">
+              Watch a match
+            </button>
+            <button disabled={!ready} onClick={play} title="A normal match against it in Game Studio">
+              Play against it
+            </button>
+            <button disabled={!ready || running} onClick={() => void quick()} title="10 fast matches in the background">
+              {running ? "Checking…" : "Quick check"}
+            </button>
+          </div>
+          {dirty && <small className="muted">Save your changes first.</small>}
+          {running && <small className="muted" role="status">Playing 10 fast matches. This can take a minute.</small>}
+          {error && <Notice kind="error">{error}</Notice>}
+          {report && (
+            <div className="stack tight" aria-label="Quick check results">
+              <span>
+                Against {report.against}: <strong>{report.wins}</strong> won, {report.losses} lost
+                {report.draws ? `, ${report.draws} drawn` : ""}
+                {report.unfinished ? `, ${report.unfinished} unfinished` : ""} of {report.games}. Matches lasted {report.averageRounds.toFixed(1)} rounds on average.
+              </span>
+              {(report.goals.length > 0 || report.checkpoints.length > 0) && (
+                <table className="opponent-checkpoints">
+                  <thead>
+                    <tr>
+                      <th>Goal</th>
+                      <th>Met</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...report.goals, ...report.checkpoints].map((g, i) => (
+                      <tr key={i} className={g.met === 0 ? "danger-text" : undefined}>
+                        <td>{g.label}</td>
+                        <td>{pct(g.met, report.games)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {[...report.goals, ...report.checkpoints].some((g) => g.met === 0) && <small className="muted">A goal it never met may need cards its deck doesn't have, or a lower target.</small>}
+              {report.problems.map((p, i) => (
+                <Notice key={i} kind="warning">
+                  {p}
+                </Notice>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -957,6 +1098,7 @@ export function AiOpponentEditor() {
               ))}
             </div>
           )}
+          <TryItOut id={id!} projectId={project.summary.id} data={data} decks={decks} others={(snap.aiOpponents as Opponent[]).filter((o) => o.id !== id)} dirty={dirty} />
         </aside>
       </div>
       {leaving && (

@@ -177,6 +177,9 @@ pub struct AiSeat {
     pub name: Option<String>,
     /// What the computer read from the rules before the match.
     pub study: Vec<String>,
+    /// Its staged goals now: on track, behind, met (creator-made opponents).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub stages: Vec<String>,
 }
 
 /// One accepted command in the match history.
@@ -283,34 +286,16 @@ pub fn game_def(project: &Project, registry: &Registry) -> CoreResult<Arc<GameDe
 }
 
 impl Bench {
-    pub fn start(project: &Project, registry: &Registry, mut setup: BenchSetup) -> CoreResult<Bench> {
-        seat_opponents(project, &mut setup)?;
+    pub fn start(project: &Project, registry: &Registry, setup: BenchSetup) -> CoreResult<Bench> {
         let def = game_def(project, registry)?;
-        let seed = setup.seed.unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(1)
-        });
-        let game = Game::new(
-            def,
-            MatchSetup {
-                seed,
-                decks: setup.decks,
-                first_player: setup.first_player,
-                developer_mode: setup.developer,
-                seats: setup.seats,
-                always_ask: setup.always_ask,
-                leaders: setup.leaders,
-            },
-        )
-        .map_err(engine)?;
+        let game = Game::new(def, match_setup(project, setup)?).map_err(engine)?;
         Ok(Bench::with_game(project, game))
     }
 
-    fn with_game(project: &Project, game: Game) -> Bench {
+    /// A bench for a match that belongs to no open screen (Quick check).
+    pub(crate) fn detached(game: Game) -> Bench {
         let mut b = Bench {
-            project_id: project.summary().id.clone(),
+            project_id: String::new(),
             game,
             ai: vec![],
             ai_note: None,
@@ -325,6 +310,38 @@ impl Bench {
         };
         b.marks = vec![b.log_len(); b.game.record().commands.len() + 1];
         b.study();
+        b
+    }
+}
+
+/// The match setup for a bench setup: the chosen opponents copied into
+/// their seats, and the seed (from the clock when none is given).
+pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResult<MatchSetup> {
+    seat_opponents(project, &mut setup)?;
+    {
+        let seed = setup.seed.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(1)
+        });
+        Ok(MatchSetup {
+            seed,
+            decks: setup.decks,
+            first_player: setup.first_player,
+            developer_mode: setup.developer,
+            seats: setup.seats,
+            always_ask: setup.always_ask,
+            leaders: setup.leaders,
+        })
+    }
+}
+
+impl Bench {
+
+    fn with_game(project: &Project, game: Game) -> Bench {
+        let mut b = Bench::detached(game);
+        b.project_id = project.summary().id.clone();
         b
     }
 
@@ -477,6 +494,11 @@ impl Bench {
         Some(self.ai_to_act().map_or(ms, |a| a.pause(ms)))
     }
 
+    /// Make every computer player think quickly (background checks).
+    pub fn hurry(&mut self) {
+        self.ai = self.ai.iter().map(AiPlayer::hurried).collect();
+    }
+
     /// Think and act once, in place (tests and simple callers).
     pub fn ai_step(&mut self, viewer: Viewer) -> CoreResult<BenchView> {
         match self.ai_job() {
@@ -517,6 +539,7 @@ impl Bench {
                     level: a.level,
                     name: a.opponent_name().map(str::to_string),
                     study: a.summary(),
+                    stages: a.stage_lines(self.game.def(), self.game.state()),
                 })
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),

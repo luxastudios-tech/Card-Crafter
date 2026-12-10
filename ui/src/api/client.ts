@@ -78,7 +78,7 @@ import type {
   PackStatus,
   TestCollection,
 } from "./types";
-import type { OpponentPreview } from "../opponents/model";
+import type { OpponentPreview, QuickCheckReport, QuickCheckSetup } from "../opponents/model";
 
 export function isCoreError(e: unknown): e is CoreError {
   return typeof e === "object" && e !== null && "code" in e && "message" in e;
@@ -126,6 +126,7 @@ export const api = {
 
   getSetup: () => call<SetupSnapshot>("get_setup"),
   previewAiOpponent: (name: string, data: unknown) => call<OpponentPreview>("preview_ai_opponent", { name, data }),
+  quickCheckAiOpponent: (setup: QuickCheckSetup) => call<QuickCheckReport>("quick_check_ai_opponent", { setup }),
   saveSetupItem: (kind: SetupKind, item: { id: string | null; name: string; data: unknown }) =>
     call<SetupItem>("save_setup_item", { kind, item }),
   setupItemUsages: (kind: SetupKind, id: string) => call<Usage[]>("setup_item_usages", { kind, id }),

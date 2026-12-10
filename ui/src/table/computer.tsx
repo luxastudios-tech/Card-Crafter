@@ -122,16 +122,26 @@ export function MatchLog({ view, talk }: { view: MatchView; talk?: TalkLine[] })
 }
 
 /** What the computer read from the rules, for the curious (and for testing rules). */
-export function ComputerStudy({ table }: { table: BenchView }) {
+export function ComputerStudy({ table, open }: { table: BenchView; open?: boolean }) {
   if (!table.ai || table.ai.length === 0) return null;
   return (
-    <details className="panel small computer-study">
+    <details className="panel small computer-study" open={open} aria-label="Computer thinking">
       <summary>What the computer read from the rules</summary>
       {table.ai.map((a) => (
         <div key={a.player}>
           <strong>
             Player {a.player + 1} ({a.name ?? levelName(a.level)})
           </strong>
+          {a.stages && a.stages.length > 0 && (
+            <>
+              <div className="muted">Staged goals now</div>
+              <ul className="plain-list" aria-label={`Player ${a.player + 1} staged goals`}>
+                {a.stages.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </>
+          )}
           <ul className="plain-list">
             {a.study.map((line, i) => (
               <li key={i}>{line}</li>

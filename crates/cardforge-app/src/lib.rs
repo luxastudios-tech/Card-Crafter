@@ -118,6 +118,7 @@ pub fn run() {
             commands::copy_effect_into_project,
             commands::get_setup,
             commands::preview_ai_opponent,
+            commands::quick_check_ai_opponent,
             commands::save_setup_item,
             commands::setup_item_usages,
             commands::delete_setup_item,

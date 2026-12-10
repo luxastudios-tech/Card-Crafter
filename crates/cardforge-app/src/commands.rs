@@ -809,6 +809,21 @@ pub fn preview_ai_opponent(
     })
 }
 
+/// AI Opponents' Quick check: a few fast matches in the background (a few
+/// seconds each), reporting wins, match length and goals met.
+#[tauri::command]
+pub async fn quick_check_ai_opponent(
+    state: State<'_, AppState>,
+    setup: cardforge_core::engine::quick::QuickCheckSetup,
+) -> Cmd<cardforge_core::engine::quick::QuickCheckReport> {
+    let reg = registry(&state)?;
+    let job = state.with_project(|p| cardforge_core::engine::quick::prepare(p, &reg, &setup))?;
+    let report = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the quick check stopped: {e}")))??;
+    Ok(report)
+}
+
 #[tauri::command]
 pub fn save_setup_item(
     state: State<'_, AppState>,

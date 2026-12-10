@@ -601,3 +601,131 @@ fn phase_three_settings_are_checked_and_described() {
         assert!(s.iter().any(|l| l == want), "{want}: {s:?}");
     }
 }
+
+// ------------------------------------------------------------ phase 4
+
+#[test]
+fn quick_check_plays_fast_matches_and_reports_goals() {
+    use cardforge_core::engine::quick::{quick_check, QuickCheckSetup};
+    let (_d, p) = demo_project();
+    cardforge_core::decks::add_demo(&p).unwrap();
+    let decks = cardforge_core::decks::list(p.db()).unwrap();
+    let fire = decks.iter().find(|d| d.name == "Fire demo deck").unwrap();
+    let earth = decks.iter().find(|d| d.name == "Earth demo deck").unwrap();
+    let health = resource_id(&p, "Health");
+    let o = setup::save_item(
+        &p,
+        SetupKind::AiOpponent,
+        ItemInput {
+            id: None,
+            name: "Super Healer".into(),
+            data: json!({
+                "win": "goalsFirst",
+                "goals": [{"type": "keepAbove", "resourceId": health, "value": 5}],
+                "staged": [{"resourceId": health, "checkpoints": [{"round": 3, "value": 22}, {"round": 8, "value": 30}], "afterLast": "switchToWinning"}]
+            }),
+        },
+    )
+    .unwrap();
+    let t = std::time::Instant::now();
+    let r = quick_check(
+        &p,
+        &Registry::default(),
+        &QuickCheckSetup {
+            opponent_id: o.id.clone(),
+            opponent_deck_id: Some(earth.id.clone()),
+            against: "easy".into(),
+            against_deck_id: fire.id.clone(),
+            games: 4,
+            seed: Some(11),
+        },
+    )
+    .unwrap();
+    eprintln!("quick check: {r:#?} in {:?}", t.elapsed());
+    assert_eq!(r.games, 4);
+    assert_eq!(r.wins + r.losses + r.draws + r.unfinished, 4);
+    assert!(r.problems.is_empty(), "{:?}", r.problems);
+    assert!(r.average_rounds >= 1.0);
+    assert_eq!(r.goals.len(), 1);
+    assert_eq!(r.goals[0].label, "Keep Health at or above 5");
+    assert_eq!(r.checkpoints.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(), ["Health: 22 by round 3", "Health: 30 by round 8"]);
+    assert!(r.goals[0].met <= 4 && r.checkpoints.iter().all(|c| c.met <= 4));
+}
+
+#[test]
+fn the_thinking_panel_shows_staged_goal_progress() {
+    let (_d, p) = demo_project();
+    let health = resource_id(&p, "Health");
+    let o = setup::save_item(
+        &p,
+        SetupKind::AiOpponent,
+        ItemInput {
+            id: None,
+            name: "Stager".into(),
+            data: json!({"staged": [{"resourceId": health, "checkpoints": [{"round": 5, "value": 30}]}]}),
+        },
+    )
+    .unwrap();
+    let deck = demo::decks()[0].card_ids();
+    let b = Bench::start(
+        &p,
+        &Registry::default(),
+        BenchSetup {
+            decks: vec![deck.clone(), deck],
+            seed: Some(3),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+            opponents: vec![None, Some(o.id)],
+        },
+    )
+    .unwrap();
+    let v = b.view(Viewer::Developer, None).unwrap();
+    let lines = &v.ai[0].stages;
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("Health: aiming for ") && lines[0].contains("30 by round 5"), "{lines:?}");
+}
+
+/// Simulated games for the demo's opponents (slow: run with
+/// `cargo test --release --test opponents -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn simulated_quick_checks_of_the_demo_opponents() {
+    use cardforge_core::engine::quick::{quick_check, QuickCheckSetup};
+    let (_d, p) = demo_project();
+    cardforge_core::decks::add_demo(&p).unwrap();
+    let decks = cardforge_core::decks::list(p.db()).unwrap();
+    let deck = |n: &str| decks.iter().find(|d| d.name == n).unwrap().id.clone();
+    let snap = setup::snapshot(p.db()).unwrap();
+    let id = |n: &str| snap.ai_opponents.iter().find(|o| o.name == n).unwrap().id.clone();
+    for (who, mine, against, theirs) in [
+        ("Fire Devotee", "Fire demo deck", "easy", "Earth demo deck"),
+        ("Fire Devotee", "Fire demo deck", "normal", "Water demo deck"),
+        ("Tutorial Bot", "Water demo deck", "easy", "Fire demo deck"),
+    ] {
+        let t = std::time::Instant::now();
+        let r = quick_check(
+            &p,
+            &Registry::default(),
+            &QuickCheckSetup {
+                opponent_id: id(who),
+                opponent_deck_id: Some(deck(mine)),
+                against: against.into(),
+                against_deck_id: deck(theirs),
+                games: 10,
+                seed: Some(100),
+            },
+        )
+        .unwrap();
+        eprintln!(
+            "{who} ({mine}) vs {against} ({theirs}): {}W {}L {}D {}U, {:.1} rounds, {:?}",
+            r.wins, r.losses, r.draws, r.unfinished, r.average_rounds, t.elapsed()
+        );
+        assert!(r.problems.is_empty(), "{:?}", r.problems);
+        if who == "Tutorial Bot" {
+            assert_eq!(r.wins, 0, "the tutorial bot never wins");
+        }
+    }
+}

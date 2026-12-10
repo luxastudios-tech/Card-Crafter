@@ -2,7 +2,7 @@
 
 A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. CardForge ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
 
-Status: **phases 1 (engine), 2 (screens) and 3 (advanced settings and talk lines) are done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The **AI Opponents** section in the sidebar edits every setting with a live summary and warnings, and the test bench and Game Studio offer opponents in their pickers. Still to come: trying an opponent out from its editor (phase 4) and sharing single opponents (phase 5).
+Status: **phases 1 to 4 are done**: the engine, the screens, the advanced settings and talk lines, and the testing tools (Watch a match, Play against it, Quick check, and staged goals in the thinking panel). Still to come: sharing single opponents (phase 5).
 
 How the AI plays in general (studying the rules, planning, fairness) is in [ai.md](ai.md).
 
@@ -146,6 +146,17 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 `whose` is `me`, `opponent` or `anyone` (the card's controller, or the stat's player). `cards` is a card filter like a goal's; empty means any card.
 
 How it works (`engine::talk`): the bench gives each opponent seat with talk rules a `Talker`, which reads the match log after every command **as that seat's view shows it** (`view::redact`), so it never reacts to a card it may not see. It says at most one line per command, chosen with the match seed, so the same match always says the same things; undo hears the remaining commands again one by one. Talk never changes the match and is not stored in match records. `BenchView.aiTalk` carries the latest 40 lines (`player`, `name`, `text`, `turn`, `seq`, where `seq` is the log line it follows). The table shows the newest line in a speech bubble for six seconds and every line in the match log, in place.
+
+## Trying an opponent out (phase 4)
+
+The editor's **Try it out** panel works on the saved opponent (it asks you to save first). It picks its deck (unless it always plays one), the other side's deck, and who it plays against (Easy, Normal or another opponent).
+
+- **Watch a match** saves a test bench setup (the other side played by the chosen computer, this opponent in seat 2) and opens `#/bench?watch=1`, which starts it at once with the thinking panel open.
+- **Play against it** saves a Game Studio setup (you as Player 1, this opponent as Player 2) and opens `#/game?start=1`, which starts it at once. A match already in progress is not replaced.
+- **Quick check** (`quick_check_ai_opponent`, `engine::quick`) plays 10 matches in the background with a small thinking budget (`AiPlayer::hurried`: at most 800 simulated steps and 0.12 s a move), switching who goes first, and reports wins, losses, draws, unfinished matches (still going after 80 turns or 3,000 commands), the average length in rounds, and how often each goal was met. A reach or lead goal counts as met if it was reached at some point (inside its rounds), and a keep goal if it held the whole time. A staged checkpoint counts if it was reached by its round. Goals on custom conditions are not measured. It takes 3 to 6 seconds a match. The project is only read while the check is prepared, so the app keeps working meanwhile.
+- **The thinking panel** ("What the computer read from the rules") lists each staged goal's state now (`AiSeat.stages`), for example "Health: aiming for 26 now, 30 by round 5; has 27, on track."
+
+Simulated checks of the demo (10 matches each, release build): Fire Devotee with the Fire deck won 8 of 10 against Easy (Earth deck) and 6 of 10 against Normal (Water deck). Tutorial Bot never won against Easy: it lost 6, and 4 were still going at the limit because it avoids winning. Run them with `cargo test --release --test opponents -- --ignored --nocapture`.
 
 ## The demo's opponents
 
