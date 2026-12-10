@@ -220,6 +220,44 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
 }
 
 #[test]
+fn it_plays_for_a_different_win_condition() {
+    // Change the demo's goal from "bring Health to 0" to "control five
+    // lands": the same AI, with no other change, races for lands instead.
+    use cardforge_core::setup::model::{Comparison, Condition, Owner, WinCondition, WinResult};
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.win_conditions = vec![WinCondition::Condition {
+        condition: Condition::CardCount {
+            zone: "lands".into(),
+            owner: Owner::Mine,
+            card_type_id: None,
+            element_id: None,
+            comparison: Comparison::AtLeast,
+            count: 5,
+        },
+        result: WinResult::Win,
+        description: "controls five lands".into(),
+    }];
+    setup::save_rules(&f.project, &rules).unwrap();
+    let def = f.def();
+    let p = AiProfile::study(&def, &demo_setup(1, 0, 1).decks);
+    assert!(p.summary.iter().any(|l| l.contains("win condition")), "{:?}", p.summary);
+    let g = play(def, demo_setup(13, 0, 1), [AiLevel::Medium, AiLevel::Easy], 600);
+    match &g.state().status {
+        Status::Finished { winners, .. } => {
+            assert_eq!(winners.len(), 1);
+            let won_by_lands = g.state().log.iter().any(|l| {
+                matches!(&l.event, Event::PlayerWon { reason, .. } if reason.contains("five lands"))
+            });
+            assert!(won_by_lands, "the match was won another way");
+        }
+        s => panic!("no winner by turn {}: {s:?}", g.state().turn),
+    }
+    // One land a turn: five lands take five of a player's turns at best.
+    assert!(g.state().turn <= 12, "took until turn {}", g.state().turn);
+}
+
+#[test]
 #[ignore]
 fn profile_levels() {
     let f = Fixture::demo();

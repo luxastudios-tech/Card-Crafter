@@ -21,11 +21,14 @@ export const AI_DELAY_MS = 650;
  * running. `step` sends one `aiStep`; the new view comes back through the
  * screen's usual update, which runs this again until a person must act.
  */
-export function useComputerTurns(table: BenchView | null, busy: boolean, paused: boolean, step: () => void, delay = AI_DELAY_MS) {
+export function useComputerTurns(table: BenchView | null, busy: boolean, paused: boolean, step: () => void, delay?: number) {
   const due = !!table && !!table.aiToAct && !busy && !paused && table.view.status.type !== "finished";
+  // The engine suggests a pause that suits the last move (quick after making
+  // mana, longer after playing a card).
+  const wait = delay ?? table?.aiPauseMs ?? AI_DELAY_MS;
   useEffect(() => {
     if (!due) return;
-    const t = window.setTimeout(step, delay);
+    const t = window.setTimeout(step, wait);
     return () => window.clearTimeout(t);
     // The view's version changes with every accepted command.
   }, [due, table?.view.version, table?.commands]);

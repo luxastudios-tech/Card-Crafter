@@ -1217,6 +1217,8 @@ export interface BenchView {
   aiToAct?: boolean;
   /** The computer's last move, in words. */
   aiNote?: string;
+  /** How long to wait before the computer's next move (a person-like pace). */
+  aiPauseMs?: number;
 }
 /** How well the computer plays. */
 export type AiLevel = "easy" | "medium" | "hard";

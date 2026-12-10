@@ -50,6 +50,10 @@ pub struct Bench {
     ai: Vec<AiPlayer>,
     /// The computer's last move and why, for the screen.
     ai_note: Option<String>,
+    /// How long the screen should wait before the computer's next move, so
+    /// its pace feels like a person's (short after making mana, longer
+    /// after playing a card).
+    ai_pause_ms: Option<u32>,
     /// Commands the computer sent in a row this turn (a guard against a
     /// computer that never ends its turn).
     ai_streak: (u32, usize),
@@ -126,6 +130,9 @@ pub struct BenchView {
     /// The computer's last move, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_note: Option<String>,
+    /// How long to wait before asking for the computer's next move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_pause_ms: Option<u32>,
 }
 
 fn engine(e: EngineError) -> CoreError {
@@ -173,6 +180,7 @@ impl Bench {
             game,
             ai: vec![],
             ai_note: None,
+            ai_pause_ms: None,
             ai_streak: (0, 0),
         };
         b.study();
@@ -192,6 +200,7 @@ impl Bench {
             .filter(|a| a.player < setup.decks.len())
             .collect();
         self.ai_note = None;
+        self.ai_pause_ms = None;
         self.ai_streak = (0, 0);
     }
 
@@ -240,7 +249,10 @@ impl Bench {
         tries.push((Command::NextPhase, "moves on".into()));
         for (cmd, why) in tries {
             let what = describe_command(self.game.def(), self.game.state(), &cmd);
+            let mana = matches!(&cmd, Command::Activate { ability, .. }
+                if self.ai.iter().any(|a| a.is_mana_ability(ability)));
             if self.game.apply(d.player, cmd.clone()).is_ok() {
+                self.ai_pause_ms = Some(pause_after(&cmd, mana, self.game.record().commands.len()));
                 self.ai_note = Some(format!("Player {}: {} ({})", d.player + 1, what, why));
                 return self.view(viewer, None);
             }
@@ -291,6 +303,7 @@ impl Bench {
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),
             ai_note: self.ai_note.clone(),
+            ai_pause_ms: self.ai_pause_ms,
         })
     }
 
@@ -420,4 +433,23 @@ fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String
         Command::Concede => "conceded".into(),
         _ => "acted".into(),
     }
+}
+
+/// A person-like pause after the computer's move (milliseconds), so the
+/// table can be followed: quick for making mana or passing, longer after
+/// playing a card or attacking. Varies a little from move to move.
+fn pause_after(c: &Command, mana: bool, n: usize) -> u32 {
+    let base: u32 = match c {
+        Command::Activate { .. } if mana => 350,
+        Command::Pass | Command::DrawCard => 450,
+        Command::NextPhase => 500,
+        Command::EndTurn => 800,
+        Command::PlayCard { .. } => 1_100,
+        Command::Activate { .. } => 950,
+        Command::Choose { .. } => 750,
+        _ => 650,
+    };
+    // A steady wobble of up to a quarter either way.
+    let wobble = ((n as u64).wrapping_mul(2_654_435_761) % 51) as u32; // 0..=50
+    base * (75 + wobble) / 100
 }
