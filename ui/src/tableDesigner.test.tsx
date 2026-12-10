@@ -136,7 +136,7 @@ describe("table designer screen", () => {
     expect(saved.table.mode).toBe("free");
     expect(saved.table.zones.field).toMatchObject({ label: "Arena", frame: { hideLabel: true } });
     expect(saved.table.layers.some((l: { kind: string; text?: string }) => l.kind === "text" && l.text === "Coffee Duel")).toBe(true);
-  });
+  }, 15000); // a long typing flow: about 3 s on CI, over 5 s on a busy Windows runner
 
   it("moves a zone by dragging its handle", async () => {
     const user = userEvent.setup();

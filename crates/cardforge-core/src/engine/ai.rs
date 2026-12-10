@@ -1697,7 +1697,6 @@ impl<'a> Thinker<'a> {
             self.share = 0.55;
         }
         let kids = self.expand(&s, depth);
-        let n_kids = kids.len();
         for (i, (cmd, n, v)) in kids.into_iter().enumerate() {
             let deep = !responding && i < self.set.beam.max(1) && !self.out_of_budget();
             let (v, end) = if deep && n.turn == s.turn {
@@ -1709,7 +1708,6 @@ impl<'a> Thinker<'a> {
             };
             scored.push((cmd, v, end));
         }
-        let _ = n_kids;
         // Hard: check the opponent's answer to the best plans.
         if self.set.reply && !responding {
             scored.sort_by(|a, b| b.1.total_cmp(&a.1));
