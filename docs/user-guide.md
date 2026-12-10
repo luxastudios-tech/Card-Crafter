@@ -47,7 +47,7 @@ CardForge knows nothing about any particular card game. It does not assume mana,
 
 You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. CardForge refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
 
-The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Deck Builder**, **Test bench**, **Game Studio**, **Publish**.
+The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Game Studio**, **Publish**.
 
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
@@ -522,6 +522,12 @@ building). Then:
    card's rarity color, and tick the rarities that get a **big reveal**.
 5. Click **Try opening** to open the pack (or up to 5 at once) the way players
    will. Nothing is unlocked.
+6. Open the **Pack test** tab (or **Test as a player** on the Card packs tab)
+   to play through your packs like a new player of the published game: every
+   pack is listed, you start with the cards unlocked by default, and each pack
+   you open adds to a test collection, with "New!" on cards you did not have.
+   The test collection is kept when you switch tabs; **Start over** forgets it.
+   It uses the saved pack settings and never changes your project.
 
 In the published game, **Open packs** sits next to Play and Decks. Players
 pick how many packs to open (1 to 5) and drag across the top to tear them open and click the cards to flip

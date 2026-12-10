@@ -22,7 +22,8 @@ use crate::addons::install;
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
-use crate::packs::{self, CardOwnership};
+use crate::packs;
+pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
 use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
@@ -37,8 +38,6 @@ const PACKAGE_FILE: &str = "game.cfgame";
 const PROJECT_DIR: &str = "project";
 const MAX_DECKS: usize = 500;
 const MAX_DECK_NAME: usize = 80;
-/// Most packs a player can open in one go.
-pub const MAX_OPEN_AT_ONCE: u32 = 5;
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -118,37 +117,6 @@ struct CollectionStore {
     cards: std::collections::BTreeMap<String, u32>,
     #[serde(default)]
     packs_opened: u64,
-}
-
-/// The Packs screen: the game's pack settings and what the player owns.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PackStatus {
-    pub enabled: bool,
-    pub packs_opened: u64,
-    pub cards: Vec<CardOwnership>,
-}
-
-/// One card out of an opened pack.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PulledCard {
-    pub card_id: String,
-    /// The player could not use this card before.
-    pub new: bool,
-    /// Copies pulled so far, this one included.
-    pub pulled: u32,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PackOpening {
-    pub pack_id: String,
-    /// Every card pulled, in order.
-    pub cards: Vec<PulledCard>,
-    /// The same cards, pack by pack (one entry per pack opened).
-    pub packs: Vec<Vec<PulledCard>>,
-    pub status: PackStatus,
 }
 
 /// A deck the player can pick: premade decks are read-only.
@@ -477,34 +445,15 @@ impl Library {
         pack_id: &str,
         count: u32,
     ) -> CoreResult<PackOpening> {
-        if !(1..=MAX_OPEN_AT_ONCE).contains(&count) {
-            return Err(refuse(format!(
-                "open 1 to {MAX_OPEN_AT_ONCE} packs at a time"
-            )));
-        }
         let state = State::load(&project.db().conn())?;
-        let mut pulls = vec![];
-        for _ in 0..count {
-            pulls.push(packs::open(&state, pack_id, packs::random_seed())?);
-        }
         let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut pulled = self.pulled(game_id, project)?;
+        let opened = packs::open_into(&state, pack_id, count, &mut pulled)?;
         let mut store = self.load_collection(game_id)?;
-        let rules = &state.rules.packs;
-        let mut opened = vec![];
-        for ids in pulls {
-            let mut one = vec![];
-            for id in ids {
-                let Some(key) = by_id.get(&id) else { continue };
-                let n = store.cards.entry(key.clone()).or_default();
-                let before = packs::allowed_copies(rules, &id, *n);
-                *n = n.saturating_add(1);
-                one.push(PulledCard {
-                    card_id: id,
-                    new: before == Some(0),
-                    pulled: *n,
-                });
+        for c in opened.iter().flatten() {
+            if let Some(key) = by_id.get(&c.card_id) {
+                store.cards.insert(key.clone(), c.pulled);
             }
-            opened.push(one);
         }
         let cards = opened.iter().flatten().cloned().collect();
         store.packs_opened += count as u64;

@@ -2,7 +2,9 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Deck, DeckInput } from "../api/types";
+import type { Deck, DeckInput, PackOpening, PackStatus } from "../api/types";
+
+export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
 export type DeckMode = "premade" | "builder";
 
@@ -55,28 +57,6 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
-}
-
-export interface CardOwnership {
-  cardId: string;
-  /** Copies pulled from packs. */
-  pulled: number;
-  /** Copies the player may use; null: as many as the deck rules allow. */
-  allowed: number | null;
-}
-
-export interface PackStatus {
-  enabled: boolean;
-  packsOpened: number;
-  cards: CardOwnership[];
-}
-
-export interface PackOpening {
-  packId: string;
-  cards: { cardId: string; new: boolean; pulled: number }[];
-  /** The same cards, pack by pack. */
-  packs: { cardId: string; new: boolean; pulled: number }[][];
-  status: PackStatus;
 }
 
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
