@@ -536,3 +536,59 @@ fn earning_settings_are_validated_and_free_games_ignore_rewards() {
     let json = serde_json::to_string(&setup::get_rules(p.db()).unwrap()).unwrap();
     assert!(!json.contains("earning"), "nothing is written when off");
 }
+
+#[test]
+fn the_pack_test_opens_into_a_pretend_collection() {
+    let (_d, p) = demo_project();
+    let locked = enable_packs(&p, CollectionMode::Copies);
+    let s = state(&p);
+    let rules_before = setup::get_rules(p.db()).unwrap();
+
+    // A new player: the locked cards are not usable yet, the rest are.
+    let fresh = packs::TestCollection::default();
+    let st = packs::test_status(&s, &fresh);
+    assert!(st.enabled);
+    assert_eq!(st.packs_opened, 0);
+    for c in &st.cards {
+        let want = if locked.contains(&c.card_id) {
+            Some(0)
+        } else {
+            None
+        };
+        assert_eq!(c.allowed, want, "card {}", c.card_id);
+    }
+
+    // Opening adds copies to the collection that was passed in.
+    let o = packs::test_open(&s, &fresh, PACK, 2).unwrap();
+    assert_eq!(o.packs.len(), 2);
+    assert_eq!(o.cards.len(), o.packs.iter().map(Vec::len).sum::<usize>());
+    assert_eq!(o.status.packs_opened, 2);
+    assert!(o.cards.iter().all(|c| locked.contains(&c.card_id)));
+    let first = &o.cards[0];
+    assert!(first.new);
+    assert_eq!(first.pulled, 1);
+    let owned = o
+        .status
+        .cards
+        .iter()
+        .find(|c| c.card_id == first.card_id)
+        .unwrap();
+    assert!(owned.allowed.unwrap() >= 1);
+
+    // Carrying the collection forward: a card already owned is not new.
+    let carried = packs::TestCollection {
+        cards: HashMap::from([(locked[0].clone(), 4)]),
+        packs_opened: 7,
+    };
+    let o = packs::test_open(&s, &carried, PACK, 5).unwrap();
+    assert_eq!(o.status.packs_opened, 12);
+    for c in o.cards.iter().filter(|c| c.card_id == locked[0]) {
+        assert!(!c.new);
+        assert!(c.pulled > 4);
+    }
+
+    // Same limits as the Player, and nothing is written to the project.
+    assert!(packs::test_open(&s, &fresh, PACK, 0).is_err());
+    assert!(packs::test_open(&s, &fresh, PACK, 6).is_err());
+    assert_eq!(setup::get_rules(p.db()).unwrap(), rules_before);
+}

@@ -2,7 +2,7 @@
 // starts with, and design each pack (contents, odds and outside look).
 // Packs are part of the game rules, so they are published with the game.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Card, CardPack, CollectionMode, PackEarning, PackRules, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
@@ -177,6 +177,10 @@ export function CardPacks() {
                 Save changes
               </button>
             </>
+          ) : saved.enabled ? (
+            <Link to="/pack-test" className="button-link" title="Open every pack as a player of the published game would">
+              Test as a player
+            </Link>
           ) : undefined
         }
       />

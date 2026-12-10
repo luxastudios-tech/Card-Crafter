@@ -138,6 +138,17 @@ Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1
   cards that are in no pack.
 - **Game setup, Rules, Deck building** has the same switch; both read and
   write `rules.packs.enabled`.
+- **Pack test** (its own tab, and **Test as a player** on the Card packs
+  tab): the Player's Packs screen (`packs/PacksScreen.tsx`, shared with the
+  Player) on a pretend collection. It starts from the cards unlocked by
+  default, lists every pack, and opens them with the engine
+  (`packs::test_open`, the same `packs::open_into` that `Library::open_packs`
+  uses), so odds, duplicates, copies mode and "New!" match the published
+  game. The screen keeps the collection (in local storage, by project id, so
+  it survives switching tabs) and sends it with each command; nothing is
+  written to the project. **Start over** forgets it. Commands:
+  `test_pack_status { collection }`, `test_open_packs { collection, packId, count }`,
+  where `collection` is `{ "cards": { "<card id>": 2 }, "packsOpened": 3 }`.
 
 ## Tests
 
@@ -147,6 +158,13 @@ Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1
   locked decks at match start, and the collection surviving an update.
 - `ui/src/packs.test.tsx`: the tab, the shared switch, building and saving a
   pack, drag-to-open in the preview, odds.
+- `ui/src/packTest.test.tsx`: the Pack test tab, opening packs into the
+  test collection and carrying it from pack to pack and across visits, Start
+  over, and nothing saved to the rules.
+- `e2e/specs/pack-test.e2e.js`: the Pack test in the real app with engine
+  openings.
+- `crates/cardforge-core/tests/packs.rs` also covers `test_status` and
+  `test_open`.
 - `ui/src/playerPacks.test.tsx`: the Player's Packs screen, drag-to-open,
   "New!", the deck editor limited to unlocked cards and owned copies, and
   earned packs (count shown, opening limited to it).

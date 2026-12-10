@@ -1755,3 +1755,39 @@ export interface PublishResult {
   publisher: PublisherKeyInfo;
   check: PublishCheck;
 }
+
+// ------------------------------------------------ opening card packs
+// CardForge Player opens packs for real; the studio's pack test opens them
+// into a pretend collection. Both answer with these.
+
+export interface CardOwnership {
+  cardId: string;
+  /** Copies pulled from packs. */
+  pulled: number;
+  /** Copies the player may use; null: as many as the deck rules allow. */
+  allowed: number | null;
+}
+
+export interface PackStatus {
+  enabled: boolean;
+  packsOpened: number;
+  cards: CardOwnership[];
+  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  packsToOpen?: number | null;
+  earning?: PackEarning;
+}
+
+export interface PackOpening {
+  packId: string;
+  cards: { cardId: string; new: boolean; pulled: number }[];
+  /** The same cards, pack by pack. */
+  packs: { cardId: string; new: boolean; pulled: number }[][];
+  status: PackStatus;
+}
+
+/** The pack test's pretend collection (kept by the screen, never saved in the project). */
+export interface TestCollection {
+  /** Copies pulled, by card id. */
+  cards: Record<string, number>;
+  packsOpened: number;
+}
