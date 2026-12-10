@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import demoDecks from "../../crates/cardforge-core/demo/decks.json";
-import type { BenchView, Card, Deck, DeckReport, MatchCardView, MatchView } from "./api/types";
+import type { BenchTools, BenchView, Card, Deck, DeckReport, MatchCardView, MatchView } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -18,6 +18,13 @@ const mockApi = vi.hoisted(() => ({
   testMatchCommand: vi.fn(),
   restartTestMatch: vi.fn(),
   endTestMatch: vi.fn(),
+  testMatchUndo: vi.fn(),
+  testMatchRedo: vi.fn(),
+  testMatchViewAt: vi.fn(),
+  saveTestReplay: vi.fn(),
+  listTestReplays: vi.fn(),
+  deleteTestReplay: vi.fn(),
+  openTestReplay: vi.fn(),
   listDecks: vi.fn(),
   checkDeck: vi.fn(),
   logFrontendError: vi.fn(),
@@ -116,6 +123,7 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(cards);
   mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
   mockApi.testMatchView.mockResolvedValue(null);
+  mockApi.listTestReplays.mockResolvedValue([]);
   mockApi.listDecks.mockResolvedValue(decks);
   mockApi.checkDeck.mockImplementation(async (id: string) => (id === decks[1].id ? badReport : goodReport));
   mockApi.logFrontendError.mockResolvedValue(undefined);
@@ -382,5 +390,101 @@ describe("test bench match", () => {
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "drawCard" }, { type: "developer" });
     // Only the active player draws for the turn.
     expect(within(screen.getByLabelText("Player 2")).queryByRole("button", { name: /left\)/ })).toBeNull();
+  });
+});
+
+describe("test bench tools", () => {
+  const tools = (n: number, extra: Partial<BenchTools> = {}): BenchTools => ({
+    startLog: 0,
+    history: Array.from({ length: n }, (_, i) => ({ player: i % 2, kind: i === 0 ? "playCard" : "endTurn", logEnd: i + 1 })),
+    redo: 0,
+    ...extra,
+  });
+  const withTools = (t: BenchTools, view = matchView()): BenchView => ({ ...bench(view), commands: t.history.length, tools: t });
+  const log = [
+    { seq: 1, turn: 1, text: "Player 1 played Ember Scout." },
+    { seq: 2, turn: 1, text: "Player 1 ended their turn." },
+  ];
+
+  it("undoes and redoes with the buttons and the keyboard", async () => {
+    const user = userEvent.setup();
+    mockApi.testMatchView.mockResolvedValue(withTools(tools(2), matchView({ log })));
+    mockApi.testMatchUndo.mockResolvedValue(withTools(tools(1, { redo: 1 })));
+    mockApi.testMatchRedo.mockResolvedValue(withTools(tools(2), matchView({ log })));
+    go();
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo).toHaveAttribute("title", "Undo: End turn (Ctrl+Z)");
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+    await user.click(undo);
+    await waitFor(() => expect(mockApi.testMatchUndo).toHaveBeenCalledWith(1, { type: "developer" }));
+    const redo = await screen.findByRole("button", { name: "Redo (1)" });
+    await user.click(redo);
+    await waitFor(() => expect(mockApi.testMatchRedo).toHaveBeenCalledTimes(1));
+    await screen.findByRole("button", { name: "Redo" });
+    await user.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(mockApi.testMatchUndo).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Redo (1)" });
+    await user.keyboard("{Control>}y{/Control}");
+    await waitFor(() => expect(mockApi.testMatchRedo).toHaveBeenCalledTimes(2));
+  });
+
+  it("lists the history and looks back at an earlier step without acting there", async () => {
+    const user = userEvent.setup();
+    mockApi.testMatchView.mockResolvedValue(withTools(tools(2), matchView({ log })));
+    mockApi.testMatchViewAt.mockResolvedValue(withTools(tools(2, { step: 1 }), matchView({ log: log.slice(0, 1) })));
+    mockApi.testMatchUndo.mockResolvedValue(withTools(tools(1, { redo: 1 })));
+    go();
+    const history = await screen.findByLabelText("History");
+    expect(within(history).getByText("Step 2 of 2 (now)")).toBeInTheDocument();
+    const first = within(history).getByRole("button", { name: "1. Player 1 · Play a card" });
+    expect(first.parentElement).toHaveTextContent("Player 1 played Ember Scout.");
+    await user.click(first);
+    await waitFor(() => expect(mockApi.testMatchViewAt).toHaveBeenCalledWith(1, { type: "developer" }));
+    const banner = await screen.findByRole("region", { name: "Looking back" });
+    expect(banner).toHaveTextContent("Looking back at step 1 of 2");
+    expect(screen.getByRole("button", { name: "Next phase" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    // A later step's log line is not shown while looking back.
+    expect(within(history).getByRole("button", { name: "2. Player 2 · End turn" }).parentElement).not.toHaveTextContent("ended");
+    await user.click(within(banner).getByRole("button", { name: "Continue from here" }));
+    await waitFor(() => expect(mockApi.testMatchUndo).toHaveBeenCalledWith(1, { type: "developer" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Looking back" })).not.toBeInTheDocument());
+  });
+
+  it("saves a replay, then lists, watches and deletes it from the setup", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("bench-setup:p1", JSON.stringify({ deckIds: [decks[0].id, decks[2].id], seed: "", firstPlayer: "", allowInvalid: false }));
+    mockApi.testMatchView.mockResolvedValue(withTools(tools(2), matchView({ log })));
+    mockApi.saveTestReplay.mockResolvedValue("20261210-0001.json");
+    const summary = { file: "20261210-0001.json", name: "My replay", savedAt: "2026-12-10T04:00:00Z", commands: 2, seed: 42 };
+    go();
+    await user.click(await screen.findByRole("button", { name: "Save replay" }));
+    const name = screen.getByLabelText("Replay name");
+    expect(name).toHaveValue(`${decks[0].name} vs ${decks[2].name}, turn 1`);
+    await user.clear(name);
+    await user.type(name, "My replay");
+    mockApi.listTestReplays.mockResolvedValue([summary]);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.saveTestReplay).toHaveBeenCalledWith("My replay"));
+    expect(await screen.findByText(/Saved the replay “My replay”/)).toBeInTheDocument();
+
+    mockApi.endTestMatch.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "New match" }));
+    const list = await screen.findByLabelText("Saved replays");
+    expect(list).toHaveTextContent("My replay");
+    expect(list).toHaveTextContent("2 steps · seed 42");
+    mockApi.openTestReplay.mockResolvedValue({ ...withTools(tools(2, { step: 0 }), matchView({ log: [] })), error: "The replay stops after step 1 of 2" });
+    await user.click(within(list).getByRole("button", { name: "Watch My replay" }));
+    await waitFor(() => expect(mockApi.openTestReplay).toHaveBeenCalledWith("20261210-0001.json", { type: "developer" }));
+    expect(await screen.findByText("The replay stops after step 1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Looking back" })).toHaveTextContent("step 0 of 2");
+
+    await user.click(screen.getByRole("button", { name: "New match" }));
+    mockApi.deleteTestReplay.mockResolvedValue(undefined);
+    await user.click(within(await screen.findByLabelText("Saved replays")).getByRole("button", { name: "Delete My replay" }));
+    mockApi.listTestReplays.mockResolvedValue([]);
+    await user.click(screen.getByRole("button", { name: "Delete replay" }));
+    await waitFor(() => expect(mockApi.deleteTestReplay).toHaveBeenCalledWith("20261210-0001.json"));
+    await waitFor(() => expect(screen.queryByLabelText("Saved replays")).not.toBeInTheDocument());
   });
 });

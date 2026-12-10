@@ -1253,6 +1253,32 @@ export interface BenchView {
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
+  /** Test bench only: the history for undo, redo and looking back. */
+  tools?: BenchTools;
+}
+/** One accepted command of a test match. */
+export interface HistoryStep {
+  player: number;
+  /** The command's type, such as "playCard". */
+  kind: string;
+  /** Log length after this command (its lines follow the previous step's). */
+  logEnd: number;
+}
+export interface BenchTools {
+  /** Log length before the first command. */
+  startLog: number;
+  history: HistoryStep[];
+  /** Undone commands Redo can play again. */
+  redo: number;
+  /** Looking back: the step shown; the match itself is still at the end. */
+  step?: number;
+}
+export interface ReplaySummary {
+  file: string;
+  name: string;
+  savedAt: string;
+  commands: number;
+  seed: number;
 }
 export interface BenchSetup {
   decks: string[][];
