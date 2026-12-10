@@ -111,8 +111,9 @@ describe("CardForge AI Opponents", () => {
     await click("Add talk rule");
     const line = await field("Talk rule 1 line 1");
     await line.scrollIntoView({ block: "center" });
-    await line.click();
-    await browser.keys("Time to heal.".split(""));
+    // Typed key by key, WebKit's driver can drop the space; setValue types the whole text.
+    await line.setValue("Time to heal.");
+    await browser.waitUntil(async () => (await line.getValue()) === "Time to heal.", { timeoutMsg: "the line is typed" });
 
     const summary = await $('aside[aria-label="Summary"]');
     await browser.waitUntil(async () => /Handicap: \+5 Health at the start/.test(await summary.getText()), { timeoutMsg: "summary shows the handicap" });
