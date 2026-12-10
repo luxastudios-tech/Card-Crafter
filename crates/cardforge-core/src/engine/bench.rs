@@ -39,6 +39,55 @@ pub struct BenchSetup {
     /// Each player's leader card id (games with a leader rule).
     #[serde(default)]
     pub leaders: Vec<Option<String>>,
+    /// A creator-made computer opponent (AI Opponents) for each seat, by
+    /// id; `None` keeps the seat as given. The opponent is copied into the
+    /// seat, with its handicap, and its deck when it always uses one.
+    #[serde(default)]
+    pub opponents: Vec<Option<String>>,
+}
+
+/// Put the chosen computer opponents into the seats: a copy of each, its
+/// handicap, and its deck when it always plays the same one.
+fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
+    use crate::setup::opponents::{DeckChoice, OpponentSnapshot};
+    use crate::setup::{get_item, model::SetupKind};
+    for (p, id) in setup.opponents.clone().into_iter().enumerate() {
+        let Some(id) = id else { continue };
+        if p >= setup.decks.len() {
+            return Err(CoreError::Validation(format!("there is no player {}", p + 1)));
+        }
+        let item = get_item(&project.db().conn(), SetupKind::AiOpponent, &id)?
+            .ok_or_else(|| CoreError::NotFound("that computer opponent no longer exists".into()))?;
+        let data: crate::setup::opponents::AiOpponentData = serde_json::from_value(item.data.clone())
+            .map_err(|e| CoreError::Validation(format!("computer opponent \"{}\" could not be read: {e}", item.name)))?;
+        if let DeckChoice::Always { deck_id } = &data.deck {
+            let deck = crate::decks::get(project.db(), deck_id).map_err(|_| {
+                CoreError::Validation(format!(
+                    "computer opponent \"{}\" always plays a deck that no longer exists; pick another in AI Opponents",
+                    item.name
+                ))
+            })?;
+            setup.decks[p] = deck.card_ids();
+            if setup.leaders.len() <= p {
+                setup.leaders.resize(p + 1, None);
+            }
+            setup.leaders[p] = deck.leader_id.clone();
+            if setup.leaders.iter().all(Option::is_none) {
+                setup.leaders.clear();
+            }
+        }
+        if setup.seats.len() <= p {
+            setup.seats.resize(setup.decks.len().max(p + 1), super::Seat::default());
+        }
+        let seat = &mut setup.seats[p];
+        if seat.name.is_empty() {
+            seat.name = item.name.clone();
+        }
+        seat.ai = Some(data.base.into());
+        seat.handicap = (!data.handicap.is_empty()).then(|| data.handicap.clone());
+        seat.opponent = Some(OpponentSnapshot { id: item.id.clone(), name: item.name.clone(), data });
+    }
+    Ok(())
 }
 
 fn yes() -> bool {
@@ -117,6 +166,9 @@ impl AiJob {
 pub struct AiSeat {
     pub player: usize,
     pub level: AiLevel,
+    /// The creator-made opponent's name, when one plays the seat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// What the computer read from the rules before the match.
     pub study: Vec<String>,
 }
@@ -222,7 +274,8 @@ pub fn game_def(project: &Project, registry: &Registry) -> CoreResult<Arc<GameDe
 }
 
 impl Bench {
-    pub fn start(project: &Project, registry: &Registry, setup: BenchSetup) -> CoreResult<Bench> {
+    pub fn start(project: &Project, registry: &Registry, mut setup: BenchSetup) -> CoreResult<Bench> {
+        seat_opponents(project, &mut setup)?;
         let def = game_def(project, registry)?;
         let seed = setup.seed.unwrap_or_else(|| {
             std::time::SystemTime::now()
@@ -273,7 +326,11 @@ impl Bench {
             .seats
             .iter()
             .enumerate()
-            .filter_map(|(p, seat)| seat.ai.map(|level| AiPlayer::new(def, p, level, &setup.decks)))
+            .filter_map(|(p, seat)| match (&seat.opponent, seat.ai) {
+                (Some(o), _) => Some(AiPlayer::with_opponent(def, p, o, &setup.decks)),
+                (None, Some(level)) => Some(AiPlayer::new(def, p, level, &setup.decks)),
+                (None, None) => None,
+            })
             .filter(|a| a.player < setup.decks.len())
             .collect();
         self.ai_note = None;
@@ -409,7 +466,8 @@ impl Bench {
                 .map(|a| AiSeat {
                     player: a.player,
                     level: a.level,
-                    study: a.profile.summary.clone(),
+                    name: a.opponent_name().map(str::to_string),
+                    study: a.summary(),
                 })
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),

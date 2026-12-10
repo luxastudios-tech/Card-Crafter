@@ -1110,6 +1110,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        opponents: vec![],
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1151,6 +1152,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                opponents: vec![],
             },
         )
         .unwrap();
@@ -1181,6 +1183,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        opponents: vec![],
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let mut hashes = vec![b.game().state_hash()];
@@ -1253,6 +1256,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            opponents: vec![],
         },
     )
     .unwrap();
@@ -1345,6 +1349,7 @@ fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            opponents: vec![],
         },
     )
     .unwrap();
@@ -1717,6 +1722,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            opponents: vec![],
         },
     )
     .unwrap();
@@ -1826,8 +1832,7 @@ fn seats_name_the_players_and_records_carry_versions() {
     s.seats = vec![
         Seat {
             name: "Ana".into(),
-            key: None,
-            ai: None,
+            ..Seat::default()
         },
         Seat::default(),
     ];
@@ -1869,6 +1874,7 @@ fn the_table_match_is_saved_and_resumes() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            opponents: vec![],
         },
     )
     .unwrap();

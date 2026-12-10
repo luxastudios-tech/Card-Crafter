@@ -1,0 +1,139 @@
+# Computer opponents (AI Opponents)
+
+A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. CardForge ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
+
+Status: **phase 1 (engine) is done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The AI Opponents section in the sidebar and the opponent picker come in phase 2, so for now opponents are only made through the API (or the demo) and played on the test bench through `BenchSetup.opponents`.
+
+How the AI plays in general (studying the rules, planning, fairness) is in [ai.md](ai.md).
+
+## Where opponents live
+
+An opponent is a setup item of kind `aiOpponent` (table `ai_opponents`, schema version 9, see [database.md](database.md)). Like other setup items it has a stable id, a unique name, an order and a demo flag, and its settings are a JSON document, `setup::opponents::AiOpponentData`. It is saved with the project, packaged in addons (`contents.aiOpponents`), and removed with the demo when it came from the demo.
+
+References are checked like any other setup item's: the resources, zones, card types, elements and keywords an opponent names (goals, staged goals, handicaps, card preferences) must exist, they list the opponent in their uses, and they cannot be deleted while an opponent uses them. Cards and decks an opponent names are checked when a match starts.
+
+## Playing against one
+
+`BenchSetup.opponents` names a creator-made opponent for each seat by id (`null` keeps the seat as given). When the match starts the core:
+
+1. copies the opponent into the seat (`Seat.opponent`, an `OpponentSnapshot` with its id, name and settings), so the match record replays the same even after the opponent is edited;
+2. sets the seat's level (`Seat.ai`) to its base skill and its name, if the seat has none, to the opponent's;
+3. copies its handicap into `Seat.handicap`, which the engine applies;
+4. replaces the seat's deck (and leader) with the opponent's deck when it always plays one. If that deck was deleted, the match is refused with a message naming the opponent.
+
+The view's `ai` list names the opponent (`AiSeat.name`), and the status line shows that name instead of the level. `AiSeat.study` starts with the plan in words ("Plays to win.", "Aims for its own Health: 30 by round 5, then 100 by round 20; then plays to win.") followed by what it read from the rules.
+
+Built-in levels in old saves: `medium` and `hard` read as `normal`.
+
+## The settings
+
+Every setting is optional; one left out comes from the base skill. Weights are 1 for a normal goal, 2 for a high one, 0.5 for a low one (0 to 5).
+
+| Setting (JSON) | Values | What it does |
+| --- | --- | --- |
+| `description` | text | Shown to players when they pick an opponent |
+| `iconAssetId` | asset id | Portrait |
+| `hidden` | bool | Only for testing, not offered to players |
+| `base` | `easy`, `normal` | The level every other setting starts from |
+| `win` | `playToWin`, `goalsFirst`, `ignoreWin`, `avoidWin` | Play to win; its own goals first but always take a win; ignore the win; never make a move that wins |
+| `avoidLosing` | bool (default true) | Off: it does not defend (for tutorials) |
+| `winWeight` | 0 to 2 (default 1) | How much the rules' goals count against its own |
+| `ruleGoals` | `[{key, weight, off}]` | Reweight or turn off a goal read from the rules, by key: `keepAbove:<resource>`, `reach:<resource>`, `keepCards:<zone>`, `lead:<resource>`, `condition:<n>` |
+| `goals` | list, below | Its own goals |
+| `staged` | list, below | Goals whose target changes by round |
+| `mistakes` | `{on, rate, size, fewerWhenLosing, neverBlunderTheGame}` | Off: always its best move. Rate and size 0 to 1 (defaults 0.4). Never-blunder (default on) keeps slips away from a winning move and from a loss |
+| `style` | `{aggression 0–2, caution 0–1, cardHoarding 0–2, lifeValue 0–2, boardValue 0–2, pressure 0–1, risk −1–1, focus 0–1}` | Play style sliders (below) |
+| `thinking` | `{lookAhead 1–5, movesCompared 1–8, reply off/simple/full, timeLimitSecs 1–30}` | Thinking limits |
+| `mulligan` | `never`, `whenBad`, `picky` | Mulligans: none, at most 1, at most 2 |
+| `handicap` | `{start, perTurn, startPools, perTurnPools, startCards, cardsPerTurn, fromRound}` | Extras for the computer (below) |
+| `deck` | `{type: "playerChooses"}` or `{type: "always", deckId}` | Whether players pick its deck |
+| `suggestedDeckId` | deck id | Picked first when the player chooses |
+| `cards` | `{favorite, avoid, neverPlayAvoided}` | Card preferences (below) |
+
+### Its own goals
+
+Each goal has a `type` and its fields, plus `target` (`me`, `opponents` or `leader`), `weight`, and optionally `fromRound` and `toRound`.
+
+| `type` | Fields | Met when |
+| --- | --- | --- |
+| `reach` | `resourceId`, `value` | The resource is at the value (progress counts from the starting value, the last steps most) |
+| `keepAbove` / `keepBelow` | `resourceId`, `value` | The resource is at or above (below) the value; it costs more the further past it is |
+| `lead` | `resourceId`, `margin` | It has more than every other player, by the margin |
+| `control` | `zoneId`, `count`, `cards` (a card filter) | At least `count` matching cards in the zone are the target's |
+| `zoneAtMost` | `zoneId`, `count` | The target has at most `count` cards in the zone ("keep the opponent's hand under 3": target `opponents`, count 2) |
+| `condition` | `condition` | The same condition builder rules and effects use, measured for the target |
+
+A goal for the opponents can only count what a player can see: the AI never looks at hidden cards to score it.
+
+### Staged goals
+
+```json
+{
+  "resourceId": "<Health>",
+  "target": "me",
+  "checkpoints": [{"round": 5, "value": 30}, {"round": 20, "value": 100, "weight": 2}],
+  "ifMissed": "keepTrying",
+  "afterLast": "switchToWinning",
+  "count": "rounds"
+}
+```
+
+- **Aim.** At any moment it aims at the next checkpoint whose round has not passed, on a straight line from the previous checkpoint (or the starting value at round 0) to it. On round 3 with 20 starting Health and 30 by round 5, it wants 26. Being on that line scores full marks and being behind costs in proportion; every step toward the checkpoint itself also counts, so it spreads its effort instead of rushing at the last round.
+- **Missed** (`ifMissed`). A checkpoint counts as missed when its round has passed and the resource is still short of it. Then it moves on (`moveOn`, default), carries the missed target forward until met (`keepTrying`), stops caring about this goal (`giveUp`), or drops its own goals and plays to win (`switchToWinning`).
+- **After the last checkpoint** (`afterLast`), once its round has passed or its target is met: hold the target (`hold`, default), stop (`stop`), or play to win (`switchToWinning`).
+- **Rounds or turns** (`count`): `rounds` (every player has had a turn; default) or `ownTurns` (the opponent's own turns).
+- Checkpoints going down (a target below the starting value) work the same way, in the other direction.
+
+The state of each staged goal is available as `Plan::stages` (on track, behind, met, off, switched) for the thinking panel (phase 4).
+
+### Winning intent
+
+The rules' goals are split into progress toward winning (its own reach and lead goals, win conditions, and the opponents' safety goals) and staying safe (its own keep-above and keep-cards goals, loss conditions).
+
+| `win` | Toward winning | Staying safe | A winning move |
+| --- | --- | --- | --- |
+| `playToWin` | × win weight | × life value | Always taken |
+| `goalsFirst` | × 0.35 × win weight | × life value | Always taken |
+| `ignoreWin` | not counted | × life value | Judged like any other position |
+| `avoidWin` | slightly avoided | × life value | Never made, and never a slip |
+
+With `avoidLosing` off, staying safe is not counted and a lost match is judged like any other position. A staged goal that switches to winning overrides all of this: the rules' goals count fully and its own goals stop counting.
+
+### Style
+
+| `style` | Base (Normal) | Effect |
+| --- | --- | --- |
+| `aggression` | 1 | How much pushing the opponents toward losing counts |
+| `caution` | 0.25 | How much it holds back small cards when a sweeper is likely |
+| `cardHoarding` | 1 | Worth of a card in hand (× the base) |
+| `lifeValue` | 1 | How much staying safe counts |
+| `boardValue` | 1 | Worth of card stats on the table (× the base) |
+| `pressure` | 0.3 | How much cards that can hit a player count as damage on the way |
+| `risk` | 0 | Gambles (coin flips, random picks) judged on the average; toward the best outcome above 0, the worst below |
+| `focus` | 0.5 | With 3+ players: 0 weighs every opponent evenly, 1 only the leader |
+
+### Handicaps
+
+Handicaps change the game for this opponent rather than how it plays. They are seat data the engine applies, so they show in the log ("Player 2's handicap applies.", "Player 2 draws 1 extra (handicap)."), stay in match records, respect each resource's and pool's maximum, and allow negative amounts.
+
+- `start` / `startPools`: added to resources / element pools when the first turn begins (after mulligans and opening deals). `startCards`: extra cards drawn then.
+- `perTurn` / `perTurnPools`: added at the start of each of its turns, from round `fromRound` (default 1). A resource the game makes or resets during the turn gets its extra right after, and a pool that empties at a phase gets it right after emptying, so the extra is never wiped. `cardsPerTurn`: extra cards in its draw phase.
+
+### Card preferences
+
+`favorite` and `avoid` are card filters: `cardIds`, `cardTypeIds`, `elementIds`, `keywordIds`. A card matches when it is one of the listed cards, or when it matches every trait list that is set (so "Units, Spells and Equipment of Water, Earth or Air" is two lists). Favorites in play count 1.2 cards extra (and 0.25 in hand), so it plays them eagerly and keeps them on the table; avoided cards in play count 1.5 cards against it, so it plays them only when nothing else is reasonable. With `neverPlayAvoided` it never plays them at all.
+
+## The demo's opponents
+
+| | Fire Devotee | Tutorial Bot |
+| --- | --- | --- |
+| Base | Normal | Easy |
+| Winning | Play to win | Avoid winning, does not defend |
+| Style | Aggression 1.3 | — |
+| Thinking | — | One move ahead |
+| Mistakes | Base | On: rate 0.5, size 0.3, never blunders the game |
+| Cards | Favors Fire; avoids Units, Spells and Equipment of the other elements | — |
+
+## Tests
+
+`crates/cardforge-core/tests/opponents.rs`: old level names, the demo's opponents, checks and references, seating with handicap and deck, per-turn handicaps and replay, winning intent with and without mistakes, never-played cards, staged goal states, switching to winning, and Easy with mistakes off.

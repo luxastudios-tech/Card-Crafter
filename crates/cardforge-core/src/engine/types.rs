@@ -338,6 +338,10 @@ pub struct MatchState {
     /// Before the first turn: players deciding whether to mulligan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mulligan: Option<MulliganState>,
+    /// Extra resources and cards per player (a computer opponent's
+    /// handicap), from the match's seats. Empty: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handicaps: Vec<crate::setup::opponents::Handicap>,
 }
 
 impl MatchState {
@@ -376,6 +380,7 @@ impl MatchState {
             turn_draws,
             leaders,
             mulligan,
+            handicaps,
         } = self;
         let unscanned = (*scanned).min(log.len());
         MatchState {
@@ -407,6 +412,7 @@ impl MatchState {
             turn_draws: *turn_draws,
             leaders: leaders.clone(),
             mulligan: mulligan.clone(),
+            handicaps: handicaps.clone(),
         }
     }
 }

@@ -114,6 +114,14 @@ visual_effects(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_a
 
 The same shape as the other setup tables. Card type defaults are `visuals` in the card type's `data`, and card settings are the `$visuals` key in the card's values. See [visual-effects.md](visual-effects.md). Full DDL: [`0008_visual_effects.sql`](../crates/cardforge-core/migrations/0008_visual_effects.sql).
 
+## Schema version 9 (computer opponents)
+
+```sql
+ai_opponents(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+```
+
+The same shape as the other setup tables; `data` is `setup::opponents::AiOpponentData`. See [ai-opponents.md](ai-opponents.md). Full DDL: [`0009_ai_opponents.sql`](../crates/cardforge-core/migrations/0009_ai_opponents.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

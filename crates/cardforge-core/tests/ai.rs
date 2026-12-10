@@ -3,6 +3,7 @@
 //! never sees hidden cards, and stronger levels beat weaker ones.
 
 use cardforge_core::engine::ai::{AiLevel, AiPlayer, AiProfile};
+use cardforge_core::setup::opponents::{AiOpponentData, OpponentSnapshot, ReplyThinking};
 use cardforge_core::engine::*;
 use cardforge_core::project::Project;
 use cardforge_core::setup::refs::State;
@@ -41,16 +42,39 @@ fn demo_setup(seed: u64, a: usize, b: usize) -> MatchSetup {
     }
 }
 
+/// Who plays a seat in these tests: a built-in level, or Normal thinking
+/// about the reply in full (what used to be Hard).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Who {
+    Easy,
+    Normal,
+    Full,
+}
+
+fn computer(def: &GameDef, p: usize, who: Who, decks: &[Vec<String>]) -> AiPlayer {
+    let ai = match who {
+        Who::Easy => AiPlayer::new(def, p, AiLevel::Easy, decks),
+        Who::Normal => AiPlayer::new(def, p, AiLevel::Normal, decks),
+        Who::Full => {
+            let mut data = AiOpponentData::default();
+            data.thinking.reply = Some(ReplyThinking::Full);
+            let o = OpponentSnapshot { id: "professor".into(), name: "The Professor".into(), data };
+            AiPlayer::with_opponent(def, p, &o, decks)
+        }
+    };
+    AiPlayer { time_limit: false, ..ai }
+}
+
 /// Play a match between two AI players; returns the game and the commands
 /// each side sent.
-fn play(def: Arc<GameDef>, setup: MatchSetup, levels: [AiLevel; 2], max_commands: usize) -> Game {
+fn play(def: Arc<GameDef>, setup: MatchSetup, levels: [Who; 2], max_commands: usize) -> Game {
+    let ais: Vec<AiPlayer> = (0..2).map(|p| computer(&def, p, levels[p], &setup.decks)).collect();
+    play_with(def, setup, ais, max_commands)
+}
+
+/// Play a match between the given computer players.
+fn play_with(def: Arc<GameDef>, setup: MatchSetup, ais: Vec<AiPlayer>, max_commands: usize) -> Game {
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
-    let ais: Vec<AiPlayer> = (0..2)
-        .map(|p| AiPlayer {
-            time_limit: false,
-            ..AiPlayer::new(&def, p, levels[p], &setup.decks)
-        })
-        .collect();
     let mut per_turn = 0;
     let mut last_turn = 0;
     for _ in 0..max_commands {
@@ -110,7 +134,7 @@ fn reads_goals_and_stats_from_the_rules() {
 #[test]
 fn easy_players_finish_a_match_with_legal_moves() {
     let f = Fixture::demo();
-    let g = play(f.def(), demo_setup(3, 0, 1), [AiLevel::Easy, AiLevel::Easy], 3000);
+    let g = play(f.def(), demo_setup(3, 0, 1), [Who::Easy, Who::Easy], 3000);
     assert!(
         matches!(g.state().status, Status::Finished { .. }),
         "match did not end by turn {}",
@@ -124,8 +148,8 @@ fn easy_players_finish_a_match_with_legal_moves() {
 #[test]
 fn the_same_match_gives_the_same_moves() {
     let f = Fixture::demo();
-    let a = play(f.def(), demo_setup(5, 0, 1), [AiLevel::Medium, AiLevel::Easy], 30);
-    let b = play(f.def(), demo_setup(5, 0, 1), [AiLevel::Medium, AiLevel::Easy], 30);
+    let a = play(f.def(), demo_setup(5, 0, 1), [Who::Normal, Who::Easy], 30);
+    let b = play(f.def(), demo_setup(5, 0, 1), [Who::Normal, Who::Easy], 30);
     assert_eq!(a.record().commands, b.record().commands);
 }
 
@@ -139,7 +163,7 @@ fn the_ai_does_not_use_cards_it_cannot_see() {
     let g = Game::new(def.clone(), setup.clone()).unwrap();
     let ai = AiPlayer {
         time_limit: false,
-        ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks)
+        ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks)
     };
     let first = ai.choose(&g);
     // Same state, but player 2's deck and hand swapped around.
@@ -169,8 +193,8 @@ fn medium_beats_easy_more_often_than_not() {
     let games = 2;
     for seed in 0..games {
         let (a, b) = (seed as usize % 2, 1 - seed as usize % 2);
-        let mut levels = [AiLevel::Easy, AiLevel::Easy];
-        levels[0] = AiLevel::Medium;
+        let mut levels = [Who::Easy, Who::Easy];
+        levels[0] = Who::Normal;
         let g = play(def.clone(), demo_setup(100 + seed, a, b), levels, 4000);
         if let Status::Finished { winners, .. } = &g.state().status {
             if winners == &vec![0] {
@@ -190,7 +214,7 @@ fn the_ai_answers_choices_mulligans_and_response_windows() {
     rules.turn.responses.enabled = true;
     rules.turn.responses.auto_pass = false;
     setup::save_rules(&f.project, &rules).unwrap();
-    let g = play(f.def(), demo_setup(11, 0, 1), [AiLevel::Medium, AiLevel::Easy], 60);
+    let g = play(f.def(), demo_setup(11, 0, 1), [Who::Normal, Who::Easy], 60);
     let passes = g.record().commands.iter().filter(|c| c.command == Command::Pass).count();
     assert!(passes > 0, "response windows were answered");
     assert!(g.state().mulligan.is_none(), "mulligans were settled");
@@ -301,7 +325,7 @@ fn it_plays_when_every_window_asks() {
     setup::save_rules(&f.project, &rules).unwrap();
     let mut s = demo_setup(5, 0, 1);
     s.always_ask = true;
-    let g = play(f.def(), s, [AiLevel::Easy, AiLevel::Medium], 4000);
+    let g = play(f.def(), s, [Who::Easy, Who::Normal], 4000);
     assert!(matches!(g.state().status, Status::Finished { .. }), "turn {}", g.state().turn);
 }
 
@@ -328,7 +352,7 @@ fn it_plays_for_a_different_win_condition() {
     let def = f.def();
     let p = AiProfile::study(&def, &demo_setup(1, 0, 1).decks);
     assert!(p.summary.iter().any(|l| l.contains("win condition")), "{:?}", p.summary);
-    let g = play(def, demo_setup(13, 0, 1), [AiLevel::Medium, AiLevel::Easy], 600);
+    let g = play(def, demo_setup(13, 0, 1), [Who::Normal, Who::Easy], 600);
     match &g.state().status {
         Status::Finished { winners, .. } => {
             assert_eq!(winners.len(), 1);
@@ -491,7 +515,7 @@ fn it_judges_a_gamble_on_its_average() {
             continue;
         }
         deals += 1;
-        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
         let mv = ai.choose(&g).unwrap();
         if let Command::PlayCard { instance, .. } = mv.command {
             if g.state().instances[&instance].card_id == sure {
@@ -537,14 +561,14 @@ fn it_learns_a_game_unlike_the_demo() {
         .iter()
         .map(|i| g.state().instances[i].card_id.clone())
         .collect();
-    let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+    let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
     assert!(hand.contains(&gem) && hand.iter().any(|c| c != &gem), "seed deals a Gem and another card: {hand:?}");
     match ai.choose(&g).unwrap().command {
         Command::PlayCard { instance, .. } => assert_eq!(g.state().instances[&instance].card_id, gem),
         c => panic!("expected the Gem to be played, got {c:?}"),
     }
     // A whole match ends with someone reaching 6 Points.
-    let g = play(def.clone(), setup, [AiLevel::Medium, AiLevel::Easy], 400);
+    let g = play(def.clone(), setup, [Who::Normal, Who::Easy], 400);
     match &g.state().status {
         Status::Finished { winners, .. } => {
             assert_eq!(winners.len(), 1);
@@ -574,10 +598,10 @@ fn three_computer_players_finish_a_points_race() {
         always_ask: false,
         leaders: vec![],
     };
-    let levels = [AiLevel::Medium, AiLevel::Easy, AiLevel::Hard];
+    let levels = [Who::Normal, Who::Easy, Who::Full];
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
     let ais: Vec<AiPlayer> = (0..3)
-        .map(|p| AiPlayer { time_limit: false, ..AiPlayer::new(&def, p, levels[p], &setup.decks) })
+        .map(|p| computer(&def, p, levels[p], &setup.decks))
         .collect();
     for _ in 0..600 {
         if g.state().status != Status::Playing {
@@ -628,7 +652,7 @@ fn it_targets_the_leading_opponent() {
         let points = def.resources[0].id.clone();
         g.apply(0, Command::AdjustResource { player: leader, resource: points.clone(), amount: 5 }).unwrap();
         g.apply(0, Command::AdjustResource { player: other, resource: points.clone(), amount: 2 }).unwrap();
-        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
         for _ in 0..6 {
             if !ai.to_act(g.state()) {
                 break;
@@ -650,7 +674,7 @@ fn profile_levels() {
     let f = Fixture::demo();
     let def = f.def();
     let which = std::env::var("AI_MATCHUP").unwrap_or("HM".into());
-    let lv = |c: char| match c { 'E' => AiLevel::Easy, 'M' => AiLevel::Medium, _ => AiLevel::Hard };
+    let lv = |c: char| match c { 'E' => Who::Easy, 'M' => Who::Normal, _ => Who::Full };
     let levels = [lv(which.chars().next().unwrap()), lv(which.chars().nth(1).unwrap())];
     let seeds: u64 = std::env::var("AI_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
     let results: Vec<String> = std::thread::scope(|sc| {
@@ -669,7 +693,7 @@ fn profile_levels() {
                 // No time limit: many matches share the processor, and only
                 // the thinking budget should differ between levels.
                 let ais: Vec<AiPlayer> = (0..2)
-                    .map(|p| AiPlayer { time_limit: false, ..AiPlayer::new(&def, p, lv2[p], &setup.decks) })
+                    .map(|p| computer(&def, p, lv2[p], &setup.decks))
                     .collect();
                 let mut times = [std::time::Duration::ZERO; 2];
                 let mut maxt = [std::time::Duration::ZERO; 2];
@@ -699,12 +723,12 @@ fn print_match() {
     let f = Fixture::demo();
     let def = f.def();
     let seed: u64 = std::env::var("AI_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
-    let lv = |c: char| match c { 'E' => AiLevel::Easy, 'M' => AiLevel::Medium, _ => AiLevel::Hard };
+    let lv = |c: char| match c { 'E' => Who::Easy, 'M' => Who::Normal, _ => Who::Full };
     let m = std::env::var("AI_MATCHUP").unwrap_or("HM".into());
     let levels = [lv(m.chars().next().unwrap()), lv(m.chars().nth(1).unwrap())];
     let setup = demo_setup(1000 + seed, (seed / 2 % 2) as usize, 1 - (seed / 2 % 2) as usize);
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
-    let ais: Vec<AiPlayer> = (0..2).map(|p| AiPlayer::new(&def, p, levels[p], &setup.decks)).collect();
+    let ais: Vec<AiPlayer> = (0..2).map(|p| AiPlayer { time_limit: true, ..computer(&def, p, levels[p], &setup.decks) }).collect();
     for _ in 0..3000 {
         if g.state().status != Status::Playing { break; }
         let ai = ais.iter().find(|a| a.to_act(g.state())).unwrap();
@@ -739,7 +763,7 @@ fn stress_many_matches() {
             .map(|seed| {
                 let def = def.clone();
                 sc.spawn(move || {
-                    let levels = [[AiLevel::Easy, AiLevel::Easy], [AiLevel::Medium, AiLevel::Easy], [AiLevel::Easy, AiLevel::Medium]][seed as usize % 3];
+                    let levels = [[Who::Easy, Who::Easy], [Who::Normal, Who::Easy], [Who::Easy, Who::Normal]][seed as usize % 3];
                     let g = play(def, demo_setup(5000 + seed, (seed % 2) as usize, 1 - (seed % 2) as usize), levels, 4000);
                     (seed, g.state().turn, matches!(g.state().status, Status::Finished { .. }))
                 })
@@ -753,7 +777,8 @@ fn stress_many_matches() {
     assert!(done.iter().all(|d| d.2), "every match ends");
 }
 
-/// Hard with responding on (it then expects the opponent's answers too).
+/// Full reply thinking (what used to be Hard) with responding on (it then
+/// expects the opponent's answers too), against Normal.
 #[test]
 #[ignore]
 fn hard_with_responses() {
@@ -766,9 +791,9 @@ fn hard_with_responses() {
     for seed in 0..seeds {
         // Swap seats every other game so going first doesn't decide it.
         let (levels, hard_seat) = if seed % 2 == 0 {
-            ([AiLevel::Hard, AiLevel::Medium], 0)
+            ([Who::Full, Who::Normal], 0)
         } else {
-            ([AiLevel::Medium, AiLevel::Hard], 1)
+            ([Who::Normal, Who::Full], 1)
         };
         let g = play(f.def(), demo_setup(17 + seed, 0, 1), levels, 4000);
         println!("seed {} {:?} turn {}", seed, g.state().status, g.state().turn);

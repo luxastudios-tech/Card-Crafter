@@ -194,7 +194,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -801,6 +801,8 @@ export interface SetupSnapshot {
   rarities: SetupItem<RarityData>[];
   templates: SetupItem<TemplateData>[];
   visualEffects: SetupItem<VisualEffectData>[];
+  /** Computer opponents made in the AI Opponents section. */
+  aiOpponents: SetupItem<AiOpponentData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1266,11 +1268,27 @@ export interface BenchView {
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
 }
-/** How well the computer plays. */
-export type AiLevel = "easy" | "medium" | "hard";
+/** How well the computer plays. Older saves may say "medium" or "hard": both are Normal now. */
+export type AiLevel = "easy" | "normal";
+/**
+ * A creator-made computer opponent (`setup::opponents::AiOpponentData`).
+ * Every setting is optional; the AI Opponents section edits them.
+ */
+export interface AiOpponentData {
+  description?: string;
+  iconAssetId?: string;
+  hidden?: boolean;
+  base?: "easy" | "normal";
+  win?: "playToWin" | "goalsFirst" | "ignoreWin" | "avoidWin";
+  avoidLosing?: boolean;
+  winWeight?: number;
+  [setting: string]: unknown;
+}
 export interface AiSeat {
   player: number;
   level: AiLevel;
+  /** The creator-made opponent's name, when one plays the seat. */
+  name?: string;
   /** What the computer read from the game's rules before the match. */
   study: string[];
 }
@@ -1306,6 +1324,8 @@ export interface BenchSetup {
   developer?: boolean;
   /** Who sits in each seat. */
   seats?: { name?: string; key?: string; ai?: AiLevel }[];
+  /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
+  opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */

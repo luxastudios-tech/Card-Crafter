@@ -11,15 +11,20 @@
 //! generator is scrambled. It plans on that copy, so it never learns the
 //! opponent's hand, the order of a deck or the result of a coin flip.
 //!
-//! Levels: Easy looks one move ahead and plays loosely; Medium plans several
+//! Levels: Easy looks one move ahead and plays loosely; Normal plans several
 //! moves of its turn and expects the opponent's best choices (blocks,
-//! targets); Hard searches deeper, races the win conditions and checks
-//! the opponent's likely reply to its plan. See docs/ai.md.
+//! targets). A creator-made opponent (`setup::opponents`) starts from one of
+//! them and changes its goals, winning intent, mistakes, style and thinking
+//! (see [`Plan`]). See docs/ai.md.
 
 use super::def::GameDef;
 use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
+use crate::setup::opponents::{
+    AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, GoalKind, GoalTarget, IfMissed,
+    MulliganStyle, OpponentSnapshot, ReplyThinking, RoundCount, StagedGoal, WinIntent,
+};
 use crate::setup::model::{
     Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
 };
@@ -32,17 +37,27 @@ use std::time::{Duration, Instant};
 #[serde(rename_all = "camelCase")]
 pub enum AiLevel {
     Easy,
+    /// Earlier versions had Medium and Hard; Hard measured the same as
+    /// Medium, so both read as Normal.
     #[default]
-    Medium,
-    Hard,
+    #[serde(alias = "medium", alias = "hard")]
+    Normal,
 }
 
 impl AiLevel {
     pub fn name(self) -> &'static str {
         match self {
             AiLevel::Easy => "Easy",
-            AiLevel::Medium => "Medium",
-            AiLevel::Hard => "Hard",
+            AiLevel::Normal => "Normal",
+        }
+    }
+}
+
+impl From<BaseSkill> for AiLevel {
+    fn from(b: BaseSkill) -> AiLevel {
+        match b {
+            BaseSkill::Easy => AiLevel::Easy,
+            BaseSkill::Normal => AiLevel::Normal,
         }
     }
 }
@@ -98,12 +113,12 @@ struct Settings {
 }
 
 impl Settings {
-    fn for_level(level: AiLevel) -> Settings {
-        let mut x = Self::base(level);
-        // Developer tuning only: `CF_AI_HARD="depth=5,beam=6,reply=1,aggr=1.2,pressure=0.6"`
-        // overrides Hard's settings for comparison runs (`profile_levels`).
-        if level == AiLevel::Hard {
-            if let Ok(v) = std::env::var("CF_AI_HARD") {
+    /// Developer tuning only: `CF_AI_TUNE="depth=5,beam=6,reply=1,aggr=1.2,pressure=0.6"`
+    /// overrides the settings of opponents that think about the reply in
+    /// full, for comparison runs (`profile_levels`).
+    fn tuned(mut x: Settings) -> Settings {
+        {
+            if let Ok(v) = std::env::var("CF_AI_TUNE") {
                 for kv in v.split(',') {
                     let mut it = kv.split('=');
                     let (k, val) = (it.next().unwrap_or(""), it.next().unwrap_or("0"));
@@ -135,6 +150,20 @@ impl Settings {
         x
     }
 
+    /// Full reply thinking: what used to be Hard. Searches deeper and
+    /// checks the opponent's likely answer to its best plans.
+    fn full_reply(x: &mut Settings) {
+        x.depth = x.depth.max(4);
+        x.beam = x.beam.max(5);
+        x.sims = x.sims.max(12_000);
+        x.time = x.time.max(Duration::from_secs(25));
+        x.reply = true;
+        x.reply_samples = 2;
+        x.reply_plans = 3;
+        x.reply_depth = 1;
+        x.opponent_responds = true;
+    }
+
     fn base(level: AiLevel) -> Settings {
         match level {
             AiLevel::Easy => Settings {
@@ -158,7 +187,7 @@ impl Settings {
                 temperature: 0.0,
                 caution: 0.0,
             },
-            AiLevel::Medium => Settings {
+            AiLevel::Normal => Settings {
                 depth: 3,
                 beam: 4,
                 sims: 3_000,
@@ -178,27 +207,6 @@ impl Settings {
                 w: Weights::default(),
                 temperature: 0.12,
                 caution: 0.25,
-            },
-            AiLevel::Hard => Settings {
-                depth: 4,
-                beam: 5,
-                sims: 12_000,
-                time: Duration::from_secs(25),
-                noise: 0.0,
-                blunder: 0.0,
-                smart_opponent: true,
-                reply: true,
-                reply_samples: 2,
-                reply_plans: 3,
-                reply_depth: 1,
-                opponent_responds: true,
-                aggression: 1.35,
-                mulligans: 2,
-                margin: 0.01,
-                pressure: 0.6,
-                w: Weights::default(),
-                temperature: 0.0,
-                caution: 0.5,
             },
         }
     }
@@ -246,6 +254,32 @@ enum Goal {
     Lead { resource: String, turns: u32 },
     /// A condition win (or loss) rule.
     Condition { condition: Condition, win: bool },
+}
+
+impl Goal {
+    /// A stable name for the goal, so a creator can reweight or turn off a
+    /// goal read from the rules (`RuleGoalTweak::key`). Condition goals are
+    /// numbered in the order of the rules.
+    fn key(&self, condition_index: usize) -> String {
+        match self {
+            Goal::KeepAbove { resource, .. } => format!("keepAbove:{resource}"),
+            Goal::Reach { resource, .. } => format!("reach:{resource}"),
+            Goal::KeepCards { zone } => format!("keepCards:{zone}"),
+            Goal::Lead { resource, .. } => format!("lead:{resource}"),
+            Goal::Condition { .. } => format!("condition:{condition_index}"),
+        }
+    }
+
+    /// Whether progress on the goal for the AI itself is progress toward
+    /// winning (reach, lead, a win condition), rather than staying safe
+    /// (keep above, keep cards, a loss condition).
+    fn is_win_goal(&self) -> bool {
+        match self {
+            Goal::Reach { .. } | Goal::Lead { .. } => true,
+            Goal::Condition { win, .. } => *win,
+            Goal::KeepAbove { .. } | Goal::KeepCards { .. } => false,
+        }
+    }
 }
 
 /// What the AI learned about the game before the match ("studying"): its
@@ -299,6 +333,22 @@ const GOAL_WEIGHT: f64 = 12.0;
 const HAND_CARD: f64 = 0.9;
 
 impl AiProfile {
+    /// The goals read from the rules: (key, description), for the AI
+    /// Opponents screen's list of goals a creator can reweight.
+    pub fn goal_keys(&self) -> Vec<String> {
+        let mut n = 0;
+        self.goals
+            .iter()
+            .map(|g| {
+                let k = g.key(n);
+                if matches!(g, Goal::Condition { .. }) {
+                    n += 1;
+                }
+                k
+            })
+            .collect()
+    }
+
     /// Read the rules and the decks in the match.
     pub fn study(def: &GameDef, decks: &[Vec<String>]) -> AiProfile {
         let mut summary = vec![];
@@ -971,6 +1021,8 @@ pub struct AiPlayer {
     pub player: usize,
     pub level: AiLevel,
     pub profile: std::sync::Arc<AiProfile>,
+    /// Its goals and play style: the level's, or a creator-made opponent's.
+    pub plan: std::sync::Arc<Plan>,
     /// Stop thinking after the level's time limit (on by default). Off, only
     /// the number of simulated steps limits it, so the same match always
     /// gives the same move even on a slow machine (tests).
@@ -989,12 +1041,41 @@ pub struct AiMove {
 
 impl AiPlayer {
     pub fn new(def: &GameDef, player: usize, level: AiLevel, decks: &[Vec<String>]) -> AiPlayer {
+        let profile = AiProfile::study(def, decks);
+        let plan = Plan::for_level(level, &profile);
         AiPlayer {
             player,
             level,
-            profile: std::sync::Arc::new(AiProfile::study(def, decks)),
+            profile: std::sync::Arc::new(profile),
+            plan: std::sync::Arc::new(plan),
             time_limit: true,
         }
+    }
+
+    /// A creator-made computer opponent in this seat.
+    pub fn with_opponent(def: &GameDef, player: usize, o: &OpponentSnapshot, decks: &[Vec<String>]) -> AiPlayer {
+        let profile = AiProfile::study(def, decks);
+        let plan = Plan::for_opponent(def, o, &profile);
+        AiPlayer {
+            player,
+            level: o.data.base.into(),
+            profile: std::sync::Arc::new(profile),
+            plan: std::sync::Arc::new(plan),
+            time_limit: true,
+        }
+    }
+
+    /// What it read from the rules and what the creator asked of it, in
+    /// plain words (the test bench and the thinking panel show it).
+    pub fn summary(&self) -> Vec<String> {
+        let mut v = self.plan.summary.clone();
+        v.extend(self.profile.summary.iter().cloned());
+        v
+    }
+
+    /// The opponent's name, when a creator made it.
+    pub fn opponent_name(&self) -> Option<&str> {
+        self.plan.name.as_deref()
     }
 
     /// Whether an ability only makes resources or elements (a land's tap).
@@ -1037,6 +1118,7 @@ struct Thinker<'a> {
     def: &'a GameDef,
     me: usize,
     prof: &'a AiProfile,
+    plan: &'a Plan,
     set: Settings,
     sims: usize,
     started: Instant,
@@ -1057,8 +1139,9 @@ impl<'a> Thinker<'a> {
             def,
             me: ai.player,
             prof: &ai.profile,
+            plan: &ai.plan,
             set: {
-                let mut set = Settings::for_level(ai.level);
+                let mut set = ai.plan.set.clone();
                 if !ai.time_limit {
                     set.time = Duration::MAX;
                 }
@@ -1297,6 +1380,9 @@ impl<'a> Thinker<'a> {
             if !first(inst, "play") {
                 continue;
             }
+            if self.plan.never_play_avoided && self.plan.avoid.contains(&inst.card_id) {
+                continue;
+            }
             let faces: &[bool] = match values::play_face(self.def, inst) {
                 PlayFace::Up => &[false],
                 PlayFace::Down => &[true],
@@ -1454,6 +1540,7 @@ impl<'a> Thinker<'a> {
         }
         let mut total = first;
         let mut n = 1.0;
+        let (mut lo, mut hi) = (first, first);
         for k in 1..LUCK_SAMPLES {
             if k >= 4 && self.out_of_budget() {
                 break;
@@ -1462,10 +1549,21 @@ impl<'a> Thinker<'a> {
             other.rng = rng::seed(before.rng ^ (0x9E37_79B9_7F4A_7C15u64.wrapping_mul(k)));
             let Some(m) = self.step(&other, self.me, cmd) else { continue };
             let m = self.settle(m, depth);
-            total += self.eval(&m);
+            let v = self.eval(&m);
+            lo = lo.min(v);
+            hi = hi.max(v);
+            total += v;
             n += 1.0;
         }
-        total / n
+        let mean = total / n;
+        // Risk appetite: a gambler leans toward the best outcome, a careful
+        // player toward the worst.
+        let r = self.plan.risk;
+        if r > 0.0 {
+            mean + 0.5 * r * (hi - mean)
+        } else {
+            mean + 0.5 * r * (mean - lo)
+        }
     }
 
     fn is_mana(&self, s: &MatchState, cmd: &Command) -> bool {
@@ -1795,19 +1893,42 @@ impl<'a> Thinker<'a> {
         // tapping lands, then attacking, then playing the card).
         let non_mana: Vec<f64> = scored.iter().filter(|x| !self.is_mana(before, &x.0)).map(|x| x.1).collect();
         scored.retain(|x| !self.is_mana(before, &x.0) || !non_mana.iter().any(|v| (v - x.1).abs() < 1e-9));
-        let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
-        if !scored.is_empty() && self.set.blunder > 0.0 && self.random() < self.set.blunder {
-            // A beginner's slip: a reasonable-looking move that isn't the
-            // best, never one of the worst.
-            let reasonable = scored.len().div_ceil(2);
-            let i = (self.random() * reasonable as f64) as usize;
-            let (cmd, _, _) = scored.swap_remove(i.min(scored.len() - 1));
+        let mut rate = self.set.blunder;
+        if rate > 0.0 && self.plan.fewer_slips_when_losing && stop < -2.0 {
+            rate /= 2.0;
+        }
+        // Never slip past a win or into a loss, when asked.
+        let guard = self.plan.never_blunder_the_game
+            && scored.first().is_some_and(|x| x.1 >= WIN / 2.0);
+        if !scored.is_empty() && !guard && rate > 0.0 && self.random() < rate {
+            // A slip: a reasonable-looking move that isn't the best. Small
+            // slips stay near the top of the list; large ones can be
+            // anywhere in it, but never one of the very worst.
+            // Guarded slips never end the match (a loss, or a win it was
+            // told to avoid).
+            let careful = self.plan.never_blunder_the_game || self.plan.win == WinIntent::AvoidWin;
+            let pool: Vec<usize> = (0..scored.len())
+                .filter(|&i| !careful || scored[i].1.abs() < WIN / 8.0)
+                .collect();
+            if pool.is_empty() {
+                return self.pick_best(before, scored, stop, responding);
+            }
+            let reach = ((pool.len() as f64) * (0.2 + 0.8 * self.plan.slip_size)).ceil() as usize;
+            let reasonable = reach.clamp(1, pool.len());
+            let i = pool[((self.random() * reasonable as f64) as usize).min(reasonable - 1)];
+            let (cmd, _, _) = scored.swap_remove(i);
             return AiMove {
                 command: cmd,
                 reason: "on a hunch".into(),
                 weighed: vec![],
             };
         }
+        self.pick_best(before, scored, stop, responding)
+    }
+
+    /// The best move (with Normal's human touch), or stopping.
+    fn pick_best(&mut self, before: &MatchState, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+        let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
         if self.set.temperature > 0.0 {
             if let Some(i) = self.soft_pick(scored.iter().map(|x| x.1).collect(), stop + self.set.margin) {
                 let (cmd, _, end) = scored.swap_remove(i);
@@ -2034,19 +2155,32 @@ impl<'a> Thinker<'a> {
 
     /// How good the state is for the AI, in roughly "cards" of advantage.
     fn eval(&self, s: &MatchState) -> f64 {
-        if let Status::Finished { winners, .. } = &s.status {
-            return if winners.contains(&self.me) {
-                WIN - s.turn as f64
+        let mode = self.mode(s);
+        let won = match &s.status {
+            Status::Finished { winners, .. } => Some(if winners.contains(&self.me) {
+                Some(true)
             } else if winners.is_empty() {
-                -WIN / 2.0
+                None
             } else {
-                -WIN + s.turn as f64
-            };
-        }
-        match s.players.get(self.me).and_then(|p| p.outcome.as_ref()) {
-            Some(Outcome::Won { .. }) => return WIN - s.turn as f64,
-            Some(Outcome::Lost { .. }) => return -WIN + s.turn as f64,
-            None => {}
+                Some(false)
+            }),
+            _ => match s.players.get(self.me).and_then(|p| p.outcome.as_ref()) {
+                Some(Outcome::Won { .. }) => Some(Some(true)),
+                Some(Outcome::Lost { .. }) => Some(Some(false)),
+                None => None,
+            },
+        };
+        match won {
+            // A win: what it is worth depends on what it was told about
+            // winning. Ignoring the win, it is judged like any position.
+            Some(Some(true)) => match mode.on_win {
+                OnWin::Take => return WIN - s.turn as f64,
+                OnWin::Avoid => return -WIN / 4.0,
+                OnWin::Neutral => {}
+            },
+            Some(Some(false)) if self.plan.avoid_losing || mode.switched => return -WIN + s.turn as f64,
+            Some(None) => return -WIN / 2.0,
+            _ => {}
         }
         let opponents: Vec<usize> = s
             .players
@@ -2054,26 +2188,206 @@ impl<'a> Thinker<'a> {
             .filter(|p| p.index != self.me && p.outcome.is_none())
             .map(|p| p.index)
             .collect();
-        let mut v = self.side(s, self.me, false);
+        let mut v = self.side(s, self.me, false, &mode);
+        let mut leader = None;
         if !opponents.is_empty() {
             // With several opponents, the one closest to winning matters
-            // most: half the average, half the leader, so it keeps the
-            // leader in check rather than spreading its attacks evenly.
-            let sides: Vec<f64> = opponents.iter().map(|&q| self.side(s, q, true)).collect();
+            // most: by default half the average, half the leader, so it
+            // keeps the leader in check rather than spreading its attacks
+            // evenly (an opponent's focus setting changes the mix).
+            let sides: Vec<f64> = opponents.iter().map(|&q| self.side(s, q, true, &mode)).collect();
             let mean = sides.iter().sum::<f64>() / sides.len() as f64;
-            let lead = sides.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            v -= 0.5 * mean + 0.5 * lead;
+            let (li, lead) = sides
+                .iter()
+                .cloned()
+                .enumerate()
+                .fold((0, f64::NEG_INFINITY), |a, (i, x)| if x > a.1 { (i, x) } else { a });
+            leader = Some(opponents[li]);
+            let f = self.plan.focus;
+            v -= (1.0 - f) * mean + f * lead;
+        }
+        if mode.own > 0.0 {
+            v += mode.own * self.creator_goals(s, &opponents, leader);
+        }
+        v + self.preferences(s)
+    }
+
+    /// What the AI plays for right now: how much the rules' goals count
+    /// (toward winning and against losing) and its creator's goals, after
+    /// any staged goal that has switched it to playing to win.
+    fn mode(&self, s: &MatchState) -> Mode {
+        let p = self.plan;
+        let switched = !p.staged.is_empty()
+            && p.stages(s, self.me).contains(&StageState::SwitchToWinning);
+        let defend = if p.avoid_losing || switched { p.defend_weight } else { 0.0 };
+        if switched {
+            return Mode { attack: 1.0, defend, own: 0.0, on_win: OnWin::Take, switched };
+        }
+        let ww = p.win_weight;
+        let (attack, on_win) = match p.win {
+            WinIntent::PlayToWin => (ww, OnWin::Take),
+            WinIntent::GoalsFirst => (0.35 * ww, OnWin::Take),
+            WinIntent::IgnoreWin => (0.0, OnWin::Neutral),
+            WinIntent::AvoidWin => (-0.3, OnWin::Avoid),
+        };
+        Mode { attack, defend: defend * ww.max(0.25), own: 1.0, on_win, switched }
+    }
+
+    /// Its creator's goals, scored like the rules' goals (a weight of 1 is
+    /// worth a whole goal).
+    fn creator_goals(&self, s: &MatchState, opponents: &[usize], leader: Option<usize>) -> f64 {
+        let p = self.plan;
+        let n = s.players.len().max(1) as u32;
+        let round = s.turn.saturating_sub(1) / n + 1;
+        let unit = self.set.w.goal;
+        let mut total = 0.0;
+        let targets = |t: GoalTarget| -> Vec<usize> {
+            match t {
+                GoalTarget::Me => vec![self.me],
+                GoalTarget::Opponents => opponents.to_vec(),
+                GoalTarget::Leader => leader.into_iter().collect(),
+            }
+        };
+        for (gi, g) in p.goals.iter().enumerate() {
+            if g.from_round.is_some_and(|r| round < r) || g.to_round.is_some_and(|r| round > r) {
+                continue;
+            }
+            let qs = targets(g.target);
+            if qs.is_empty() {
+                continue;
+            }
+            let cards = &p.goal_cards[gi];
+            let x: f64 = qs.iter().map(|&q| self.goal_score(s, &g.kind, cards, q, opponents)).sum::<f64>() / qs.len() as f64;
+            total += unit * g.weight * x;
+        }
+        for g in &p.staged {
+            for q in targets(g.target) {
+                let start = p.starts.get(&g.resource_id).copied().unwrap_or(0);
+                let have = s.players[q].resources.get(&g.resource_id).copied().unwrap_or(0) as f64;
+                let x = match p.stage(s, g, q, start) {
+                    StageState::Active { target, checkpoint, weight, .. } => {
+                        let dir = if checkpoint as f64 >= start as f64 { 1.0 } else { -1.0 };
+                        let span = ((checkpoint - start) as f64).abs().max(3.0);
+                        // On the line from the last checkpoint to the next:
+                        // full marks on track, less the further behind.
+                        let gap = dir * (target - have);
+                        let on_track = if gap <= 0.0 {
+                            1.0 + (-gap / span).min(0.2) * 0.5
+                        } else {
+                            (1.0 - gap / span).max(-0.5)
+                        };
+                        // And every step toward the checkpoint itself counts.
+                        let toward = (dir * (have - start as f64) / span).clamp(0.0, 1.0);
+                        weight * (0.6 * on_track + 0.4 * toward)
+                    }
+                    StageState::Met { weight, .. } => weight * 1.1,
+                    StageState::Off | StageState::SwitchToWinning => 0.0,
+                };
+                total += unit * x;
+            }
+        }
+        total
+    }
+
+    /// How well player `q` does on one creator goal: 1 met, 0 not at all,
+    /// below 0 for a "keep" goal that is broken.
+    fn goal_score(&self, s: &MatchState, g: &GoalKind, wanted: &HashSet<String>, q: usize, opponents: &[usize]) -> f64 {
+        let res = |r: &str, q: usize| s.players.get(q).and_then(|p| p.resources.get(r)).copied().unwrap_or(0);
+        let start = |r: &str| self.plan.starts.get(r).copied().unwrap_or(0);
+        match g {
+            GoalKind::Reach { resource_id, value } => {
+                let (have, from) = (res(resource_id, q), start(resource_id));
+                if from == *value {
+                    return if have == *value { 1.0 } else { 0.0 };
+                }
+                let x = (have - from) as f64 / (value - from) as f64;
+                // The last steps matter most.
+                let x = x.clamp(0.0, 1.0);
+                x * (0.6 + 0.4 * x)
+            }
+            GoalKind::KeepAbove { resource_id, value } | GoalKind::KeepBelow { resource_id, value } => {
+                let dir = if matches!(g, GoalKind::KeepAbove { .. }) { 1.0 } else { -1.0 };
+                let have = res(resource_id, q) as f64;
+                let span = ((start(resource_id) - value) as f64).abs().max(3.0);
+                let m = dir * (have - *value as f64) / span;
+                if m >= 0.0 {
+                    0.1 * m.min(1.0)
+                } else {
+                    m.max(-1.5)
+                }
+            }
+            GoalKind::Lead { resource_id, margin } => {
+                let mine = res(resource_id, q);
+                let best_other = (0..s.players.len())
+                    .filter(|&o| o != q && (q != self.me || opponents.contains(&o)))
+                    .map(|o| res(resource_id, o))
+                    .max()
+                    .unwrap_or(0);
+                (((mine - best_other - margin) as f64 + 5.0) / 10.0).clamp(0.0, 1.0)
+            }
+            GoalKind::Control { zone_id, count, cards } => {
+                let n = s
+                    .instances
+                    .values()
+                    .filter(|i| i.controller == q && s.zones[i.zone].zone_id == *zone_id)
+                    .filter(|i| cards.is_empty() || (!i.face_down || i.controller == self.me) && wanted.contains(&i.card_id))
+                    .count();
+                (n as f64 / (*count).max(1) as f64).min(1.0)
+            }
+            GoalKind::ZoneAtMost { zone_id, count } => {
+                let n = count_zone(s, zone_id, q) as f64;
+                let c = *count as f64;
+                if n <= c {
+                    0.0
+                } else {
+                    -((n - c) / (c + 3.0)).min(1.5)
+                }
+            }
+            GoalKind::Condition { condition } => self.progress(s, condition, q).clamp(0.0, 1.0),
+        }
+    }
+
+    /// Favorite cards on its side of the table count extra; avoided ones
+    /// count against it, so it plays them only when nothing else is
+    /// reasonable.
+    fn preferences(&self, s: &MatchState) -> f64 {
+        let p = self.plan;
+        if p.favorite.is_empty() && p.avoid.is_empty() {
+            return 0.0;
+        }
+        let mut v = 0.0;
+        for i in s.instances.values() {
+            if i.controller != self.me {
+                continue;
+            }
+            let role = self.def.zone(&s.zones[i.zone].zone_id).map(|z| z.role);
+            let fav = p.favorite.contains(&i.card_id);
+            let avoid = p.avoid.contains(&i.card_id);
+            match role {
+                Some(ZoneRole::Play) if fav => v += 1.2,
+                Some(ZoneRole::Play) if avoid => v -= 1.5,
+                Some(ZoneRole::Hand) if fav => v += 0.25,
+                _ => {}
+            }
         }
         v
     }
 
     /// One player's standing: progress on the goals plus what they have.
-    fn side(&self, s: &MatchState, q: usize, opponent: bool) -> f64 {
+    fn side(&self, s: &MatchState, q: usize, opponent: bool, mode: &Mode) -> f64 {
         let def = self.def;
         let p = &s.players[q];
         let mut goals = 0.0;
-        for g in &self.prof.goals {
-            goals += match g {
+        for (gi, g) in self.prof.goals.iter().enumerate() {
+            // Progress on a win goal for itself (or a safety goal for an
+            // opponent) is progress toward winning; the rest keeps it safe.
+            let toward_win = (q == self.me) == g.is_win_goal();
+            let factor = self.plan.rule_weights.get(gi).copied().unwrap_or(1.0)
+                * if toward_win { mode.attack } else { mode.defend };
+            if factor == 0.0 {
+                continue;
+            }
+            goals += factor * match g {
                 Goal::KeepAbove { resource, value, span } => {
                     let mut m = (p.resources.get(resource).copied().unwrap_or(0) - value) as f64;
                     // Cards that can hit this resource directly threaten it.
@@ -2395,4 +2709,418 @@ fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
     out.retain(|o| o.len() >= min && o.len() <= max);
     out.dedup();
     out
+}
+
+// ------------------------------------------------------------------ plans
+
+/// How the AI plays: the settings of its level, changed by a creator-made
+/// opponent (goals, winning intent, mistakes, style, thinking, card
+/// preferences). Built once per match.
+#[derive(Debug, Clone)]
+pub struct Plan {
+    /// The opponent's name; `None` for a built-in level.
+    pub name: Option<String>,
+    set: Settings,
+    win: WinIntent,
+    avoid_losing: bool,
+    win_weight: f64,
+    /// How much its own standing on the rules' safety goals counts
+    /// (style "life value").
+    defend_weight: f64,
+    /// Multiplier for each goal read from the rules (0 = off), in the
+    /// profile's order.
+    rule_weights: Vec<f64>,
+    goals: Vec<CustomGoal>,
+    /// For each goal, the card ids its card filter means (control goals).
+    goal_cards: Vec<HashSet<String>>,
+    staged: Vec<StagedGoal>,
+    /// Starting value of each resource (for goals measured from the start).
+    starts: HashMap<String, i64>,
+    /// Card ids it favors and avoids.
+    favorite: HashSet<String>,
+    avoid: HashSet<String>,
+    never_play_avoided: bool,
+    /// Size of its slips (0 small to 1 large), slipping less when behind,
+    /// and never slipping past a win or into a loss.
+    slip_size: f64,
+    fewer_slips_when_losing: bool,
+    never_blunder_the_game: bool,
+    /// -1 avoids gambles, 1 loves them.
+    risk: f64,
+    /// 0 spreads attention over the opponents, 1 goes after the leader.
+    focus: f64,
+    /// Plain words for the summary.
+    pub summary: Vec<String>,
+}
+
+/// How a staged goal stands at a moment of the match.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StageState {
+    /// Aim for `target` now, on the way to `checkpoint` (by `round`).
+    Active { target: f64, checkpoint: i64, round: u32, weight: f64, ahead: bool },
+    /// The last target is met and held.
+    Met { value: i64, weight: f64 },
+    /// It no longer cares about this goal.
+    Off,
+    /// It drops its own goals and plays to win.
+    SwitchToWinning,
+}
+
+impl Plan {
+    fn for_level(level: AiLevel, profile: &AiProfile) -> Plan {
+        let set = Settings::base(level);
+        Plan {
+            name: None,
+            focus: 0.5,
+            risk: 0.0,
+            slip_size: 0.4,
+            fewer_slips_when_losing: false,
+            never_blunder_the_game: false,
+            set,
+            win: WinIntent::PlayToWin,
+            avoid_losing: true,
+            win_weight: 1.0,
+            defend_weight: 1.0,
+            rule_weights: vec![1.0; profile.goals.len()],
+            goals: vec![],
+            goal_cards: vec![],
+            staged: vec![],
+            starts: HashMap::new(),
+            favorite: HashSet::new(),
+            avoid: HashSet::new(),
+            never_play_avoided: false,
+            summary: vec![],
+        }
+    }
+
+    fn for_opponent(def: &GameDef, o: &OpponentSnapshot, profile: &AiProfile) -> Plan {
+        let d: &AiOpponentData = &o.data;
+        let level: AiLevel = d.base.into();
+        let mut p = Plan::for_level(level, profile);
+        p.name = Some(o.name.clone());
+        let set = &mut p.set;
+        // Thinking.
+        match d.thinking.reply {
+            Some(ReplyThinking::Full) => Settings::full_reply(set),
+            Some(ReplyThinking::Simple) => {
+                set.reply = true;
+                set.reply_samples = 1;
+                set.reply_plans = 2;
+                set.reply_depth = 1;
+                set.sims = set.sims.max(6_000);
+                set.time = set.time.max(Duration::from_secs(15));
+            }
+            Some(ReplyThinking::Off) => {
+                set.reply = false;
+                set.opponent_responds = false;
+            }
+            None => {}
+        }
+        if let Some(n) = d.thinking.look_ahead {
+            set.depth = n.clamp(1, 5);
+        }
+        if let Some(n) = d.thinking.moves_compared {
+            set.beam = n.clamp(1, 8) as usize;
+        }
+        if let Some(n) = d.thinking.time_limit_secs {
+            set.time = Duration::from_secs(n.clamp(1, 30) as u64);
+        }
+        if set.reply {
+            *set = Settings::tuned(set.clone());
+        }
+        // Style.
+        let st = &d.style;
+        if let Some(x) = st.aggression {
+            set.aggression = x.clamp(0.0, 2.0);
+        }
+        if let Some(x) = st.caution {
+            set.caution = x.clamp(0.0, 1.0);
+        }
+        if let Some(x) = st.card_hoarding {
+            set.w.hand = HAND_CARD * x.clamp(0.0, 2.0);
+        }
+        if let Some(x) = st.board_value {
+            let x = x.clamp(0.0, 2.0);
+            set.w.power *= x;
+            set.w.life *= x;
+        }
+        if let Some(x) = st.pressure {
+            set.pressure = x.clamp(0.0, 1.0);
+        }
+        if let Some(x) = st.life_value {
+            p.defend_weight = x.clamp(0.0, 2.0);
+        }
+        if let Some(x) = st.risk {
+            p.risk = x.clamp(-1.0, 1.0);
+        }
+        if let Some(x) = st.focus {
+            p.focus = x.clamp(0.0, 1.0);
+        }
+        // Mulligans.
+        if let Some(m) = d.mulligan {
+            set.mulligans = match m {
+                MulliganStyle::Never => 0,
+                MulliganStyle::WhenBad => 1,
+                MulliganStyle::Picky => 2,
+            };
+        }
+        // Mistakes.
+        if let Some(m) = &d.mistakes {
+            if m.on {
+                let rate = m.rate.unwrap_or(0.4).clamp(0.0, 1.0);
+                set.blunder = 0.3 * rate;
+                p.slip_size = m.size.unwrap_or(0.4).clamp(0.0, 1.0);
+                p.fewer_slips_when_losing = m.fewer_when_losing;
+                p.never_blunder_the_game = m.never_blunder_the_game;
+            } else {
+                set.blunder = 0.0;
+                set.noise = 0.0;
+                set.temperature = 0.0;
+            }
+        }
+        // Winning.
+        p.win = d.win;
+        p.avoid_losing = d.avoid_losing;
+        p.win_weight = d.win_weight.clamp(0.0, 2.0);
+        let keys = profile.goal_keys();
+        for t in &d.rule_goals {
+            if let Some(i) = keys.iter().position(|k| *k == t.key) {
+                p.rule_weights[i] = if t.off { 0.0 } else { t.weight.clamp(0.0, 5.0) };
+            }
+        }
+        p.goals = d.goals.clone();
+        p.goal_cards = d
+            .goals
+            .iter()
+            .map(|g| match &g.kind {
+                GoalKind::Control { cards, .. } => matching_cards(def, cards),
+                _ => HashSet::new(),
+            })
+            .collect();
+        p.staged = d
+            .staged
+            .iter()
+            .filter(|g| !g.checkpoints.is_empty())
+            .cloned()
+            .collect();
+        p.starts = def
+            .resources
+            .iter()
+            .map(|r| (r.id.clone(), r.data.starting_value))
+            .collect();
+        // Card preferences.
+        p.favorite = matching_cards(def, &d.cards.favorite);
+        p.avoid = matching_cards(def, &d.cards.avoid);
+        p.avoid.retain(|c| !p.favorite.contains(c));
+        p.never_play_avoided = d.cards.never_play_avoided;
+        p.summary = plan_summary(def, d, &p);
+        p
+    }
+
+    /// How a staged goal stands for player `q` (whose own turns count
+    /// when the goal counts turns).
+    pub fn stage(&self, s: &MatchState, g: &StagedGoal, q: usize, start: i64) -> StageState {
+        let n = s.players.len().max(1) as u32;
+        let round = match g.count {
+            RoundCount::Rounds => s.turn.saturating_sub(1) / n + 1,
+            RoundCount::OwnTurns => {
+                let offset = ((q + n as usize - s.first_player) % n as usize) as u32;
+                if s.turn > offset {
+                    (s.turn - 1 - offset) / n + 1
+                } else {
+                    0
+                }
+            }
+        };
+        let have = s.players.get(q).and_then(|p| p.resources.get(&g.resource_id)).copied().unwrap_or(0);
+        let last = g.checkpoints.last().expect("checked when built");
+        // Up or down: toward the last target from the start.
+        let dir: i64 = if last.value >= start { 1 } else { -1 };
+        let met = |v: i64| dir * (have - v) >= 0;
+        if met(last.value) {
+            return match g.after_last {
+                AfterLast::Hold => StageState::Met { value: last.value, weight: last.weight },
+                AfterLast::Stop => StageState::Off,
+                AfterLast::SwitchToWinning => StageState::SwitchToWinning,
+            };
+        }
+        let mut prev = (0u32, start);
+        let mut carry: Option<i64> = None;
+        for c in &g.checkpoints {
+            if round > c.round {
+                if !met(c.value) {
+                    match g.if_missed {
+                        IfMissed::MoveOn => {}
+                        IfMissed::KeepTrying => {
+                            carry = Some(match carry {
+                                Some(x) if dir * (x - c.value) >= 0 => x,
+                                _ => c.value,
+                            })
+                        }
+                        IfMissed::GiveUp => return StageState::Off,
+                        IfMissed::SwitchToWinning => return StageState::SwitchToWinning,
+                    }
+                }
+                prev = (c.round, c.value);
+                continue;
+            }
+            let span = (c.round - prev.0).max(1) as f64;
+            let done = (round.saturating_sub(prev.0)) as f64 / span;
+            let mut target = prev.1 as f64 + (c.value - prev.1) as f64 * done.clamp(0.0, 1.0);
+            if let Some(x) = carry {
+                if (dir as f64) * (x as f64 - target) > 0.0 {
+                    target = x as f64;
+                }
+            }
+            return StageState::Active {
+                target,
+                checkpoint: c.value,
+                round: c.round,
+                weight: c.weight,
+                ahead: (dir as f64) * (have as f64 - target) >= 0.0,
+            };
+        }
+        // Every checkpoint's round has passed.
+        if let Some(x) = carry {
+            if !met(x) {
+                return StageState::Active { target: x as f64, checkpoint: x, round: last.round, weight: last.weight, ahead: false };
+            }
+        }
+        match g.after_last {
+            AfterLast::Hold => StageState::Active {
+                target: last.value as f64,
+                checkpoint: last.value,
+                round: last.round,
+                weight: last.weight,
+                ahead: false,
+            },
+            AfterLast::Stop => StageState::Off,
+            AfterLast::SwitchToWinning => StageState::SwitchToWinning,
+        }
+    }
+
+    /// The staged goals' states for the AI itself, in order (the thinking
+    /// panel's "on track / behind / met").
+    pub fn stages(&self, s: &MatchState, me: usize) -> Vec<StageState> {
+        self.staged
+            .iter()
+            .map(|g| {
+                let q = match g.target {
+                    GoalTarget::Me => me,
+                    _ => (0..s.players.len()).find(|&q| q != me).unwrap_or(me),
+                };
+                self.stage(s, g, q, self.starts.get(&g.resource_id).copied().unwrap_or(0))
+            })
+            .collect()
+    }
+}
+
+/// The card ids a filter means in this game.
+fn matching_cards(def: &GameDef, f: &CardFilter) -> HashSet<String> {
+    if f.is_empty() {
+        return HashSet::new();
+    }
+    let mut out: HashSet<String> = f.card_ids.iter().filter(|c| def.cards.contains_key(*c)).cloned().collect();
+    if f.has_traits() {
+        for (id, card) in &def.cards {
+            let type_ok = f.card_type_ids.is_empty() || f.card_type_ids.contains(&card.card_type_id);
+            let traits = super::values::printed_traits(def, card);
+            let element_ok = f.element_ids.is_empty() || f.element_ids.iter().any(|e| traits.0.contains(e));
+            let keyword_ok = f.keyword_ids.is_empty() || f.keyword_ids.iter().any(|k| traits.1.contains(k));
+            if type_ok && element_ok && keyword_ok {
+                out.insert(id.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The plan in plain words, for the summary.
+fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
+    let mut out = vec![];
+    let res = |r: &str| def.resource_name(r);
+    out.push(match d.win {
+        WinIntent::PlayToWin => "Plays to win.".to_string(),
+        WinIntent::GoalsFirst => "Plays for its own goals first, but takes a win when it is there.".into(),
+        WinIntent::IgnoreWin => "Ignores the game's win conditions and plays only for its own goals.".into(),
+        WinIntent::AvoidWin => "Avoids winning: it never makes a move that wins the match.".into(),
+    });
+    if !d.avoid_losing {
+        out.push("Does not defend against losing.".into());
+    }
+    let who = |t: GoalTarget| match t {
+        GoalTarget::Me => "its own",
+        GoalTarget::Opponents => "the opponent's",
+        GoalTarget::Leader => "the leading opponent's",
+    };
+    for g in &d.goals {
+        let what = match &g.kind {
+            GoalKind::Reach { resource_id, value } => format!("bring {} {} to {value}", who(g.target), res(resource_id)),
+            GoalKind::KeepAbove { resource_id, value } => format!("keep {} {} at {value} or more", who(g.target), res(resource_id)),
+            GoalKind::KeepBelow { resource_id, value } => format!("keep {} {} at {value} or less", who(g.target), res(resource_id)),
+            GoalKind::Lead { resource_id, margin } => format!("lead in {} by {margin}", res(resource_id)),
+            GoalKind::Control { zone_id, count, .. } => format!("keep {count} or more matching cards in {} {}", who(g.target), def.zone_name(zone_id)),
+            GoalKind::ZoneAtMost { zone_id, count } => format!("keep {} {} at {count} cards or fewer", who(g.target), def.zone_name(zone_id)),
+            GoalKind::Condition { .. } => "meet a custom condition".to_string(),
+        };
+        let when = match (g.from_round, g.to_round) {
+            (Some(a), Some(b)) => format!(" from round {a} to {b}"),
+            (Some(a), None) => format!(" from round {a}"),
+            (None, Some(b)) => format!(" until round {b}"),
+            _ => String::new(),
+        };
+        let mut w = what;
+        if let Some(c) = w.get(..1) {
+            w = c.to_uppercase() + &w[1..];
+        }
+        out.push(format!("{w}{when}."));
+    }
+    for g in &d.staged {
+        let steps: Vec<String> = g
+            .checkpoints
+            .iter()
+            .map(|c| format!("{} by {} {}", c.value, if g.count == RoundCount::Rounds { "round" } else { "its turn" }, c.round))
+            .collect();
+        let mut line = format!("Aims for {} {}: {}", who(g.target), res(&g.resource_id), steps.join(", then "));
+        line.push_str(match g.after_last {
+            AfterLast::SwitchToWinning => "; then plays to win.",
+            AfterLast::Stop => "; then stops caring about it.",
+            AfterLast::Hold => "; then holds it.",
+        });
+        out.push(line);
+    }
+    if !p.favorite.is_empty() {
+        out.push(format!("Favors {} card{}.", p.favorite.len(), if p.favorite.len() == 1 { "" } else { "s" }));
+    }
+    if !p.avoid.is_empty() {
+        out.push(format!(
+            "{} {} card{}.",
+            if p.never_play_avoided { "Never plays" } else { "Avoids" },
+            p.avoid.len(),
+            if p.avoid.len() == 1 { "" } else { "s" }
+        ));
+    }
+    if p.set.blunder == 0.0 && p.set.noise == 0.0 && p.set.temperature == 0.0 {
+        out.push("Makes no mistakes.".into());
+    }
+    out
+}
+
+/// What a win is worth to the AI right now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum OnWin {
+    Take,
+    Neutral,
+    Avoid,
+}
+
+/// How much each kind of goal counts right now (see `Thinker::mode`).
+#[derive(Debug, Clone, Copy)]
+struct Mode {
+    attack: f64,
+    defend: f64,
+    own: f64,
+    on_win: OnWin,
+    /// A staged goal switched it to playing to win.
+    switched: bool,
 }

@@ -93,6 +93,15 @@ pub struct Seat {
     /// ignores it: the AI sends ordinary commands (see `engine::ai`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai: Option<ai::AiLevel>,
+    /// A creator-made computer opponent plays this seat (a copy taken when
+    /// the match started, so the record replays the same after the
+    /// opponent is edited). Takes the place of `ai`'s level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opponent: Option<crate::setup::opponents::OpponentSnapshot>,
+    /// Extra resources and cards for this seat, applied by the engine and
+    /// shown in the log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handicap: Option<crate::setup::opponents::Handicap>,
 }
 
 /// Whether `index` is the phase in which the turn's cards are drawn.
@@ -284,6 +293,19 @@ impl Game {
             phase_window: None,
             leaders: vec![],
             mulligan: None,
+            handicaps: if setup.seats.iter().any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty())) {
+                (0..players)
+                    .map(|p| {
+                        setup
+                            .seats
+                            .get(p)
+                            .and_then(|s| s.handicap.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect()
+            } else {
+                vec![]
+            },
         };
         let mut game = Game {
             def,
@@ -997,7 +1019,62 @@ impl Runner<'_> {
                 }
             }
         }
+        for p in 0..players {
+            let Some(h) = self.s.handicaps.get(p).cloned() else {
+                continue;
+            };
+            if h.start.is_empty() && h.start_pools.is_empty() && h.start_cards == 0 {
+                continue;
+            }
+            self.note(format!("Player {}'s handicap applies.", p + 1));
+            self.add_resources(p, &h.start);
+            self.add_pools(p, &h.start_pools);
+            if h.start_cards > 0 {
+                self.draw(p, h.start_cards, MoveCause::Setup);
+            }
+        }
         self.start_turn(first);
+    }
+
+    /// The handicap the player gets this turn, when its per-turn extras have
+    /// begun (round `from_round` or later).
+    fn turn_handicap(&self, player: usize) -> Option<crate::setup::opponents::Handicap> {
+        let h = self.s.handicaps.get(player)?;
+        let players = self.s.players.len().max(1) as u32;
+        let round = self.s.turn.saturating_sub(1) / players + 1;
+        (round >= h.from_round.unwrap_or(1)).then(|| h.clone())
+    }
+
+    fn add_resources(&mut self, player: usize, add: &BTreeMap<String, i64>) {
+        for (r, n) in add {
+            if let Some(&have) = self.s.players[player].resources.get(r) {
+                self.set_resource(player, r, have.saturating_add(*n));
+            }
+        }
+    }
+
+    fn add_pools(&mut self, player: usize, add: &BTreeMap<String, i64>) {
+        for (e, n) in add {
+            if let Some(&have) = self.s.players[player].pools.get(e) {
+                self.set_pool(player, e, have.saturating_add(*n));
+            }
+        }
+    }
+
+    /// Whether a resource is generated or reset during the turn (its
+    /// per-turn handicap is added right after, so a reset does not wipe it).
+    fn generates(&self, resource: &str) -> bool {
+        self.def
+            .resource(resource)
+            .is_some_and(|r| r.data.generation.per_turn != 0 || r.data.generation.reset_each_turn)
+    }
+
+    /// Whether an element pool empties during the turn.
+    fn pool_empties(&self, element: &str) -> bool {
+        self.def
+            .element_data
+            .get(element)
+            .is_some_and(|d| !d.pool.empty_at_phase.is_empty())
     }
 
     fn start_turn(&mut self, player: usize) {
@@ -1011,6 +1088,16 @@ impl Runner<'_> {
             player,
             turn: self.s.turn,
         });
+        if let Some(h) = self.turn_handicap(player) {
+            // Resources and pools that nothing resets this turn get their
+            // extra now; the others right after they are made or emptied.
+            let res: BTreeMap<String, i64> =
+                h.per_turn.into_iter().filter(|(r, _)| !self.generates(r)).collect();
+            let pools: BTreeMap<String, i64> =
+                h.per_turn_pools.into_iter().filter(|(e, _)| !self.pool_empties(e)).collect();
+            self.add_resources(player, &res);
+            self.add_pools(player, &pools);
+        }
         if self.def.rules.turn.untap_each_turn {
             let tapped: Vec<InstanceId> = self
                 .s
@@ -1073,8 +1160,12 @@ impl Runner<'_> {
             })
             .map(|(id, _)| id.clone())
             .collect();
+        let handicap = self.turn_handicap(player);
         for e in empty {
             self.set_pool(player, &e, 0);
+            if let Some(n) = handicap.as_ref().and_then(|h| h.per_turn_pools.get(&e)) {
+                self.set_pool(player, &e, *n);
+            }
         }
 
         for r in &self.def.resources {
@@ -1093,7 +1184,12 @@ impl Runner<'_> {
                 current
             };
             let id = r.id.clone();
-            self.set_resource(player, &id, base + g.per_turn);
+            let extra = handicap
+                .as_ref()
+                .and_then(|h| h.per_turn.get(&id))
+                .copied()
+                .unwrap_or(0);
+            self.set_resource(player, &id, (base + g.per_turn).saturating_add(extra));
         }
 
         if matches(&self.def.rules.turn.draw_phase) {
@@ -1102,6 +1198,10 @@ impl Runner<'_> {
                 self.note("The first player does not draw on the first turn.");
             } else if self.def.rules.turn.draw_mode == DrawMode::Automatic {
                 self.draw(player, self.def.rules.turn.draw_per_turn, MoveCause::Draw);
+            }
+            if let Some(n) = handicap.as_ref().map(|h| h.cards_per_turn).filter(|n| *n > 0) {
+                self.note(format!("Player {} draws {n} extra (handicap).", player + 1));
+                self.draw(player, n, MoveCause::Draw);
             }
         }
     }

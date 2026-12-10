@@ -29,7 +29,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, OpponentPicker, asAiLevel, useComputerTurns } from "../table/computer";
 import type { AiLevel } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
@@ -45,7 +45,7 @@ interface SavedSetup {
 }
 
 const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
-const asLevel = (x: unknown): AiLevel | "" => (x === "easy" || x === "medium" || x === "hard" ? x : "");
+const asLevel = asAiLevel;
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {

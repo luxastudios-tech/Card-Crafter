@@ -7,9 +7,11 @@ import type { AiLevel, BenchView } from "../api/types";
 
 export const AI_LEVELS: { id: AiLevel; name: string; help: string }[] = [
   { id: "easy", name: "Easy", help: "Looks one move ahead and plays loosely, with the odd mistake." },
-  { id: "medium", name: "Medium", help: "Plans a few moves of its turn and expects your best blocks and answers." },
-  { id: "hard", name: "Hard", help: "Searches deeper, races for the win condition and plays around your likely reply." },
+  { id: "normal", name: "Normal", help: "Plans its turn like a careful person and expects your best blocks and answers." },
 ];
+
+/** A saved level from an older version: Medium and Hard are both Normal now. */
+export const asAiLevel = (x: unknown): AiLevel | "" => (x === "easy" ? "easy" : x === "normal" || x === "medium" || x === "hard" ? "normal" : "");
 
 export const levelName = (l: AiLevel) => AI_LEVELS.find((x) => x.id === l)?.name ?? l;
 
@@ -34,7 +36,7 @@ export function useComputerTurns(table: BenchView | null, busy: boolean, paused:
   }, [due, table?.view.version, table?.commands]);
 }
 
-/** "Computer (Hard) is thinking…" and the computer's last move. */
+/** "Computer (Normal) is thinking…" and the computer's last move. */
 export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: BenchView; busy: boolean; name: (p: number) => string; failed?: boolean; onRetry?: () => void }) {
   if (!table.ai || table.ai.length === 0) return null;
   const finished = table.view.status.type === "finished";
@@ -45,7 +47,7 @@ export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: 
     <div className="computer-status small" role="status" aria-live="polite">
       {!finished && table.aiToAct && acting ? (
         <span className="badge">
-          {name(acting.player)} ({levelName(acting.level)}) is {busy ? "thinking…" : stuck ? "waiting" : "about to move…"}
+          {name(acting.player)} ({acting.name ?? levelName(acting.level)}) is {busy ? "thinking…" : stuck ? "waiting" : "about to move…"}
         </span>
       ) : null}
       {stuck && (
@@ -73,7 +75,7 @@ export function ComputerStudy({ table }: { table: BenchView }) {
       {table.ai.map((a) => (
         <div key={a.player}>
           <strong>
-            Player {a.player + 1} ({levelName(a.level)})
+            Player {a.player + 1} ({a.name ?? levelName(a.level)})
           </strong>
           <ul className="plain-list">
             {a.study.map((line, i) => (

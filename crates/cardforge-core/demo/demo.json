@@ -2243,6 +2243,73 @@
           }
         ]
       }
+    },
+    {
+      "id": "cf0de00d-0000-4000-8000-000000000001",
+      "kind": "aiOpponent",
+      "name": "Fire Devotee",
+      "data": {
+        "description": "A themed boss devoted to Fire. It plays Fire cards eagerly and keeps them on the table, and plays cards of other elements only when it has nothing better. Try it with the Fire demo deck.",
+        "base": "normal",
+        "win": "playToWin",
+        "avoidLosing": true,
+        "winWeight": 1.0,
+        "style": {
+          "aggression": 1.3
+        },
+        "thinking": {},
+        "deck": {
+          "type": "playerChooses"
+        },
+        "cards": {
+          "favorite": {
+            "elementIds": [
+              "cf0de003-0000-4000-8000-000000000001"
+            ]
+          },
+          "avoid": {
+            "cardTypeIds": [
+              "cf0de006-0000-4000-8000-000000000001",
+              "cf0de006-0000-4000-8000-000000000002",
+              "cf0de006-0000-4000-8000-000000000003"
+            ],
+            "elementIds": [
+              "cf0de003-0000-4000-8000-000000000002",
+              "cf0de003-0000-4000-8000-000000000003",
+              "cf0de003-0000-4000-8000-000000000004",
+              "cf0de003-0000-4000-8000-000000000005",
+              "cf0de003-0000-4000-8000-000000000006",
+              "cf0de003-0000-4000-8000-000000000007"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "cf0de00d-0000-4000-8000-000000000002",
+      "kind": "aiOpponent",
+      "name": "Tutorial Bot",
+      "data": {
+        "description": "A gentle practice partner for learning the rules. It plays simple moves and small slips, never goes for the win and does not defend, so a new player can finish the match.",
+        "base": "easy",
+        "win": "avoidWin",
+        "avoidLosing": false,
+        "winWeight": 1.0,
+        "mistakes": {
+          "on": true,
+          "rate": 0.5,
+          "size": 0.3,
+          "neverBlunderTheGame": true
+        },
+        "style": {},
+        "thinking": {
+          "lookAhead": 1
+        },
+        "deck": {
+          "type": "playerChooses"
+        },
+        "cards": {}
+      }
     }
   ],
   "rules": {

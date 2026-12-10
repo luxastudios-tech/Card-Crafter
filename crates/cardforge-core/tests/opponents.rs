@@ -1,0 +1,462 @@
+//! Creator-made computer opponents (the AI Opponents section): stored as a
+//! setup kind, checked, copied into a match's seats with their handicap and
+//! deck, and played by the AI with their goals, winning intent, mistakes and
+//! card preferences.
+
+use cardforge_core::engine::ai::{AiLevel, AiPlayer, StageState};
+use cardforge_core::engine::bench::{Bench, BenchSetup};
+use cardforge_core::engine::*;
+use cardforge_core::extensions::Registry;
+use cardforge_core::project::Project;
+use cardforge_core::setup::model::SetupKind;
+use cardforge_core::setup::opponents::*;
+use cardforge_core::setup::refs::State;
+use cardforge_core::setup::{self, demo, ItemInput};
+use serde_json::json;
+use std::sync::Arc;
+
+fn demo_project() -> (tempfile::TempDir, Project) {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(dir.path(), "Opponents", "").unwrap();
+    demo::add(&p).unwrap();
+    (dir, p)
+}
+
+fn def_of(p: &Project) -> Arc<GameDef> {
+    let state = State::load(&p.db().conn()).unwrap();
+    Arc::new(GameDef::from_state(&state).unwrap())
+}
+
+fn snapshot(name: &str, data: AiOpponentData) -> OpponentSnapshot {
+    OpponentSnapshot { id: format!("test-{name}"), name: name.into(), data }
+}
+
+fn resource_id(p: &Project, name: &str) -> String {
+    setup::snapshot(p.db()).unwrap().resources.into_iter().find(|r| r.name == name).unwrap().id
+}
+
+#[test]
+fn old_medium_and_hard_seats_read_as_normal() {
+    for old in ["medium", "hard", "normal"] {
+        let seat: Seat = serde_json::from_value(json!({"ai": old})).unwrap();
+        assert_eq!(seat.ai, Some(AiLevel::Normal), "{old}");
+    }
+    let seat: Seat = serde_json::from_value(json!({"ai": "easy"})).unwrap();
+    assert_eq!(seat.ai, Some(AiLevel::Easy));
+    // A record saved with the old names still loads.
+    let rec: MatchRecord = serde_json::from_value(json!({
+        "setup": {"seed": 1, "decks": [[], []], "seats": [{"ai": "hard"}, {}]},
+        "commands": []
+    }))
+    .unwrap();
+    assert_eq!(rec.setup.seats[0].ai, Some(AiLevel::Normal));
+}
+
+#[test]
+fn the_demo_brings_fire_devotee_and_the_tutorial_bot() {
+    let (_d, p) = demo_project();
+    let snap = setup::snapshot(p.db()).unwrap();
+    let names: Vec<&str> = snap.ai_opponents.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["Fire Devotee", "Tutorial Bot"]);
+    for o in &snap.ai_opponents {
+        let d: AiOpponentData = serde_json::from_value(o.data.clone()).unwrap();
+        validate(&d).unwrap();
+        assert!(o.is_demo);
+    }
+    let bot: AiOpponentData = serde_json::from_value(snap.ai_opponents[1].data.clone()).unwrap();
+    assert_eq!((bot.base, bot.win, bot.avoid_losing), (BaseSkill::Easy, WinIntent::AvoidWin, false));
+    // Fire Devotee's favorites are the demo's Fire cards.
+    let def = def_of(&p);
+    let o = snapshot("Fire Devotee", serde_json::from_value(snap.ai_opponents[0].data.clone()).unwrap());
+    let decks: Vec<Vec<String>> = demo::decks().iter().take(2).map(|d| d.card_ids()).collect();
+    let ai = AiPlayer::with_opponent(&def, 1, &o, &decks);
+    let text = ai.summary().join("\n");
+    assert!(text.contains("Plays to win.") && text.contains("Favors"), "{text}");
+    assert_eq!(ai.opponent_name(), Some("Fire Devotee"));
+    // Removing the demo removes its opponents too.
+    demo::remove(&p, true).unwrap();
+    assert!(setup::snapshot(p.db()).unwrap().ai_opponents.is_empty());
+}
+
+#[test]
+fn bad_settings_and_missing_references_are_refused() {
+    let (_d, p) = demo_project();
+    let save = |data: serde_json::Value| {
+        setup::save_item(&p, SetupKind::AiOpponent, ItemInput { id: None, name: "Odd".into(), data })
+    };
+    let e = save(json!({"mistakes": {"on": true, "rate": 3.0}})).unwrap_err().to_string();
+    assert!(e.contains("mistake rate"), "{e}");
+    let e = save(json!({"staged": [{"resourceId": "x", "checkpoints": [{"round": 5, "value": 1}, {"round": 3, "value": 2}]}]}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("in order of round"), "{e}");
+    let e = save(json!({"goals": [{"type": "reach", "resourceId": "no-such-resource", "value": 3}]})).unwrap_err().to_string();
+    assert!(e.to_lowercase().contains("resource"), "{e}");
+    let e = save(json!({"surprise": 1})).unwrap_err().to_string();
+    assert!(e.contains("surprise"), "{e}");
+    // A resource an opponent's goal uses lists the opponent among its uses.
+    let health = resource_id(&p, "Health");
+    let o = save(json!({"goals": [{"type": "reach", "resourceId": health, "value": 40}]})).unwrap();
+    let uses = setup::usages(p.db(), SetupKind::Resource, &health).unwrap();
+    assert!(uses.iter().any(|u| u.source_kind == "aiOpponent" && u.source_name == "Odd"), "{uses:?}");
+    setup::delete_item(&p, SetupKind::AiOpponent, &o.id, true).unwrap();
+}
+
+#[test]
+fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
+    let (_d, p) = demo_project();
+    cardforge_core::decks::add_demo(&p).unwrap();
+    let decks = cardforge_core::decks::list(p.db()).unwrap();
+    let (fire, earth) = (
+        decks.iter().find(|d| d.name == "Fire demo deck").unwrap(),
+        decks.iter().find(|d| d.name == "Earth demo deck").unwrap(),
+    );
+    let (health, energy) = (resource_id(&p, "Health"), resource_id(&p, "Energy"));
+    let o = setup::save_item(
+        &p,
+        SetupKind::AiOpponent,
+        ItemInput {
+            id: None,
+            name: "Boss".into(),
+            data: json!({
+                "deck": {"type": "always", "deckId": earth.id},
+                "handicap": {"start": {health.clone(): 5}, "startCards": 2, "perTurn": {energy.clone(): 1}}
+            }),
+        },
+    )
+    .unwrap();
+    let def = def_of(&p);
+    let start_health = def.resource(&health).unwrap().data.starting_value;
+    let fire_ids = fire.card_ids();
+    let b = Bench::start(
+        &p,
+        &Registry::default(),
+        BenchSetup {
+            decks: vec![fire_ids.clone(), fire_ids.clone()],
+            seed: Some(4),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+            opponents: vec![None, Some(o.id.clone())],
+        },
+    )
+    .unwrap();
+    let v = b.view(Viewer::Developer, None).unwrap();
+    // The opponent always plays the Earth deck.
+    assert_eq!(v.decks[1], earth.card_ids());
+    let rec = b.game().record();
+    let seat = &rec.setup.seats[1];
+    assert_eq!(seat.opponent.as_ref().map(|o| o.name.as_str()), Some("Boss"));
+    assert_eq!(seat.ai, Some(AiLevel::Normal));
+    assert_eq!(seat.name, "Boss");
+    assert_eq!(v.ai.len(), 1);
+    assert_eq!(v.ai[0].name.as_deref(), Some("Boss"));
+    // Handicap: 5 more Health and 2 more cards at the start.
+    let s = b.game().state();
+    assert_eq!(s.players[1].resources[&health], start_health + 5);
+    assert_eq!(s.players[0].resources[&health], start_health);
+    let hand = |q: usize| s.zones.iter().find(|z| z.zone_id == def.hand_zone && z.owner == Some(q)).unwrap().cards.len();
+    assert_eq!(hand(1), hand(0) + 2 + def.rules.setup.later_player_cards as usize);
+    // Deleting the deck it always plays is reported when a match starts.
+    cardforge_core::decks::delete(&p, &earth.id, true).unwrap();
+    let e = Bench::start(
+        &p,
+        &Registry::default(),
+        BenchSetup {
+            decks: vec![fire_ids.clone(), fire_ids],
+            seed: Some(4),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+            opponents: vec![None, Some(o.id)],
+        },
+    )
+    .err()
+    .expect("refused")
+    .to_string();
+    assert!(e.contains("Boss") && e.contains("deck"), "{e}");
+}
+
+#[test]
+fn per_turn_handicaps_start_in_their_round_and_survive_resets() {
+    let (_d, p) = demo_project();
+    let def = def_of(&p);
+    let energy = resource_id(&p, "Energy");
+    let deck = demo::decks()[0].card_ids();
+    let mut seats = vec![Seat::default(), Seat::default()];
+    seats[1].handicap = Some(Handicap {
+        per_turn: [(energy.clone(), 3)].into_iter().collect(),
+        cards_per_turn: 1,
+        from_round: Some(2),
+        ..Handicap::default()
+    });
+    let setup = MatchSetup {
+        seed: 2,
+        decks: vec![deck.clone(), deck.clone()],
+        first_player: Some(0),
+        developer_mode: true,
+        seats,
+        always_ask: false,
+        leaders: vec![],
+    };
+    let plain = {
+        let mut s = setup.clone();
+        s.seats = vec![];
+        s
+    };
+    let mut a = Game::new(def.clone(), setup).unwrap();
+    let mut b = Game::new(def.clone(), plain).unwrap();
+    let energy_of = |g: &Game| g.state().players[1].resources[&energy];
+    let hand = |g: &Game| {
+        g.state().zones.iter().find(|z| z.zone_id == def.hand_zone && z.owner == Some(1)).unwrap().cards.len()
+    };
+    // Round 1: Player 2's first turn, no extras yet.
+    for g in [&mut a, &mut b] {
+        g.apply(0, Command::EndTurn).unwrap();
+    }
+    assert_eq!((energy_of(&a), hand(&a)), (energy_of(&b), hand(&b)));
+    // Round 2: three more Energy (after the turn's own Energy) and a card.
+    for g in [&mut a, &mut b] {
+        g.apply(1, Command::EndTurn).unwrap();
+        g.apply(0, Command::EndTurn).unwrap();
+    }
+    assert_eq!(energy_of(&a), energy_of(&b) + 3);
+    assert_eq!(hand(&a), hand(&b) + 1);
+    assert!(a.state().log.iter().any(|l| view::describe(&def, &l.event).contains("extra (handicap)")));
+    // The record replays the same.
+    let again = Game::replay(def.clone(), a.record()).unwrap();
+    assert_eq!(again.state().players, a.state().players);
+}
+
+// ------------------------------------------------------------ behaviour
+
+/// A points race (first to 6 Points wins; a Gem gives 2), with Player 1
+/// at 4 Points and a Gem in hand: one play wins.
+fn race_at_four() -> (tempfile::TempDir, Arc<GameDef>, Game, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(dir.path(), "Race", "").unwrap();
+    let points = setup::save_item(
+        &p,
+        SetupKind::Resource,
+        ItemInput { id: None, name: "Points".into(), data: json!({"startingValue": 0, "minValue": 0}) },
+    )
+    .unwrap();
+    let rules = serde_json::from_value(json!({
+        "players": 2,
+        "zones": [
+            {"id": "deck", "name": "Deck", "role": "deck", "visibility": "hidden", "ordered": true},
+            {"id": "hand", "name": "Hand", "role": "hand", "visibility": "owner"},
+            {"id": "table", "name": "Table", "role": "play"},
+            {"id": "discard", "name": "Discard", "role": "discard"}
+        ],
+        "setup": {"startingHand": 3},
+        "turn": {"drawPerTurn": 1},
+        "winConditions": [{"type": "resourceAtOrAbove", "resourceId": points.id, "value": 6}]
+    }))
+    .unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+    let t = setup::save_item(
+        &p,
+        SetupKind::CardType,
+        ItemInput {
+            id: None,
+            name: "Thing".into(),
+            data: json!({"fields": [{"id": "abilities", "label": "Abilities", "kind": "abilities"}], "afterPlay": "discard"}),
+        },
+    )
+    .unwrap();
+    let card = |name: &str, abilities: Option<serde_json::Value>| {
+        let mut values = serde_json::Map::new();
+        if let Some(a) = abilities {
+            values.insert("abilities".into(), a);
+        }
+        cardforge_core::setup::cards::save(
+            &p,
+            cardforge_core::setup::cards::CardInput::values_only(None, t.id.clone(), name.into(), values),
+        )
+        .unwrap()
+        .id
+    };
+    let gem = card(
+        "Gem",
+        Some(json!([{
+            "abilityVersion": 1, "id": "a0000000-0000-4000-8000-000000000001", "name": "Score",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+                        "params": {"resource": points.id, "amount": 2, "mode": "add"}}]
+        }])),
+    );
+    let def = def_of(&p);
+    let setup = MatchSetup {
+        seed: 1,
+        decks: vec![vec![gem.clone(); 8], vec![gem.clone(); 8]],
+        first_player: Some(0),
+        developer_mode: true,
+        seats: vec![],
+        always_ask: false,
+        leaders: vec![],
+    };
+    let mut g = Game::new(def.clone(), setup).unwrap();
+    g.apply(0, Command::AdjustResource { player: 0, resource: points.id.clone(), amount: 4 }).unwrap();
+    drop(p);
+    (dir, def, g, points.id, gem)
+}
+
+fn first_move(def: &GameDef, g: &Game, data: AiOpponentData) -> Command {
+    let ai = AiPlayer { time_limit: false, ..AiPlayer::with_opponent(def, 0, &snapshot("T", data), &g.record().setup.decks) };
+    ai.choose(g).expect("its move").command
+}
+
+#[test]
+fn win_intent_decides_whether_it_takes_a_winning_move() {
+    let (_d, def, g, points, _) = race_at_four();
+    let plays = |c: &Command| matches!(c, Command::PlayCard { .. });
+    // Playing to win, or for its own goals with the win taken when there.
+    for win in [WinIntent::PlayToWin, WinIntent::GoalsFirst] {
+        let mut d = AiOpponentData { win, ..Default::default() };
+        d.goals.push(CustomGoal {
+            kind: GoalKind::KeepAbove { resource_id: points.clone(), value: 0 },
+            target: GoalTarget::Me,
+            weight: 1.0,
+            from_round: None,
+            to_round: None,
+        });
+        assert!(plays(&first_move(&def, &g, d)), "{win:?} takes the win");
+    }
+    // Avoiding the win, it does not play the Gem, with or without mistakes.
+    for mistakes in [None, Some(Mistakes { on: true, rate: Some(1.0), size: Some(1.0), fewer_when_losing: false, never_blunder_the_game: true })] {
+        let d = AiOpponentData { win: WinIntent::AvoidWin, mistakes, ..Default::default() };
+        assert_eq!(first_move(&def, &g, d), Command::EndTurn);
+    }
+    // Ignoring the win with a goal of keeping its Points low.
+    let mut d = AiOpponentData { win: WinIntent::IgnoreWin, ..Default::default() };
+    d.goals.push(CustomGoal {
+        kind: GoalKind::KeepBelow { resource_id: points.clone(), value: 4 },
+        target: GoalTarget::Me,
+        weight: 1.0,
+        from_round: None,
+        to_round: None,
+    });
+    assert_eq!(first_move(&def, &g, d), Command::EndTurn);
+}
+
+#[test]
+fn it_never_plays_cards_it_is_told_never_to_play() {
+    let (_d, def, g, _, gem) = race_at_four();
+    let mut d = AiOpponentData::default();
+    d.cards.avoid.card_ids.push(gem);
+    d.cards.never_play_avoided = true;
+    assert_eq!(first_move(&def, &g, d), Command::EndTurn);
+}
+
+#[test]
+fn staged_goals_follow_their_checkpoints() {
+    let (_d, def, mut g, points, _) = race_at_four();
+    let staged = |if_missed, after_last| StagedGoal {
+        resource_id: points.clone(),
+        target: GoalTarget::Me,
+        checkpoints: vec![
+            Checkpoint { round: 3, value: 10, weight: 1.0 },
+            Checkpoint { round: 5, value: 20, weight: 2.0 },
+        ],
+        if_missed,
+        after_last,
+        count: RoundCount::Rounds,
+    };
+    let ai = AiPlayer::with_opponent(&def, 0, &snapshot("Healer", AiOpponentData::default()), &g.record().setup.decks);
+    let stage = |g: &Game, goal: &StagedGoal| ai.plan.stage(g.state(), goal, 0, 0);
+    // Round 1 of 3: a third of the way to 10, and 4 Points is ahead of that.
+    match stage(&g, &staged(IfMissed::MoveOn, AfterLast::Hold)) {
+        StageState::Active { target, checkpoint, round, ahead, .. } => {
+            assert!((target - 10.0 / 3.0).abs() < 1e-9, "{target}");
+            assert_eq!((checkpoint, round, ahead), (10, 3, true));
+        }
+        s => panic!("{s:?}"),
+    }
+    // Move to round 4 with 4 Points: the first checkpoint was missed.
+    for _ in 0..3 {
+        g.apply(0, Command::EndTurn).unwrap();
+        g.apply(1, Command::EndTurn).unwrap();
+    }
+    assert_eq!(g.state().turn, 7);
+    assert!(matches!(stage(&g, &staged(IfMissed::GiveUp, AfterLast::Hold)), StageState::Off));
+    assert!(matches!(stage(&g, &staged(IfMissed::SwitchToWinning, AfterLast::Hold)), StageState::SwitchToWinning));
+    match stage(&g, &staged(IfMissed::MoveOn, AfterLast::Hold)) {
+        StageState::Active { target, checkpoint, .. } => {
+            assert!((target - 15.0).abs() < 1e-9, "halfway from 10 to 20: {target}");
+            assert_eq!(checkpoint, 20);
+        }
+        s => panic!("{s:?}"),
+    }
+    match stage(&g, &staged(IfMissed::KeepTrying, AfterLast::Hold)) {
+        StageState::Active { target, .. } => assert!((target - 15.0).abs() < 1e-9),
+        s => panic!("{s:?}"),
+    }
+    // Reaching the last target: after the last checkpoint it switches.
+    g.apply(0, Command::AdjustResource { player: 0, resource: points.clone(), amount: 16 }).unwrap();
+    assert!(matches!(stage(&g, &staged(IfMissed::MoveOn, AfterLast::SwitchToWinning)), StageState::SwitchToWinning));
+    assert!(matches!(stage(&g, &staged(IfMissed::MoveOn, AfterLast::Hold)), StageState::Met { value: 20, .. }));
+    assert!(matches!(stage(&g, &staged(IfMissed::MoveOn, AfterLast::Stop)), StageState::Off));
+}
+
+#[test]
+fn a_staged_goal_that_switches_to_winning_takes_the_win() {
+    let (_d, def, g, points, _) = race_at_four();
+    // Ignoring the win, with a staged goal already met that then switches
+    // it to playing to win: it plays the winning Gem.
+    let d = AiOpponentData {
+        win: WinIntent::IgnoreWin,
+        staged: vec![StagedGoal {
+            resource_id: points.clone(),
+            target: GoalTarget::Me,
+            checkpoints: vec![Checkpoint { round: 1, value: 3, weight: 1.0 }],
+            if_missed: IfMissed::MoveOn,
+            after_last: AfterLast::SwitchToWinning,
+            count: RoundCount::Rounds,
+        }],
+        ..Default::default()
+    };
+    assert!(matches!(first_move(&def, &g, d), Command::PlayCard { .. }));
+}
+
+#[test]
+fn with_mistakes_off_easy_never_slips() {
+    let (_d, p) = demo_project();
+    let def = def_of(&p);
+    let decks: Vec<Vec<String>> = demo::decks().iter().take(2).map(|d| d.card_ids()).collect();
+    let d = AiOpponentData {
+        base: BaseSkill::Easy,
+        mistakes: Some(Mistakes { on: false, rate: None, size: None, fewer_when_losing: false, never_blunder_the_game: true }),
+        ..Default::default()
+    };
+    let steady = AiPlayer { time_limit: false, ..AiPlayer::with_opponent(&def, 0, &snapshot("Steady", d), &decks) };
+    let other = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 1, AiLevel::Easy, &decks) };
+    let setup = MatchSetup {
+        seed: 12,
+        decks,
+        first_player: Some(0),
+        developer_mode: false,
+        seats: vec![],
+        always_ask: false,
+        leaders: demo::decks().iter().take(2).map(|d| d.leader_id.clone()).collect(),
+    };
+    let mut g = Game::new(def.clone(), setup).unwrap();
+    let mut moves = 0;
+    for _ in 0..400 {
+        if g.state().status != Status::Playing {
+            break;
+        }
+        let ai = [&steady, &other].into_iter().find(|a| a.to_act(g.state())).unwrap();
+        let mv = ai.choose(&g).unwrap();
+        if ai.player == 0 {
+            moves += 1;
+            assert_ne!(mv.reason, "on a hunch", "no slips with mistakes off");
+        }
+        g.apply(ai.player, mv.command).unwrap();
+    }
+    assert!(moves > 20, "{moves}");
+}

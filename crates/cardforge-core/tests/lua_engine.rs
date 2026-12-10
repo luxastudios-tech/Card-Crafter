@@ -881,7 +881,7 @@ fn the_computer_uses_a_custom_effect_card() {
     let target = fetch(&mut g, 1, &grunt, "field");
     fetch(&mut g, 0, &spell, "hand");
     let decks = vec![vec![spell.clone(); 2], vec![grunt.clone(); 2]];
-    let ai = AiPlayer::new(&g.def_arc(), 0, AiLevel::Medium, &decks);
+    let ai = AiPlayer::new(&g.def_arc(), 0, AiLevel::Normal, &decks);
     for _ in 0..10 {
         if !ai.to_act(g.state()) {
             break;

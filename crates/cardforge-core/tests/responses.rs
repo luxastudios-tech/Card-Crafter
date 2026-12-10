@@ -746,10 +746,18 @@ fn the_computer_answers_a_spell_that_would_destroy_its_unit() {
         g.apply(0, Command::Choose { options: vec![0] }).unwrap();
     }
     assert_eq!(priority(&g), Some(1));
-    for level in [AiLevel::Medium, AiLevel::Hard] {
+    let mut full = cardforge_core::setup::opponents::AiOpponentData::default();
+    full.thinking.reply = Some(cardforge_core::setup::opponents::ReplyThinking::Full);
+    let full = cardforge_core::setup::opponents::OpponentSnapshot { id: "p".into(), name: "Professor".into(), data: full };
+    for level in ["Normal", "full reply thinking"] {
+        let decks = &g.record().setup.decks;
         let ai = AiPlayer {
             time_limit: false,
-            ..AiPlayer::new(g.def(), 1, level, &g.record().setup.decks)
+            ..if level == "Normal" {
+                AiPlayer::new(g.def(), 1, AiLevel::Normal, decks)
+            } else {
+                AiPlayer::with_opponent(g.def(), 1, &full, decks)
+            }
         };
         let mv = ai.choose(&g).expect("Player 2 may respond");
         assert!(

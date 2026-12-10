@@ -42,7 +42,7 @@ projects; see [player.md](player.md).
 | `backup` | Automatic and manual backups, restore, `.cfproj` export/import | [project-format.md](project-format.md) |
 | `extensions` | Effect manifest validation, three-source discovery, registry | [extensions.md](extensions.md) |
 | `scripting` | Lua 5.4 sandbox and scripting API v1 (proof of concept) | [scripting.md](scripting.md) |
-| `engine` | Runs matches: zones, card instances, turns and phases, playing cards with requirements and costs, abilities and the stack, element payments, state checks, win conditions, per-player views, replays; the computer opponent (`engine::ai`), which reads each game's rules and plays through ordinary commands | [engine.md](engine.md), [mechanics.md](mechanics.md), [ai.md](ai.md) |
+| `engine` | Runs matches: zones, card instances, turns and phases, playing cards with requirements and costs, abilities and the stack, element payments, state checks, win conditions, per-player views, replays; the computer opponent (`engine::ai`), which reads each game's rules and plays through ordinary commands, and creator-made opponents (`setup::opponents`) | [engine.md](engine.md), [mechanics.md](mechanics.md), [ai.md](ai.md), [ai-opponents.md](ai-opponents.md) |
 | `effects` | The built-in effect catalog (manifests) and ability validation, shared by the editor and the engine | [mechanics.md](mechanics.md) |
 | `fsutil` | Atomic writes, safe names, hashing | |
 

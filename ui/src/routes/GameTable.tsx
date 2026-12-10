@@ -21,7 +21,7 @@ import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, OpponentPicker, asAiLevel, useComputerTurns } from "../table/computer";
 
 const conn: MatchConnection = tableConnection;
 
@@ -67,7 +67,7 @@ interface SavedSetup {
 }
 
 const EMPTY: SavedSetup = { deckIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
-const isLevel = (x: unknown): x is AiLevel => x === "easy" || x === "medium" || x === "hard";
+
 /** The seat a person plays in a match against the computer (else null). */
 const humanSeat = (v: BenchView) => (v.ai && v.ai.length > 0 ? (v.view.players.find((p) => !v.ai!.some((a) => a.player === p.index))?.index ?? 0) : null);
 const storageKey = (projectId: string) => `table-setup:${projectId}`;
@@ -79,7 +79,7 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
-    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: isLevel(s.computer) ? s.computer : "" };
+    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asAiLevel(s.computer) };
   } catch {
     return EMPTY;
   }
