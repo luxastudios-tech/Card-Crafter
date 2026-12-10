@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Card, MatchLogLine, MatchView, SetupSnapshot, VisualSlot } from "../api/types";
 import { vfxOverlay } from "./components";
+import { planDraws, playDraws } from "./draw";
 import { canAnimate, effectDuration, playVisual, prefersReducedMotion, type Spot } from "./play";
 import { pickAbility, pickAction, pickDestroyed, pickPlayed, type CardRef, type Picked } from "./resolve";
 
@@ -151,6 +152,8 @@ export function useTableVisuals(root: React.RefObject<HTMLElement | null>, view:
     if (prev === null || top < prev || !snap || !enabled || !canAnimate() || prefersReducedMotion()) return;
     const fresh = view.log.filter((l) => l.seq > prev);
     if (!fresh.length) return;
+    const draws = planDraws(fresh, view, snap.rules.table);
+    if (draws.length && root.current) playDraws(draws, root.current, vfxOverlay(), snap);
     const plan = planVisuals(fresh, view, snap, cards);
     if (!plan.length) return;
     const el = (i: number) => root.current?.querySelector<HTMLElement>(`[data-instance="${i}"]`) ?? null;

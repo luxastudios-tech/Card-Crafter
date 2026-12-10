@@ -1,6 +1,6 @@
 // Pure helpers for the table designer: presets, the sample match drawn on the
 // canvas, new layers, and box arithmetic. No React here, so it is easy to test.
-import type { Card, GameRules, MatchCardView, MatchView, MatchZoneView, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
+import type { AmountLook, Card, GameRules, MatchCardView, MatchView, MatchZoneView, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
 
 export type PresetId = "classic" | "arena" | "compact";
 export const PRESETS: { id: PresetId; name: string; description: string }[] = [
@@ -107,6 +107,9 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
     if (z.label) c.label = z.label;
     const f = Object.fromEntries(Object.entries(z.frame ?? {}).filter(([, v]) => v !== undefined && v !== "" && v !== false));
     if (Object.keys(f).length) c.frame = f;
+    if (z.spread !== undefined) c.spread = z.spread;
+    if (z.drawMotion && z.drawMotion !== "slide") c.drawMotion = z.drawMotion;
+    if (z.drawEffect && (z.drawEffect.effect || z.drawEffect.off)) c.drawEffect = z.drawEffect;
     if (Object.keys(c).length) zones[id] = c;
   }
   const out: TableLayout = {};
@@ -118,6 +121,19 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
   if (t.layers?.length) out.layers = t.layers;
   if (t.playerInfo) out.playerInfo = t.playerInfo;
   if (t.panel === "left") out.panel = "left";
+  if (t.hoverZoom) out.hoverZoom = t.hoverZoom;
+  if (t.showElements) out.showElements = true;
+  const amounts: Record<string, AmountLook> = {};
+  for (const [id, a] of Object.entries(t.amounts ?? {})) {
+    const c: AmountLook = {};
+    if (a.style && a.style !== "number") c.style = a.style;
+    if (a.color) c.color = a.color;
+    if (a.iconAssetId) c.iconAssetId = a.iconAssetId;
+    if (a.hideName) c.hideName = true;
+    if (a.max !== undefined && a.max !== null && Number.isFinite(a.max)) c.max = a.max;
+    if (Object.keys(c).length) amounts[id] = c;
+  }
+  if (Object.keys(amounts).length) out.amounts = amounts;
   return Object.keys(out).length ? out : undefined;
 }
 

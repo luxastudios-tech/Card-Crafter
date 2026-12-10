@@ -1,20 +1,21 @@
 // Game rules > Table: the game table's look (background, playmat, colors,
 // font, card back) and where each zone sits. Stored in `rules.table`; the
 // Play screen and (later) the published game draw the table from it.
-import type { Asset, BackgroundFit, GameRules, TableArea, TableLayout, TableTheme, ZoneDisplay, ZoneLayout } from "../api/types";
+import type { Asset, BackgroundFit, GameRules, SetupSnapshot, TableArea, TableLayout, TableTheme, ZoneDisplay, ZoneLayout } from "../api/types";
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
 import { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { ColorInput } from "./controls";
 import { cleanTable } from "../table/designModel";
+import { BattleSettings, SpreadField, ZoneDrawSettings } from "./BattleEditor";
 
 export { cleanTable };
 
 const AREA_LABELS: Record<TableArea, string> = { auto: "By role", main: "Middle", side: "Side column", edge: "Player's edge" };
-const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan" };
+const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan", hand: "Held in a hand" };
 const FIT_LABELS: Record<BackgroundFit, string> = { cover: "Fill the table", contain: "Show the whole image", tile: "Repeat" };
 
-export function TableEditor({ rules, assets, disabled, inDesigner, onChange }: { rules: GameRules; assets: Asset[]; disabled?: boolean; inDesigner?: boolean; onChange: (table: TableLayout | undefined) => void }) {
+export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChange }: { rules: GameRules; snap: SetupSnapshot; assets: Asset[]; disabled?: boolean; inDesigner?: boolean; onChange: (table: TableLayout | undefined) => void }) {
   const table = rules.table ?? {};
   const theme = table.theme ?? {};
   const images = assets.filter((a) => a.mime.startsWith("image/"));
@@ -133,6 +134,7 @@ export function TableEditor({ rules, assets, disabled, inDesigner, onChange }: {
               <th>Zone</th>
               <th>Where on the table</th>
               <th>Cards shown as</th>
+              <th>Cards drawn from here</th>
             </tr>
           </thead>
           <tbody>
@@ -161,13 +163,16 @@ export function TableEditor({ rules, assets, disabled, inDesigner, onChange }: {
                         </option>
                       ))}
                     </select>
+                    {zoneDisplay({ zone: z.id, role: z.role }, table) === "hand" && <SpreadField name={z.name} zl={l} disabled={disabled} onChange={(spread) => setZone(z.id, { spread })} />}
                   </td>
+                  <td>{z.role === "hand" ? <span className="muted small">(a hand)</span> : <ZoneDrawSettings name={z.name} zl={l} snap={snap} disabled={disabled} onChange={(patch) => setZone(z.id, patch)} />}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       )}
+      <BattleSettings table={table} snap={snap} assets={assets} disabled={disabled} set={set} />
     </div>
   );
 }

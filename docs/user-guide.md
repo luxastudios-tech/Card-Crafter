@@ -321,7 +321,7 @@ How element costs are paid by default (each card type can choose differently):
 
 ### Table
 
-**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
+**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. Each zone can show its cards as a pile, a row, a fan, or **held in a hand** (a curved fan like real cards in your hand), and can choose how cards drawn from it fly to the hand (slide, turn over, fade) and an effect where they land. Under **Battle screen** you can enlarge a card when the pointer rests on it (you set the delay and size), show element icons on cards, and choose how each resource and element pool looks in battle: a number, a bar (good for Health), pips (good for Energy), or hidden, with its own color and icon. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
 
 More detail: [game-setup.md](game-setup.md), [engine.md](engine.md).
 

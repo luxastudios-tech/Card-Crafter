@@ -666,7 +666,27 @@ export interface PackLook {
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
-export type ZoneDisplay = "auto" | "pile" | "row" | "fan";
+export type ZoneDisplay = "auto" | "pile" | "row" | "fan" | "hand";
+/** How a card drawn from a zone travels to the hand. */
+export type DrawMotion = "slide" | "flip" | "fade" | "none";
+export type AmountStyle = "number" | "bar" | "pips" | "hidden";
+/** How a resource or element pool amount is drawn on the battle screen. */
+export interface AmountLook {
+  style?: AmountStyle;
+  color?: string;
+  iconAssetId?: string;
+  hideName?: boolean;
+  /** Bar and pips: a full bar. Missing: the resource's maximum, else its starting amount. */
+  max?: number;
+}
+/** Enlarge a card when the pointer rests on it. */
+export interface HoverZoom {
+  /** Seconds. */
+  delay: number;
+  /** Percent of the window's height. */
+  size: number;
+  allZones?: boolean;
+}
 export type BackgroundFit = "cover" | "contain" | "tile";
 /** Percent of the 16:9 table, from the top left; for the viewer's side. */
 export interface TableBox {
@@ -695,6 +715,11 @@ export interface ZoneLayout {
   cardSize?: number;
   label?: string;
   frame?: ZoneFrame;
+  /** Hand display: degrees from the first card to the last. Missing: 30. */
+  spread?: number;
+  /** Cards drawn from this zone into a hand. Missing: slide. */
+  drawMotion?: DrawMotion;
+  drawEffect?: VisualSlot;
 }
 export type LayerKind =
   | { kind: "image"; assetId: string; fit?: BackgroundFit }
@@ -736,6 +761,10 @@ export interface TableLayout {
   layers?: TableLayer[];
   playerInfo?: TableBox;
   panel?: "right" | "left";
+  hoverZoom?: HoverZoom;
+  showElements?: boolean;
+  /** Resource or element id -> how its amount looks in battle. */
+  amounts?: Record<string, AmountLook>;
 }
 
 export interface StateCheck {
