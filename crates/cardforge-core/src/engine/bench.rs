@@ -3,6 +3,7 @@
 //! bench per open project; the game table (Phase 7) will use the same
 //! engine commands.
 
+use super::ai::{AiLevel, AiPlayer};
 use super::{Command, EngineError, Game, GameDef, MatchSetup, MatchView, Viewer};
 use crate::error::{CoreError, CoreResult};
 use crate::extensions::Registry;
@@ -45,6 +46,61 @@ pub struct Bench {
     /// The project the match belongs to.
     pub project_id: String,
     game: Game,
+    /// Computer players, one per seat the computer plays.
+    ai: Vec<AiPlayer>,
+    /// The computer's last move and why, for the screen.
+    ai_note: Option<String>,
+    /// Commands the computer sent in a row this turn (a guard against a
+    /// computer that never ends its turn).
+    ai_streak: (u32, usize),
+}
+
+/// Most commands the computer may send in one turn before it is made to
+/// end the turn.
+const AI_MAX_PER_TURN: usize = 120;
+
+/// One decision for the computer, taken out of the bench so the thinking
+/// can run without holding the match (the app keeps answering meanwhile).
+#[derive(Clone)]
+pub struct AiJob {
+    ai: AiPlayer,
+    def: Arc<GameDef>,
+    state: super::MatchState,
+    version: usize,
+}
+
+/// What the computer decided, ready to send back to the bench.
+pub struct AiDecision {
+    player: usize,
+    version: usize,
+    command: Command,
+    reason: String,
+}
+
+impl AiJob {
+    /// Think. Takes from a moment to several seconds depending on the level.
+    pub fn run(&self) -> AiDecision {
+        let (command, reason) = match self.ai.choose_in(&self.def, &self.state) {
+            Some(m) => (m.command, m.reason),
+            None => (Command::Pass, "nothing to do".into()),
+        };
+        AiDecision {
+            player: self.ai.player,
+            version: self.version,
+            command,
+            reason,
+        }
+    }
+}
+
+/// One computer seat as the screen sees it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSeat {
+    pub player: usize,
+    pub level: AiLevel,
+    /// What the computer read from the rules before the match.
+    pub study: Vec<String>,
 }
 
 /// The view after a command, with the command's error when it was refused
@@ -61,6 +117,15 @@ pub struct BenchView {
     /// The player who must act now: the one choosing, then the one who may
     /// respond, else the active player. The table hands the device to them.
     pub to_act: usize,
+    /// Seats the computer plays.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ai: Vec<AiSeat>,
+    /// The computer must act now: the screen asks it to (`ai step`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ai_to_act: bool,
+    /// The computer's last move, in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_note: Option<String>,
 }
 
 fn engine(e: EngineError) -> CoreError {
@@ -99,10 +164,102 @@ impl Bench {
             },
         )
         .map_err(engine)?;
-        Ok(Bench {
+        Ok(Bench::with_game(project, game))
+    }
+
+    fn with_game(project: &Project, game: Game) -> Bench {
+        let mut b = Bench {
             project_id: project.summary().id.clone(),
             game,
+            ai: vec![],
+            ai_note: None,
+            ai_streak: (0, 0),
+        };
+        b.study();
+        b
+    }
+
+    /// Set up the computer players named in the seats (reading the rules
+    /// and the decks of this match).
+    fn study(&mut self) {
+        let setup = &self.game.record().setup;
+        let def = self.game.def();
+        self.ai = setup
+            .seats
+            .iter()
+            .enumerate()
+            .filter_map(|(p, seat)| seat.ai.map(|level| AiPlayer::new(def, p, level, &setup.decks)))
+            .filter(|a| a.player < setup.decks.len())
+            .collect();
+        self.ai_note = None;
+        self.ai_streak = (0, 0);
+    }
+
+    /// The computer player who must act now, if any.
+    fn ai_to_act(&self) -> Option<&AiPlayer> {
+        self.ai.iter().find(|a| a.to_act(self.game.state()))
+    }
+
+    /// The computer's next decision, to run with [`AiJob::run`] (outside
+    /// any lock) and send back with [`Bench::ai_apply`]. `None` when no
+    /// computer player has to act.
+    pub fn ai_job(&self) -> Option<AiJob> {
+        let ai = self.ai_to_act()?.clone();
+        Some(AiJob {
+            ai,
+            def: self.game.def_arc(),
+            state: self.game.state().clone(),
+            version: self.game.record().commands.len(),
         })
+    }
+
+    /// Send the computer's decision. A decision made on an older match is
+    /// dropped (the view is returned unchanged). If the engine refuses it,
+    /// the computer falls back to passing, ending the turn or the first
+    /// allowed answer, so a match never gets stuck on the computer.
+    pub fn ai_apply(&mut self, d: AiDecision, viewer: Viewer) -> CoreResult<BenchView> {
+        if d.version != self.game.record().commands.len() {
+            return self.view(viewer, None);
+        }
+        let s = self.game.state();
+        let turn = s.turn as usize;
+        if self.ai_streak.1 != turn {
+            self.ai_streak = (0, turn);
+        }
+        self.ai_streak.0 += 1;
+        let mut tries = vec![(d.command.clone(), d.reason.clone())];
+        if self.ai_streak.0 as usize > AI_MAX_PER_TURN {
+            tries.insert(0, (Command::EndTurn, "has acted enough this turn".into()));
+        }
+        let choice_min = s.choice.as_ref().map(|c| c.min as usize);
+        if let Some(min) = choice_min {
+            tries.push((Command::Choose { options: (0..min).collect() }, "first allowed answer".into()));
+        }
+        tries.push((Command::Pass, "passes".into()));
+        tries.push((Command::EndTurn, "ends the turn".into()));
+        tries.push((Command::NextPhase, "moves on".into()));
+        for (cmd, why) in tries {
+            let what = describe_command(self.game.def(), self.game.state(), &cmd);
+            if self.game.apply(d.player, cmd.clone()).is_ok() {
+                self.ai_note = Some(format!("Player {}: {} ({})", d.player + 1, what, why));
+                return self.view(viewer, None);
+            }
+        }
+        // Nothing worked: the computer concedes rather than hold the match.
+        let _ = self.game.apply(d.player, Command::Concede);
+        self.ai_note = Some(format!("Player {} had no move it could make and conceded.", d.player + 1));
+        self.view(viewer, None)
+    }
+
+    /// Think and act once, in place (tests and simple callers).
+    pub fn ai_step(&mut self, viewer: Viewer) -> CoreResult<BenchView> {
+        match self.ai_job() {
+            Some(job) => {
+                let d = job.run();
+                self.ai_apply(d, viewer)
+            }
+            None => self.view(viewer, None),
+        }
     }
 
     /// Start again with the same decks and seed, on the project as it is now
@@ -110,6 +267,7 @@ impl Bench {
     pub fn restart(&mut self, project: &Project, registry: &Registry) -> CoreResult<()> {
         let def = game_def(project, registry)?;
         self.game = Game::new(def, self.game.record().setup.clone()).map_err(engine)?;
+        self.study();
         Ok(())
     }
 
@@ -122,6 +280,17 @@ impl Bench {
             commands: record.commands.len(),
             error,
             to_act: self.to_act(),
+            ai: self
+                .ai
+                .iter()
+                .map(|a| AiSeat {
+                    player: a.player,
+                    level: a.level,
+                    study: a.profile.summary.clone(),
+                })
+                .collect(),
+            ai_to_act: self.ai_to_act().is_some(),
+            ai_note: self.ai_note.clone(),
         })
     }
 
@@ -191,10 +360,7 @@ impl Bench {
                 "the saved match cannot be resumed because the game changed since it was played ({e})"
             ))
         })?;
-        Ok(Bench {
-            project_id: project.summary().id.clone(),
-            game,
-        })
+        Ok(Bench::with_game(project, game))
     }
 
     pub fn to_act(&self) -> usize {
@@ -208,5 +374,50 @@ impl Bench {
 
     pub fn game(&self) -> &Game {
         &self.game
+    }
+}
+
+/// A command in a few words, for the computer's note.
+fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String {
+    let name = |id: &u32| {
+        s.instances
+            .get(id)
+            .map(|i| def.card_name(&i.card_id))
+            .unwrap_or_else(|| format!("card #{id}"))
+    };
+    match c {
+        Command::NextPhase => "next phase".into(),
+        Command::EndTurn => "end turn".into(),
+        Command::PlayCard { instance, face_down, .. } => {
+            if *face_down {
+                "played a card face down".into()
+            } else {
+                format!("played {}", name(instance))
+            }
+        }
+        Command::Activate { instance, ability, .. } => {
+            let ability = s
+                .instances
+                .get(instance)
+                .and_then(|i| {
+                    super::values::abilities(def, i)
+                        .into_iter()
+                        .find(|h| &h.ability.id == ability)
+                        .map(|h| h.ability.name)
+                })
+                .unwrap_or_default();
+            if ability.is_empty() {
+                format!("used {}", name(instance))
+            } else {
+                format!("used {}: {}", name(instance), ability)
+            }
+        }
+        Command::Pass => "pass".into(),
+        Command::DrawCard => "drew a card".into(),
+        Command::Reveal { .. } => "turned a card face up".into(),
+        Command::Choose { .. } => "made a choice".into(),
+        Command::Discard { .. } => "discarded a card".into(),
+        Command::Concede => "conceded".into(),
+        _ => "acted".into(),
     }
 }

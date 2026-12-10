@@ -1629,6 +1629,7 @@ fn seats_name_the_players_and_records_carry_versions() {
         Seat {
             name: "Ana".into(),
             key: None,
+            ai: None,
         },
         Seat::default(),
     ];

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
+  AiLevel,
   BenchView,
   Card,
   Deck,
@@ -20,6 +21,7 @@ import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
+import { ComputerStatus, ComputerStudy, OpponentPicker, useComputerTurns } from "../table/computer";
 
 const conn: MatchConnection = tableConnection;
 
@@ -60,9 +62,14 @@ interface SavedSetup {
   seed: string;
   firstPlayer: string;
   allowInvalid: boolean;
+  /** The computer plays Player 2 at this level; empty: a person does. */
+  computer: AiLevel | "";
 }
 
-const EMPTY: SavedSetup = { deckIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false };
+const EMPTY: SavedSetup = { deckIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
+const isLevel = (x: unknown): x is AiLevel => x === "easy" || x === "medium" || x === "hard";
+/** The seat a person plays in a match against the computer (else null). */
+const humanSeat = (v: BenchView) => (v.ai && v.ai.length > 0 ? (v.view.players.find((p) => !v.ai!.some((a) => a.player === p.index))?.index ?? 0) : null);
 const storageKey = (projectId: string) => `table-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -72,7 +79,7 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
-    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true };
+    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: isLevel(s.computer) ? s.computer : "" };
   } catch {
     return EMPTY;
   }
@@ -123,7 +130,13 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
       setSetup(loadSetup(projectId));
       // A running match is shown from the seat of whoever must act: no hand is shown until they take the device.
       const peek = await conn.view({ type: "player", player: 0 });
-      if (peek) {
+      const human = peek ? humanSeat(peek) : null;
+      if (peek && human !== null) {
+        // Against the computer: always the person's own seat, no hand-over.
+        setSeat(human);
+        setRevealed(true);
+        setTable(human === 0 ? peek : await conn.view({ type: "player", player: human }));
+      } else if (peek) {
         setSeat(peek.toAct);
         setRevealed(false);
         setTable(peek.toAct === 0 ? peek : await conn.view({ type: "player", player: peek.toAct }));
@@ -156,7 +169,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
         setTable(v);
         setPicked(new Set());
         if (v && selected !== null && !v.view.zones.some((z) => z.cards?.some((c) => c.instance === selected))) setSelected(null);
-        if (v && v.view.developerMode && followTurn && v.toAct !== seat) setSeat(v.toAct);
+        if (v && v.view.developerMode && followTurn && v.toAct !== seat && !v.ai?.some((a) => a.player === v.toAct)) setSeat(v.toAct);
       } catch (e) {
         setError(errorMessage(e));
       } finally {
@@ -177,6 +190,9 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
       }
     })();
   }, [seat, seeAll]);
+
+  // The computer moves on its own whenever it has to act.
+  useComputerTurns(table, busy, false, () => void run(() => conn.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -214,8 +230,8 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
         setSeat(0);
         setSeeAll(false);
         setRevealed(true);
-        const seats = setup.names.map((name) => ({ name: name.trim() }));
-        return conn.start({ decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name) ? seats : [] }, { type: "player", player: 0 });
+        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && setup.computer ? "Computer" : ""), ...(i === 1 && setup.computer ? { ai: setup.computer } : {}) }));
+        return conn.start({ decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [] }, { type: "player", player: 0 });
       });
     return (
       <div className="stack">
@@ -251,9 +267,11 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
             <button type="button" className="link" disabled={busy} onClick={() => void run(async () => {
               const v = await api.resumeTableMatch({ type: "player", player: 0 });
               setSaved(null);
-              setSeat(v.toAct);
-              setRevealed(v.view.developerMode);
-              return v.toAct === 0 ? v : conn.view({ type: "player", player: v.toAct });
+              const human = humanSeat(v);
+              const at = human ?? v.toAct;
+              setSeat(at);
+              setRevealed(v.view.developerMode || human !== null);
+              return at === 0 ? v : conn.view({ type: "player", player: at });
             })}>
               Resume it
             </button>{" "}
@@ -278,8 +296,12 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
           )}
           <p className="muted small">
             {testing
-              ? "You play both sides with every developer tool: see both hands, draw, move cards and change values."
-              : "Players take turns at the device. Each sees only their own hand; the table asks to pass the device when the other player must act."}
+              ? setup.computer
+                ? "You play Player 1 with every developer tool; the computer plays Player 2 on its own (you can still act for it)."
+                : "You play both sides with every developer tool: see both hands, draw, move cards and change values."
+              : setup.computer
+                ? "You play Player 1 against the computer. It sees only what a player would: never your hand or the order of a deck."
+                : "Players take turns at the device. Each sees only their own hand; the table asks to pass the device when the other player must act."}
           </p>
           <div className="row wrap">
             {[0, 1].map((i) => (
@@ -287,13 +309,14 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
                 {playerName(i)} name
                 <input
                   aria-label={`${playerName(i)} name`}
-                  placeholder={playerName(i)}
+                  placeholder={i === 1 && setup.computer ? "Computer" : playerName(i)}
                   maxLength={40}
                   value={setup.names[i]}
                   onChange={(e) => saveSetup({ ...setup, names: (i === 0 ? [e.target.value, setup.names[1]] : [setup.names[0], e.target.value]) as [string, string] })}
                 />
               </label>
             ))}
+            <OpponentPicker label="Player 2 is played by" value={setup.computer} onChange={(v) => saveSetup({ ...setup, computer: v })} />
             <label>
               Goes first
               <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
@@ -332,7 +355,9 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
   const view = table.view;
   const finished = view.status.type === "finished" ? view.status : null;
   // Hotseat: the device must change hands before anything private is shown.
-  const handOver = !developer && !finished && (table.toAct !== seat || !revealed);
+  // Against the computer the person keeps the device: no hand-over.
+  const vsComputer = humanSeat(table) !== null;
+  const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
   const ctx: TableCtx = {
     snap,
@@ -458,6 +483,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
         </Notice>
       )}
+      <ComputerStatus table={table} busy={busy} name={nameOf} />
       {table.error && !handOver && <Notice kind="error">{table.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
 
@@ -489,6 +515,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
               </div>
             )}
             {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it. Drag a card from your hand onto a zone to play it.</p>}
+            <ComputerStudy table={table} />
             <section className="panel" aria-label="Match log">
               <h3>Log</h3>
               <ol className="plain-list small bench-log" reversed>

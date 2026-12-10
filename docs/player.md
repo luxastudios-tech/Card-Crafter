@@ -20,7 +20,8 @@ cardforge-core         player::Library, publish, engine
   shows who published it, then offers Install, Update, or says why it is
   refused. Remove takes a game out of the library and keeps the player's
   decks for it.
-- **A game**: Play (the hotseat table with the hand-over screen; developer
+- **A game**: Play (the hotseat table with the hand-over screen, or against
+  the computer at Easy, Medium or Hard, see [ai.md](ai.md); developer
   testing is not available) and Decks (premade decks, read-only, and, when
   the game allows it, the player's own decks with a search-and-count
   editor and the game's deck rules), and, for games with card packs, Open

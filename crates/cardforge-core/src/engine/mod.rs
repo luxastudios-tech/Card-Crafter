@@ -13,6 +13,7 @@
 
 mod abilities;
 pub mod actions;
+pub mod ai;
 pub mod bench;
 mod conditions;
 mod def;
@@ -88,6 +89,10 @@ pub struct Seat {
     /// Identifies the player online (Phase 8). Unused in local play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The computer plays this seat, at this level. The engine itself
+    /// ignores it: the AI sends ordinary commands (see `engine::ai`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai: Option<ai::AiLevel>,
 }
 
 /// Whether `index` is the phase in which the turn's cards are drawn.
@@ -306,6 +311,11 @@ impl Game {
                 })?;
         }
         Ok(g)
+    }
+
+    /// The shared game definition (cheap to clone).
+    pub fn def_arc(&self) -> Arc<GameDef> {
+        self.def.clone()
     }
 
     pub fn def(&self) -> &GameDef {

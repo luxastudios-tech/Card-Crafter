@@ -507,6 +507,20 @@ pub fn test_match_command(
     with_bench(&state, |b, _| b.apply(player, command, viewer))
 }
 
+/// Let the computer make its next move in the test match (when a computer
+/// seat has to act). Thinking runs off the main thread.
+#[tauri::command]
+pub async fn test_match_ai_step(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let job = with_bench(&state, |b, _| Ok(b.ai_job()))?;
+    let Some(job) = job else {
+        return with_bench(&state, |b, _| b.view(viewer, None));
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
+    with_bench(&state, |b, _| b.ai_apply(decision, viewer))
+}
+
 /// Start the match again with the same decks and seed, using the project as it is now.
 #[tauri::command]
 pub fn restart_test_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
@@ -623,6 +637,24 @@ pub fn table_match_command(
         if v.error.is_none() {
             save_table(b, p);
         }
+        Ok(v)
+    })
+}
+
+/// Let the computer make its next move on the table (when a computer seat
+/// has to act). Thinking runs off the main thread.
+#[tauri::command]
+pub async fn table_ai_step(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let job = with_table(&state, |b, _| Ok(b.ai_job()))?;
+    let Some(job) = job else {
+        return with_table(&state, |b, _| b.view(viewer, None));
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
+    with_table(&state, |b, p| {
+        let v = b.ai_apply(decision, viewer)?;
+        save_table(b, p);
         Ok(v)
     })
 }

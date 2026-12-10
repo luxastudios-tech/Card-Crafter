@@ -1,0 +1,1314 @@
+//! The computer opponent. It plays any game made in CardForge, because it
+//! knows no game rules of its own: it reads the game's rules (win
+//! conditions, state checks, resources, costs and card stats) to decide what
+//! a good position is, then tries its legal moves on a copy of the match and
+//! keeps the best one. Every move it sends is an ordinary command, checked
+//! by the engine like a person's.
+//!
+//! Fair play: before thinking, the AI makes a "belief" copy of the match in
+//! which every card it may not see (the opponent's hand, both decks) is
+//! shuffled among the unseen cards of the same player, and the random
+//! generator is scrambled. It plans on that copy, so it never learns the
+//! opponent's hand, the order of a deck or the result of a coin flip.
+//!
+//! Levels: Easy looks one move ahead and plays loosely; Medium plans several
+//! moves of its turn and expects the opponent's best choices (blocks,
+//! targets); Hard searches deeper, races the win conditions and checks
+//! the opponent's likely reply to its plan. See docs/ai.md.
+
+use super::def::GameDef;
+use super::types::*;
+use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
+use crate::setup::ability::Trigger;
+use crate::setup::model::{
+    Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+/// How well the computer plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum AiLevel {
+    Easy,
+    #[default]
+    Medium,
+    Hard,
+}
+
+impl AiLevel {
+    pub fn name(self) -> &'static str {
+        match self {
+            AiLevel::Easy => "Easy",
+            AiLevel::Medium => "Medium",
+            AiLevel::Hard => "Hard",
+        }
+    }
+}
+
+/// How much thinking each level does.
+#[derive(Debug, Clone)]
+struct Settings {
+    /// Moves of its own turn it plans ahead.
+    depth: u32,
+    /// Moves it looks further into at each step.
+    beam: usize,
+    /// Most simulated commands for one decision.
+    sims: usize,
+    /// Most thinking time for one decision.
+    time: Duration,
+    /// Random spread added to every score (Easy).
+    noise: f64,
+    /// Chance of playing a random legal move instead of the best (Easy).
+    blunder: f64,
+    /// Expect opponents to answer their choices (blocks, targets) as well as
+    /// they can. Off: assume they pick the first option.
+    smart_opponent: bool,
+    /// Play out the opponent's likely next turn for the best plans.
+    reply: bool,
+    /// How much it values pushing the opponent toward losing, against
+    /// keeping itself safe (1 = equal).
+    aggression: f64,
+    /// Most mulligans it takes.
+    mulligans: u32,
+    /// How much it counts cards that can hit a player directly as damage
+    /// already on the way (0 = ignore them).
+    pressure: f64,
+    /// How much better than doing nothing a move must look.
+    margin: f64,
+}
+
+impl Settings {
+    fn for_level(level: AiLevel) -> Settings {
+        let mut x = Self::base(level);
+        // Developer tuning only: `CF_AI_HARD="depth=5,beam=6,reply=1,aggr=1.2,pressure=0.6"`
+        // overrides Hard's settings for comparison runs (`profile_levels`).
+        if level == AiLevel::Hard {
+            if let Ok(v) = std::env::var("CF_AI_HARD") {
+                for kv in v.split(',') {
+                    let mut it = kv.split('=');
+                    let (k, val) = (it.next().unwrap_or(""), it.next().unwrap_or("0"));
+                    match k {
+                        "reply" => x.reply = val == "1",
+                        "depth" => x.depth = val.parse().unwrap(),
+                        "beam" => x.beam = val.parse().unwrap(),
+                        "aggr" => x.aggression = val.parse().unwrap(),
+                        "pressure" => x.pressure = val.parse().unwrap(),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        x
+    }
+
+    fn base(level: AiLevel) -> Settings {
+        match level {
+            AiLevel::Easy => Settings {
+                depth: 1,
+                beam: 0,
+                sims: 400,
+                time: Duration::from_secs(3),
+                noise: 0.6,
+                blunder: 0.12,
+                smart_opponent: false,
+                reply: false,
+                aggression: 0.9,
+                mulligans: 0,
+                margin: 0.05,
+                pressure: 0.0,
+            },
+            AiLevel::Medium => Settings {
+                depth: 3,
+                beam: 4,
+                sims: 3_000,
+                time: Duration::from_secs(10),
+                noise: 0.0,
+                blunder: 0.0,
+                smart_opponent: true,
+                reply: false,
+                aggression: 1.0,
+                mulligans: 1,
+                margin: 0.02,
+                pressure: 0.3,
+            },
+            AiLevel::Hard => Settings {
+                depth: 4,
+                beam: 5,
+                sims: 12_000,
+                time: Duration::from_secs(25),
+                noise: 0.0,
+                blunder: 0.0,
+                smart_opponent: true,
+                reply: true,
+                aggression: 1.35,
+                mulligans: 2,
+                margin: 0.01,
+                pressure: 0.6,
+            },
+        }
+    }
+}
+
+/// A goal read from a win condition.
+#[derive(Debug, Clone)]
+enum Goal {
+    /// Lose when the resource is at or below `value`; `span` is how far it
+    /// starts from there.
+    KeepAbove { resource: String, value: i64, span: f64 },
+    /// Win when the resource reaches `value`, starting from `start`.
+    Reach { resource: String, value: i64, start: i64 },
+    /// Lose when drawing from an empty zone.
+    KeepCards { zone: String },
+    /// Most of the resource when the turn limit is reached wins.
+    Lead { resource: String, turns: u32 },
+    /// A condition win (or loss) rule.
+    Condition { condition: Condition, win: bool },
+}
+
+/// What the AI learned about the game before the match ("studying"): its
+/// goals, what each card stat means, and what each card is worth.
+#[derive(Debug, Clone)]
+pub struct AiProfile {
+    goals: Vec<Goal>,
+    /// Number fields that keep a card alive (state checks, damage targets).
+    life_fields: HashSet<String>,
+    /// Number fields used as amounts (attack-like stats).
+    power_fields: HashSet<String>,
+    /// Value of each card from its costs and abilities, before stats.
+    card_base: HashMap<String, f64>,
+    /// Average worth of a card in the decks (for cards it cannot see).
+    average_card: f64,
+    /// Card stats that damage a goal resource directly (an attack on the
+    /// player), by resource: the AI counts them as pressure on that goal.
+    face_fields: HashMap<String, HashSet<String>>,
+    /// Weight of one unit of each spendable resource.
+    resource_weight: HashMap<String, f64>,
+    /// Share of cards that cost nothing (lands, sources), per deck.
+    free_share: Vec<f64>,
+    /// Plain summary of what it learned, for the test bench.
+    pub summary: Vec<String>,
+}
+
+/// Score of a won match; earlier wins score a little higher.
+const WIN: f64 = 10_000.0;
+/// How much a whole goal (from safe to lost) is worth, in cards.
+const GOAL_WEIGHT: f64 = 12.0;
+/// A card in hand, in cards.
+const HAND_CARD: f64 = 0.9;
+
+impl AiProfile {
+    /// Read the rules and the decks in the match.
+    pub fn study(def: &GameDef, decks: &[Vec<String>]) -> AiProfile {
+        let mut summary = vec![];
+        let mut goals = vec![];
+        let mut goal_resources = HashSet::new();
+        for w in &def.rules.win_conditions {
+            match w {
+                WinCondition::ResourceAtOrBelow { resource_id, value } => {
+                    let start = def
+                        .resource(resource_id)
+                        .map(|r| r.data.starting_value)
+                        .unwrap_or(0);
+                    let span = ((start - value) as f64).max(1.0);
+                    goals.push(Goal::KeepAbove {
+                        resource: resource_id.clone(),
+                        value: *value,
+                        span,
+                    });
+                    goal_resources.insert(resource_id.clone());
+                    summary.push(format!(
+                        "Bring the opponent's {} to {} or less, and keep its own above it.",
+                        def.resource_name(resource_id),
+                        value
+                    ));
+                }
+                WinCondition::ResourceAtOrAbove { resource_id, value } => {
+                    let start = def
+                        .resource(resource_id)
+                        .map(|r| r.data.starting_value)
+                        .unwrap_or(0);
+                    goals.push(Goal::Reach {
+                        resource: resource_id.clone(),
+                        value: *value,
+                        start,
+                    });
+                    goal_resources.insert(resource_id.clone());
+                    summary.push(format!(
+                        "Reach {} {} first.",
+                        value,
+                        def.resource_name(resource_id)
+                    ));
+                }
+                WinCondition::EmptyZoneDraw { zone } => {
+                    goals.push(Goal::KeepCards { zone: zone.clone() });
+                    summary.push(format!(
+                        "Do not run out of cards in the {}.",
+                        def.zone_name(zone)
+                    ));
+                }
+                WinCondition::TurnLimit { turns, resource_id } => {
+                    if let Some(r) = resource_id {
+                        goals.push(Goal::Lead {
+                            resource: r.clone(),
+                            turns: *turns,
+                        });
+                        goal_resources.insert(r.clone());
+                        summary.push(format!(
+                            "Have the most {} after {} turns.",
+                            def.resource_name(r),
+                            turns
+                        ));
+                    }
+                }
+                WinCondition::Condition {
+                    condition, result, ..
+                } => {
+                    let win = *result == crate::setup::model::WinResult::Win;
+                    goals.push(Goal::Condition {
+                        condition: condition.clone(),
+                        win,
+                    });
+                    summary.push(if win {
+                        "Work toward the game's win condition.".into()
+                    } else {
+                        "Stay clear of the game's losing condition.".into()
+                    });
+                }
+                WinCondition::Custom { .. } => {
+                    summary.push(
+                        "A win condition written in words cannot be read; it plays for board strength there."
+                            .into(),
+                    );
+                }
+            }
+        }
+        if goals.is_empty() {
+            summary.push("The game has no win condition it can read; it plays for board strength.".into());
+        }
+
+        // What the stats mean: fields that state checks remove cards by, or
+        // that damage lowers, keep cards alive; fields used as amounts are
+        // their strength.
+        let mut life_fields: HashSet<String> =
+            def.rules.state_checks.iter().map(|c| c.field.clone()).collect();
+        let mut power_fields = HashSet::new();
+        let mut face_fields: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut scan = |v: &serde_json::Value| {
+            collect_fields(v, &mut life_fields, &mut power_fields);
+            collect_face(v, &mut face_fields);
+        };
+        for (_, t) in def.card_types.values() {
+            for a in &t.abilities {
+                if let Ok(v) = serde_json::to_value(a) {
+                    scan(&v);
+                }
+            }
+        }
+        for list in def.card_abilities.values() {
+            for a in list {
+                if let Ok(v) = serde_json::to_value(a) {
+                    scan(&v);
+                }
+            }
+        }
+        for (_, _, k) in &def.keywords {
+            if let Ok(v) = serde_json::to_value(k) {
+                scan(&v);
+            }
+        }
+        power_fields.retain(|f| !life_fields.contains(f));
+        if !life_fields.is_empty() {
+            summary.push(format!(
+                "Cards stay alive by: {}.",
+                life_fields.iter().cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        for (r, fields) in &face_fields {
+            summary.push(format!(
+                "Cards can hit {} directly with: {}.",
+                def.resource_name(r),
+                fields.iter().cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        if !power_fields.is_empty() {
+            summary.push(format!(
+                "Cards hit with: {}.",
+                power_fields.iter().cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+
+        // What each card is worth before its stats: its total cost (the
+        // creator's own sense of how strong it is) and its abilities.
+        let mut card_base = HashMap::new();
+        let mut costs_by_resource: HashMap<String, Vec<i64>> = HashMap::new();
+        for (id, card) in &def.cards {
+            let mut cost = 0i64;
+            for r in &def.resources {
+                let c = def.cost_of(card, &r.id);
+                if c > 0 {
+                    costs_by_resource.entry(r.id.clone()).or_default().push(c);
+                }
+                cost += c;
+            }
+            cost += def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>();
+            let abilities = def.card_abilities.get(id).map(|a| a.len()).unwrap_or(0);
+            let base = 1.0 + 0.45 * cost as f64 + 0.3 * abilities as f64;
+            card_base.insert(id.clone(), base);
+        }
+        let mut resource_weight = HashMap::new();
+        for r in &def.resources {
+            if goal_resources.contains(&r.id) {
+                continue;
+            }
+            // A unit of a currency is worth about what it buys.
+            let w = costs_by_resource
+                .get(&r.id)
+                .filter(|c| !c.is_empty())
+                .map(|_| 0.15)
+                .unwrap_or(0.05);
+            resource_weight.insert(r.id.clone(), w);
+        }
+        let mut total = 0.0;
+        let mut n = 0.0;
+        let mut free_share = vec![];
+        for deck in decks {
+            let mut free = 0.0;
+            for c in deck {
+                total += card_base.get(c).copied().unwrap_or(1.0);
+                n += 1.0;
+                if def
+                    .cards
+                    .get(c)
+                    .is_some_and(|card| total_cost(def, card) == 0)
+                {
+                    free += 1.0;
+                }
+            }
+            free_share.push(if deck.is_empty() { 0.0 } else { free / deck.len() as f64 });
+        }
+        let average_card = if n > 0.0 { total / n } else { 1.5 };
+        summary.push(format!(
+            "Studied {} cards in the decks (average worth {:.1}).",
+            n as usize, average_card
+        ));
+        AiProfile {
+            goals,
+            life_fields,
+            power_fields,
+            card_base,
+            face_fields,
+            average_card,
+            resource_weight,
+            free_share,
+            summary,
+        }
+    }
+}
+
+fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64 {
+    def.resources.iter().map(|r| def.cost_of(card, &r.id)).sum::<i64>()
+        + def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>()
+}
+
+/// Find damage to a player's resource whose amount is a card stat
+/// ("deal damage equal to this card's Attack to the opponent").
+fn collect_face(v: &serde_json::Value, out: &mut HashMap<String, HashSet<String>>) {
+    match v {
+        serde_json::Value::Object(m) => {
+            if m.get("effect").and_then(|e| e.as_str()) == Some("cardforge.damage") {
+                let p = m.get("params");
+                let r = p.and_then(|p| p.get("resource")).and_then(|r| r.as_str());
+                let f = p
+                    .and_then(|p| p.get("amount"))
+                    .and_then(|a| a.get("$field"))
+                    .and_then(|f| f.as_str());
+                if let (Some(r), Some(f)) = (r, f) {
+                    out.entry(r.to_string()).or_default().insert(f.to_string());
+                }
+            }
+            for x in m.values() {
+                collect_face(x, out);
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for x in a {
+                collect_face(x, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Find stats used by abilities: `{"$field": x}` amounts are strength, and
+/// the `field` a damage effect lowers keeps cards alive.
+fn collect_fields(v: &serde_json::Value, life: &mut HashSet<String>, power: &mut HashSet<String>) {
+    match v {
+        serde_json::Value::Object(m) => {
+            if let Some(f) = m.get("$field").and_then(|f| f.as_str()) {
+                power.insert(f.to_string());
+            }
+            if m.get("effect").and_then(|e| e.as_str()) == Some("cardforge.damage") {
+                if let Some(f) = m
+                    .get("params")
+                    .and_then(|p| p.get("field"))
+                    .and_then(|f| f.as_str())
+                {
+                    life.insert(f.to_string());
+                }
+            }
+            for x in m.values() {
+                collect_fields(x, life, power);
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for x in a {
+                collect_fields(x, life, power);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A computer player in one seat.
+#[derive(Debug, Clone)]
+pub struct AiPlayer {
+    pub player: usize,
+    pub level: AiLevel,
+    pub profile: std::sync::Arc<AiProfile>,
+    /// Stop thinking after the level's time limit (on by default). Off, only
+    /// the number of simulated steps limits it, so the same match always
+    /// gives the same move even on a slow machine (tests).
+    pub time_limit: bool,
+}
+
+/// What the AI decided, with a short reason (shown on the test bench).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiMove {
+    pub command: Command,
+    pub reason: String,
+}
+
+impl AiPlayer {
+    pub fn new(def: &GameDef, player: usize, level: AiLevel, decks: &[Vec<String>]) -> AiPlayer {
+        AiPlayer {
+            player,
+            level,
+            profile: std::sync::Arc::new(AiProfile::study(def, decks)),
+            time_limit: true,
+        }
+    }
+
+    /// Whether this player has to act now (choose, respond or take a turn).
+    pub fn to_act(&self, s: &MatchState) -> bool {
+        if s.status != Status::Playing {
+            return false;
+        }
+        if let Some(c) = &s.choice {
+            return c.player == self.player;
+        }
+        if let Some(p) = &s.priority {
+            return p.player == self.player;
+        }
+        s.active_player == self.player
+    }
+
+    /// The next command for this player, or `None` when it is not their
+    /// move. Deterministic: the same match always gives the same move.
+    pub fn choose(&self, game: &Game) -> Option<AiMove> {
+        self.choose_in(game.def(), game.state())
+    }
+
+    /// Like [`AiPlayer::choose`], on a match state.
+    pub fn choose_in(&self, def: &GameDef, s: &MatchState) -> Option<AiMove> {
+        if !self.to_act(s) {
+            return None;
+        }
+        let mut t = Thinker::new(def, self, s);
+        Some(t.decide(s))
+    }
+}
+
+/// One decision's worth of thinking.
+struct Thinker<'a> {
+    def: &'a GameDef,
+    me: usize,
+    prof: &'a AiProfile,
+    set: Settings,
+    sims: usize,
+    started: Instant,
+    rng: u64,
+}
+
+impl<'a> Thinker<'a> {
+    fn new(def: &'a GameDef, ai: &'a AiPlayer, s: &MatchState) -> Thinker<'a> {
+        let salt = 0xA1_C0FF_EE00_u64 ^ (ai.player as u64) << 56 ^ s.log.len() as u64;
+        Thinker {
+            def,
+            me: ai.player,
+            prof: &ai.profile,
+            set: {
+                let mut set = Settings::for_level(ai.level);
+                if !ai.time_limit {
+                    set.time = Duration::MAX;
+                }
+                set
+            },
+            sims: 0,
+            started: Instant::now(),
+            rng: rng::seed(s.rng ^ salt),
+        }
+    }
+
+    fn out_of_budget(&self) -> bool {
+        self.sims >= self.set.sims || self.started.elapsed() >= self.set.time
+    }
+
+    fn random(&mut self) -> f64 {
+        (rng::next(&mut self.rng) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    // ------------------------------------------------------------ simulation
+
+    /// Run a command on a copy of the state, as `Game::apply` would.
+    fn step(&mut self, s: &MatchState, player: usize, cmd: &Command) -> Option<MatchState> {
+        if s.status != Status::Playing {
+            return None;
+        }
+        self.sims += 1;
+        let mut r = Runner::new(self.def, s.clone());
+        r.command(player, cmd).ok()?;
+        r.after_action();
+        Some(r.s)
+    }
+
+    /// Carry a simulated state forward until the AI has a free decision or
+    /// nothing is waiting: everyone passes response windows, the AI picks its
+    /// best choice and opponents the choice worst for the AI.
+    fn settle(&mut self, mut s: MatchState, depth: u32) -> MatchState {
+        for _ in 0..40 {
+            if s.status != Status::Playing {
+                break;
+            }
+            if let Some(c) = s.choice.clone() {
+                let opts = option_sets(&c);
+                if opts.is_empty() {
+                    break;
+                }
+                let pick = if c.player == self.me {
+                    if depth == 0 || self.out_of_budget() {
+                        opts[0].clone()
+                    } else {
+                        self.best_choice(&s, &c, &opts, depth - 1).0
+                    }
+                } else if self.set.smart_opponent && !self.out_of_budget() {
+                    self.worst_choice(&s, &c, &opts)
+                } else {
+                    opts[0].clone()
+                };
+                match self.step(&s, c.player, &Command::Choose { options: pick }) {
+                    Some(n) => s = n,
+                    None => break,
+                }
+                continue;
+            }
+            if let Some(p) = s.priority.clone() {
+                match self.step(&s, p.player, &Command::Pass) {
+                    Some(n) => {
+                        s = n;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
+            break;
+        }
+        s
+    }
+
+    /// The AI's best answer to a choice it makes.
+    fn best_choice(
+        &mut self,
+        s: &MatchState,
+        c: &PendingChoice,
+        opts: &[Vec<usize>],
+        depth: u32,
+    ) -> (Vec<usize>, f64) {
+        let mut best = (opts[0].clone(), f64::NEG_INFINITY);
+        for o in opts {
+            if self.out_of_budget() && best.1 > f64::NEG_INFINITY {
+                break;
+            }
+            let Some(n) = self.step(s, c.player, &Command::Choose { options: o.clone() }) else {
+                continue;
+            };
+            let n = self.settle(n, depth);
+            let v = self.eval(&n);
+            if v > best.1 {
+                best = (o.clone(), v);
+            }
+        }
+        best
+    }
+
+    /// The opponent's answer that is worst for the AI.
+    fn worst_choice(&mut self, s: &MatchState, c: &PendingChoice, opts: &[Vec<usize>]) -> Vec<usize> {
+        let mut worst = (opts[0].clone(), f64::INFINITY);
+        for o in opts {
+            if self.out_of_budget() {
+                break;
+            }
+            let Some(n) = self.step(s, c.player, &Command::Choose { options: o.clone() }) else {
+                continue;
+            };
+            let n = self.settle(n, 0);
+            let v = self.eval(&n);
+            if v < worst.1 {
+                worst = (o.clone(), v);
+            }
+        }
+        worst.0
+    }
+
+    /// A copy of the match with everything the AI may not see shuffled among
+    /// the unseen cards of the same player, and a scrambled random
+    /// generator, so planning on it reveals nothing hidden.
+    fn belief(&mut self, s: &MatchState) -> MatchState {
+        let mut b = s.clone();
+        b.rng = rng::seed(rng::next(&mut self.rng));
+        // The log is only read for triggers not yet looked at; dropping the
+        // rest makes every simulated step much cheaper.
+        b.log = b.log.split_off(b.scanned.min(b.log.len()));
+        b.scanned = 0;
+        let keep: HashSet<InstanceId> = s
+            .choice
+            .iter()
+            .flat_map(|c| c.options.iter())
+            .filter_map(|o| match o {
+                TargetValue::Card { instance } => Some(*instance),
+                _ => None,
+            })
+            .collect();
+        let mut groups: BTreeMap<usize, Vec<InstanceId>> = BTreeMap::new();
+        for (id, inst) in &s.instances {
+            let zone = &s.zones[inst.zone];
+            let role = self.def.zone(&zone.zone_id).map(|z| z.role);
+            if role == Some(ZoneRole::Play)
+                || keep.contains(id)
+                || inst.token
+                || !inst.overrides.is_empty()
+                || !inst.modifiers.is_empty()
+                || inst.attached_to.is_some()
+                || view::visible(self.def, s, *id, Viewer::Player(self.me))
+            {
+                continue;
+            }
+            groups.entry(inst.owner).or_default().push(*id);
+        }
+        for ids in groups.values() {
+            let mut cards: Vec<String> = ids.iter().map(|i| s.instances[i].card_id.clone()).collect();
+            // Sorted first, so the result does not depend on the real order.
+            cards.sort();
+            rng::shuffle(&mut self.rng, &mut cards);
+            for (id, card) in ids.iter().zip(cards) {
+                if let Some(i) = b.instances.get_mut(id) {
+                    i.card_id = card;
+                }
+            }
+        }
+        b
+    }
+
+    // ------------------------------------------------------------ candidates
+
+    /// Commands worth trying in a free decision. Many are refused by the
+    /// engine; those are dropped when simulated.
+    fn candidates(&self, s: &MatchState) -> Vec<Command> {
+        let p = self.me;
+        let mut out = vec![];
+        for id in playable_sources(self.def, s, p) {
+            let Some(inst) = s.instances.get(&id) else { continue };
+            let Some(card) = self.def.cards.get(&inst.card_id) else { continue };
+            let faces: &[bool] = match values::play_face(self.def, inst) {
+                PlayFace::Up => &[false],
+                PlayFace::Down => &[true],
+                PlayFace::Choice => &[false, true],
+            };
+            for z in self.def.play_zones(card) {
+                for &face_down in faces {
+                    out.push(Command::PlayCard {
+                        instance: id,
+                        zone: Some(z.clone()),
+                        onto: None,
+                        payment: vec![],
+                        pool_payment: BTreeMap::new(),
+                        face_down,
+                    });
+                }
+            }
+        }
+        for inst in s.instances.values().filter(|i| i.controller == p) {
+            for h in values::usable_abilities(self.def, inst) {
+                if matches!(h.ability.trigger, Trigger::Activated { .. }) {
+                    out.push(Command::Activate {
+                        instance: inst.id,
+                        ability: h.ability.id.clone(),
+                        payment: vec![],
+                        pool_payment: BTreeMap::new(),
+                    });
+                }
+            }
+            if inst.face_down && self.def.rules.face_down.reveal {
+                out.push(Command::Reveal { instance: inst.id });
+            }
+        }
+        if s.priority.is_some() {
+            return out;
+        }
+        if super::manual_draws_left(self.def, s) > 0 {
+            out.push(Command::DrawCard);
+        }
+        if let Some(max) = self.def.rules.turn.max_hand_size {
+            let hand: Vec<InstanceId> = s
+                .zones
+                .iter()
+                .find(|z| z.zone_id == self.def.hand_zone && z.owner == Some(p))
+                .map(|z| z.cards.clone())
+                .unwrap_or_default();
+            if hand.len() > max as usize {
+                out.extend(hand.into_iter().map(|instance| Command::Discard { instance }));
+            }
+        }
+        out.push(Command::NextPhase);
+        out
+    }
+
+    /// Simulate every candidate; keep those the engine accepts.
+    fn expand(&mut self, s: &MatchState, depth: u32) -> Vec<(Command, MatchState, f64)> {
+        let mut out = vec![];
+        for cmd in self.candidates(s) {
+            if self.out_of_budget() && !out.is_empty() {
+                break;
+            }
+            let Some(n) = self.step(s, self.me, &cmd) else { continue };
+            let n = self.settle(n, depth.min(1));
+            let v = self.eval(&n);
+            out.push((cmd, n, v));
+        }
+        out.sort_by(|a, b| b.2.total_cmp(&a.2));
+        out
+    }
+
+    /// Whether it is the AI's own turn with nothing waiting.
+    fn free_turn(&self, s: &MatchState) -> bool {
+        s.status == Status::Playing
+            && s.choice.is_none()
+            && s.priority.is_none()
+            && s.mulligan.is_none()
+            && s.active_player == self.me
+            && s.next_turn.is_none()
+    }
+
+    /// The best value reachable by continuing the turn from `s` (stopping
+    /// is always allowed), with the state at the end of that plan.
+    fn search(&mut self, s: MatchState, depth: u32) -> (f64, MatchState) {
+        let here = self.eval(&s);
+        if depth == 0 || self.out_of_budget() || !self.free_turn(&s) {
+            return (here, s);
+        }
+        let turn = s.turn;
+        let kids = self.expand(&s, depth);
+        let mut best = (here, s);
+        for (_, n, v) in kids.into_iter().take(self.set.beam.max(1)) {
+            if self.out_of_budget() {
+                if v > best.0 {
+                    best = (v, n);
+                }
+                break;
+            }
+            let r = if n.turn == turn { self.search(n, depth - 1) } else { (v, n) };
+            if r.0 > best.0 {
+                best = r;
+            }
+        }
+        best
+    }
+
+    /// Play out the end of the AI's turn and the opponent's likely turn
+    /// (playing as well as the AI would at Easy level, on the belief copy).
+    fn reply(&mut self, s: &MatchState) -> f64 {
+        let mut s = s.clone();
+        if self.free_turn(&s) {
+            match self.step(&s, self.me, &Command::EndTurn) {
+                Some(n) => s = self.settle(n, 0),
+                None => return self.eval(&s),
+            }
+        }
+        let me = self.me;
+        for _ in 0..25 {
+            if s.status != Status::Playing || self.out_of_budget() {
+                break;
+            }
+            let actor = s.active_player;
+            if actor == me || s.choice.is_some() || s.priority.is_some() {
+                // Choices and response windows (or the AI's turn again).
+                if actor == me && s.choice.is_none() && s.priority.is_none() {
+                    break;
+                }
+                let n = self.settle(s.clone(), 0);
+                if n == s {
+                    break;
+                }
+                s = n;
+                continue;
+            }
+            // The opponent's best single move, scored from their side.
+            self.me = actor;
+            let here = self.eval(&s);
+            let best = self.expand(&s, 0).into_iter().next();
+            self.me = me;
+            match best {
+                Some((_, n, v)) if v > here + 0.05 => s = n,
+                _ => {
+                    let stop = if s.priority.is_some() { Command::Pass } else { Command::EndTurn };
+                    match self.step(&s, actor, &stop) {
+                        Some(n) => s = self.settle(n, 0),
+                        None => break,
+                    }
+                    if stop == Command::EndTurn {
+                        break;
+                    }
+                }
+            }
+        }
+        self.eval(&s)
+    }
+
+    // ------------------------------------------------------------ decisions
+
+    fn decide(&mut self, real: &MatchState) -> AiMove {
+        if let Some(c) = real.choice.clone() {
+            return self.decide_choice(real, &c);
+        }
+        let s = self.belief(real);
+        let responding = s.priority.is_some();
+        let here = self.eval(&s);
+        let depth = if responding { 1 } else { self.set.depth };
+        let mut scored: Vec<(Command, f64, MatchState)> = vec![];
+        let kids = self.expand(&s, depth);
+        let n_kids = kids.len();
+        for (i, (cmd, n, v)) in kids.into_iter().enumerate() {
+            let deep = !responding && i < self.set.beam.max(1) && !self.out_of_budget();
+            let (v, end) = if deep && n.turn == s.turn {
+                self.search(n, depth.saturating_sub(1))
+            } else {
+                (v, n)
+            };
+            scored.push((cmd, v, end));
+        }
+        let _ = n_kids;
+        // Hard: check the opponent's answer to the best plans.
+        if self.set.reply && !responding {
+            scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+            scored.truncate(3);
+            let stop = self.reply(&s);
+            for i in 0..scored.len() {
+                if self.out_of_budget() {
+                    scored.truncate(i.max(1));
+                    break;
+                }
+                let r = self.reply(&scored[i].2.clone());
+                // Keep the plan's own score in the mix so a quiet reply
+                // never outweighs a clear gain.
+                scored[i].1 = 0.5 * r + 0.5 * scored[i].1;
+            }
+            let stop_mixed = 0.5 * stop + 0.5 * here;
+            return self.pick(scored, stop_mixed, responding);
+        }
+        self.pick(scored, here, responding)
+    }
+
+    /// Pick the best scored move, or stop (end the turn, or pass) when no
+    /// move beats doing nothing.
+    fn pick(&mut self, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+        if self.set.noise > 0.0 {
+            for x in scored.iter_mut() {
+                x.1 += (self.random() - 0.5) * 2.0 * self.set.noise;
+            }
+        }
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
+        if !scored.is_empty() && self.set.blunder > 0.0 && self.random() < self.set.blunder {
+            let i = (self.random() * scored.len() as f64) as usize;
+            let (cmd, _, _) = scored.swap_remove(i.min(scored.len() - 1));
+            return AiMove {
+                command: cmd,
+                reason: "a hunch".into(),
+            };
+        }
+        match scored.into_iter().next() {
+            Some((cmd, v, _)) if v > stop + self.set.margin => AiMove {
+                reason: format!("expects {:+.1}", v - stop),
+                command: cmd,
+            },
+            _ => AiMove {
+                command: stop_cmd,
+                reason: if responding {
+                    "nothing worth answering with".into()
+                } else {
+                    "nothing better to do this turn".into()
+                },
+            },
+        }
+    }
+
+    fn decide_choice(&mut self, real: &MatchState, c: &PendingChoice) -> AiMove {
+        if c.key == MULLIGAN_KEY {
+            return self.decide_mulligan(real, c);
+        }
+        let opts = option_sets(c);
+        if opts.is_empty() {
+            return AiMove {
+                command: Command::Choose { options: vec![] },
+                reason: "nothing to choose".into(),
+            };
+        }
+        let s = self.belief(real);
+        let depth = if self.set.depth > 1 { 2 } else { 0 };
+        let mut scored: Vec<(Vec<usize>, f64)> = vec![];
+        for o in &opts {
+            if self.out_of_budget() && !scored.is_empty() {
+                break;
+            }
+            let Some(n) = self.step(&s, self.me, &Command::Choose { options: o.clone() }) else {
+                continue;
+            };
+            let n = self.settle(n, depth);
+            let mut v = self.eval(&n);
+            if self.set.noise > 0.0 {
+                v += (self.random() - 0.5) * 2.0 * self.set.noise;
+            }
+            scored.push((o.clone(), v));
+        }
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let pick = scored.into_iter().next().map(|x| x.0).unwrap_or_else(|| opts[0].clone());
+        AiMove {
+            command: Command::Choose { options: pick },
+            reason: "best answer".into(),
+        }
+    }
+
+    /// Keep or mulligan: keep a hand it can start playing soon.
+    fn decide_mulligan(&mut self, real: &MatchState, c: &PendingChoice) -> AiMove {
+        let keep = AiMove {
+            command: Command::Choose { options: vec![0] },
+            reason: "keeps the hand".into(),
+        };
+        let taken = real
+            .mulligan
+            .as_ref()
+            .and_then(|m| m.taken.get(self.me).copied())
+            .unwrap_or(0);
+        if taken >= self.set.mulligans || c.labels.len() < 2 {
+            return keep;
+        }
+        let hand: Vec<&CardInstance> = real
+            .zones
+            .iter()
+            .find(|z| z.zone_id == self.def.hand_zone && z.owner == Some(self.me))
+            .map(|z| z.cards.iter().filter_map(|i| real.instances.get(i)).collect())
+            .unwrap_or_default();
+        if hand.is_empty() {
+            return keep;
+        }
+        let costs: Vec<i64> = hand
+            .iter()
+            .filter_map(|i| self.def.cards.get(&i.card_id))
+            .map(|card| total_cost(self.def, card))
+            .collect();
+        let early = costs.iter().filter(|&&c| c <= 3).count();
+        let free = costs.iter().filter(|&&c| c == 0).count();
+        let free_share = self.prof.free_share.get(self.me).copied().unwrap_or(0.0);
+        let mut bad = early < 2;
+        // Decks built on free source cards (lands): want a few, not all.
+        if free_share >= 0.25 {
+            let n = hand.len();
+            bad |= free == 0 || free == n || (n >= 5 && free + 1 >= n);
+        }
+        if bad {
+            AiMove {
+                command: Command::Choose { options: vec![1] },
+                reason: "this hand starts too slowly".into(),
+            }
+        } else {
+            keep
+        }
+    }
+
+    // ------------------------------------------------------------ evaluation
+
+    /// How good the state is for the AI, in roughly "cards" of advantage.
+    fn eval(&self, s: &MatchState) -> f64 {
+        if let Status::Finished { winners, .. } = &s.status {
+            return if winners.contains(&self.me) {
+                WIN - s.turn as f64
+            } else if winners.is_empty() {
+                -WIN / 2.0
+            } else {
+                -WIN + s.turn as f64
+            };
+        }
+        match s.players.get(self.me).and_then(|p| p.outcome.as_ref()) {
+            Some(Outcome::Won { .. }) => return WIN - s.turn as f64,
+            Some(Outcome::Lost { .. }) => return -WIN + s.turn as f64,
+            None => {}
+        }
+        let opponents: Vec<usize> = s
+            .players
+            .iter()
+            .filter(|p| p.index != self.me && p.outcome.is_none())
+            .map(|p| p.index)
+            .collect();
+        let mut v = self.side(s, self.me, false);
+        if !opponents.is_empty() {
+            let share = 1.0 / opponents.len() as f64;
+            for q in opponents {
+                v -= share * self.side(s, q, true);
+            }
+        }
+        v
+    }
+
+    /// One player's standing: progress on the goals plus what they have.
+    fn side(&self, s: &MatchState, q: usize, opponent: bool) -> f64 {
+        let def = self.def;
+        let p = &s.players[q];
+        let mut goals = 0.0;
+        for g in &self.prof.goals {
+            goals += match g {
+                Goal::KeepAbove { resource, value, span } => {
+                    let mut m = (p.resources.get(resource).copied().unwrap_or(0) - value) as f64;
+                    // Cards that can hit this resource directly threaten it.
+                    if self.set.pressure > 0.0 {
+                        m -= self.set.pressure * self.pressure(s, q, resource);
+                    }
+                    let x = (m / span).clamp(0.0, 1.5);
+                    // Concave: each point matters more when close to losing.
+                    GOAL_WEIGHT * x * (1.6 - 0.6 * x.min(1.0))
+                }
+                Goal::Reach { resource, value, start } => {
+                    let have = p.resources.get(resource).copied().unwrap_or(0);
+                    let x = ((have - start) as f64 / ((value - start) as f64).max(1.0)).clamp(0.0, 1.0);
+                    // Convex: the last steps to the goal matter most.
+                    GOAL_WEIGHT * x * (0.6 + 0.4 * x)
+                }
+                Goal::KeepCards { zone } => {
+                    let n = count_zone(s, zone, q);
+                    if n < 6 {
+                        -0.8 * (6 - n) as f64
+                    } else {
+                        0.0
+                    }
+                }
+                Goal::Lead { resource, turns } => {
+                    let have = p.resources.get(resource).copied().unwrap_or(0) as f64;
+                    let urgency = 0.2 + 2.0 * (s.turn as f64 / (*turns).max(1) as f64).min(1.0);
+                    have * urgency
+                }
+                Goal::Condition { condition, win } => {
+                    let x = self.progress(s, condition, q).clamp(0.0, 1.0);
+                    let w = GOAL_WEIGHT * 0.6 * x * (0.6 + 0.4 * x);
+                    if *win {
+                        w
+                    } else {
+                        -w
+                    }
+                }
+            };
+        }
+        if opponent {
+            goals *= self.set.aggression;
+        }
+
+        let mut stuff = 0.0;
+        let max_hand = def.rules.turn.max_hand_size.map(|m| m as usize).unwrap_or(usize::MAX);
+        for (zi, z) in s.zones.iter().enumerate() {
+            let role = def.zone(&z.zone_id).map(|d| d.role).unwrap_or_default();
+            match role {
+                ZoneRole::Play => {
+                    for id in &z.cards {
+                        let Some(i) = s.instances.get(id) else { continue };
+                        if i.controller != q || i.zone != zi {
+                            continue;
+                        }
+                        stuff += if i.face_down && i.controller != self.me {
+                            self.prof.average_card
+                        } else {
+                            self.card_value(i)
+                        };
+                    }
+                }
+                ZoneRole::Hand if z.owner == Some(q) => {
+                    stuff += HAND_CARD * z.cards.len().min(max_hand) as f64;
+                }
+                ZoneRole::Deck if z.owner == Some(q) => {
+                    stuff += 0.02 * z.cards.len() as f64;
+                }
+                _ => {}
+            }
+        }
+        for (r, n) in &p.resources {
+            if let Some(w) = self.prof.resource_weight.get(r) {
+                stuff += w * *n as f64;
+            }
+        }
+        stuff += 0.05 * p.pools.values().sum::<i64>() as f64;
+        goals + stuff
+    }
+
+    /// How much the other players' cards in play could take from `q`'s
+    /// resource with direct hits.
+    fn pressure(&self, s: &MatchState, q: usize, resource: &str) -> f64 {
+        let Some(fields) = self.prof.face_fields.get(resource) else {
+            return 0.0;
+        };
+        let mut total = 0i64;
+        for i in s.instances.values() {
+            if i.controller == q {
+                continue;
+            }
+            let role = self.def.zone(&s.zones[i.zone].zone_id).map(|z| z.role);
+            if role != Some(ZoneRole::Play) || i.face_down {
+                continue;
+            }
+            for f in fields {
+                total += values::number_value(self.def, i, f).unwrap_or(0).max(0);
+            }
+        }
+        total as f64
+    }
+
+    /// Worth of a card in play: its base worth and its stats now.
+    fn card_value(&self, i: &CardInstance) -> f64 {
+        let def = self.def;
+        let mut v = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
+        let mut fighter = false;
+        if let Some(card) = def.cards.get(&i.card_id) {
+            if let Some((_, t)) = def.card_types.get(&card.card_type_id) {
+                for f in &t.fields {
+                    if f.kind != FieldKind::Number {
+                        continue;
+                    }
+                    let Some(n) = values::number_value(def, i, &f.id) else { continue };
+                    let w = if self.prof.life_fields.contains(&f.id) {
+                        0.25
+                    } else if self.prof.power_fields.contains(&f.id) {
+                        fighter = true;
+                        0.3
+                    } else {
+                        0.05
+                    };
+                    v += w * n as f64;
+                }
+            }
+        }
+        // A tapped fighter cannot block or attack until it untaps.
+        if fighter && i.tapped {
+            v -= 0.15 * v.min(4.0);
+        }
+        v.max(0.2)
+    }
+
+    /// How close a player is to meeting a condition (0 to 1), for the
+    /// kinds of condition that can be measured.
+    fn progress(&self, s: &MatchState, c: &Condition, q: usize) -> f64 {
+        match c {
+            Condition::All { conditions } if !conditions.is_empty() => {
+                conditions.iter().map(|c| self.progress(s, c, q)).sum::<f64>() / conditions.len() as f64
+            }
+            Condition::Any { conditions } => conditions
+                .iter()
+                .map(|c| self.progress(s, c, q))
+                .fold(0.0, f64::max),
+            Condition::ResourceAtLeast { resource_id, amount } => {
+                let have = s.players[q].resources.get(resource_id).copied().unwrap_or(0);
+                have as f64 / (*amount).max(1) as f64
+            }
+            Condition::CardCount {
+                zone,
+                owner,
+                card_type_id,
+                element_id,
+                comparison: Comparison::AtLeast,
+                count,
+            } => {
+                let n = s
+                    .instances
+                    .values()
+                    .filter(|i| s.zones[i.zone].zone_id == *zone)
+                    .filter(|i| match owner {
+                        Owner::Mine => i.controller == q,
+                        Owner::Opponent => i.controller != q,
+                        Owner::Any => true,
+                    })
+                    .filter(|i| {
+                        card_type_id.as_ref().is_none_or(|t| {
+                            self.def.cards.get(&i.card_id).is_some_and(|c| &c.card_type_id == t)
+                        })
+                    })
+                    .filter(|i| {
+                        element_id
+                            .as_ref()
+                            .is_none_or(|e| values::elements(self.def, i).contains(e))
+                    })
+                    .count();
+                n as f64 / (*count).max(1) as f64
+            }
+            _ => 0.0,
+        }
+    }
+}
+
+/// Cards a player has in a zone.
+fn count_zone(s: &MatchState, zone: &str, q: usize) -> usize {
+    s.zones
+        .iter()
+        .filter(|z| z.zone_id == zone && z.owner == Some(q))
+        .map(|z| z.cards.len())
+        .sum()
+}
+
+/// Answers worth trying for a choice: nothing (when allowed), each single
+/// option, and the first options up to the most allowed.
+fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
+    let n = if c.labels.is_empty() { c.options.len() } else { c.labels.len() };
+    let min = c.min as usize;
+    let max = (c.max as usize).min(n);
+    let mut out: Vec<Vec<usize>> = vec![];
+    if min > n {
+        return out;
+    }
+    if min == 0 {
+        out.push(vec![]);
+    }
+    if min <= 1 && max >= 1 {
+        out.extend((0..n).take(24).map(|i| vec![i]));
+    }
+    if max >= 2 {
+        // Pairs of the first options, then the first `k` for larger counts.
+        if min <= 2 {
+            for a in 0..n.min(6) {
+                for b in a + 1..n.min(6) {
+                    out.push(vec![a, b]);
+                }
+            }
+        }
+        for k in min.max(3)..=max {
+            out.push((0..k).collect());
+        }
+    }
+    out.retain(|o| o.len() >= min && o.len() <= max);
+    out.dedup();
+    out
+}

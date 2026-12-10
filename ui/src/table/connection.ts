@@ -14,6 +14,8 @@ export interface MatchConnection {
   send(player: number, command: MatchCommand, viewer: Viewer, version?: number): Promise<BenchView>;
   restart(viewer: Viewer): Promise<BenchView>;
   end(): Promise<void>;
+  /** Let the computer make its next move (when a computer seat must act). */
+  aiStep(viewer: Viewer): Promise<BenchView>;
 }
 
 /** The game table's local match (hotseat or developer testing). */
@@ -23,6 +25,7 @@ export const tableConnection: MatchConnection = {
   send: (player, command, viewer, version) => api.tableMatchCommand(player, command, viewer, version),
   restart: (viewer) => api.restartTableMatch(viewer),
   end: () => api.endTableMatch(),
+  aiStep: (viewer) => api.tableAiStep(viewer),
 };
 
 /** The test bench's developer match. */
@@ -32,4 +35,5 @@ export const benchConnection: MatchConnection = {
   send: (player, command, viewer) => api.testMatchCommand(player, command, viewer),
   restart: (viewer) => api.restartTestMatch(viewer),
   end: () => api.endTestMatch(),
+  aiStep: (viewer) => api.testMatchAiStep(viewer),
 };

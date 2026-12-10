@@ -544,7 +544,8 @@ The **Test bench** is where you play both sides of a match yourself to try out y
 1. Pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
 2. Optionally set a **seed** (the same seed gives the same shuffles, so you can replay a situation) and who goes first.
 3. Tick **Allow decks that break the rules (testing)** if you want to try an unfinished deck.
-4. Click **Start match**.
+4. Optionally let the **computer** play a side ("Player 2 is played by: Computer (Medium)"), or both sides to watch two computers play your game. See [ai.md](ai.md).
+5. Click **Start match**.
 
 During the match:
 
@@ -555,6 +556,8 @@ During the match:
 - When a choice is needed (targets, "you may", "choose one"), it appears above the table.
 - **Waiting to resolve** shows the stack, and the **log** lists every event.
 - **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
+
+A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant.
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 
@@ -583,7 +586,8 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 **Game Studio** plays your game the way players will, on the table you designed.
 
 - **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
-- **Developer testing**: the same table with every test bench tool.
+- **Against the computer**: set **Player 2 is played by** to Computer (Easy, Medium or Hard). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, Medium plans its turn and expects your blocks, and Hard races for the win and plays around your likely reply. Details: [ai.md](ai.md).
+- **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
 Drag a card from your hand onto a zone to play it, or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
 
@@ -668,7 +672,7 @@ CardForge Player is a small separate program for playing published games. It has
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
-- **Play**: the same two-players-one-device table as Game Studio, with the hand-over screen between turns.
+- **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy, Medium or Hard).
 
 A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
 

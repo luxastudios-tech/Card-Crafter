@@ -117,7 +117,7 @@ The **Test bench** screen runs one developer match on the open project (`engine:
 - **Restart** replays the same cards and seed on the project as it is now, so edited cards and effects are picked up. **New match** returns to the setup.
 - Abilities that use a custom effect that cannot run are listed at the top, from the same report as the Effects screen.
 
-App commands: `start_test_match`, `test_match_view`, `test_match_command`, `restart_test_match`, `end_test_match`, `demo_decks`.
+App commands: `start_test_match`, `test_match_view`, `test_match_command`, `test_match_ai_step`, `restart_test_match`, `end_test_match`, `demo_decks`.
 
 ## The game table
 
@@ -130,7 +130,7 @@ App commands: `start_test_match`, `test_match_view`, `test_match_command`, `rest
 - A card dragged from a hand can be dropped on a zone it may be played to (the type's play zones, else play-role zones). The drop sends the same `playCard` command as the Play button; payment cards and "on top of" are still picked in the card details.
 - The turn bar lists the phases with the current one highlighted, with Next phase and End turn (only for the active player, and not while a choice or a response is pending), Concede, Restart and New match. Choices, the Respond panel, card details and the log sit beside the table, reusing the test bench pieces.
 
-App commands: `start_table_match`, `table_match_view`, `table_match_command`, `restart_table_match`, `end_table_match`, `saved_table_match`, `resume_table_match`, `discard_saved_table_match`.
+App commands: `start_table_match`, `table_match_view`, `table_match_command`, `table_ai_step`, `restart_table_match`, `end_table_match`, `saved_table_match`, `resume_table_match`, `discard_saved_table_match`.
 
 ## Ready for online play
 
@@ -140,6 +140,7 @@ The table is built so online play (Phase 8) can be added without changing it:
 - **Versions**: every view has `version` (accepted commands so far). The table sends it back with each command; `Game::apply_at` refuses a command chosen on an older view (`EngineError::Stale`) and changes nothing.
 - **Spectators**: `Viewer::Spectator` sees public zones only, no face-down cards, no choice options.
 - **Seats** are separate from decks (`MatchSetup.seats`: a name now, a player key online). Names show on the table; a seat with no name is "Player N".
+- **Computer seats**: `seats[i].ai` (`easy`, `medium`, `hard`) seats the computer opponent. The engine ignores it; `Bench` runs the AI, which sends ordinary commands (`table_ai_step`, `test_match_ai_step`). See [ai.md](ai.md).
 - **Records** carry `rulesVersion` (`ENGINE_RULES_VERSION`, bumped when old records would replay differently) and, for published games, `packageHash`.
 - **Leaders**: `MatchSetup.leaders` names each player's leader card (games with a leader rule; see [decks.md](decks.md)). It is placed in the leader rule's starting zone (else the hand) before the decks are shuffled, and `MatchState.leaders` remembers which instance it is. With "can be played from there" on, the leader can be played from that zone while it is in it; the player's playable cards include it. Views mark it with `leader: true`. Matches without leaders replay exactly as before.
 - **Always ask**: `MatchSetup.always_ask` turns auto-pass off for one match, so every player is asked at every response window (an online table can force this so a pause never reveals an empty hand).

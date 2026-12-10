@@ -1211,6 +1211,20 @@ export interface BenchView {
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
+  /** Seats the computer plays. */
+  ai?: AiSeat[];
+  /** The computer must act now; the screen asks it to with `aiStep`. */
+  aiToAct?: boolean;
+  /** The computer's last move, in words. */
+  aiNote?: string;
+}
+/** How well the computer plays. */
+export type AiLevel = "easy" | "medium" | "hard";
+export interface AiSeat {
+  player: number;
+  level: AiLevel;
+  /** What the computer read from the game's rules before the match. */
+  study: string[];
 }
 export interface BenchSetup {
   decks: string[][];
@@ -1219,7 +1233,7 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel }[];
   /** Ask at every response window even if the rules auto-pass. */
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */

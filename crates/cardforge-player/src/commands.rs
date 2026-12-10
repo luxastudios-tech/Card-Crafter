@@ -315,6 +315,24 @@ pub fn table_match_command(
     })
 }
 
+/// Let the computer make its next move (when a computer seat has to act).
+#[tauri::command]
+pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
+    let viewer = player_only(viewer);
+    let job = with_table(&state, |b, _| Ok(b.ai_job()))?;
+    let Some(job) = job else {
+        return with_table(&state, |b, _| b.view(viewer, None));
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
+    with_table(&state, |b, p| {
+        let v = b.ai_apply(decision, viewer)?;
+        save_table(b, p);
+        Ok(v)
+    })
+}
+
 #[tauri::command]
 pub fn restart_table_match(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
     let reg = registry(&state)?;

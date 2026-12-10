@@ -27,6 +27,8 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
+import { ComputerStatus, ComputerStudy, OpponentPicker, useComputerTurns } from "../table/computer";
+import type { AiLevel } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 interface SavedSetup {
@@ -36,9 +38,12 @@ interface SavedSetup {
   firstPlayer: string;
   /** Developer testing: start even when a deck breaks the deck rules. */
   allowInvalid: boolean;
+  /** The computer plays each seat at this level; empty: you do. */
+  computer: [AiLevel | "", AiLevel | ""];
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
+const asLevel = (x: unknown): AiLevel | "" => (x === "easy" || x === "medium" || x === "hard" ? x : "");
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -47,7 +52,8 @@ function loadSetup(projectId: string): SavedSetup {
     if (!raw) return EMPTY_SETUP;
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
-    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true };
+    const computer: [AiLevel | "", AiLevel | ""] = Array.isArray(s.computer) ? [asLevel(s.computer[0]), asLevel(s.computer[1])] : ["", ""];
+    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
   } catch {
     return EMPTY_SETUP;
   }
@@ -642,6 +648,8 @@ export function TestBench() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Pause the computer players (to look at the board, or act for them).
+  const [aiPaused, setAiPaused] = useState(false);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
 
@@ -708,6 +716,8 @@ export function TestBench() {
     };
   }, [seat, developerView]);
 
+  useComputerTurns(bench, busy, aiPaused, () => void run(() => benchConnection.aiStep(viewer)));
+
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const benchRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
@@ -738,7 +748,8 @@ export function TestBench() {
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
       const s = await api.getSetup();
       setSnap(s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      const seats = setup.computer.some((x) => x) ? setup.computer.map((ai) => (ai ? { ai } : {})) : [];
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -826,12 +837,20 @@ export function TestBench() {
               <input type="checkbox" checked={setup.allowInvalid} onChange={(e) => saveSetup({ ...setup, allowInvalid: e.target.checked })} />
               Allow decks that break the rules (testing)
             </label>
+            {[0, 1].map((i) => (
+              <OpponentPicker
+                key={i}
+                label={`${playerName(i)} is played by`}
+                value={setup.computer[i]}
+                onChange={(v) => saveSetup({ ...setup, computer: (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [AiLevel | "", AiLevel | ""] })}
+              />
+            ))}
             <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start match
             </button>
           </div>
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
-          <p className="muted small">The same seed and decks always deal the same match.</p>
+          <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
         {error && <Notice kind="error">{error}</Notice>}
       </div>
@@ -922,6 +941,12 @@ export function TestBench() {
           />
           Animations
         </label>
+        {bench.ai && bench.ai.length > 0 && (
+          <label className="check" title="Stop the computer players from moving, to look at the board or act for them">
+            <input type="checkbox" checked={aiPaused} onChange={(e) => setAiPaused(e.target.checked)} />
+            Pause the computer
+          </label>
+        )}
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
@@ -933,6 +958,7 @@ export function TestBench() {
         </div>
       </div>
       {warningBox}
+      <ComputerStatus table={bench} busy={busy} name={playerName} />
       {finished && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
@@ -977,6 +1003,7 @@ export function TestBench() {
         </div>
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
+          <ComputerStudy table={bench} />
           <section className="panel" aria-label="Waiting to resolve">
             <h3>Waiting to resolve</h3>
             {view.stack.length === 0 ? (

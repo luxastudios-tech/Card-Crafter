@@ -46,6 +46,7 @@ pub fn run() {
             commands::discard_saved_table_match,
             commands::table_match_view,
             commands::table_match_command,
+            commands::table_ai_step,
             commands::restart_table_match,
             commands::end_table_match,
         ])
