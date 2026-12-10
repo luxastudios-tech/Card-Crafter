@@ -483,7 +483,7 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
         </Notice>
       )}
-      <ComputerStatus table={table} busy={busy} name={nameOf} />
+      <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />
       {table.error && !handOver && <Notice kind="error">{table.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
 

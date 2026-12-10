@@ -958,7 +958,7 @@ export function TestBench() {
         </div>
       </div>
       {warningBox}
-      <ComputerStatus table={bench} busy={busy} name={playerName} />
+      <ComputerStatus table={bench} busy={busy} name={playerName} failed={!!error} onRetry={() => void run(() => benchConnection.aiStep(viewer))} />
       {finished && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).

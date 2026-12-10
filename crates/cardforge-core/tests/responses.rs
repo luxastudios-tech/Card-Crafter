@@ -729,3 +729,33 @@ fn always_ask_turns_auto_pass_off_for_one_match() {
     g.apply(0, Command::Pass).unwrap();
     assert_eq!(g.state().turn, 2);
 }
+
+#[test]
+fn the_computer_answers_a_spell_that_would_destroy_its_unit() {
+    use cardforge_core::engine::ai::{AiLevel, AiPlayer};
+    let w = World::new(on());
+    let zap = w.zap();
+    let cancel = w.cancel();
+    let grunt = w.grunt();
+    let mut g = w.game(&[(&zap, 1), (&grunt, 1)], &[(&grunt, 1), (&cancel, 1)]);
+    fetch(&mut g, 1, &grunt, "field");
+    let c = fetch(&mut g, 1, &cancel, "hand");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    if g.state().choice.is_some() {
+        g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    }
+    assert_eq!(priority(&g), Some(1));
+    for level in [AiLevel::Medium, AiLevel::Hard] {
+        let ai = AiPlayer {
+            time_limit: false,
+            ..AiPlayer::new(g.def(), 1, level, &g.record().setup.decks)
+        };
+        let mv = ai.choose(&g).expect("Player 2 may respond");
+        assert!(
+            matches!(mv.command, Command::PlayCard { instance, .. } if instance == c),
+            "{level:?} should play Cancel, chose {:?}",
+            mv.command
+        );
+    }
+}

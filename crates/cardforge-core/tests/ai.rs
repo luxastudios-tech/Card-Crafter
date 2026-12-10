@@ -399,7 +399,11 @@ fn profile_levels() {
                 let lv2 = if swap { [levels[1], levels[0]] } else { levels };
                 let setup = demo_setup(1000 + seed, (seed / 2 % 2) as usize, 1 - (seed / 2 % 2) as usize);
                 let mut g = Game::new(def.clone(), setup.clone()).unwrap();
-                let ais: Vec<AiPlayer> = (0..2).map(|p| AiPlayer::new(&def, p, lv2[p], &setup.decks)).collect();
+                // No time limit: many matches share the processor, and only
+                // the thinking budget should differ between levels.
+                let ais: Vec<AiPlayer> = (0..2)
+                    .map(|p| AiPlayer { time_limit: false, ..AiPlayer::new(&def, p, lv2[p], &setup.decks) })
+                    .collect();
                 let mut times = [std::time::Duration::ZERO; 2];
                 let mut maxt = [std::time::Duration::ZERO; 2];
                 let mut counts = [0u32; 2];

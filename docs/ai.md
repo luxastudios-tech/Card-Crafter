@@ -58,7 +58,7 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 | Varies between near-equal moves | Wide random spread | Yes (weighted toward the best) | No |
 | Counts direct-hit cards as pressure | No | Some | More |
 | Weight on pushing you toward losing | 0.9 (relaxed) | 1.0 | 1.35 (aggressive) |
-| Mistakes | Random spread on scores, 12% of moves a random legal move | None | None |
+| Mistakes | Random spread on scores; 12% of moves a beginner's slip (a reasonable-looking move from the better half, never one of the worst) | None | None |
 | Mulligans at most | 0 | 1 | 2 |
 | Thinking limit per move | 400 simulated steps / 3 s | 3,000 / 10 s | 12,000 / 25 s |
 
@@ -78,7 +78,7 @@ The computer is a seat setting, not part of the rules: `MatchSetup.seats[i].ai` 
 
 1. `Bench::ai_job` copies what the computer needs (game definition, state, version), and the lock is released.
 2. `AiJob::run` thinks on a background thread, so the app keeps responding.
-3. `Bench::ai_apply` sends the move. A move chosen on an older match is dropped. If the engine refuses it, the computer falls back to the first allowed answer, Pass, End turn or Next phase, and concedes only if nothing at all works. After 120 commands in one turn it is made to end its turn. So a match never gets stuck on the computer.
+3. `Bench::ai_apply` sends the move. A move chosen on an older match is dropped. If the engine refuses it, the computer falls back to the first allowed answer, Pass, End turn or Next phase, and concedes only if nothing at all works. After 120 commands in one turn it is made to end its turn. So a match never gets stuck on the computer. If asking for a move fails (for example the app's background thread stopped), the screen stops asking and shows **Let the computer try again**.
 
 The computer is deterministic: the same match always gives the same move (the tests rely on this).
 
@@ -87,5 +87,6 @@ The computer is deterministic: the same match always gives the same move (the te
 - Custom Lua conditions in win rules count only once met (no partial progress), and custom win conditions written in words can't be read.
 - It knows the card list of both decks (not their order or what is in hand). This is like knowing an opponent's deck archetype.
 - Opponents' face-down cards in play are valued as an average card.
+- In a response window it compares each answer with what happens if it passes (the waiting ability resolves), so it counters a spell that would hurt it and passes otherwise (`tests/responses.rs`, `the_computer_answers_a_spell_that_would_destroy_its_unit`). In the simulation, opponents are assumed to pass their own response windows.
 - Hard is clearly stronger than Easy, but only somewhat stronger than Medium on the demo game. The biggest gains would come from a longer look across turns (several replies, averaged over several belief copies), which would cost more thinking time.
 - In games with many Lua effects each simulated step costs more. The per-move caps keep it responsive, at the cost of shallower plans.

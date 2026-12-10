@@ -345,4 +345,17 @@ describe("playing against the computer", () => {
     fireEvent.click(screen.getByText("What the computer read from the rules"));
     expect(screen.getByText(/Bring the opponent's Health to 0/)).toBeInTheDocument();
   });
+
+  it("offers to try again when a computer move fails", async () => {
+    const ai = [{ player: 1, level: "easy" as const, study: [] }];
+    const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };
+    mockApi.tableMatchView.mockResolvedValue(theirTurn);
+    mockApi.tableAiStep.mockRejectedValueOnce(new Error("the computer player stopped")).mockResolvedValue({ ...bench(seen(0, { activePlayer: 0, version: 1 })), commands: 1, ai, aiToAct: false });
+    go();
+    const retry = await screen.findByRole("button", { name: "Let the computer try again" }, { timeout: 3000 });
+    expect(mockApi.tableAiStep).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(mockApi.tableAiStep).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Let the computer try again" })).toBeNull());
+  });
 });

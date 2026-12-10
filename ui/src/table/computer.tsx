@@ -35,17 +35,24 @@ export function useComputerTurns(table: BenchView | null, busy: boolean, paused:
 }
 
 /** "Computer (Hard) is thinking…" and the computer's last move. */
-export function ComputerStatus({ table, busy, name }: { table: BenchView; busy: boolean; name: (p: number) => string }) {
+export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: BenchView; busy: boolean; name: (p: number) => string; failed?: boolean; onRetry?: () => void }) {
   if (!table.ai || table.ai.length === 0) return null;
   const finished = table.view.status.type === "finished";
   const acting = table.ai.find((a) => a.player === table.toAct);
+  // After a failed computer move the screen stops asking; offer to try again.
+  const stuck = !finished && table.aiToAct && !busy && failed && onRetry;
   return (
     <div className="computer-status small" role="status" aria-live="polite">
       {!finished && table.aiToAct && acting ? (
         <span className="badge">
-          {name(acting.player)} ({levelName(acting.level)}) is {busy ? "thinking…" : "about to move…"}
+          {name(acting.player)} ({levelName(acting.level)}) is {busy ? "thinking…" : stuck ? "waiting" : "about to move…"}
         </span>
       ) : null}
+      {stuck && (
+        <button type="button" className="small" onClick={onRetry}>
+          Let the computer try again
+        </button>
+      )}
       {table.aiNote && <span className="muted"> Last computer move: {table.aiNote}</span>}
     </div>
   );

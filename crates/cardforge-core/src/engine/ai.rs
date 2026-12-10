@@ -79,6 +79,8 @@ struct Settings {
     pressure: f64,
     /// How much better than doing nothing a move must look.
     margin: f64,
+    /// Position weights.
+    w: Weights,
     /// Medium's human touch: among moves about as good as the best (within
     /// a few times this), pick one at random, favoring the better ones, so
     /// it does not play the same line like a machine.
@@ -102,6 +104,15 @@ impl Settings {
                         "aggr" => x.aggression = val.parse().unwrap(),
                         "pressure" => x.pressure = val.parse().unwrap(),
                         "samples" => x.reply_samples = val.parse().unwrap(),
+                        "temp" => x.temperature = val.parse().unwrap(),
+                        "sims" => x.sims = val.parse().unwrap(),
+                        "margin" => x.margin = val.parse().unwrap(),
+                        "mulligans" => x.mulligans = val.parse().unwrap(),
+                        "w.goal" => x.w.goal = val.parse().unwrap(),
+                        "w.hand" => x.w.hand = val.parse().unwrap(),
+                        "w.life" => x.w.life = val.parse().unwrap(),
+                        "w.power" => x.w.power = val.parse().unwrap(),
+                        "w.tapped" => x.w.tapped = val.parse().unwrap(),
                         _ => {}
                     }
                 }
@@ -126,6 +137,7 @@ impl Settings {
                 mulligans: 0,
                 margin: 0.05,
                 pressure: 0.0,
+                w: Weights::default(),
                 temperature: 0.0,
             },
             AiLevel::Medium => Settings {
@@ -142,6 +154,7 @@ impl Settings {
                 mulligans: 1,
                 margin: 0.02,
                 pressure: 0.3,
+                w: Weights::default(),
                 temperature: 0.12,
             },
             AiLevel::Hard => Settings {
@@ -158,8 +171,37 @@ impl Settings {
                 mulligans: 2,
                 margin: 0.01,
                 pressure: 0.6,
+                w: Weights::default(),
                 temperature: 0.0,
             },
+        }
+    }
+}
+
+/// How the AI weighs a position (in "cards"). The same for every level;
+/// exposed for tuning by self-play.
+#[derive(Debug, Clone)]
+struct Weights {
+    /// A whole goal, from safe to lost.
+    goal: f64,
+    /// A card in hand.
+    hand: f64,
+    /// A point of a stat that keeps a card alive.
+    life: f64,
+    /// A point of a strength stat.
+    power: f64,
+    /// Share of a fighter's worth lost while it is tapped.
+    tapped: f64,
+}
+
+impl Default for Weights {
+    fn default() -> Self {
+        Weights {
+            goal: GOAL_WEIGHT,
+            hand: HAND_CARD,
+            life: 0.25,
+            power: 0.3,
+            tapped: 0.15,
         }
     }
 }
@@ -1151,7 +1193,17 @@ impl<'a> Thinker<'a> {
                     payment: vec![],
                     pool_payment: BTreeMap::new(),
                 };
-                let Some(n) = self.step(&st, p, &cmd) else { continue };
+                let Some(mut n) = self.step(&st, p, &cmd) else { continue };
+                // A source of several elements asks which one: the one the
+                // card needs.
+                if let Some(c) = n.choice.clone().filter(|c| c.player == p && !c.labels.is_empty()) {
+                    let names: Vec<String> = wanted.iter().map(|e| self.def.element_name(e)).collect();
+                    if let Some(i) = c.labels.iter().position(|l| names.contains(l)) {
+                        if let Some(m) = self.step(&n, p, &Command::Choose { options: vec![i] }) {
+                            n = m;
+                        }
+                    }
+                }
                 st = self.settle(n, 0);
                 first.get_or_insert(cmd);
                 if let Some(done) = try_play(self, &st) {
@@ -1322,7 +1374,20 @@ impl<'a> Thinker<'a> {
             }
             return self.pick(&s, scored, here, responding);
         }
-        self.pick(&s, scored, here, responding)
+        // Passing a response window lets what is waiting resolve: compare
+        // answers with that outcome, not with the board before it.
+        let stop = if responding {
+            match self.step(&s, self.me, &Command::Pass) {
+                Some(n) => {
+                    let n = self.settle(n, 1);
+                    self.eval(&n)
+                }
+                None => here,
+            }
+        } else {
+            here
+        };
+        self.pick(&s, scored, stop, responding)
     }
 
     /// Pick the best scored move, or stop (end the turn, or pass) when no
@@ -1336,7 +1401,10 @@ impl<'a> Thinker<'a> {
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));
         let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
         if !scored.is_empty() && self.set.blunder > 0.0 && self.random() < self.set.blunder {
-            let i = (self.random() * scored.len() as f64) as usize;
+            // A beginner's slip: a reasonable-looking move that isn't the
+            // best, never one of the worst.
+            let reasonable = scored.len().div_ceil(2);
+            let i = (self.random() * reasonable as f64) as usize;
             let (cmd, _, _) = scored.swap_remove(i.min(scored.len() - 1));
             return AiMove {
                 command: cmd,
@@ -1606,13 +1674,13 @@ impl<'a> Thinker<'a> {
                     }
                     let x = (m / span).clamp(0.0, 1.5);
                     // Concave: each point matters more when close to losing.
-                    GOAL_WEIGHT * x * (1.6 - 0.6 * x.min(1.0))
+                    self.set.w.goal * x * (1.6 - 0.6 * x.min(1.0))
                 }
                 Goal::Reach { resource, value, start } => {
                     let have = p.resources.get(resource).copied().unwrap_or(0);
                     let x = ((have - start) as f64 / ((value - start) as f64).max(1.0)).clamp(0.0, 1.0);
                     // Convex: the last steps to the goal matter most.
-                    GOAL_WEIGHT * x * (0.6 + 0.4 * x)
+                    self.set.w.goal * x * (0.6 + 0.4 * x)
                 }
                 Goal::KeepCards { zone } => {
                     let n = count_zone(s, zone, q);
@@ -1629,7 +1697,7 @@ impl<'a> Thinker<'a> {
                 }
                 Goal::Condition { condition, win } => {
                     let x = self.progress(s, condition, q).clamp(0.0, 1.0);
-                    let w = GOAL_WEIGHT * 0.6 * x * (0.6 + 0.4 * x);
+                    let w = self.set.w.goal * 0.6 * x * (0.6 + 0.4 * x);
                     if *win {
                         w
                     } else {
@@ -1674,11 +1742,11 @@ impl<'a> Thinker<'a> {
                                 // A card that can answer the opponent is worth
                                 // holding until there is something to answer.
                                 let answer = if self.prof.response_cards.contains(&i.card_id) { 0.35 } else { 0.0 };
-                                HAND_CARD - 0.2 + 0.08 * base.min(5.0) + answer
+                                self.set.w.hand - 0.2 + 0.08 * base.min(5.0) + answer
                             })
                             .sum::<f64>();
                     } else {
-                        stuff += HAND_CARD * z.cards.len().min(max_hand) as f64;
+                        stuff += self.set.w.hand * z.cards.len().min(max_hand) as f64;
                     }
                 }
                 ZoneRole::Deck if z.owner == Some(q) => {
@@ -1733,10 +1801,10 @@ impl<'a> Thinker<'a> {
                     }
                     let Some(n) = values::number_value(def, i, &f.id) else { continue };
                     let w = if self.prof.life_fields.contains(&f.id) {
-                        0.25
+                        self.set.w.life
                     } else if self.prof.power_fields.contains(&f.id) {
                         fighter = true;
-                        0.3
+                        self.set.w.power
                     } else {
                         0.05
                     };
@@ -1746,7 +1814,7 @@ impl<'a> Thinker<'a> {
         }
         // A tapped fighter cannot block or attack until it untaps.
         if fighter && i.tapped {
-            v -= 0.15 * v.min(4.0);
+            v -= self.set.w.tapped * v.min(4.0);
         }
         v.max(0.2)
     }
