@@ -122,7 +122,8 @@ export function PackOpener({
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (stage !== "sealed") return;
+    if (stage !== "sealed" || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.preventDefault();
     const box = e.currentTarget.getBoundingClientRect();
     drag.current = { startX: e.clientX, width: box.width, pointer: e.pointerId };
     lastSpark.current = 0;
@@ -222,6 +223,8 @@ export function PackOpener({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
+        onDragStart={(e) => e.preventDefault()}
         aria-label={count > 1 ? `Drag across the top of the packs to open all ${count}` : "Drag across the top of the pack to open it"}
       >
         {Array.from({ length: behind }, (_, k) => (

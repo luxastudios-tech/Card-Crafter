@@ -254,7 +254,7 @@ impl Runner<'_> {
                 if self.card_speed(card) != Speed::Response {
                     continue;
                 }
-                let mut probe = Runner::new(self.def, self.s.clone());
+                let mut probe = Runner::new(self.def, self.s.trial_copy());
                 if probe.plan_play(player, id, PlayArgs::default()).is_ok() {
                     return true;
                 }
@@ -271,7 +271,7 @@ impl Runner<'_> {
                 if *speed != Speed::Response {
                     continue;
                 }
-                let mut probe = Runner::new(self.def, self.s.clone());
+                let mut probe = Runner::new(self.def, self.s.trial_copy());
                 if probe
                     .activate(player, inst.id, &h.ability.id, &[], &BTreeMap::new())
                     .is_ok()

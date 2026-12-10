@@ -32,7 +32,14 @@ key is written, so older rules stay byte for byte the same.
               "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true,
               "effects": true,                       // missing: on
               "specialRarities": ["<rarity id>"] }   // a big reveal for these
-  }]
+  }],
+  "earning": {                     // missing: packs are opened freely
+    "enabled": true,
+    "startingPacks": 3,            // 0 to 100, given the first time the Packs screen opens
+    "perWin": 1,                   // 0 to 100, for a match Player 1 wins
+    "perLoss": 0,                  // 0 to 100, for a finished match Player 1 does not win
+    "minTurns": 3                  // 0 to 1000: the turn a match must reach to earn anything
+  }
 }
 ```
 
@@ -54,6 +61,29 @@ pack's live cards, each weighted by its rarity, with the engine's seeded
 generator. With `noDuplicates` a card leaves the pool once drawn, so a pack
 can come out short when it holds fewer cards than it pulls. A rarity weight
 of 0 never comes out. The Player opens with a fresh random seed.
+
+## Earning packs
+
+With `earning.enabled`, players earn packs by playing instead of opening them
+freely. Earned packs are one count, spent on any pack of the game.
+
+- `Library::pack_status` gives a new player `startingPacks` the first time and
+  reports `packsToOpen` (`null` when packs are opened freely).
+- `Library::open_packs` refuses to open more packs than the player has, and
+  takes them off the count.
+- `Library::reward_match` pays a finished match: `perWin` when Player 1
+  (seat 0) is among the winners, otherwise `perLoss`, and nothing when the
+  match ended before turn `minTurns` (turns count every player's turns). It
+  is keyed by the match seed and remembered (the last 200), so a match pays
+  once, also after a restart (same seed) or a resume. An unfinished match or
+  a game that opens packs freely gives `None`.
+- The Player calls `reward_match` in the core after every accepted table
+  command, so a reward does not depend on the screen; the
+  `table_match_reward` command reads the same (idempotent) result to show
+  "you earned N packs" under the match result.
+
+The count lives in `collections/<game id>.json` (`packsToOpen`, `rewarded`),
+on the player's own computer, like the rest of the collection.
 
 ## Opening effects
 
@@ -96,7 +126,7 @@ game, like players' decks:
   in the core (`Library::check_match_decks`), so the rule does not depend on
   the screen.
 
-Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1).
+Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1), `table_match_reward`.
 
 ## In CardForge
 
@@ -136,4 +166,8 @@ Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1
 - `crates/cardforge-core/tests/packs.rs` also covers `test_status` and
   `test_open`.
 - `ui/src/playerPacks.test.tsx`: the Player's Packs screen, drag-to-open,
-  "New!", and the deck editor limited to unlocked cards and owned copies.
+  "New!", the deck editor limited to unlocked cards and owned copies, and
+  earned packs (count shown, opening limited to it).
+- `crates/cardforge-core/tests/packs.rs` `packs_can_be_earned_by_playing`:
+  starting packs, refusing to open more, nothing for an unfinished match or an
+  instant concede, a win and a loss, and paying a match only once.

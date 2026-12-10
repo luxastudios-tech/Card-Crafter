@@ -228,6 +228,18 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].elementPayment).toEqual({ method: "custom", description: "Exile them", effectId: "pixxel.exile-payment", params: { zone: "discard" } });
   });
 
+  it("turns on tapping cards automatically for pool payments", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await screen.findByLabelText("How element costs are paid");
+    await user.click(screen.getByLabelText("Tap cards for what the pool is missing (such as lands)"));
+    expect(screen.getByText(/Cards that make one element go first/)).toBeInTheDocument();
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].elementPayment).toEqual({ method: "pool", autoTap: true });
+  });
+
   it("sets where a card type goes after it is played", async () => {
     const user = userEvent.setup();
     await openSetup();

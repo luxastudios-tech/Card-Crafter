@@ -66,6 +66,14 @@ export interface PlayerDeckImport {
   otherSource?: string;
 }
 
+/** What a finished match earned (games that earn packs). */
+export interface MatchReward {
+  packs: number;
+  won: boolean;
+  packsToOpen: number;
+  note?: string;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -85,6 +93,7 @@ export const playerApi = {
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
+  matchReward: () => call<MatchReward | null>("table_match_reward"),
 };
 
 export async function pickGameFile(): Promise<string | null> {

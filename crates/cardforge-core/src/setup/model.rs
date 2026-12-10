@@ -533,6 +533,32 @@ pub struct PackRules {
     /// Packs a player can open, in the order they are shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub packs: Vec<CardPack>,
+    /// How players get packs to open. Off: they open packs whenever they like.
+    #[serde(skip_serializing_if = "PackEarning::is_default")]
+    pub earning: PackEarning,
+}
+
+/// Players earn packs by playing instead of opening them freely. Earned
+/// packs are a count the player spends on any pack of the game.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PackEarning {
+    pub enabled: bool,
+    /// Packs a new player gets.
+    pub starting_packs: u32,
+    /// Packs for a match Player 1 wins.
+    pub per_win: u32,
+    /// Packs for a finished match Player 1 does not win.
+    pub per_loss: u32,
+    /// A match must reach this turn (counting every player's turns) to
+    /// earn anything, so conceding at once earns nothing.
+    pub min_turns: u32,
+}
+
+impl PackEarning {
+    pub fn is_default(&self) -> bool {
+        *self == PackEarning::default()
+    }
 }
 
 impl PackRules {
@@ -1209,7 +1235,7 @@ pub enum ZoneDisplay {
 }
 
 fn is_pool(p: &ElementPayment) -> bool {
-    *p == ElementPayment::Pool
+    *p == ElementPayment::default()
 }
 
 /// A rule the engine applies continuously to cards in play zones: when a
@@ -1237,7 +1263,7 @@ impl Default for GameRules {
             win_conditions: vec![],
             deck: DeckRules::default(),
             state_checks: vec![],
-            element_payment: ElementPayment::Pool,
+            element_payment: ElementPayment::default(),
             table: TableLayout::default(),
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),

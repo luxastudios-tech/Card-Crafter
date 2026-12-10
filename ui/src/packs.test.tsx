@@ -106,6 +106,23 @@ describe("card packs (studio)", () => {
     expect(new Set(saved.lockedCards)).toEqual(new Set([id("Ember Scout"), id("Tide Warden")]));
   });
 
+  it("lets players earn packs by playing instead of opening them freely", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go("#/packs");
+    const how = await screen.findByLabelText("How players get packs");
+    expect(how).toHaveValue("free");
+    await user.selectOptions(how, "They earn packs by playing matches");
+    // Suggested numbers to start from.
+    expect(screen.getByLabelText("Packs a new player gets")).toHaveValue(3);
+    const perLoss = screen.getByLabelText("Packs per loss");
+    await user.clear(perLoss);
+    await user.type(perLoss, "1");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(lastPacks().earning).toEqual({ enabled: true, startingPacks: 3, perWin: 1, perLoss: 1, minTurns: 3 });
+  });
+
   it("previews opening a pack by dragging across it, without unlocking anything", async () => {
     const user = userEvent.setup();
     const scout = cards.find((c) => c.name === "Ember Scout")!.id;

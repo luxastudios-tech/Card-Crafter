@@ -136,7 +136,7 @@ impl Runner<'_> {
     // ------------------------------------------------------------ triggers
 
     /// Whether a card's abilities work where it is now.
-    fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
+    pub(crate) fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
         match zone {
             Some(z) => self.s.zones[inst.zone].zone_id == *z,
             None => self.is_play_zone(inst.zone),
@@ -181,158 +181,168 @@ impl Runner<'_> {
     ) -> Vec<(InstanceId, HeldAbility, Option<InstanceId>, Option<usize>)> {
         let mut out = vec![];
         for holder in self.s.instances.values() {
-            let held = values::abilities(self.def, holder);
-            if held.is_empty() {
+            // Most cards have nothing that this event sets off: skip them
+            // without copying their abilities.
+            if !values::any_ability(self.def, holder, |a| {
+                self.trigger_about(holder, &a.trigger, e).is_some()
+            }) {
                 continue;
             }
-            for h in held {
-                let t = &h.ability.trigger;
-                let mut about: Option<(Option<InstanceId>, Option<usize>)> = None;
-                match (t, e) {
-                    (
-                        Trigger::Played { source },
-                        Event::CardPlayed {
-                            instance: Some(i),
-                            player,
-                            ..
-                        },
-                    ) => {
-                        if self.source_matches(holder, source, *i) {
-                            about = Some((Some(*i), Some(*player)));
-                        }
-                    }
-                    (
-                        Trigger::EntersZone { zone, source },
-                        Event::CardMoved {
-                            instance: Some(i),
-                            from,
-                            to,
-                            cause,
-                            ..
-                        },
-                    ) => {
-                        if *cause != MoveCause::Setup
-                            && from != to
-                            && zone.as_ref().is_none_or(|z| *z == to.zone)
-                            && self.source_matches(holder, source, *i)
-                        {
-                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
-                        }
-                    }
-                    (
-                        Trigger::LeavesZone { zone, source },
-                        Event::CardMoved {
-                            instance: Some(i),
-                            from,
-                            to,
-                            cause,
-                            ..
-                        },
-                    ) => {
-                        if *cause != MoveCause::Setup
-                            && from != to
-                            && zone.as_ref().is_none_or(|z| *z == from.zone)
-                            && self.source_matches(holder, source, *i)
-                        {
-                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
-                        }
-                    }
-                    (
-                        Trigger::Drawn { source },
-                        Event::CardMoved {
-                            instance: Some(i),
-                            cause,
-                            from,
-                            to,
-                            ..
-                        },
-                    ) => {
-                        let drawn = *cause != MoveCause::Setup
-                            && from.zone == self.def.deck_zone
-                            && to.zone == self.def.hand_zone;
-                        if drawn && self.source_matches(holder, source, *i) {
-                            about = Some((Some(*i), to.owner));
-                        }
-                    }
-                    (
-                        Trigger::Destroyed { source },
-                        Event::CardMoved {
-                            instance: Some(i),
-                            from,
-                            to,
-                            ..
-                        },
-                    ) => {
-                        let role = |z: &ZoneRef| self.def.zone(&z.zone).map(|x| x.role);
-                        if role(from) == Some(ZoneRole::Play)
-                            && role(to) == Some(ZoneRole::Discard)
-                            && self.source_matches(holder, source, *i)
-                        {
-                            about = Some((Some(*i), from.owner));
-                        }
-                    }
-                    (
-                        Trigger::TurnedFaceUp { source },
-                        Event::CardStateChanged {
-                            instance: Some(i),
-                            state: CardStateKind::FaceDown,
-                            value: false,
-                            ..
-                        },
-                    ) => {
-                        if self.source_matches(holder, source, *i) {
-                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
-                        }
-                    }
-                    (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. })
-                    | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
-                        if self.whose(holder, *whose, *player) {
-                            about = Some((None, Some(*player)));
-                        }
-                    }
-                    (
-                        Trigger::PhaseStarts { phase, whose },
-                        Event::PhaseStarted { player, phase: p },
-                    ) => {
-                        if phase == p && self.whose(holder, *whose, *player) {
-                            about = Some((None, Some(*player)));
-                        }
-                    }
-                    (
-                        Trigger::ValueChanged { field, source },
-                        Event::ValueChanged {
-                            instance: Some(i),
-                            field: f,
-                            ..
-                        },
-                    ) => {
-                        if field == f && self.source_matches(holder, source, *i) {
-                            about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
-                        }
-                    }
-                    (
-                        Trigger::ResourceChanged { resource_id, whose },
-                        Event::ResourceChanged {
-                            player, resource, ..
-                        },
-                    ) if resource_id == resource && self.whose(holder, *whose, *player) => {
-                        about = Some((None, Some(*player)));
-                    }
-                    _ => {}
+            for h in values::abilities(self.def, holder) {
+                if let Some((card, player)) = self.trigger_about(holder, &h.ability.trigger, e) {
+                    out.push((holder.id, h, card, player));
                 }
-                let Some((card, player)) = about else {
-                    continue;
-                };
-                // A card's abilities about itself work wherever it is; the
-                // rest only while it is in a play zone.
-                let about_itself = t.source().is_some_and(|s| s.who == SourceWho::This);
-                if !about_itself && !self.is_play_zone(holder.zone) {
-                    continue;
-                }
-                out.push((holder.id, h, card, player));
             }
         }
         out
+    }
+
+    /// Whether `t` on `holder` triggers on `e`, and then which card and
+    /// player the event is about.
+    fn trigger_about(
+        &self,
+        holder: &CardInstance,
+        t: &Trigger,
+        e: &Event,
+    ) -> Option<(Option<InstanceId>, Option<usize>)> {
+        let mut about: Option<(Option<InstanceId>, Option<usize>)> = None;
+        match (t, e) {
+            (
+                Trigger::Played { source },
+                Event::CardPlayed {
+                    instance: Some(i),
+                    player,
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), Some(*player)));
+                }
+            }
+            (
+                Trigger::EntersZone { zone, source },
+                Event::CardMoved {
+                    instance: Some(i),
+                    from,
+                    to,
+                    cause,
+                    ..
+                },
+            ) => {
+                if *cause != MoveCause::Setup
+                    && from != to
+                    && zone.as_ref().is_none_or(|z| *z == to.zone)
+                    && self.source_matches(holder, source, *i)
+                {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
+                Trigger::LeavesZone { zone, source },
+                Event::CardMoved {
+                    instance: Some(i),
+                    from,
+                    to,
+                    cause,
+                    ..
+                },
+            ) => {
+                if *cause != MoveCause::Setup
+                    && from != to
+                    && zone.as_ref().is_none_or(|z| *z == from.zone)
+                    && self.source_matches(holder, source, *i)
+                {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
+                Trigger::Drawn { source },
+                Event::CardMoved {
+                    instance: Some(i),
+                    cause,
+                    from,
+                    to,
+                    ..
+                },
+            ) => {
+                let drawn = *cause != MoveCause::Setup
+                    && from.zone == self.def.deck_zone
+                    && to.zone == self.def.hand_zone;
+                if drawn && self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), to.owner));
+                }
+            }
+            (
+                Trigger::Destroyed { source },
+                Event::CardMoved {
+                    instance: Some(i),
+                    from,
+                    to,
+                    ..
+                },
+            ) => {
+                let role = |z: &ZoneRef| self.def.zone(&z.zone).map(|x| x.role);
+                if role(from) == Some(ZoneRole::Play)
+                    && role(to) == Some(ZoneRole::Discard)
+                    && self.source_matches(holder, source, *i)
+                {
+                    about = Some((Some(*i), from.owner));
+                }
+            }
+            (
+                Trigger::TurnedFaceUp { source },
+                Event::CardStateChanged {
+                    instance: Some(i),
+                    state: CardStateKind::FaceDown,
+                    value: false,
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. })
+            | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
+                if self.whose(holder, *whose, *player) {
+                    about = Some((None, Some(*player)));
+                }
+            }
+            (Trigger::PhaseStarts { phase, whose }, Event::PhaseStarted { player, phase: p }) => {
+                if phase == p && self.whose(holder, *whose, *player) {
+                    about = Some((None, Some(*player)));
+                }
+            }
+            (
+                Trigger::ValueChanged { field, source },
+                Event::ValueChanged {
+                    instance: Some(i),
+                    field: f,
+                    ..
+                },
+            ) => {
+                if field == f && self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
+                Trigger::ResourceChanged { resource_id, whose },
+                Event::ResourceChanged {
+                    player, resource, ..
+                },
+            ) if resource_id == resource && self.whose(holder, *whose, *player) => {
+                about = Some((None, Some(*player)));
+            }
+            _ => {}
+        }
+        let (card, player) = about?;
+        // A card's abilities about itself work wherever it is; the rest
+        // only while it is in a play zone.
+        let about_itself = t.source().is_some_and(|s| s.who == SourceWho::This);
+        if !about_itself && !self.is_play_zone(holder.zone) {
+            return None;
+        }
+        Some((card, player))
     }
 
     /// Check new log entries for triggered abilities and queue them, the
@@ -1110,6 +1120,11 @@ impl Runner<'_> {
         }
         let mut work = vec![];
         for holder in self.s.instances.values() {
+            if !values::any_ability(self.def, holder, |a| {
+                matches!(a.trigger, Trigger::Ongoing { .. })
+            }) {
+                continue;
+            }
             for h in values::abilities(self.def, holder) {
                 let Trigger::Ongoing { zone } = &h.ability.trigger else {
                     continue;

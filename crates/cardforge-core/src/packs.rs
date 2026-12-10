@@ -203,6 +203,11 @@ pub struct PackStatus {
     pub enabled: bool,
     pub packs_opened: u64,
     pub cards: Vec<CardOwnership>,
+    /// Earned packs waiting to be opened; `None` when packs are opened
+    /// freely (and in CardForge's pack test, which never limits opening).
+    pub packs_to_open: Option<u64>,
+    /// The game's earning settings (default when packs are opened freely).
+    pub earning: crate::setup::model::PackEarning,
 }
 
 /// One card out of an opened pack.
@@ -283,6 +288,8 @@ pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
         enabled: state.rules.packs.enabled,
         packs_opened: collection.packs_opened,
         cards: ownership(state, &collection.cards),
+        packs_to_open: None,
+        earning: state.rules.packs.earning.clone(),
     }
 }
 

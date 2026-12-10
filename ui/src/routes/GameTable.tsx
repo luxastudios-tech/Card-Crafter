@@ -87,7 +87,11 @@ export function GameTable() {
 }
 
 /** The match screen. `player`: inside CardForge Player (no developer testing, no editors to point at). */
-export function PlayTable({ projectId, player = false, header }: { projectId: string; player?: boolean; header?: ReactNode }) {
+/**
+ * `afterMatch`: called once a match is over; its text is shown under the
+ * result (the Player uses it for packs a match earned). Keep it stable.
+ */
+export function PlayTable({ projectId, player = false, header, afterMatch }: { projectId: string; player?: boolean; header?: ReactNode; afterMatch?: () => Promise<string | null> }) {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -107,6 +111,21 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [afterText, setAfterText] = useState<{ seed: number; text: string } | null>(null);
+  const isOver = table?.view.status.type === "finished";
+  const seedNow = table?.seed;
+  useEffect(() => {
+    if (!afterMatch || !isOver || seedNow === undefined) return;
+    let live = true;
+    afterMatch()
+      .then((t) => {
+        if (live && t) setAfterText({ seed: seedNow, text: t });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [afterMatch, isOver, seedNow]);
 
   const developer = table?.view.developerMode ?? false;
   const viewer: Viewer = developer && seeAll ? { type: "developer" } : { type: "player", player: seat };
@@ -456,6 +475,12 @@ export function PlayTable({ projectId, player = false, header }: { projectId: st
       {finished && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
+          {afterText && afterText.seed === table.seed && (
+            <>
+              <br />
+              <span aria-label="Match reward">{afterText.text}</span>
+            </>
+          )}
         </Notice>
       )}
       {table.error && !handOver && <Notice kind="error">{table.error}</Notice>}

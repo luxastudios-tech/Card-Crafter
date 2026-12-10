@@ -365,7 +365,7 @@ export interface ElementData {
 }
 
 export type ElementPayment =
-  | { method: "pool" }
+  | { method: "pool"; autoTap?: boolean }
   | { method: "sacrifice"; fromZone: string; toZone: string; byField?: string | null }
   | { method: "attached"; consume?: boolean; toZone?: string | null }
   | { method: "countOnly"; zone: string }
@@ -636,6 +636,19 @@ export interface PackRules {
   /** Card ids a player must pull from a pack; every other card is unlocked by default. */
   lockedCards?: string[];
   packs?: CardPack[];
+  /** Players earn packs by playing instead of opening them freely. */
+  earning?: PackEarning;
+}
+
+export interface PackEarning {
+  enabled: boolean;
+  startingPacks: number;
+  /** For a match Player 1 wins. */
+  perWin: number;
+  /** For a finished match Player 1 does not win. */
+  perLoss: number;
+  /** A match must reach this turn to earn anything. */
+  minTurns: number;
 }
 
 export interface CardPack {
@@ -1759,6 +1772,9 @@ export interface PackStatus {
   enabled: boolean;
   packsOpened: number;
   cards: CardOwnership[];
+  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  packsToOpen?: number | null;
+  earning?: PackEarning;
 }
 
 export interface PackOpening {
