@@ -69,6 +69,9 @@ struct Settings {
     reply: bool,
     /// Guesses of the hidden cards each reply is averaged over.
     reply_samples: u32,
+    /// Expect opponents to use their answers (Response-speed cards and
+    /// abilities) against its plays, when the game has responding.
+    opponent_responds: bool,
     /// How much it values pushing the opponent toward losing, against
     /// keeping itself safe (1 = equal).
     aggression: f64,
@@ -105,6 +108,7 @@ impl Settings {
                         "pressure" => x.pressure = val.parse().unwrap(),
                         "samples" => x.reply_samples = val.parse().unwrap(),
                         "temp" => x.temperature = val.parse().unwrap(),
+                        "respond" => x.opponent_responds = val == "1",
                         "sims" => x.sims = val.parse().unwrap(),
                         "margin" => x.margin = val.parse().unwrap(),
                         "mulligans" => x.mulligans = val.parse().unwrap(),
@@ -133,6 +137,7 @@ impl Settings {
                 smart_opponent: false,
                 reply: false,
                 reply_samples: 0,
+                opponent_responds: false,
                 aggression: 0.9,
                 mulligans: 0,
                 margin: 0.05,
@@ -150,6 +155,7 @@ impl Settings {
                 smart_opponent: true,
                 reply: false,
                 reply_samples: 0,
+                opponent_responds: false,
                 aggression: 1.0,
                 mulligans: 1,
                 margin: 0.02,
@@ -167,6 +173,7 @@ impl Settings {
                 smart_opponent: true,
                 reply: true,
                 reply_samples: 2,
+                opponent_responds: true,
                 aggression: 1.35,
                 mulligans: 2,
                 margin: 0.01,
@@ -433,6 +440,7 @@ impl AiProfile {
         // creator's own sense of how strong it is) and its abilities.
         let mut card_base = HashMap::new();
         let mut costs_by_resource: HashMap<String, Vec<i64>> = HashMap::new();
+        let mut drawbacks = vec![];
         for (id, card) in &def.cards {
             let mut cost = 0i64;
             for r in &def.resources {
@@ -443,8 +451,17 @@ impl AiProfile {
                 cost += c;
             }
             cost += def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>();
-            let base = 1.0 + 0.45 * cost as f64 + abilities_worth(def, id);
+            let abilities = abilities_worth(def, id);
+            if abilities < -0.2 {
+                drawbacks.push(card.name.clone());
+            }
+            let base = (1.0 + 0.45 * cost as f64 + abilities).max(0.25);
             card_base.insert(id.clone(), base);
+        }
+        if !drawbacks.is_empty() {
+            drawbacks.sort();
+            drawbacks.truncate(4);
+            summary.push(format!("Plays around the drawbacks of: {}.", drawbacks.join(", ")));
         }
         let response_cards: HashSet<String> = if def.rules.turn.responses.enabled {
             def.cards
@@ -562,9 +579,13 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         };
         let Ok(v) = serde_json::to_value(&h.ability.steps) else { continue };
         let params = serde_json::Value::Object(h.params.clone());
-        total += how_often * effects_worth(&v, &params);
+        let sides = target_sides(&h.ability.targets);
+        total += how_often * effects_worth(&v, &params, &sides);
     }
-    total.min(5.0)
+    // A card whose drawbacks outweigh what it does is worth a bit less than
+    // a blank card, never a lot less: the AI still sees the real result of
+    // playing it.
+    total.clamp(-1.5, 5.0)
 }
 
 /// Every effect id used in some ability steps.
@@ -581,8 +602,61 @@ fn list_effects(v: &serde_json::Value, out: &mut Vec<String>) {
     }
 }
 
-/// Rough worth (in cards) of the effects in some ability steps.
-fn effects_worth(v: &serde_json::Value, params: &serde_json::Value) -> f64 {
+/// Whose side an ability's own target keys are on: 1 for the opponent's,
+/// -1 for the controller's own, 0 when it could be either (the controller
+/// picks, so it will usually pick well).
+fn target_sides(targets: &[crate::setup::ability::TargetSpec]) -> HashMap<String, i8> {
+    use crate::setup::ability::{FilterOwner, TargetKind};
+    targets
+        .iter()
+        .map(|t| {
+            let owner = match t.kind {
+                TargetKind::Card => t.filter.owner,
+                TargetKind::Player => t.player,
+            };
+            let side = match owner {
+                FilterOwner::Opponent => 1,
+                FilterOwner::Mine => -1,
+                FilterOwner::Any => 0,
+            };
+            (t.key.clone(), side)
+        })
+        .collect()
+}
+
+/// Whose side an effect step lands on (see `target_sides`), plus whether it
+/// is the ability's own card.
+fn step_side(m: &serde_json::Map<String, serde_json::Value>, sides: &HashMap<String, i8>) -> (i8, bool) {
+    match m.get("target").and_then(|t| t.as_str()) {
+        Some(crate::setup::ability::REF_OPPONENT) => (1, false),
+        Some(crate::setup::ability::REF_CONTROLLER) => (-1, false),
+        Some(crate::setup::ability::REF_THIS) => (-1, true),
+        Some(key) => (sides.get(key).copied().unwrap_or(0), false),
+        None => (0, false),
+    }
+}
+
+/// Rough worth (in cards) of the effects in some ability steps, from the
+/// controller's point of view: hurting the opponent or helping yourself
+/// counts for, and a drawback such as damage to your own side or a gift to
+/// the opponent counts against.
+fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &HashMap<String, i8>) -> f64 {
+    let signed = |m: &serde_json::Map<String, serde_json::Value>, keys: &[&str]| -> f64 {
+        let p = m.get("params");
+        for k in keys {
+            match p.and_then(|p| p.get(*k)) {
+                Some(serde_json::Value::Number(n)) => return n.as_f64().unwrap_or(1.0).signum(),
+                Some(serde_json::Value::Object(o)) => {
+                    if let Some(name) = o.get("$param").and_then(|x| x.as_str()) {
+                        return params.get(name).and_then(|x| x.as_f64()).unwrap_or(1.0).signum();
+                    }
+                    return 1.0;
+                }
+                _ => {}
+            }
+        }
+        1.0
+    };
     let amount = |m: &serde_json::Map<String, serde_json::Value>, keys: &[&str], default: f64| -> f64 {
         let p = m.get("params");
         for k in keys {
@@ -604,7 +678,36 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value) -> f64 {
         serde_json::Value::Object(m) => {
             let mut w = 0.0;
             if let Some(e) = m.get("effect").and_then(|e| e.as_str()) {
-                w += match e.trim_start_matches("cardforge.") {
+                let name = e.trim_start_matches("cardforge.");
+                let (side, on_this) = step_side(m, sides);
+                // 1: good for whoever it lands on; -1: bad for them.
+                let helps = match name {
+                    "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword" | "negate" => -1.0,
+                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" => 1.0,
+                    "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
+                        let mut s = signed(m, &["amount"]);
+                        let mode = m.get("params").and_then(|p| p.get("mode")).and_then(|x| x.as_str());
+                        if mode == Some("subtract") {
+                            s = -s;
+                        }
+                        if name == "modify-cost" {
+                            -s
+                        } else {
+                            s
+                        }
+                    }
+                    _ => 0.0,
+                };
+                // Removing or moving the ability's own card is how many
+                // abilities are paid for; the card's worth already covers it.
+                let sign = if on_this && helps < 0.0 && matches!(name, "destroy" | "sacrifice" | "move") {
+                    0.0
+                } else if side == 0 || helps == 0.0 || (side > 0) == (helps < 0.0) {
+                    1.0
+                } else {
+                    -1.0
+                };
+                w += sign * match name {
                     "damage" => 0.35 * amount(m, &["amount"], 1.0),
                     "heal" => 0.2 * amount(m, &["amount"], 1.0),
                     "draw" => HAND_CARD * amount(m, &["count", "amount"], 1.0),
@@ -624,12 +727,12 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value) -> f64 {
             }
             for (k, x) in m {
                 if k != "params" {
-                    w += effects_worth(x, params);
+                    w += effects_worth(x, params, sides);
                 }
             }
             w
         }
-        serde_json::Value::Array(a) => a.iter().map(|x| effects_worth(x, params)).sum(),
+        serde_json::Value::Array(a) => a.iter().map(|x| effects_worth(x, params, sides)).sum(),
         _ => 0.0,
     }
 }
@@ -776,6 +879,8 @@ struct Thinker<'a> {
     share: f64,
     /// Seed of the hidden-card guesses used for replies in this decision.
     reply_seed: u64,
+    /// Set while simulating an opponent's response (no nested ones).
+    modeling_response: bool,
 }
 
 impl<'a> Thinker<'a> {
@@ -795,6 +900,7 @@ impl<'a> Thinker<'a> {
             sims: 0,
             share: 1.0,
             reply_seed: rng::seed(s.rng ^ salt ^ 0x5EED),
+            modeling_response: false,
             started: Instant::now(),
             rng: rng::seed(s.rng ^ salt),
         }
@@ -861,6 +967,15 @@ impl<'a> Thinker<'a> {
                 continue;
             }
             if let Some(p) = s.priority.clone() {
+                // Hard plays around tricks: an opponent with a chance to
+                // respond is expected to use their most damaging answer
+                // (from the guessed hand), if any beats passing.
+                if p.player != self.me && self.set.opponent_responds && !self.modeling_response && !self.out_of_budget() {
+                    if let Some(n) = self.opponent_response(&s, p.player) {
+                        s = n;
+                        continue;
+                    }
+                }
                 match self.step(&s, p.player, &Command::Pass) {
                     Some(n) => {
                         s = n;
@@ -872,6 +987,32 @@ impl<'a> Thinker<'a> {
             break;
         }
         s
+    }
+
+    /// The opponent's response that is worst for the AI, if it is worse for
+    /// the AI than the opponent passing.
+    fn opponent_response(&mut self, s: &MatchState, who: usize) -> Option<MatchState> {
+        self.modeling_response = true;
+        let me = self.me;
+        self.me = who;
+        let options = self.candidates(s);
+        self.me = me;
+        let pass = self.step(s, who, &Command::Pass).map(|n| self.settle(n, 0));
+        let pass_value = pass.as_ref().map(|n| self.eval(n)).unwrap_or(f64::INFINITY);
+        let mut worst: Option<(MatchState, f64)> = None;
+        for cmd in options {
+            if self.out_of_budget() {
+                break;
+            }
+            let Some(n) = self.step(s, who, &cmd) else { continue };
+            let n = self.settle(n, 0);
+            let v = self.eval(&n);
+            if v < pass_value - 0.1 && worst.as_ref().is_none_or(|w| v < w.1) {
+                worst = Some((n, v));
+            }
+        }
+        self.modeling_response = false;
+        worst.map(|w| w.0)
     }
 
     /// The AI's best answer to a choice it makes.

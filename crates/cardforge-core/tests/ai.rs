@@ -328,6 +328,16 @@ fn points_race() -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
     let gem = card("Gem", Some(ability("a0000000-0000-4000-8000-000000000001", "controller", "add", 2)));
     let thief = card("Thief", Some(ability("a0000000-0000-4000-8000-000000000002", "opponent", "subtract", 1)));
     let dud = card("Dud", None);
+    // Never dealt in a deck: only here to see that the AI reads drawbacks.
+    card(
+        "Leech",
+        Some(json!([{
+            "abilityVersion": 1, "id": "a0000000-0000-4000-8000-000000000003", "name": "Drain",
+            "trigger": {"event": "turnStarts"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+                        "params": {"resource": points.id, "amount": 3, "mode": "subtract"}}]
+        }])),
+    );
     let state = State::load(&p.db().conn()).unwrap();
     let def = Arc::new(GameDef::from_state(&state).unwrap());
     drop(p);
@@ -339,6 +349,10 @@ fn it_learns_a_game_unlike_the_demo() {
     let (_dir, def, [gem, thief, dud]) = points_race();
     let p = AiProfile::study(&def, &[vec![gem.clone()], vec![]]);
     assert!(p.summary.iter().any(|l| l.contains("Reach 6 Points")), "{:?}", p.summary);
+    // Losing your own points every turn is a drawback; taking the
+    // opponent's is not.
+    let drawbacks = p.summary.iter().find(|l| l.contains("drawbacks")).expect("drawbacks line");
+    assert!(drawbacks.contains("Leech") && !drawbacks.contains("Thief"), "{drawbacks}");
     let mut deck = vec![];
     for _ in 0..6 {
         deck.extend([gem.clone(), thief.clone(), dud.clone()]);
@@ -484,4 +498,33 @@ fn stress_many_matches() {
         println!("seed {seed}: turn {turn} finished {finished}");
     }
     assert!(done.iter().all(|d| d.2), "every match ends");
+}
+
+/// Hard with responding on (it then expects the opponent's answers too).
+#[test]
+#[ignore]
+fn hard_with_responses() {
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.turn.responses.enabled = true;
+    setup::save_rules(&f.project, &rules).unwrap();
+    let seeds: u64 = std::env::var("AI_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let mut hard = 0;
+    for seed in 0..seeds {
+        // Swap seats every other game so going first doesn't decide it.
+        let (levels, hard_seat) = if seed % 2 == 0 {
+            ([AiLevel::Hard, AiLevel::Medium], 0)
+        } else {
+            ([AiLevel::Medium, AiLevel::Hard], 1)
+        };
+        let g = play(f.def(), demo_setup(17 + seed, 0, 1), levels, 4000);
+        println!("seed {} {:?} turn {}", seed, g.state().status, g.state().turn);
+        if let Status::Finished { winners, .. } = &g.state().status {
+            if winners == &vec![hard_seat] {
+                hard += 1;
+            }
+        }
+        assert!(matches!(g.state().status, Status::Finished { .. }));
+    }
+    println!("hard won {hard} of {seeds}");
 }
