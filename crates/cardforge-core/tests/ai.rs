@@ -266,7 +266,7 @@ fn it_plays_for_a_different_win_condition() {
 /// life. Whoever first has 6 Points wins; you may play one card a turn.
 /// "Gem" gives you 2 Points, "Thief" takes 1 from your opponent, "Dud" does
 /// nothing.
-fn points_race() -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
+fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
     use cardforge_core::setup::model::SetupKind;
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
@@ -278,7 +278,7 @@ fn points_race() -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
     )
     .unwrap();
     let rules = serde_json::from_value(json!({
-        "players": 2,
+        "players": players,
         "zones": [
             {"id": "deck", "name": "Deck", "role": "deck", "visibility": "hidden", "ordered": true},
             {"id": "hand", "name": "Hand", "role": "hand", "visibility": "owner"},
@@ -346,7 +346,7 @@ fn points_race() -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
 
 #[test]
 fn it_learns_a_game_unlike_the_demo() {
-    let (_dir, def, [gem, thief, dud]) = points_race();
+    let (_dir, def, [gem, thief, dud]) = points_race(2);
     let p = AiProfile::study(&def, &[vec![gem.clone()], vec![]]);
     assert!(p.summary.iter().any(|l| l.contains("Reach 6 Points")), "{:?}", p.summary);
     // Losing your own points every turn is a drawback; taking the
@@ -391,6 +391,56 @@ fn it_learns_a_game_unlike_the_demo() {
             assert_eq!(winners.len(), 1);
             assert!(g.state().players[winners[0]].resources.values().any(|&v| v >= 6));
         }
+        s => panic!("no winner by turn {}: {s:?}", g.state().turn),
+    }
+}
+
+/// Three players at one table: every computer seat moves legally, and the
+/// race ends with one winner.
+#[test]
+fn three_computer_players_finish_a_points_race() {
+    let (_dir, def, [gem, thief, dud]) = points_race(3);
+    // A Thief takes a point from every opponent here, so a deck full of
+    // them never lets anyone reach 6: two will do.
+    let mut deck = vec![thief.clone(), thief.clone()];
+    for _ in 0..6 {
+        deck.extend([gem.clone(), dud.clone()]);
+    }
+    let setup = MatchSetup {
+        seed: 9,
+        decks: vec![deck.clone(), deck.clone(), deck],
+        first_player: Some(0),
+        developer_mode: false,
+        seats: vec![],
+        always_ask: false,
+        leaders: vec![],
+    };
+    let levels = [AiLevel::Medium, AiLevel::Easy, AiLevel::Hard];
+    let mut g = Game::new(def.clone(), setup.clone()).unwrap();
+    let ais: Vec<AiPlayer> = (0..3)
+        .map(|p| AiPlayer { time_limit: false, ..AiPlayer::new(&def, p, levels[p], &setup.decks) })
+        .collect();
+    for _ in 0..600 {
+        if g.state().status != Status::Playing {
+            break;
+        }
+        let ai = ais.iter().find(|a| a.to_act(g.state())).expect("someone to act");
+        let mv = ai.choose(&g).expect("a move");
+        let before = g.state().log.len();
+        g.apply(ai.player, mv.command.clone())
+            .unwrap_or_else(|e| panic!("player {} {:?}: {e}", ai.player + 1, mv.command));
+        if std::env::var_os("AI_TRACE").is_some() {
+            println!("T{} P{} {:?} ({})", g.state().turn, ai.player + 1, mv.command, mv.reason);
+            for l in &g.state().log[before..] {
+                let t = view::describe(&def, &l.event);
+                if !t.is_empty() {
+                    println!("      {t}");
+                }
+            }
+        }
+    }
+    match &g.state().status {
+        Status::Finished { winners, .. } => assert_eq!(winners.len(), 1, "{winners:?}"),
         s => panic!("no winner by turn {}: {s:?}", g.state().turn),
     }
 }
