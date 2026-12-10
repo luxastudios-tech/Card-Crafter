@@ -1217,6 +1217,8 @@ export interface BenchView {
   aiToAct?: boolean;
   /** The computer's last move, in words. */
   aiNote?: string;
+  /** Developer test matches only: other moves the computer weighed for its last move, such as "end turn (-0.8)". */
+  aiWeighed?: string[];
   /** How long to wait before the computer's next move (a person-like pace). */
   aiPauseMs?: number;
 }

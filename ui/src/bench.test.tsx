@@ -133,7 +133,7 @@ describe("test bench setup", () => {
     const ai = [{ player: 1, level: "easy" as const, study: [] }];
     // Player 2 is the active player and the computer: it moves by itself.
     const before = { ...bench(matchView({ activePlayer: 1 })), toAct: 1, ai, aiToAct: true };
-    const after = { ...bench(matchView({ activePlayer: 0, version: 1 })), commands: 1, toAct: 0, ai, aiToAct: false, aiNote: "Player 2: end turn (nothing better to do this turn)" };
+    const after = { ...bench(matchView({ activePlayer: 0, version: 1 })), commands: 1, toAct: 0, ai, aiToAct: false, aiNote: "Player 2: end turn (nothing better to do this turn)", aiWeighed: ["play Ember Scout (-0.4)"] };
     let latest: typeof before | null = null;
     mockApi.testMatchView.mockImplementation(async () => latest);
     mockApi.startTestMatch.mockImplementation(async () => (latest = before));
@@ -149,6 +149,7 @@ describe("test bench setup", () => {
     expect(await screen.findByLabelText("Pause the computer")).toBeInTheDocument();
     await waitFor(() => expect(mockApi.testMatchAiStep).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/Last computer move/)).toBeInTheDocument();
+    expect(screen.getByText(/Also weighed: play Ember Scout \(-0\.4\)/)).toBeInTheDocument();
   });
 
   it("starts a match with a saved deck for each player", async () => {

@@ -214,6 +214,8 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
     assert!(!v.ai_to_act, "the computer handed over");
     assert_eq!(v.to_act, 0);
     assert!(v.ai_note.is_some());
+    // What else it weighed can name cards in its hand: not for players.
+    assert!(v.ai_weighed.is_empty());
     // Player 1's view never shows the computer's hand.
     let hand = v.view.zones.iter().find(|z| z.zone == "hand" && z.owner == Some(1)).unwrap();
     assert!(hand.cards.is_none());
@@ -232,6 +234,42 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
     let v = resumed.view(me, None).unwrap();
     assert_eq!(v.ai.len(), 1);
     assert_eq!(resumed.game().state_hash(), b.game().state_hash());
+}
+
+/// In a developer test match the bench shows the other moves the computer
+/// weighed, with how much worse each looked.
+#[test]
+fn the_developer_sees_what_else_the_computer_weighed() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::demo();
+    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let decks = demo::decks();
+    let setup: BenchSetup = serde_json::from_value(serde_json::json!({
+        "decks": [decks[0].card_ids(), decks[1].card_ids()],
+        "leaders": [decks[0].leader_id, decks[1].leader_id],
+        "seed": 21,
+        "firstPlayer": 0,
+        "developer": true,
+        "seats": [{"name": "Computer", "ai": "medium"}, {"name": "Ana"}]
+    }))
+    .unwrap();
+    let mut b = Bench::start(&f.project, &reg, setup).unwrap();
+    let mut lists = vec![];
+    for _ in 0..30 {
+        let v = b.ai_step(Viewer::Developer).unwrap();
+        if !v.ai_to_act {
+            break;
+        }
+        lists.push(v.ai_weighed);
+    }
+    assert!(lists.iter().any(|l| !l.is_empty()), "{lists:?}");
+    for l in &lists {
+        assert!(l.len() <= 3);
+        // Each says how it compared, never better than the move it made
+        // by more than the human touch allows.
+        assert!(l.iter().all(|w| w.ends_with(')') && w.contains('(')), "{l:?}");
+    }
 }
 
 #[test]

@@ -54,6 +54,12 @@ export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: 
         </button>
       )}
       {table.aiNote && <span className="muted"> Last computer move: {table.aiNote}</span>}
+      {table.aiWeighed && table.aiWeighed.length > 0 && (
+        <span className="muted" title="How much worse each looked than the move it made, in cards">
+          {" "}
+          Also weighed: {table.aiWeighed.join(", ")}
+        </span>
+      )}
     </div>
   );
 }

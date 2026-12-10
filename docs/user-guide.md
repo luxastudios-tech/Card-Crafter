@@ -557,7 +557,7 @@ During the match:
 - **Waiting to resolve** shows the stack, and the **log** lists every event.
 - **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
 
-A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant.
+A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant. In developer test matches the status line also shows **Also weighed**: up to three other moves the computer considered and how much worse each looked, so you can see how it reads your cards.
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 

@@ -897,6 +897,9 @@ pub struct AiPlayer {
 pub struct AiMove {
     pub command: Command,
     pub reason: String,
+    /// Other moves it weighed, best first, with how much worse each looked
+    /// than the move it made (in cards; 0 = as good). Empty for choices.
+    pub weighed: Vec<(Command, f64)>,
 }
 
 impl AiPlayer {
@@ -1639,7 +1642,24 @@ impl<'a> Thinker<'a> {
 
     /// Pick the best scored move, or stop (end the turn, or pass) when no
     /// move beats doing nothing.
-    fn pick(&mut self, before: &MatchState, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+    fn pick(&mut self, before: &MatchState, scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+        // What it weighed, for the test bench: the best few moves and
+        // stopping (end turn or pass), scored before any human touch.
+        let mut seen: Vec<(Command, f64)> = scored.iter().map(|x| (x.0.clone(), x.1)).collect();
+        seen.push((if responding { Command::Pass } else { Command::EndTurn }, stop));
+        seen.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut mv = self.pick_inner(before, scored, stop, responding);
+        let chosen = seen.iter().find(|x| x.0 == mv.command).map(|x| x.1).unwrap_or(stop);
+        mv.weighed = seen
+            .into_iter()
+            .filter(|x| x.0 != mv.command)
+            .take(3)
+            .map(|(c, v)| (c, ((v - chosen) * 100.0).round() / 100.0))
+            .collect();
+        mv
+    }
+
+    fn pick_inner(&mut self, before: &MatchState, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
         if self.set.noise > 0.0 {
             for x in scored.iter_mut() {
                 x.1 += (self.random() - 0.5) * 2.0 * self.set.noise;
@@ -1662,6 +1682,7 @@ impl<'a> Thinker<'a> {
             return AiMove {
                 command: cmd,
                 reason: "on a hunch".into(),
+                weighed: vec![],
             };
         }
         if self.set.temperature > 0.0 {
@@ -1670,6 +1691,7 @@ impl<'a> Thinker<'a> {
                 return AiMove {
                     reason: self.explain_move(before, &end, &cmd),
                     command: cmd,
+                    weighed: vec![],
                 };
             }
         }
@@ -1677,6 +1699,7 @@ impl<'a> Thinker<'a> {
             Some((cmd, v, end)) if v > stop + self.set.margin => AiMove {
                 reason: self.explain_move(before, &end, &cmd),
                 command: cmd,
+                weighed: vec![],
             },
             _ => AiMove {
                 command: stop_cmd,
@@ -1687,6 +1710,7 @@ impl<'a> Thinker<'a> {
                 } else {
                     "nothing more to do this turn".into()
                 },
+                weighed: vec![],
             },
         }
     }
@@ -1796,6 +1820,7 @@ impl<'a> Thinker<'a> {
             return AiMove {
                 command: Command::Choose { options: vec![] },
                 reason: "nothing to choose".into(),
+                weighed: vec![],
             };
         }
         let s = self.belief(real);
@@ -1822,12 +1847,14 @@ impl<'a> Thinker<'a> {
             return AiMove {
                 command: Command::Choose { options: pick },
                 reason: "best answer".into(),
+                weighed: vec![],
             };
         }
         let pick = scored.into_iter().next().map(|x| x.0).unwrap_or_else(|| opts[0].clone());
         AiMove {
             command: Command::Choose { options: pick },
             reason: "best answer".into(),
+            weighed: vec![],
         }
     }
 
@@ -1836,6 +1863,7 @@ impl<'a> Thinker<'a> {
         let keep = AiMove {
             command: Command::Choose { options: vec![0] },
             reason: "keeps the hand".into(),
+            weighed: vec![],
         };
         let taken = real
             .mulligan
@@ -1872,6 +1900,7 @@ impl<'a> Thinker<'a> {
             AiMove {
                 command: Command::Choose { options: vec![1] },
                 reason: "this hand starts too slowly".into(),
+                weighed: vec![],
             }
         } else {
             keep

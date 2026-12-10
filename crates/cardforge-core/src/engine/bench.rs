@@ -50,6 +50,8 @@ pub struct Bench {
     ai: Vec<AiPlayer>,
     /// The computer's last move and why, for the screen.
     ai_note: Option<String>,
+    /// The other moves the computer weighed for its last move.
+    ai_weighed: Vec<String>,
     /// How long the screen should wait before the computer's next move, so
     /// its pace feels like a person's (short after making mana, longer
     /// after playing a card).
@@ -79,20 +81,22 @@ pub struct AiDecision {
     version: usize,
     command: Command,
     reason: String,
+    weighed: Vec<(Command, f64)>,
 }
 
 impl AiJob {
     /// Think. Takes from a moment to several seconds depending on the level.
     pub fn run(&self) -> AiDecision {
-        let (command, reason) = match self.ai.choose_in(&self.def, &self.state) {
-            Some(m) => (m.command, m.reason),
-            None => (Command::Pass, "nothing to do".into()),
+        let (command, reason, weighed) = match self.ai.choose_in(&self.def, &self.state) {
+            Some(m) => (m.command, m.reason, m.weighed),
+            None => (Command::Pass, "nothing to do".into(), vec![]),
         };
         AiDecision {
             player: self.ai.player,
             version: self.version,
             command,
             reason,
+            weighed,
         }
     }
 }
@@ -130,6 +134,10 @@ pub struct BenchView {
     /// The computer's last move, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_note: Option<String>,
+    /// Developer view only (it can name cards in the computer's hand): the
+    /// other moves the computer weighed for its last move and how much
+    /// worse each looked, such as "end turn (-0.8)".
+    pub ai_weighed: Vec<String>,
     /// How long to wait before asking for the computer's next move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_pause_ms: Option<u32>,
@@ -180,6 +188,7 @@ impl Bench {
             game,
             ai: vec![],
             ai_note: None,
+            ai_weighed: vec![],
             ai_pause_ms: None,
             ai_streak: (0, 0),
         };
@@ -200,6 +209,7 @@ impl Bench {
             .filter(|a| a.player < setup.decks.len())
             .collect();
         self.ai_note = None;
+        self.ai_weighed.clear();
         self.ai_pause_ms = None;
         self.ai_streak = (0, 0);
     }
@@ -247,6 +257,11 @@ impl Bench {
         tries.push((Command::Pass, "passes".into()));
         tries.push((Command::EndTurn, "ends the turn".into()));
         tries.push((Command::NextPhase, "moves on".into()));
+        let weighed: Vec<String> = d
+            .weighed
+            .iter()
+            .map(|(c, v)| format!("{} ({:+.1})", describe_command(self.game.def(), self.game.state(), c), v))
+            .collect();
         for (cmd, why) in tries {
             let what = describe_command(self.game.def(), self.game.state(), &cmd);
             let mana = matches!(&cmd, Command::Activate { ability, .. }
@@ -254,6 +269,7 @@ impl Bench {
             if self.game.apply(d.player, cmd.clone()).is_ok() {
                 self.ai_pause_ms = Some(pause_after(&cmd, mana, self.game.record().commands.len()));
                 self.ai_note = Some(format!("Player {}: {} ({})", d.player + 1, what, why));
+                self.ai_weighed = if cmd == d.command { weighed } else { vec![] };
                 return self.view(viewer, None);
             }
         }
@@ -320,6 +336,7 @@ impl Bench {
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),
             ai_note: self.ai_note.clone(),
+            ai_weighed: if viewer == Viewer::Developer { self.ai_weighed.clone() } else { vec![] },
             ai_pause_ms: self.pause_now(),
         })
     }
