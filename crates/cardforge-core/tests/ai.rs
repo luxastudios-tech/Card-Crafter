@@ -81,6 +81,11 @@ fn reads_goals_and_stats_from_the_rules() {
     assert!(text.contains("Health"), "{text}");
     assert!(text.contains("health"), "{text}");
     assert!(text.contains("attack"), "{text}");
+    // Rockslide (1 damage to each enemy Unit) is spotted as a sweeper.
+    let all: Vec<Vec<String>> = demo::decks().iter().map(|d| d.card_ids()).collect();
+    let p = AiProfile::study(&def, &all);
+    let line = p.summary.iter().find(|l| l.contains("over-committing")).expect("sweeper line");
+    assert!(line.contains("Rockslide"), "{line}");
 }
 
 #[test]

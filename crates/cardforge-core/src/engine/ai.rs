@@ -92,6 +92,9 @@ struct Settings {
     /// a few times this), pick one at random, favoring the better ones, so
     /// it does not play the same line like a machine.
     temperature: f64,
+    /// How much it holds back small cards when the opponent's deck has a
+    /// card that hits all of them at once (0 = ignore it).
+    caution: f64,
 }
 
 impl Settings {
@@ -114,6 +117,7 @@ impl Settings {
                         "plans" => x.reply_plans = val.parse().unwrap(),
                         "rdepth" => x.reply_depth = val.parse().unwrap(),
                         "temp" => x.temperature = val.parse().unwrap(),
+                        "caution" => x.caution = val.parse().unwrap(),
                         "respond" => x.opponent_responds = val == "1",
                         "sims" => x.sims = val.parse().unwrap(),
                         "margin" => x.margin = val.parse().unwrap(),
@@ -152,6 +156,7 @@ impl Settings {
                 pressure: 0.0,
                 w: Weights::default(),
                 temperature: 0.0,
+                caution: 0.0,
             },
             AiLevel::Medium => Settings {
                 depth: 3,
@@ -172,6 +177,7 @@ impl Settings {
                 pressure: 0.3,
                 w: Weights::default(),
                 temperature: 0.12,
+                caution: 0.25,
             },
             AiLevel::Hard => Settings {
                 depth: 4,
@@ -192,6 +198,7 @@ impl Settings {
                 pressure: 0.6,
                 w: Weights::default(),
                 temperature: 0.0,
+                caution: 0.5,
             },
         }
     }
@@ -267,6 +274,9 @@ pub struct AiProfile {
     resource_weight: HashMap<String, f64>,
     /// Share of cards that cost nothing (lands, sources), per deck.
     free_share: Vec<f64>,
+    /// Cards that hit every enemy card at once ("1 damage to each enemy
+    /// Unit"): the stat they lower and by how much (`i64::MAX` destroys).
+    sweepers: HashMap<String, (String, i64)>,
     /// Plain summary of what it learned, for the test bench.
     pub summary: Vec<String>,
 }
@@ -475,6 +485,30 @@ impl AiProfile {
             drawbacks.truncate(4);
             summary.push(format!("Plays around the drawbacks of: {}.", drawbacks.join(", ")));
         }
+        // Cards that hit every enemy card at once, so it can avoid putting
+        // too many small cards on the table into one.
+        let mut sweepers = HashMap::new();
+        for (id, list) in &def.card_abilities {
+            for a in list {
+                if let Some(hit) = sweep_of(a) {
+                    sweepers.insert(id.clone(), hit);
+                }
+            }
+        }
+        let mut in_decks: Vec<String> = sweepers
+            .keys()
+            .filter(|id| decks.iter().any(|d| d.contains(id)))
+            .filter_map(|id| def.cards.get(id).map(|c| c.name.clone()))
+            .collect();
+        if !in_decks.is_empty() {
+            in_decks.sort();
+            in_decks.dedup();
+            in_decks.truncate(4);
+            summary.push(format!(
+                "Avoids over-committing into cards that hit all its cards at once: {}.",
+                in_decks.join(", ")
+            ));
+        }
         let response_cards: HashSet<String> = if def.rules.turn.responses.enabled {
             def.cards
                 .iter()
@@ -538,9 +572,42 @@ impl AiProfile {
             average_card,
             resource_weight,
             free_share,
+            sweepers,
             summary,
         }
     }
+}
+
+/// If an ability hits every enemy card at once (a target that picks all of
+/// the opponent's cards, then damage or destroy on it): the stat it lowers
+/// and by how much (`i64::MAX` for destroy).
+fn sweep_of(a: &crate::setup::ability::Ability) -> Option<(String, i64)> {
+    use crate::setup::ability::{Chooser, FilterOwner, Step, TargetKind};
+    let all: Vec<&str> = a
+        .targets
+        .iter()
+        .filter(|t| t.kind == TargetKind::Card && t.chooser == Chooser::All && t.filter.owner == FilterOwner::Opponent)
+        .map(|t| t.key.as_str())
+        .collect();
+    if all.is_empty() {
+        return None;
+    }
+    for step in &a.steps {
+        let Step::Effect { effect, params, target } = step else { continue };
+        if !target.as_deref().is_some_and(|t| all.contains(&t)) {
+            continue;
+        }
+        match effect.trim_start_matches("cardforge.") {
+            "damage" => {
+                let amount = params.get("amount").and_then(|x| x.as_i64())?;
+                let field = params.get("field").and_then(|x| x.as_str()).unwrap_or("health");
+                return Some((field.to_string(), amount));
+            }
+            "destroy" => return Some((String::new(), i64::MAX)),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// What a card's own abilities and keywords are worth while it is in play,
@@ -1891,6 +1958,10 @@ impl<'a> Thinker<'a> {
         }
 
         let mut stuff = 0.0;
+        // Its own small cards that one card from the opponent could sweep
+        // away together: (stat, most it removes, chance the opponent has it).
+        let sweep = if q == self.me && self.set.caution > 0.0 { self.sweep_risk(s) } else { None };
+        let mut exposed: Vec<f64> = vec![];
         let max_hand = def.rules.turn.max_hand_size.map(|m| m as usize).unwrap_or(usize::MAX);
         for (zi, z) in s.zones.iter().enumerate() {
             let role = def.zone(&z.zone_id).map(|d| d.role).unwrap_or_default();
@@ -1901,11 +1972,22 @@ impl<'a> Thinker<'a> {
                         if i.controller != q || i.zone != zi {
                             continue;
                         }
-                        stuff += if i.face_down && i.controller != self.me {
+                        let v = if i.face_down && i.controller != self.me {
                             self.prof.average_card
                         } else {
                             self.card_value(i)
                         };
+                        stuff += v;
+                        if let Some((field, amount, _)) = &sweep {
+                            let hit = if field.is_empty() {
+                                self.prof.life_fields.iter().any(|f| values::number_value(def, i, f).is_some())
+                            } else {
+                                values::number_value(def, i, field).is_some_and(|h| h <= *amount)
+                            };
+                            if hit {
+                                exposed.push(v);
+                            }
+                        }
                     }
                 }
                 ZoneRole::Hand if z.owner == Some(q) => {
@@ -1940,10 +2022,58 @@ impl<'a> Thinker<'a> {
                 stuff += w * *n as f64;
             }
         }
+        // Over-committing: the more small cards share the table, the more a
+        // single sweep would cost. The first one is free; each extra one
+        // carries a share of the risk.
+        if let Some((_, _, chance)) = sweep {
+            let n = exposed.len();
+            if n >= 2 {
+                let total: f64 = exposed.iter().sum();
+                stuff -= self.set.caution * chance * total * (n - 1) as f64 / n as f64;
+            }
+        }
         // Unspent elements are worth a hair: enough to break ties, too
         // little to make mana for nothing.
         stuff += 0.005 * p.pools.values().sum::<i64>() as f64;
         goals + stuff
+    }
+
+    /// The chance that an opponent holds or draws a sweeper before the AI's
+    /// next turn, from the cards it cannot see (their deck list minus what
+    /// has been shown), with the sweeper's stat and amount.
+    fn sweep_risk(&self, s: &MatchState) -> Option<(String, i64, f64)> {
+        if self.prof.sweepers.is_empty() {
+            return None;
+        }
+        let mut best: Option<(String, i64)> = None;
+        let (mut unseen, mut found, mut hand) = (0usize, 0usize, 0usize);
+        for z in &s.zones {
+            let Some(owner) = z.owner else { continue };
+            if owner == self.me {
+                continue;
+            }
+            let role = self.def.zone(&z.zone_id).map(|d| d.role).unwrap_or_default();
+            if !matches!(role, ZoneRole::Deck | ZoneRole::Hand) {
+                continue;
+            }
+            if role == ZoneRole::Hand {
+                hand += z.cards.len();
+            }
+            for id in &z.cards {
+                unseen += 1;
+                let Some(i) = s.instances.get(id) else { continue };
+                if let Some(hit) = self.prof.sweepers.get(&i.card_id) {
+                    found += 1;
+                    if best.as_ref().is_none_or(|b| hit.1 > b.1) {
+                        best = Some(hit.clone());
+                    }
+                }
+            }
+        }
+        let (field, amount) = best?;
+        let miss = 1.0 - found as f64 / unseen.max(1) as f64;
+        let chance = 1.0 - miss.powi(hand as i32 + 1);
+        Some((field, amount, chance))
     }
 
     /// How much the other players' cards in play could take from `q`'s

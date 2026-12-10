@@ -28,6 +28,7 @@ When the match starts, the computer reads the game's definition and the two deck
   - A field used as an amount (`{"$field": "attack"}`) is its **strength**.
   - A field used as the amount of damage to a player's goal resource (an attack on the player) is a **direct hit** on that goal.
 - **What a card is worth** comes from its total cost (the creator's own sense of its strength) and **what its abilities and keywords do**. The computer reads each ability's effects: damage and healing amounts, cards drawn or discarded, removal (destroy, sacrifice, move), stat changes, new cards (summon, tokens), keywords given, resources made, negation, and custom effects (counted as "something useful"). It weighs them by how often they can happen: an always-on ability counts fully, an ability that triggers each turn or can be used again and again counts a lot, and a "when this is played" ability counts little, because the computer sees that result directly when it tries playing the card. Keyword values (such as `{Cheaper 2}`) are used. It also reads **who each effect lands on**: damage, discard or destroy aimed at the opponent's side counts for the card, and the same aimed at its owner (or a gift such as "your opponent gains 2 Points") counts against it, so a card with a built-in drawback is worth less. Gaining or losing a resource follows the amount and the add/subtract mode. Getting rid of the card itself ("sacrifice this: draw 2") is treated as the price of the ability, not a drawback. The study lists cards it found drawbacks on ("Plays around the drawbacks of: ..."). Its current stats are added during the match, so a damaged card is worth less.
+- **Sweepers.** A card whose ability targets *all* of the opponent's cards and damages or destroys them ("1 damage to each enemy Unit") is noted as a sweeper. During the match the computer works out the chance that you hold or draw one before its next turn, from the cards it hasn't seen yet (your deck list minus what has been shown, never the cards themselves), and holds back from putting many small cards that one sweep would clear onto the table at once. Medium is a little careful, Hard more; Easy ignores it.
 - **Mana abilities.** Activated abilities that only make resources or elements (a land's "Tap: add one of this card's element") are marked as mana. The computer uses them only to pay for something, never on their own.
 
 ### 2. Thinking about a move
@@ -58,6 +59,7 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 | Plays around your possible answers in response windows | No | No | Yes |
 | Varies between near-equal moves | Wide random spread | Yes (weighted toward the best) | No |
 | Counts direct-hit cards as pressure | No | Some | More |
+| Avoids over-committing into a sweeper | No | A little | More |
 | Weight on pushing you toward losing | 0.9 (relaxed) | 1.0 | 1.35 (aggressive) |
 | Mistakes | Random spread on scores; 12% of moves a beginner's slip (a reasonable-looking move from the better half, never one of the worst) | None | None |
 | Mulligans at most | 0 | 1 | 2 |
@@ -65,7 +67,7 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 
 The thinking limits are caps. On the demo game a release build averages about 0.03 s per move on Easy, 0.3–0.6 s on Medium and 1.5–4 s on Hard. Debug builds (`npm run dev`) are several times slower.
 
-**Results on the demo game** (release build, both decks, both seats, 8 matches each): Medium beat Easy 8 of 8, and Hard beat Easy 8 of 8. Hard against Medium is closer (about 5 of 8); see Known limits.
+**Results on the demo game** (release build, `profile_levels`, 32 matches per pairing; each shuffle is played twice with the levels swapped, so the deal and the seat cancel out): Medium beat Easy 27 of 32, winning on turn 14.3 on average, and Hard beat Easy 28 of 32, on turn 14.6. Hard against Medium came out 14 of 32: on this demo, 14 of the 16 deals were won by the same seat whichever level sat there, so the deal decides most games between two capable players. Easy's few wins were long games where the computer lost its board to a sweeper and then drew only lands. See Known limits.
 
 **A game unlike the demo:** `it_learns_a_game_unlike_the_demo` builds a tiny game with no combat, lands or life. Whoever has 6 Points first wins, you play one card a turn, a Gem gives you 2 Points, a Thief takes 1 from your opponent, and a Dud does nothing. The computer reads "Reach 6 Points first", plays the Gem over the others, and the match is won on Points.
 
@@ -89,5 +91,6 @@ The computer is deterministic: the same match always gives the same move (the te
 - It knows the card list of both decks (not their order or what is in hand). This is like knowing an opponent's deck archetype.
 - Opponents' face-down cards in play are valued as an average card.
 - In a response window it compares each answer with what happens if it passes (the waiting ability resolves), so it counters a spell that would hurt it and passes otherwise (`tests/responses.rs`, `the_computer_answers_a_spell_that_would_destroy_its_unit`). In the simulation, opponents are assumed to pass their own response windows.
-- Hard is clearly stronger than Easy, but only somewhat stronger than Medium on the demo game. The biggest gains would come from a longer look across turns (several replies, averaged over several belief copies), which would cost more thinking time.
+- Hard is clearly stronger than Easy but, measured fairly, about even with Medium on the demo game, where the deal decides most games between capable players. Its reply look-ahead, deeper opponent model and answer-awareness help in tactical spots (racing, countering, not walking into an answer), but turning off one at a time did not change results beyond chance over 24 to 32 games. A stronger Hard needs a better sense of the position, not just more search; sweeper caution (above) is the first step of that kind.
+- Three or more players: each computer seat plays legally and treats every remaining opponent as a threat (`three_computer_players_finish_a_points_race`). It does not yet single out the leader.
 - In games with many Lua effects each simulated step costs more. The per-move caps keep it responsive, at the cost of shallower plans.
