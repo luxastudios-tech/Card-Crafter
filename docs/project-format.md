@@ -16,6 +16,7 @@ A project is a folder. The folder name is only a label: the project's identity i
   exports/              files the user exports (addons, published .cfgame files)
   publish.json          the last publish choices, version, package hash and file (see publishing.md); created when needed
   matches/table.json    the game table's match record (setup + commands), saved after every action so it can be resumed; created when needed
+  matches/replays/      test bench replays saved with "Save replay" (name, saved time, match record); created when needed
   backups/              automatic, manual, pre-migration and pre-restore backups; trash/
   .cardforge/           lock file and temp files; safe to delete while the project is closed
 ```

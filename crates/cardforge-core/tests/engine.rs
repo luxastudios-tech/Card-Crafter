@@ -1164,6 +1164,204 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
     assert_eq!(b.view(Viewer::Developer, None).unwrap().commands, 0);
 }
 
+#[test]
+fn test_bench_undo_redo_look_back_and_replays() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::new();
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
+    let setup = BenchSetup {
+        decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+        seed: Some(7),
+        first_player: Some(0),
+        developer: true,
+        seats: vec![],
+        always_ask: false,
+        leaders: vec![],
+    };
+    let mut b = Bench::start(&f.project, &reg, setup).unwrap();
+    let mut hashes = vec![b.game().state_hash()];
+    for (p, c) in [
+        (0, Command::EndTurn),
+        (
+            1,
+            Command::Draw {
+                player: 1,
+                count: 1,
+            },
+        ),
+        (1, Command::EndTurn),
+    ] {
+        let r = b.apply(p, c, Viewer::Developer).unwrap();
+        assert!(r.error.is_none(), "{:?}", r.error);
+        hashes.push(b.game().state_hash());
+    }
+    // The history names each command and where its log lines end.
+    let t = b
+        .tools_view(Viewer::Developer, None)
+        .unwrap()
+        .tools
+        .unwrap();
+    let kinds: Vec<&str> = t.history.iter().map(|h| h.kind.as_str()).collect();
+    assert_eq!(kinds, ["endTurn", "draw", "endTurn"]);
+    assert!(t.start_log > 0 && t.history.windows(2).all(|w| w[0].log_end <= w[1].log_end));
+    assert_eq!(t.history[2].log_end as usize, b.game().state().log.len());
+    assert_eq!(t.redo, 0);
+
+    // Undo two steps returns to exactly the state after the first command.
+    b.undo(2).unwrap();
+    assert_eq!(b.game().state_hash(), hashes[1]);
+    let t = b
+        .tools_view(Viewer::Developer, None)
+        .unwrap()
+        .tools
+        .unwrap();
+    assert_eq!((t.history.len(), t.redo), (1, 2));
+    // Redo plays them again in order, to the same state.
+    b.redo().unwrap();
+    assert_eq!(b.game().state_hash(), hashes[2]);
+    b.redo().unwrap();
+    assert_eq!(b.game().state_hash(), hashes[3]);
+    b.redo().unwrap(); // nothing left: no change
+    assert_eq!(b.game().state_hash(), hashes[3]);
+    // A new command after an undo forgets what was undone.
+    b.undo(1).unwrap();
+    b.apply(1, Command::NextPhase, Viewer::Developer).unwrap();
+    assert_eq!(
+        b.tools_view(Viewer::Developer, None)
+            .unwrap()
+            .tools
+            .unwrap()
+            .redo,
+        0
+    );
+    b.undo(1).unwrap();
+    b.apply(1, Command::EndTurn, Viewer::Developer).unwrap();
+    assert_eq!(b.game().state_hash(), hashes[3]);
+    // Undoing more than there is stops at the start.
+    let mut c = Bench::start(
+        &f.project,
+        &reg,
+        BenchSetup {
+            decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+            seed: Some(7),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    c.apply(0, Command::EndTurn, Viewer::Developer).unwrap();
+    c.undo(10).unwrap();
+    assert_eq!(c.game().state_hash(), hashes[0]);
+
+    // Looking back shows earlier steps without changing the match.
+    let live_turn = b.view(Viewer::Developer, None).unwrap().view.turn;
+    let at0 = b.view_at(0, Viewer::Developer).unwrap();
+    assert_eq!(
+        (at0.commands, at0.tools.as_ref().unwrap().step),
+        (0, Some(0))
+    );
+    assert_eq!(at0.view.turn, 1);
+    let at2 = b.view_at(2, Viewer::Developer).unwrap();
+    assert_eq!(at2.view.turn, 2);
+    let at1 = b.view_at(1, Viewer::Developer).unwrap(); // backwards rebuilds
+    assert_eq!(at1.view.turn, 2);
+    assert_eq!(
+        at1.view.log.len() as u32,
+        at1.tools.unwrap().history[0].log_end
+    );
+    let live = b.view_at(99, Viewer::Developer).unwrap();
+    assert_eq!(
+        (live.tools.unwrap().step, live.view.turn),
+        (None, live_turn)
+    );
+    assert_eq!(b.game().state_hash(), hashes[3]);
+    // A player's view of an earlier step still hides the other hand.
+    let p0 = b.view_at(1, Viewer::Player(0)).unwrap();
+    assert!(p0
+        .view
+        .zones
+        .iter()
+        .any(|z| z.zone == "hand" && z.owner == Some(1) && z.cards.is_none()));
+
+    // Saved replays list, open at the same state, and can be deleted.
+    assert!(b.save_replay(&f.project, "  ").is_err());
+    let file = b.save_replay(&f.project, "Scouts vs Fireballs").unwrap();
+    let list = Bench::list_replays(&f.project);
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].name.as_str(), list[0].commands, list[0].seed),
+        ("Scouts vs Fireballs", 3, 7)
+    );
+    let (opened, stopped) = Bench::open_replay(&f.project, &reg, &file).unwrap();
+    assert!(stopped.is_none());
+    assert_eq!(opened.game().state_hash(), hashes[3]);
+    let t = opened
+        .tools_view(Viewer::Developer, None)
+        .unwrap()
+        .tools
+        .unwrap();
+    assert_eq!(
+        t.history.iter().map(|h| h.log_end).collect::<Vec<_>>(),
+        b.tools_view(Viewer::Developer, None)
+            .unwrap()
+            .tools
+            .unwrap()
+            .history
+            .iter()
+            .map(|h| h.log_end)
+            .collect::<Vec<_>>()
+    );
+    // Only plain file names in the replays folder are accepted.
+    assert!(Bench::open_replay(&f.project, &reg, "../table.json").is_err());
+    assert!(Bench::delete_replay(&f.project, "..\\x.json").is_err());
+    Bench::delete_replay(&f.project, &file).unwrap();
+    assert!(Bench::list_replays(&f.project).is_empty());
+}
+
+#[test]
+fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup, ReplayFile};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::new();
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
+    let mut b = Bench::start(
+        &f.project,
+        &reg,
+        BenchSetup {
+            decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+            seed: Some(3),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    b.apply(0, Command::EndTurn, Viewer::Developer).unwrap();
+    b.apply(1, Command::EndTurn, Viewer::Developer).unwrap();
+    let file = b.save_replay(&f.project, "two turns").unwrap();
+    // Edit the saved file so its second command cannot be played.
+    let path = Bench::replays_dir(&f.project).join(&file);
+    let mut r: ReplayFile = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    r.record.commands[1].command = Command::play(99_999, None);
+    std::fs::write(&path, serde_json::to_string(&r).unwrap()).unwrap();
+    let (opened, stopped) = Bench::open_replay(&f.project, &reg, &file).unwrap();
+    let msg = stopped.unwrap();
+    assert!(msg.contains("after step 1 of 2"), "{msg}");
+    assert_eq!(opened.game().record().commands.len(), 1);
+}
+
 const LAND_TYPE: &str = "cf0de006-0000-4000-8000-000000000004";
 const SWIFT_KW: &str = "cf0de004-0000-4000-8000-000000000001";
 const ATTACK_UNIT: &str = "cf0de00a-0000-4000-8000-000000000002";

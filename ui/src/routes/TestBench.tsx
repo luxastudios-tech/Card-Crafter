@@ -8,6 +8,7 @@ import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
+  BenchTools,
   Card,
   Deck,
   DeckEntry,
@@ -19,10 +20,11 @@ import type {
   MatchZoneView,
   OptionView,
   Position,
+  ReplaySummary,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
-import { Notice, PageHeader, Section } from "../components/ui";
+import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
@@ -627,6 +629,121 @@ function PlayerPanel({ p, view, act, children }: { p: MatchView["players"][numbe
   );
 }
 
+// ------------------------------------------------------------------ history
+
+const COMMAND_WORDS: Record<string, string> = {
+  nextPhase: "Next phase",
+  endTurn: "End turn",
+  playCard: "Play a card",
+  activate: "Use an ability",
+  pass: "Pass",
+  drawCard: "Draw",
+  reveal: "Reveal",
+  choose: "Choose",
+  discard: "Discard",
+  concede: "Concede",
+  draw: "Draw (developer)",
+  moveCard: "Move a card",
+  shuffle: "Shuffle",
+  adjustResource: "Change a resource",
+  adjustPool: "Change a pool",
+  setValue: "Set a value",
+};
+
+const PREFERRED_LINE: Record<string, string> = { endTurn: "turnEnded", nextPhase: "phaseStarted", playCard: "cardPlayed" };
+const ROUTINE_LINES = new Set(["phaseStarted", "turnStarted", "resourceChanged", "poolChanged"]);
+
+/** A step of the history in words: what was done, and its first log line when the view has it. */
+export function stepLabel(tools: BenchTools, index: number, view: MatchView): { action: string; detail: string | null } {
+  const h = tools.history[index];
+  const from = index === 0 ? tools.startLog : tools.history[index - 1].logEnd;
+  const lines = view.log.filter((l) => l.seq > from && l.seq <= h.logEnd && shownInLog(l));
+  // The line that says best what the action did: the one it is about, else
+  // the first that is not routine turn bookkeeping.
+  const wanted = PREFERRED_LINE[h.kind];
+  const line = (wanted && lines.find((l) => l.event?.type === wanted)) || lines.find((l) => !ROUTINE_LINES.has(l.event?.type ?? "")) || lines[0];
+  return { action: COMMAND_WORDS[h.kind] ?? h.kind, detail: line?.text ?? null };
+}
+
+function HistoryPanel({ tools, view, busy, lookAt }: { tools: BenchTools; view: MatchView; busy: boolean; lookAt: (step: number) => void }) {
+  const total = tools.history.length;
+  const step = tools.step ?? total;
+  return (
+    <section className="panel" aria-label="History">
+      <h3>History</h3>
+      {total === 0 ? (
+        <p className="muted small">Nothing has been done yet. Each action shows here; step back through them to see the board as it was.</p>
+      ) : (
+        <>
+          <div className="row bench-history-bar">
+            <button type="button" aria-label="First step" disabled={busy || step === 0} onClick={() => lookAt(0)}>
+              ⏮
+            </button>
+            <button type="button" aria-label="Step back" disabled={busy || step === 0} onClick={() => lookAt(step - 1)}>
+              ◀
+            </button>
+            <input type="range" className="grow" aria-label="Step" min={0} max={total} value={step} disabled={busy} onChange={(e) => lookAt(Number(e.target.value))} />
+            <button type="button" aria-label="Step forward" disabled={busy || step >= total} onClick={() => lookAt(step + 1)}>
+              ▶
+            </button>
+            <button type="button" aria-label="Last step" disabled={busy || step >= total} onClick={() => lookAt(total)}>
+              ⏭
+            </button>
+          </div>
+          <p className="small muted">
+            Step {step} of {total}
+            {tools.step === undefined ? " (now)" : ""}
+          </p>
+          <ol className="plain-list small bench-history" reversed>
+            {[...tools.history.keys()].reverse().map((i) => {
+              const { action, detail } = stepLabel(tools, i, view);
+              const current = i + 1 === step;
+              return (
+                <li key={i} className={i + 1 > step ? "muted" : undefined}>
+                  <button type="button" className={`link${current ? " current" : ""}`} aria-current={current ? "step" : undefined} disabled={busy} onClick={() => lookAt(i + 1)}>
+                    {i + 1}. {playerName(tools.history[i].player)} · {action}
+                  </button>
+                  {detail && <span className="muted"> · {detail}</span>}
+                </li>
+              );
+            })}
+            <li className={step === 0 ? undefined : "muted"}>
+              <button type="button" className={`link${step === 0 ? " current" : ""}`} aria-current={step === 0 ? "step" : undefined} disabled={busy} onClick={() => lookAt(0)}>
+                Start of the match
+              </button>
+            </li>
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
+function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySummary[]; busy: boolean; onOpen: (r: ReplaySummary) => void; onDelete: (r: ReplaySummary) => void }) {
+  if (replays.length === 0) return null;
+  return (
+    <Section title="Saved replays">
+      <ul className="plain-list bench-replays" aria-label="Saved replays">
+        {replays.map((r) => (
+          <li key={r.file} className="row wrap">
+            <strong className="grow">{r.name}</strong>
+            <span className="muted small">
+              {r.commands} {r.commands === 1 ? "step" : "steps"} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
+            </span>
+            <button type="button" disabled={busy} onClick={() => onOpen(r)} aria-label={`Watch ${r.name}`}>
+              Watch
+            </button>
+            <button type="button" className="danger" disabled={busy} onClick={() => onDelete(r)} aria-label={`Delete ${r.name}`}>
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">A replay plays on the project as it is now. If cards or rules changed so that a step no longer works, it stops there and says why.</p>
+    </Section>
+  );
+}
+
 // ------------------------------------------------------------------ screen
 
 
@@ -650,6 +767,11 @@ export function TestBench() {
   const [loaded, setLoaded] = useState(false);
   // Pause the computer players (to look at the board, or act for them).
   const [aiPaused, setAiPaused] = useState(false);
+  const [replays, setReplays] = useState<ReplaySummary[]>([]);
+  const [deleting, setDeleting] = useState<ReplaySummary | null>(null);
+  /** The name being typed for "Save replay", or null when the form is closed. */
+  const [replayName, setReplayName] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
 
@@ -657,8 +779,9 @@ export function TestBench() {
     if (!projectId) return;
     setError(null);
     try {
-      const [s, c, report, running, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), benchConnection.view({ type: "developer" }), api.listDecks()]);
+      const [s, c, report, running, saved, rs] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), benchConnection.view({ type: "developer" }), api.listDecks(), api.listTestReplays().catch(() => [])]);
       setSnap(s);
+      setReplays(rs);
       setDecks(saved);
       setReports(await checkAll(saved));
       setCards(c);
@@ -684,6 +807,7 @@ export function TestBench() {
   const run = useCallback(async (f: () => Promise<BenchView | null>) => {
     setBusy(true);
     setError(null);
+    setSaved(null);
     try {
       const v = await f();
       setBench(v);
@@ -705,7 +829,8 @@ export function TestBench() {
     let current = true;
     void (async () => {
       try {
-        const v = await benchConnection.view(viewer);
+        const step = bench.tools?.step;
+        const v = step !== undefined ? await api.testMatchViewAt(step, viewer) : await benchConnection.view(viewer);
         if (current) setBench(v);
       } catch (e) {
         if (current) setError(errorMessage(e));
@@ -722,6 +847,26 @@ export function TestBench() {
   const benchRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
   useTableVisuals(benchRef, bench?.view, snap, cardMap, animations);
+  // Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes while a match runs,
+  // unless the focus is in a text box.
+  const keys = useRef<{ undo: () => void; redo: () => void } | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!keys.current || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault();
+        keys.current.undo();
+      } else if (k === "y" || (k === "z" && e.shiftKey)) {
+        e.preventDefault();
+        keys.current.redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -759,12 +904,64 @@ export function TestBench() {
       setWarnings(report.warnings);
       return benchConnection.restart(viewer);
     });
-  const act = (cmd: MatchCommand, player?: number) => void run(() => benchConnection.send(player ?? seat, cmd, viewer));
+  const lookingBack = bench?.tools?.step !== undefined;
+  const act = (cmd: MatchCommand, player?: number) => {
+    if (lookingBack) {
+      setError("You are looking back at an earlier step. Go back to now, or continue from here, to act.");
+      return;
+    }
+    void run(() => benchConnection.send(player ?? seat, cmd, viewer));
+  };
   const endMatch = () =>
     run(async () => {
       await benchConnection.end();
+      setReplays(await api.listTestReplays().catch(() => []));
       return null;
     });
+  const history = bench?.tools?.history ?? [];
+  const undo = (steps = 1) => run(() => api.testMatchUndo(steps, viewer));
+  const redo = () => run(() => api.testMatchRedo(viewer));
+  const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
+  const openReplay = (r: ReplaySummary) => run(() => api.openTestReplay(r.file, viewer));
+  const deleteReplay = async (r: ReplaySummary) => {
+    setDeleting(null);
+    try {
+      await api.deleteTestReplay(r.file);
+      setReplays(await api.listTestReplays());
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const defaultReplayName = () => {
+    const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
+    const vs = names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
+    return `${vs}, turn ${bench?.view.turn ?? 0}`;
+  };
+  keys.current =
+    bench && !busy
+      ? {
+          undo: () => {
+            if (!lookingBack && history.length > 0) void undo();
+          },
+          redo: () => {
+            if (!lookingBack && (bench.tools?.redo ?? 0) > 0) void redo();
+          },
+        }
+      : null;
+  const saveReplay = async () => {
+    if (replayName === null || !replayName.trim()) return;
+    setBusy(true);
+    try {
+      await api.saveTestReplay(replayName.trim());
+      setSaved(`Saved the replay “${replayName.trim()}”. Watch it from the Test bench setup, after New match.`);
+      setReplayName(null);
+      setReplays(await api.listTestReplays().catch(() => replays));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const warningBox = warnings.length > 0 && (
     <Notice kind="warning">
@@ -852,7 +1049,18 @@ export function TestBench() {
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
           <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
+        <SavedReplays replays={replays} busy={busy} onOpen={(r) => void openReplay(r)} onDelete={setDeleting} />
         {error && <Notice kind="error">{error}</Notice>}
+        {deleting && (
+          <ConfirmDialog
+            title="Delete replay"
+            message={<>Delete the replay “{deleting.name}”? This cannot be undone.</>}
+            confirmLabel="Delete replay"
+            danger
+            onConfirm={() => void deleteReplay(deleting)}
+            onCancel={() => setDeleting(null)}
+          />
+        )}
       </div>
     );
   }
@@ -899,11 +1107,20 @@ export function TestBench() {
         }
         actions={
           <div className="row wrap">
-            <button type="button" disabled={busy || !!finished} onClick={() => act({ type: "nextPhase" }, view.activePlayer)}>
+            <button type="button" disabled={busy || lookingBack || history.length === 0} title={history.length ? `Undo: ${stepLabel(bench.tools!, history.length - 1, view).action} (Ctrl+Z)` : "Nothing to undo"} onClick={() => void undo()}>
+              Undo
+            </button>
+            <button type="button" disabled={busy || lookingBack || !bench.tools?.redo} title="Play the undone action again (Ctrl+Y)" onClick={() => void redo()}>
+              Redo{bench.tools?.redo ? ` (${bench.tools.redo})` : ""}
+            </button>
+            <button type="button" disabled={busy || lookingBack || !!finished} onClick={() => act({ type: "nextPhase" }, view.activePlayer)}>
               Next phase
             </button>
-            <button type="button" disabled={busy || !!finished} onClick={() => act({ type: "endTurn" }, view.activePlayer)}>
+            <button type="button" disabled={busy || lookingBack || !!finished} onClick={() => act({ type: "endTurn" }, view.activePlayer)}>
               End turn
+            </button>
+            <button type="button" disabled={busy || history.length === 0} title="Save this match so it can be watched step by step later" onClick={() => setReplayName(replayName === null ? defaultReplayName() : null)}>
+              Save replay
             </button>
             <button type="button" disabled={busy} title="Same cards and seed, with the project as it is now" onClick={() => void restart()}>
               Restart
@@ -959,6 +1176,44 @@ export function TestBench() {
       </div>
       {warningBox}
       <ComputerStatus table={bench} busy={busy} name={playerName} failed={!!error} onRetry={() => void run(() => benchConnection.aiStep(viewer))} />
+      {replayName !== null && (
+        <form
+          className="panel row wrap"
+          aria-label="Save replay"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveReplay();
+          }}
+        >
+          <label className="grow">
+            Replay name
+            <input autoFocus maxLength={80} value={replayName} onChange={(e) => setReplayName(e.target.value)} />
+          </label>
+          <button type="submit" className="primary" disabled={busy || !replayName.trim()}>
+            Save
+          </button>
+          <button type="button" onClick={() => setReplayName(null)}>
+            Cancel
+          </button>
+          <span className="muted small">Saves all {history.length} steps so far, with the decks and seed.</span>
+        </form>
+      )}
+      {saved && <Notice kind="success">{saved}</Notice>}
+      {lookingBack && (
+        <Notice kind="info">
+          <div className="row wrap" role="region" aria-label="Looking back">
+            <span className="grow">
+              Looking back at step {bench.tools!.step} of {history.length}. This is the board as it was then; nothing can be done here.
+            </span>
+            <button type="button" disabled={busy} onClick={() => void lookAt(history.length)}>
+              Back to now
+            </button>
+            <button type="button" className="primary" disabled={busy} title="Undo every step after this one" onClick={() => void undo(history.length - bench.tools!.step!)}>
+              Continue from here
+            </button>
+          </div>
+        </Notice>
+      )}
       {finished && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
@@ -1024,6 +1279,7 @@ export function TestBench() {
               </ol>
             )}
           </section>
+          {bench.tools && <HistoryPanel tools={bench.tools} view={view} busy={busy} lookAt={(n) => void lookAt(n)} />}
           <section className="panel" aria-label="Match log">
             <h3>Log</h3>
             <ol className="plain-list small bench-log" reversed>

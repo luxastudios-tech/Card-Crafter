@@ -8,6 +8,7 @@ import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { formatFieldValue } from "../setup/format";
 import { useApp } from "../state/AppContext";
+import { DeckStatsPanel } from "./DeckStats";
 
 interface Draft {
   id: string | null;
@@ -513,6 +514,8 @@ export function DeckBuilder() {
                   )}
                 </div>
               )}
+
+              <DeckStatsPanel entries={draft.cards} cards={cardById} snap={snap} />
 
               {draft.cards.length === 0 && <p className="muted small">Add cards from the collection.</p>}
               {groups.map((g) => (

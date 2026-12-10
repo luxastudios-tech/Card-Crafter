@@ -306,6 +306,12 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .bench-inspect-face { max-width: 260px; align-self: center; }
 .bench-log { max-height: 360px; overflow-y: auto; }
 .bench-choice { border-color: var(--warn); }
+.bench-history-bar { gap: 4px; align-items: center; }
+.bench-history-bar input[type="range"] { min-width: 80px; }
+.bench-history { max-height: 240px; overflow-y: auto; }
+.bench-history button.link { text-align: left; text-decoration: none; }
+.bench-history button.link.current { font-weight: 700; text-decoration: underline; }
+.bench-replays li { padding: 6px 0; border-bottom: 1px solid var(--border); gap: 8px; }
 
 /* Deck Builder */
 .deck-builder { display: grid; grid-template-columns: minmax(180px, 220px) minmax(280px, 1fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
@@ -641,3 +647,20 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   .pack-stage.fx.tearing, .pack-spark, .pack-rays, .pack-flip.special { animation: none; }
 }
 .pack-stage.opening .pack-behind { animation: pack-drop .6s .05s ease-in forwards; }
+
+/* Deck stats */
+.deck-stats { border-top: 1px solid var(--border); padding-top: 8px; margin: 8px 0; }
+.deck-stats summary { cursor: pointer; list-style-position: inside; }
+.deck-stats summary h4 { display: inline; margin: 0; }
+.deck-stats h5 { margin: 8px 0 4px; font-size: 0.85rem; }
+.deck-stats-block { margin-bottom: 8px; }
+.deck-curve { display: flex; align-items: flex-end; gap: 2px; height: 110px; margin: 0; padding: 0; list-style: none; }
+.deck-curve li { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 18px; max-width: 40px; }
+.deck-curve-bar { width: 70%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.deck-curve-count { font-size: 0.75rem; min-height: 1em; }
+.deck-curve-cost { font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--border); width: 100%; text-align: center; }
+.deck-spread-row { display: grid; grid-template-columns: minmax(70px, 30%) 1fr auto; gap: 8px; align-items: center; font-size: 0.85rem; padding: 2px 0; }
+.deck-spread-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-spread-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.deck-spread-bar { display: block; height: 100%; border-radius: 4px; }
+.deck-spread-num { font-variant-numeric: tabular-nums; }

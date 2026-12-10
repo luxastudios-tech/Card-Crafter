@@ -117,7 +117,16 @@ The **Test bench** screen runs one developer match on the open project (`engine:
 - **Restart** replays the same cards and seed on the project as it is now, so edited cards and effects are picked up. **New match** returns to the setup.
 - Abilities that use a custom effect that cannot run are listed at the top, from the same report as the Effects screen.
 
-App commands: `start_test_match`, `test_match_view`, `test_match_command`, `test_match_ai_step`, `restart_test_match`, `end_test_match`, `demo_decks`.
+### Undo, history and replays
+
+The bench's views carry `tools` (`BenchTools`; the game table's views leave it out): the `history` of accepted commands (each with its player, its command type and `logEnd`, the log's length after it, so the screen can name a step by its log lines), `startLog`, `redo` (how many undone commands can be played again) and, when looking back, `step`.
+
+- **Undo** (`Bench::undo(steps)`) rebuilds the match from its setup with all but the last `steps` commands, on the same game definition the match is using (not the project as it is now), so the result is exactly the earlier state. Matches are deterministic, so this is exact; it costs one replay of the match. The removed commands go on a redo stack.
+- **Redo** applies the next undone command again. Any other accepted command, a restart or opening a replay clears the stack.
+- **Looking back** (`Bench::view_at(step, viewer)`) builds a separate copy of the match after `step` commands and returns its view; the match itself does not change. The copy is kept, so stepping forward applies one command at a time and only stepping backwards replays from the start. A player's view of an earlier step hides what that player could not see then. "Continue from here" in the screen is an undo of the steps after it.
+- **Replays** are `matches/replays/<timestamp>.json` in the project (`ReplayFile`: format, name, saved time and the `MatchRecord`). Opening one replays it on the project as it is now; if a command is refused because the game changed, the match stops before it and the view's `error` says which step and why. File names other than plain `name.json` are refused.
+
+App commands: `start_test_match`, `test_match_view`, `test_match_command`, `test_match_ai_step`, `restart_test_match`, `end_test_match`, `demo_decks`, `test_match_undo`, `test_match_redo`, `test_match_view_at`, `save_test_replay`, `list_test_replays`, `delete_test_replay`, `open_test_replay`.
 
 ## The game table
 

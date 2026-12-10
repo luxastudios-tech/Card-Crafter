@@ -450,7 +450,7 @@ pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> 
 
 // ------------------------------------------------------------- test bench
 
-use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
+use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView, ReplaySummary};
 use cardforge_core::engine::{Command, Viewer};
 
 fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
@@ -482,7 +482,7 @@ pub fn start_test_match(
 ) -> Cmd<BenchView> {
     let reg = registry(&state)?;
     let bench = state.with_project(|p| Bench::start(p, &reg, setup))?;
-    let view = bench.view(viewer, None)?;
+    let view = bench.tools_view(viewer, None)?;
     *bench_guard(&state) = Some(bench);
     Ok(view)
 }
@@ -490,7 +490,7 @@ pub fn start_test_match(
 /// The running test match, or nothing.
 #[tauri::command]
 pub fn test_match_view(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Option<BenchView>> {
-    match with_bench(&state, |b, _| b.view(viewer, None)) {
+    match with_bench(&state, |b, _| b.tools_view(viewer, None)) {
         Ok(v) => Ok(Some(v)),
         Err(CoreError::NotFound(_)) => Ok(None),
         Err(e) => Err(e),
@@ -505,7 +505,11 @@ pub fn test_match_command(
     command: Command,
     viewer: Viewer,
 ) -> Cmd<BenchView> {
-    with_bench(&state, |b, _| b.apply(player, command, viewer))
+    with_bench(&state, |b, _| {
+        let mut v = b.apply(player, command, viewer)?;
+        v.tools = Some(b.history());
+        Ok(v)
+    })
 }
 
 /// Let the computer make its next move in the test match (when a computer
@@ -514,12 +518,16 @@ pub fn test_match_command(
 pub async fn test_match_ai_step(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
     let job = with_bench(&state, |b, _| Ok(b.ai_job()))?;
     let Some(job) = job else {
-        return with_bench(&state, |b, _| b.view(viewer, None));
+        return with_bench(&state, |b, _| b.tools_view(viewer, None));
     };
     let decision = tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
-    with_bench(&state, |b, _| b.ai_apply(decision, viewer))
+    with_bench(&state, |b, _| {
+        let mut v = b.ai_apply(decision, viewer)?;
+        v.tools = Some(b.history());
+        Ok(v)
+    })
 }
 
 /// Start the match again with the same decks and seed, using the project as it is now.
@@ -528,8 +536,68 @@ pub fn restart_test_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<Ben
     let reg = registry(&state)?;
     with_bench(&state, |b, p| {
         b.restart(p, &reg)?;
-        b.view(viewer, None)
+        b.tools_view(viewer, None)
     })
+}
+
+/// Take back the test match's last `steps` commands.
+#[tauri::command]
+pub fn test_match_undo(state: State<'_, AppState>, steps: usize, viewer: Viewer) -> Cmd<BenchView> {
+    with_bench(&state, |b, _| {
+        b.undo(steps)?;
+        b.tools_view(viewer, None)
+    })
+}
+
+/// Play the last undone command again.
+#[tauri::command]
+pub fn test_match_redo(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    with_bench(&state, |b, _| {
+        let error = b.redo().err().map(|e| e.to_string());
+        b.tools_view(viewer, error)
+    })
+}
+
+/// The test match as it was after `step` commands (the live match at the end).
+#[tauri::command]
+pub fn test_match_view_at(
+    state: State<'_, AppState>,
+    step: usize,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    with_bench(&state, |b, _| b.view_at(step, viewer))
+}
+
+/// Save the test match so far as a replay; returns its file name.
+#[tauri::command]
+pub fn save_test_replay(state: State<'_, AppState>, name: String) -> Cmd<String> {
+    with_bench(&state, |b, p| b.save_replay(p, &name))
+}
+
+#[tauri::command]
+pub fn list_test_replays(state: State<'_, AppState>) -> Cmd<Vec<ReplaySummary>> {
+    state.with_project(|p| Ok(Bench::list_replays(p)))
+}
+
+#[tauri::command]
+pub fn delete_test_replay(state: State<'_, AppState>, file: String) -> Cmd<()> {
+    state.with_project(|p| Bench::delete_replay(p, &file))
+}
+
+/// Open a saved replay as the test match, showing its first step. If the
+/// game changed, the replay stops where it no longer fits and `error` says so.
+#[tauri::command]
+pub fn open_test_replay(
+    state: State<'_, AppState>,
+    file: String,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let (mut bench, stopped) = state.with_project(|p| Bench::open_replay(p, &reg, &file))?;
+    let mut view = bench.view_at(0, viewer)?;
+    view.error = stopped;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
 }
 
 /// Add the demo decks the project lacks (only entries for cards the
@@ -1368,13 +1436,22 @@ pub fn publish_game(
 /// development build, where both programs land in `target/<profile>/`).
 fn player_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
     use tauri::Manager;
-    let file = if cfg!(windows) { "cardforge-player.exe" } else { "cardforge-player" };
+    let file = if cfg!(windows) {
+        "cardforge-player.exe"
+    } else {
+        "cardforge-player"
+    };
     if let Some(p) = std::env::var_os("CARDFORGE_PLAYER_EXE").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p));
     }
     let candidates = [
-        app.path().resource_dir().ok().map(|d| d.join("player").join(file)),
-        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(file))),
+        app.path()
+            .resource_dir()
+            .ok()
+            .map(|d| d.join("player").join(file)),
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join(file))),
     ];
     candidates.into_iter().flatten().find(|p| p.is_file())
 }
@@ -1401,9 +1478,17 @@ pub fn standalone_info(app: tauri::AppHandle) -> StandaloneInfo {
 /// The zip's suggested file name for a published game.
 #[tauri::command]
 pub fn standalone_zip_name(app: tauri::AppHandle, game_file: PathBuf) -> Cmd<String> {
-    let exe = player_exe(&app).ok_or_else(|| CoreError::Validation("CardForge Player is not installed with this copy of CardForge".into()))?;
+    let exe = player_exe(&app).ok_or_else(|| {
+        CoreError::Validation(
+            "CardForge Player is not installed with this copy of CardForge".into(),
+        )
+    })?;
     let g = publish::game::read(&game_file)?;
-    Ok(publish::standalone::default_zip_name(&g.manifest.name, &g.manifest.version, &exe))
+    Ok(publish::standalone::default_zip_name(
+        &g.manifest.name,
+        &g.manifest.version,
+        &exe,
+    ))
 }
 
 /// Pack a published `.cfgame` with CardForge Player into a zip that runs on its own.
@@ -1415,11 +1500,17 @@ pub async fn export_standalone(
     game_file: PathBuf,
     dest_file: PathBuf,
 ) -> Cmd<publish::standalone::StandaloneResult> {
-    let exe = player_exe(&app).ok_or_else(|| CoreError::Validation("CardForge Player is not installed with this copy of CardForge".into()))?;
+    let exe = player_exe(&app).ok_or_else(|| {
+        CoreError::Validation(
+            "CardForge Player is not installed with this copy of CardForge".into(),
+        )
+    })?;
     let effects = state.paths.official_effects.clone();
-    tauri::async_runtime::spawn_blocking(move || publish::standalone::pack(&game_file, &exe, &effects, &dest_file))
-        .await
-        .map_err(|e| CoreError::Validation(format!("packing stopped unexpectedly: {e}")))?
+    tauri::async_runtime::spawn_blocking(move || {
+        publish::standalone::pack(&game_file, &exe, &effects, &dest_file)
+    })
+    .await
+    .map_err(|e| CoreError::Validation(format!("packing stopped unexpectedly: {e}")))?
 }
 
 /// Open a `.cfgame` and report what it is, after every check. Changes nothing.
