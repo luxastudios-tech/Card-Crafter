@@ -1140,6 +1140,65 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         }
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
+    packs(&r.packs)?;
+    Ok(())
+}
+
+/// Most packs a game can define, and most cards in one pack.
+pub const MAX_PACKS: usize = 50;
+pub const MAX_CARDS_PER_PACK: u32 = 30;
+const MAX_PACK_POOL: usize = 5000;
+
+fn packs(p: &PackRules) -> CoreResult<()> {
+    if p.packs.len() > MAX_PACKS {
+        return Err(bad(format!(
+            "a game can have at most {MAX_PACKS} card packs"
+        )));
+    }
+    if p.locked_cards.len() > MAX_PACK_POOL {
+        return Err(bad(format!(
+            "at most {MAX_PACK_POOL} cards can need a pack to unlock"
+        )));
+    }
+    let mut ids = HashSet::new();
+    for pack in &p.packs {
+        if pack.id.trim().is_empty() || pack.id.len() > 64 {
+            return Err(bad("a card pack needs an id of 1 to 64 characters"));
+        }
+        if !ids.insert(pack.id.as_str()) {
+            return Err(bad(format!("two card packs use the id \"{}\"", pack.id)));
+        }
+        let name = pack.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(bad(format!(
+                "each card pack needs a name of 1 to {MAX_NAME} characters"
+            )));
+        }
+        let what = format!("card pack \"{name}\"");
+        text(
+            &pack.description,
+            MAX_TEXT,
+            &format!("{what}: the description"),
+        )?;
+        if !(1..=MAX_CARDS_PER_PACK).contains(&pack.cards_per_pack) {
+            return Err(bad(format!(
+                "{what}: a pack holds 1 to {MAX_CARDS_PER_PACK} cards"
+            )));
+        }
+        if pack.cards.len() > MAX_PACK_POOL {
+            return Err(bad(format!(
+                "{what}: a pack can choose from at most {MAX_PACK_POOL} cards"
+            )));
+        }
+        if pack.rarity_weights.values().any(|w| *w > 1000) {
+            return Err(bad(format!("{what}: a rarity weight is 0 to 1000")));
+        }
+        let l = &pack.look;
+        color(&l.color, &format!("{what}: the color"))?;
+        color(&l.color2, &format!("{what}: the second color"))?;
+        color(&l.text_color, &format!("{what}: the text color"))?;
+        text(&l.tagline, MAX_NAME, &format!("{what}: the tagline"))?;
+    }
     Ok(())
 }
 

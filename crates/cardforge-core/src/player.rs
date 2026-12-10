@@ -10,6 +10,7 @@
 //!     cover.<ext>             the cover, if the game has one
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
+//!   collections/<game id>.json  cards pulled from card packs, by card key
 //! ```
 //!
 //! Installing verifies the package (signature, hashes, format) and installs
@@ -21,6 +22,7 @@ use crate::addons::install;
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
+use crate::packs::{self, CardOwnership};
 use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
@@ -106,6 +108,44 @@ struct DeckStore {
     decks: Vec<StoredDeck>,
 }
 
+/// Cards a player has pulled from packs, by card key, so they survive updates.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CollectionStore {
+    #[serde(default)]
+    cards: std::collections::BTreeMap<String, u32>,
+    #[serde(default)]
+    packs_opened: u64,
+}
+
+/// The Packs screen: the game's pack settings and what the player owns.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackStatus {
+    pub enabled: bool,
+    pub packs_opened: u64,
+    pub cards: Vec<CardOwnership>,
+}
+
+/// One card out of an opened pack.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PulledCard {
+    pub card_id: String,
+    /// The player could not use this card before.
+    pub new: bool,
+    /// Copies pulled so far, this one included.
+    pub pulled: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackOpening {
+    pub pack_id: String,
+    pub cards: Vec<PulledCard>,
+    pub status: PackStatus,
+}
+
 /// A deck the player can pick: premade decks are read-only.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -156,6 +196,13 @@ impl Library {
         Ok(self
             .root
             .join("decks")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn collection_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("collections")
             .join(format!("{}.json", folder_name(id)?)))
     }
 
@@ -376,6 +423,107 @@ impl Library {
         Ok((by_key, by_id))
     }
 
+    // -------------------------------------------------------------- packs
+
+    fn load_collection(&self, id: &str) -> CoreResult<CollectionStore> {
+        let p = self.collection_file(id)?;
+        if !p.exists() {
+            return Ok(CollectionStore::default());
+        }
+        read_json(&p)
+    }
+
+    /// Copies pulled, by card id in the installed game.
+    pub fn pulled(&self, game_id: &str, project: &Project) -> CoreResult<HashMap<String, u32>> {
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        Ok(self
+            .load_collection(game_id)?
+            .cards
+            .into_iter()
+            .filter_map(|(k, n)| by_key.get(&k).map(|id| (id.clone(), n)))
+            .collect())
+    }
+
+    pub fn pack_status(&self, game_id: &str, project: &Project) -> CoreResult<PackStatus> {
+        let state = State::load(&project.db().conn())?;
+        let pulled = self.pulled(game_id, project)?;
+        Ok(PackStatus {
+            enabled: state.rules.packs.enabled,
+            packs_opened: self.load_collection(game_id)?.packs_opened,
+            cards: packs::ownership(&state, &pulled),
+        })
+    }
+
+    /// Open one pack and add its cards to the player's collection.
+    pub fn open_pack(
+        &self,
+        game_id: &str,
+        project: &Project,
+        pack_id: &str,
+    ) -> CoreResult<PackOpening> {
+        let state = State::load(&project.db().conn())?;
+        let ids = packs::open(&state, pack_id, packs::random_seed())?;
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut store = self.load_collection(game_id)?;
+        let rules = &state.rules.packs;
+        let mut cards = vec![];
+        for id in ids {
+            let Some(key) = by_id.get(&id) else { continue };
+            let n = store.cards.entry(key.clone()).or_default();
+            let before = packs::allowed_copies(rules, &id, *n);
+            *n = n.saturating_add(1);
+            cards.push(PulledCard {
+                card_id: id,
+                new: before == Some(0),
+                pulled: *n,
+            });
+        }
+        store.packs_opened += 1;
+        write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        Ok(PackOpening {
+            pack_id: pack_id.to_string(),
+            cards,
+            status: self.pack_status(game_id, project)?,
+        })
+    }
+
+    /// Refuse decks that use cards the player has not unlocked (games with
+    /// card packs). `decks`: card ids per player, one entry per copy.
+    pub fn check_match_decks(
+        &self,
+        game_id: &str,
+        project: &Project,
+        decks: &[Vec<String>],
+        leaders: &[Option<String>],
+    ) -> CoreResult<()> {
+        let state = State::load(&project.db().conn())?;
+        if !state.rules.packs.enabled {
+            return Ok(());
+        }
+        let pulled = self.pulled(game_id, project)?;
+        for (i, d) in decks.iter().enumerate() {
+            let mut counts: HashMap<&str, u32> = HashMap::new();
+            for id in d {
+                *counts.entry(id.as_str()).or_default() += 1;
+            }
+            let entries: Vec<DeckEntry> = counts
+                .into_iter()
+                .map(|(card_id, count)| DeckEntry {
+                    card_id: card_id.to_string(),
+                    count,
+                })
+                .collect();
+            let leader = leaders.get(i).cloned().flatten();
+            if let Some(p) = packs::deck_problems(&state, &entries, leader.as_deref(), &pulled)
+                .into_iter()
+                .next()
+            {
+                return Err(refuse(format!("player {}'s deck: {}", i + 1, p.message)));
+            }
+        }
+        Ok(())
+    }
+
     /// Premade decks first, then the player's own, by name.
     pub fn decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
         let mut out: Vec<PlayerDeck> = decks::list(project.db())?
@@ -549,11 +697,18 @@ impl Library {
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
         let state = State::load(&project.db().conn())?;
-        Ok(decks::check(
-            &state,
-            &deck.deck.cards,
-            deck.deck.leader_id.as_deref(),
-        ))
+        let mut report = decks::check(&state, &deck.deck.cards, deck.deck.leader_id.as_deref());
+        if state.rules.packs.enabled {
+            let pulled = self.pulled(game_id, project)?;
+            report.problems.extend(packs::deck_problems(
+                &state,
+                &deck.deck.cards,
+                deck.deck.leader_id.as_deref(),
+                &pulled,
+            ));
+            report.valid = report.problems.is_empty();
+        }
+        Ok(report)
     }
 }
 

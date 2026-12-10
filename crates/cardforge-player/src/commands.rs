@@ -7,7 +7,7 @@ use cardforge_core::decks::{DeckInput, DeckReport};
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
-use cardforge_core::player::{InstallCheck, InstalledGame, PlayerDeck};
+use cardforge_core::player::{InstallCheck, InstalledGame, PackOpening, PackStatus, PlayerDeck};
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
@@ -203,6 +203,18 @@ pub fn delete_deck(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
     state.with_game(|game, _| state.library.delete_deck(game, &id))
 }
 
+// ------------------------------------------------------------- card packs
+
+#[tauri::command]
+pub fn pack_status(state: State<'_, PlayerState>) -> Cmd<PackStatus> {
+    state.with_game(|game, p| state.library.pack_status(game, p))
+}
+
+#[tauri::command]
+pub fn open_pack(state: State<'_, PlayerState>, pack_id: String) -> Cmd<PackOpening> {
+    state.with_game(|game, p| state.library.open_pack(game, p, &pack_id))
+}
+
 // ---------------------------------------------------------- the game table
 
 fn registry(state: &PlayerState) -> Cmd<Registry> {
@@ -233,6 +245,8 @@ fn save_table(t: &Bench, p: &Project) {
 #[tauri::command]
 pub fn start_table_match(state: State<'_, PlayerState>, mut setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
     setup.developer = false;
+    // Games with card packs: only cards the player has unlocked.
+    state.with_game(|game, p| state.library.check_match_decks(game, p, &setup.decks, &setup.leaders))?;
     let reg = registry(&state)?;
     let table = state.with_game(|_, p| {
         let t = Bench::start(p, &reg, setup)?;

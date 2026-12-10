@@ -603,6 +603,21 @@ pub fn collect(s: &State) -> Vec<Ref> {
             );
         }
     }
+    for pack in &s.rules.packs.packs {
+        let detail = format!("card pack \"{}\"", pack.name);
+        if let Some(a) = &pack.look.image_asset_id {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                target: Target::Asset(a.clone()),
+            });
+        }
+        for r in pack.rarity_weights.keys() {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), false),
+                target: Target::Item(SetupKind::Rarity, r.clone()),
+            });
+        }
+    }
     for (what, a) in s.rules.table.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),

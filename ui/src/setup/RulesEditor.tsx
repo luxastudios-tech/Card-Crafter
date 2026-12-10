@@ -516,6 +516,22 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           </>
         )}
         <DeckLimits rules={rules} snap={snap} disabled={disabled} onChange={(deck) => set({ deck })} />
+        <Check
+          label="Use card packs to unlock cards"
+          checked={!!rules.packs?.enabled}
+          disabled={disabled}
+          onChange={(on) => {
+            const packs = { ...(rules.packs ?? {}), enabled: on };
+            const next: GameRules = { ...rules, packs };
+            // Off with nothing else set: leave the rules as they were.
+            if (!on && Object.keys(packs).length === 1) delete next.packs;
+            setRules(next);
+          }}
+        />
+        <p className="small muted">
+          Players of the published game open packs to unlock cards, and build decks only from cards they have. Design the packs and choose the starting cards under{" "}
+          <a href="#/packs">Card packs</a>, which has the same switch.
+        </p>
       </fieldset>
 
       <fieldset>

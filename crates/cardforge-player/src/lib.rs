@@ -38,6 +38,8 @@ pub fn run() {
             commands::check_deck,
             commands::save_deck,
             commands::delete_deck,
+            commands::pack_status,
+            commands::open_pack,
             commands::start_table_match,
             commands::saved_table_match,
             commands::resume_table_match,

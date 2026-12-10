@@ -1,0 +1,369 @@
+//! Card packs: settings in the game rules, opening packs, and what a player
+//! of a published game may put in a deck.
+
+use cardforge_core::decks::{self, DeckEntry, DeckInput, ProblemKind};
+use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::packs;
+use cardforge_core::player::Library;
+use cardforge_core::project::Project;
+use cardforge_core::publish::game::DeckMode;
+use cardforge_core::publish::key::PublisherKey;
+use cardforge_core::publish::{self, PublishRequest};
+use cardforge_core::scripting::{Limits as LuaLimits, Sandbox};
+use cardforge_core::setup::model::{CardPack, CollectionMode, GameRules};
+use cardforge_core::setup::refs::State;
+use cardforge_core::setup::{self, demo};
+use cardforge_core::CoreError;
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+const COMMON: &str = "cf0de001-0000-4000-8000-000000000001";
+const UNCOMMON: &str = "cf0de001-0000-4000-8000-000000000002";
+const RARE: &str = "cf0de001-0000-4000-8000-000000000003";
+const PACK: &str = "6f0a4b1e-2f0e-4c39-9f6a-111111111111";
+
+fn sandbox() -> Sandbox {
+    Sandbox::new(LuaLimits::default()).unwrap()
+}
+
+fn registry(p: &Project) -> Registry {
+    extensions::discover(
+        &[(EffectSource::Project, p.root().join("effects"))],
+        &sandbox(),
+    )
+}
+
+fn message(e: CoreError) -> String {
+    match e {
+        CoreError::Validation(m) => m,
+        other => other.to_string(),
+    }
+}
+
+fn demo_project() -> (tempfile::TempDir, Project) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = Project::create(dir.path(), "Five Realms", "Five elements.").unwrap();
+    demo::add(&project).unwrap();
+    decks::add_demo(&project).unwrap();
+    (dir, project)
+}
+
+fn state(p: &Project) -> State {
+    State::load(&p.db().conn()).unwrap()
+}
+
+fn id_of(p: &Project, name: &str) -> String {
+    state(p)
+        .cards
+        .into_iter()
+        .find(|c| c.name == name)
+        .unwrap()
+        .id
+}
+
+fn pack(cards: Vec<String>) -> CardPack {
+    CardPack {
+        id: PACK.into(),
+        name: "Booster".into(),
+        cards_per_pack: 5,
+        cards,
+        ..CardPack::default()
+    }
+}
+
+/// Packs on: every card of the first premade deck is locked, and one pack
+/// holds all of them.
+fn enable_packs(p: &Project, mode: CollectionMode) -> Vec<String> {
+    let deck = decks::list(p.db()).unwrap()[0].clone();
+    let locked: Vec<String> = deck.cards.iter().map(|e| e.card_id.clone()).collect();
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.enabled = true;
+    rules.packs.collection = mode;
+    rules.packs.locked_cards = locked.clone();
+    rules.packs.packs = vec![pack(locked.clone())];
+    setup::save_rules(p, &rules).unwrap();
+    locked
+}
+
+#[test]
+fn pack_rules_are_saved_validated_and_default_to_off() {
+    let (_d, p) = demo_project();
+    let rules = setup::get_rules(p.db()).unwrap();
+    assert!(!rules.packs.enabled);
+    // Off: no "packs" key is written, so older rules files stay the same.
+    assert!(serde_json::to_value(&rules).unwrap().get("packs").is_none());
+
+    let card = id_of(&p, "Ember Scout");
+    let mut r = rules.clone();
+    r.packs.enabled = true;
+    r.packs.locked_cards = vec![card.clone()];
+    r.packs.packs = vec![pack(vec![card.clone()])];
+    let saved = setup::save_rules(&p, &r).unwrap();
+    assert_eq!(setup::get_rules(p.db()).unwrap(), saved);
+    assert!(!saved.packs.unlocked_by_default(&card));
+    assert!(saved.packs.unlocked_by_default(&id_of(&p, "Fireball")));
+
+    let bad = |f: &dyn Fn(&mut GameRules)| {
+        let mut x = r.clone();
+        f(&mut x);
+        message(setup::save_rules(&p, &x).unwrap_err())
+    };
+    assert!(bad(&|x| x.packs.packs[0].name = " ".into()).contains("name"));
+    assert!(bad(&|x| x.packs.packs[0].cards_per_pack = 0).contains("1 to 30"));
+    assert!(bad(&|x| x.packs.packs[0].look.color = "red".into()).contains("color"));
+    assert!(bad(&|x| {
+        let again = x.packs.packs[0].clone();
+        x.packs.packs.push(again)
+    })
+    .contains("two card packs"));
+    assert!(
+        bad(&|x| x.packs.packs[0].look.image_asset_id = Some("missing".into())).contains("missing")
+    );
+}
+
+#[test]
+fn opening_follows_rarity_weights_and_duplicates() {
+    let (_d, p) = demo_project();
+    let common = id_of(&p, "Ember Scout");
+    let uncommon = id_of(&p, "Fireball");
+    let rare = id_of(&p, "Stone Brute");
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.enabled = true;
+    let mut pk = pack(vec![common.clone(), uncommon.clone(), rare.clone()]);
+    pk.rarity_weights = BTreeMap::from([
+        (COMMON.to_string(), 0),
+        (UNCOMMON.to_string(), 5),
+        (RARE.to_string(), 5),
+    ]);
+    rules.packs.packs = vec![pk];
+    setup::save_rules(&p, &rules).unwrap();
+    let s = state(&p);
+
+    // A weight of 0 never comes out; the same seed gives the same pack.
+    for seed in 0..50 {
+        let got = packs::open(&s, PACK, seed).unwrap();
+        assert_eq!(got.len(), 5);
+        assert!(!got.contains(&common));
+        assert_eq!(got, packs::open(&s, PACK, seed).unwrap());
+    }
+    let odds: HashMap<String, u32> = packs::odds(&s, &s.rules.packs.packs[0])
+        .into_iter()
+        .collect();
+    assert_eq!(odds[&common], 0);
+    assert_eq!(odds[&rare], 5);
+
+    // No duplicates: a pack stops when it runs out of different cards.
+    rules.packs.packs[0].no_duplicates = true;
+    setup::save_rules(&p, &rules).unwrap();
+    let got = packs::open(&state(&p), PACK, 7).unwrap();
+    assert_eq!(got.len(), 2);
+    assert_ne!(got[0], got[1]);
+
+    // Nothing to pull, an unknown pack, packs off.
+    rules.packs.packs[0].cards = vec![common];
+    setup::save_rules(&p, &rules).unwrap();
+    assert!(message(packs::open(&state(&p), PACK, 1).unwrap_err()).contains("no cards"));
+    assert!(packs::open(&state(&p), "nope", 1).is_err());
+    rules.packs.enabled = false;
+    setup::save_rules(&p, &rules).unwrap();
+    assert!(message(packs::open(&state(&p), PACK, 1).unwrap_err()).contains("does not use"));
+}
+
+#[test]
+fn deck_problems_name_locked_cards_and_missing_copies() {
+    let (_d, p) = demo_project();
+    let locked = enable_packs(&p, CollectionMode::Copies);
+    let s = state(&p);
+    let a = &locked[0];
+    let deck = vec![DeckEntry {
+        card_id: a.clone(),
+        count: 3,
+    }];
+    let none = HashMap::new();
+    let problems = packs::deck_problems(&s, &deck, None, &none);
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].kind, ProblemKind::Locked);
+    assert!(problems[0].message.contains("not unlocked"));
+
+    let two = HashMap::from([(a.clone(), 2)]);
+    let problems = packs::deck_problems(&s, &deck, None, &two);
+    assert!(problems[0].message.contains("you own 2"));
+    let three = HashMap::from([(a.clone(), 3)]);
+    assert!(packs::deck_problems(&s, &deck, None, &three).is_empty());
+
+    // Unlock mode: one pull is enough for any number of copies.
+    enable_packs(&p, CollectionMode::Unlock);
+    let s = state(&p);
+    let one = HashMap::from([(a.clone(), 1)]);
+    assert!(packs::deck_problems(&s, &deck, None, &one).is_empty());
+    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 0), Some(0));
+    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 1), None);
+    // Cards nobody locked are always free.
+    let free = id_of(&p, "Stone Brute");
+    if !locked.contains(&free) {
+        assert_eq!(packs::allowed_copies(&s.rules.packs, &free, 0), None);
+    }
+}
+
+struct Published {
+    _author: tempfile::TempDir,
+    author: Project,
+    key: PublisherKey,
+    file: PathBuf,
+}
+
+fn publish_with_packs(mode: CollectionMode) -> Published {
+    let (dir, mut p) = demo_project();
+    enable_packs(&p, mode);
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let mut req: PublishRequest = publish::defaults(&p).unwrap().request;
+    req.version = "1.0.0".into();
+    req.deck_mode = DeckMode::Builder;
+    req.decks = decks::list(p.db())
+        .unwrap()
+        .into_iter()
+        .take(2)
+        .map(|d| d.id)
+        .collect();
+    let reg = registry(&p);
+    let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
+        .unwrap()
+        .path;
+    Published {
+        _author: dir,
+        author: p,
+        key,
+        file,
+    }
+}
+
+#[test]
+fn a_published_game_unlocks_cards_from_packs() {
+    let pubd = publish_with_packs(CollectionMode::Unlock);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&pubd.file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+
+    // The pack settings came along, with card ids of the installed game.
+    let s = state(&project);
+    assert!(s.rules.packs.enabled);
+    let pk = &s.rules.packs.packs[0];
+    assert!(!pk.cards.is_empty());
+    assert!(pk
+        .cards
+        .iter()
+        .all(|id| s.cards.iter().any(|c| &c.id == id)));
+    assert_eq!(s.rules.packs.locked_cards.len(), pk.cards.len());
+
+    // The premade deck made of locked cards cannot be used yet.
+    let premade = lib.decks(&g.id, &project).unwrap()[0].deck.clone();
+    let report = lib.check_deck(&g.id, &project, &premade.id).unwrap();
+    assert!(!report.valid);
+    assert!(report
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::Locked));
+    let expanded: Vec<String> = premade
+        .cards
+        .iter()
+        .flat_map(|e| std::iter::repeat_n(e.card_id.clone(), e.count as usize))
+        .collect();
+    let e = lib
+        .check_match_decks(&g.id, &project, &[expanded.clone(), expanded.clone()], &[])
+        .unwrap_err();
+    assert!(message(e).contains("not unlocked"));
+
+    let status = lib.pack_status(&g.id, &project).unwrap();
+    assert!(status.enabled);
+    assert_eq!(status.packs_opened, 0);
+    assert!(status.cards.iter().any(|c| c.allowed == Some(0)));
+
+    // Open packs until every locked card is unlocked.
+    let mut first_new = 0;
+    for i in 0..400 {
+        let o = lib.open_pack(&g.id, &project, PACK).unwrap();
+        assert_eq!(o.cards.len(), 5);
+        if i == 0 {
+            first_new = o.cards.iter().filter(|c| c.new).count();
+        }
+        if o.status.cards.iter().all(|c| c.allowed.is_none()) {
+            break;
+        }
+    }
+    assert!(first_new >= 1);
+    let status = lib.pack_status(&g.id, &project).unwrap();
+    assert!(status.cards.iter().all(|c| c.allowed.is_none()));
+    assert!(lib.check_deck(&g.id, &project, &premade.id).unwrap().valid);
+    lib.check_match_decks(&g.id, &project, &[expanded.clone(), expanded], &[])
+        .unwrap();
+
+    // The collection is the player's: it survives an update of the game.
+    drop(project);
+    let mut author = pubd.author;
+    let mut req: PublishRequest = publish::defaults(&author).unwrap().request;
+    req.version = "1.0.1".into();
+    req.deck_mode = DeckMode::Builder;
+    req.decks = decks::list(author.db())
+        .unwrap()
+        .into_iter()
+        .take(2)
+        .map(|d| d.id)
+        .collect();
+    let reg = registry(&author);
+    let v2 = publish::publish(&mut author, &reg, &sandbox(), &pubd.key, &req, None)
+        .unwrap()
+        .path;
+    lib.install(&v2, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let after = lib.pack_status(&g.id, &project).unwrap();
+    assert_eq!(after.packs_opened, status.packs_opened);
+    assert!(after.cards.iter().all(|c| c.allowed.is_none()));
+}
+
+#[test]
+fn copies_mode_counts_each_pull() {
+    let pubd = publish_with_packs(CollectionMode::Copies);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&pubd.file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let o = lib.open_pack(&g.id, &project, PACK).unwrap();
+    let first = &o.cards[0];
+    let owned = o
+        .status
+        .cards
+        .iter()
+        .find(|c| c.card_id == first.card_id)
+        .unwrap();
+    assert_eq!(owned.allowed, Some(owned.pulled));
+    assert!(owned.pulled >= 1);
+
+    // A deck may hold what was pulled, and no more.
+    let save = |n: u32| {
+        let d = lib
+            .save_deck(
+                &g.id,
+                &project,
+                DeckInput {
+                    id: None,
+                    name: format!("Deck {n}"),
+                    description: String::new(),
+                    cards: vec![DeckEntry {
+                        card_id: first.card_id.clone(),
+                        count: n,
+                    }],
+                    leader_id: None,
+                },
+            )
+            .unwrap();
+        lib.check_deck(&g.id, &project, &d.deck.id).unwrap()
+    };
+    let r = save(owned.pulled);
+    assert!(!r.problems.iter().any(|x| x.kind == ProblemKind::Locked));
+    let r = save(owned.pulled + 1);
+    assert!(r
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::Locked && x.message.contains("you own")));
+}

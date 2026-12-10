@@ -1,0 +1,176 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameRules, PackRules, SetupSnapshot } from "./api/types";
+import { packOdds, simulateOpen } from "./packs/model";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
+import { config, info, projectView } from "./test/fixtures";
+
+const mockApi = vi.hoisted(() => ({
+  getAppInfo: vi.fn(),
+  getConfig: vi.fn(),
+  currentProject: vi.fn(),
+  getSetup: vi.fn(),
+  listCards: vi.fn(),
+  listAssets: vi.fn(),
+  saveRules: vi.fn(),
+  getCard: vi.fn(),
+  saveCard: vi.fn(),
+  effectLibrary: vi.fn(),
+  logFrontendError: vi.fn(),
+}));
+vi.mock("./api/client", async (orig) => {
+  const actual = await orig<typeof import("./api/client")>();
+  return { ...actual, api: mockApi };
+});
+
+import { App } from "./App";
+
+const cards = demoCards();
+let stored: SetupSnapshot;
+
+beforeEach(() => {
+  Object.values(mockApi).forEach((f) => f.mockReset());
+  stored = demoSnapshot();
+  mockApi.getAppInfo.mockResolvedValue(info);
+  mockApi.getConfig.mockResolvedValue(config);
+  mockApi.currentProject.mockResolvedValue(projectView);
+  mockApi.getSetup.mockImplementation(async () => structuredClone(stored));
+  mockApi.listCards.mockResolvedValue(cards);
+  mockApi.listAssets.mockResolvedValue([]);
+  mockApi.saveRules.mockImplementation(async (rules: GameRules) => {
+    stored = { ...stored, rules };
+    return rules;
+  });
+  mockApi.logFrontendError.mockResolvedValue(undefined);
+});
+
+function go(path: string) {
+  window.location.hash = path;
+  return render(<App />);
+}
+
+const lastPacks = (): PackRules => (mockApi.saveRules.mock.calls.at(-1)![0] as GameRules).packs!;
+
+describe("card packs (studio)", () => {
+  it("has its own tab, and its switch is the same setting as in Game setup", async () => {
+    const user = userEvent.setup();
+    const view = go("#/packs");
+    expect(await screen.findByRole("heading", { name: "Card packs" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Card packs" })).toBeInTheDocument();
+    const toggle = screen.getByRole("checkbox", { name: "Use card packs to unlock cards" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(lastPacks()).toEqual({ enabled: true });
+    // Everything else in the rules is kept.
+    expect((mockApi.saveRules.mock.calls[0][0] as GameRules).zones).toEqual(demoSnapshot().rules.zones);
+    expect(await screen.findByText(/Card packs are on/)).toBeInTheDocument();
+    view.unmount();
+
+    // Game setup shows the same switch, already on.
+    go("#/setup");
+    await user.click(await screen.findByRole("tab", { name: /Rules/ }));
+    const same = await screen.findByRole("checkbox", { name: "Use card packs to unlock cards" });
+    expect(same).toBeChecked();
+  });
+
+  it("builds a pack, locks cards and saves them with the rules", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go("#/packs");
+    await user.click(await screen.findByRole("button", { name: "New pack" }));
+    const name = screen.getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Embers");
+    const inside = screen.getByRole("list", { name: "Cards in this pack" });
+    await user.click(within(inside).getByRole("checkbox", { name: "Ember Scout in this pack" }));
+    await user.click(within(inside).getByRole("checkbox", { name: "Fireball in this pack" }));
+    // Every card is unlocked by default until unticked.
+    const unlocks = screen.getByRole("list", { name: "Cards unlocked by default" });
+    const scout = within(unlocks).getByRole("checkbox", { name: "Ember Scout unlocked by default" });
+    expect(scout).toBeChecked();
+    await user.click(scout);
+    // A locked card in no pack is flagged.
+    await user.click(within(unlocks).getByRole("checkbox", { name: "Tide Warden unlocked by default" }));
+    expect(screen.getByText(/in no pack, so players can never get it/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    const saved = lastPacks();
+    expect(saved.enabled).toBe(true);
+    expect(saved.packs).toHaveLength(1);
+    expect(saved.packs![0].name).toBe("Embers");
+    const id = (n: string) => cards.find((c) => c.name === n)!.id;
+    expect(saved.packs![0].cards).toEqual([id("Ember Scout"), id("Fireball")]);
+    expect(new Set(saved.lockedCards)).toEqual(new Set([id("Ember Scout"), id("Tide Warden")]));
+  });
+
+  it("previews opening a pack by dragging across it, without unlocking anything", async () => {
+    const user = userEvent.setup();
+    const scout = cards.find((c) => c.name === "Ember Scout")!.id;
+    stored = {
+      ...stored,
+      rules: {
+        ...stored.rules,
+        packs: { enabled: true, packs: [{ id: "p1", name: "Embers", cardsPerPack: 3, cards: [scout], look: { color: "#aa2200", color2: "#ff8800", textColor: "#ffffff", imageFit: "window", foil: true } }] },
+      },
+    };
+    go("#/packs");
+    await user.click(await screen.findByRole("button", { name: "Try opening" }));
+    const dialog = screen.getByRole("dialog", { name: "Try opening a pack" });
+    const stage = within(dialog).getByLabelText("Drag across the top of the pack to open it");
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 320, right: 200, bottom: 320, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(stage, { clientX: 10, pointerId: 1 });
+    fireEvent.pointerMove(stage, { clientX: 60, pointerId: 1 });
+    // Not far enough yet: still sealed.
+    expect(within(dialog).queryByLabelText("Pack contents")).not.toBeInTheDocument();
+    fireEvent.pointerMove(stage, { clientX: 170, pointerId: 1 });
+    const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
+    const flips = within(contents).getAllByRole("button", { name: /Flip card/ });
+    expect(flips).toHaveLength(3);
+    await user.click(within(contents).getByRole("button", { name: "Reveal all" }));
+    expect(within(contents).getByRole("button", { name: "Open another" })).toBeInTheDocument();
+    await user.click(within(contents).getByRole("button", { name: "Done" }));
+    expect(mockApi.saveRules).not.toHaveBeenCalled();
+  });
+});
+
+describe("card editor: unlocked by default", () => {
+  it("is hidden while packs are off, and saves the card's lock with the rules", async () => {
+    const user = userEvent.setup();
+    const scout = cards.find((c) => c.name === "Ember Scout")!;
+    mockApi.getCard.mockResolvedValue(scout);
+    mockApi.saveCard.mockImplementation(async (c: typeof scout) => ({ ...scout, ...c, parked: {} }));
+    const view = go(`#/cards/${scout.id}`);
+    expect(await screen.findByDisplayValue("Ember Scout")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Unlocked by default" })).toBeNull();
+    view.unmount();
+
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go(`#/cards/${scout.id}`);
+    const box = await screen.findByRole("checkbox", { name: "Unlocked by default" });
+    expect(box).toBeChecked();
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(lastPacks()).toEqual({ enabled: true, lockedCards: [scout.id] });
+    expect(mockApi.saveCard).toHaveBeenCalled();
+  });
+});
+
+describe("pack odds", () => {
+  it("weighs cards by rarity and skips rarities weighted 0", () => {
+    const snap = demoSnapshot();
+    const [common, uncommon] = snap.rarities;
+    const pick = (r: string) => cards.find((c) => snap.cardTypes.find((t) => t.id === c.cardTypeId)?.data.fields.some((f) => f.kind === "rarity" && c.values[f.id] === r))!;
+    const a = pick(common.id);
+    const b = pick(uncommon.id);
+    const pack = { id: "p", name: "P", cardsPerPack: 4, cards: [a.id, b.id], rarityWeights: { [common.id]: 0, [uncommon.id]: 3 }, look: { color: "#000000", color2: "#000000", textColor: "#ffffff", imageFit: "window" as const, foil: false } };
+    const odds = packOdds(pack, cards, snap);
+    expect(odds.find((o) => o.cardId === a.id)!.chance).toBe(0);
+    expect(odds.find((o) => o.cardId === b.id)!.chance).toBe(1);
+    expect(simulateOpen(pack, cards, snap)).toEqual([b.id, b.id, b.id, b.id]);
+    expect(simulateOpen({ ...pack, noDuplicates: true }, cards, snap)).toEqual([b.id]);
+  });
+});

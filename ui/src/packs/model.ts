@@ -1,0 +1,82 @@
+// Card packs: helpers shared by the studio's Card packs screen and the Player.
+import type { Card, CardPack, PackRules, SetupSnapshot } from "../api/types";
+
+/** Weight of a rarity that has none set (same as the engine). */
+export const DEFAULT_RARITY_WEIGHT = 10;
+
+export const EMPTY_PACK_RULES: PackRules = { enabled: false };
+
+export function packRules(snap: SetupSnapshot): PackRules {
+  return snap.rules.packs ?? EMPTY_PACK_RULES;
+}
+
+function uuid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+
+export function newPack(name = "New pack"): CardPack {
+  return {
+    id: uuid(),
+    name,
+    cardsPerPack: 5,
+    cards: [],
+    look: { color: "#3b5bdb", color2: "#7048e8", textColor: "#ffffff", imageAssetId: null, imageFit: "window", tagline: "", foil: true },
+  };
+}
+
+/** The card's rarity id (from its card type's rarity field), if it has one. */
+export function cardRarity(card: Card, snap: SetupSnapshot): string | undefined {
+  const ty = snap.cardTypes.find((t) => t.id === card.cardTypeId)?.data;
+  const f = ty?.fields.find((x) => x.kind === "rarity");
+  const v = f ? card.values[f.id] : undefined;
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+  return undefined;
+}
+
+export interface PackOdds {
+  cardId: string;
+  weight: number;
+  /** Chance that one pulled card is this card, 0 to 1. */
+  chance: number;
+}
+
+/** How likely each card of the pack is (cards gone from the project are left out). */
+export function packOdds(pack: CardPack, cards: Card[], snap: SetupSnapshot): PackOdds[] {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const seen = new Set<string>();
+  const rows = pack.cards
+    .filter((id) => !seen.has(id) && seen.add(id) && byId.has(id))
+    .map((id) => {
+      const r = cardRarity(byId.get(id)!, snap);
+      const w = r !== undefined ? (pack.rarityWeights?.[r] ?? DEFAULT_RARITY_WEIGHT) : DEFAULT_RARITY_WEIGHT;
+      return { cardId: id, weight: w, chance: 0 };
+    });
+  const total = rows.reduce((n, r) => n + r.weight, 0);
+  return rows.map((r) => ({ ...r, chance: total > 0 ? r.weight / total : 0 }));
+}
+
+/** A pretend opening for the studio's preview (the Player opens packs in the engine). */
+export function simulateOpen(pack: CardPack, cards: Card[], snap: SetupSnapshot): string[] {
+  let pool = packOdds(pack, cards, snap).filter((o) => o.weight > 0);
+  const out: string[] = [];
+  for (let i = 0; i < pack.cardsPerPack && pool.length > 0; i++) {
+    const total = pool.reduce((n, o) => n + o.weight, 0);
+    let pick = Math.random() * total;
+    let j = 0;
+    while (j < pool.length - 1 && pick >= pool[j].weight) {
+      pick -= pool[j].weight;
+      j++;
+    }
+    out.push(pool[j].cardId);
+    if (pack.noDuplicates) pool = pool.filter((_, k) => k !== j);
+  }
+  return out;
+}
+
+export function percent(x: number): string {
+  if (x <= 0) return "0%";
+  if (x < 0.001) return "<0.1%";
+  return `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
+}

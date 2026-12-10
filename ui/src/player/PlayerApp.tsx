@@ -1,12 +1,13 @@
 // CardForge Player: a game library, and for each game its decks and the
 // table. A standalone export opens straight into its own game.
 import { useCallback, useEffect, useState } from "react";
-import { errorMessage } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
 import { PlayerDecks } from "./PlayerDecks";
+import { PlayerPacks } from "./PlayerPacks";
 
 function Cover({ game }: { game: InstalledGame }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -161,7 +162,15 @@ function Library({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs">("play");
+  // Games with card packs get a Packs section.
+  const [packs, setPacks] = useState(false);
+  useEffect(() => {
+    void api
+      .getSetup()
+      .then((s) => setPacks(!!s.rules.packs?.enabled))
+      .catch(() => setPacks(false));
+  }, [opened.summary.id]);
   const g = opened.game;
   const header = (
     <div className="row wrap player-game-header">
@@ -182,6 +191,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         <button type="button" aria-pressed={tab === "decks"} onClick={() => setTab("decks")}>
           Decks
         </button>
+        {packs && (
+          <button type="button" aria-pressed={tab === "packs"} onClick={() => setTab("packs")}>
+            Open packs
+          </button>
+        )}
       </div>
     </div>
   );
@@ -192,7 +206,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       ) : (
         <>
           {header}
-          <PlayerDecks canBuild={g.deckMode === "builder"} />
+          {tab === "packs" ? <PlayerPacks /> : <PlayerDecks canBuild={g.deckMode === "builder"} />}
         </>
       )}
     </div>
