@@ -39,6 +39,21 @@ async function click(el) {
   await el.scrollIntoView({ block: "center" });
   await el.click();
 }
+/** Click a button in the choice panel, finding it again if the panel re-renders under us (stale element). */
+async function clickChoice(button) {
+  await browser.waitUntil(
+    async () => {
+      try {
+        await click(await $('[role="region"][aria-label="Choice"]').$(button));
+        return true;
+      } catch (e) {
+        if (/stale element|not interactable/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeout: 5000, interval: 200, timeoutMsg: `could not click ${button} in the choice panel` },
+  );
+}
 async function setNumber(el, value) {
   await el.scrollIntoView({ block: "center" });
   await el.click();
@@ -133,9 +148,9 @@ describe("CardForge match setup rules", () => {
     let v = await invoke("test_match_view", { viewer: { type: "developer" } });
     const hand = (p) => v.ok.view.zones.find((z) => z.zone === "hand" && z.owner === p);
     assert.equal(hand(0).cards.length, 6);
-    await click(await $('[role="region"][aria-label="Choice"]').$("button=Keep"));
+    await clickChoice("button=Keep");
     await browser.waitUntil(async () => /Player 2: Keep this hand/.test(await (await $('[role="region"][aria-label="Choice"]')).getText()), { timeoutMsg: "player 2 asked" });
-    await click(await $('[role="region"][aria-label="Choice"]').$("button=Keep"));
+    await clickChoice("button=Keep");
     await $('[role="region"][aria-label="Choice"]').waitForExist({ reverse: true });
 
     v = await invoke("test_match_view", { viewer: { type: "developer" } });
