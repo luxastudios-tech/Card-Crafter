@@ -59,6 +59,13 @@ export interface PlayerDeck extends Deck {
   missingCards: number;
 }
 
+export interface PlayerDeckImport {
+  deck: PlayerDeck;
+  matchedByName: string[];
+  unmatched: string[];
+  otherSource?: string;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -74,6 +81,8 @@ export const playerApi = {
   decks: () => call<PlayerDeck[]>("list_decks"),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
+  exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
+  importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
 };

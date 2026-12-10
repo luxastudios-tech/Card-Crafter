@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissions for the Player window. Files go through Player commands, not plugins.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save"]
 }

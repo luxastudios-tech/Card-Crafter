@@ -498,3 +498,91 @@ fn premade_leader_name(author: &Author, deck: &decks::Deck) -> String {
         .unwrap()
         .name
 }
+
+/// Deck files carry card keys, so a deck moves between the published game
+/// in the Player and the project it was published from, whatever the ids.
+#[test]
+fn deck_files_move_between_the_player_and_the_project_by_card_key() {
+    let mut author = Author::new();
+    let v1 = author.publish("1.0.0", DeckMode::Builder);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&v1, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+
+    let source = decks::list(author.project.db()).unwrap()[0].clone();
+    let mut file = decks::export(&author.project, &source.id).unwrap();
+    assert_eq!(file.game.as_ref().unwrap().id, g.id);
+    assert_eq!(
+        file.project.as_ref().unwrap().id,
+        author.project.manifest().id
+    );
+    assert!(file.cards.iter().all(|e| e.key.is_some()));
+    assert!(file.leader.as_ref().unwrap().key.is_some());
+    // Names that match nothing: only the keys can find the cards.
+    for e in file.cards.iter_mut().chain(file.leader.iter_mut()) {
+        e.name = format!("renamed {}", e.name);
+    }
+
+    let imp = lib.import_deck(&g.id, &project, &file).unwrap();
+    assert!(imp.matched_by_name.is_empty(), "{:?}", imp.matched_by_name);
+    assert!(imp.unmatched.is_empty(), "{:?}", imp.unmatched);
+    assert_eq!(imp.other_source, None);
+    assert!(!imp.deck.premade);
+    // The game ships this deck as a premade deck, so the import is a copy.
+    assert_eq!(imp.deck.deck.name, format!("{} (copy)", source.name));
+    assert_eq!(imp.deck.deck.size(), source.size());
+    let name_in = |p: &Project, id: &str| {
+        State::load(&p.db().conn())
+            .unwrap()
+            .cards
+            .into_iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .name
+    };
+    assert_eq!(
+        name_in(&project, imp.deck.deck.leader_id.as_deref().unwrap()),
+        name_in(&author.project, source.leader_id.as_deref().unwrap())
+    );
+    // Importing again names the copy.
+    let again = lib.import_deck(&g.id, &project, &file).unwrap();
+    assert_eq!(again.deck.deck.name, format!("{} (copy 2)", source.name));
+
+    // Back from the Player into the project: ids differ, keys match.
+    let mut back = lib.export_deck(&g.id, &project, &imp.deck.deck.id).unwrap();
+    assert_eq!(back.game.as_ref().unwrap().name, "Five Realms");
+    for e in back.cards.iter_mut().chain(back.leader.iter_mut()) {
+        e.name = String::from("nothing by this name");
+    }
+    let home = decks::import(&author.project, &back).unwrap();
+    assert!(home.matched_by_name.is_empty() && home.unmatched.is_empty());
+    assert_eq!(home.other_source, None);
+    assert_eq!(home.deck.cards, source.cards);
+    assert_eq!(home.deck.leader_id, source.leader_id);
+
+    // A deck from another game is matched by name and says where it came from.
+    let mut other = lib.export_deck(&g.id, &project, &imp.deck.deck.id).unwrap();
+    other.game = Some(decks::DeckFileSource {
+        id: "someone.else".into(),
+        name: "Other game".into(),
+    });
+    let o = lib.import_deck(&g.id, &project, &other).unwrap();
+    assert_eq!(o.other_source.as_deref(), Some("Other game"));
+    assert!(o.unmatched.is_empty());
+}
+
+#[test]
+fn premade_only_games_refuse_imported_decks() {
+    let mut author = Author::new();
+    let v1 = author.publish("1.0.0", DeckMode::Premade);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&v1, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let premade = lib.decks(&g.id, &project).unwrap()[0].deck.clone();
+    // Exporting a premade deck works; importing needs a game that allows building.
+    let file = lib.export_deck(&g.id, &project, &premade.id).unwrap();
+    assert_eq!(file.cards.len(), premade.cards.len());
+    assert!(message(lib.import_deck(&g.id, &project, &file).unwrap_err()).contains("premade"));
+}
