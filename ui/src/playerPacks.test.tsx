@@ -103,27 +103,43 @@ describe("CardForge Player: card packs", () => {
     expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 2} of ${cards.length} cards unlocked`);
     expect(screen.getByRole("button", { name: "Ember Scout (locked)" })).toBeInTheDocument();
 
-    mockPlayer.openPack.mockResolvedValue({
-      packId: "p1",
-      cards: [
-        { cardId: id("Ember Scout"), new: true, pulled: 1 },
-        { cardId: id("Ember Scout"), new: false, pulled: 2 },
-      ],
-      status: statusOf({ [id("Ember Scout")]: 2 }),
-    });
+    const pulled = [
+      { cardId: id("Ember Scout"), new: true, pulled: 1 },
+      { cardId: id("Ember Scout"), new: false, pulled: 2 },
+    ];
+    mockPlayer.openPack.mockResolvedValue({ packId: "p1", cards: pulled, packs: [pulled], status: statusOf({ [id("Ember Scout")]: 2 }) });
     await user.click(screen.getByRole("button", { name: "Open Embers" }));
     const dialog = screen.getByRole("dialog", { name: "Opening Embers" });
     const stage = within(dialog).getByLabelText("Drag across the top of the pack to open it");
     stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 380, right: 240, bottom: 380, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.pointerDown(stage, { clientX: 220, pointerId: 3 });
     fireEvent.pointerMove(stage, { clientX: 20, pointerId: 3 });
-    await waitFor(() => expect(mockPlayer.openPack).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 1));
     const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
     await user.click(within(contents).getByRole("button", { name: "Flip card 1" }));
     expect(within(contents).getByText("New!")).toBeInTheDocument();
     await user.click(within(contents).getByRole("button", { name: "Done" }));
     expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 1} of ${cards.length} cards unlocked · 1 pack opened`);
     expect(screen.getByRole("button", { name: "Ember Scout" })).toBeInTheDocument();
+  });
+
+  it("opens up to 5 packs at once", async () => {
+    const user = userEvent.setup();
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    const pick = await screen.findByLabelText("How many Embers packs");
+    expect(within(pick).getAllByRole("option")).toHaveLength(5);
+    await user.selectOptions(pick, "5");
+    const one = [{ cardId: id("Fireball"), new: false, pulled: 1 }];
+    mockPlayer.openPack.mockResolvedValue({ packId: "p1", cards: [1, 2, 3, 4, 5].flatMap(() => one), packs: [1, 2, 3, 4, 5].map(() => one), status: statusOf({ [id("Fireball")]: 5 }) });
+    await user.click(screen.getByRole("button", { name: "Open Embers" }));
+    const dialog = screen.getByRole("dialog", { name: "Opening Embers" });
+    expect(within(dialog).getByText("× 5")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Tear open all 5" }));
+    expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 5);
+    const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
+    expect(within(contents).getAllByRole("button", { name: /Flip card/ })).toHaveLength(5);
+    expect(within(contents).getByLabelText("Pack 5")).toBeInTheDocument();
   });
 
   it("builds decks only from unlocked cards", async () => {

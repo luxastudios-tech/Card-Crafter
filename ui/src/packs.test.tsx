@@ -130,9 +130,33 @@ describe("card packs (studio)", () => {
     const flips = within(contents).getAllByRole("button", { name: /Flip card/ });
     expect(flips).toHaveLength(3);
     await user.click(within(contents).getByRole("button", { name: "Reveal all" }));
-    expect(within(contents).getByRole("button", { name: "Open another" })).toBeInTheDocument();
+    expect(within(contents).getByRole("button", { name: "Open more" })).toBeInTheDocument();
     await user.click(within(contents).getByRole("button", { name: "Done" }));
     expect(mockApi.saveRules).not.toHaveBeenCalled();
+
+    // Several packs open together, shown pack by pack.
+    await user.selectOptions(screen.getByLabelText("Packs to try"), "3");
+    await user.click(screen.getByRole("button", { name: "Try opening" }));
+    const d2 = screen.getByRole("dialog", { name: "Try opening a pack" });
+    await user.click(within(d2).getByRole("button", { name: "Tear open all 3" }));
+    const c2 = await within(d2).findByLabelText("Pack contents", {}, { timeout: 3000 });
+    expect(within(c2).getAllByRole("button", { name: /Flip card/ })).toHaveLength(9);
+    expect(within(c2).getByLabelText("Pack 3")).toBeInTheDocument();
+  });
+
+  it("sets opening effects and big reveals per pack", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go("#/packs");
+    await user.click(await screen.findByRole("button", { name: "New pack" }));
+    const fx = screen.getByRole("checkbox", { name: /Opening effects/ });
+    expect(fx).toBeChecked();
+    const rare = stored.rarities.at(-1)!;
+    await user.click(within(screen.getByRole("group", { name: "Big reveal for" })).getByRole("checkbox", { name: rare.name }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(lastPacks().packs![0].look.specialRarities).toEqual([rare.id]);
+    expect(lastPacks().packs![0].look.effects).toBe(true);
   });
 });
 

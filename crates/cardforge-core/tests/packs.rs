@@ -322,6 +322,30 @@ fn a_published_game_unlocks_cards_from_packs() {
 }
 
 #[test]
+fn up_to_five_packs_open_at_once() {
+    let pubd = publish_with_packs(CollectionMode::Copies);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&pubd.file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let o = lib.open_packs(&g.id, &project, PACK, 5).unwrap();
+    assert_eq!(o.packs.len(), 5);
+    assert!(o.packs.iter().all(|p| p.len() == 5));
+    assert_eq!(o.cards.len(), 25);
+    assert_eq!(o.status.packs_opened, 5);
+    // A card pulled twice in one go is new only the first time.
+    let mut seen = std::collections::HashSet::new();
+    for c in &o.cards {
+        assert_eq!(c.new, seen.insert(c.card_id.clone()));
+    }
+    let total: u32 = o.status.cards.iter().map(|c| c.pulled).sum();
+    assert_eq!(total, 25);
+    assert!(message(lib.open_packs(&g.id, &project, PACK, 6).unwrap_err()).contains("1 to 5"));
+    assert!(lib.open_packs(&g.id, &project, PACK, 0).is_err());
+    assert_eq!(lib.pack_status(&g.id, &project).unwrap().packs_opened, 5);
+}
+
+#[test]
 fn copies_mode_counts_each_pull() {
     let pubd = publish_with_packs(CollectionMode::Copies);
     let data = tempfile::tempdir().unwrap();

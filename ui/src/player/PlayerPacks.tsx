@@ -6,7 +6,7 @@ import type { Card, CardPack, SetupSnapshot } from "../api/types";
 import { Notice, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
-import { packRules } from "../packs/model";
+import { MAX_OPEN_AT_ONCE, packRules, rarityLook } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { playerApi, type PackStatus } from "./api";
 
@@ -14,7 +14,9 @@ export function PlayerPacks() {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [status, setStatus] = useState<PackStatus | null>(null);
-  const [opening, setOpening] = useState<CardPack | null>(null);
+  const [opening, setOpening] = useState<{ pack: CardPack; count: number } | null>(null);
+  /** How many of each pack to open at once, by pack id. */
+  const [qty, setQty] = useState<Record<string, number>>({});
   const [round, setRound] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked">("all");
@@ -69,17 +71,29 @@ export function PlayerPacks() {
                 <span className="small muted">
                   {p.cardsPerPack} card{p.cardsPerPack === 1 ? "" : "s"} per pack
                 </span>
-                <button
-                  type="button"
-                  className="primary"
-                  aria-label={`Open ${p.name}`}
-                  onClick={() => {
-                    setOpening(p);
-                    setRound((r) => r + 1);
-                  }}
-                >
-                  Open pack
-                </button>
+                <div className="row pack-qty">
+                  <label className="pack-qty">
+                    <span className="small">Packs</span>
+                    <select aria-label={`How many ${p.name} packs`} value={qty[p.id] ?? 1} onChange={(e) => setQty({ ...qty, [p.id]: Number(e.target.value) })}>
+                      {Array.from({ length: MAX_OPEN_AT_ONCE }, (_, i) => (
+                        <option key={i + 1} value={i + 1}>
+                          {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="primary"
+                    aria-label={`Open ${p.name}`}
+                    onClick={() => {
+                      setOpening({ pack: p, count: qty[p.id] ?? 1 });
+                      setRound((r) => r + 1);
+                    }}
+                  >
+                    {(qty[p.id] ?? 1) > 1 ? `Open ${qty[p.id]} packs` : "Open pack"}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -130,18 +144,23 @@ export function PlayerPacks() {
       )}
 
       {opening && (
-        <div className="pack-overlay" role="dialog" aria-label={`Opening ${opening.name}`}>
-          <h2>{opening.name}</h2>
+        <div className="pack-overlay" role="dialog" aria-label={`Opening ${opening.pack.name}`}>
+          <h2>
+            {opening.pack.name}
+            {opening.count > 1 ? ` × ${opening.count}` : ""}
+          </h2>
           <PackOpener
             key={round}
-            pack={opening}
-            imageUrl={imageUrl(opening)}
+            pack={opening.pack}
+            count={opening.count}
+            imageUrl={imageUrl(opening.pack)}
             open={async () => {
-              const o = await playerApi.openPack(opening.id);
+              const o = await playerApi.openPack(opening.pack.id, opening.count);
               setStatus(o.status);
-              return o.cards.map((c) => ({ cardId: c.cardId, isNew: c.new }));
+              return o.packs.map((cs) => cs.map((c) => ({ cardId: c.cardId, isNew: c.new })));
             }}
-            renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width={150} /> : null)}
+            rarityOf={(id) => rarityLook(opening.pack, byId.get(id), snap)}
+            renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" /> : null)}
             onDone={() => setOpening(null)}
             onAgain={() => setRound((r) => r + 1)}
           />

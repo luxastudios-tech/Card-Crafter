@@ -1198,6 +1198,9 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         color(&l.color2, &format!("{what}: the second color"))?;
         color(&l.text_color, &format!("{what}: the text color"))?;
         text(&l.tagline, MAX_NAME, &format!("{what}: the tagline"))?;
+        if l.special_rarities.len() > 100 {
+            return Err(bad(format!("{what}: too many special rarities")));
+        }
     }
     Ok(())
 }

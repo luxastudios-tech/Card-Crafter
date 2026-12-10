@@ -21,7 +21,7 @@ export function newPack(name = "New pack"): CardPack {
     name,
     cardsPerPack: 5,
     cards: [],
-    look: { color: "#3b5bdb", color2: "#7048e8", textColor: "#ffffff", imageAssetId: null, imageFit: "window", tagline: "", foil: true },
+    look: { color: "#3b5bdb", color2: "#7048e8", textColor: "#ffffff", imageAssetId: null, imageFit: "window", tagline: "", foil: true, effects: true },
   };
 }
 
@@ -79,4 +79,23 @@ export function percent(x: number): string {
   if (x <= 0) return "0%";
   if (x < 0.001) return "<0.1%";
   return `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
+}
+
+/** Most packs a player can open in one go (same as the Player's core). */
+export const MAX_OPEN_AT_ONCE = 5;
+
+export interface RarityLook {
+  name: string;
+  color: string;
+  /** Listed as a special rarity of the pack: a big reveal. */
+  special: boolean;
+}
+
+/** How a card's reveal looks: its rarity's color, and whether it is special for this pack. */
+export function rarityLook(pack: CardPack, card: Card | undefined, snap: SetupSnapshot): RarityLook | null {
+  if (!card) return null;
+  const r = cardRarity(card, snap);
+  const item = snap.rarities.find((x) => x.id === r);
+  if (!item) return null;
+  return { name: item.name, color: item.data.color || "#ffffff", special: !!pack.look.specialRarities?.includes(item.id) };
 }

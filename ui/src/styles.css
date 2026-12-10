@@ -567,3 +567,36 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .designer-preview > .preview-face { grid-column: 1; grid-row: 1 / span 8; position: sticky; top: 0; }
 @media (max-width: 1000px) { .designer-preview { grid-template-columns: 1fr; } .designer-preview > * , .designer-preview > .preview-face { grid-column: 1; grid-row: auto; position: static; } }
 .editor-actions { position: sticky; bottom: 0; z-index: 5; }
+
+/* card pack opening effects */
+.pack-stage.fx.tearing { animation: pack-shake .12s linear infinite; }
+@keyframes pack-shake { 0%, 100% { translate: 0 0; } 25% { translate: var(--shake) 0; } 75% { translate: calc(var(--shake) * -1) 0; } }
+.pack-behind { filter: brightness(.8); }
+.pack-count { position: absolute; right: -14px; top: -14px; z-index: 5; background: #ffd43b; color: #2b2100; font-weight: 800; padding: 4px 10px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.pack-spark { position: absolute; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: #fff7c2; box-shadow: 0 0 6px #ffd43b, 0 0 12px #ff922b; animation: pack-spark .6s ease-out forwards; pointer-events: none; }
+@keyframes pack-spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+.pack-burst { position: absolute; left: 50%; top: var(--cut); width: 0; height: 0; z-index: 6; pointer-events: none; }
+.pack-burst-glow { position: absolute; left: -160px; top: -160px; width: 320px; height: 320px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, color-mix(in srgb, var(--burst) 70%, #fff) 25%, transparent 65%); animation: pack-glow .9s ease-out forwards; }
+@keyframes pack-glow { 0% { transform: scale(.1); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+.pack-burst-bit { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 2px; background: #fff3bf; box-shadow: 0 0 8px var(--burst);
+  animation: pack-bit .8s ease-out forwards; }
+@keyframes pack-bit { from { transform: rotate(var(--a)) translateX(0) scale(1); opacity: 1; } to { transform: rotate(var(--a)) translateX(170px) scale(.3); opacity: 0; } }
+.pack-reveal-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pack-reveal-label { color: rgba(255,255,255,.7); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
+.pack-flip { position: relative; }
+.pack-flip.glow .pack-flip-front { animation: pack-card-glow 1.4s ease-out; border-radius: 8px; }
+@keyframes pack-card-glow { 0% { box-shadow: 0 0 0 0 var(--glow); } 35% { box-shadow: 0 0 28px 8px var(--glow); } 100% { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--glow) 60%, transparent); } }
+.pack-flip.glow.flipped .pack-flip-front { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--glow) 60%, transparent); }
+.pack-flip.special { z-index: 2; animation: pack-deal .45s ease-out both, pack-pulse .6s .3s ease-out; }
+@keyframes pack-pulse { 50% { transform: scale(1.08); } }
+.pack-rays { position: absolute; left: 50%; top: 50%; width: 260%; aspect-ratio: 1; translate: -50% -50%; z-index: -1; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 70%, transparent) 0deg 8deg, transparent 8deg 22deg);
+  mask-image: radial-gradient(circle, #000 15%, transparent 65%); -webkit-mask-image: radial-gradient(circle, #000 15%, transparent 65%); animation: pack-rays 6s linear infinite, pack-rays-in .6s ease-out; }
+@keyframes pack-rays { to { rotate: 360deg; } }
+@keyframes pack-rays-in { from { opacity: 0; scale: .3; } }
+.pack-special { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--glow); color: #111; font-weight: 800; font-size: 12px; padding: 3px 10px; border-radius: 10px; box-shadow: 0 0 12px var(--glow); animation: pack-pop .4s ease-out; }
+.pack-qty { display: inline-flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .pack-stage.fx.tearing, .pack-spark, .pack-rays, .pack-flip.special { animation: none; }
+}

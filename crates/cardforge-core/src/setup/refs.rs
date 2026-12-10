@@ -611,7 +611,11 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Asset(a.clone()),
             });
         }
-        for r in pack.rarity_weights.keys() {
+        for r in pack
+            .rarity_weights
+            .keys()
+            .chain(&pack.look.special_rarities)
+        {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), false),
                 target: Target::Item(SetupKind::Rarity, r.clone()),

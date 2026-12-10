@@ -74,6 +74,8 @@ export interface PackStatus {
 export interface PackOpening {
   packId: string;
   cards: { cardId: string; new: boolean; pulled: number }[];
+  /** The same cards, pack by pack. */
+  packs: { cardId: string; new: boolean; pulled: number }[][];
   status: PackStatus;
 }
 
@@ -93,7 +95,7 @@ export const playerApi = {
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
   packStatus: () => call<PackStatus>("pack_status"),
-  openPack: (packId: string) => call<PackOpening>("open_pack", { packId }),
+  openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
 };
 
 export async function pickGameFile(): Promise<string | null> {

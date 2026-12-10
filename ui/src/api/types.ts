@@ -659,6 +659,10 @@ export interface PackLook {
   imageFit: "cover" | "window";
   tagline?: string;
   foil: boolean;
+  /** Sparks, a burst of light and rarity glows while opening. Missing: on. */
+  effects?: boolean;
+  /** Rarities that come out with a big reveal. */
+  specialRarities?: string[];
 }
 
 export type TableArea = "auto" | "main" | "side" | "edge";
