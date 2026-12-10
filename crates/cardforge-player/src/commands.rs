@@ -7,9 +7,7 @@ use cardforge_core::decks::{DeckInput, DeckReport};
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
-use cardforge_core::player::{
-    InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
-};
+use cardforge_core::player::{InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck, PlayerDeckImport};
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
@@ -40,10 +38,7 @@ pub fn player_info(state: State<'_, PlayerState>) -> PlayerInfo {
         version: env!("CARGO_PKG_VERSION"),
         data_dir: state.data_dir.clone(),
         log_dir: state.log_dir.clone(),
-        bundled_game: state
-            .exe_dir
-            .as_deref()
-            .and_then(cardforge_core::player::bundled_game),
+        bundled_game: state.exe_dir.as_deref().and_then(cardforge_core::player::bundled_game),
     }
 }
 
@@ -140,11 +135,7 @@ fn opened(state: &PlayerState) -> Cmd<Option<OpenedGame>> {
 }
 
 #[tauri::command]
-pub fn open_game(
-    window: tauri::WebviewWindow,
-    state: State<'_, PlayerState>,
-    id: String,
-) -> Cmd<OpenedGame> {
+pub fn open_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>, id: String) -> Cmd<OpenedGame> {
     {
         let mut g = state.game();
         if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {
@@ -181,10 +172,7 @@ pub fn get_setup(state: State<'_, PlayerState>) -> Cmd<SetupSnapshot> {
 }
 
 #[tauri::command]
-pub fn list_cards(
-    state: State<'_, PlayerState>,
-    query: cards::CardQuery,
-) -> Cmd<Vec<setup::model::Card>> {
+pub fn list_cards(state: State<'_, PlayerState>, query: cards::CardQuery) -> Cmd<Vec<setup::model::Card>> {
     state.with_game(|_, p| cards::list(p.db(), &query))
 }
 
@@ -196,6 +184,25 @@ pub fn list_assets(state: State<'_, PlayerState>) -> Cmd<Vec<assets::Asset>> {
 #[tauri::command]
 pub fn asset_data_url(state: State<'_, PlayerState>, id: String) -> Cmd<String> {
     state.with_game(|_, p| cardforge_core::images::asset_data_url(p, &id))
+}
+
+#[tauri::command]
+pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool, dpi: Option<u32>) -> Cmd<PathBuf> {
+    cardforge_core::images::write_png_at(&dest_file, &data, overwrite, dpi)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn export_deck(state: State<'_, PlayerState>, id: String, dest_file: PathBuf) -> Cmd<PathBuf> {
+    let file = state.with_game(|game, p| state.library.export_deck(game, p, &id))?;
+    cardforge_core::decks::write_file(&file, &dest_file)?;
+    Ok(dest_file)
+}
+
+#[tauri::command]
+pub fn import_deck(state: State<'_, PlayerState>, file: PathBuf) -> Cmd<PlayerDeckImport> {
+    let f = cardforge_core::decks::read_file(&file)?;
+    state.with_game(|game, p| state.library.import_deck(game, p, &f))
 }
 
 #[tauri::command]
@@ -226,16 +233,8 @@ pub fn pack_status(state: State<'_, PlayerState>) -> Cmd<PackStatus> {
 }
 
 #[tauri::command]
-pub fn open_pack(
-    state: State<'_, PlayerState>,
-    pack_id: String,
-    count: Option<u32>,
-) -> Cmd<PackOpening> {
-    state.with_game(|game, p| {
-        state
-            .library
-            .open_packs(game, p, &pack_id, count.unwrap_or(1))
-    })
+pub fn open_pack(state: State<'_, PlayerState>, pack_id: String, count: Option<u32>) -> Cmd<PackOpening> {
+    state.with_game(|game, p| state.library.open_packs(game, p, &pack_id, count.unwrap_or(1)))
 }
 
 // ---------------------------------------------------------- the game table
@@ -248,17 +247,12 @@ fn registry(state: &PlayerState) -> Cmd<Registry> {
     Ok(extensions::discover(&sources, &sandbox()?))
 }
 
-fn with_table<T>(
-    state: &PlayerState,
-    f: impl FnOnce(&mut Bench, &mut Project, &str) -> CoreResult<T>,
-) -> CoreResult<T> {
+fn with_table<T>(state: &PlayerState, f: impl FnOnce(&mut Bench, &mut Project, &str) -> CoreResult<T>) -> CoreResult<T> {
     state.with_game(|game, p| {
         let mut guard = state.table();
         match guard.as_mut() {
             Some(b) if b.project_id == p.summary().id => f(b, p, game),
-            _ => Err(CoreError::NotFound(
-                "no match is running; start one first".into(),
-            )),
+            _ => Err(CoreError::NotFound("no match is running; start one first".into())),
         }
     })
 }
@@ -271,18 +265,10 @@ fn save_table(t: &Bench, p: &Project) {
 
 /// Start a match. The Player never runs developer matches.
 #[tauri::command]
-pub fn start_table_match(
-    state: State<'_, PlayerState>,
-    mut setup: BenchSetup,
-    viewer: Viewer,
-) -> Cmd<BenchView> {
+pub fn start_table_match(state: State<'_, PlayerState>, mut setup: BenchSetup, viewer: Viewer) -> Cmd<BenchView> {
     setup.developer = false;
     // Games with card packs: only cards the player has unlocked.
-    state.with_game(|game, p| {
-        state
-            .library
-            .check_match_decks(game, p, &setup.decks, &setup.leaders)
-    })?;
+    state.with_game(|game, p| state.library.check_match_decks(game, p, &setup.decks, &setup.leaders))?;
     let reg = registry(&state)?;
     let table = state.with_game(|_, p| {
         let t = Bench::start(p, &reg, setup)?;
@@ -359,9 +345,7 @@ pub fn table_match_command(
 /// What the current match earned, once it is finished (games that earn packs).
 #[tauri::command]
 pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {
-    match with_table(&state, |b, p, game| {
-        state.library.reward_match(game, p, b.game())
-    }) {
+    match with_table(&state, |b, p, game| state.library.reward_match(game, p, b.game())) {
         Err(CoreError::NotFound(_)) => Ok(None),
         other => other,
     }

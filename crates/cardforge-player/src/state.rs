@@ -51,8 +51,7 @@ impl PlayerState {
         let (writer, guard) = tracing_appender::non_blocking(appender);
         let _ = tracing_subscriber::fmt()
             .with_env_filter(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "info".into()),
+                tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
             )
             .with_writer(writer)
             .with_ansi(false)
@@ -63,11 +62,7 @@ impl PlayerState {
         }));
         let exe_dir = std::env::var_os("CARDFORGE_PLAYER_BUNDLE_DIR")
             .map(PathBuf::from)
-            .or_else(|| {
-                std::env::current_exe()
-                    .ok()
-                    .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            });
+            .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())));
         Ok(Self {
             library: Library::new(&data_dir),
             data_dir,
@@ -89,10 +84,7 @@ impl PlayerState {
     }
 
     /// Run `f` on the open game.
-    pub fn with_game<T>(
-        &self,
-        f: impl FnOnce(&str, &mut Project) -> CoreResult<T>,
-    ) -> CoreResult<T> {
+    pub fn with_game<T>(&self, f: impl FnOnce(&str, &mut Project) -> CoreResult<T>) -> CoreResult<T> {
         let mut guard = self.game();
         let g = guard
             .as_mut()

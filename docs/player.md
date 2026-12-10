@@ -23,7 +23,9 @@ cardforge-core         player::Library, publish, engine
 - **A game**: Play (the hotseat table with the hand-over screen; developer
   testing is not available) and Decks (premade decks, read-only, and, when
   the game allows it, the player's own decks with a search-and-count
-  editor and the game's deck rules), and, for games with card packs, Open
+  editor and the game's deck rules; any deck exports to a `.cfdeck` file,
+  files import as the player's own decks, and Print sheets saves its cards
+  at real size for printing, see [decks.md](decks.md)), and, for games with card packs, Open
   packs (see [card-packs.md](card-packs.md)).
 
 ## Data folder
