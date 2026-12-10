@@ -37,6 +37,8 @@ const PACKAGE_FILE: &str = "game.cfgame";
 const PROJECT_DIR: &str = "project";
 const MAX_DECKS: usize = 500;
 const MAX_DECK_NAME: usize = 80;
+/// Most packs a player can open in one go.
+pub const MAX_OPEN_AT_ONCE: u32 = 5;
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -142,7 +144,10 @@ pub struct PulledCard {
 #[serde(rename_all = "camelCase")]
 pub struct PackOpening {
     pub pack_id: String,
+    /// Every card pulled, in order.
     pub cards: Vec<PulledCard>,
+    /// The same cards, pack by pack (one entry per pack opened).
+    pub packs: Vec<Vec<PulledCard>>,
     pub status: PackStatus,
 }
 
@@ -461,28 +466,53 @@ impl Library {
         project: &Project,
         pack_id: &str,
     ) -> CoreResult<PackOpening> {
+        self.open_packs(game_id, project, pack_id, 1)
+    }
+
+    /// Open `count` packs of the same kind at once (1 to [`MAX_OPEN_AT_ONCE`]).
+    pub fn open_packs(
+        &self,
+        game_id: &str,
+        project: &Project,
+        pack_id: &str,
+        count: u32,
+    ) -> CoreResult<PackOpening> {
+        if !(1..=MAX_OPEN_AT_ONCE).contains(&count) {
+            return Err(refuse(format!(
+                "open 1 to {MAX_OPEN_AT_ONCE} packs at a time"
+            )));
+        }
         let state = State::load(&project.db().conn())?;
-        let ids = packs::open(&state, pack_id, packs::random_seed())?;
+        let mut pulls = vec![];
+        for _ in 0..count {
+            pulls.push(packs::open(&state, pack_id, packs::random_seed())?);
+        }
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut store = self.load_collection(game_id)?;
         let rules = &state.rules.packs;
-        let mut cards = vec![];
-        for id in ids {
-            let Some(key) = by_id.get(&id) else { continue };
-            let n = store.cards.entry(key.clone()).or_default();
-            let before = packs::allowed_copies(rules, &id, *n);
-            *n = n.saturating_add(1);
-            cards.push(PulledCard {
-                card_id: id,
-                new: before == Some(0),
-                pulled: *n,
-            });
+        let mut opened = vec![];
+        for ids in pulls {
+            let mut one = vec![];
+            for id in ids {
+                let Some(key) = by_id.get(&id) else { continue };
+                let n = store.cards.entry(key.clone()).or_default();
+                let before = packs::allowed_copies(rules, &id, *n);
+                *n = n.saturating_add(1);
+                one.push(PulledCard {
+                    card_id: id,
+                    new: before == Some(0),
+                    pulled: *n,
+                });
+            }
+            opened.push(one);
         }
-        store.packs_opened += 1;
+        let cards = opened.iter().flatten().cloned().collect();
+        store.packs_opened += count as u64;
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(PackOpening {
             pack_id: pack_id.to_string(),
             cards,
+            packs: opened,
             status: self.pack_status(game_id, project)?,
         })
     }

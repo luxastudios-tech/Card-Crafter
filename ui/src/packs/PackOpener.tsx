@@ -1,7 +1,10 @@
-// Opening a pack: drag across the tear line, then flip the cards over.
-// The studio uses it to preview a pack; the Player uses it to open one for real.
+// Opening packs: drag across the tear line, then flip the cards over.
+// The studio uses it to preview a pack; the Player uses it to open packs for
+// real. Several packs of the same kind open together (they tear as a stack).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { CardPack } from "../api/types";
+import { animationsEnabled } from "../vfx/useTableVisuals";
+import type { RarityLook } from "./model";
 import { PackArt } from "./PackArt";
 
 export interface PulledCardView {
@@ -17,23 +20,40 @@ const CUT = 0.15;
 
 type Stage = "sealed" | "tearing" | "opening" | "reveal";
 
+interface Spark {
+  id: number;
+  x: number;
+  dx: number;
+  dy: number;
+}
+
+function reducedMotion(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function PackOpener({
   pack,
   imageUrl,
+  count = 1,
   width = 240,
   open,
   renderCard,
-  cardWidth = 150,
+  rarityOf,
+  cardWidth,
   onDone,
   onAgain,
-  againLabel = "Open another",
+  againLabel = "Open more",
 }: {
   pack: CardPack;
   imageUrl?: string | null;
+  /** Packs opened together (1 to 5). */
+  count?: number;
   width?: number;
-  /** Pull the pack's cards; called once the pack is torn open. */
-  open: () => Promise<PulledCardView[]>;
+  /** Pull the packs' cards, pack by pack; called once the stack is torn open. */
+  open: () => Promise<PulledCardView[][]>;
   renderCard: (cardId: string) => ReactNode;
+  /** The card's rarity look, for glows and big reveals. */
+  rarityOf?: (cardId: string) => RarityLook | null;
   cardWidth?: number;
   onDone: () => void;
   onAgain?: () => void;
@@ -41,21 +61,26 @@ export function PackOpener({
 }) {
   const [stage, setStage] = useState<Stage>("sealed");
   const [progress, setProgress] = useState(0);
-  const [cards, setCards] = useState<PulledCardView[] | null>(null);
+  const [groups, setGroups] = useState<PulledCardView[][] | null>(null);
   const [flipped, setFlipped] = useState<boolean[]>([]);
+  const [sparks, setSparks] = useState<Spark[]>([]);
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<{ startX: number; width: number; pointer: number } | null>(null);
-  const pending = useRef<Promise<PulledCardView[]> | null>(null);
+  const pending = useRef<Promise<PulledCardView[][]> | null>(null);
+  const lastSpark = useRef(0);
+  const sparkId = useRef(0);
+  const fx = pack.look.effects !== false && animationsEnabled() && !reducedMotion();
 
   useEffect(() => {
     if (stage !== "opening") return;
     let alive = true;
-    const minDelay = new Promise((r) => setTimeout(r, 650));
+    const minDelay = new Promise((r) => setTimeout(r, fx ? 900 : 300));
     void Promise.all([pending.current, minDelay])
       .then(([got]) => {
         if (!alive) return;
-        setCards(got ?? []);
-        setFlipped((got ?? []).map(() => false));
+        const g = got ?? [];
+        setGroups(g);
+        setFlipped(g.flat().map(() => false));
         setStage("reveal");
       })
       .catch((e: unknown) => {
@@ -67,7 +92,14 @@ export function PackOpener({
     return () => {
       alive = false;
     };
-  }, [stage]);
+  }, [stage, fx]);
+
+  // Sparks fade away on their own.
+  useEffect(() => {
+    if (sparks.length === 0) return;
+    const t = setTimeout(() => setSparks((s) => s.slice(Math.max(0, s.length - 12))), 650);
+    return () => clearTimeout(t);
+  }, [sparks]);
 
   function tear() {
     if (stage === "opening" || stage === "reveal") return;
@@ -77,10 +109,23 @@ export function PackOpener({
     setStage("opening");
   }
 
+  function spark(p: number) {
+    if (!fx || p - lastSpark.current < 0.04) return;
+    lastSpark.current = p;
+    const burst = Array.from({ length: 3 }, () => ({
+      id: ++sparkId.current,
+      x: p,
+      dx: (Math.random() - 0.3) * 40,
+      dy: -10 - Math.random() * 30,
+    }));
+    setSparks((s) => [...s.slice(-24), ...burst]);
+  }
+
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (stage !== "sealed") return;
     const box = e.currentTarget.getBoundingClientRect();
     drag.current = { startX: e.clientX, width: box.width, pointer: e.pointerId };
+    lastSpark.current = 0;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setStage("tearing");
   }
@@ -89,6 +134,7 @@ export function PackOpener({
     if (!d || d.pointer !== e.pointerId) return;
     const p = Math.min(1, Math.abs(e.clientX - d.startX) / d.width);
     setProgress(p);
+    spark(p);
     if (p >= TEAR_AT) {
       drag.current = null;
       tear();
@@ -103,33 +149,48 @@ export function PackOpener({
     }
   }
 
-  if (stage === "reveal" && cards) {
+  if (stage === "reveal" && groups) {
     const all = flipped.every(Boolean);
+    const total = flipped.length;
+    const w = cardWidth ?? (total > 15 ? 100 : total > 8 ? 120 : 150);
+    let index = 0;
     return (
-      <div className="pack-reveal stack" aria-label="Pack contents">
-        {cards.length === 0 && <p className="muted">This pack was empty.</p>}
-        <div className="pack-reveal-cards">
-          {cards.map((c, i) => (
-            <button
-              key={i}
-              type="button"
-              className={`pack-flip ${flipped[i] ? "flipped" : ""}`}
-              style={{ width: cardWidth, animationDelay: `${i * 90}ms` } as CSSProperties}
-              aria-label={flipped[i] ? `Card ${i + 1}` : `Flip card ${i + 1}`}
-              onClick={() => setFlipped(flipped.map((f, j) => (j === i ? true : f)))}
-            >
-              <span className="pack-flip-inner">
-                <span className="pack-flip-back" style={{ "--pack-c1": pack.look.color, "--pack-c2": pack.look.color2, color: pack.look.textColor } as CSSProperties}>
-                  <span>{pack.name}</span>
-                </span>
-                <span className="pack-flip-front">
-                  {flipped[i] && renderCard(c.cardId)}
-                  {flipped[i] && c.isNew && <span className="pack-new">New!</span>}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
+      <div className={`pack-reveal stack ${fx ? "fx" : ""}`} aria-label="Pack contents">
+        {total === 0 && <p className="muted">{groups.length > 1 ? "These packs were empty." : "This pack was empty."}</p>}
+        {groups.map((cards, g) => (
+          <div key={g} className="pack-reveal-group" aria-label={groups.length > 1 ? `Pack ${g + 1}` : undefined}>
+            {groups.length > 1 && <span className="pack-reveal-label">Pack {g + 1}</span>}
+            <div className="pack-reveal-cards">
+              {cards.map((c) => {
+                const i = index++;
+                const r = rarityOf?.(c.cardId) ?? null;
+                const up = flipped[i];
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={`pack-flip ${up ? "flipped" : ""} ${up && fx && r ? "glow" : ""} ${up && fx && r?.special ? "special" : ""}`}
+                    style={{ width: w, animationDelay: `${(i % 12) * 70}ms`, "--glow": r?.color ?? "#ffffff" } as CSSProperties}
+                    aria-label={up ? `Card ${i + 1}` : `Flip card ${i + 1}`}
+                    onClick={() => setFlipped(flipped.map((f, j) => (j === i ? true : f)))}
+                  >
+                    {up && fx && r?.special && <span className="pack-rays" aria-hidden />}
+                    <span className="pack-flip-inner">
+                      <span className="pack-flip-back" style={{ "--pack-c1": pack.look.color, "--pack-c2": pack.look.color2, color: pack.look.textColor } as CSSProperties}>
+                        <span>{pack.name}</span>
+                      </span>
+                      <span className="pack-flip-front">
+                        {up && renderCard(c.cardId)}
+                        {up && c.isNew && <span className="pack-new">New!</span>}
+                        {up && r?.special && <span className="pack-special">{r.name}!</span>}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
         <div className="row" style={{ justifyContent: "center" }}>
           {!all && (
             <button type="button" onClick={() => setFlipped(flipped.map(() => true))}>
@@ -151,17 +212,23 @@ export function PackOpener({
 
   const height = width / 0.62;
   const lift = stage === "opening" ? 1 : progress;
+  const behind = Math.max(0, Math.min(4, count - 1));
   return (
     <div className="pack-opener stack" style={{ alignItems: "center" }}>
       <div
-        className={`pack-stage ${stage}`}
-        style={{ width, height, "--cut": `${CUT * 100}%`, "--tear": `${Math.round(progress * 100)}%` } as CSSProperties}
+        className={`pack-stage ${stage} ${fx ? "fx" : ""}`}
+        style={{ width, height, "--cut": `${CUT * 100}%`, "--tear": `${Math.round(progress * 100)}%`, "--shake": `${(stage === "tearing" ? progress : 0) * 1.5}px` } as CSSProperties}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        aria-label="Drag across the top of the pack to open it"
+        aria-label={count > 1 ? `Drag across the top of the packs to open all ${count}` : "Drag across the top of the pack to open it"}
       >
+        {Array.from({ length: behind }, (_, k) => (
+          <div key={k} className="pack-piece pack-behind" style={{ transform: `translate(${(k + 1) * 7}px, ${(k + 1) * -5}px) rotate(${(k + 1) * 2.5}deg)`, zIndex: 0 }} aria-hidden>
+            <PackArt look={{ ...pack.look, foil: false }} name={pack.name} imageUrl={imageUrl} width={width} />
+          </div>
+        ))}
         <div className="pack-piece pack-top" style={{ transform: stage === "opening" ? undefined : `translateY(${-lift * 8}px) rotate(${-lift * 6}deg)` }}>
           <PackArt look={pack.look} name={pack.name} imageUrl={imageUrl} width={width} />
         </div>
@@ -170,13 +237,25 @@ export function PackOpener({
         </div>
         <div className="pack-tear-line" aria-hidden>
           <div className="pack-tear-done" />
+          {sparks.map((s) => (
+            <span key={s.id} className="pack-spark" style={{ left: `${s.x * 100}%`, "--dx": `${s.dx}px`, "--dy": `${s.dy}px` } as CSSProperties} />
+          ))}
         </div>
+        {stage === "opening" && fx && (
+          <div className="pack-burst" aria-hidden style={{ "--burst": pack.look.color2 } as CSSProperties}>
+            <span className="pack-burst-glow" />
+            {Array.from({ length: 14 }, (_, k) => (
+              <span key={k} className="pack-burst-bit" style={{ "--a": `${(k * 360) / 14}deg`, animationDelay: `${(k % 3) * 40}ms` } as CSSProperties} />
+            ))}
+          </div>
+        )}
+        {count > 1 && stage === "sealed" && <div className="pack-count">× {count}</div>}
         {stage === "sealed" && <div className="pack-tear-hint" aria-hidden>Drag across to tear ⟶</div>}
       </div>
       {error && <p className="danger-text small">{error}</p>}
       <div className="row">
         <button type="button" disabled={stage === "opening"} onClick={tear}>
-          Tear open
+          {count > 1 ? `Tear open all ${count}` : "Tear open"}
         </button>
         <button type="button" disabled={stage === "opening"} onClick={onDone}>
           Cancel

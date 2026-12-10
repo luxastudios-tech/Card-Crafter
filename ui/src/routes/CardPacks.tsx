@@ -9,7 +9,7 @@ import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
-import { DEFAULT_RARITY_WEIGHT, cardRarity, newPack, packOdds, packRules, percent, simulateOpen } from "../packs/model";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, newPack, packOdds, packRules, percent, rarityLook, simulateOpen } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { useApp } from "../state/AppContext";
@@ -76,6 +76,7 @@ export function CardPacks() {
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState<CardPack | null>(null);
   const [tryKey, setTryKey] = useState(0);
+  const [tryCount, setTryCount] = useState(1);
   const [deleting, setDeleting] = useState<CardPack | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   useAssetsRefresh(setAssets);
@@ -233,6 +234,13 @@ export function CardPacks() {
               title={pack.name || "Pack"}
               actions={
                 <>
+                  <select aria-label="Packs to try" value={tryCount} onChange={(e) => setTryCount(Number(e.target.value))}>
+                    {Array.from({ length: MAX_OPEN_AT_ONCE }, (_, i) => (
+                      <option key={i + 1} value={i + 1}>
+                        {i + 1} {i === 0 ? "pack" : "packs"}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className="primary"
@@ -290,6 +298,32 @@ export function CardPacks() {
                     </label>
                     <Check label="Foil shine" checked={pack.look.foil} disabled={readOnly} onChange={(foil) => setPack({ ...pack, look: { ...pack.look, foil } })} />
                   </div>
+                  <Check
+                    label="Opening effects (sparks, a burst of light, cards glow in their rarity color)"
+                    checked={pack.look.effects !== false}
+                    disabled={readOnly}
+                    onChange={(effects) => setPack({ ...pack, look: { ...pack.look, effects } })}
+                  />
+                  {pack.look.effects !== false && snap.rarities.length > 0 && (
+                    <div className="row wrap" role="group" aria-label="Big reveal for">
+                      <span className="small">Big reveal for:</span>
+                      {snap.rarities.map((r) => {
+                        const on = !!pack.look.specialRarities?.includes(r.id);
+                        return (
+                          <Check
+                            key={r.id}
+                            label={r.name}
+                            checked={on}
+                            disabled={readOnly}
+                            onChange={(v) => {
+                              const list = (pack.look.specialRarities ?? []).filter((x) => x !== r.id);
+                              setPack({ ...pack, look: { ...pack.look, specialRarities: v ? [...list, r.id] : list } });
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </Section>
@@ -443,9 +477,11 @@ export function CardPacks() {
           <PackOpener
             key={tryKey}
             pack={trying}
+            count={tryCount}
             imageUrl={imageUrl(trying)}
-            open={async () => simulateOpen(trying, cards, snap).map((cardId) => ({ cardId, isNew: locked.has(cardId) }))}
-            renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width={150} /> : null)}
+            open={async () => Array.from({ length: tryCount }, () => simulateOpen(trying, cards, snap).map((cardId) => ({ cardId, isNew: locked.has(cardId) })))}
+            rarityOf={(id) => rarityLook(trying, byId.get(id), snap)}
+            renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" /> : null)}
             onDone={() => setTrying(null)}
             onAgain={() => setTryKey((k) => k + 1)}
           />

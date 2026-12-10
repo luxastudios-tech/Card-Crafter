@@ -623,6 +623,13 @@ pub struct PackLook {
     pub tagline: String,
     /// A moving foil shine across the pack.
     pub foil: bool,
+    /// Opening effects: sparks along the tear, a burst of light as the pack
+    /// opens, and a glow in each card's rarity color as it flips.
+    pub effects: bool,
+    /// Rarities that come out with a big reveal (a burst and rays in the
+    /// rarity's color).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub special_rarities: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -643,6 +650,8 @@ impl Default for PackLook {
             image_fit: PackImageFit::Window,
             tagline: String::new(),
             foil: true,
+            effects: true,
+            special_rarities: vec![],
         }
     }
 }

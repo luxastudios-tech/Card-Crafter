@@ -211,8 +211,8 @@ pub fn pack_status(state: State<'_, PlayerState>) -> Cmd<PackStatus> {
 }
 
 #[tauri::command]
-pub fn open_pack(state: State<'_, PlayerState>, pack_id: String) -> Cmd<PackOpening> {
-    state.with_game(|game, p| state.library.open_pack(game, p, &pack_id))
+pub fn open_pack(state: State<'_, PlayerState>, pack_id: String, count: Option<u32>) -> Cmd<PackOpening> {
+    state.with_game(|game, p| state.library.open_packs(game, p, &pack_id, count.unwrap_or(1)))
 }
 
 // ---------------------------------------------------------- the game table
