@@ -158,12 +158,17 @@ fn medium_beats_easy_more_often_than_not() {
 }
 
 #[test]
-fn the_ai_answers_choices_and_mulligans() {
+fn the_ai_answers_choices_mulligans_and_response_windows() {
     let f = Fixture::demo();
     let mut rules = setup::get_rules(f.project.db()).unwrap();
     rules.setup.mulligan = Some(Default::default());
+    // Responding on: both players get windows to answer each other.
+    rules.turn.responses.enabled = true;
+    rules.turn.responses.auto_pass = false;
     setup::save_rules(&f.project, &rules).unwrap();
-    let g = play(f.def(), demo_setup(11, 0, 1), [AiLevel::Medium, AiLevel::Easy], 40);
+    let g = play(f.def(), demo_setup(11, 0, 1), [AiLevel::Medium, AiLevel::Easy], 60);
+    let passes = g.record().commands.iter().filter(|c| c.command == Command::Pass).count();
+    assert!(passes > 0, "response windows were answered");
     assert!(g.state().mulligan.is_none(), "mulligans were settled");
     assert!(g.state().turn >= 2);
 }
@@ -257,6 +262,125 @@ fn it_plays_for_a_different_win_condition() {
     assert!(g.state().turn <= 12, "took until turn {}", g.state().turn);
 }
 
+/// A tiny game that is nothing like the demo: no combat, no lands, no
+/// life. Whoever first has 6 Points wins; you may play one card a turn.
+/// "Gem" gives you 2 Points, "Thief" takes 1 from your opponent, "Dud" does
+/// nothing.
+fn points_race() -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
+    use cardforge_core::setup::model::SetupKind;
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(dir.path(), "Points race", "").unwrap();
+    let points = setup::save_item(
+        &p,
+        SetupKind::Resource,
+        setup::ItemInput { id: None, name: "Points".into(), data: json!({"startingValue": 0, "minValue": 0}) },
+    )
+    .unwrap();
+    let rules = serde_json::from_value(json!({
+        "players": 2,
+        "zones": [
+            {"id": "deck", "name": "Deck", "role": "deck", "visibility": "hidden", "ordered": true},
+            {"id": "hand", "name": "Hand", "role": "hand", "visibility": "owner"},
+            {"id": "table", "name": "Table", "role": "play"},
+            {"id": "discard", "name": "Discard", "role": "discard"}
+        ],
+        "setup": {"startingHand": 3},
+        "turn": {"drawPerTurn": 1},
+        "winConditions": [{"type": "resourceAtOrAbove", "resourceId": points.id, "value": 6}]
+    }))
+    .unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+    let t = setup::save_item(
+        &p,
+        SetupKind::CardType,
+        setup::ItemInput {
+            id: None,
+            name: "Thing".into(),
+            data: json!({
+                "fields": [{"id": "abilities", "label": "Abilities", "kind": "abilities"}],
+                "restrictions": {"maxPlaysPerTurn": 1},
+                "afterPlay": "discard"
+            }),
+        },
+    )
+    .unwrap();
+    let ability = |id: &str, target: &str, mode: &str, amount: i64| {
+        json!([{
+            "abilityVersion": 1, "id": id, "name": "Score",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": target,
+                        "params": {"resource": points.id, "amount": amount, "mode": mode}}]
+        }])
+    };
+    let card = |name: &str, abilities: Option<serde_json::Value>| {
+        let mut values = serde_json::Map::new();
+        if let Some(a) = abilities {
+            values.insert("abilities".into(), a);
+        }
+        cardforge_core::setup::cards::save(
+            &p,
+            cardforge_core::setup::cards::CardInput::values_only(None, t.id.clone(), name.into(), values),
+        )
+        .unwrap()
+        .id
+    };
+    let gem = card("Gem", Some(ability("a0000000-0000-4000-8000-000000000001", "controller", "add", 2)));
+    let thief = card("Thief", Some(ability("a0000000-0000-4000-8000-000000000002", "opponent", "subtract", 1)));
+    let dud = card("Dud", None);
+    let state = State::load(&p.db().conn()).unwrap();
+    let def = Arc::new(GameDef::from_state(&state).unwrap());
+    drop(p);
+    (dir, def, [gem, thief, dud])
+}
+
+#[test]
+fn it_learns_a_game_unlike_the_demo() {
+    let (_dir, def, [gem, thief, dud]) = points_race();
+    let p = AiProfile::study(&def, &[vec![gem.clone()], vec![]]);
+    assert!(p.summary.iter().any(|l| l.contains("Reach 6 Points")), "{:?}", p.summary);
+    let mut deck = vec![];
+    for _ in 0..6 {
+        deck.extend([gem.clone(), thief.clone(), dud.clone()]);
+    }
+    let setup = MatchSetup {
+        seed: 4,
+        decks: vec![deck.clone(), deck],
+        first_player: Some(0),
+        developer_mode: false,
+        seats: vec![],
+        always_ask: false,
+        leaders: vec![],
+    };
+    // With one play a turn and a Gem in hand, it plays the Gem.
+    let g = Game::new(def.clone(), setup.clone()).unwrap();
+    let hand: Vec<String> = g
+        .state()
+        .zones
+        .iter()
+        .find(|z| z.zone_id == "hand" && z.owner == Some(0))
+        .unwrap()
+        .cards
+        .iter()
+        .map(|i| g.state().instances[i].card_id.clone())
+        .collect();
+    let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+    assert!(hand.contains(&gem) && hand.iter().any(|c| c != &gem), "seed deals a Gem and another card: {hand:?}");
+    match ai.choose(&g).unwrap().command {
+        Command::PlayCard { instance, .. } => assert_eq!(g.state().instances[&instance].card_id, gem),
+        c => panic!("expected the Gem to be played, got {c:?}"),
+    }
+    // A whole match ends with someone reaching 6 Points.
+    let g = play(def.clone(), setup, [AiLevel::Medium, AiLevel::Easy], 400);
+    match &g.state().status {
+        Status::Finished { winners, .. } => {
+            assert_eq!(winners.len(), 1);
+            assert!(g.state().players[winners[0]].resources.values().any(|&v| v >= 6));
+        }
+        s => panic!("no winner by turn {}: {s:?}", g.state().turn),
+    }
+}
+
 #[test]
 #[ignore]
 fn profile_levels() {
@@ -325,4 +449,35 @@ fn print_match() {
         }
     }
     println!("{:?}", g.state().status);
+}
+
+/// Many quick matches with every rule switch the demo can turn on: none may
+/// get stuck, refuse a computer move or run past the turn guard.
+#[test]
+#[ignore]
+fn stress_many_matches() {
+    let n: u64 = std::env::var("AI_STRESS").ok().and_then(|s| s.parse().ok()).unwrap_or(12);
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.setup.mulligan = Some(Default::default());
+    rules.turn.responses.enabled = true;
+    setup::save_rules(&f.project, &rules).unwrap();
+    let def = f.def();
+    let done: Vec<(u64, u32, bool)> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..n)
+            .map(|seed| {
+                let def = def.clone();
+                sc.spawn(move || {
+                    let levels = [[AiLevel::Easy, AiLevel::Easy], [AiLevel::Medium, AiLevel::Easy], [AiLevel::Easy, AiLevel::Medium]][seed as usize % 3];
+                    let g = play(def, demo_setup(5000 + seed, (seed % 2) as usize, 1 - (seed % 2) as usize), levels, 4000);
+                    (seed, g.state().turn, matches!(g.state().status, Status::Finished { .. }))
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for (seed, turn, finished) in &done {
+        println!("seed {seed}: turn {turn} finished {finished}");
+    }
+    assert!(done.iter().all(|d| d.2), "every match ends");
 }

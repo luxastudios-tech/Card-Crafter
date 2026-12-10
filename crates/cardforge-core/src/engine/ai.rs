@@ -200,6 +200,8 @@ pub struct AiProfile {
     /// "tap: add one mana"). The AI uses them to pay for something, never
     /// on their own.
     mana_abilities: HashSet<String>,
+    /// Cards that can be played in response (when the game has responding).
+    response_cards: HashSet<String>,
     /// Weight of one unit of each spendable resource.
     resource_weight: HashMap<String, f64>,
     /// Share of cards that cost nothing (lands, sources), per deck.
@@ -402,6 +404,22 @@ impl AiProfile {
             let base = 1.0 + 0.45 * cost as f64 + abilities_worth(def, id);
             card_base.insert(id.clone(), base);
         }
+        let response_cards: HashSet<String> = if def.rules.turn.responses.enabled {
+            def.cards
+                .iter()
+                .filter(|(_, c)| {
+                    def.card_types
+                        .get(&c.card_type_id)
+                        .is_some_and(|(_, t)| t.speed == crate::setup::model::Speed::Response)
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        if !response_cards.is_empty() {
+            summary.push("Holds cards that can answer the opponent until there is something to answer.".into());
+        }
         let mut resource_weight = HashMap::new();
         for r in &def.resources {
             if goal_resources.contains(&r.id) {
@@ -445,6 +463,7 @@ impl AiProfile {
             card_base,
             face_fields,
             mana_abilities,
+            response_cards,
             average_card,
             resource_weight,
             free_share,
@@ -1652,7 +1671,10 @@ impl<'a> Thinker<'a> {
                             .filter_map(|id| s.instances.get(id))
                             .map(|i| {
                                 let base = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
-                                HAND_CARD - 0.2 + 0.08 * base.min(5.0)
+                                // A card that can answer the opponent is worth
+                                // holding until there is something to answer.
+                                let answer = if self.prof.response_cards.contains(&i.card_id) { 0.35 } else { 0.0 };
+                                HAND_CARD - 0.2 + 0.08 * base.min(5.0) + answer
                             })
                             .sum::<f64>();
                     } else {
