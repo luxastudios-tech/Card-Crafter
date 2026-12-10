@@ -1265,8 +1265,18 @@ export interface BenchView {
   aiWeighed?: string[];
   /** How long to wait before the computer's next move (a person-like pace). */
   aiPauseMs?: number;
+  /** What creator-made opponents said (talk lines), oldest first. */
+  aiTalk?: TalkLine[];
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
+}
+/** A line a creator-made opponent said at the table, after log line `seq`. */
+export interface TalkLine {
+  player: number;
+  name: string;
+  text: string;
+  turn: number;
+  seq: number;
 }
 /** How well the computer plays. Older saves may say "medium" or "hard": both are Normal now. */
 export type AiLevel = "easy" | "normal";

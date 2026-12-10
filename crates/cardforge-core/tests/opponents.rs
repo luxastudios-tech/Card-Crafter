@@ -508,3 +508,96 @@ fn the_preview_explains_the_plan_and_warns_about_problems() {
     let avoid: AiOpponentData = serde_json::from_value(json!({"win": "avoidWin"})).unwrap();
     assert!(preview(&def, "Sparring", &avoid, &no_deck).warnings.iter().any(|x| x.contains("avoids winning")));
 }
+
+// ------------------------------------------------------------ phase 3
+
+fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> Bench {
+    let o = setup::save_item(
+        p,
+        SetupKind::AiOpponent,
+        ItemInput { id: None, name: name.into(), data: json!({"talk": talk, "pacing": {"pace": "slow"}}) },
+    )
+    .unwrap();
+    let deck = demo::decks()[0].card_ids();
+    Bench::start(
+        p,
+        &Registry::default(),
+        BenchSetup {
+            decks: vec![deck.clone(), deck],
+            seed: Some(seed),
+            first_player: Some(0),
+            developer: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+            opponents: vec![None, Some(o.id)],
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn talk_lines_follow_their_triggers_chance_and_cooldown() {
+    let (_d, p) = demo_project();
+    let health = resource_id(&p, "Health");
+    let talk = json!([
+        {"when": {"type": "matchStarts"}, "lines": ["Let's begin."]},
+        {"when": {"type": "turnStarts"}, "lines": ["My move.", "Watch this."], "cooldownTurns": 4},
+        {"when": {"type": "statCrosses", "resourceId": health, "whose": "opponent", "value": 10, "below": true}, "lines": ["You're fading!"]},
+        {"when": {"type": "matchStarts"}, "lines": ["Never said."], "chance": 0.0}
+    ]);
+    let mut b = talker_bench(&p, talk.clone(), 9, "Chatty");
+    let said = |b: &Bench| b.view(Viewer::Player(0), None).unwrap().ai_talk.iter().map(|l| l.text.clone()).collect::<Vec<_>>();
+    assert_eq!(said(&b), ["Let's begin."]);
+    let v = b.view(Viewer::Player(0), None).unwrap();
+    assert!(v.ai_talk[0].name.starts_with("Chatty"));
+    // Its turn starts: one of the turn lines. Its next turn is inside the cooldown.
+    b.apply(0, Command::EndTurn, Viewer::Developer).unwrap();
+    let after_first = said(&b);
+    assert_eq!(after_first.len(), 2);
+    assert!(["My move.", "Watch this."].contains(&after_first[1].as_str()));
+    b.apply(1, Command::EndTurn, Viewer::Developer).unwrap();
+    b.apply(0, Command::EndTurn, Viewer::Developer).unwrap();
+    assert_eq!(said(&b).len(), 2, "cooldown");
+    // The opponent's Health drops to 10 or below.
+    let start = b.game().state().players[0].resources[&health];
+    b.apply(0, Command::AdjustResource { player: 0, resource: health.clone(), amount: 10 - start }, Viewer::Developer).unwrap();
+    assert_eq!(said(&b).last().map(String::as_str), Some("You're fading!"));
+    // Undo takes back what was said after; the same seed says the same things.
+    b.undo(1).unwrap();
+    assert_eq!(said(&b), after_first);
+    let again = talker_bench(&p, talk, 9, "Chatty again");
+    assert_eq!(said(&again)[0], "Let's begin.");
+    // Slow pacing waits longer than the usual pause.
+    assert!(b.view(Viewer::Player(0), None).unwrap().ai_pause_ms.unwrap() > 1_300);
+}
+
+#[test]
+fn phase_three_settings_are_checked_and_described() {
+    use cardforge_core::engine::ai::preview;
+    let (_d, p) = demo_project();
+    let def = def_of(&p);
+    let bad = |v: serde_json::Value| validate(&serde_json::from_value::<AiOpponentData>(v).unwrap()).unwrap_err();
+    assert!(bad(json!({"talk": [{"when": {"type": "wins"}, "lines": []}]})).contains("at least one line"));
+    assert!(bad(json!({"talk": [{"when": {"type": "wins"}, "lines": ["x"], "chance": 2.0}]})).contains("chance"));
+    assert!(bad(json!({"pacing": {"pace": "custom"}})).contains("custom pace"));
+    assert!(bad(json!({"opening": {"freeMin": 3, "freeMax": 1}})).contains("opening hand"));
+    assert!(bad(json!({"responses": {"holdBack": 1.5}})).contains("holding cards back"));
+    // A talk rule naming a zone the game lacks is a broken reference.
+    let e = setup::save_item(
+        &p,
+        SetupKind::AiOpponent,
+        ItemInput { id: None, name: "Lost".into(), data: json!({"talk": [{"when": {"type": "cardMoved", "zoneId": "nowhere"}, "lines": ["Hm."]}]}) },
+    );
+    assert!(e.is_err(), "{e:?}");
+    let d: AiOpponentData = serde_json::from_value(json!({
+        "responses": {"uses": "never"},
+        "pacing": {"pace": "custom", "pauseMs": 2500},
+        "talk": [{"when": {"type": "loses"}, "lines": ["Well played."]}]
+    }))
+    .unwrap();
+    let s = preview(&def, "Quiet", &d, &|_| true).summary;
+    for want in ["Never answers with response cards.", "Pauses 2.5 s between moves.", "Talks at the table (1 rule)."] {
+        assert!(s.iter().any(|l| l == want), "{want}: {s:?}");
+    }
+}

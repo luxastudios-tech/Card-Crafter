@@ -597,7 +597,7 @@ If a card uses a custom effect that cannot run, the bench lists it at the top.
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
 
-The editor has these sections. Anything you leave alone comes from the base skill.
+The editor has these sections (only Identity, Winning and Goals start open; click a section's title to open it). Anything you leave alone comes from the base skill.
 
 - **Identity**: the name and description players see, and **Hide from players** (only the test bench lists a hidden opponent).
 - **Base skill**: Easy or Normal.
@@ -607,6 +607,12 @@ The editor has these sections. Anything you leave alone comes from the base skil
 - **Mistakes**: how often it picks a weaker move and how much weaker, fewer when losing, and never a mistake that throws the game away.
 - **Handicaps**: extra resources, element pool and cards at the start and on each of its turns (optionally from a later round).
 - **Deck**: let the player choose its deck (with an optional suggested deck), or always play one deck.
+- **Play style**: sliders for aggression, caution, card hoarding, life value, board value, pressure, risk appetite and focus (with three or more players). A slider you haven't touched follows the base skill; **Reset to base skill** puts it back.
+- **Thinking**: how many of its own moves it plans in a row, how many options it compares, whether it thinks about your reply, and the most seconds per move.
+- **Opening hand**: when it takes a mulligan, how many cards that cost nothing (such as lands) a good hand holds, and cards that make it always keep a hand.
+- **Responses**: whether it plays response cards never, only when clearly good, or whenever worthwhile, and how much it saves them for your turn.
+- **Card preferences**: favorite cards it plays eagerly and avoided cards it plays only when it must (or never), picked by card type, element, keyword or one by one.
+- **Pacing and talk**: how long it pauses between moves (looks only), and **talk lines**: rules such as "when one of its Fire cards is destroyed, say *The flame endures!*". Each rule has a trigger (the match starts, its turn starts, it wins or loses, a card is played, destroyed or moved to a zone, or a stat goes past a value), several lines it picks from, a chance to speak and a wait before it speaks again. It only reacts to what its seat can see. Its lines appear in a speech bubble at the table and in the match log.
 
 The panel on the right, **How it plays**, sums up the opponent in words as you change it and lists anything that looks wrong, such as a checkpoint above a resource's maximum or a deck that no longer exists. Changes are kept until you press **Save**.
 

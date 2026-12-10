@@ -29,7 +29,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
@@ -1290,16 +1290,7 @@ export function TestBench() {
             )}
           </section>
           {bench.tools && <HistoryPanel tools={bench.tools} view={view} busy={busy} lookAt={(n) => void lookAt(n)} />}
-          <section className="panel" aria-label="Match log">
-            <h3>Log</h3>
-            <ol className="plain-list small bench-log" reversed>
-              {[...view.log].reverse().filter(shownInLog).map((l) => (
-                <li key={l.seq}>
-                  <span className="muted">T{l.turn}</span> {l.text}
-                </li>
-              ))}
-            </ol>
-          </section>
+          <MatchLog view={view} talk={bench.aiTalk} />
         </div>
       </div>
     </div>

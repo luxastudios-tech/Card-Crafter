@@ -681,3 +681,11 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .opponent-summary ul { padding-left: 18px; margin: 0; }
 .seat-opponent-note { max-width: 320px; }
 @media (max-width: 900px) { .opponent-editor { grid-template-columns: 1fr; } }
+.opponent-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opponent-chips label.chip { border: 1px solid var(--border); border-radius: 12px; padding: 1px 8px; }
+.opponent-slider { display: flex; flex-direction: column; gap: 2px; }
+.opponent-slider input[type="range"] { width: 100%; }
+.opponent-slider input.unset { opacity: 0.5; }
+.opponent-slider-ends { justify-content: space-between; align-items: center; }
+.talk-bubble { display: inline-block; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 4px 12px; margin: 0 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.bench-log li.talk-line { font-style: italic; }

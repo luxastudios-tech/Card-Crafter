@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import demoDecks from "../../crates/cardforge-core/demo/decks.json";
@@ -192,6 +192,50 @@ describe("AI Opponent editor", () => {
     expect(within(dialog).getByText("Leave without saving?")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Leave" }));
     expect(await screen.findByLabelText("Computer opponents")).toBeInTheDocument();
+  });
+
+  it("edits the advanced settings and talk lines, then saves them", async () => {
+    const user = userEvent.setup();
+    const bot = snap.aiOpponents[1];
+    const fire = base.elements.find((e) => e.name === "Fire")!;
+    const ember = demoCards().find((c) => c.name === "Ember Scout")!;
+    go(`#/opponents/${bot.id}`);
+    await screen.findByRole("heading", { name: "Tutorial Bot" });
+    // Play style: set, then reset one slider back to the base skill.
+    fireEvent.change(screen.getByLabelText("Aggression"), { target: { value: "1.6" } });
+    fireEvent.change(screen.getByLabelText("Caution"), { target: { value: "0.2" } });
+    await user.click(screen.getByRole("button", { name: "Reset Caution to base skill" }));
+    await user.selectOptions(screen.getByLabelText("Thinks about your reply"), "full");
+    await user.selectOptions(screen.getByLabelText("Mulligan"), "picky");
+    await user.selectOptions(screen.getByLabelText("Keep cards: add a card"), ember.id);
+    await user.selectOptions(screen.getByLabelText("Uses response cards"), "never");
+    await user.click(within(screen.getByRole("group", { name: "Favorite cards: Elements" })).getByLabelText("Fire"));
+    await user.selectOptions(screen.getByLabelText("Pause between moves"), "custom");
+    // A talk rule: when one of its Fire cards is destroyed.
+    // The demo's Tutorial Bot already has three talk rules; add a fourth.
+    expect(screen.getByLabelText("Talk rule 3 line 1")).toHaveValue("Well played! You've got the hang of it.");
+    await user.click(screen.getByRole("button", { name: "Add talk rule" }));
+    const rule = screen.getByLabelText("Talk rule 4");
+    await user.selectOptions(within(rule).getByLabelText("Talk rule 4 when"), "cardDestroyed");
+    await user.selectOptions(within(rule).getByLabelText("Talk rule 4 whose"), "me");
+    await user.click(within(screen.getByRole("group", { name: "Talk rule 4 cards: Elements" })).getByLabelText("Fire"));
+    await user.type(within(rule).getByLabelText("Talk rule 4 line 1"), "The flame endures!");
+    await user.click(within(rule).getByRole("button", { name: "Add line" }));
+    await user.type(within(rule).getByLabelText("Talk rule 4 line 2"), "Embers rise.");
+    fireEvent.change(within(rule).getByLabelText("Talk rule 4 chance"), { target: { value: "0.5" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mockApi.saveSetupItem).toHaveBeenCalled());
+    const d = mockApi.saveSetupItem.mock.lastCall![1].data as OpponentData;
+    expect(d.style).toEqual({ aggression: 1.6 });
+    expect(d.thinking).toEqual({ lookAhead: 1, reply: "full" });
+    expect(d.mulligan).toBe("picky");
+    expect(d.opening).toEqual({ keepCards: [ember.id] });
+    expect(d.responses).toEqual({ uses: "never" });
+    expect(d.cards?.favorite).toEqual({ elementIds: [fire.id] });
+    expect(d.pacing).toEqual({ pace: "custom", pauseMs: 1500 });
+    expect(d.talk).toHaveLength(4);
+    expect(d.talk![3]).toEqual({ when: { type: "cardDestroyed", whose: "me", cards: { elementIds: [fire.id] } }, lines: ["The flame endures!", "Embers rise."], chance: 0.5 });
   });
 
   it("drops empty handicap entries and default rule weights before saving", () => {

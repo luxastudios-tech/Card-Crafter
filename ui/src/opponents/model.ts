@@ -72,6 +72,59 @@ export interface Handicap {
   fromRound?: number;
 }
 
+export interface PlayStyle {
+  aggression?: number;
+  caution?: number;
+  cardHoarding?: number;
+  lifeValue?: number;
+  boardValue?: number;
+  pressure?: number;
+  risk?: number;
+  focus?: number;
+}
+
+export interface Thinking {
+  lookAhead?: number;
+  movesCompared?: number;
+  reply?: "off" | "simple" | "full";
+  timeLimitSecs?: number;
+}
+
+export interface OpeningHand {
+  keepCards?: string[];
+  freeMin?: number;
+  freeMax?: number;
+}
+
+export interface Responses {
+  uses?: "never" | "whenGood" | "worthwhile";
+  holdBack?: number;
+}
+
+export type Pace = "fast" | "normal" | "slow" | "custom";
+export interface Pacing {
+  pace?: Pace;
+  pauseMs?: number;
+}
+
+export type TalkWho = "me" | "opponent" | "anyone";
+export type TalkTrigger =
+  | { type: "matchStarts" }
+  | { type: "turnStarts" }
+  | { type: "wins" }
+  | { type: "loses" }
+  | { type: "cardPlayed"; whose?: TalkWho; cards?: CardFilter }
+  | { type: "cardDestroyed"; whose?: TalkWho; cards?: CardFilter }
+  | { type: "cardMoved"; zoneId: string; whose?: TalkWho; cards?: CardFilter }
+  | { type: "statCrosses"; resourceId: string; whose?: TalkWho; value: number; below?: boolean };
+
+export interface TalkRule {
+  when: TalkTrigger;
+  lines: string[];
+  chance?: number;
+  cooldownTurns?: number;
+}
+
 export type DeckChoice = { type: "playerChooses" } | { type: "always"; deckId: string };
 
 export interface OpponentData {
@@ -86,14 +139,65 @@ export interface OpponentData {
   goals?: CustomGoal[];
   staged?: StagedGoal[];
   mistakes?: Mistakes;
-  style?: Record<string, number>;
-  thinking?: Record<string, unknown>;
+  style?: PlayStyle;
+  thinking?: Thinking;
   mulligan?: "never" | "whenBad" | "picky";
   handicap?: Handicap;
   deck?: DeckChoice;
   suggestedDeckId?: string;
   cards?: { favorite?: CardFilter; avoid?: CardFilter; neverPlayAvoided?: boolean };
+  opening?: OpeningHand;
+  responses?: Responses;
+  pacing?: Pacing;
+  talk?: TalkRule[];
 }
+
+/** Play style sliders: range, and the words at each end. Left alone, the base skill decides. */
+export const STYLE_SLIDERS: { key: keyof PlayStyle; label: string; min: number; max: number; low: string; high: string; help: string }[] = [
+  { key: "aggression", label: "Aggression", min: 0, max: 2, low: "Holds back and builds", high: "Attacks and races", help: "How eagerly it attacks and trades." },
+  { key: "caution", label: "Caution", min: 0, max: 1, low: "Ignores tricks", high: "Plays around them", help: "How much it plays around sweepers and tricks it can't see." },
+  { key: "cardHoarding", label: "Card hoarding", min: 0, max: 2, low: "Empties its hand", high: "Keeps cards", help: "How much it values keeping cards in hand." },
+  { key: "lifeValue", label: "Life value", min: 0, max: 2, low: "Careless", high: "Protects it", help: "How much its own standing on the game's goals (such as its Health) matters." },
+  { key: "boardValue", label: "Board value", min: 0, max: 2, low: "Low", high: "High", help: "How much it values strength on the table." },
+  { key: "pressure", label: "Pressure", min: 0, max: 1, low: "Steady", high: "Pushes hard", help: "How much it pushes when the opponent is close to losing." },
+  { key: "risk", label: "Risk appetite", min: -1, max: 1, low: "Plays safe", high: "Loves gambles", help: "Whether it likes coin flips and random draws, or prefers safe plays with the same average." },
+  { key: "focus", label: "Focus (3+ players)", min: 0, max: 1, low: "Spreads attention", high: "Goes after the leader", help: "With three or more players: who it goes after." },
+];
+
+export const TALK_TRIGGERS: { id: TalkTrigger["type"]; label: string }[] = [
+  { id: "matchStarts", label: "The match starts" },
+  { id: "turnStarts", label: "Its turn starts" },
+  { id: "wins", label: "It wins" },
+  { id: "loses", label: "It loses" },
+  { id: "cardPlayed", label: "A card is played" },
+  { id: "cardDestroyed", label: "A card is destroyed" },
+  { id: "cardMoved", label: "A card moves to a zone" },
+  { id: "statCrosses", label: "A stat goes past a value" },
+];
+
+export const TALK_WHO: { id: TalkWho; label: string }[] = [
+  { id: "anyone", label: "Anyone's" },
+  { id: "me", label: "Its own" },
+  { id: "opponent", label: "Its opponent's" },
+];
+
+/** A fresh talk trigger of a type. */
+export function newTrigger(type: TalkTrigger["type"], resourceId: string, zoneId: string): TalkTrigger {
+  switch (type) {
+    case "cardPlayed":
+    case "cardDestroyed":
+      return { type, whose: "anyone" };
+    case "cardMoved":
+      return { type, zoneId, whose: "anyone" };
+    case "statCrosses":
+      return { type, resourceId, whose: "me", value: 0, below: true };
+    default:
+      return { type };
+  }
+}
+
+/** Drop empty settings: an empty filter means "any card". */
+const emptyFilter = (f?: CardFilter) => !f || ![f.cardIds, f.cardTypeIds, f.elementIds, f.keywordIds].some((x) => x && x.length);
 
 /** What the screen shows beside the editor (from the core). */
 export interface OpponentPreview {
@@ -191,6 +295,34 @@ export function tidy(d: OpponentData): OpponentData {
   if (out.ruleGoals) {
     out.ruleGoals = out.ruleGoals.filter((t) => t.off || (t.weight !== undefined && t.weight !== 1));
     if (out.ruleGoals.length === 0) delete out.ruleGoals;
+  }
+  const prune = <T extends object>(o: T | undefined): T | undefined => {
+    if (!o) return undefined;
+    const kept = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0)));
+    return Object.keys(kept).length ? (kept as T) : undefined;
+  };
+  for (const k of ["style", "thinking", "opening", "responses", "pacing"] as const) {
+    const v = prune(out[k] as object | undefined);
+    if (v) (out as Record<string, unknown>)[k] = v;
+    else delete out[k];
+  }
+  if (out.cards) {
+    const c = { ...out.cards };
+    if (emptyFilter(c.favorite)) delete c.favorite;
+    if (emptyFilter(c.avoid)) delete c.avoid;
+    if (!c.neverPlayAvoided) delete c.neverPlayAvoided;
+    if (Object.keys(c).length) out.cards = c;
+    else delete out.cards;
+  }
+  if (out.talk) {
+    out.talk = out.talk
+      .map((r) => {
+        const when = { ...r.when } as TalkTrigger & { cards?: CardFilter };
+        if ("cards" in when && emptyFilter(when.cards)) delete when.cards;
+        return { ...r, when, lines: r.lines.map((l) => l.trim()).filter(Boolean) };
+      })
+      .filter((r) => r.lines.length > 0);
+    if (out.talk.length === 0) delete out.talk;
   }
   if (out.deck?.type === "always") delete out.suggestedDeckId;
   if (!out.suggestedDeckId) delete out.suggestedDeckId;

@@ -36,6 +36,11 @@ const invoke = (cmd, args) =>
     cmd,
     args,
   );
+async function openPart(title) {
+  const summary = await $(`summary=${title}`);
+  await summary.scrollIntoView({ block: "center" });
+  await summary.click();
+}
 async function click(text) {
   const b = await $(`button=${text}`);
   await b.waitForEnabled();
@@ -91,6 +96,7 @@ describe("CardForge AI Opponents", () => {
     await heading("Super Healer");
 
     await (await $("label*=Play for its goals")).click();
+    await openPart("Staged goals");
     await click("Add staged goal");
     await (await field("Staged goal 1 resource")).selectByVisibleText("Health");
     await setField("Staged goal 1 checkpoint 1 round", 5);
@@ -99,7 +105,14 @@ describe("CardForge AI Opponents", () => {
     await setField("Staged goal 1 checkpoint 2 round", 20);
     await setField("Staged goal 1 checkpoint 2 value", 100);
     await (await field("Staged goal 1 after last")).selectByVisibleText("Switch to playing to win");
+    await openPart("Handicaps");
     await setField("Health at the start", 5);
+    await openPart("Pacing and talk");
+    await click("Add talk rule");
+    const line = await field("Talk rule 1 line 1");
+    await line.scrollIntoView({ block: "center" });
+    await line.click();
+    await browser.keys("Time to heal.".split(""));
 
     const summary = await $('aside[aria-label="Summary"]');
     await browser.waitUntil(async () => /Handicap: \+5 Health at the start/.test(await summary.getText()), { timeoutMsg: "summary shows the handicap" });
@@ -134,6 +147,9 @@ describe("CardForge AI Opponents", () => {
     assert.equal(view.ai[0].name, "Super Healer");
     const health = (p) => view.view.players[p].resources.find((r) => r.name === "Health").value;
     assert.equal(health(1), health(0) + 5, "the handicap applies");
+    assert.equal(view.aiTalk?.[0]?.text, "Time to heal.", "it speaks when the match starts");
+    const log = await $('section[aria-label="Match log"]');
+    await browser.waitUntil(async () => /Super Healer: “Time to heal\.”/.test(await log.getText()), { timeoutMsg: "the line is in the log" });
     await snap("ai-opponents-2-match");
   });
 });

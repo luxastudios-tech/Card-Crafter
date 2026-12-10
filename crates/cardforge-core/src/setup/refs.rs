@@ -886,7 +886,7 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
 /// Cards and decks it names are not checked here (a missing one is skipped
 /// when a match starts).
 fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
-    use super::opponents::{CardFilter, GoalKind};
+    use super::opponents::{CardFilter, GoalKind, TalkTrigger};
     let u = |detail: &str| usage("aiOpponent", &i.id, &i.name, detail, true);
     let item = |k: SetupKind, id: &str| Target::Item(k, id.to_string());
     let filter = |f: &CardFilter, what: &str, out: &mut Vec<Ref>| {
@@ -930,6 +930,19 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
     }
     filter(&d.cards.favorite, "favorite cards", out);
     filter(&d.cards.avoid, "avoided cards", out);
+    for t in &d.talk {
+        match &t.when {
+            TalkTrigger::CardPlayed { cards, .. } | TalkTrigger::CardDestroyed { cards, .. } => filter(cards, "talk lines", out),
+            TalkTrigger::CardMoved { zone_id, cards, .. } => {
+                out.push(Ref { from: u("talk lines"), target: Target::Zone(zone_id.clone()) });
+                filter(cards, "talk lines", out);
+            }
+            TalkTrigger::StatCrosses { resource_id, .. } => {
+                out.push(Ref { from: u("talk lines"), target: item(SetupKind::Resource, resource_id) });
+            }
+            _ => {}
+        }
+    }
     if let Some(a) = &d.icon_asset_id {
         out.push(Ref { from: u("portrait"), target: Target::Asset(a.clone()) });
     }

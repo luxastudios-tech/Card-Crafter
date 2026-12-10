@@ -2282,7 +2282,43 @@
               "cf0de003-0000-4000-8000-000000000007"
             ]
           }
-        }
+        },
+        "talk": [
+          {
+            "when": {
+              "type": "matchStarts"
+            },
+            "lines": [
+              "Kneel before the flame.",
+              "The fire will have you."
+            ]
+          },
+          {
+            "when": {
+              "type": "cardDestroyed",
+              "whose": "me",
+              "cards": {
+                "elementIds": [
+                  "cf0de003-0000-4000-8000-000000000001"
+                ]
+              }
+            },
+            "lines": [
+              "The flame endures!",
+              "Embers rise again."
+            ],
+            "chance": 0.5,
+            "cooldownTurns": 2
+          },
+          {
+            "when": {
+              "type": "loses"
+            },
+            "lines": [
+              "The fire... goes out."
+            ]
+          }
+        ]
       }
     },
     {
@@ -2308,7 +2344,39 @@
         "deck": {
           "type": "playerChooses"
         },
-        "cards": {}
+        "cards": {},
+        "pacing": {
+          "pace": "slow"
+        },
+        "talk": [
+          {
+            "when": {
+              "type": "matchStarts"
+            },
+            "lines": [
+              "Hi! I'm here to help you learn. Take your time."
+            ]
+          },
+          {
+            "when": {
+              "type": "turnStarts"
+            },
+            "lines": [
+              "My turn. Watch what I play.",
+              "My turn! Then it's yours again."
+            ],
+            "chance": 0.5,
+            "cooldownTurns": 4
+          },
+          {
+            "when": {
+              "type": "loses"
+            },
+            "lines": [
+              "Well played! You've got the hang of it."
+            ]
+          }
+        ]
       }
     }
   ],

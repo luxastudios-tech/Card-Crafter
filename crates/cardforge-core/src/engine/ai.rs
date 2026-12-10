@@ -23,7 +23,7 @@ use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_
 use crate::setup::ability::Trigger;
 use crate::setup::opponents::{
     AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget, IfMissed,
-    MulliganStyle, OpponentSnapshot, ReplyThinking, RoundCount, StagedGoal, WinIntent,
+    MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse, RoundCount, StagedGoal, WinIntent,
 };
 use crate::setup::model::{
     Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
@@ -1073,6 +1073,17 @@ impl AiPlayer {
         v
     }
 
+    /// The pause before its next move on screen: `ms` (what suits the
+    /// move) changed by its pacing.
+    pub fn pause(&self, ms: u32) -> u32 {
+        match self.plan.pace {
+            Some(Pace::Fast) => ms / 2,
+            Some(Pace::Slow) => ms * 9 / 5,
+            Some(Pace::Custom) => self.plan.pause_ms.unwrap_or(ms).clamp(100, 10_000),
+            Some(Pace::Normal) | None => ms,
+        }
+    }
+
     /// The opponent's name, when a creator made it.
     pub fn opponent_name(&self) -> Option<&str> {
         self.plan.name.as_deref()
@@ -1785,6 +1796,13 @@ impl<'a> Thinker<'a> {
         if let Some(c) = real.choice.clone() {
             return self.decide_choice(real, &c);
         }
+        if real.priority.is_some() && self.plan.response_use == ResponseUse::Never {
+            return AiMove {
+                command: Command::Pass,
+                reason: "never answers with response cards".into(),
+                weighed: vec![],
+            };
+        }
         let s = self.belief(real);
         let responding = s.priority.is_some();
         let here = self.eval(&s);
@@ -1848,7 +1866,10 @@ impl<'a> Thinker<'a> {
         // Passing a response window lets what is waiting resolve: compare
         // answers with that outcome, not with the board before it.
         let stop = if responding {
-            match self.step(&s, self.me, &Command::Pass) {
+            // Answering only when clearly good: the answer must beat letting
+            // it happen by about a card.
+            let bar = if self.plan.response_use == ResponseUse::WhenGood { 1.0 } else { 0.0 };
+            bar + match self.step(&s, self.me, &Command::Pass) {
                 Some(n) => {
                     let n = self.settle(n, 1);
                     self.eval(&n)
@@ -2126,6 +2147,14 @@ impl<'a> Thinker<'a> {
         if hand.is_empty() {
             return keep;
         }
+        let o = &self.plan.opening;
+        if hand.iter().any(|i| o.keep_cards.contains(&i.card_id)) {
+            return AiMove {
+                command: Command::Choose { options: vec![0] },
+                reason: "keeps a card it always wants to start with".into(),
+                weighed: vec![],
+            };
+        }
         let costs: Vec<i64> = hand
             .iter()
             .filter_map(|i| self.def.cards.get(&i.card_id))
@@ -2135,8 +2164,11 @@ impl<'a> Thinker<'a> {
         let free = costs.iter().filter(|&&c| c == 0).count();
         let free_share = self.prof.free_share.get(self.me).copied().unwrap_or(0.0);
         let mut bad = early < 2;
-        // Decks built on free source cards (lands): want a few, not all.
-        if free_share >= 0.25 {
+        if o.free_min.is_some() || o.free_max.is_some() {
+            // The creator's range of free cards (lands) replaces the guess.
+            bad |= o.free_min.is_some_and(|m| (free as u32) < m) || o.free_max.is_some_and(|m| (free as u32) > m);
+        } else if free_share >= 0.25 {
+            // Decks built on free source cards (lands): want a few, not all.
             let n = hand.len();
             bad |= free == 0 || free == n || (n >= 5 && free + 1 >= n);
         }
@@ -2482,7 +2514,7 @@ impl<'a> Thinker<'a> {
                                 let base = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
                                 // A card that can answer the opponent is worth
                                 // holding until there is something to answer.
-                                let answer = if self.prof.response_cards.contains(&i.card_id) { 0.35 } else { 0.0 };
+                                let answer = if self.prof.response_cards.contains(&i.card_id) { self.plan.answer_value } else { 0.0 };
                                 self.set.w.hand - 0.2 + 0.08 * base.min(5.0) + answer
                             })
                             .sum::<f64>();
@@ -2749,6 +2781,15 @@ pub struct Plan {
     risk: f64,
     /// 0 spreads attention over the opponents, 1 goes after the leader.
     focus: f64,
+    /// What it keeps in its opening hand.
+    opening: OpeningHand,
+    /// When it answers the opponent with response cards.
+    response_use: ResponseUse,
+    /// What holding a card that can answer is worth (cards).
+    answer_value: f64,
+    /// Pause between its moves: the pace, and a fixed pause for a custom pace.
+    pace: Option<Pace>,
+    pause_ms: Option<u32>,
     /// Plain words for the summary.
     pub summary: Vec<String>,
 }
@@ -2789,6 +2830,11 @@ impl Plan {
             favorite: HashSet::new(),
             avoid: HashSet::new(),
             never_play_avoided: false,
+            opening: OpeningHand::default(),
+            response_use: ResponseUse::Worthwhile,
+            answer_value: 0.35,
+            pace: None,
+            pause_ms: None,
             summary: vec![],
         }
     }
@@ -2913,6 +2959,16 @@ impl Plan {
         p.avoid = matching_cards(def, &d.cards.avoid);
         p.avoid.retain(|c| !p.favorite.contains(c));
         p.never_play_avoided = d.cards.never_play_avoided;
+        // Opening hand, responses and pacing.
+        p.opening = d.opening.clone();
+        if let Some(u) = d.responses.uses {
+            p.response_use = u;
+        }
+        if let Some(h) = d.responses.hold_back {
+            p.answer_value = 0.7 * h.clamp(0.0, 1.0);
+        }
+        p.pace = d.pacing.pace;
+        p.pause_ms = d.pacing.pause_ms;
         p.summary = plan_summary(def, d, &p);
         p
     }
@@ -3016,7 +3072,7 @@ impl Plan {
 }
 
 /// The card ids a filter means in this game.
-fn matching_cards(def: &GameDef, f: &CardFilter) -> HashSet<String> {
+pub(crate) fn matching_cards(def: &GameDef, f: &CardFilter) -> HashSet<String> {
     if f.is_empty() {
         return HashSet::new();
     }
@@ -3110,6 +3166,26 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     }
     if p.set.blunder == 0.0 && p.set.noise == 0.0 && p.set.temperature == 0.0 {
         out.push("Makes no mistakes.".into());
+    }
+    match p.response_use {
+        ResponseUse::Never => out.push("Never answers with response cards.".into()),
+        ResponseUse::WhenGood => out.push("Answers with response cards only when it clearly pays.".into()),
+        ResponseUse::Worthwhile => {}
+    }
+    if !d.opening.keep_cards.is_empty() {
+        let names: Vec<&str> = d.opening.keep_cards.iter().filter_map(|c| def.cards.get(c)).map(|c| c.name.as_str()).collect();
+        if !names.is_empty() {
+            out.push(format!("Always keeps an opening hand with {}.", names.join(" or ")));
+        }
+    }
+    match p.pace {
+        Some(Pace::Fast) => out.push("Moves quickly.".into()),
+        Some(Pace::Slow) => out.push("Takes its time between moves.".into()),
+        Some(Pace::Custom) => out.push(format!("Pauses {:.1} s between moves.", f64::from(p.pause_ms.unwrap_or(0)) / 1000.0)),
+        _ => {}
+    }
+    if !d.talk.is_empty() {
+        out.push(format!("Talks at the table ({} rule{}).", d.talk.len(), if d.talk.len() == 1 { "" } else { "s" }));
     }
     if let Some(h) = handicap_words(def, &d.handicap) {
         out.push(h);

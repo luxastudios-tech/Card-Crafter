@@ -2,8 +2,9 @@
 // computer move whenever a computer seat must act, and a small status line.
 // All thinking happens in the engine (`engine::ai`); the screen only asks
 // for the next move, one at a time, so every move shows up on the table.
-import { useEffect } from "react";
-import type { AiLevel, BenchView, SetupItem } from "../api/types";
+import { useEffect, useState } from "react";
+import type { AiLevel, BenchView, MatchView, SetupItem, TalkLine } from "../api/types";
+import { shownInLog } from "../vfx/useTableVisuals";
 import { choiceOpponentId, opponentChoice, type Handicap, type OpponentData, type SeatChoice } from "../opponents/model";
 
 type Opponent = SetupItem<OpponentData>;
@@ -58,6 +59,7 @@ export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: 
           Let the computer try again
         </button>
       )}
+      <TalkBubble table={table} />
       {table.aiNote && <span className="muted"> Last computer move: {table.aiNote}</span>}
       {table.aiWeighed && table.aiWeighed.length > 0 && (
         <span className="muted" title="How much worse each looked than the move it made, in cards">
@@ -66,6 +68,56 @@ export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: 
         </span>
       )}
     </div>
+  );
+}
+
+/** How long a talk line stays in its speech bubble. */
+export const TALK_BUBBLE_MS = 6000;
+
+/** The computer's latest talk line in a speech bubble, for a few seconds. */
+export function TalkBubble({ table }: { table: BenchView }) {
+  const last = table.aiTalk?.[table.aiTalk.length - 1];
+  const key = last ? `${last.seq}:${last.player}:${last.text}` : "";
+  const [shown, setShown] = useState<string>("");
+  useEffect(() => {
+    if (!key) return;
+    setShown(key);
+    const t = window.setTimeout(() => setShown(""), TALK_BUBBLE_MS);
+    return () => window.clearTimeout(t);
+  }, [key]);
+  if (!last || shown !== key) return null;
+  return (
+    <div className="talk-bubble" role="note" aria-label={`${last.name} says`}>
+      <strong>{last.name}:</strong> “{last.text}”
+    </div>
+  );
+}
+
+/** The match log, newest first, with what the computer said in its place. */
+export function MatchLog({ view, talk }: { view: MatchView; talk?: TalkLine[] }) {
+  type Row = { key: string; turn: number; text: string; talk: boolean };
+  const rows: Row[] = [];
+  const lines = talk ?? [];
+  let t = 0;
+  for (const l of view.log) {
+    if (shownInLog(l)) rows.push({ key: `l${l.seq}`, turn: l.turn, text: l.text, talk: false });
+    while (t < lines.length && lines[t].seq <= l.seq) {
+      rows.push({ key: `t${t}`, turn: lines[t].turn, text: `${lines[t].name}: “${lines[t].text}”`, talk: true });
+      t++;
+    }
+  }
+  for (; t < lines.length; t++) rows.push({ key: `t${t}`, turn: lines[t].turn, text: `${lines[t].name}: “${lines[t].text}”`, talk: true });
+  return (
+    <section className="panel" aria-label="Match log">
+      <h3>Log</h3>
+      <ol className="plain-list small bench-log" reversed>
+        {rows.reverse().map((r) => (
+          <li key={r.key} className={r.talk ? "talk-line" : undefined}>
+            <span className="muted">T{r.turn}</span> {r.text}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

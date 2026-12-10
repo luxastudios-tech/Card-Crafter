@@ -2,7 +2,7 @@
 
 A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. CardForge ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
 
-Status: **phases 1 (engine) and 2 (screens) are done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The **AI Opponents** section in the sidebar lists them and edits the core settings (identity, base skill, winning, goals, staged goals, mistakes, handicaps, deck) with a live summary and warnings, and the test bench and Game Studio offer them in their opponent pickers. Play style, thinking, opening hand, responses, card preferences, pacing and talk lines are stored and played but have no editor yet (phase 3); an opponent's existing values for them are kept when it is saved.
+Status: **phases 1 (engine), 2 (screens) and 3 (advanced settings and talk lines) are done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The **AI Opponents** section in the sidebar edits every setting with a live summary and warnings, and the test bench and Game Studio offer opponents in their pickers. Still to come: trying an opponent out from its editor (phase 4) and sharing single opponents (phase 5).
 
 How the AI plays in general (studying the rules, planning, fairness) is in [ai.md](ai.md).
 
@@ -123,6 +123,30 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 
 `favorite` and `avoid` are card filters: `cardIds`, `cardTypeIds`, `elementIds`, `keywordIds`. A card matches when it is one of the listed cards, or when it matches every trait list that is set (so "Units, Spells and Equipment of Water, Earth or Air" is two lists). Favorites in play count 1.2 cards extra (and 0.25 in hand), so it plays them eagerly and keeps them on the table; avoided cards in play count 1.5 cards against it, so it plays them only when nothing else is reasonable. With `neverPlayAvoided` it never plays them at all.
 
+## Opening hand, responses and pacing (phase 3)
+
+- `mulligan` (`never`, `whenBad`, `picky`) and `opening`: `keepCards` (always keep a hand holding any of them) and `freeMin` / `freeMax`, the range of cards that cost nothing to play (such as lands) a good hand holds. A range replaces the AI's own guess for decks built on free cards.
+- `responses.uses`: `never` (it always passes response windows), `whenGood` (an answer must beat letting it happen by about a card), `worthwhile` (the base: any gain). `responses.holdBack` (0 to 1) sets how much holding a card that can answer is worth (0.5 is the base, 0.35 cards per card); higher saves them for the opponent's turn.
+- `pacing.pace`: `fast` (half the usual pause), `normal`, `slow` (1.8 times) or `custom` with `pacing.pauseMs` (100 to 10,000). It changes `BenchView.aiPauseMs` only, never a decision.
+
+## Talk lines (phase 3)
+
+`talk` is a list of rules. Each has `when` (a trigger), `lines` (up to 10, each up to 200 characters; one is picked at random), `chance` (0 to 1, default 1) and `cooldownTurns` (turns before the rule may speak again).
+
+| Trigger | Fires when |
+|---|---|
+| `matchStarts` | the match begins |
+| `turnStarts` | its own turn begins |
+| `wins` / `loses` | it wins or loses (once per match) |
+| `cardPlayed {whose, cards}` | a card is played |
+| `cardDestroyed {whose, cards}` | a card goes from a Play zone to a Discard zone |
+| `cardMoved {zoneId, whose, cards}` | a card arrives in that zone |
+| `statCrosses {resourceId, whose, value, below}` | a player's resource goes to `value` or past it, down (`below`) or up |
+
+`whose` is `me`, `opponent` or `anyone` (the card's controller, or the stat's player). `cards` is a card filter like a goal's; empty means any card.
+
+How it works (`engine::talk`): the bench gives each opponent seat with talk rules a `Talker`, which reads the match log after every command **as that seat's view shows it** (`view::redact`), so it never reacts to a card it may not see. It says at most one line per command, chosen with the match seed, so the same match always says the same things; undo hears the remaining commands again one by one. Talk never changes the match and is not stored in match records. `BenchView.aiTalk` carries the latest 40 lines (`player`, `name`, `text`, `turn`, `seq`, where `seq` is the log line it follows). The table shows the newest line in a speech bubble for six seconds and every line in the match log, in place.
+
 ## The demo's opponents
 
 | | Fire Devotee | Tutorial Bot |
@@ -133,6 +157,8 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 | Thinking | — | One move ahead |
 | Mistakes | Base | On: rate 0.5, size 0.3, never blunders the game |
 | Cards | Favors Fire; avoids Units, Spells and Equipment of the other elements | — |
+| Pacing | Base | Slow |
+| Talk | At the start; sometimes when one of its Fire cards is destroyed; when it loses | At the start; now and then when its turn starts; when it loses |
 
 ## Tests
 
@@ -141,6 +167,6 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 ## Screens (phase 2)
 
 - `#/opponents` (`ui/src/routes/AiOpponents.tsx`): the list. Built-in levels first (Copy makes a new opponent starting from one), then the game's opponents in their sort order (Edit, Duplicate, move up or down with `reorder_setup_items`, Delete).
-- `#/opponents/:id` (`ui/src/routes/AiOpponentEditor.tsx`): the editor. It edits a draft and saves with `save_setup_item` (kind `aiOpponent`) only on **Save**; leaving with unsaved changes asks first, and closing the window warns. Before saving, `tidy` (in `ui/src/opponents/model.ts`) drops empty handicap entries and rule-goal changes left at their default.
+- `#/opponents/:id` (`ui/src/routes/AiOpponentEditor.tsx`): the editor. Its sections follow the design: Identity, Base skill, Winning, Goals, Staged goals, Play style, Mistakes, Thinking, Opening hand, Responses, Handicaps, Deck, Card preferences, Pacing and talk; only Identity, Winning and Goals start open. Play style sliders and thinking limits show "From the base skill" until changed, then a **Reset to base skill** link. It edits a draft and saves with `save_setup_item` (kind `aiOpponent`) only on **Save**; leaving with unsaved changes asks first, and closing the window warns. Before saving, `tidy` (in `ui/src/opponents/model.ts`) drops empty handicap entries and rule-goal changes left at their default.
 - The **How it plays** panel calls `preview_ai_opponent(name, data)` shortly after each change. The core (`engine::ai::preview`) returns the plan in words (the same lines as `AiSeat.study`, starting with the base skill and ending with the handicap), the goals it reads from the rules with the keys a `ruleGoals` entry names, and warnings: a rule-goal change whose goal is gone, playing for its own goals with none, avoiding the win, every rule goal turned off, no readable win condition, a staged checkpoint or goal outside a resource's range, and a missing always-played or suggested deck.
 - Opponent pickers (`OpponentPicker` in `ui/src/table/computer.tsx`) store a seat's choice as `""` (a person), `"easy"`, `"normal"`, or `"opp:<id>"`. A match start sends built-in levels as `seats[i].ai` and opponents as `opponents[i]`; the engine copies the opponent in (its name, handicap and always-played deck). Game Studio lists only opponents that are not hidden; the test bench lists all of them.

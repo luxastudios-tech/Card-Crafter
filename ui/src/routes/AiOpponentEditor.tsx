@@ -5,17 +5,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Deck, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, Deck, SetupItem, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import {
   AFTER_LAST,
   GOAL_TYPES,
   IF_MISSED,
+  STYLE_SLIDERS,
+  TALK_TRIGGERS,
+  TALK_WHO,
   TARGETS,
   WEIGHTS,
   WIN_INTENTS,
   newGoal,
+  newTrigger,
   tidy,
+  type CardFilter,
   type CustomGoal,
   type GoalKind,
   type GoalTarget,
@@ -23,13 +28,16 @@ import {
   type OpponentData,
   type OpponentPreview,
   type StagedGoal,
+  type TalkRule,
+  type TalkTrigger,
+  type TalkWho,
 } from "../opponents/model";
 import { AI_LEVELS } from "../table/computer";
 import { useApp } from "../state/AppContext";
 
 type Opponent = SetupItem<OpponentData>;
 
-function Part({ title, help, children, open = true }: { title: string; help?: string; children: ReactNode; open?: boolean }) {
+function Part({ title, help, children, open = false }: { title: string; help?: string; children: ReactNode; open?: boolean }) {
   return (
     <details className="panel opponent-part" open={open}>
       <summary>
@@ -72,12 +80,74 @@ function Num({ value, onChange, label, min, max, step }: { value: number | undef
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** "Base skill" when a setting is left alone, else a link that resets it. */
+function Reset({ set, onReset, label }: { set: boolean; onReset: () => void; label: string }) {
+  return set ? (
+    <button type="button" className="link small" aria-label={`Reset ${label} to base skill`} onClick={onReset}>
+      Reset to base skill
+    </button>
+  ) : (
+    <small className="muted">From the base skill</small>
+  );
+}
+
+/** Cards picked by type, element, keyword, or one by one. Empty means none. */
+function FilterEditor({ label, value, onChange, snap, cards }: { label: string; value: CardFilter | undefined; onChange: (f: CardFilter) => void; snap: SetupSnapshot; cards: Card[] }) {
+  const f = value ?? {};
+  const toggle = (key: "cardTypeIds" | "elementIds" | "keywordIds", id: string) => {
+    const cur = f[key] ?? [];
+    onChange({ ...f, [key]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] });
+  };
+  const group = (title: string, key: "cardTypeIds" | "elementIds" | "keywordIds", items: { id: string; name: string }[]) =>
+    items.length > 0 && (
+      <div className="opponent-chips" role="group" aria-label={`${label}: ${title}`}>
+        <small className="muted">{title}</small>
+        {items.map((it) => (
+          <label key={it.id} className="check chip">
+            <input type="checkbox" checked={(f[key] ?? []).includes(it.id)} onChange={() => toggle(key, it.id)} />
+            {it.name}
+          </label>
+        ))}
+      </div>
+    );
+  const named = f.cardIds ?? [];
+  return (
+    <div className="stack tight">
+      {group("Card types", "cardTypeIds", snap.cardTypes)}
+      {group("Elements", "elementIds", snap.elements)}
+      {group("Keywords", "keywordIds", snap.keywords)}
+      <div className="opponent-chips" role="group" aria-label={`${label}: cards`}>
+        <small className="muted">Cards</small>
+        {named.map((id) => (
+          <span key={id} className="badge">
+            {cards.find((c) => c.id === id)?.name ?? "(missing card)"}{" "}
+            <button type="button" className="link" aria-label={`Remove ${cards.find((c) => c.id === id)?.name ?? "card"}`} onClick={() => onChange({ ...f, cardIds: named.filter((x) => x !== id) })}>
+              ×
+            </button>
+          </span>
+        ))}
+        <select aria-label={`${label}: add a card`} value="" onChange={(e) => e.target.value && onChange({ ...f, cardIds: [...named, e.target.value] })}>
+          <option value="">Add a card…</option>
+          {cards
+            .filter((c) => !named.includes(c.id))
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
 export function AiOpponentEditor() {
   const { id } = useParams();
   const { project } = useApp();
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [decks, setDecks] = useState<Deck[]>([]);
+  const [cards, setCards] = useState<Card[]>([]);
   const [saved, setSaved] = useState<{ name: string; data: OpponentData } | null>(null);
   const [name, setName] = useState("");
   const [data, setData] = useState<OpponentData | null>(null);
@@ -90,9 +160,10 @@ export function AiOpponentEditor() {
 
   const load = useCallback(async () => {
     try {
-      const [s, d] = await Promise.all([api.getSetup(), api.listDecks()]);
+      const [s, d, c] = await Promise.all([api.getSetup(), api.listDecks(), api.listCards({})]);
       setSnap(s);
       setDecks(d);
+      setCards([...c].sort((a, b) => a.name.localeCompare(b.name)));
       const o = (s.aiOpponents as Opponent[]).find((x) => x.id === id);
       if (o) {
         setSaved({ name: o.name, data: o.data });
@@ -201,6 +272,120 @@ export function AiOpponentEditor() {
   const setMistakes = (patch: Partial<typeof mistakes>) => set({ mistakes: { ...mistakes, ...patch } });
 
   const deck = data.deck ?? { type: "playerChooses" as const };
+
+  const style = data.style ?? {};
+  const setStyle = (patch: Partial<typeof style>) => set({ style: { ...style, ...patch } });
+  const thinking = data.thinking ?? {};
+  const setThinking = (patch: Partial<typeof thinking>) => set({ thinking: { ...thinking, ...patch } });
+  const opening = data.opening ?? {};
+  const setOpening = (patch: Partial<typeof opening>) => set({ opening: { ...opening, ...patch } });
+  const responses = data.responses ?? {};
+  const setResponses = (patch: Partial<typeof responses>) => set({ responses: { ...responses, ...patch } });
+  const prefs = data.cards ?? {};
+  const setPrefs = (patch: Partial<typeof prefs>) => set({ cards: { ...prefs, ...patch } });
+  const pacing = data.pacing ?? {};
+  const setPacing = (patch: Partial<typeof pacing>) => set({ pacing: { ...pacing, ...patch } });
+  const talk = data.talk ?? [];
+  const setTalk = (i: number, r: TalkRule) => set({ talk: talk.map((x, j) => (j === i ? r : x)) });
+
+  function talkBlock(r: TalkRule, i: number) {
+    const label = `Talk rule ${i + 1}`;
+    const w = r.when;
+    const setWhen = (patch: Partial<TalkTrigger>) => setTalk(i, { ...r, when: { ...w, ...patch } as TalkTrigger });
+    return (
+      <div key={i} className="opponent-staged stack tight" aria-label={label}>
+        <div className="row wrap">
+          <label>
+            When
+            <select aria-label={`${label} when`} value={w.type} onChange={(e) => setTalk(i, { ...r, when: newTrigger(e.target.value as TalkTrigger["type"], firstResource, firstZone) })}>
+              {TALK_TRIGGERS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {"whose" in w && (
+            <label>
+              Whose
+              <select aria-label={`${label} whose`} value={w.whose ?? "anyone"} onChange={(e) => setWhen({ whose: e.target.value as TalkWho })}>
+                {TALK_WHO.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {w.type === "cardMoved" && (
+            <label>
+              Zone
+              <select aria-label={`${label} zone`} value={w.zoneId} onChange={(e) => setWhen({ zoneId: e.target.value })}>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {w.type === "statCrosses" && (
+            <>
+              <label>
+                Stat
+                <select aria-label={`${label} stat`} value={w.resourceId} onChange={(e) => setWhen({ resourceId: e.target.value })}>
+                  {resources.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Goes
+                <select aria-label={`${label} direction`} value={w.below ? "below" : "above"} onChange={(e) => setWhen({ below: e.target.value === "below" })}>
+                  <option value="below">down to or below</option>
+                  <option value="above">up to or above</option>
+                </select>
+              </label>
+              <Num label={`${label} value`} value={w.value} onChange={(n) => setWhen({ value: n ?? 0 })} />
+            </>
+          )}
+          <label>
+            Chance ({Math.round((r.chance ?? 1) * 100)}%)
+            <input type="range" aria-label={`${label} chance`} min={0} max={1} step={0.05} value={r.chance ?? 1} onChange={(e) => setTalk(i, { ...r, chance: Number(e.target.value) })} />
+          </label>
+          <label>
+            Wait turns before speaking again
+            <Num label={`${label} cooldown`} value={r.cooldownTurns} min={0} max={100} onChange={(n) => setTalk(i, { ...r, cooldownTurns: n || undefined })} />
+          </label>
+          <button className="danger-text" onClick={() => set({ talk: talk.filter((_, j) => j !== i) })}>
+            Remove talk rule
+          </button>
+        </div>
+        {"cards" in w || w.type === "cardPlayed" || w.type === "cardDestroyed" || w.type === "cardMoved" ? (
+          <details>
+            <summary className="small">Only these cards (none picked: any card)</summary>
+            <FilterEditor label={`${label} cards`} value={(w as { cards?: CardFilter }).cards} snap={snap!} cards={cards} onChange={(f) => setWhen({ cards: f } as Partial<TalkTrigger>)} />
+          </details>
+        ) : null}
+        <small className="muted">Lines (one is picked at random)</small>
+        {r.lines.map((line, k) => (
+          <div key={k} className="row">
+            <input className="grow" aria-label={`${label} line ${k + 1}`} maxLength={200} value={line} onChange={(e) => setTalk(i, { ...r, lines: r.lines.map((x, j) => (j === k ? e.target.value : x)) })} placeholder="What it says" />
+            <button className="danger-text" disabled={r.lines.length === 1} aria-label={`Remove ${label.toLowerCase()} line ${k + 1}`} onClick={() => setTalk(i, { ...r, lines: r.lines.filter((_, j) => j !== k) })}>
+              Remove
+            </button>
+          </div>
+        ))}
+        <div>
+          <button disabled={r.lines.length >= 10} onClick={() => setTalk(i, { ...r, lines: [...r.lines, ""] })}>
+            Add line
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   function goalRow(g: CustomGoal, i: number) {
     const label = `Goal ${i + 1}`;
@@ -418,7 +603,7 @@ export function AiOpponentEditor() {
       {message && !dirty && <Notice kind="success">{message}</Notice>}
       <div className="opponent-editor">
         <div className="stack">
-          <Part title="Identity">
+          <Part title="Identity" open>
             <label>
               Name
               <input aria-label="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
@@ -446,7 +631,7 @@ export function AiOpponentEditor() {
             </div>
           </Part>
 
-          <Part title="Winning" help="What it does about the game's win and loss conditions.">
+          <Part title="Winning" open help="What it does about the game's win and loss conditions.">
             <div className="stack tight" role="radiogroup" aria-label="Winning">
               {WIN_INTENTS.map((w) => (
                 <label key={w.id} className="check">
@@ -467,7 +652,7 @@ export function AiOpponentEditor() {
             </label>
           </Part>
 
-          <Part title="Goals" help="The goals it reads from your rules, and goals of its own.">
+          <Part title="Goals" open help="The goals it reads from your rules, and goals of its own.">
             {preview && preview.ruleGoals.length > 0 && (
               <>
                 <strong className="small">From the rules</strong>
@@ -510,6 +695,26 @@ export function AiOpponentEditor() {
             </div>
           </Part>
 
+          <Part title="Play style" help="How it weighs its options. Anything left alone comes from the base skill.">
+            {STYLE_SLIDERS.map((sl) => {
+              const v = style[sl.key];
+              const mid = (sl.min + sl.max) / 2;
+              return (
+                <div key={sl.key} className="opponent-slider">
+                  <label title={sl.help}>
+                    {sl.label}
+                    <input type="range" aria-label={sl.label} min={sl.min} max={sl.max} step={0.1} value={v ?? mid} className={v === undefined ? "unset" : ""} onChange={(e) => setStyle({ [sl.key]: Number(e.target.value) })} />
+                  </label>
+                  <div className="row opponent-slider-ends">
+                    <small className="muted">{sl.low}</small>
+                    <Reset set={v !== undefined} label={sl.label} onReset={() => setStyle({ [sl.key]: undefined })} />
+                    <small className="muted">{sl.high}</small>
+                  </div>
+                </div>
+              );
+            })}
+          </Part>
+
           <Part title="Mistakes" help="Lets it pick a weaker move now and then, so it feels less perfect.">
             <label className="check">
               <input type="checkbox" checked={mistakes.on} onChange={(e) => setMistakes({ on: e.target.checked })} />
@@ -535,6 +740,76 @@ export function AiOpponentEditor() {
                 </label>
               </>
             )}
+          </Part>
+
+          <Part title="Thinking" help="How hard it thinks. More thinking plays better but takes longer.">
+            <div className="row wrap">
+              <label>
+                Look-ahead (its own moves planned in a row, 1 to 5)
+                <Num label="Look-ahead" value={thinking.lookAhead} min={1} max={5} onChange={(n) => setThinking({ lookAhead: n })} />
+                <Reset set={thinking.lookAhead !== undefined} label="look-ahead" onReset={() => setThinking({ lookAhead: undefined })} />
+              </label>
+              <label>
+                Moves compared at each step (1 to 8)
+                <Num label="Moves compared" value={thinking.movesCompared} min={1} max={8} onChange={(n) => setThinking({ movesCompared: n })} />
+                <Reset set={thinking.movesCompared !== undefined} label="moves compared" onReset={() => setThinking({ movesCompared: undefined })} />
+              </label>
+              <label>
+                Thinks about your reply
+                <select aria-label="Thinks about your reply" value={thinking.reply ?? ""} onChange={(e) => setThinking({ reply: (e.target.value || undefined) as typeof thinking.reply })}>
+                  <option value="">As the base skill does</option>
+                  <option value="off">Off</option>
+                  <option value="simple">Simple</option>
+                  <option value="full">Full (plans for your best answer)</option>
+                </select>
+              </label>
+              <label>
+                Most seconds per move (1 to 30)
+                <Num label="Most seconds per move" value={thinking.timeLimitSecs} min={1} max={30} onChange={(n) => setThinking({ timeLimitSecs: n })} />
+                <Reset set={thinking.timeLimitSecs !== undefined} label="time limit" onReset={() => setThinking({ timeLimitSecs: undefined })} />
+              </label>
+            </div>
+          </Part>
+
+          <Part title="Opening hand" help="Whether it takes a mulligan, and what a hand worth keeping looks like.">
+            <label>
+              Mulligan
+              <select aria-label="Mulligan" value={data.mulligan ?? ""} onChange={(e) => set({ mulligan: (e.target.value || undefined) as OpponentData["mulligan"] })}>
+                <option value="">As the base skill does</option>
+                <option value="never">Never</option>
+                <option value="whenBad">When the hand is bad</option>
+                <option value="picky">Picky (up to two)</option>
+              </select>
+            </label>
+            <div className="row wrap">
+              <label>
+                Cards that cost nothing (such as lands): at least
+                <Num label="Free cards at least" value={opening.freeMin} min={0} max={20} onChange={(n) => setOpening({ freeMin: n })} />
+              </label>
+              <label>
+                at most
+                <Num label="Free cards at most" value={opening.freeMax} min={0} max={20} onChange={(n) => setOpening({ freeMax: n })} />
+              </label>
+            </div>
+            <strong className="small">Always keep a hand with</strong>
+            <FilterEditor label="Keep cards" value={{ cardIds: opening.keepCards }} snap={snap} cards={cards} onChange={(f) => setOpening({ keepCards: f.cardIds })} />
+          </Part>
+
+          <Part title="Responses" help="Cards it can play during your turn, in games with responses.">
+            <label>
+              Uses response cards
+              <select aria-label="Uses response cards" value={responses.uses ?? ""} onChange={(e) => setResponses({ uses: (e.target.value || undefined) as typeof responses.uses })}>
+                <option value="">Whenever worthwhile (base skill)</option>
+                <option value="never">Never</option>
+                <option value="whenGood">Only when clearly good</option>
+                <option value="worthwhile">Whenever worthwhile</option>
+              </select>
+            </label>
+            <label>
+              Holds cards back for your turn ({responses.holdBack === undefined ? "base skill" : `${Math.round(responses.holdBack * 100)}%`})
+              <input type="range" aria-label="Holds cards back" min={0} max={1} step={0.05} value={responses.holdBack ?? 0.5} onChange={(e) => setResponses({ holdBack: Number(e.target.value) })} />
+            </label>
+            <Reset set={responses.holdBack !== undefined} label="holding back" onReset={() => setResponses({ holdBack: undefined })} />
           </Part>
 
           <Part title="Handicaps" help="Extra resources or cards for it, at the start of the match and each of its turns.">
@@ -623,6 +898,40 @@ export function AiOpponentEditor() {
               </label>
             )}
             {decks.length === 0 && <small className="muted">Make a deck in the Deck Builder to give it one of its own.</small>}
+          </Part>
+          <Part title="Card preferences" help="Cards it likes and dislikes.">
+            <strong className="small">Favorite cards (played more eagerly and kept on the table)</strong>
+            <FilterEditor label="Favorite cards" value={prefs.favorite} snap={snap} cards={cards} onChange={(f) => setPrefs({ favorite: f })} />
+            <strong className="small">Avoided cards (played only when nothing else is reasonable)</strong>
+            <FilterEditor label="Avoided cards" value={prefs.avoid} snap={snap} cards={cards} onChange={(f) => setPrefs({ avoid: f })} />
+            <label className="check">
+              <input type="checkbox" checked={!!prefs.neverPlayAvoided} onChange={(e) => setPrefs({ neverPlayAvoided: e.target.checked })} />
+              Never play avoided cards at all
+            </label>
+          </Part>
+
+          <Part title="Pacing and talk" help="How it looks at the table: never how it plays.">
+            <label>
+              Pause between moves
+              <select aria-label="Pause between moves" value={pacing.pace ?? ""} onChange={(e) => setPacing({ pace: (e.target.value || undefined) as typeof pacing.pace, pauseMs: e.target.value === "custom" ? (pacing.pauseMs ?? 1500) : undefined })}>
+                <option value="">Normal</option>
+                <option value="fast">Fast</option>
+                <option value="slow">Slow</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            {pacing.pace === "custom" && (
+              <label>
+                Milliseconds between moves (100 to 10,000)
+                <Num label="Milliseconds between moves" value={pacing.pauseMs} min={100} max={10000} step={100} onChange={(n) => setPacing({ pauseMs: n })} />
+              </label>
+            )}
+            <strong className="small">Talk lines</strong>
+            {talk.length === 0 && <small className="muted">None: it plays in silence. Add a rule to give it lines to say when something happens.</small>}
+            {talk.map(talkBlock)}
+            <div>
+              <button onClick={() => set({ talk: [...talk, { when: { type: "matchStarts" }, lines: [""], chance: 1 }] })}>Add talk rule</button>
+            </div>
           </Part>
         </div>
 

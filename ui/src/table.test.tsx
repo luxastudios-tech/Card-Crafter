@@ -393,6 +393,17 @@ describe("playing against the computer", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("(Fire Devotee) is");
   });
 
+  it("shows what a creator-made opponent says in a bubble and in the log", async () => {
+    const ai = [{ player: 1, level: "normal" as const, name: "Fire Devotee", study: [] }];
+    const view = seen(0);
+    const aiTalk = [{ player: 1, name: "Fire Devotee", text: "Kneel before the flame.", turn: 1, seq: view.log[0].seq }];
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(view), ai, aiTalk });
+    go();
+    expect(await screen.findByRole("note", { name: "Fire Devotee says" })).toHaveTextContent("Kneel before the flame.");
+    const log = screen.getByLabelText("Match log");
+    expect(within(log).getByText(/Fire Devotee: “Kneel before the flame.”/)).toBeInTheDocument();
+  });
+
   it("lets the computer move on its turn without a hand-over screen", async () => {
     const ai = [{ player: 1, level: "normal" as const, study: ["Bring the opponent's Health to 0 or less, and keep its own above it."] }];
     const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };

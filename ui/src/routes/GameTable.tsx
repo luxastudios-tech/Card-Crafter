@@ -21,7 +21,7 @@ import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
 import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 
 const conn: MatchConnection = tableConnection;
@@ -51,7 +51,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
-import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
+import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
 
 type Mode = "hotseat" | "test";
 
@@ -557,16 +557,7 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
             )}
             {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it. Drag a card from your hand onto a zone to play it.</p>}
             <ComputerStudy table={table} />
-            <section className="panel" aria-label="Match log">
-              <h3>Log</h3>
-              <ol className="plain-list small bench-log" reversed>
-                {[...view.log].reverse().filter(shownInLog).map((l) => (
-                  <li key={l.seq}>
-                    <span className="muted">T{l.turn}</span> {l.text}
-                  </li>
-                ))}
-              </ol>
-            </section>
+            <MatchLog view={view} talk={table.aiTalk} />
           </aside>
         </div>
       )}

@@ -376,6 +376,151 @@ pub struct CardPreferences {
     pub never_play_avoided: bool,
 }
 
+/// What it keeps in its opening hand (with mulligans on).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct OpeningHand {
+    /// Always keep a hand holding any of these cards.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub keep_cards: Vec<String>,
+    /// How many cards that cost nothing to play (such as lands) a good
+    /// hand holds, at least and at most.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_min: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_max: Option<u32>,
+}
+
+impl OpeningHand {
+    pub fn is_empty(&self) -> bool {
+        self == &OpeningHand::default()
+    }
+}
+
+/// When it plays cards that answer the opponent (games with responses).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResponseUse {
+    Never,
+    /// Only when the answer is clearly better than letting it happen.
+    WhenGood,
+    /// Whenever answering is better at all.
+    Worthwhile,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Responses {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uses: Option<ResponseUse>,
+    /// 0 to 1: how much it saves response cards for the opponent's turn
+    /// instead of playing them on its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold_back: Option<f64>,
+}
+
+impl Responses {
+    pub fn is_empty(&self) -> bool {
+        self == &Responses::default()
+    }
+}
+
+/// How long it pauses between moves (looks only; never how it plays).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pace {
+    Fast,
+    Normal,
+    Slow,
+    /// `Pacing::pause_ms` between moves.
+    Custom,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Pacing {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pace: Option<Pace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pause_ms: Option<u32>,
+}
+
+impl Pacing {
+    pub fn is_empty(&self) -> bool {
+        self == &Pacing::default()
+    }
+}
+
+/// Whose card or stat a talk rule listens to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TalkWho {
+    /// Its own.
+    Me,
+    /// An opponent's.
+    Opponent,
+    #[default]
+    Anyone,
+}
+
+/// When a talk rule speaks. Only what its seat can see counts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type", deny_unknown_fields)]
+pub enum TalkTrigger {
+    MatchStarts,
+    /// Its own turn starts.
+    TurnStarts,
+    Wins,
+    Loses,
+    CardPlayed {
+        #[serde(default)]
+        whose: TalkWho,
+        #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
+        cards: CardFilter,
+    },
+    /// A card goes from a Play zone to a Discard zone.
+    CardDestroyed {
+        #[serde(default)]
+        whose: TalkWho,
+        #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
+        cards: CardFilter,
+    },
+    CardMoved {
+        zone_id: String,
+        #[serde(default)]
+        whose: TalkWho,
+        #[serde(default, skip_serializing_if = "CardFilter::is_empty")]
+        cards: CardFilter,
+    },
+    /// A player's resource goes to `value` or past it (down with `below`).
+    StatCrosses {
+        resource_id: String,
+        #[serde(default)]
+        whose: TalkWho,
+        value: i64,
+        #[serde(default)]
+        below: bool,
+    },
+}
+
+/// One talk rule: when it happens, maybe say one of the lines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TalkRule {
+    pub when: TalkTrigger,
+    pub lines: Vec<String>,
+    /// 0 to 1: the chance it speaks when the rule fires.
+    #[serde(default = "one")]
+    pub chance: f64,
+    /// Turns before this rule can speak again (0 = any time).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cooldown_turns: u32,
+}
+
+pub const MAX_TALK_RULES: usize = 30;
+pub const MAX_TALK_LINES: usize = 10;
+pub const MAX_LINE_CHARS: usize = 200;
+
 /// The stored document of an opponent (`SetupKind::AiOpponent`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
@@ -413,6 +558,15 @@ pub struct AiOpponentData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggested_deck_id: Option<String>,
     pub cards: CardPreferences,
+    #[serde(skip_serializing_if = "OpeningHand::is_empty")]
+    pub opening: OpeningHand,
+    #[serde(skip_serializing_if = "Responses::is_empty")]
+    pub responses: Responses,
+    #[serde(skip_serializing_if = "Pacing::is_empty")]
+    pub pacing: Pacing,
+    /// Lines it says at the table (off when empty).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub talk: Vec<TalkRule>,
 }
 
 impl Default for AiOpponentData {
@@ -436,6 +590,10 @@ impl Default for AiOpponentData {
             deck: DeckChoice::PlayerChooses,
             suggested_deck_id: None,
             cards: CardPreferences::default(),
+            opening: OpeningHand::default(),
+            responses: Responses::default(),
+            pacing: Pacing::default(),
+            talk: vec![],
         }
     }
 }
@@ -523,6 +681,34 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
     for v in h.start.values().chain(h.per_turn.values()).chain(h.start_pools.values()).chain(h.per_turn_pools.values()) {
         if v.abs() > 1_000_000 {
             return Err("a handicap amount is too large".into());
+        }
+    }
+    if let (Some(a), Some(b)) = (d.opening.free_min, d.opening.free_max) {
+        if b < a {
+            return Err("the opening hand's most free cards is below its least".into());
+        }
+    }
+    range(d.responses.hold_back, 0.0, 1.0, "holding cards back for responses")?;
+    range(d.pacing.pause_ms.map(f64::from), 100.0, 10_000.0, "the pause between moves (ms)")?;
+    if d.pacing.pace == Some(Pace::Custom) && d.pacing.pause_ms.is_none() {
+        return Err("a custom pace needs a pause between moves".into());
+    }
+    if d.talk.len() > MAX_TALK_RULES {
+        return Err(format!("an opponent can have at most {MAX_TALK_RULES} talk rules"));
+    }
+    for t in &d.talk {
+        if t.lines.is_empty() || t.lines.iter().all(|l| l.trim().is_empty()) {
+            return Err("each talk rule needs at least one line".into());
+        }
+        if t.lines.len() > MAX_TALK_LINES {
+            return Err(format!("a talk rule can have at most {MAX_TALK_LINES} lines"));
+        }
+        if t.lines.iter().any(|l| l.chars().count() > MAX_LINE_CHARS) {
+            return Err(format!("a talk line can be at most {MAX_LINE_CHARS} characters"));
+        }
+        range(Some(t.chance), 0.0, 1.0, "a talk rule's chance")?;
+        if t.cooldown_turns > 100 {
+            return Err("a talk rule's cooldown can be at most 100 turns".into());
         }
     }
     Ok(())
