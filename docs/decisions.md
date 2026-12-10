@@ -4,6 +4,8 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-10 | Deck files name the published game and carry each card's key in it; import matches by id, then key, then name. Same file format version (new fields are optional) | Requested by the project owner: a deck exported from a project or the Player imports into the same game either way, although installed games give cards new ids. Older files and older readers still work |
+| 2026-12-10 | Print sheets are PNG pages (Letter or A4) drawn at the templates' 300 dpi with the dpi recorded in the file, not one large image or a PDF | Requested by the project owner for cutting cards out. Pages print at real size without scaling; one image of a whole deck would pass canvas and file size limits; PNG needs no new dependency |
 | 2026-12-09 | Card packs live in the game rules (`rules.packs`), with locked cards as a list there rather than a column on each card; a player's pulls live in the Player's data folder by card key | Requested by the project owner as an optional feature. Rules already travel with rule sets, addons and published games and have their ids remapped, so no migration or new export path was needed; off by default, so existing games are unchanged |
 | 2026-12-09 | Online multiplayer is on hold; animations and the card editor come first | Owner's choice |
 | 2026-12-09 | Visual effects are an eighth setup kind (`visual_effects`, migration 8) made of layers, not a fixed list of animations | Reuses the generic setup code (references, delete checks, rule sets, addons); layers make them as customizable as the owner asked |
