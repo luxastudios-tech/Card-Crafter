@@ -18,6 +18,7 @@ use cardforge_core::addons::{
 };
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
+use cardforge_core::packs;
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
@@ -741,7 +742,10 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
 
 #[tauri::command]
 pub fn log_frontend_error(message: String, stack: Option<String>) {
-    tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+    // The page decides what it sends; keep one report from flooding the log.
+    let message = cardforge_core::fsutil::clip(&message, 2_000);
+    let stack = cardforge_core::fsutil::clip(&stack.unwrap_or_default(), 8_000);
+    tracing::error!(%message, stack, "frontend error");
 }
 
 // ------------------------------------------------------------- game setup
@@ -1096,6 +1100,38 @@ pub fn check_deck_cards(
             &cards,
             leader_id.as_deref(),
         ))
+    })
+}
+
+/// Pack test: what a player with this pretend collection would see.
+#[tauri::command]
+pub fn test_pack_status(
+    state: State<'_, AppState>,
+    collection: packs::TestCollection,
+) -> Cmd<packs::PackStatus> {
+    state.with_project(|p| {
+        Ok(packs::test_status(
+            &setup::refs::State::load(&p.db().conn())?,
+            &collection,
+        ))
+    })
+}
+
+/// Pack test: open packs into a pretend collection (nothing is saved).
+#[tauri::command]
+pub fn test_open_packs(
+    state: State<'_, AppState>,
+    collection: packs::TestCollection,
+    pack_id: String,
+    count: u32,
+) -> Cmd<packs::PackOpening> {
+    state.with_project(|p| {
+        packs::test_open(
+            &setup::refs::State::load(&p.db().conn())?,
+            &collection,
+            &pack_id,
+            count,
+        )
     })
 }
 

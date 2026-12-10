@@ -22,7 +22,8 @@ use crate::addons::install;
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
-use crate::packs::{self, CardOwnership};
+use crate::packs;
+pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
 use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
@@ -37,8 +38,6 @@ const PACKAGE_FILE: &str = "game.cfgame";
 const PROJECT_DIR: &str = "project";
 const MAX_DECKS: usize = 500;
 const MAX_DECK_NAME: usize = 80;
-/// Most packs a player can open in one go.
-pub const MAX_OPEN_AT_ONCE: u32 = 5;
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -118,37 +117,39 @@ struct CollectionStore {
     cards: std::collections::BTreeMap<String, u32>,
     #[serde(default)]
     packs_opened: u64,
+    /// Earned packs not opened yet (games that earn packs). Missing until
+    /// the player first sees the Packs screen, when the starting packs are given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packs_to_open: Option<u64>,
+    /// Matches that already earned packs, by match seed (the newest last),
+    /// so a match pays out once even after a restart or resume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rewarded: Vec<RewardRecord>,
 }
 
-/// The Packs screen: the game's pack settings and what the player owns.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct PackStatus {
-    pub enabled: bool,
-    pub packs_opened: u64,
-    pub cards: Vec<CardOwnership>,
+struct RewardRecord {
+    key: String,
+    packs: u32,
+    won: bool,
 }
 
-/// One card out of an opened pack.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PulledCard {
-    pub card_id: String,
-    /// The player could not use this card before.
-    pub new: bool,
-    /// Copies pulled so far, this one included.
-    pub pulled: u32,
-}
+/// How many match rewards are remembered.
+const MAX_REWARDED: usize = 200;
 
+/// What a finished match earned (games that earn packs).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct PackOpening {
-    pub pack_id: String,
-    /// Every card pulled, in order.
-    pub cards: Vec<PulledCard>,
-    /// The same cards, pack by pack (one entry per pack opened).
-    pub packs: Vec<Vec<PulledCard>>,
-    pub status: PackStatus,
+pub struct MatchReward {
+    pub packs: u32,
+    /// Player 1 won.
+    pub won: bool,
+    /// Earned packs waiting to be opened, this reward included.
+    pub packs_to_open: u64,
+    /// Why nothing was earned, when nothing was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// A deck the player can pick: premade decks are read-only.
@@ -464,11 +465,80 @@ impl Library {
     pub fn pack_status(&self, game_id: &str, project: &Project) -> CoreResult<PackStatus> {
         let state = State::load(&project.db().conn())?;
         let pulled = self.pulled(game_id, project)?;
+        let mut store = self.load_collection(game_id)?;
+        let rules = &state.rules.packs;
+        let earning = rules.enabled && rules.earning.enabled;
+        if earning && store.packs_to_open.is_none() {
+            // A new player (or a game that just started earning packs).
+            store.packs_to_open = Some(rules.earning.starting_packs as u64);
+            write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        }
         Ok(PackStatus {
-            enabled: state.rules.packs.enabled,
-            packs_opened: self.load_collection(game_id)?.packs_opened,
+            enabled: rules.enabled,
+            packs_opened: store.packs_opened,
             cards: packs::ownership(&state, &pulled),
+            packs_to_open: if earning { store.packs_to_open } else { None },
+            earning: rules.earning.clone(),
         })
+    }
+
+    /// Give a finished match its packs (games that earn packs). Safe to call
+    /// again: a match pays out once, by its seed, and an unfinished match or
+    /// a game that does not earn packs gives `None`. Player 1 is the player
+    /// whose result counts.
+    pub fn reward_match(
+        &self,
+        game_id: &str,
+        project: &Project,
+        game: &crate::engine::Game,
+    ) -> CoreResult<Option<MatchReward>> {
+        use crate::engine::Status;
+        let Status::Finished { winners, .. } = &game.state().status else {
+            return Ok(None);
+        };
+        let rules = State::load(&project.db().conn())?.rules.packs;
+        if !rules.enabled || !rules.earning.enabled {
+            return Ok(None);
+        }
+        let e = &rules.earning;
+        let key = game.record().setup.seed.to_string();
+        let mut store = self.load_collection(game_id)?;
+        let start = store.packs_to_open.unwrap_or(e.starting_packs as u64);
+        if let Some(r) = store.rewarded.iter().find(|r| r.key == key) {
+            return Ok(Some(MatchReward {
+                packs: r.packs,
+                won: r.won,
+                packs_to_open: start,
+                note: None,
+            }));
+        }
+        let won = winners.contains(&0);
+        let turns = game.state().turn;
+        let (packs, note) = if turns < e.min_turns {
+            (
+                0,
+                Some(format!(
+                    "Matches earn packs from turn {} on; this one ended on turn {turns}.",
+                    e.min_turns
+                )),
+            )
+        } else {
+            (if won { e.per_win } else { e.per_loss }, None)
+        };
+        let total = start.saturating_add(packs as u64);
+        store.packs_to_open = Some(total);
+        store.rewarded.push(RewardRecord { key, packs, won });
+        if store.rewarded.len() > MAX_REWARDED {
+            let extra = store.rewarded.len() - MAX_REWARDED;
+            store.rewarded.drain(..extra);
+        }
+        write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        Ok(Some(MatchReward {
+            packs,
+            won,
+            packs_to_open: total,
+            note,
+        }))
     }
 
     /// Open one pack and add its cards to the player's collection.
@@ -489,37 +559,38 @@ impl Library {
         pack_id: &str,
         count: u32,
     ) -> CoreResult<PackOpening> {
-        if !(1..=MAX_OPEN_AT_ONCE).contains(&count) {
-            return Err(refuse(format!(
-                "open 1 to {MAX_OPEN_AT_ONCE} packs at a time"
-            )));
-        }
         let state = State::load(&project.db().conn())?;
-        let mut pulls = vec![];
-        for _ in 0..count {
-            pulls.push(packs::open(&state, pack_id, packs::random_seed())?);
+        let earning = state.rules.packs.enabled && state.rules.packs.earning.enabled;
+        if earning {
+            let have = self
+                .load_collection(game_id)?
+                .packs_to_open
+                .unwrap_or(state.rules.packs.earning.starting_packs as u64);
+            if have < count as u64 {
+                return Err(refuse(match have {
+                    0 => "you have no packs to open; play matches to earn more".to_string(),
+                    1 => "you have only 1 pack to open".to_string(),
+                    n => format!("you have only {n} packs to open"),
+                }));
+            }
         }
         let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut pulled = self.pulled(game_id, project)?;
+        let opened = packs::open_into(&state, pack_id, count, &mut pulled)?;
         let mut store = self.load_collection(game_id)?;
-        let rules = &state.rules.packs;
-        let mut opened = vec![];
-        for ids in pulls {
-            let mut one = vec![];
-            for id in ids {
-                let Some(key) = by_id.get(&id) else { continue };
-                let n = store.cards.entry(key.clone()).or_default();
-                let before = packs::allowed_copies(rules, &id, *n);
-                *n = n.saturating_add(1);
-                one.push(PulledCard {
-                    card_id: id,
-                    new: before == Some(0),
-                    pulled: *n,
-                });
+        for c in opened.iter().flatten() {
+            if let Some(key) = by_id.get(&c.card_id) {
+                store.cards.insert(key.clone(), c.pulled);
             }
-            opened.push(one);
         }
         let cards = opened.iter().flatten().cloned().collect();
         store.packs_opened += count as u64;
+        if earning {
+            let have = store
+                .packs_to_open
+                .unwrap_or(state.rules.packs.earning.starting_packs as u64);
+            store.packs_to_open = Some(have - count as u64);
+        }
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(PackOpening {
             pack_id: pack_id.to_string(),

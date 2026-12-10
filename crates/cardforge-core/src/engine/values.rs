@@ -258,6 +258,38 @@ pub fn abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     out
 }
 
+/// Whether any of the card's abilities (as `abilities` lists them) passes
+/// `f`, without copying them. Hot paths use it to skip cards before asking
+/// for their abilities: most cards have no triggered or ongoing ability.
+pub fn any_ability(
+    def: &GameDef,
+    inst: &CardInstance,
+    mut f: impl FnMut(&Ability) -> bool,
+) -> bool {
+    if inst.face_down {
+        return false;
+    }
+    if def
+        .card_abilities
+        .get(&inst.card_id)
+        .is_some_and(|list| list.iter().any(&mut f))
+    {
+        return true;
+    }
+    if type_of(def, inst).is_some_and(|(_, t)| t.abilities.iter().any(&mut f)) {
+        return true;
+    }
+    // Keywords are only worked out when one in the game has a behavior.
+    if !def.keywords.iter().any(|(_, _, k)| k.behavior.is_some()) {
+        return false;
+    }
+    keywords(def, inst).iter().any(|(id, _)| {
+        def.keyword(id)
+            .and_then(|k| k.behavior.as_ref())
+            .is_some_and(|b| b.iter().any(&mut f))
+    })
+}
+
 /// The abilities a player may use or see on the card now: its abilities,
 /// or for a face-down card only the activated abilities (its own or its
 /// type's) that may be used while face down.

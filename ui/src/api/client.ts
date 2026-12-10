@@ -74,6 +74,9 @@ import type {
   VersionSummary,
   MatchCommand,
   Viewer,
+  PackOpening,
+  PackStatus,
+  TestCollection,
 } from "./types";
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -142,6 +145,8 @@ export const api = {
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
   checkDeckCards: (cards: DeckEntry[], leaderId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null }),
+  testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
+  testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<DeckImport>("import_deck", { file }),
   listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),

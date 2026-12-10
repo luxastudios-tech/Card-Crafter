@@ -73,6 +73,8 @@ const statusOf = (pulled: Record<string, number>): PackStatus => ({
     const n = pulled[c.id] ?? 0;
     return { cardId: c.id, pulled: n, allowed: isLocked && n === 0 ? 0 : null };
   }),
+  packsToOpen: null,
+  earning: { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 },
 });
 
 beforeEach(() => {
@@ -167,5 +169,25 @@ describe("CardForge Player: card packs", () => {
     await user.click(add);
     expect(add).toBeDisabled();
     expect(screen.getByText("of 1")).toBeInTheDocument();
+  });
+
+  it("opens only earned packs when the game earns packs", async () => {
+    const user = userEvent.setup();
+    const earning = { enabled: true, startingPacks: 3, perWin: 2, perLoss: 1, minTurns: 3 };
+    mockPlayer.packStatus.mockResolvedValue({ ...statusOf({}), packsToOpen: 2, earning });
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    expect(await screen.findByLabelText("Earned packs")).toHaveTextContent("You have 2 packs to open. Play matches to earn more (2 per win, 1 per loss, from turn 3).");
+    expect(within(screen.getByLabelText("How many Embers packs")).getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("cannot open a pack with none earned", async () => {
+    const user = userEvent.setup();
+    const earning = { enabled: true, startingPacks: 0, perWin: 1, perLoss: 0, minTurns: 0 };
+    mockPlayer.packStatus.mockResolvedValue({ ...statusOf({}), packsToOpen: 0, earning });
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    expect(await screen.findByLabelText("Earned packs")).toHaveTextContent("You have no packs to open. Play matches to earn more (1 per win).");
+    expect(screen.getByRole("button", { name: "Open Embers" })).toBeDisabled();
   });
 });

@@ -11,6 +11,7 @@ import { Notice, PageHeader } from "../components/ui";
 import { ColorInput } from "../setup/controls";
 import { TableEditor } from "../setup/TableEditor";
 import { PRESETS, clampBox, newLayer, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
+import { SpreadField, ZoneDrawSettings } from "../setup/BattleEditor";
 import { TableFontFace, TableSurface, boxStyle, mirrored, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 
@@ -18,7 +19,7 @@ const HISTORY = 100;
 
 type Selection = { type: "zone"; id: string; far?: boolean } | { type: "layer"; id: string } | { type: "info" } | null;
 
-const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan" };
+const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan", hand: "Held in a hand" };
 
 function NumberField({ label, value, onChange, step = 1, min, max }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
   return (
@@ -278,6 +279,13 @@ export function TableDesigner() {
             ))}
           </select>
         </label>
+        {zl.display === "hand" && <SpreadField name={selectedZone.name} zl={zl} onChange={(spread) => commit(setZone(selectedZone.id, { spread }))} />}
+        {selectedZone.role !== "hand" && (
+          <div role="group" aria-label="Cards drawn from here">
+            <span className="small">Cards drawn from here</span>
+            <ZoneDrawSettings name={selectedZone.name} zl={zl} snap={snap} onChange={(patch) => commit(setZone(selectedZone.id, patch))} />
+          </div>
+        )}
         <NumberField label="Card height (% of table)" value={zl.cardSize ?? 16} min={2} max={60} onChange={(v) => commit(setZone(selectedZone.id, { cardSize: Math.min(60, Math.max(2, v)) }))} />
         <label>
           Label on the table
@@ -409,7 +417,7 @@ export function TableDesigner() {
     properties = (
       <div className="stack" aria-label="Table properties" role="group">
         <h3>Table</h3>
-        <TableEditor rules={{ ...snap.rules, table: doc }} assets={assets} inDesigner onChange={(t) => commit(t ?? {})} />
+        <TableEditor rules={{ ...snap.rules, table: doc }} snap={snap} assets={assets} inDesigner onChange={(t) => commit(t ?? {})} />
       </div>
     );
   }

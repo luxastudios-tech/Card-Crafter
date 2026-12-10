@@ -133,6 +133,8 @@ pub fn run() {
             commands::delete_deck,
             commands::check_deck_cards,
             commands::check_deck,
+            commands::test_pack_status,
+            commands::test_open_packs,
             commands::export_deck,
             commands::import_deck,
             commands::list_cards,

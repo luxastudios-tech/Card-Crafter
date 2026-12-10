@@ -121,7 +121,7 @@ describe("CardForge test bench tools", () => {
     });
     await snap("2-looking-back");
     await click("Back to now");
-    await (await $('[aria-label="Looking back"]')).waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => (await $$('[aria-label="Looking back"]')).length === 0, { timeoutMsg: "back to now" });
     assert.equal((await state()).tools.history.length, n);
   });
 
@@ -146,7 +146,7 @@ describe("CardForge test bench tools", () => {
     await banner.waitForDisplayed();
     assert.match(await banner.getText(), new RegExp(`step 0 of ${n}`));
     await (await $('button[aria-label="Last step"]')).click();
-    await banner.waitForDisplayed({ reverse: true });
+    await browser.waitUntil(async () => (await $$('[aria-label="Looking back"]')).length === 0, { timeoutMsg: "back to the last step" });
     assert.equal((await state()).tools.history.length, n);
     // Undo works on a watched replay too, so a test can continue from any step.
     await click("Undo");

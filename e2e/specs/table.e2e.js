@@ -117,19 +117,21 @@ describe("CardForge game table", () => {
     const playable = v.ok.view.actions.play.find((p) => p.zones.includes("lands"));
     assert.ok(playable, `a land that can be played (${JSON.stringify(v.ok.view.actions)})`);
     const card = { instance: playable.instance };
-    await browser.execute((inst) => {
-      const src = document.querySelector(`button[aria-label$="(#${inst})"]`);
-      const dt = new DataTransfer();
-      src.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
-      return new Promise((r) =>
-        setTimeout(() => {
-          const dst = document.querySelector('section[aria-label="Lands of Player 1"]');
-          dst.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
-          dst.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
-          r();
-        }, 200),
-      );
-    }, card.instance);
+    // A real press, move and release through WebDriver: the table drags with
+    // pointer events, so this is the same path a mouse, pen or finger takes.
+    const src = await $(`button[aria-label$="(#${card.instance})"]`);
+    const dst = await $('section[aria-label="Lands of Player 1"]');
+    await src.scrollIntoView();
+    await browser
+      .action("pointer", { parameters: { pointerType: "mouse" } })
+      .move({ origin: src })
+      .down({ button: 0 })
+      .move({ origin: src, x: 15, y: -15 })
+      .pause(100)
+      .move({ origin: dst })
+      .pause(150)
+      .up({ button: 0 })
+      .perform();
     await browser.waitUntil(
       async () => {
         const after = await invoke("table_match_view", { viewer: { type: "player", player: 0 } });

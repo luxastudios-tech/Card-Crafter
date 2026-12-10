@@ -9,6 +9,15 @@ import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type Op
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 
+/** What a finished match earned, in words (games that earn packs). */
+async function rewardText(): Promise<string | null> {
+  const r = await playerApi.matchReward();
+  if (!r) return null;
+  const left = `You have ${r.packsToOpen} pack${r.packsToOpen === 1 ? "" : "s"} to open.`;
+  if (r.packs > 0) return `${r.won ? "Win" : "Good game"}: you earned ${r.packs} pack${r.packs === 1 ? "" : "s"}. ${left}`;
+  return `${r.note ?? "This match earned no packs."} ${left}`;
+}
+
 function Cover({ game }: { game: InstalledGame }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -202,7 +211,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   return (
     <div className="stack">
       {tab === "play" ? (
-        <PlayTable key={opened.summary.id} projectId={opened.summary.id} player header={header} />
+        <PlayTable key={opened.summary.id} projectId={opened.summary.id} player header={header} afterMatch={rewardText} />
       ) : (
         <>
           {header}

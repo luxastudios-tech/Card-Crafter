@@ -3,11 +3,12 @@
 // the CardForge Player all draw through this file, the way cards all draw
 // through render/CardFace. Presentation only: it never decides what a
 // player may see; it draws the view the engine sent.
-import { useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
+import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
 // ------------------------------------------------------------ layout rules
@@ -66,14 +67,97 @@ export function CardBack({ layout, label }: { layout: TableLayout | undefined; l
   );
 }
 
-function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; draggable: boolean }) {
+// ------------------------------------------------------------ dragging
+//
+// Cards are dragged with pointer events, not the browser's HTML5 drag and
+// drop: the same code then works with a mouse, a pen and a touch screen, and
+// does not depend on how the WebView (WebView2 on Windows, WebKitGTK on
+// Linux) or Tauri's own file-drop handling treat native drags. A zone that
+// takes the card is found under the pointer and told with a DOM event.
+
+/** Pixels the pointer must move before a press becomes a drag (a shorter move is a click). */
+export const DRAG_START = 6;
+/** The DOM event a zone gets when a card is dropped on it; `detail` is the card's instance. */
+export const CARD_DROP = "cf-card-drop";
+
+/** The drop zone under a point, if any. */
+function zoneAt(x: number, y: number): HTMLElement | null {
+  const hit = typeof document.elementFromPoint === "function" ? document.elementFromPoint(x, y) : null;
+  return (hit?.closest("[data-drop-zone]") as HTMLElement | null) ?? null;
+}
+
+/**
+ * Press-and-drag for one card. Returns the pointer-down handler, whether a
+ * click that follows should be ignored (it ended a drag), and where the
+ * dragged picture is.
+ */
+function useCardDrag(instance: number, enabled: boolean, setDragging: (i: number | null) => void) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const justDragged = useRef(false);
+  const cleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanup.current?.(), []);
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!enabled || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // Touch and pen presses capture the pointer to the card; release it so
+    // the zone under the finger can be found while moving.
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    let dragging = false;
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== start.id) return;
+      if (!dragging && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_START) return;
+      if (!dragging) {
+        dragging = true;
+        setDragging(instance);
+      }
+      ev.preventDefault();
+      setPos({ x: ev.clientX, y: ev.clientY });
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== start.id) return;
+      stop();
+      if (!dragging) return;
+      justDragged.current = true;
+      // Ignore the click that a mouse sends right after the drag ends.
+      window.setTimeout(() => (justDragged.current = false), 0);
+      setPos(null);
+      if (ev.type === "pointerup") zoneAt(ev.clientX, ev.clientY)?.dispatchEvent(new CustomEvent(CARD_DROP, { detail: instance }));
+      setDragging(null);
+    };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      stop();
+      setPos(null);
+      if (dragging) setDragging(null);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("keydown", key);
+      cleanup.current = null;
+    };
+    cleanup.current?.();
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("keydown", key);
+    cleanup.current = stop;
+  };
+  return { onPointerDown, justDragged, pos };
+}
+
+function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; ctx: TableCtx; draggable: boolean; role?: string; slotStyle?: CSSProperties }) {
+  const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const hz = ctx.layout?.hoverZoom;
+  const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
   return (
-    <li className="table-slot">
+    <li className="table-slot" style={slotStyle}>
       <button
         type="button"
         className={cls}
@@ -81,16 +165,22 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
         title={name}
-        draggable={draggable}
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/plain", String(c.instance));
-          e.dataTransfer.effectAllowed = "move";
-          ctx.setDragging(c.instance);
+        data-draggable={draggable || undefined}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+        onMouseEnter={(e) => zoom.enter(e.currentTarget)}
+        onMouseLeave={zoom.leave}
+        onMouseDown={zoom.leave}
+        onPointerDown={(e) => {
+          zoom.leave();
+          drag.onPointerDown(e);
         }}
-        onDragEnd={() => ctx.setDragging(null)}
-        onClick={() => ctx.onSelect(c)}
+        onClick={() => {
+          if (!drag.justDragged.current) ctx.onSelect(c);
+        }}
       >
         {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
         {(c.faceDown && !c.hidden) || c.token || c.leader || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
@@ -104,6 +194,12 @@ function TableCard({ c, ctx, draggable }: { c: MatchCardView; ctx: TableCtx; dra
           </span>
         ) : null}
       </button>
+      {drag.pos && (
+        <div className="table-drag-ghost" style={{ left: drag.pos.x, top: drag.pos.y }} aria-hidden>
+          {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        </div>
+      )}
+      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
     </li>
   );
 }
@@ -116,10 +212,19 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
       <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
-      {player.resources.map((r) => (
-        <span key={r.id} className="table-amount">
-          {r.name} <strong aria-label={`${r.name} of ${playerName(player.index)}`}>{r.value}</strong>
-          {view.developerMode && (
+      {player.resources.map((r) => {
+        const res = ctx.snap.resources.find((x) => x.id === r.id)?.data;
+        return (
+        <AmountView
+          key={r.id}
+          id={r.id}
+          name={r.name}
+          value={r.value}
+          label={`${r.name} of ${playerName(player.index)}`}
+          layout={ctx.layout}
+          base={{ color: res?.color, iconAssetId: res?.iconAssetId, max: res?.maxValue ?? res?.startingValue ?? null }}
+          developer={view.developerMode}
+          controls={view.developerMode && (
             <>
               <button type="button" className="small" aria-label={`Lower ${r.name} of ${playerName(player.index)}`} onClick={() => ctx.act({ type: "adjustResource", player: player.index, resource: r.id, amount: -1 })}>
                 −
@@ -129,17 +234,40 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
               </button>
             </>
           )}
-        </span>
-      ))}
+        />
+        );
+      })}
       {player.pools
         .filter((x) => x.value !== 0)
-        .map((x) => (
-          <span key={x.id} className="table-amount">
-            {x.name} pool <strong>{x.value}</strong>
-          </span>
-        ))}
+        .map((x) => {
+          const el = ctx.snap.elements.find((e) => e.id === x.id)?.data;
+          return (
+            <AmountView
+              key={x.id}
+              id={x.id}
+              name={`${x.name} pool`}
+              value={x.value}
+              label={`${x.name} pool of ${playerName(player.index)}`}
+              layout={ctx.layout}
+              base={{ color: el?.color, iconAssetId: el?.iconAssetId, max: el?.pool?.max ?? null }}
+              developer={view.developerMode}
+            />
+          );
+        })}
     </div>
   );
+}
+
+/** Whether a card from a hand (by instance) may be dropped on a zone now. */
+function dropCheck(ctx: TableCtx, z: MatchZoneView, instance: number | null) {
+  const dragged = instance !== null ? ctx.view.zones.flatMap((h) => (h.role === "hand" ? h.cards ?? [] : [])).find((x) => x.instance === instance) : undefined;
+  if (!dragged) return { dragged, droppable: false };
+  const ty = ctx.snap.cardTypes.find((t) => t.id === dragged.cardTypeId);
+  // A player's own view says exactly where each card can be played now; the
+  // developer view (no action list) allows the card type's play zones.
+  const fromActions = ctx.view.actions ? ctx.view.actions.play.find((p) => p.instance === dragged.instance)?.zones ?? [] : null;
+  const allowed = fromActions ?? (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones : ctx.snap.rules.zones.filter((x) => x.role === "play").map((x) => x.id));
+  return { dragged, droppable: (z.owner === null || z.owner === dragged.controller) && allowed.includes(z.zone) };
 }
 
 export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; style?: CSSProperties }) {
@@ -150,21 +278,39 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   const shown = zl?.label || z.name;
   const [over, setOver] = useState(false);
   // A card dragged from a hand can be dropped on a zone it may be played to.
-  const dragged = ctx.dragging !== null ? ctx.view.zones.flatMap((h) => (h.role === "hand" ? h.cards ?? [] : [])).find((x) => x.instance === ctx.dragging) : undefined;
-  const ty = dragged ? ctx.snap.cardTypes.find((t) => t.id === dragged.cardTypeId) : undefined;
-  // A player's own view says exactly where each card can be played now; the
-  // developer view (no action list) allows the card type's play zones.
-  const fromActions = ctx.view.actions && dragged ? ctx.view.actions.play.find((p) => p.instance === dragged.instance)?.zones ?? [] : null;
-  const allowed = fromActions ?? (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones : ctx.snap.rules.zones.filter((x) => x.role === "play").map((x) => x.id));
-  const droppable = !!dragged && (z.owner === null || z.owner === dragged.controller) && allowed.includes(z.zone);
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    const instance = Number(e.dataTransfer.getData("text/plain"));
-    ctx.setDragging(null);
-    if (!droppable || !Number.isFinite(instance) || !dragged) return;
-    ctx.act({ type: "playCard", instance, zone: z.zone, payment: [] }, dragged.controller);
-  };
+  const { droppable } = dropCheck(ctx, z, ctx.dragging);
+  const ref = useRef<HTMLElement>(null);
+  // The drop listener stays on the zone and reads the latest view, so a
+  // drop right after the drag starts (before a re-render) still lands.
+  const latest = useRef(ctx);
+  latest.current = ctx;
+  const zoneRef = useRef(z);
+  zoneRef.current = z;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onDrop = (ev: Event) => {
+      setOver(false);
+      const instance = Number((ev as CustomEvent<number>).detail);
+      const c = latest.current;
+      const d = dropCheck(c, zoneRef.current, instance);
+      if (!d.droppable || !d.dragged) return;
+      c.act({ type: "playCard", instance, zone: zoneRef.current.zone, payment: [] }, d.dragged.controller);
+    };
+    el.addEventListener(CARD_DROP, onDrop);
+    return () => el.removeEventListener(CARD_DROP, onDrop);
+  }, []);
+  const isDragging = ctx.dragging !== null;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !isDragging) {
+      setOver(false);
+      return;
+    }
+    const onMove = (ev: PointerEvent) => setOver(zoneAt(ev.clientX, ev.clientY) === el);
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [isDragging]);
   const devDraw = z.role === "deck" && z.owner !== null && ctx.view.developerMode;
   // Manual draw: the active player draws from their own deck, up to the draw limit.
   const draw = ctx.view.draw;
@@ -173,16 +319,13 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   const cards = z.cards;
   return (
     <section
+      data-zone={z.zone}
+      data-owner={z.owner ?? "shared"}
       className={`table-zone display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}`}
       aria-label={label}
       style={{ ...zoneStyle(zl), ...style }}
-      onDragOver={(e) => {
-        if (!droppable) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={onDrop}
+      ref={ref}
+      data-drop-zone={`${z.zone}:${z.owner ?? "shared"}`}
     >
       <header className={`table-zone-head${frame?.hideLabel ? " hidden-label" : ""}`}>
         <span>{shown}</span>
@@ -206,7 +349,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
             <span className="table-empty">Empty</span>
           ) : cards && cards.length > 0 && z.role !== "deck" ? (
             <ul className="plain-list">
-              <TableCard c={cards[0]} ctx={ctx} draggable={false} />
+              <TableCard c={cards[0]} ctx={ctx} role={z.role} draggable={false} />
             </ul>
           ) : (
             ownDraw ? (
@@ -219,9 +362,9 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
           )}
         </div>
       ) : cards === null ? (
-        <ul className={`table-cards ${display}`} aria-label={`${z.count} face-down cards`}>
+        <ul className={`table-cards ${display}${z.owner !== null && z.owner !== ctx.seat ? " far" : ""}`} aria-label={`${z.count} face-down cards`}>
           {Array.from({ length: Math.min(z.count, 12) }, (_, i) => (
-            <li key={i} className="table-slot">
+            <li key={i} className="table-slot" style={display === "hand" ? handSlotStyle(i, Math.min(z.count, 12), zl?.spread) : undefined}>
               <CardBack layout={ctx.layout} />
             </li>
           ))}
@@ -230,8 +373,8 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
         <span className="table-empty">{droppable ? "Drop here to play" : "Empty"}</span>
       ) : (
         <ul className={`table-cards ${display}`}>
-          {cards.map((c) => (
-            <TableCard key={c.instance} c={c} ctx={ctx} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
+          {cards.map((c, i) => (
+            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
           ))}
         </ul>
       )}
