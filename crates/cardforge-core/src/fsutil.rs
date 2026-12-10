@@ -190,3 +190,25 @@ mod tests {
         assert_eq!(safe_folder_name("Dots..."), "Dots");
     }
 }
+
+/// At most `max` bytes of `s`, cut at a character boundary, with "…" when cut.
+pub fn clip(s: &str, max: usize) -> String {
+    if s.len() <= max {
+        return s.to_string();
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &s[..end])
+}
+
+#[cfg(test)]
+mod clip_tests {
+    #[test]
+    fn clip_cuts_at_a_character_boundary() {
+        assert_eq!(super::clip("abc", 5), "abc");
+        assert_eq!(super::clip("abcdef", 3), "abc…");
+        assert_eq!(super::clip("ééé", 3), "é…");
+    }
+}

@@ -415,7 +415,7 @@ impl Runner<'_> {
                     || a.condition.is_some()
                     || !a.targets.is_empty()
                     || !self.works_in(i, zone)
-                    || (*once_per_turn && i.used_this_turn.iter().any(|u| *u == a.id))
+                    || (*once_per_turn && i.used_this_turn.contains(&a.id))
                 {
                     continue;
                 }

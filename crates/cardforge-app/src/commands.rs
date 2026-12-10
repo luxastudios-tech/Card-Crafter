@@ -677,7 +677,10 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
 
 #[tauri::command]
 pub fn log_frontend_error(message: String, stack: Option<String>) {
-    tracing::error!(%message, stack = stack.unwrap_or_default(), "frontend error");
+    // The page decides what it sends; keep one report from flooding the log.
+    let message = cardforge_core::fsutil::clip(&message, 2_000);
+    let stack = cardforge_core::fsutil::clip(&stack.unwrap_or_default(), 8_000);
+    tracing::error!(%message, stack, "frontend error");
 }
 
 // ------------------------------------------------------------- game setup

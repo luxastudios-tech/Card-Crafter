@@ -46,7 +46,7 @@ pub struct UsableAbility {
 }
 
 fn works(def: &GameDef, s: &MatchState, player: usize, command: &Command) -> bool {
-    let mut r = Runner::new(def, s.clone());
+    let mut r = Runner::new(def, s.trial_copy());
     r.command(player, command).is_ok()
 }
 

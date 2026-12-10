@@ -340,6 +340,77 @@ pub struct MatchState {
     pub mulligan: Option<MulliganState>,
 }
 
+impl MatchState {
+    /// A copy for trying a command and throwing the result away (the actions
+    /// list and response checks). It leaves out the match log, which grows
+    /// all match long and is only read by views, keeping just the entries
+    /// not yet checked for triggers. Listing every field here means a new
+    /// field cannot be forgotten.
+    pub(crate) fn trial_copy(&self) -> MatchState {
+        let MatchState {
+            players,
+            zones,
+            instances,
+            next_instance,
+            turn,
+            active_player,
+            first_player,
+            phase,
+            status,
+            developer_mode,
+            always_ask,
+            rng,
+            log,
+            stack,
+            pending_triggers,
+            building,
+            choice,
+            next_id,
+            scanned,
+            next_turn,
+            scratch,
+            goto,
+            priority,
+            resume,
+            phase_window,
+            turn_draws,
+            leaders,
+            mulligan,
+        } = self;
+        let unscanned = (*scanned).min(log.len());
+        MatchState {
+            players: players.clone(),
+            zones: zones.clone(),
+            instances: instances.clone(),
+            next_instance: *next_instance,
+            turn: *turn,
+            active_player: *active_player,
+            first_player: *first_player,
+            phase: *phase,
+            status: status.clone(),
+            developer_mode: *developer_mode,
+            always_ask: *always_ask,
+            rng: *rng,
+            log: log[unscanned..].to_vec(),
+            stack: stack.clone(),
+            pending_triggers: pending_triggers.clone(),
+            building: building.clone(),
+            choice: choice.clone(),
+            next_id: *next_id,
+            scanned: 0,
+            next_turn: *next_turn,
+            scratch: scratch.clone(),
+            goto: goto.clone(),
+            priority: priority.clone(),
+            resume: *resume,
+            phase_window: *phase_window,
+            turn_draws: *turn_draws,
+            leaders: leaders.clone(),
+            mulligan: mulligan.clone(),
+        }
+    }
+}
+
 /// Mulligans in progress, before the first turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
