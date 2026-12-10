@@ -1207,8 +1207,13 @@ pub fn asset_data_url(state: State<'_, AppState>, id: String) -> Cmd<String> {
 }
 
 #[tauri::command]
-pub fn write_png(dest_file: PathBuf, data: String, overwrite: bool) -> Cmd<PathBuf> {
-    cardforge_core::images::write_png(&dest_file, &data, overwrite)?;
+pub fn write_png(
+    dest_file: PathBuf,
+    data: String,
+    overwrite: bool,
+    dpi: Option<u32>,
+) -> Cmd<PathBuf> {
+    cardforge_core::images::write_png_at(&dest_file, &data, overwrite, dpi)?;
     Ok(dest_file)
 }
 

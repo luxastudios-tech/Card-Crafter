@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Card, CardTypeData, Deck, DeckEntry, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { formatFieldValue } from "../setup/format";
@@ -94,6 +95,7 @@ export function DeckBuilder() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -260,6 +262,7 @@ export function DeckBuilder() {
       setNotice(
         <>
           Imported “{r.deck.name}”.
+          {r.otherSource && <> The file was made for “{r.otherSource}”, so cards were matched by name.</>}
           {r.matchedByName.length > 0 && <> Matched by name: {r.matchedByName.join(", ")}.</>}
           {r.unmatched.length > 0 && <> Not in this project, left out: {r.unmatched.join(", ")}.</>}
         </>,
@@ -438,7 +441,7 @@ export function DeckBuilder() {
                     <button type="button" onClick={() => void duplicate()} disabled={busy || dirty}>
                       Duplicate
                     </button>
-                    <button type="button" onClick={() => void exportDeck()} disabled={busy || dirty}>
+                    <button type="button" onClick={() => void exportDeck()} disabled={busy || dirty} title="Save the deck as a .cfdeck file that imports into this project or the published game">
                       Export
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(true)} disabled={busy}>
@@ -446,6 +449,9 @@ export function DeckBuilder() {
                     </button>
                   </>
                 )}
+                <button type="button" onClick={() => setPrinting(true)} disabled={busy || (draft.cards.length === 0 && !draft.leaderId)} title="Save every card at real size on printable PNG pages">
+                  Print sheets
+                </button>
                 {dirty && <span className="muted small">Unsaved changes</span>}
               </div>
 
@@ -578,6 +584,20 @@ export function DeckBuilder() {
           danger
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+      {printing && draft && (
+        <PrintSheetDialog
+          deckName={draft.name || "Deck"}
+          entries={draft.cards}
+          leaderId={draft.leaderId}
+          cards={cardById}
+          snap={snap}
+          onClose={() => setPrinting(false)}
+          onDone={(m) => {
+            setPrinting(false);
+            setNotice(m);
+          }}
         />
       )}
     </div>

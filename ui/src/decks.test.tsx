@@ -27,7 +27,7 @@ vi.mock("./api/client", async (orig) => {
   const actual = await orig<typeof import("./api/client")>();
   return { ...actual, api: mockApi };
 });
-const mockDialogs = vi.hoisted(() => ({ pickDeckFile: vi.fn(), saveDeckFile: vi.fn() }));
+const mockDialogs = vi.hoisted(() => ({ pickDeckFile: vi.fn(), saveDeckFile: vi.fn(), pickFolder: vi.fn() }));
 vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
 
 import { App } from "./App";
@@ -193,6 +193,31 @@ describe("deck builder", () => {
     expect(await screen.findByText(/Not in this project, left out: Mystery Card/)).toBeInTheDocument();
     expect(screen.getByText(/Matched by name: ember scout/)).toBeInTheDocument();
     expect(await screen.findByDisplayValue("Shared")).toBeInTheDocument();
+  });
+
+  it("says when an imported deck was made for another game", async () => {
+    const user = userEvent.setup();
+    go();
+    await screen.findByLabelText("Decks");
+    const imported: Deck = { ...decks[0], id: "imp", name: "Shared", isDemo: false };
+    mockDialogs.pickDeckFile.mockResolvedValue("/tmp/shared.cfdeck");
+    mockApi.importDeck.mockResolvedValue({ deck: imported, matchedByName: [], unmatched: [], otherSource: "Other game" });
+    mockApi.listDecks.mockResolvedValue([...decks, imported]);
+    await user.click(screen.getByRole("button", { name: "Import deck" }));
+    expect(await screen.findByText(/made for “Other game”, so cards were matched by name/)).toBeInTheDocument();
+  });
+
+  it("opens print sheets for the open deck", async () => {
+    const user = userEvent.setup();
+    go(`#/decks/${decks[0].id}`);
+    const deck = await screen.findByLabelText("Deck");
+    await within(deck).findByDisplayValue("Fire demo deck");
+    await user.click(within(deck).getByRole("button", { name: "Print sheets" }));
+    const dialog = screen.getByRole("dialog", { name: "Print sheets" });
+    // 75 cards and the leader, nine to a page.
+    expect(within(dialog).getByLabelText("Print summary")).toHaveTextContent(/^76 cards on 9 sheets/);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Print sheets" })).not.toBeInTheDocument();
   });
 
   it("offers the demo decks when there are none", async () => {
