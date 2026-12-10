@@ -67,6 +67,9 @@ export function BraceInput({ value, onValueChange, suggestions, multiline, ...re
     onValueChange(next.text);
     setOpen(null);
     requestAnimationFrame(() => {
+      // Typing may already have gone on since the pick (a slow frame): then
+      // leave the caret where that typing put it.
+      if (el.value !== next.text) return;
       el.focus();
       el.setSelectionRange(next.caret, next.caret);
     });
