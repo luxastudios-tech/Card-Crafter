@@ -29,7 +29,9 @@ key is written, so older rules stay byte for byte the same.
     "rarityWeights": { "<rarity id>": 20 },  // missing rarities weigh 10
     "noDuplicates": true,
     "look": { "color": "#c92a2a", "color2": "#f08c00", "textColor": "#ffffff",
-              "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true }
+              "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true,
+              "effects": true,                       // missing: on
+              "specialRarities": ["<rarity id>"] }   // a big reveal for these
   }]
 }
 ```
@@ -52,6 +54,23 @@ pack's live cards, each weighted by its rarity, with the engine's seeded
 generator. With `noDuplicates` a card leaves the pool once drawn, so a pack
 can come out short when it holds fewer cards than it pulls. A rarity weight
 of 0 never comes out. The Player opens with a fresh random seed.
+
+## Opening effects
+
+With `look.effects` on (the default) and animations allowed (the table's
+animations switch, and the system's reduced-motion setting), opening shows
+sparks along the tear and a shake while dragging, a burst of light and
+flying bits as the pack opens, and a glow in each card's rarity color as it
+flips. Cards of a rarity in `specialRarities` get rotating rays, a pulse and
+a "<Rarity>!" label. Everything is CSS and display only.
+
+## Opening several packs
+
+A player can open 1 to 5 packs of one kind at once
+(`Library::open_packs`, `open_pack { packId, count }`). They tear as one
+stack, and the cards come out pack by pack (`PackOpening.packs`). A card
+pulled twice in one go is "New!" only the first time. Try opening in the
+studio can preview several packs too.
 
 ## CardForge Player
 
@@ -77,7 +96,7 @@ game, like players' decks:
   in the core (`Library::check_match_decks`), so the rule does not depend on
   the screen.
 
-Commands: `pack_status`, `open_pack { packId }`.
+Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1).
 
 ## In CardForge
 

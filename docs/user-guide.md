@@ -518,11 +518,13 @@ building). Then:
    (0 means never); the list shows each card's chance per pull.
 3. Choose what a pulled card gives: an unlock (any number of copies, within
    the deck rules) or one copy.
-4. Click **Try opening** to open the pack the way players will. Nothing is
-   unlocked.
+4. Leave **Opening effects** on for sparks, a burst of light and glows in each
+   card's rarity color, and tick the rarities that get a **big reveal**.
+5. Click **Try opening** to open the pack (or up to 5 at once) the way players
+   will. Nothing is unlocked.
 
 In the published game, **Open packs** sits next to Play and Decks. Players
-drag across the top of a pack to tear it open and click the cards to flip
+pick how many packs to open (1 to 5) and drag across the top to tear them open and click the cards to flip
 them. Their decks can only use cards they have unlocked, and premade decks
 with locked cards cannot be played until those cards are unlocked. CardForge's
 own Deck Builder and test bench always use every card.
