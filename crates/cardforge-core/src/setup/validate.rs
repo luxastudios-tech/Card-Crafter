@@ -827,6 +827,43 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                 return Err(bad(format!("{what}: opacity must be 0 to 1")));
             }
         }
+        if let Some(sp) = z.spread {
+            if !(sp.is_finite() && (0.0..=120.0).contains(&sp)) {
+                return Err(bad(format!(
+                    "{what}: the hand's spread must be 0 to 120 degrees"
+                )));
+            }
+        }
+        if let Some(slot) = &z.draw_effect {
+            crate::setup::visuals::validate_slot(slot, &format!("{what} draw effect"))
+                .map_err(bad)?;
+        }
+    }
+    if let Some(h) = &t.hover_zoom {
+        if !(h.delay.is_finite() && (0.0..=10.0).contains(&h.delay)) {
+            return Err(bad("enlarge on hover: the delay must be 0 to 10 seconds"));
+        }
+        if !(h.size.is_finite() && (20.0..=95.0).contains(&h.size)) {
+            return Err(bad(
+                "enlarge on hover: the size must be 20 to 95 percent of the window",
+            ));
+        }
+    }
+    if t.amounts.len() > 200 {
+        return Err(bad("the table can style at most 200 amounts"));
+    }
+    for (id, a) in &t.amounts {
+        if id.is_empty() || id.len() > 100 {
+            return Err(bad("an amount's look names no resource or element"));
+        }
+        if let Some(c) = &a.color {
+            color(c, "amount color")?;
+        }
+        if let Some(m) = a.max {
+            if !(1..=1000).contains(&m) {
+                return Err(bad("an amount's full bar must be 1 to 1000"));
+            }
+        }
     }
     if t.layers.len() > 200 {
         return Err(bad("the table can have at most 200 layers"));
