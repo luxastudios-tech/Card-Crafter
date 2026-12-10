@@ -46,7 +46,7 @@ Each time the computer has to act (its turn, a choice, a chance to respond, a mu
 
 7. **Medium's human touch:** among moves that are about as good as the best one, Medium picks one at random, favoring the better ones, so it doesn't play the same line every time. Hard always plays its best move; Easy adds a wider random spread and the odd outright mistake.
 8. **Explaining the move:** the last-move line says why, in plain words, from what its plan changes: "going for the win", "to push your Health down", "to gain Points", "to get closer to the win condition", "to remove one of your cards", "to build up its side of the table", "to draw more cards", or, when it ends its turn with cards left, "keeping its other cards for later".
-9. **Pace:** after each move the engine suggests how long the screen waits before the next one (`aiPauseMs`). It's short after making mana or passing (about 0.35 to 0.45 s), longer after playing a card (about 1.1 s) or using an ability, and it varies a little each time, so it reads like a person playing.
+9. **Pace:** after each move the engine suggests how long the screen waits before the next one (`aiPauseMs`). It's short after making mana or passing (about 0.35 to 0.45 s), longer after playing a card (about 1.1 s) or using an ability, and it varies a little each time, so it reads like a person playing. After your move it waits a little before answering (about 0.9 s), and when you end your turn it takes about 1.3 s before its first move, like a person planning their turn.
 
 **Mulligans** are decided by a simple hand check: keep a hand with at least two cards it can play early (total cost 3 or less). In decks built on free source cards (lands), keep a hand that has some but not only those.
 

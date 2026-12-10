@@ -221,6 +221,11 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
     let before = b.game().state_hash();
     b.ai_step(me).unwrap();
     assert_eq!(b.game().state_hash(), before);
+    // When Player 1 ends the turn, the computer takes a moment to plan its
+    // turn before its first move, longer than after a quick mana tap.
+    let ended = b.apply(0, Command::EndTurn, me).unwrap();
+    assert!(ended.ai_to_act && ended.error.is_none(), "{:?}", ended.error);
+    assert_eq!(ended.ai_pause_ms, Some(1_300));
     // Saved and resumed, the computer still plays Player 2.
     b.save_record(&f.project).unwrap();
     let resumed = Bench::resume(&f.project, &reg).unwrap();

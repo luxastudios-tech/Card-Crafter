@@ -263,6 +263,23 @@ impl Bench {
         self.view(viewer, None)
     }
 
+    /// How long the screen waits before the computer's next move. After its
+    /// own move: the pause that suits that move. After a person's move it
+    /// "reads" the table first, a little longer when its turn has just
+    /// begun, like a person planning their turn.
+    fn pause_now(&self) -> Option<u32> {
+        let Some(last) = self.game.record().commands.last() else {
+            return Some(1_300);
+        };
+        if self.ai.iter().any(|a| a.player == last.player) {
+            return self.ai_pause_ms;
+        }
+        Some(match last.command {
+            Command::EndTurn => 1_300,
+            _ => 900,
+        })
+    }
+
     /// Think and act once, in place (tests and simple callers).
     pub fn ai_step(&mut self, viewer: Viewer) -> CoreResult<BenchView> {
         match self.ai_job() {
@@ -303,7 +320,7 @@ impl Bench {
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),
             ai_note: self.ai_note.clone(),
-            ai_pause_ms: self.ai_pause_ms,
+            ai_pause_ms: self.pause_now(),
         })
     }
 
