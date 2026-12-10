@@ -51,6 +51,12 @@ export function PlayerPacks() {
   const shown = cards.filter((c) => filter === "all" || (filter === "unlocked") === unlocked(c.id));
   const imageUrl = (p: CardPack) => (p.look.imageAssetId ? assetUrl(p.look.imageAssetId) : null);
   const copies = rules.collection === "copies";
+  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  const left = status.packsToOpen;
+  const most = left === null ? MAX_OPEN_AT_ONCE : Math.min(MAX_OPEN_AT_ONCE, left);
+  const howMany = (id: string) => Math.max(1, Math.min(qty[id] ?? 1, most));
+  const earn = status.earning;
+  const earnText = [earn.perWin > 0 && `${earn.perWin} per win`, earn.perLoss > 0 && `${earn.perLoss} per loss`].filter(Boolean).join(", ");
 
   return (
     <div className="stack" aria-label="Packs">
@@ -60,6 +66,18 @@ export function PlayerPacks() {
         </Notice>
       )}
       <Section title="Open packs">
+        {left !== null && packs.length > 0 && (
+          <p className={left > 0 ? "" : "muted"} aria-label="Earned packs">
+            {left > 0 ? (
+              <>
+                You have <strong>{left}</strong> pack{left === 1 ? "" : "s"} to open.
+              </>
+            ) : (
+              "You have no packs to open."
+            )}
+            {earnText ? ` Play matches to earn more (${earnText}${earn.minTurns > 1 ? `, from turn ${earn.minTurns}` : ""}).` : ""}
+          </p>
+        )}
         {packs.length === 0 ? (
           <p className="muted">This game has no packs to open yet.</p>
         ) : (
@@ -74,8 +92,8 @@ export function PlayerPacks() {
                 <div className="row pack-qty">
                   <label className="pack-qty">
                     <span className="small">Packs</span>
-                    <select aria-label={`How many ${p.name} packs`} value={qty[p.id] ?? 1} onChange={(e) => setQty({ ...qty, [p.id]: Number(e.target.value) })}>
-                      {Array.from({ length: MAX_OPEN_AT_ONCE }, (_, i) => (
+                    <select aria-label={`How many ${p.name} packs`} value={howMany(p.id)} disabled={most < 1} onChange={(e) => setQty({ ...qty, [p.id]: Number(e.target.value) })}>
+                      {Array.from({ length: Math.max(1, most) }, (_, i) => (
                         <option key={i + 1} value={i + 1}>
                           {i + 1}
                         </option>
@@ -86,12 +104,13 @@ export function PlayerPacks() {
                     type="button"
                     className="primary"
                     aria-label={`Open ${p.name}`}
+                    disabled={most < 1}
                     onClick={() => {
-                      setOpening({ pack: p, count: qty[p.id] ?? 1 });
+                      setOpening({ pack: p, count: howMany(p.id) });
                       setRound((r) => r + 1);
                     }}
                   >
-                    {(qty[p.id] ?? 1) > 1 ? `Open ${qty[p.id]} packs` : "Open pack"}
+                    {howMany(p.id) > 1 ? `Open ${howMany(p.id)} packs` : "Open pack"}
                   </button>
                 </div>
               </li>
@@ -162,7 +181,7 @@ export function PlayerPacks() {
             rarityOf={(id) => rarityLook(opening.pack, byId.get(id), snap)}
             renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" /> : null)}
             onDone={() => setOpening(null)}
-            onAgain={() => setRound((r) => r + 1)}
+            onAgain={left === null || left >= opening.count ? () => setRound((r) => r + 1) : undefined}
           />
         </div>
       )}

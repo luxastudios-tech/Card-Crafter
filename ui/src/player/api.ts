@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Deck, DeckInput } from "../api/types";
+import type { Deck, DeckInput, PackEarning } from "../api/types";
 
 export type DeckMode = "premade" | "builder";
 
@@ -69,6 +69,17 @@ export interface PackStatus {
   enabled: boolean;
   packsOpened: number;
   cards: CardOwnership[];
+  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  packsToOpen: number | null;
+  earning: PackEarning;
+}
+
+/** What a finished match earned (games that earn packs). */
+export interface MatchReward {
+  packs: number;
+  won: boolean;
+  packsToOpen: number;
+  note?: string;
 }
 
 export interface PackOpening {
@@ -96,6 +107,7 @@ export const playerApi = {
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
+  matchReward: () => call<MatchReward | null>("table_match_reward"),
 };
 
 export async function pickGameFile(): Promise<string | null> {

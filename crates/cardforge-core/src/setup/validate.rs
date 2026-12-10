@@ -1148,6 +1148,8 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
 pub const MAX_PACKS: usize = 50;
 pub const MAX_CARDS_PER_PACK: u32 = 30;
 const MAX_PACK_POOL: usize = 5000;
+/// Most packs a player can be given at the start or for one match.
+pub const MAX_EARNED: u32 = 100;
 
 fn packs(p: &PackRules) -> CoreResult<()> {
     if p.packs.len() > MAX_PACKS {
@@ -1159,6 +1161,17 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         return Err(bad(format!(
             "at most {MAX_PACK_POOL} cards can need a pack to unlock"
         )));
+    }
+    let e = &p.earning;
+    if e.starting_packs > MAX_EARNED || e.per_win > MAX_EARNED || e.per_loss > MAX_EARNED {
+        return Err(bad(format!(
+            "earned packs: starting packs and packs per match are 0 to {MAX_EARNED}"
+        )));
+    }
+    if e.min_turns > 1000 {
+        return Err(bad(
+            "earned packs: the turn a match must reach is 0 to 1000",
+        ));
     }
     let mut ids = HashSet::new();
     for pack in &p.packs {
