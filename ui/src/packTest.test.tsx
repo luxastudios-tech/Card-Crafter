@@ -94,9 +94,9 @@ describe("pack test (studio)", () => {
     expect(screen.getByRole("button", { name: "Start over" })).toBeDisabled();
   });
 
-  it("opens packs into a pretend collection that carries over and can start over", async () => {
+  it("opens packs into a pretend collection that carries over from pack to pack", async () => {
     const user = userEvent.setup();
-    const view = go("#/pack-test");
+    go("#/pack-test");
     await screen.findByRole("button", { name: "Open Embers" });
 
     const pulled = [
@@ -119,14 +119,21 @@ describe("pack test (studio)", () => {
     const c2 = await openOne(user, "Tides");
     expect(mockApi.testOpenPacks).toHaveBeenLastCalledWith(after, "p2", 1);
     await user.click(within(c2).getByRole("button", { name: "Done" }));
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent("2 packs opened");
+    expect(mockApi.saveRules).not.toHaveBeenCalled();
+  }, 15000); // two openings, each waiting on the opener's real reveal timers
 
-    // Leaving and coming back keeps the test collection.
-    view.unmount();
+  it("keeps the test collection between visits, and Start over forgets it", async () => {
+    const user = userEvent.setup();
+    const kept: TestCollection = { cards: { [id("Ember Scout")]: 2 }, packsOpened: 2 };
+    localStorage.setItem(`pack-test:${projectView.summary.id}`, JSON.stringify(kept));
     go("#/pack-test");
-    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent("2 packs opened");
+    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 1} of ${cards.length} cards unlocked · 2 packs opened`);
+    expect(mockApi.testPackStatus).toHaveBeenLastCalledWith(kept);
 
     await user.click(screen.getByRole("button", { name: "Start over" }));
     await waitFor(() => expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 2} of ${cards.length} cards unlocked · 0 packs opened`));
+    expect(JSON.parse(localStorage.getItem(`pack-test:${projectView.summary.id}`)!)).toEqual({ cards: {}, packsOpened: 0 });
     expect(mockApi.saveRules).not.toHaveBeenCalled();
   });
 
