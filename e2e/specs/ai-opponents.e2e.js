@@ -46,10 +46,22 @@ async function setField(label, value) {
   const f = await field(label);
   await f.waitForDisplayed();
   await f.scrollIntoView({ block: "center" });
-  await f.click();
-  // WebDriver's setValue does not reliably fire React's change event on a filled number box.
-  await browser.keys(["Control", "a"]);
-  await browser.keys(String(value).split(""));
+  // WebDriver's setValue does not reliably fire React's change event on a
+  // filled number box, and a typed key is now and then lost: type like a
+  // user and check what the box shows, trying again if needed.
+  const want = String(value);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await f.click();
+    await browser.keys(["Control", "a"]);
+    for (const k of want.split("")) await browser.keys(k);
+    try {
+      await browser.waitUntil(async () => (await f.getValue()) === want, { timeout: 2000 });
+      return;
+    } catch {
+      // try again
+    }
+  }
+  assert.equal(await f.getValue(), want, `${label} shows ${want}`);
 }
 
 describe("CardForge AI Opponents", () => {
