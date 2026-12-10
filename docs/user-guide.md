@@ -555,6 +555,9 @@ During the match:
 - When a choice is needed (targets, "you may", "choose one"), it appears above the table.
 - **Waiting to resolve** shows the stack, and the **log** lists every event.
 - **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
+- **Undo** takes back the last action (Ctrl+Z), and **Redo** plays it again (Ctrl+Y). Undo goes back one action at a time, all the way to the start of the match. Doing something new after an undo forgets what was undone.
+- **History** lists every action so far. Click one, drag the slider or use ◀ ▶ to **look back**: the board shows exactly how the match was after that step, in whichever view you picked. Nothing can be done while looking back; **Back to now** returns, and **Continue from here** undoes everything after that step so you can try something else.
+- **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** opens one at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 

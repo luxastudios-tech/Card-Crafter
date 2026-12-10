@@ -77,6 +77,11 @@ A deck exports to a JSON file (`.cfdeck`):
 - **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card.
 - **Leader** (games with a leader rule): ★ next to a card in the collection makes it the deck's leader; the leader box shows it, its elements and which elements cards may use. "Only cards that fit the leader" filters the collection.
 - **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
+- **Deck stats** (below the check box), updated as the deck changes:
+  - **Cost curve**: how many cards cost 0, 1, 2… (10 and more share one bar), with the average. A card's cost is everything in its cost and element cost fields added up; cards whose type has no cost field (such as lands) are left out and counted under the curve. When costs are paid in more than one thing (several resources, or elements), a menu shows the curve for one of them only.
+  - **Elements**: how many cards have each element, from their element fields and their element cost; a card with several elements counts for each. Cards with none are "No element".
+  - **Card types**: how many cards of each type, when there is more than one.
+  - A game without costs or elements just shows fewer parts. The stats are worked out in the screen (`routes/DeckStats.tsx`) from the deck and the game setup; nothing is stored.
 - **Save deck**, **Duplicate**, **Export** and **Delete** (with confirmation). Leaving a deck with unsaved changes asks first.
 - **New deck** and **Import deck** at the top. With no decks, the screen offers to add the demo decks.
 

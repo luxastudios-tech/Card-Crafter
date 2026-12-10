@@ -312,6 +312,12 @@ impl Game {
         &self.def
     }
 
+    /// The shared game definition, to start another match on exactly the
+    /// same rules and cards (undo and looking back on the test bench).
+    pub fn shared_def(&self) -> Arc<GameDef> {
+        self.def.clone()
+    }
+
     /// The full state, including hidden cards. Do not show it to players.
     pub fn state(&self) -> &MatchState {
         &self.state
