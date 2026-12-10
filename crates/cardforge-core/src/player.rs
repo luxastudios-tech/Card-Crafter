@@ -162,6 +162,18 @@ pub struct PlayerDeck {
     pub missing_cards: u32,
 }
 
+/// What importing a deck file into the Player did.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerDeckImport {
+    pub deck: PlayerDeck,
+    pub matched_by_name: Vec<String>,
+    pub unmatched: Vec<String>,
+    /// The file was made for another game (its name).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_source: Option<String>,
+}
+
 /// The Player's data folder.
 #[derive(Debug, Clone)]
 pub struct Library {
@@ -712,6 +724,116 @@ impl Library {
             return Err(refuse("premade decks cannot be deleted"));
         }
         self.save_decks(game_id, &store)
+    }
+
+    /// Any deck (premade or the player's) as a deck file. Cards carry their
+    /// key in the game, so the file imports into this game after updates,
+    /// and into the CardForge project the game was published from.
+    pub fn export_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        deck_id: &str,
+    ) -> CoreResult<decks::DeckFile> {
+        let deck = self
+            .decks(game_id, project)?
+            .into_iter()
+            .find(|d| d.deck.id == deck_id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
+        let (_, key_of) = Self::card_maps(project, game_id)?;
+        let state = State::load(&project.db().conn())?;
+        let name_of = |id: &str| {
+            state
+                .cards
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.name.clone())
+                .unwrap_or_default()
+        };
+        let game = decks::DeckFileSource {
+            id: game_id.to_string(),
+            name: self.get(game_id)?.name,
+        };
+        Ok(decks::deck_file(
+            &deck.deck,
+            Some(game),
+            None,
+            name_of,
+            |id| key_of.get(id).cloned(),
+        ))
+    }
+
+    /// Import a deck file as one of the player's decks (games that allow
+    /// building decks). Cards are found by key, then by id, then by name.
+    pub fn import_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        file: &decks::DeckFile,
+    ) -> CoreResult<PlayerDeckImport> {
+        self.require_builder(game_id)?;
+        decks::check_file(file)?;
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        let state = State::load(&project.db().conn())?;
+        let live: Vec<&crate::setup::model::Card> = state
+            .cards
+            .iter()
+            .filter(|c| c.deleted_at.is_none())
+            .collect();
+        let m = decks::match_entries(file, &live, |k| by_key.get(k).cloned(), 999);
+        let other_source = match &file.game {
+            Some(g) if g.id == game_id => None,
+            Some(g) => Some(if g.name.is_empty() {
+                g.id.clone()
+            } else {
+                g.name.clone()
+            }),
+            None => file.project.as_ref().map(|p| p.name.clone()),
+        };
+        let wanted: String = file.name.trim().chars().take(MAX_DECK_NAME).collect();
+        let wanted = if wanted.is_empty() {
+            "Imported deck".to_string()
+        } else {
+            wanted
+        };
+        let taken: Vec<String> = self
+            .decks(game_id, project)?
+            .into_iter()
+            .map(|d| d.deck.name.to_lowercase())
+            .collect();
+        let mut name = wanted.clone();
+        let mut n = 1;
+        while taken.contains(&name.to_lowercase()) {
+            let suffix = if n == 1 {
+                " (copy)".to_string()
+            } else {
+                format!(" (copy {n})")
+            };
+            let room = MAX_DECK_NAME.saturating_sub(suffix.chars().count());
+            name = format!("{}{suffix}", wanted.chars().take(room).collect::<String>());
+            n += 1;
+        }
+        let deck = self.save_deck(
+            game_id,
+            project,
+            DeckInput {
+                id: None,
+                name,
+                description: file
+                    .description
+                    .chars()
+                    .take(decks::MAX_DESCRIPTION)
+                    .collect(),
+                cards: m.cards,
+                leader_id: m.leader_id,
+            },
+        )?;
+        Ok(PlayerDeckImport {
+            deck,
+            matched_by_name: m.matched_by_name,
+            unmatched: m.unmatched,
+            other_source,
+        })
     }
 
     /// Check any deck (premade or the player's) against the game's deck rules.

@@ -61,14 +61,36 @@ A deck exports to a JSON file (`.cfdeck`):
   "format": "cardforge-deck",
   "formatVersion": 1,
   "exportedWith": "CardForge 0.1.0",
+  "game": { "id": "demo.five-realms", "name": "Five Realms" },
+  "project": { "id": "6c1f…", "name": "Five Realms" },
   "name": "Fire demo deck",
   "description": "...",
-  "cards": [{ "cardId": "cf0de007-...", "name": "Ember Scout", "count": 3 }],
-  "leader": { "cardId": "cf0de007-...", "name": "Pyra, the Undying Flame", "count": 1 }
+  "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3 }],
+  "leader": { "cardId": "cf0de007-...", "key": "pyra-the-undying-flame", "name": "Pyra, the Undying Flame", "count": 1 }
 }
 ```
 
-`leader` is optional (older files have none). Importing creates a new deck. Each entry, and the leader, is matched to a card by id, then by name (ignoring case; cards in the trash are ignored). The result lists entries matched by name and entries with no matching card, which are left out. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
+`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's CardForge recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the CardForge project the deck came from; files from the Player have none. `game`, `project`, `key` and `leader` are optional, so older files still import.
+
+Importing creates a new deck. Each entry, and the leader, is matched to a card:
+
+1. by id (the same project, or the same installed copy of a game),
+2. by key, when the file names a game this project published (or has installed as an addon), or the game open in the Player,
+3. by name, ignoring case. Cards in the trash are ignored.
+
+So a deck moves both ways between a project and its published game in CardForge Player, whatever the ids. The result lists entries matched by name, entries with no matching card (left out), and `otherSource`, the name of the game or project the file was made for when it is not this one. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
+
+In CardForge Player, any deck (premade or the player's own) can be exported, and a file can be imported as one of the player's own decks in games that allow building decks.
+
+## Print sheets
+
+**Print sheets** (Deck Builder, and a deck in the Player) saves every card of the deck at its real size on printer pages, as PNG files in a folder: `<deck> - sheet 1 of 9.png`, … Existing files are never replaced.
+
+- Templates are designed at 300 dpi (a 2.5 × 3.5 in card is 750 × 1050 pixels), so each card is drawn at its template's own pixel size, and the PNG records 300 dpi. Printed at actual size (100%, not "fit to page") the cards come out at their real size.
+- Paper: US Letter or A4 (Letter is the default in the US, Canada, Mexico and a few other countries). The page turns sideways when that needs fewer pages, for example for landscape cards.
+- A gap between cards, 2 mm by default (0 to 20 mm), for cutting them apart. A 4 mm border around the page is left clear for the printer. Nine standard cards fit on a Letter or A4 page.
+- The leader comes first, then every copy of every card in deck order. Cards that are gone, have no template or are larger than the page are left out and listed.
+- The sheets are drawn by the same renderer as the editor and the table (`ui/src/render/printSheet.ts`); the core writes the files (`images::write_png_at` with a dpi, which sets the PNG's `pHYs` chunk).
 
 ## Deck Builder screen
 
@@ -77,7 +99,7 @@ A deck exports to a JSON file (`.cfdeck`):
 - **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card.
 - **Leader** (games with a leader rule): ★ next to a card in the collection makes it the deck's leader; the leader box shows it, its elements and which elements cards may use. "Only cards that fit the leader" filters the collection.
 - **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
-- **Save deck**, **Duplicate**, **Export** and **Delete** (with confirmation). Leaving a deck with unsaved changes asks first.
+- **Save deck**, **Duplicate**, **Export**, **Print sheets** and **Delete** (with confirmation). Leaving a deck with unsaved changes asks first.
 - **New deck** and **Import deck** at the top. With no decks, the screen offers to add the demo decks.
 
 ## Test bench
@@ -86,4 +108,4 @@ The test bench and the game table pick a saved deck for each player, and show ea
 
 ## App commands
 
-`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`.
+`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck` and `write_png` with the same names.

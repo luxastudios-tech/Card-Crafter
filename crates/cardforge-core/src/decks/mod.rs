@@ -954,8 +954,9 @@ pub fn check_deck(project: &Project, id: &str) -> CoreResult<DeckReport> {
 
 // ------------------------------------------------------------------ files
 
-/// A deck as a file to share. Card names travel with the ids so a deck can
-/// be imported into a project whose cards have other ids.
+/// A deck as a file to share. Card names, and the cards' keys in the
+/// published game, travel with the ids, so a deck can be imported into a
+/// project or installed game whose cards have other ids.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeckFile {
@@ -963,6 +964,13 @@ pub struct DeckFile {
     pub format_version: u32,
     #[serde(default)]
     pub exported_with: String,
+    /// The published game the deck was made for (projects that were
+    /// published, and the Player). Cards then carry their `key` in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<DeckFileSource>,
+    /// The project the deck was exported from (CardForge only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<DeckFileSource>,
     pub name: String,
     #[serde(default)]
     pub description: String,
@@ -972,14 +980,78 @@ pub struct DeckFile {
     pub leader: Option<DeckFileEntry>,
 }
 
+/// Where a deck file came from: an id and a name to show.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckFileSource {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeckFileEntry {
     #[serde(default)]
     pub card_id: Option<String>,
+    /// The card's stable key in the published game (`game`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     #[serde(default)]
     pub name: String,
     pub count: u32,
+}
+
+/// Build a deck file. `name_of` and `key_of` look a card id up.
+pub fn deck_file(
+    deck: &Deck,
+    game: Option<DeckFileSource>,
+    project: Option<DeckFileSource>,
+    name_of: impl Fn(&str) -> String,
+    key_of: impl Fn(&str) -> Option<String>,
+) -> DeckFile {
+    let entry = |id: &str, count: u32| DeckFileEntry {
+        card_id: Some(id.to_string()),
+        key: key_of(id),
+        name: name_of(id),
+        count,
+    };
+    DeckFile {
+        format: DECK_FILE_FORMAT.into(),
+        format_version: DECK_FILE_VERSION,
+        exported_with: format!("CardForge {}", env!("CARGO_PKG_VERSION")),
+        game,
+        project,
+        name: deck.name.clone(),
+        description: deck.description.clone(),
+        cards: deck
+            .cards
+            .iter()
+            .map(|e| entry(&e.card_id, e.count))
+            .collect(),
+        leader: deck.leader_id.as_deref().map(|id| entry(id, 1)),
+    }
+}
+
+/// Card keys in a published game, by card id: what the project recorded
+/// when it published the game, or what an installed game recorded.
+pub(crate) fn card_keys(project: &Project, game_id: &str) -> CoreResult<BTreeMap<String, String>> {
+    let conn = project.db().conn();
+    let mut out = BTreeMap::new();
+    for sql in [
+        "SELECT item_id, item_key FROM addon_export_keys WHERE addon_id = ?1 AND kind = 'card'",
+        "SELECT item_id, item_key FROM addon_items WHERE addon_id = ?1 AND kind = 'card'",
+    ] {
+        let mut st = conn.prepare(sql)?;
+        let rows = st.query_map([game_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        for r in rows {
+            let (id, key) = r?;
+            out.entry(id).or_insert(key);
+        }
+    }
+    Ok(out)
 }
 
 pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
@@ -993,27 +1065,28 @@ pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
             .map(|c| c.name.clone())
             .unwrap_or_default()
     };
-    Ok(DeckFile {
-        format: DECK_FILE_FORMAT.into(),
-        format_version: DECK_FILE_VERSION,
-        exported_with: format!("CardForge {}", env!("CARGO_PKG_VERSION")),
-        name: deck.name,
-        description: deck.description,
-        cards: deck
-            .cards
-            .iter()
-            .map(|e| DeckFileEntry {
-                card_id: Some(e.card_id.clone()),
-                name: name_of(&e.card_id),
-                count: e.count,
-            })
-            .collect(),
-        leader: deck.leader_id.as_ref().map(|id| DeckFileEntry {
-            card_id: Some(id.clone()),
-            name: name_of(id),
-            count: 1,
-        }),
-    })
+    // A published project names its game, so the Player can match its cards.
+    let (game, keys) = match crate::publish::published_game(project) {
+        Some((gid, gname)) => {
+            let keys = card_keys(project, &gid)?;
+            (
+                Some(DeckFileSource {
+                    id: gid,
+                    name: gname,
+                }),
+                keys,
+            )
+        }
+        None => (None, BTreeMap::new()),
+    };
+    let m = project.manifest();
+    let source = DeckFileSource {
+        id: m.id.clone(),
+        name: m.name.clone(),
+    };
+    Ok(deck_file(&deck, game, Some(source), name_of, |cid| {
+        keys.get(cid).cloned()
+    }))
 }
 
 /// What an import did. Unmatched entries are left out of the deck.
@@ -1021,15 +1094,18 @@ pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
 #[serde(rename_all = "camelCase")]
 pub struct DeckImport {
     pub deck: Deck,
-    /// Entries matched by name because the id was not in the project.
+    /// Entries matched by name because neither the id nor the key was found.
     pub matched_by_name: Vec<String>,
     /// Entries with no card in the project, by name (or id).
     pub unmatched: Vec<String>,
+    /// The file was made for another game or project (its name), so cards
+    /// were matched by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_source: Option<String>,
 }
 
-/// Import a deck file as a new deck. Cards are found by id, then by name
-/// (case-insensitive, cards in the trash ignored). A taken name gets "(copy)".
-pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
+/// Refuse files that are not deck files this version can read.
+pub fn check_file(file: &DeckFile) -> CoreResult<()> {
     if file.format != DECK_FILE_FORMAT {
         return Err(CoreError::Validation(format!(
             "this is not a CardForge deck file (format \"{}\")",
@@ -1047,80 +1123,126 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
             "this deck file lists too many cards".into(),
         ));
     }
+    Ok(())
+}
+
+/// A deck file's cards matched to card ids.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MatchedDeck {
+    pub cards: Vec<DeckEntry>,
+    pub leader_id: Option<String>,
+    pub matched_by_name: Vec<String>,
+    pub unmatched: Vec<String>,
+}
+
+/// Match a deck file's entries to `live` cards: by id, then by key (with
+/// `id_of_key`), then by name (ignoring case). Counts are merged and capped
+/// at `max_count`.
+pub fn match_entries(
+    file: &DeckFile,
+    live: &[&Card],
+    id_of_key: impl Fn(&str) -> Option<String>,
+    max_count: u32,
+) -> MatchedDeck {
+    let mut out = MatchedDeck::default();
+    let mut find = |e: &DeckFileEntry| -> Option<String> {
+        if let Some(c) = e
+            .card_id
+            .as_ref()
+            .and_then(|id| live.iter().find(|c| c.id == *id))
+        {
+            return Some(c.id.clone());
+        }
+        if let Some(id) = e.key.as_deref().and_then(&id_of_key) {
+            if live.iter().any(|c| c.id == id) {
+                return Some(id);
+            }
+        }
+        let name = e.name.trim();
+        if let Some(c) = live
+            .iter()
+            .find(|c| !name.is_empty() && c.name.eq_ignore_ascii_case(name))
+        {
+            out.matched_by_name.push(e.name.clone());
+            return Some(c.id.clone());
+        }
+        out.unmatched.push(if e.name.is_empty() {
+            e.key
+                .clone()
+                .or_else(|| e.card_id.clone())
+                .unwrap_or_default()
+        } else {
+            e.name.clone()
+        });
+        None
+    };
+    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+    let mut order: Vec<String> = vec![];
+    let mut found = vec![];
+    for e in &file.cards {
+        if let Some(id) = find(e) {
+            found.push((id, e.count));
+        }
+    }
+    let leader_id = file.leader.as_ref().and_then(&mut find);
+    for (id, count) in found {
+        if count == 0 {
+            continue;
+        }
+        if !counts.contains_key(&id) {
+            order.push(id.clone());
+        }
+        let n = counts.entry(id).or_insert(0);
+        *n = n.saturating_add(count).min(max_count);
+    }
+    out.cards = order
+        .into_iter()
+        .map(|id| DeckEntry {
+            count: counts[&id],
+            card_id: id,
+        })
+        .collect();
+    out.leader_id = leader_id;
+    out
+}
+
+/// Import a deck file as a new deck. Cards are found by id, then by their
+/// key in the published game, then by name (case-insensitive, cards in the
+/// trash ignored). A taken name gets "(copy)".
+pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
+    check_file(file)?;
     let state = State::load(&project.db().conn())?;
     let live: Vec<&Card> = state
         .cards
         .iter()
         .filter(|c| c.deleted_at.is_none())
         .collect();
-    let mut cards: BTreeMap<String, u32> = BTreeMap::new();
-    let mut order: Vec<String> = vec![];
-    let (mut by_name, mut unmatched) = (vec![], vec![]);
-    for e in &file.cards {
-        let by_id = e
-            .card_id
-            .as_ref()
-            .and_then(|id| live.iter().find(|c| c.id == *id));
-        let found = match by_id {
-            Some(c) => Some(*c),
-            None => {
-                let c = live
-                    .iter()
-                    .find(|c| {
-                        !e.name.trim().is_empty() && c.name.eq_ignore_ascii_case(e.name.trim())
-                    })
-                    .copied();
-                if c.is_some() {
-                    by_name.push(e.name.clone());
-                }
-                c
-            }
-        };
-        match found {
-            Some(c) if e.count > 0 => {
-                if !cards.contains_key(&c.id) {
-                    order.push(c.id.clone());
-                }
-                *cards.entry(c.id.clone()).or_insert(0) += e.count.min(MAX_COUNT);
-            }
-            Some(_) => {}
-            None => unmatched.push(if e.name.is_empty() {
-                e.card_id.clone().unwrap_or_default()
+    // Keys of the file's game, as this project knows them (it published the
+    // game, or has it installed).
+    let by_key: BTreeMap<String, String> = match &file.game {
+        Some(g) => card_keys(project, &g.id)?
+            .into_iter()
+            .map(|(id, key)| (key, id))
+            .collect(),
+        None => BTreeMap::new(),
+    };
+    let m = match_entries(file, &live, |k| by_key.get(k).cloned(), MAX_COUNT);
+    let same_project = file
+        .project
+        .as_ref()
+        .is_some_and(|p| p.id == project.manifest().id);
+    let same_game = file.game.is_some() && !by_key.is_empty();
+    let other_source = if same_project || same_game {
+        None
+    } else {
+        file.game.as_ref().or(file.project.as_ref()).map(|s| {
+            if s.name.is_empty() {
+                s.id.clone()
             } else {
-                e.name.clone()
-            }),
-        }
-    }
-    let leader_id = file.leader.as_ref().and_then(|e| {
-        let found = e
-            .card_id
-            .as_ref()
-            .and_then(|id| live.iter().find(|c| c.id == *id))
-            .or_else(|| {
-                let c = live.iter().find(|c| {
-                    !e.name.trim().is_empty() && c.name.eq_ignore_ascii_case(e.name.trim())
-                });
-                if c.is_some() {
-                    by_name.push(e.name.clone());
-                }
-                c
-            });
-        if found.is_none() {
-            unmatched.push(if e.name.is_empty() {
-                e.card_id.clone().unwrap_or_default()
-            } else {
-                e.name.clone()
-            });
-        }
-        found.map(|c| c.id.clone())
-    });
-    let entries: Vec<DeckEntry> = order
-        .into_iter()
-        .map(|id| DeckEntry {
-            count: cards[&id].min(MAX_COUNT),
-            card_id: id,
+                s.name.clone()
+            }
         })
-        .collect();
+    };
     let deck = project.db().with_transaction(|tx| {
         let wanted: String = file.name.trim().chars().take(MAX_NAME).collect();
         let wanted = if wanted.is_empty() {
@@ -1140,16 +1262,17 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 id: None,
                 name,
                 description,
-                cards: entries,
-                leader_id,
+                cards: m.cards,
+                leader_id: m.leader_id,
             },
             false,
         )
     })?;
     Ok(DeckImport {
         deck,
-        matched_by_name: by_name,
-        unmatched,
+        matched_by_name: m.matched_by_name,
+        unmatched: m.unmatched,
+        other_source,
     })
 }
 
@@ -1158,8 +1281,12 @@ const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Export a deck to a file (`.cfdeck`, JSON).
 pub fn export_to(project: &Project, id: &str, dest: &Path) -> CoreResult<()> {
-    let file = export(project, id)?;
-    let bytes = serde_json::to_vec_pretty(&file).map_err(|e| CoreError::Other(e.to_string()))?;
+    write_file(&export(project, id)?, dest)
+}
+
+/// Write a deck file (`.cfdeck`, JSON).
+pub fn write_file(file: &DeckFile, dest: &Path) -> CoreResult<()> {
+    let bytes = serde_json::to_vec_pretty(file).map_err(|e| CoreError::Other(e.to_string()))?;
     atomic_write(dest, &bytes)
 }
 

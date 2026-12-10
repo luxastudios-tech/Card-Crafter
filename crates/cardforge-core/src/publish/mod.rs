@@ -91,6 +91,21 @@ fn load_settings(project: &Project) -> PublishSettings {
     }
 }
 
+/// The game this project was last published as (id and name), if it was
+/// ever published. Deck files name it so the Player can match cards by key.
+pub(crate) fn published_game(project: &Project) -> Option<(String, String)> {
+    let s = load_settings(project);
+    if s.game_id.is_empty() || s.last_version.is_none() {
+        return None;
+    }
+    let name = if s.request.name.trim().is_empty() {
+        project.manifest().name.clone()
+    } else {
+        s.request.name.clone()
+    };
+    Some((s.game_id, name))
+}
+
 /// The Publish screen's starting point.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

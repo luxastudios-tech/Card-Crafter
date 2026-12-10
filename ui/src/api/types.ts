@@ -1601,6 +1601,8 @@ export interface DeckImport {
   deck: Deck;
   matchedByName: string[];
   unmatched: string[];
+  /** The file was made for another game or project (its name): cards were matched by name. */
+  otherSource?: string;
 }
 
 // ---- Addon export ----
