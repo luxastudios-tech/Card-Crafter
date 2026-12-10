@@ -582,7 +582,8 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .pack-burst-bit { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 2px; background: #fff3bf; box-shadow: 0 0 8px var(--burst);
   animation: pack-bit .8s ease-out forwards; }
 @keyframes pack-bit { from { transform: rotate(var(--a)) translateX(0) scale(1); opacity: 1; } to { transform: rotate(var(--a)) translateX(170px) scale(.3); opacity: 0; } }
-.pack-reveal-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pack-reveal-group { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-bottom: 14px; }
+.pack-reveal.fx .pack-reveal-cards { row-gap: 24px; }
 .pack-reveal-label { color: rgba(255,255,255,.7); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; }
 .pack-flip { position: relative; }
 .pack-flip.glow .pack-flip-front { animation: pack-card-glow 1.4s ease-out; border-radius: 8px; }
@@ -590,7 +591,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .pack-flip.glow.flipped .pack-flip-front { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--glow) 60%, transparent); }
 .pack-flip.special { z-index: 2; animation: pack-deal .45s ease-out both, pack-pulse .6s .3s ease-out; }
 @keyframes pack-pulse { 50% { transform: scale(1.08); } }
-.pack-rays { position: absolute; left: 50%; top: 50%; width: 260%; aspect-ratio: 1; translate: -50% -50%; z-index: -1; pointer-events: none; border-radius: 50%;
+.pack-rays { position: absolute; left: 50%; top: 50%; width: 190%; aspect-ratio: 1; translate: -50% -50%; z-index: -1; pointer-events: none; border-radius: 50%;
   background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 70%, transparent) 0deg 8deg, transparent 8deg 22deg);
   mask-image: radial-gradient(circle, #000 15%, transparent 65%); -webkit-mask-image: radial-gradient(circle, #000 15%, transparent 65%); animation: pack-rays 6s linear infinite, pack-rays-in .6s ease-out; }
 @keyframes pack-rays { to { rotate: 360deg; } }
@@ -600,3 +601,4 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 @media (prefers-reduced-motion: reduce) {
   .pack-stage.fx.tearing, .pack-spark, .pack-rays, .pack-flip.special { animation: none; }
 }
+.pack-stage.opening .pack-behind { animation: pack-drop .6s .05s ease-in forwards; }
