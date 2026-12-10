@@ -1904,10 +1904,13 @@ impl<'a> Thinker<'a> {
             .collect();
         let mut v = self.side(s, self.me, false);
         if !opponents.is_empty() {
-            let share = 1.0 / opponents.len() as f64;
-            for q in opponents {
-                v -= share * self.side(s, q, true);
-            }
+            // With several opponents, the one closest to winning matters
+            // most: half the average, half the leader, so it keeps the
+            // leader in check rather than spreading its attacks evenly.
+            let sides: Vec<f64> = opponents.iter().map(|&q| self.side(s, q, true)).collect();
+            let mean = sides.iter().sum::<f64>() / sides.len() as f64;
+            let lead = sides.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            v -= 0.5 * mean + 0.5 * lead;
         }
         v
     }

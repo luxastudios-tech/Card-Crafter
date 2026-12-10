@@ -276,7 +276,7 @@ fn it_plays_for_a_different_win_condition() {
 /// life. Whoever first has 6 Points wins; you may play one card a turn.
 /// "Gem" gives you 2 Points, "Thief" takes 1 from your opponent, "Dud" does
 /// nothing.
-fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
+fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 4]) {
     use cardforge_core::setup::model::SetupKind;
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
@@ -338,6 +338,17 @@ fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
     let gem = card("Gem", Some(ability("a0000000-0000-4000-8000-000000000001", "controller", "add", 2)));
     let thief = card("Thief", Some(ability("a0000000-0000-4000-8000-000000000002", "opponent", "subtract", 1)));
     let dud = card("Dud", None);
+    // Takes 2 Points from one opponent the player picks.
+    let pickpocket = card(
+        "Pickpocket",
+        Some(json!([{
+            "abilityVersion": 1, "id": "a0000000-0000-4000-8000-000000000004", "name": "Pick a pocket",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "victim", "kind": "player", "player": "opponent"}],
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": "victim",
+                        "params": {"resource": points.id, "amount": 2, "mode": "subtract"}}]
+        }])),
+    );
     // Never dealt in a deck: only here to see that the AI reads drawbacks.
     card(
         "Leech",
@@ -351,12 +362,12 @@ fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 3]) {
     let state = State::load(&p.db().conn()).unwrap();
     let def = Arc::new(GameDef::from_state(&state).unwrap());
     drop(p);
-    (dir, def, [gem, thief, dud])
+    (dir, def, [gem, thief, dud, pickpocket])
 }
 
 #[test]
 fn it_learns_a_game_unlike_the_demo() {
-    let (_dir, def, [gem, thief, dud]) = points_race(2);
+    let (_dir, def, [gem, thief, dud, _]) = points_race(2);
     let p = AiProfile::study(&def, &[vec![gem.clone()], vec![]]);
     assert!(p.summary.iter().any(|l| l.contains("Reach 6 Points")), "{:?}", p.summary);
     // Losing your own points every turn is a drawback; taking the
@@ -409,7 +420,7 @@ fn it_learns_a_game_unlike_the_demo() {
 /// race ends with one winner.
 #[test]
 fn three_computer_players_finish_a_points_race() {
-    let (_dir, def, [gem, thief, dud]) = points_race(3);
+    let (_dir, def, [gem, thief, dud, _]) = points_race(3);
     // A Thief takes a point from every opponent here, so a deck full of
     // them never lets anyone reach 6: two will do.
     let mut deck = vec![thief.clone(), thief.clone()];
@@ -452,6 +463,46 @@ fn three_computer_players_finish_a_points_race() {
     match &g.state().status {
         Status::Finished { winners, .. } => assert_eq!(winners.len(), 1, "{winners:?}"),
         s => panic!("no winner by turn {}: {s:?}", g.state().turn),
+    }
+}
+
+/// With several opponents it holds back the one closest to winning: a
+/// card that takes Points from one opponent goes to the leader.
+#[test]
+fn it_targets_the_leading_opponent() {
+    let (_dir, def, [gem, _, dud, pickpocket]) = points_race(3);
+    let deck = |first: &str| {
+        let mut d = vec![first.to_string()];
+        d.extend(std::iter::repeat_n(dud.clone(), 10));
+        d
+    };
+    let setup = MatchSetup {
+        seed: 3,
+        decks: vec![vec![pickpocket.clone(); 8], deck(&gem), deck(&gem)],
+        first_player: Some(0),
+        developer_mode: true,
+        seats: vec![],
+        always_ask: false,
+        leaders: vec![],
+    };
+    for (leader, other) in [(1usize, 2usize), (2, 1)] {
+        let mut g = Game::new(def.clone(), setup.clone()).unwrap();
+        let points = def.resources[0].id.clone();
+        g.apply(0, Command::AdjustResource { player: leader, resource: points.clone(), amount: 5 }).unwrap();
+        g.apply(0, Command::AdjustResource { player: other, resource: points.clone(), amount: 2 }).unwrap();
+        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Medium, &setup.decks) };
+        for _ in 0..6 {
+            if !ai.to_act(g.state()) {
+                break;
+            }
+            let mv = ai.choose(&g).unwrap();
+            if mv.command == Command::EndTurn {
+                break;
+            }
+            g.apply(0, mv.command).unwrap();
+        }
+        let p = |q: usize| g.state().players[q].resources[&points];
+        assert_eq!((p(leader), p(other)), (3, 2), "took from the leader, Player {}", leader + 1);
     }
 }
 
