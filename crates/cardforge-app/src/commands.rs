@@ -791,6 +791,24 @@ pub fn get_setup(state: State<'_, AppState>) -> Cmd<SetupSnapshot> {
     state.with_project(|p| setup::snapshot(p.db()))
 }
 
+/// The AI Opponents screen's preview of an opponent's settings: the plan in
+/// words, the goals read from the rules and the problems it can see.
+#[tauri::command]
+pub fn preview_ai_opponent(
+    state: State<'_, AppState>,
+    name: String,
+    data: serde_json::Value,
+) -> Cmd<cardforge_core::engine::ai::OpponentPreview> {
+    let reg = registry(&state)?;
+    state.with_project(|p| {
+        let data: cardforge_core::setup::opponents::AiOpponentData = serde_json::from_value(data)
+            .map_err(|e| CoreError::Validation(format!("the opponent's settings could not be read: {e}")))?;
+        let def = cardforge_core::engine::bench::game_def(p, &reg)?;
+        let decks = cardforge_core::decks::list(p.db())?;
+        Ok(cardforge_core::engine::ai::preview(&def, &name, &data, &|id| decks.iter().any(|d| d.id == id)))
+    })
+}
+
 #[tauri::command]
 pub fn save_setup_item(
     state: State<'_, AppState>,

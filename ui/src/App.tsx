@@ -9,6 +9,8 @@ import { CardPacks } from "./routes/CardPacks";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
+import { AiOpponents } from "./routes/AiOpponents";
+import { AiOpponentEditor } from "./routes/AiOpponentEditor";
 import { ExportAddon } from "./routes/ExportAddon";
 import { Publish } from "./routes/Publish";
 import { TestBench } from "./routes/TestBench";
@@ -100,6 +102,8 @@ function Shell() {
               <Route path="/packs" element={<CardPacks />} />
               <Route path="/decks" element={<DeckBuilder />} />
               <Route path="/decks/:id" element={<DeckBuilder />} />
+              <Route path="/opponents" element={<AiOpponents />} />
+              <Route path="/opponents/:id" element={<AiOpponentEditor />} />
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />

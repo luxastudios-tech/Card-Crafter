@@ -29,8 +29,9 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, asAiLevel, useComputerTurns } from "../table/computer";
-import type { AiLevel } from "../api/types";
+import { ComputerStatus, ComputerStudy, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import type { OpponentData, SeatChoice } from "../opponents/model";
+import type { SetupItem } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 interface SavedSetup {
@@ -40,12 +41,11 @@ interface SavedSetup {
   firstPlayer: string;
   /** Developer testing: start even when a deck breaks the deck rules. */
   allowInvalid: boolean;
-  /** The computer plays each seat at this level; empty: you do. */
-  computer: [AiLevel | "", AiLevel | ""];
+  /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
+  computer: [SeatChoice, SeatChoice];
 }
 
 const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
-const asLevel = asAiLevel;
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -54,7 +54,7 @@ function loadSetup(projectId: string): SavedSetup {
     if (!raw) return EMPTY_SETUP;
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
-    const computer: [AiLevel | "", AiLevel | ""] = Array.isArray(s.computer) ? [asLevel(s.computer[0]), asLevel(s.computer[1])] : ["", ""];
+    const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
   } catch {
     return EMPTY_SETUP;
@@ -893,8 +893,9 @@ export function TestBench() {
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
       const s = await api.getSetup();
       setSnap(s);
-      const seats = setup.computer.some((x) => x) ? setup.computer.map((ai) => (ai ? { ai } : {})) : [];
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats }, viewer);
+      const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
+      const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
   const restart = () =>
     run(async () => {
@@ -1039,7 +1040,16 @@ export function TestBench() {
                 key={i}
                 label={`${playerName(i)} is played by`}
                 value={setup.computer[i]}
-                onChange={(v) => saveSetup({ ...setup, computer: (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [AiLevel | "", AiLevel | ""] })}
+                opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
+                showHidden
+                nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
+                deckName={(id) => decks.find((d) => d.id === id)?.name}
+                onChange={(v, o) => {
+                  const computer = (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [SeatChoice, SeatChoice];
+                  const deck = opponentDeck(o);
+                  const deckIds = deck && decks.some((d) => d.id === deck) ? ((i === 0 ? [deck, setup.deckIds[1]] : [setup.deckIds[0], deck]) as [string, string]) : setup.deckIds;
+                  saveSetup({ ...setup, computer, deckIds });
+                }}
               />
             ))}
             <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>

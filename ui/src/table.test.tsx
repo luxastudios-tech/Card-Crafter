@@ -361,6 +361,30 @@ describe("playing against the computer", () => {
     expect(screen.getByLabelText("Player 2 is played by")).toHaveValue("normal");
   });
 
+  it("lets a creator-made opponent play Player 2", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents.find((o) => o.name === "Fire Devotee")!;
+    const bot = snap.aiOpponents.find((o) => o.name === "Tutorial Bot")!;
+    mockApi.getSetup.mockResolvedValue({ ...snap, aiOpponents: [devotee, { ...bot, data: { ...bot.data, hidden: true } }] });
+    mockApi.startTableMatch.mockResolvedValue(bench(seen(0)));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    const picker = screen.getByLabelText("Player 2 is played by");
+    // Hidden opponents are only for the test bench.
+    expect(within(picker).queryByRole("option", { name: /Tutorial Bot/ })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    await user.selectOptions(picker, `opp:${devotee.id}`);
+    expect(screen.getByText(/A themed boss devoted to Fire/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Player 2 name")).toHaveAttribute("placeholder", "Fire Devotee");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    const sent = mockApi.startTableMatch.mock.lastCall![0];
+    expect(sent.opponents).toEqual([null, devotee.id]);
+    expect(sent.seats ?? []).not.toContainEqual(expect.objectContaining({ ai: expect.anything() }));
+    expect(JSON.parse(localStorage.getItem("table-setup:p1")!).computer).toBe(`opp:${devotee.id}`);
+  });
+
   it("names a creator-made opponent in the status line", async () => {
     const ai = [{ player: 1, level: "normal" as const, name: "Fire Devotee", study: ["Plays to win."] }];
     mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true });

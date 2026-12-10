@@ -593,6 +593,25 @@ A computer player moves on its own, and a status line shows its last move. **Pau
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 
+### Computer opponents of your own
+
+**AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
+
+The editor has these sections. Anything you leave alone comes from the base skill.
+
+- **Identity**: the name and description players see, and **Hide from players** (only the test bench lists a hidden opponent).
+- **Base skill**: Easy or Normal.
+- **Winning**: play to win; play for its own goals but take a win when it's there; ignore the win; or avoid winning (for tutorials and sparring partners). **Avoid losing** keeps it defending, and you can say how much the win matters next to its own goals.
+- **Goals**: the goals it read from your rules (each can be made more or less important, or turned off), and goals of its own, such as "Reach 30 Health", "Keep the opponent's Health at or below 10" or "Have 3 Units in its Field", optionally only between certain rounds.
+- **Staged goals**: a target that rises over the match, such as 30 Health by round 5 and then 100 by round 20, with what to do if a checkpoint is missed and after the last one (including switching to playing to win).
+- **Mistakes**: how often it picks a weaker move and how much weaker, fewer when losing, and never a mistake that throws the game away.
+- **Handicaps**: extra resources, element pool and cards at the start and on each of its turns (optionally from a later round).
+- **Deck**: let the player choose its deck (with an optional suggested deck), or always play one deck.
+
+The panel on the right, **How it plays**, sums up the opponent in words as you change it and lists anything that looks wrong, such as a checkpoint above a resource's maximum or a deck that no longer exists. Changes are kept until you press **Save**.
+
+To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
+
 ---
 
 ## 15. The table designer
@@ -618,7 +637,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 **Game Studio** plays your game the way players will, on the table you designed.
 
 - **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
-- **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
+- **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
 Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.

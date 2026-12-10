@@ -22,7 +22,7 @@ use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
 use crate::setup::opponents::{
-    AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, GoalKind, GoalTarget, IfMissed,
+    AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget, IfMissed,
     MulliganStyle, OpponentSnapshot, ReplyThinking, RoundCount, StagedGoal, WinIntent,
 };
 use crate::setup::model::{
@@ -3039,6 +3039,14 @@ fn matching_cards(def: &GameDef, f: &CardFilter) -> HashSet<String> {
 fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     let mut out = vec![];
     let res = |r: &str| def.resource_name(r);
+    out.push(format!(
+        "Starts from {}{}.",
+        match d.base {
+            BaseSkill::Easy => "Easy",
+            BaseSkill::Normal => "Normal",
+        },
+        if d.thinking.reply == Some(ReplyThinking::Full) { ", thinking about your reply in full" } else { "" }
+    ));
     out.push(match d.win {
         WinIntent::PlayToWin => "Plays to win.".to_string(),
         WinIntent::GoalsFirst => "Plays for its own goals first, but takes a win when it is there.".into(),
@@ -3103,7 +3111,49 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     if p.set.blunder == 0.0 && p.set.noise == 0.0 && p.set.temperature == 0.0 {
         out.push("Makes no mistakes.".into());
     }
+    if let Some(h) = handicap_words(def, &d.handicap) {
+        out.push(h);
+    }
     out
+}
+
+/// A handicap in words ("Handicap: +5 Health and 2 extra cards at the
+/// start; +1 Energy each turn from round 3."), or `None` without one.
+pub fn handicap_words(def: &GameDef, h: &crate::setup::opponents::Handicap) -> Option<String> {
+    let amounts = |res: &BTreeMap<String, i64>, pools: &BTreeMap<String, i64>, cards: u32, card_word: &str| -> Vec<String> {
+        let mut v: Vec<String> = res
+            .iter()
+            .filter(|(_, n)| **n != 0)
+            .map(|(r, n)| format!("{n:+} {}", def.resource_name(r)))
+            .collect();
+        v.extend(
+            pools
+                .iter()
+                .filter(|(_, n)| **n != 0)
+                .map(|(e, n)| format!("{n:+} {} in the pool", def.element_name(e))),
+        );
+        if cards > 0 {
+            v.push(format!("{cards} extra card{}{card_word}", if cards == 1 { "" } else { "s" }));
+        }
+        v
+    };
+    let start = amounts(&h.start, &h.start_pools, h.start_cards, "");
+    let turn = amounts(&h.per_turn, &h.per_turn_pools, h.cards_per_turn, " drawn");
+    if start.is_empty() && turn.is_empty() {
+        return None;
+    }
+    let mut parts = vec![];
+    if !start.is_empty() {
+        parts.push(format!("{} at the start", start.join(", ")));
+    }
+    if !turn.is_empty() {
+        let from = match h.from_round {
+            Some(r) if r > 1 => format!(" from round {r}"),
+            _ => String::new(),
+        };
+        parts.push(format!("{} each turn{from}", turn.join(", ")));
+    }
+    Some(format!("Handicap: {}.", parts.join("; ")))
 }
 
 /// What a win is worth to the AI right now.
@@ -3123,4 +3173,122 @@ struct Mode {
     on_win: OnWin,
     /// A staged goal switched it to playing to win.
     switched: bool,
+}
+
+// ---------------------------------------------------------------- preview
+
+/// A goal read from the rules, as the AI Opponents screen lists it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleGoalInfo {
+    /// The key a `RuleGoalTweak` names.
+    pub key: String,
+    pub label: String,
+}
+
+/// What the AI Opponents screen shows beside the editor: the plan in
+/// words, the goals read from the rules, and problems it can see.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpponentPreview {
+    pub summary: Vec<String>,
+    pub rule_goals: Vec<RuleGoalInfo>,
+    pub warnings: Vec<String>,
+}
+
+/// Preview an opponent's settings on this game (without decks: what it
+/// reads from cards depends on the decks of the match). `deck_exists`
+/// says whether a saved deck id exists.
+pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &dyn Fn(&str) -> bool) -> OpponentPreview {
+    let profile = AiProfile::study(def, &[]);
+    let o = OpponentSnapshot { id: String::new(), name: name.to_string(), data: data.clone() };
+    let plan = Plan::for_opponent(def, &o, &profile);
+    let keys = profile.goal_keys();
+    let rule_goals: Vec<RuleGoalInfo> = profile
+        .goals
+        .iter()
+        .zip(&keys)
+        .map(|(g, key)| RuleGoalInfo {
+            key: key.clone(),
+            label: match g {
+                Goal::KeepAbove { resource, value, .. } => format!(
+                    "Keep its {} above {value}, and bring the opponent's down to it",
+                    def.resource_name(resource)
+                ),
+                Goal::Reach { resource, value, .. } => format!("Reach {value} {} first", def.resource_name(resource)),
+                Goal::KeepCards { zone } => format!("Keep cards in its {} to draw", def.zone_name(zone)),
+                Goal::Lead { resource, turns } => {
+                    format!("Have the most {} when turn {turns} is reached", def.resource_name(resource))
+                }
+                Goal::Condition { win: true, .. } => "Meet the rules' custom win condition".into(),
+                Goal::Condition { win: false, .. } => "Avoid the rules' custom loss condition".into(),
+            },
+        })
+        .collect();
+    let mut warnings = vec![];
+    for t in &data.rule_goals {
+        if !keys.contains(&t.key) {
+            warnings.push(format!("It changes a goal from the rules that no longer exists ({}); remove that change.", t.key));
+        }
+    }
+    let own = !data.goals.is_empty() || !data.staged.is_empty();
+    match data.win {
+        WinIntent::GoalsFirst | WinIntent::IgnoreWin if !own => warnings.push(
+            "It plays for its own goals but has none yet, so it only builds up its side of the table. Add a goal or a staged goal.".into(),
+        ),
+        WinIntent::AvoidWin => warnings.push(
+            "It avoids winning, so the match ends only when the other player wins or another rule ends it (such as running out of cards).".into(),
+        ),
+        _ => {}
+    }
+    if data.win == WinIntent::PlayToWin && !keys.is_empty() && plan.rule_weights.iter().all(|w| *w == 0.0) {
+        warnings.push("Every goal from the rules is turned off, so it plays only for its own goals and board strength.".into());
+    }
+    if keys.is_empty() {
+        warnings.push("The game has no win condition the computer can read; it plays for its own goals and board strength.".into());
+    }
+    for g in &data.staged {
+        let Some(r) = def.resource(&g.resource_id) else { continue };
+        let rn = def.resource_name(&g.resource_id);
+        for c in &g.checkpoints {
+            if r.data.max_value.is_some_and(|m| c.value > m) {
+                warnings.push(format!(
+                    "{} {rn} by round {} is above {rn}'s maximum ({}), so it can never be met.",
+                    c.value,
+                    c.round,
+                    r.data.max_value.unwrap_or_default()
+                ));
+            }
+            if c.value < r.data.min_value {
+                warnings.push(format!(
+                    "{} {rn} by round {} is below {rn}'s minimum ({}), so it can never be met.",
+                    c.value, c.round, r.data.min_value
+                ));
+            }
+        }
+    }
+    for g in &data.goals {
+        if let GoalKind::Reach { resource_id, value } | GoalKind::KeepAbove { resource_id, value } = &g.kind {
+            if let Some(r) = def.resource(resource_id) {
+                if r.data.max_value.is_some_and(|m| *value > m) {
+                    warnings.push(format!(
+                        "A goal asks for {value} {}, above its maximum ({}).",
+                        def.resource_name(resource_id),
+                        r.data.max_value.unwrap_or_default()
+                    ));
+                }
+            }
+        }
+    }
+    if let DeckChoice::Always { deck_id } = &data.deck {
+        if !deck_exists(deck_id) {
+            warnings.push("The deck it always plays no longer exists; pick another.".into());
+        }
+    }
+    if let Some(d) = &data.suggested_deck_id {
+        if data.deck == DeckChoice::PlayerChooses && !deck_exists(d) {
+            warnings.push("Its suggested deck no longer exists.".into());
+        }
+    }
+    OpponentPreview { summary: plan.summary.clone(), rule_goals, warnings }
 }

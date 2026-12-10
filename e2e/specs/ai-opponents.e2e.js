@@ -1,0 +1,127 @@
+// AI Opponents: build a "Super Healer" opponent in its own section (staged
+// Health goals and a head start), then pick it in the test bench and start
+// a match against it.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+async function snap(name) {
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  await browser.saveScreenshot(path.join(dir, `${name}.png`));
+}
+
+const nav = (label) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        await (await $(`nav[aria-label="Main"]`).$(`a=${label}`)).click();
+        return true;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg: `navigate to ${label}` },
+  );
+async function heading(text) {
+  const h = await $(`h1=${text}`);
+  await h.waitForDisplayed();
+  return h;
+}
+const invoke = (cmd, args) =>
+  browser.executeAsync(
+    (cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then((r) => done({ ok: r }), (e) => done({ err: e })),
+    cmd,
+    args,
+  );
+async function click(text) {
+  const b = await $(`button=${text}`);
+  await b.waitForEnabled();
+  await b.click();
+}
+const field = (label) => $(`[aria-label="${label}"]`);
+async function setField(label, value) {
+  const f = await field(label);
+  await f.waitForDisplayed();
+  await f.scrollIntoView({ block: "center" });
+  await f.click();
+  // WebDriver's setValue does not reliably fire React's change event on a filled number box.
+  await browser.keys(["Control", "a"]);
+  await browser.keys(String(value).split(""));
+}
+
+describe("CardForge AI Opponents", () => {
+  before(async () => {
+    await browser.setWindowSize(1500, 1000);
+  });
+
+  it("builds a Super Healer opponent", async () => {
+    await heading("Welcome to CardForge");
+    await nav("Projects");
+    await click("New project");
+    const nameInput = await $('[role="dialog"] input');
+    await nameInput.waitForDisplayed();
+    await nameInput.setValue("Opponents Game");
+    await (await $('[role="dialog"]')).$("button=Create project").click();
+    await heading("Opponents Game");
+
+    await nav("AI Opponents");
+    await heading("AI Opponents");
+    const list = await $('ul[aria-label="Computer opponents"]');
+    await list.waitForDisplayed();
+    assert.match(await list.getText(), /Fire Devotee/);
+    await click("New opponent");
+    const dialog = await $('[role="dialog"]');
+    await (await dialog.$('input[aria-label="Name"]')).setValue("Super Healer");
+    await dialog.$("button=Create and open").click();
+    await heading("Super Healer");
+
+    await (await $("label*=Play for its goals")).click();
+    await click("Add staged goal");
+    await (await field("Staged goal 1 resource")).selectByVisibleText("Health");
+    await setField("Staged goal 1 checkpoint 1 round", 5);
+    await setField("Staged goal 1 checkpoint 1 value", 30);
+    await click("Add checkpoint");
+    await setField("Staged goal 1 checkpoint 2 round", 20);
+    await setField("Staged goal 1 checkpoint 2 value", 100);
+    await (await field("Staged goal 1 after last")).selectByVisibleText("Switch to playing to win");
+    await setField("Health at the start", 5);
+
+    const summary = await $('aside[aria-label="Summary"]');
+    await browser.waitUntil(async () => /Handicap: \+5 Health at the start/.test(await summary.getText()), { timeoutMsg: "summary shows the handicap" });
+    await snap("ai-opponents-1-super-healer");
+    await click("Save");
+    await $("div=Saved.").waitForDisplayed();
+
+    const setup = (await invoke("get_setup", {})).ok;
+    const healer = setup.aiOpponents.find((o) => o.name === "Super Healer");
+    assert.ok(healer, "saved");
+    assert.equal(healer.data.win, "goalsFirst");
+    assert.deepEqual(
+      healer.data.staged[0].checkpoints.map((c) => [c.round, c.value]),
+      [
+        [5, 30],
+        [20, 100],
+      ],
+    );
+  });
+
+  it("starts a test bench match against it", async () => {
+    await nav("Test bench");
+    await heading("Test bench");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (75 cards)");
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await (await $('select[aria-label="Player 2 is played by"]')).selectByVisibleText("Super Healer");
+    await click("Start match");
+    await browser.waitUntil(async () => !!(await invoke("test_match_view", { viewer: { type: "developer" } })).ok, { timeoutMsg: "match started" });
+    const view = (await invoke("test_match_view", { viewer: { type: "developer" } })).ok;
+    assert.equal(view.ai?.[0]?.player, 1);
+    assert.equal(view.ai[0].name, "Super Healer");
+    const health = (p) => view.view.players[p].resources.find((r) => r.name === "Health").value;
+    assert.equal(health(1), health(0) + 5, "the handicap applies");
+    await snap("ai-opponents-2-match");
+  });
+});

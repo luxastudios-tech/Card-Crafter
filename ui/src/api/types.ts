@@ -1270,20 +1270,8 @@ export interface BenchView {
 }
 /** How well the computer plays. Older saves may say "medium" or "hard": both are Normal now. */
 export type AiLevel = "easy" | "normal";
-/**
- * A creator-made computer opponent (`setup::opponents::AiOpponentData`).
- * Every setting is optional; the AI Opponents section edits them.
- */
-export interface AiOpponentData {
-  description?: string;
-  iconAssetId?: string;
-  hidden?: boolean;
-  base?: "easy" | "normal";
-  win?: "playToWin" | "goalsFirst" | "ignoreWin" | "avoidWin";
-  avoidLosing?: boolean;
-  winWeight?: number;
-  [setting: string]: unknown;
-}
+/** A creator-made computer opponent's settings (`setup::opponents::AiOpponentData`). */
+export type AiOpponentData = import("../opponents/model").OpponentData;
 export interface AiSeat {
   player: number;
   level: AiLevel;

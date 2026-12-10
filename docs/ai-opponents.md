@@ -2,7 +2,7 @@
 
 A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. CardForge ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
 
-Status: **phase 1 (engine) is done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The AI Opponents section in the sidebar and the opponent picker come in phase 2, so for now opponents are only made through the API (or the demo) and played on the test bench through `BenchSetup.opponents`.
+Status: **phases 1 (engine) and 2 (screens) are done.** Opponents can be stored, checked, packaged and played by the AI, and the demo brings two. The **AI Opponents** section in the sidebar lists them and edits the core settings (identity, base skill, winning, goals, staged goals, mistakes, handicaps, deck) with a live summary and warnings, and the test bench and Game Studio offer them in their opponent pickers. Play style, thinking, opening hand, responses, card preferences, pacing and talk lines are stored and played but have no editor yet (phase 3); an opponent's existing values for them are kept when it is saved.
 
 How the AI plays in general (studying the rules, planning, fairness) is in [ai.md](ai.md).
 
@@ -137,3 +137,10 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 ## Tests
 
 `crates/cardforge-core/tests/opponents.rs`: old level names, the demo's opponents, checks and references, seating with handicap and deck, per-turn handicaps and replay, winning intent with and without mistakes, never-played cards, staged goal states, switching to winning, and Easy with mistakes off.
+
+## Screens (phase 2)
+
+- `#/opponents` (`ui/src/routes/AiOpponents.tsx`): the list. Built-in levels first (Copy makes a new opponent starting from one), then the game's opponents in their sort order (Edit, Duplicate, move up or down with `reorder_setup_items`, Delete).
+- `#/opponents/:id` (`ui/src/routes/AiOpponentEditor.tsx`): the editor. It edits a draft and saves with `save_setup_item` (kind `aiOpponent`) only on **Save**; leaving with unsaved changes asks first, and closing the window warns. Before saving, `tidy` (in `ui/src/opponents/model.ts`) drops empty handicap entries and rule-goal changes left at their default.
+- The **How it plays** panel calls `preview_ai_opponent(name, data)` shortly after each change. The core (`engine::ai::preview`) returns the plan in words (the same lines as `AiSeat.study`, starting with the base skill and ending with the handicap), the goals it reads from the rules with the keys a `ruleGoals` entry names, and warnings: a rule-goal change whose goal is gone, playing for its own goals with none, avoiding the win, every rule goal turned off, no readable win condition, a staged checkpoint or goal outside a resource's range, and a missing always-played or suggested deck.
+- Opponent pickers (`OpponentPicker` in `ui/src/table/computer.tsx`) store a seat's choice as `""` (a person), `"easy"`, `"normal"`, or `"opp:<id>"`. A match start sends built-in levels as `seats[i].ai` and opponents as `opponents[i]`; the engine copies the opponent in (its name, handicap and always-played deck). Game Studio lists only opponents that are not hidden; the test bench lists all of them.

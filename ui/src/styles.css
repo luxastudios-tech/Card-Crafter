@@ -664,3 +664,20 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-spread-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
 .deck-spread-bar { display: block; height: 100%; border-radius: 4px; }
 .deck-spread-num { font-variant-numeric: tabular-nums; }
+
+/* AI Opponents */
+.opponent-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.opponent-row { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
+.opponent-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 16px; align-items: start; }
+.opponent-part > summary { cursor: pointer; list-style: revert; }
+.opponent-part:not([open]) { gap: 0; }
+.opponent-goals { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.opponent-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.opponent-goal input[type="number"] { width: 70px; }
+.opponent-staged { border-top: 1px solid var(--border); padding-top: 10px; }
+.opponent-checkpoints input, .opponent-handicap input { width: 90px; }
+.opponent-checkpoints td, .opponent-handicap td { padding: 2px 6px 2px 0; }
+.opponent-summary { position: sticky; top: 12px; }
+.opponent-summary ul { padding-left: 18px; margin: 0; }
+.seat-opponent-note { max-width: 320px; }
+@media (max-width: 900px) { .opponent-editor { grid-template-columns: 1fr; } }

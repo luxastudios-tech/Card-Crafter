@@ -460,3 +460,51 @@ fn with_mistakes_off_easy_never_slips() {
     }
     assert!(moves > 20, "{moves}");
 }
+
+#[test]
+fn the_preview_explains_the_plan_and_warns_about_problems() {
+    use cardforge_core::engine::ai::preview;
+    let (_d, p) = demo_project();
+    let def = def_of(&p);
+    let health = resource_id(&p, "Health");
+    let energy = resource_id(&p, "Energy");
+    let no_deck = |_: &str| false;
+
+    // Super Healer: 30 Health by round 5, then 100 by round 20, with a head start.
+    let healer: AiOpponentData = serde_json::from_value(json!({
+        "base": "normal",
+        "win": "goalsFirst",
+        "staged": [{"resourceId": health, "checkpoints": [{"round": 5, "value": 30}, {"round": 20, "value": 100}], "ifMissed": "moveOn", "afterLast": "switchToWinning"}],
+        "handicap": {"start": {health.clone(): 5}, "cardsPerTurn": 1, "fromRound": 3}
+    }))
+    .unwrap();
+    let out = preview(&def, "Super Healer", &healer, &no_deck);
+    assert_eq!(out.summary[0], "Starts from Normal.");
+    assert!(out.summary.iter().any(|l| l.starts_with("Handicap: +5 Health at the start; 1 extra card drawn each turn from round 3")), "{:?}", out.summary);
+    assert!(out.rule_goals.iter().any(|g| g.key == format!("keepAbove:{health}")), "{:?}", out.rule_goals);
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+
+    // Goals first with no goals, a checkpoint above Energy's maximum, a missing deck and a stale rule goal.
+    let bad: AiOpponentData = serde_json::from_value(json!({
+        "win": "goalsFirst",
+        "ruleGoals": [{"key": "reach:gone", "weight": 2}],
+        "deck": {"type": "always", "deckId": "gone"}
+    }))
+    .unwrap();
+    let w = preview(&def, "Bad", &bad, &no_deck).warnings;
+    assert!(w.iter().any(|x| x.contains("has none yet")), "{w:?}");
+    assert!(w.iter().any(|x| x.contains("no longer exists (reach:gone)")), "{w:?}");
+    assert!(w.iter().any(|x| x.contains("always plays no longer exists")), "{w:?}");
+
+    let high: AiOpponentData = serde_json::from_value(json!({
+        "staged": [{"resourceId": energy, "checkpoints": [{"round": 3, "value": 50}]}],
+        "deck": {"type": "always", "deckId": "kept"}
+    }))
+    .unwrap();
+    let w = preview(&def, "High", &high, &|id| id == "kept").warnings;
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert!(w[0].contains("above Energy's maximum (10)"), "{w:?}");
+
+    let avoid: AiOpponentData = serde_json::from_value(json!({"win": "avoidWin"})).unwrap();
+    assert!(preview(&def, "Sparring", &avoid, &no_deck).warnings.iter().any(|x| x.contains("avoids winning")));
+}

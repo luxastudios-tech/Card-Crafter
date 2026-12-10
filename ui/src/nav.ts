@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true },
   { id: "packs", label: "Card packs", path: "/packs", available: true, requiresProject: true },
   { id: "decks", label: "Deck Builder", path: "/decks", available: true, requiresProject: true },
+  { id: "opponents", label: "AI Opponents", path: "/opponents", available: true, requiresProject: true },
   { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true },
   { id: "bench", label: "Test bench", path: "/bench", available: true, requiresProject: true },
   { id: "pack-test", label: "Pack test", path: "/pack-test", available: true, requiresProject: true },

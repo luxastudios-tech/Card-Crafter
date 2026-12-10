@@ -7,12 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
-  AiLevel,
   BenchView,
   Card,
   Deck,
   DeckReport,
   MatchCommand,
+  SetupItem,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
@@ -21,7 +21,8 @@ import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, OpponentPicker, asAiLevel, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 
 const conn: MatchConnection = tableConnection;
 
@@ -62,8 +63,8 @@ interface SavedSetup {
   seed: string;
   firstPlayer: string;
   allowInvalid: boolean;
-  /** The computer plays Player 2 at this level; empty: a person does. */
-  computer: AiLevel | "";
+  /** The computer plays Player 2 at this level, or as a creator-made opponent (`opp:<id>`); empty: a person does. */
+  computer: SeatChoice;
 }
 
 const EMPTY: SavedSetup = { deckIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
@@ -79,7 +80,7 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
-    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asAiLevel(s.computer) };
+    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer) };
   } catch {
     return EMPTY;
   }
@@ -249,8 +250,13 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
         setSeat(0);
         setSeeAll(false);
         setRevealed(true);
-        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && setup.computer ? "Computer" : ""), ...(i === 1 && setup.computer ? { ai: setup.computer } : {}) }));
-        return conn.start({ decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [] }, { type: "player", player: 0 });
+        const who = seatsForStart(["", setup.computer], s.aiOpponents as SetupItem<OpponentData>[]);
+        const level = who.levels[1];
+        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}) }));
+        return conn.start(
+          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
+          { type: "player", player: 0 },
+        );
       });
     return (
       <div className="stack">
@@ -328,14 +334,24 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
                 {playerName(i)} name
                 <input
                   aria-label={`${playerName(i)} name`}
-                  placeholder={i === 1 && setup.computer ? "Computer" : playerName(i)}
+                  placeholder={i === 1 && setup.computer ? (snap.aiOpponents.find((o) => o.id === choiceOpponentId(setup.computer))?.name ?? "Computer") : playerName(i)}
                   maxLength={40}
                   value={setup.names[i]}
                   onChange={(e) => saveSetup({ ...setup, names: (i === 0 ? [e.target.value, setup.names[1]] : [setup.names[0], e.target.value]) as [string, string] })}
                 />
               </label>
             ))}
-            <OpponentPicker label="Player 2 is played by" value={setup.computer} onChange={(v) => saveSetup({ ...setup, computer: v })} />
+            <OpponentPicker
+              label="Player 2 is played by"
+              value={setup.computer}
+              opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
+              nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
+              deckName={(id) => decks.find((d) => d.id === id)?.name}
+              onChange={(v, o) => {
+                const deck = opponentDeck(o);
+                saveSetup({ ...setup, computer: v, deckIds: deck && decks.some((d) => d.id === deck) ? [setup.deckIds[0], deck] : setup.deckIds });
+              }}
+            />
             <label>
               Goes first
               <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
