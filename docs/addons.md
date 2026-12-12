@@ -152,7 +152,7 @@ Migration 0006 adds two tables. `addons` holds one row per installed addon (id, 
 
 ### The demo as an addon
 
-The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left.
+The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left. The demo elements each come with a simple default icon (`demo/icons/<element>.svg`), packaged as `assets/icons/<element>.svg` and installed like any addon asset; an element that already has an icon keeps it.
 
 ## Updating
 

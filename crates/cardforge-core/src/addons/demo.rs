@@ -21,6 +21,23 @@ use std::io::Write;
 
 pub const DEMO_ADDON_ID: &str = "cardforge.demo";
 
+/// Simple default icons for the demo elements, by element name. They ship in
+/// the demo addon as `assets/icons/<name>.svg`, so they install like any
+/// addon asset and can be replaced or removed like the person's own icons.
+const ELEMENT_ICONS: &[(&str, &str)] = &[
+    ("Fire", include_str!("../../demo/icons/fire.svg")),
+    ("Water", include_str!("../../demo/icons/water.svg")),
+    ("Earth", include_str!("../../demo/icons/earth.svg")),
+    ("Air", include_str!("../../demo/icons/air.svg")),
+    ("Shadow", include_str!("../../demo/icons/shadow.svg")),
+    ("Light", include_str!("../../demo/icons/light.svg")),
+    ("Arcane", include_str!("../../demo/icons/arcane.svg")),
+];
+
+fn icon_path(element: &str) -> String {
+    format!("assets/icons/{}.svg", slug(element))
+}
+
 fn slug(s: &str) -> String {
     let mut out = String::new();
     for c in s.to_lowercase().chars() {
@@ -62,7 +79,17 @@ pub fn content() -> CoreResult<(Value, Value)> {
         .into_iter()
         .flatten()
         .zip(original)
-        .map(|(it, orig)| json!({ "key": it["id"], "id": orig["id"], "kind": it["kind"], "name": it["name"], "data": it["data"] }))
+        .map(|(it, orig)| {
+            let mut data = it["data"].clone();
+            let name = it["name"].as_str().unwrap_or_default();
+            if it["kind"] == "element"
+                && data["iconAssetId"].is_null()
+                && ELEMENT_ICONS.iter().any(|(n, _)| *n == name)
+            {
+                data["iconAssetId"] = json!(icon_path(name));
+            }
+            json!({ "key": it["id"], "id": orig["id"], "kind": it["kind"], "name": it["name"], "data": data })
+        })
         .collect();
     let original_cards: Vec<&Value> = d["cards"].as_array().into_iter().flatten().collect();
     let cards: Vec<Value> = keyed["cards"]
@@ -109,6 +136,19 @@ pub fn package() -> CoreResult<Package> {
             .map(|a| a.len() as u64)
             .unwrap_or(0),
     );
+    counts.insert("assets".into(), ELEMENT_ICONS.len() as u64);
+    let mut files = serde_json::Map::new();
+    files.insert(
+        "content/setup.json".into(),
+        json!(package::hash_bytes(&setup_bytes)),
+    );
+    files.insert(
+        "content/cards.json".into(),
+        json!(package::hash_bytes(&cards_bytes)),
+    );
+    for (name, svg) in ELEMENT_ICONS {
+        files.insert(icon_path(name), json!(package::hash_bytes(svg.as_bytes())));
+    }
     let manifest = json!({
         "manifestVersion": 1,
         "id": DEMO_ADDON_ID,
@@ -119,10 +159,7 @@ pub fn package() -> CoreResult<Package> {
         "description": "Example elements, resources, keywords, card types, templates, rules and cards to copy from.",
         "compatibility": { "minAppVersion": APP_VERSION, "contentFormat": 1 },
         "contents": counts,
-        "files": {
-            "content/setup.json": package::hash_bytes(&setup_bytes),
-            "content/cards.json": package::hash_bytes(&cards_bytes),
-        }
+        "files": files
     });
     let mut buf = std::io::Cursor::new(Vec::new());
     {
@@ -138,6 +175,10 @@ pub fn package() -> CoreResult<Package> {
         z.write_all(&setup_bytes).map_err(ioerr)?;
         z.start_file("content/cards.json", opts).map_err(zerr)?;
         z.write_all(&cards_bytes).map_err(ioerr)?;
+        for (name, svg) in ELEMENT_ICONS {
+            z.start_file(icon_path(name), opts).map_err(zerr)?;
+            z.write_all(svg.as_bytes()).map_err(ioerr)?;
+        }
         z.finish().map_err(zerr)?;
     }
     package::read_official(buf.into_inner(), "demo.cfaddon")
