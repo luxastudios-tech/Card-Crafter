@@ -442,6 +442,8 @@ export interface CardFilter {
   excludeSelf?: boolean;
   tapped?: boolean;
   faceDown?: boolean;
+  /** "Only if": each card must also meet this; "candidate" names the card, "this" the ability's card. */
+  condition?: Condition;
 }
 
 export interface TargetSpec {

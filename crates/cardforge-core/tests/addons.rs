@@ -55,7 +55,7 @@ fn valid_game_addon_passes_every_check() {
     );
     assert!(r.has_rules);
     assert_eq!(r.counts["cardTypes"], 4);
-    assert_eq!(r.counts["keywords"], 5);
+    assert_eq!(r.counts["keywords"], 6);
     assert_eq!(r.counts["templates"], 4);
     assert_eq!(r.counts["assets"], 1);
     assert_eq!(r.counts["effects"], 1);

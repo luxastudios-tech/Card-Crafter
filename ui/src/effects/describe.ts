@@ -66,7 +66,7 @@ function possessive(s: string) {
   return s.endsWith("s") ? `${s}'` : `${s}'s`;
 }
 
-function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { min: number; max: number }, chooser?: string): string {
+function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { min: number; max: number }, chooser?: string, refs: Record<string, string> = {}): string {
   const snap = ctx.snap;
   const noun = f?.cardTypeId ? typeName(snap, f.cardTypeId) : "card";
   const bits: string[] = [];
@@ -99,6 +99,7 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.excludeSelf) s += " other than this card";
   if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
+  if (f?.condition) s += ` (only if ${conditionText(f.condition, ctx, refs)})`;
   return s;
 }
 
@@ -124,6 +125,7 @@ export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Re
     case "triggerPlayer":
       return "that player";
     case "each":
+    case "candidate":
       return "it";
     default:
       return refs[ref] ?? ref;

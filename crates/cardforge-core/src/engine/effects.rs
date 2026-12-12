@@ -94,6 +94,7 @@ impl Runner<'_> {
                             each: ex.each,
                             targets: Some(&ex.targets),
                             onto: None,
+                            candidate: None,
                         };
                         let eval = Eval {
                             def: self.def,

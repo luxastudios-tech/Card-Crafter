@@ -19,6 +19,8 @@ pub struct Ctx<'a> {
     pub targets: Option<&'a BTreeMap<String, Vec<TargetValue>>>,
     /// The card a played card is placed on (evolution).
     pub onto: Option<InstanceId>,
+    /// The card a filter's "only if" condition is looking at.
+    pub candidate: Option<InstanceId>,
 }
 
 pub struct Eval<'a> {
@@ -56,6 +58,7 @@ impl Eval<'_> {
             REF_THIS => self.ctx.this.into_iter().collect(),
             REF_TRIGGER => self.ctx.trigger.into_iter().collect(),
             REF_EACH => self.ctx.each.as_ref().and_then(card).into_iter().collect(),
+            REF_CANDIDATE => self.ctx.candidate.into_iter().collect(),
             key => self
                 .ctx
                 .targets
@@ -124,6 +127,24 @@ impl Eval<'_> {
             })
             && f.tapped.is_none_or(|t| inst.tapped == t)
             && f.face_down.is_none_or(|d| inst.face_down == d)
+            && f.condition
+                .as_ref()
+                .is_none_or(|c| self.candidate_meets(inst, c))
+    }
+
+    /// A filter's "only if" condition, with `candidate` naming the card.
+    fn candidate_meets(&self, inst: &CardInstance, c: &Condition) -> bool {
+        let eval = Eval {
+            def: self.def,
+            s: self.s,
+            ctx: Ctx {
+                candidate: Some(inst.id),
+                ..self.ctx.clone()
+            },
+            lua: self.lua,
+        };
+        let (mut pay, mut fails, mut notes) = (BTreeMap::new(), vec![], vec![]);
+        eval.eval(c, &mut pay, &mut fails, &mut notes)
     }
 
     /// True when the condition holds. Payments it needs are added to `pay`;
@@ -386,7 +407,17 @@ impl Eval<'_> {
             controller: self.ctx.controller,
             source: self.ctx.this,
             trigger_card: self.ctx.trigger,
-            targets: self.ctx.each.into_iter().collect(),
+            // A filter's condition hands the card it looks at to the script
+            // as its target.
+            targets: self
+                .ctx
+                .each
+                .or(self
+                    .ctx
+                    .candidate
+                    .map(|instance| TargetValue::Card { instance }))
+                .into_iter()
+                .collect(),
             groups: self.ctx.targets.cloned().unwrap_or_default(),
             ..Default::default()
         };
@@ -481,6 +512,9 @@ impl Eval<'_> {
         if let Some(t) = &f.tag {
             what.push(format!("tagged {t}"));
         }
+        if let Some(c) = &f.condition {
+            what.push(format!("where {}", self.describe(c)));
+        }
         what.join(" ")
     }
 
@@ -489,6 +523,7 @@ impl Eval<'_> {
             REF_THIS => "this card".to_string(),
             REF_TRIGGER => "that card".to_string(),
             REF_EACH => "each card".to_string(),
+            REF_CANDIDATE => "it".to_string(),
             k => format!("the {k} target"),
         };
         match c {

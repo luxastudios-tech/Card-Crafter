@@ -342,3 +342,34 @@ describe("coin flips, tapped and face-down cards", () => {
     expect(screen.getByText("Heads")).toBeInTheDocument();
   });
 });
+
+describe("only if on target groups", () => {
+  const FLYING = snap.keywords.find((k) => k.name === "Flying")!.id;
+
+  it("reads the demo's Flying rule in the preview", () => {
+    const attack = (snap.cardTypes.find((t) => t.name === "Unit")!.data as { abilities: Ability[] }).abilities.find((a) => a.name === "Attack a Unit")!;
+    expect(describeAbility(attack, ctx)).toContain("one enemy Unit (only if not (it has Flying) or this card has Flying or this card has Ranged)");
+  });
+
+  it("adds an only-if condition about the card being chosen", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    render(<Harness initial={[]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: "Add ability" }));
+    await user.click(screen.getByRole("button", { name: "Add target" }));
+    const choose = screen.getByRole("group", { name: "Choose" });
+    await user.click(within(choose).getByRole("button", { name: 'Add "only if"' }));
+    expect(value[0].targets![0].filter!.condition).toEqual({ type: "hasKeyword", subject: "candidate", keywordId: snap.keywords[0].id });
+    // Make it "the card being chosen has Flying" and then "this card has Ranged".
+    await user.selectOptions(within(choose).getAllByLabelText("Keyword").at(-1)!, FLYING);
+    expect(value[0].targets![0].filter!.condition).toEqual({ type: "hasKeyword", subject: "candidate", keywordId: FLYING });
+    const card = within(choose).getAllByLabelText("Card").at(-1)!;
+    expect(within(card).getByRole("option", { name: "The card being chosen" })).toBeInTheDocument();
+    await user.selectOptions(card, "this");
+    expect(value[0].targets![0].filter!.condition).toMatchObject({ type: "hasKeyword", subject: "this" });
+    expect(within(choose).getByText("Means: one enemy card (only if this card has Flying).")).toBeInTheDocument();
+    // Editing the rest of the filter keeps the condition.
+    await user.selectOptions(within(choose).getAllByLabelText("Card type")[0], UNIT);
+    expect(value[0].targets![0].filter).toMatchObject({ cardTypeId: UNIT, condition: { subject: "this" } });
+  });
+});
