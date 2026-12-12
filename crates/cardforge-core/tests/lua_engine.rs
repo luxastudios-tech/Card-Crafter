@@ -867,3 +867,30 @@ fn scripts_can_end_the_turn() {
         notes(&g)
     );
 }
+
+/// The computer opponent tries custom (Lua) effects with the real engine
+/// like any other card: here it burns the enemy unit with a scripted spell.
+#[test]
+fn the_computer_uses_a_custom_effect_card() {
+    use cardforge_core::engine::ai::{AiLevel, AiPlayer};
+    let w = World::new();
+    w.effect("burn", burn_manifest(), BURN);
+    let spell = spell_with(&w, "Burn", "pixxel.burn", json!({"amount": 3, "life": w.life}), true);
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&spell, 2)], &[(&grunt, 2)]);
+    let target = fetch(&mut g, 1, &grunt, "field");
+    fetch(&mut g, 0, &spell, "hand");
+    let decks = vec![vec![spell.clone(); 2], vec![grunt.clone(); 2]];
+    let ai = AiPlayer::new(&g.def_arc(), 0, AiLevel::Normal, &decks);
+    for _ in 0..10 {
+        if !ai.to_act(g.state()) {
+            break;
+        }
+        let mv = ai.choose(&g).expect("a move");
+        if mv.command == Command::EndTurn {
+            break;
+        }
+        g.apply(0, mv.command.clone()).unwrap_or_else(|e| panic!("{:?}: {e}", mv.command));
+    }
+    assert_eq!(zone_of(&g, target), "grave", "the computer burned the Grunt");
+}

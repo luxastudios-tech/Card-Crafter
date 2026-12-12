@@ -30,6 +30,7 @@ const KIND_LABEL: Record<SetupKind, string> = {
   rarity: "Rarity",
   template: "Template",
   visualEffect: "Visual effect",
+  aiOpponent: "Computer opponent",
 };
 
 const sel = (kind: SetupKind, id: string) => `${kind}:${id}`;

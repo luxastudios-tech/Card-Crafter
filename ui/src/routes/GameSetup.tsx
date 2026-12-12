@@ -150,7 +150,7 @@ export function GameSetup() {
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
   const hasDemo =
-    !!snap && [snap.cardTypes, snap.elements, snap.resources, snap.keywords, snap.requirements, snap.rarities, snap.visualEffects].some((l) => l.some((i) => i.isDemo));
+    !!snap && [snap.cardTypes, snap.elements, snap.resources, snap.keywords, snap.requirements, snap.rarities, snap.visualEffects, snap.aiOpponents].some((l) => l.some((i) => i.isDemo));
 
   async function addDemo() {
     setError(null);

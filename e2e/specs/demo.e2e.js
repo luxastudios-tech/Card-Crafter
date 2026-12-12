@@ -23,6 +23,21 @@ const nav = (label) =>
     },
     { timeoutMsg: `navigate to ${label}` },
   );
+// Retries a lookup that can hit an element React has just re-created
+// (a stale element on slow CI machines). The step returns false to wait.
+const untilFresh = (step, timeoutMsg) =>
+  browser.waitUntil(
+    async () => {
+      try {
+        return (await step()) !== false;
+      } catch (e) {
+        if (/stale/i.test(String(e))) return false;
+        throw e;
+      }
+    },
+    { timeoutMsg },
+  );
+
 async function heading(text) {
   const h = await $(`h1=${text}`);
   await h.waitForDisplayed();
@@ -47,7 +62,9 @@ describe("CardForge demo game", () => {
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();
     await nameInput.setValue("Demo Game");
-    await (await $('[role="dialog"]')).$("button=Create project").click();
+    await untilFresh(async () => {
+      await (await $('[role="dialog"]')).$("button=Create project").click();
+    }, "create the project");
     await heading("Demo Game");
     const decks = (await invoke("list_decks", {})).ok;
     assert.equal(decks.length, 7);

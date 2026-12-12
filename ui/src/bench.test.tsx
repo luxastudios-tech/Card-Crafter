@@ -16,6 +16,7 @@ const mockApi = vi.hoisted(() => ({
   testMatchView: vi.fn(),
   startTestMatch: vi.fn(),
   testMatchCommand: vi.fn(),
+  testMatchAiStep: vi.fn(),
   restartTestMatch: vi.fn(),
   endTestMatch: vi.fn(),
   testMatchUndo: vi.fn(),
@@ -135,6 +136,30 @@ function go() {
 }
 
 describe("test bench setup", () => {
+  it("can let the computer play a side, and pause it", async () => {
+    const user = userEvent.setup();
+    const ai = [{ player: 1, level: "easy" as const, study: [] }];
+    // Player 2 is the active player and the computer: it moves by itself.
+    const before = { ...bench(matchView({ activePlayer: 1 })), toAct: 1, ai, aiToAct: true };
+    const after = { ...bench(matchView({ activePlayer: 0, version: 1 })), commands: 1, toAct: 0, ai, aiToAct: false, aiNote: "Player 2: end turn (nothing better to do this turn)", aiWeighed: ["play Ember Scout (-0.4)"] };
+    let latest: typeof before | null = null;
+    mockApi.testMatchView.mockImplementation(async () => latest);
+    mockApi.startTestMatch.mockImplementation(async () => (latest = before));
+    mockApi.testMatchAiStep.mockImplementation(async () => (latest = after));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 is played by"), "easy");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+    expect(mockApi.startTestMatch.mock.lastCall![0].seats).toEqual([{}, { ai: "easy" }]);
+    expect(await screen.findByLabelText("Pause the computer")).toBeInTheDocument();
+    await waitFor(() => expect(mockApi.testMatchAiStep).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Last computer move/)).toBeInTheDocument();
+    expect(screen.getByText(/Also weighed: play Ember Scout \(-0\.4\)/)).toBeInTheDocument();
+  });
+
   it("starts a match with a saved deck for each player", async () => {
     const user = userEvent.setup();
     mockApi.startTestMatch.mockResolvedValue(bench(matchView()));

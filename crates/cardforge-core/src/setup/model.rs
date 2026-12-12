@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use super::ability::*;
+pub use super::opponents::AiOpponentData;
 pub use super::visuals::*;
 
 /// The kinds of setup item that live in their own table.
@@ -23,12 +24,13 @@ pub enum SetupKind {
     Rarity,
     Template,
     VisualEffect,
+    AiOpponent,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 8] = [
+    pub const ALL: [SetupKind; 9] = [
         SetupKind::Template,
         SetupKind::Rarity,
         SetupKind::Resource,
@@ -37,6 +39,7 @@ impl SetupKind {
         SetupKind::Requirement,
         SetupKind::VisualEffect,
         SetupKind::CardType,
+        SetupKind::AiOpponent,
     ];
 
     pub fn table(self) -> &'static str {
@@ -49,6 +52,7 @@ impl SetupKind {
             SetupKind::Rarity => "rarities",
             SetupKind::Template => "templates",
             SetupKind::VisualEffect => "visual_effects",
+            SetupKind::AiOpponent => "ai_opponents",
         }
     }
 
@@ -63,6 +67,7 @@ impl SetupKind {
             SetupKind::Rarity => "rarity",
             SetupKind::Template => "template",
             SetupKind::VisualEffect => "visual effect",
+            SetupKind::AiOpponent => "computer opponent",
         }
     }
 }

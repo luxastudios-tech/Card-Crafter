@@ -664,3 +664,32 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-spread-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
 .deck-spread-bar { display: block; height: 100%; border-radius: 4px; }
 .deck-spread-num { font-variant-numeric: tabular-nums; }
+
+/* AI Opponents */
+.opponent-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.opponent-row { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
+.opponent-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 16px; align-items: start; }
+.opponent-part > summary { cursor: pointer; list-style: revert; }
+.opponent-part:not([open]) { gap: 0; }
+.opponent-goals { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.opponent-goal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.opponent-goal input[type="number"] { width: 70px; }
+.opponent-staged { border-top: 1px solid var(--border); padding-top: 10px; }
+.opponent-checkpoints input, .opponent-handicap input { width: 90px; }
+.opponent-checkpoints td, .opponent-handicap td { padding: 2px 6px 2px 0; }
+.opponent-summary { position: sticky; top: 12px; }
+.opponent-summary ul { padding-left: 18px; margin: 0; }
+.seat-opponent-note { max-width: 320px; }
+@media (max-width: 900px) { .opponent-editor { grid-template-columns: 1fr; } }
+.opponent-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opponent-chips label.chip { border: 1px solid var(--border); border-radius: 12px; padding: 1px 8px; }
+.opponent-slider { display: flex; flex-direction: column; gap: 2px; }
+.opponent-slider input[type="range"] { width: 100%; }
+.opponent-slider input.unset { opacity: 0.5; }
+.opponent-slider-ends { justify-content: space-between; align-items: center; }
+.talk-bubble { display: inline-block; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 4px 12px; margin: 0 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.loss-report ul { margin: 4px 0 8px 18px; padding: 0; }
+.loss-standing { display: block; margin-top: 4px; }
+.loss-standing-zero { stroke: var(--border); stroke-dasharray: 3 3; }
+.loss-standing-path { stroke: var(--accent); stroke-width: 2; }
+.bench-log li.talk-line { font-style: italic; }

@@ -78,6 +78,7 @@ import type {
   PackStatus,
   TestCollection,
 } from "./types";
+import type { OpponentPreview, QuickCheckReport, QuickCheckSetup } from "../opponents/model";
 
 export function isCoreError(e: unknown): e is CoreError {
   return typeof e === "object" && e !== null && "code" in e && "message" in e;
@@ -124,6 +125,8 @@ export const api = {
   importProject: (archive: string) => call<ProjectSummary>("import_project", { archive }),
 
   getSetup: () => call<SetupSnapshot>("get_setup"),
+  previewAiOpponent: (name: string, data: unknown) => call<OpponentPreview>("preview_ai_opponent", { name, data }),
+  quickCheckAiOpponent: (setup: QuickCheckSetup) => call<QuickCheckReport>("quick_check_ai_opponent", { setup }),
   saveSetupItem: (kind: SetupKind, item: { id: string | null; name: string; data: unknown }) =>
     call<SetupItem>("save_setup_item", { kind, item }),
   setupItemUsages: (kind: SetupKind, id: string) => call<Usage[]>("setup_item_usages", { kind, id }),
@@ -182,6 +185,7 @@ export const api = {
   startTestMatch: (setup: BenchSetup, viewer: Viewer) => call<BenchView>("start_test_match", { setup, viewer }),
   testMatchView: (viewer: Viewer) => call<BenchView | null>("test_match_view", { viewer }),
   testMatchCommand: (player: number, command: MatchCommand, viewer: Viewer) => call<BenchView>("test_match_command", { player, command, viewer }),
+  testMatchAiStep: (viewer: Viewer) => call<BenchView>("test_match_ai_step", { viewer }),
   restartTestMatch: (viewer: Viewer) => call<BenchView>("restart_test_match", { viewer }),
   endTestMatch: () => call<void>("end_test_match"),
   testMatchUndo: (steps: number, viewer: Viewer) => call<BenchView>("test_match_undo", { steps, viewer }),
@@ -194,6 +198,7 @@ export const api = {
   startTableMatch: (setup: BenchSetup, viewer: Viewer) => call<BenchView>("start_table_match", { setup, viewer }),
   tableMatchView: (viewer: Viewer) => call<BenchView | null>("table_match_view", { viewer }),
   tableMatchCommand: (player: number, command: MatchCommand, viewer: Viewer, version?: number) => call<BenchView>("table_match_command", { player, command, viewer, version: version ?? null }),
+  tableAiStep: (viewer: Viewer) => call<BenchView>("table_ai_step", { viewer }),
   savedTableMatch: () => call<number | null>("saved_table_match"),
   resumeTableMatch: (viewer: Viewer) => call<BenchView>("resume_table_match", { viewer }),
   discardSavedTableMatch: () => call<void>("discard_saved_table_match"),

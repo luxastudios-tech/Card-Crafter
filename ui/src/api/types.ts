@@ -194,7 +194,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -803,6 +803,8 @@ export interface SetupSnapshot {
   rarities: SetupItem<RarityData>[];
   templates: SetupItem<TemplateData>[];
   visualEffects: SetupItem<VisualEffectData>[];
+  /** Computer opponents made in the AI Opponents section. */
+  aiOpponents: SetupItem<AiOpponentData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1255,8 +1257,59 @@ export interface BenchView {
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
+  /** Seats the computer plays. */
+  ai?: AiSeat[];
+  /** The computer must act now; the screen asks it to with `aiStep`. */
+  aiToAct?: boolean;
+  /** The computer's last move, in words. */
+  aiNote?: string;
+  /** Developer test matches only: other moves the computer weighed for its last move, such as "end turn (-0.8)". */
+  aiWeighed?: string[];
+  /** How long to wait before the computer's next move (a person-like pace). */
+  aiPauseMs?: number;
+  /** What creator-made opponents said (talk lines), oldest first. */
+  aiTalk?: TalkLine[];
+  /** Developer test matches only: why the computer lost, once it has. */
+  aiReport?: LossReport;
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
+}
+/** Why a computer player lost a developer test match. */
+export interface LossReport {
+  player: number;
+  name: string;
+  /** The main reason, in one sentence. */
+  verdict: string;
+  /** How the match ended for it. */
+  how: string;
+  /** It was set to avoid winning or not to defend. */
+  onPurpose: boolean;
+  /** What else the report found, most telling first. */
+  points: string[];
+  /** Its standing at the end of each round, in roughly cards of advantage (above 0: ahead). */
+  standing: number[];
+}
+/** A line a creator-made opponent said at the table, after log line `seq`. */
+export interface TalkLine {
+  player: number;
+  name: string;
+  text: string;
+  turn: number;
+  seq: number;
+}
+/** How well the computer plays. Older saves may say "medium" or "hard": both are Normal now. */
+export type AiLevel = "easy" | "normal";
+/** A creator-made computer opponent's settings (`setup::opponents::AiOpponentData`). */
+export type AiOpponentData = import("../opponents/model").OpponentData;
+export interface AiSeat {
+  player: number;
+  level: AiLevel;
+  /** The creator-made opponent's name, when one plays the seat. */
+  name?: string;
+  /** What the computer read from the game's rules before the match. */
+  study: string[];
+  /** A creator-made opponent's staged goals now: on track, behind, met. */
+  stages?: string[];
 }
 /** One accepted command of a test match. */
 export interface HistoryStep {
@@ -1289,7 +1342,9 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel }[];
+  /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
+  opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */

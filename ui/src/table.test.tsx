@@ -19,6 +19,7 @@ const mockApi = vi.hoisted(() => ({
   discardSavedTableMatch: vi.fn(),
   startTableMatch: vi.fn(),
   tableMatchCommand: vi.fn(),
+  tableAiStep: vi.fn(),
   restartTableMatch: vi.fn(),
   endTableMatch: vi.fn(),
   listDecks: vi.fn(),
@@ -335,5 +336,132 @@ describe("table layout rules", () => {
     expect(s["--table-bg-repeat"]).toBe("repeat");
     expect(s["--table-accent"]).toBe("#ff0000");
     expect(themeStyle(undefined)).toEqual({});
+  });
+});
+
+describe("playing against the computer", () => {
+  it("lets the computer play Player 2 at a chosen level", async () => {
+    const user = userEvent.setup();
+    mockApi.startTableMatch.mockResolvedValue(bench(seen(0)));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 is played by"), "normal");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    expect(mockApi.startTableMatch.mock.lastCall![0]).toMatchObject({ developer: false, seats: [{ name: "" }, { name: "Computer", ai: "normal" }] });
+    expect(JSON.parse(localStorage.getItem("table-setup:p1")!).computer).toBe("normal");
+  });
+
+  it("reads a saved Medium or Hard choice as Normal", async () => {
+    localStorage.setItem("table-setup:p1", JSON.stringify({ computer: "hard" }));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    expect(screen.getByLabelText("Player 2 is played by")).toHaveValue("normal");
+  });
+
+  it("lets a creator-made opponent play Player 2", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents.find((o) => o.name === "Fire Devotee")!;
+    const bot = snap.aiOpponents.find((o) => o.name === "Tutorial Bot")!;
+    mockApi.getSetup.mockResolvedValue({ ...snap, aiOpponents: [devotee, { ...bot, data: { ...bot.data, hidden: true } }] });
+    mockApi.startTableMatch.mockResolvedValue(bench(seen(0)));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    const picker = screen.getByLabelText("Player 2 is played by");
+    // Hidden opponents are only for the test bench.
+    expect(within(picker).queryByRole("option", { name: /Tutorial Bot/ })).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    await user.selectOptions(picker, `opp:${devotee.id}`);
+    expect(screen.getByText(/A themed boss devoted to Fire/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Player 2 name")).toHaveAttribute("placeholder", "Fire Devotee");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    const sent = mockApi.startTableMatch.mock.lastCall![0];
+    expect(sent.opponents).toEqual([null, devotee.id]);
+    expect(sent.seats ?? []).not.toContainEqual(expect.objectContaining({ ai: expect.anything() }));
+    expect(JSON.parse(localStorage.getItem("table-setup:p1")!).computer).toBe(`opp:${devotee.id}`);
+  });
+
+  it("names a creator-made opponent in the status line", async () => {
+    const ai = [{ player: 1, level: "normal" as const, name: "Fire Devotee", study: ["Plays to win."] }];
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true });
+    mockApi.tableAiStep.mockReturnValue(new Promise(() => {}));
+    go();
+    expect(await screen.findByRole("status")).toHaveTextContent("(Fire Devotee) is");
+  });
+
+  it("shows what a creator-made opponent says in a bubble and in the log", async () => {
+    const ai = [{ player: 1, level: "normal" as const, name: "Fire Devotee", study: [] }];
+    const view = seen(0);
+    const aiTalk = [{ player: 1, name: "Fire Devotee", text: "Kneel before the flame.", turn: 1, seq: view.log[0].seq }];
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(view), ai, aiTalk });
+    go();
+    expect(await screen.findByRole("note", { name: "Fire Devotee says" })).toHaveTextContent("Kneel before the flame.");
+    const log = screen.getByLabelText("Match log");
+    expect(within(log).getByText(/Fire Devotee: “Kneel before the flame.”/)).toBeInTheDocument();
+  });
+
+  it("shows a creator-made opponent's staged goals in the thinking panel", async () => {
+    const ai = [{ player: 1, level: "normal" as const, name: "Super Healer", study: ["Plays to win."], stages: ["Health: aiming for 24 now, 30 by round 5; has 22, behind by 2."] }];
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0)), ai });
+    go();
+    const panel = await screen.findByLabelText("Computer thinking");
+    expect(within(panel).getByLabelText("Player 2 staged goals")).toHaveTextContent("behind by 2");
+  });
+
+  it("shows why the computer lost after a developer match", async () => {
+    const ai = [{ player: 1, level: "easy" as const, study: [] }];
+    const aiReport = {
+      player: 1,
+      name: "Player 2",
+      verdict: "A bad matchup: its Fire deck is weak against Water.",
+      how: "It lost on turn 14 (round 7): Health reached 0.",
+      onPurpose: false,
+      points: ["Its worst round was round 5, losing about 4.0 cards of advantage."],
+      standing: [0, 1.2, -0.5, -2, -4],
+    };
+    const over = seen(0, { status: { type: "finished", winners: [0], reason: "Player 2 lost" } });
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(over), ai, aiReport });
+    go();
+    const report = await screen.findByRole("region", { name: "Why Player 2 lost" });
+    expect(report).toHaveTextContent("A bad matchup");
+    expect(report).toHaveTextContent("Health reached 0");
+    expect(report).toHaveTextContent("Its worst round was round 5");
+    expect(within(report).getByRole("img", { name: /Standing by round/ })).toBeInTheDocument();
+  });
+
+  it("lets the computer move on its turn without a hand-over screen", async () => {
+    const ai = [{ player: 1, level: "normal" as const, study: ["Bring the opponent's Health to 0 or less, and keep its own above it."] }];
+    const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };
+    const myTurn = { ...bench(seen(0, { activePlayer: 0, version: 1 })), commands: 1, ai, aiToAct: false, aiNote: "Player 2: end turn (nothing better to do this turn)" };
+    mockApi.tableMatchView.mockResolvedValue(theirTurn);
+    mockApi.tableAiStep.mockResolvedValue(myTurn);
+    go();
+    expect(await screen.findByLabelText("Player 1's side")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /show my cards/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Player 2 (Normal) is");
+    await waitFor(() => expect(mockApi.tableAiStep).toHaveBeenCalledWith({ type: "player", player: 0 }));
+    expect(await screen.findByText(/Last computer move: Player 2: end turn/)).toBeInTheDocument();
+    // Once it is the person's turn the computer waits.
+    await new Promise((r) => setTimeout(r, 900));
+    expect(mockApi.tableAiStep).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("What the computer read from the rules"));
+    expect(screen.getByText(/Bring the opponent's Health to 0/)).toBeInTheDocument();
+  });
+
+  it("offers to try again when a computer move fails", async () => {
+    const ai = [{ player: 1, level: "easy" as const, study: [] }];
+    const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };
+    mockApi.tableMatchView.mockResolvedValue(theirTurn);
+    mockApi.tableAiStep.mockRejectedValueOnce(new Error("the computer player stopped")).mockResolvedValue({ ...bench(seen(0, { activePlayer: 0, version: 1 })), commands: 1, ai, aiToAct: false });
+    go();
+    const retry = await screen.findByRole("button", { name: "Let the computer try again" }, { timeout: 3000 });
+    expect(mockApi.tableAiStep).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(mockApi.tableAiStep).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Let the computer try again" })).toBeNull());
   });
 });

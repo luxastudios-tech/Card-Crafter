@@ -163,6 +163,14 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             }
             serde_json::to_value(d)
         }
+        SetupKind::AiOpponent => {
+            let d: AiOpponentData = typed(v, "computer opponent")?;
+            super::opponents::validate(&d).map_err(bad)?;
+            if let Some(a) = &d.icon_asset_id {
+                uuid(a)?;
+            }
+            serde_json::to_value(d)
+        }
     };
     out.map_err(|e| CoreError::Other(e.to_string()))
 }

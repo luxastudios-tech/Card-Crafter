@@ -4,7 +4,7 @@
 // through the same engine commands the game table will use.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
@@ -29,6 +29,9 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
+import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
+import type { OpponentData, SeatChoice } from "../opponents/model";
+import type { SetupItem } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 interface SavedSetup {
@@ -38,9 +41,11 @@ interface SavedSetup {
   firstPlayer: string;
   /** Developer testing: start even when a deck breaks the deck rules. */
   allowInvalid: boolean;
+  /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
+  computer: [SeatChoice, SeatChoice];
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -49,7 +54,8 @@ function loadSetup(projectId: string): SavedSetup {
     if (!raw) return EMPTY_SETUP;
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
-    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true };
+    const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
+    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
   } catch {
     return EMPTY_SETUP;
   }
@@ -759,6 +765,8 @@ export function TestBench() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Pause the computer players (to look at the board, or act for them).
+  const [aiPaused, setAiPaused] = useState(false);
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [deleting, setDeleting] = useState<ReplaySummary | null>(null);
   /** The name being typed for "Save replay", or null when the form is closed. */
@@ -766,6 +774,19 @@ export function TestBench() {
   const [saved, setSaved] = useState<string | null>(null);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
+  // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
+  const [params, setParams] = useSearchParams();
+  const watch = params.get("watch") === "1";
+  const [studyOpen, setStudyOpen] = useState(false);
+  const autoStart = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!watch || !loaded || !autoStart.current) return;
+    const go = autoStart.current;
+    autoStart.current = null;
+    setParams({}, { replace: true });
+    setStudyOpen(true);
+    go();
+  }, [watch, loaded, snap, setParams]);
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -833,6 +854,8 @@ export function TestBench() {
     };
   }, [seat, developerView]);
 
+  useComputerTurns(bench, busy, aiPaused, () => void run(() => benchConnection.aiStep(viewer)));
+
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const benchRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
@@ -883,8 +906,11 @@ export function TestBench() {
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
       const s = await api.getSetup();
       setSnap(s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer) }, viewer);
+      const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
+      const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
+  if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
     run(async () => {
       const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
@@ -1023,12 +1049,29 @@ export function TestBench() {
               <input type="checkbox" checked={setup.allowInvalid} onChange={(e) => saveSetup({ ...setup, allowInvalid: e.target.checked })} />
               Allow decks that break the rules (testing)
             </label>
+            {[0, 1].map((i) => (
+              <OpponentPicker
+                key={i}
+                label={`${playerName(i)} is played by`}
+                value={setup.computer[i]}
+                opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
+                showHidden
+                nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
+                deckName={(id) => decks.find((d) => d.id === id)?.name}
+                onChange={(v, o) => {
+                  const computer = (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [SeatChoice, SeatChoice];
+                  const deck = opponentDeck(o);
+                  const deckIds = deck && decks.some((d) => d.id === deck) ? ((i === 0 ? [deck, setup.deckIds[1]] : [setup.deckIds[0], deck]) as [string, string]) : setup.deckIds;
+                  saveSetup({ ...setup, computer, deckIds });
+                }}
+              />
+            ))}
             <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start match
             </button>
           </div>
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
-          <p className="muted small">The same seed and decks always deal the same match.</p>
+          <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
         <SavedReplays replays={replays} busy={busy} onOpen={(r) => void openReplay(r)} onDelete={setDeleting} />
         {error && <Notice kind="error">{error}</Notice>}
@@ -1139,6 +1182,12 @@ export function TestBench() {
           />
           Animations
         </label>
+        {bench.ai && bench.ai.length > 0 && (
+          <label className="check" title="Stop the computer players from moving, to look at the board or act for them">
+            <input type="checkbox" checked={aiPaused} onChange={(e) => setAiPaused(e.target.checked)} />
+            Pause the computer
+          </label>
+        )}
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
@@ -1150,6 +1199,7 @@ export function TestBench() {
         </div>
       </div>
       {warningBox}
+      <ComputerStatus table={bench} busy={busy} name={playerName} failed={!!error} onRetry={() => void run(() => benchConnection.aiStep(viewer))} />
       {replayName !== null && (
         <form
           className="panel row wrap"
@@ -1193,6 +1243,7 @@ export function TestBench() {
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
         </Notice>
       )}
+      {finished && <LossReportPanel table={bench} />}
       {bench.error && <Notice kind="error">{bench.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}
@@ -1232,6 +1283,7 @@ export function TestBench() {
         </div>
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
+          <ComputerStudy table={bench} open={studyOpen || undefined} />
           <section className="panel" aria-label="Waiting to resolve">
             <h3>Waiting to resolve</h3>
             {view.stack.length === 0 ? (
@@ -1253,16 +1305,7 @@ export function TestBench() {
             )}
           </section>
           {bench.tools && <HistoryPanel tools={bench.tools} view={view} busy={busy} lookAt={(n) => void lookAt(n)} />}
-          <section className="panel" aria-label="Match log">
-            <h3>Log</h3>
-            <ol className="plain-list small bench-log" reversed>
-              {[...view.log].reverse().filter(shownInLog).map((l) => (
-                <li key={l.seq}>
-                  <span className="muted">T{l.turn}</span> {l.text}
-                </li>
-              ))}
-            </ol>
-          </section>
+          <MatchLog view={view} talk={bench.aiTalk} />
         </div>
       </div>
     </div>

@@ -79,7 +79,7 @@ fn game_addon_installs_into_an_empty_project() {
     );
 
     let r = install::install(&mut p, &pk, &sandbox(), &with_cards()).unwrap();
-    assert_eq!(r.added.len(), 36, "{r:?}");
+    assert_eq!(r.added.len(), 38, "{r:?}");
     assert_eq!(r.rules, "Game rules installed.");
     assert_eq!((r.assets_added, r.assets_reused), (1, 0));
     assert_eq!(r.effects_added, ["tester.echo"]);
@@ -321,7 +321,7 @@ fn project_rules_are_kept_by_default() {
     let plan = install::plan(&p, &pk, &sandbox()).unwrap();
     assert!(plan.rules_conflict);
     // Every item clashes with a demo item, which belongs to the demo addon.
-    assert_eq!(plan.conflicts.len(), 35, "{}", plan.conflicts.len());
+    assert_eq!(plan.conflicts.len(), 37, "{}", plan.conflicts.len());
     assert!(plan
         .conflicts
         .iter()
@@ -551,7 +551,7 @@ fn demo_content_is_the_official_demo_addon() {
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, DEMO_ADDON_ID);
-    assert_eq!(list[0].items, 35 + 97);
+    assert_eq!(list[0].items, 37 + 97);
     // The demo keeps its ids, so the demo decks find their cards.
     assert_eq!(
         count(
@@ -568,7 +568,7 @@ fn demo_content_is_the_official_demo_addon() {
         again.added.is_empty() && again.cards_added == 0,
         "{again:?}"
     );
-    assert_eq!(install::installed(&p).unwrap()[0].items, 35 + 97);
+    assert_eq!(install::installed(&p).unwrap()[0].items, 37 + 97);
 
     // Removing it forgets the addon.
     demo::remove(&p, true).unwrap();
@@ -595,7 +595,7 @@ fn demo_items_of_older_projects_are_linked_on_open() {
     .unwrap();
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1, "{list:?}");
-    assert_eq!(list[0].items, 35 + 97);
+    assert_eq!(list[0].items, 37 + 97);
     assert_eq!(p.manifest().addons[0].id, DEMO_ADDON_ID);
 }
 

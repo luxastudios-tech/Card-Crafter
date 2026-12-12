@@ -565,7 +565,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
 }
 
 /// Remove card identities the viewer may not know.
-fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
+pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -> Event {
     let controller =
         |id: &Option<InstanceId>| id.and_then(|i| s.instances.get(&i)).map(|i| i.controller);
     match e {

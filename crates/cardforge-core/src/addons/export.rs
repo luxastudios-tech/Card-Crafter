@@ -228,6 +228,11 @@ fn holder_data(state: &State, kind: &str, id: &str) -> (Option<Value>, String) {
             .iter()
             .map(|(i, _)| i)
             .find(|i| i.id == id),
+        SetupKind::AiOpponent => state
+            .ai_opponents
+            .iter()
+            .map(|(i, _)| i)
+            .find(|i| i.id == id),
     };
     match item {
         Some(i) => (
@@ -460,6 +465,13 @@ pub(crate) fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> 
         SetupKind::VisualEffect => pick(
             state
                 .visual_effects
+                .iter()
+                .map(|(i, _)| (&i.id, &i.name))
+                .collect(),
+        ),
+        SetupKind::AiOpponent => pick(
+            state
+                .ai_opponents
                 .iter()
                 .map(|(i, _)| (&i.id, &i.name))
                 .collect(),

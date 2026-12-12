@@ -573,7 +573,8 @@ The **Test bench** is where you play both sides of a match yourself to try out y
 1. Pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
 2. Optionally set a **seed** (the same seed gives the same shuffles, so you can replay a situation) and who goes first.
 3. Tick **Allow decks that break the rules (testing)** if you want to try an unfinished deck.
-4. Click **Start match**.
+4. Optionally let the **computer** play a side ("Player 2 is played by: Computer (Normal)"), or both sides to watch two computers play your game. See [ai.md](ai.md).
+5. Click **Start match**.
 
 During the match:
 
@@ -588,7 +589,42 @@ During the match:
 - **History** lists every action so far. Click one, drag the slider or use ◀ ▶ to **look back**: the board shows exactly how the match was after that step, in whichever view you picked. Nothing can be done while looking back; **Back to now** returns, and **Continue from here** undoes everything after that step so you can try something else.
 - **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** opens one at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
 
+A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant. In developer test matches the status line also shows **Also weighed**: up to three other moves the computer considered and how much worse each looked, so you can see how it reads your cards.
+
 If a card uses a custom effect that cannot run, the bench lists it at the top.
+
+### Computer opponents of your own
+
+**AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
+
+The editor has these sections (only Identity, Winning and Goals start open; click a section's title to open it). Anything you leave alone comes from the base skill.
+
+- **Identity**: the name and description players see, and **Hide from players** (only the test bench lists a hidden opponent).
+- **Base skill**: Easy or Normal.
+- **Winning**: play to win; play for its own goals but take a win when it's there; ignore the win; or avoid winning (for tutorials and sparring partners). **Avoid losing** keeps it defending, and you can say how much the win matters next to its own goals.
+- **Goals**: the goals it read from your rules (each can be made more or less important, or turned off), and goals of its own, such as "Reach 30 Health", "Keep the opponent's Health at or below 10" or "Have 3 Units in its Field", optionally only between certain rounds.
+- **Staged goals**: a target that rises over the match, such as 30 Health by round 5 and then 100 by round 20, with what to do if a checkpoint is missed and after the last one (including switching to playing to win).
+- **Mistakes**: how often it picks a weaker move and how much weaker, fewer when losing, and never a mistake that throws the game away.
+- **Handicaps**: extra resources, element pool and cards at the start and on each of its turns (optionally from a later round).
+- **Deck**: let the player choose its deck (with an optional suggested deck), or always play one deck.
+- **Play style**: sliders for aggression, caution, card hoarding, life value, board value, pressure, risk appetite and focus (with three or more players). A slider you haven't touched follows the base skill; **Reset to base skill** puts it back.
+- **Thinking**: how many of its own moves it plans in a row, how many options it compares, whether it thinks about your reply, and the most seconds per move.
+- **Opening hand**: when it takes a mulligan, how many cards that cost nothing (such as lands) a good hand holds, and cards that make it always keep a hand.
+- **Responses**: whether it plays response cards never, only when clearly good, or whenever worthwhile, and how much it saves them for your turn.
+- **Card preferences**: favorite cards it plays eagerly and avoided cards it plays only when it must (or never), picked by card type, element, keyword or one by one.
+- **Pacing and talk**: how long it pauses between moves (looks only), and **talk lines**: rules such as "when one of its Fire cards is destroyed, say *The flame endures!*". Each rule has a trigger (the match starts, its turn starts, it wins or loses, a card is played, destroyed or moved to a zone, or a stat goes past a value), several lines it picks from, a chance to speak and a wait before it speaks again. It only reacts to what its seat can see. Its lines appear in a speech bubble at the table and in the match log.
+
+The panel on the right, **How it plays**, sums up the opponent in words as you change it and lists anything that looks wrong, such as a checkpoint above a resource's maximum or a deck that no longer exists. Changes are kept until you press **Save**.
+
+**Try it out**, under the summary, tests the saved opponent. Pick its deck, the other side's deck and who it plays against, then:
+
+- **Watch a match**: a test bench match of it against the computer, with the thinking panel open. The panel shows how each staged goal stands (on track, behind, met).
+- **Play against it**: a normal match against it in Game Studio.
+- **Quick check**: 10 fast matches in the background. It reports how many it won and how long they lasted, and how often each of its goals was met. A goal it never meets may need cards its deck doesn't have, or a lower target.
+
+**Why it lost**: after a developer test match, a computer that lost says why under "Match over": how it lost, whether it meant to (an opponent set to avoid winning), the round it fell behind and what happened then, its deliberate mistakes, whether its draws were unlucky (too many or too few free cards), and whether its deck's element was weak against the winner's. A small line shows its standing round by round.
+
+To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
 
 ---
 
@@ -615,7 +651,8 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 **Game Studio** plays your game the way players will, on the table you designed.
 
 - **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
-- **Developer testing**: the same table with every test bench tool.
+- **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
+- **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
 Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel (needed for plays where you pick payment cards or a card to play on top of). The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
 
@@ -700,7 +737,7 @@ CardForge Player is a small separate program for playing published games. It has
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
-- **Play**: the same two-players-one-device table as Game Studio, with the hand-over screen between turns.
+- **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).
 
 A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
 
