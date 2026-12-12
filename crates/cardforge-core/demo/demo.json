@@ -290,6 +290,17 @@
       }
     },
     {
+      "id": "cf0de004-0000-4000-8000-000000000005",
+      "kind": "keyword",
+      "name": "Flying",
+      "data": {
+        "description": "Example keyword. It has no behavior of its own: the Unit card type's attack and block abilities check for it in their targets (\"only if\").",
+        "reminderText": "Can only be attacked or blocked by Units with Flying or Ranged.",
+        "kind": "passive",
+        "behavior": null
+      }
+    },
+    {
       "id": "cf0de005-0000-4000-8000-000000000001",
       "kind": "requirement",
       "name": "Pay the Energy cost",
@@ -1441,7 +1452,7 @@
       "kind": "cardType",
       "name": "Unit",
       "data": {
-        "description": "Example card type: a creature that stays on the field. Its innate abilities are the demo's combat: tap to attack an enemy Unit or the enemy player, who may block with an untapped Unit. Units arrive tapped unless they have Swift.",
+        "description": "Example card type: a creature that stays on the field. Its innate abilities are the demo's combat: tap to attack an enemy Unit or the enemy player, who may block with an untapped Unit. Units arrive tapped unless they have Swift. A Unit with Flying can only be attacked or blocked by Units with Flying or Ranged.",
         "color": "#7c5cff",
         "fields": [
           {
@@ -1566,7 +1577,30 @@
                 "filter": {
                   "zone": "field",
                   "owner": "opponent",
-                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001"
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                  "condition": {
+                    "type": "any",
+                    "conditions": [
+                      {
+                        "type": "not",
+                        "condition": {
+                          "type": "hasKeyword",
+                          "subject": "candidate",
+                          "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                        }
+                      },
+                      {
+                        "type": "hasKeyword",
+                        "subject": "this",
+                        "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                      },
+                      {
+                        "type": "hasKeyword",
+                        "subject": "this",
+                        "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                      }
+                    ]
+                  }
                 },
                 "count": {
                   "min": 1,
@@ -1614,7 +1648,7 @@
                 ]
               }
             ],
-            "text": "Tap: deal damage equal to this Unit's Attack to an enemy Unit; it strikes back unless this Unit has Ranged."
+            "text": "Tap: deal damage equal to this Unit's Attack to an enemy Unit (a Unit with Flying only if this Unit has Flying or Ranged); it strikes back unless this Unit has Ranged."
           },
           {
             "abilityVersion": 1,
@@ -1647,7 +1681,30 @@
                   "zone": "field",
                   "owner": "opponent",
                   "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-                  "tapped": false
+                  "tapped": false,
+                  "condition": {
+                    "type": "any",
+                    "conditions": [
+                      {
+                        "type": "not",
+                        "condition": {
+                          "type": "hasKeyword",
+                          "subject": "this",
+                          "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                        }
+                      },
+                      {
+                        "type": "hasKeyword",
+                        "subject": "candidate",
+                        "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                      },
+                      {
+                        "type": "hasKeyword",
+                        "subject": "candidate",
+                        "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                      }
+                    ]
+                  }
                 },
                 "count": {
                   "min": 0,
@@ -1719,7 +1776,7 @@
                 ]
               }
             ],
-            "text": "Tap: attack the enemy player. They may block with an untapped Unit; otherwise they take damage equal to this Unit's Attack."
+            "text": "Tap: attack the enemy player. They may block with an untapped Unit (with Flying or Ranged if this Unit has Flying); otherwise they take damage equal to this Unit's Attack."
           },
           {
             "abilityVersion": 1,
@@ -3507,7 +3564,7 @@
         "subtypes": [
           "Bird"
         ],
-        "text": "Once per turn, in your Main phase, pay 1 Air: deal 1 damage to the enemy player.",
+        "text": "{Flying}. Once per turn, in your Main phase, pay 1 Air: deal 1 damage to the enemy player.",
         "abilities": [
           {
             "abilityVersion": 1,
@@ -3547,6 +3604,9 @@
               }
             }
           }
+        ],
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
         ]
       }
     },
@@ -5184,13 +5244,14 @@
         "attack": 3,
         "health": 2,
         "keywords": [
-          "cf0de004-0000-4000-8000-000000000001"
+          "cf0de004-0000-4000-8000-000000000001",
+          "cf0de004-0000-4000-8000-000000000005"
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "subtypes": [
           "Dragon"
         ],
-        "text": "{Swift}."
+        "text": "{Swift}. {Flying}."
       }
     },
     {

@@ -37,7 +37,7 @@ return {
 | --- | --- |
 | `controller` | Player number (0 or 1) running the effect |
 | `effect` | The effect's id |
-| `targets` | Chosen targets: a list of `{ kind = "card" or "player", id = number }` |
+| `targets` | Chosen targets: a list of `{ kind = "card" or "player", id = number }`. For a condition inside a target filter's "only if", the card being chosen |
 | `groups` | Named target groups from earlier steps of the ability |
 | `source` | The card the ability belongs to, if any |
 | `trigger`, `triggerPlayer` | The card and player that caused a triggered ability, if any |

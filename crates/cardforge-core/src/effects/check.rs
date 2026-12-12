@@ -107,6 +107,8 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
                 RESERVED_REFS.join(", ")
             ));
         }
+        // Earlier groups, which a filter's condition may compare against.
+        let earlier = keys.clone();
         if !keys.insert(t.key.as_str()) {
             return Err(format!("two target groups are called \"{}\"", t.key));
         }
@@ -122,6 +124,16 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
             return Err("a target prompt can be at most 200 characters".into());
         }
         filter(&t.filter)?;
+        if let Some(c) = &t.filter.condition {
+            let scope = Scope {
+                keys: &earlier,
+                home,
+                ongoing,
+            };
+            let mut nodes = 0;
+            validate_condition(c, &Ctx::Filter(&scope), 1, &mut nodes)
+                .map_err(|e| format!("target group \"{}\", \"only if\": {e}", t.key))?;
+        }
     }
 
     let scope = Scope {
@@ -296,6 +308,9 @@ enum Ctx<'a> {
     /// A game rule checked for each player (a win condition): there is no
     /// card, and nothing is paid.
     Match,
+    /// A target filter's "only if" condition: "candidate" is the card being
+    /// looked at; the scope holds the target groups chosen before it.
+    Filter(&'a Scope<'a>),
 }
 
 /// Validate a condition checked for each player by the game rules.
@@ -329,6 +344,7 @@ fn validate_condition(
         let ok = match ctx {
             Ctx::Requirement => s == REF_THIS,
             Ctx::Ability(scope, each) => scope.subject_ok(s, *each),
+            Ctx::Filter(scope) => s == REF_CANDIDATE || scope.subject_ok(s, false),
             Ctx::Match => false,
         };
         if ok {
@@ -357,7 +373,7 @@ fn validate_condition(
             if amount.is_some_and(|a| a < 0) {
                 return Err("a cost cannot be negative".into());
             }
-            if matches!(ctx, Ctx::Ability(..)) {
+            if matches!(ctx, Ctx::Ability(..) | Ctx::Filter(..)) {
                 return Err("\"pay a resource\" is a summoning condition; give activated abilities a cost instead".into());
             }
             if matches!(ctx, Ctx::Match) {
@@ -431,6 +447,9 @@ fn validate_condition(
                 return Err("\"place on a card\" is only a summoning requirement".into());
             }
             filter(f)?;
+            if f.condition.is_some() {
+                return Err("the card to place on cannot have an \"only if\" condition".into());
+            }
         }
         Condition::Custom {
             description,
@@ -768,6 +787,9 @@ fn filter_refs(f: &CardFilter, what: &str, out: &mut Vec<AbilityRef>) {
             &format!("{what} keyword"),
             Target::Item(SetupKind::Keyword, k.clone()),
         );
+    }
+    if let Some(c) = &f.condition {
+        condition_refs(c, out);
     }
 }
 
