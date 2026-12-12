@@ -494,7 +494,7 @@ function FieldRow({
           />
         </div>
       )}
-      {field.kind === "longText" && <p className="muted small">Players can write keywords in this text as {"{Keyword name}"}; they are shown in bold on the card and count as the card's keywords.</p>}
+      {field.kind === "longText" && <p className="muted small">Players can write keywords in this text as {"{Keyword name}"}; they are shown in bold on the card and count as the card's keywords. The Formatting bar above the text adds bold, italics, underline, strikethrough, fonts and colors.</p>}
       {field.kind === "elementCost" && <p className="muted small">An amount per element (plus "Any"), drawn with each element's icon by the template's cost component.</p>}
     </div>
   );

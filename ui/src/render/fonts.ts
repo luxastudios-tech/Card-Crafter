@@ -3,11 +3,19 @@
 import { useEffect, useState } from "react";
 import { assetUrl } from "../api/client";
 import type { TemplateData } from "../api/types";
+import { markupFonts } from "./markup";
+import type { CardLike } from "./resolve";
 
 const registered = new Set<string>();
 
-export function fontAssets(t: TemplateData): string[] {
-  return [...new Set(t.components.map((c) => c.font.assetId).filter((a): a is string => !!a))];
+/** Imported fonts a card drawing uses: the template's, and any named in the card's text with [font=…]. */
+export function fontAssets(t: TemplateData, card?: CardLike): string[] {
+  const ids = new Set(t.components.map((c) => c.font.assetId).filter((a): a is string => !!a));
+  if (card) {
+    const texts = [...Object.values(card.values), ...Object.values(card.layout ?? {}).map((o) => o?.text)];
+    for (const v of texts) if (typeof v === "string" && v.includes("[font=")) for (const id of markupFonts(v)) ids.add(id);
+  }
+  return [...ids];
 }
 
 /** Make sure the fonts a template uses are registered with the document. */

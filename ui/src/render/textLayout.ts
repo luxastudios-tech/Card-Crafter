@@ -1,7 +1,8 @@
 // Word wrapping and shrink-to-fit for card text. SVG text does not wrap, so
 // lines are computed here with canvas text metrics (or an estimate where no
 // canvas exists, such as unit tests) and drawn as separate <text> lines.
-import type { Segment } from "./resolve";
+import { runFamily, type Segment } from "./resolve";
+import { sameStyle, type TextStyle } from "./markup";
 
 export interface FontSpec {
   family: string;
@@ -55,7 +56,7 @@ export interface TextLayout {
 
 interface Word {
   text: string;
-  bold: boolean;
+  style: TextStyle;
   /** Space before this word. */
   space: boolean;
   /** Starts a new paragraph. */
@@ -74,19 +75,26 @@ function words(segments: Segment[]): Word[] {
         if (p.includes("\n")) {
           // Each newline starts a paragraph; blank lines are kept.
           const n = (p.match(/\n/g) ?? []).length;
-          for (let i = 0; i < n - 1; i++) out.push({ text: "", bold: false, space: false, newline: true });
+          for (let i = 0; i < n - 1; i++) out.push({ text: "", style: {}, space: false, newline: true });
           pendingNewline = true;
           pendingSpace = false;
         } else pendingSpace = true;
         continue;
       }
       // Glue to the previous word when there was no space (e.g. "{Ranged}." -> "Ranged" + ".").
-      out.push({ text: p, bold: s.bold, space: pendingSpace, newline: pendingNewline });
+      const { text: _t, ...style } = s;
+      out.push({ text: p, style, space: pendingSpace, newline: pendingNewline });
       pendingSpace = false;
       pendingNewline = false;
     }
   }
   return out;
+}
+
+/** The font a styled run is measured in. */
+function runFont(font: FontSpec, style: TextStyle): FontSpec {
+  if (!style.font && !style.italic) return font;
+  return { ...font, family: runFamily(style.font, font.family), italic: font.italic || !!style.italic };
 }
 
 /** Break words into lines no wider than `width` at `size`. */
@@ -101,18 +109,26 @@ function wrap(ws: Word[], size: number, width: number, font: FontSpec, measure: 
   for (const w of ws) {
     if (w.newline && (cur.segments.length || lines.length)) push();
     if (!w.text) continue;
-    const ww = measure(w.text, size, font, w.bold);
+    const ww = measure(w.text, size, runFont(font, w.style), !!w.style.bold);
     const gap = w.space && cur.segments.length ? spaceW : 0;
     if (cur.segments.length && cur.width + gap + ww > width) {
       push();
-      cur.segments.push({ text: w.text, bold: w.bold });
+      cur.segments.push({ ...w.style, text: w.text });
       cur.width = ww;
       continue;
     }
     const last = cur.segments[cur.segments.length - 1];
-    const text = (gap ? " " : "") + w.text;
-    if (last && last.bold === w.bold) last.text += text;
-    else cur.segments.push({ text, bold: w.bold });
+    if (last && sameStyle(last, w.style)) last.text += (gap ? " " : "") + w.text;
+    else {
+      // The space between two styles is drawn plain, so underlines and
+      // strikethroughs stop at the word.
+      const plain = sameStyle(w.style, {});
+      if (gap && !plain) {
+        if (sameStyle(last, {})) last.text += " ";
+        else cur.segments.push({ text: " " });
+      }
+      cur.segments.push({ ...w.style, text: (gap && plain ? " " : "") + w.text });
+    }
     cur.width += gap + ww;
   }
   if (cur.segments.length || lines.length === 0) push();

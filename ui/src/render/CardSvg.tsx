@@ -16,6 +16,7 @@ import {
   keywordSegments,
   paintColors,
   resolvePaint,
+  runFamily,
   type CardLike,
   type RenderContext,
 } from "./resolve";
@@ -44,7 +45,7 @@ export interface CardSvgProps {
 export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick }: CardSvgProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
-  useEffect(() => ensureFonts(fontAssets(template)), [template]);
+  useEffect(() => ensureFonts(fontAssets(template, card)), [template, card]);
   const bgColors = paintColors(template.background, card, ctx.snap);
   const bg = bgColors.length > 1 ? `url(#bg-${uid})` : (bgColors[0] ?? null);
   return (
@@ -206,7 +207,7 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   const pad = c.padding;
   const w = c.w - pad * 2;
   const h = c.h - pad * 2;
-  const segments = keywords ? keywordSegments(text, ctx.snap) : [{ text, bold: false }];
+  const segments = keywords ? keywordSegments(text, ctx.snap) : [{ text }];
   const lay = layoutText(
     segments,
     { size, minSize: Math.min(f.minSize, size), autoShrink: f.autoShrink, lineHeight: f.lineHeight, width: w, height: h, font: { family, weight: f.weight, italic: f.italic }, uppercase: f.uppercase, letterSpacing: f.letterSpacing },
@@ -251,15 +252,22 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
     >
       {lay.lines.map((line, i) => (
         <tspan key={i} x={x} y={top + i * lay.lineHeight + (lay.lineHeight - lay.size) / 2 + lay.size * 0.8}>
-          {line.segments.map((s, j) =>
-            s.bold ? (
-              <tspan key={j} fontWeight={700}>
+          {line.segments.map((s, j) => {
+            if (!s.bold && !s.italic && !s.underline && !s.strike && !s.font && !s.color) return s.text;
+            const deco = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
+            return (
+              <tspan
+                key={j}
+                fontWeight={s.bold ? 700 : undefined}
+                fontStyle={s.italic ? "italic" : undefined}
+                fontFamily={s.font ? runFamily(s.font, family) : undefined}
+                fill={s.color}
+                textDecoration={deco || undefined}
+              >
                 {s.text}
               </tspan>
-            ) : (
-              s.text
-            ),
-          )}
+            );
+          })}
         </tspan>
       ))}
     </text>

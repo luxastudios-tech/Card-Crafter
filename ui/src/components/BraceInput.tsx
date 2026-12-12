@@ -42,12 +42,18 @@ type Common = {
   value: string;
   onValueChange: (v: string) => void;
   suggestions: BraceSuggestion[];
+  /** Receives the input element (the formatting toolbar edits its selection). */
+  inputRef?: { current: HTMLInputElement | HTMLTextAreaElement | null };
 };
 
 export function BraceInput(props: Common & { multiline?: false } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">): ReactElement;
 export function BraceInput(props: Common & { multiline: true } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange">): ReactElement;
-export function BraceInput({ value, onValueChange, suggestions, multiline, ...rest }: Common & { multiline?: boolean } & Record<string, unknown>) {
+export function BraceInput({ value, onValueChange, suggestions, multiline, inputRef, onKeyDown: ownKeyDown, ...rest }: Common & { multiline?: boolean } & Record<string, unknown>) {
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const setRef = (el: (HTMLInputElement & HTMLTextAreaElement) | null) => {
+    ref.current = el;
+    if (inputRef) inputRef.current = el;
+  };
   const [open, setOpen] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const list = useMemo(() => (open ? matchSuggestions(suggestions, open.query) : []), [open, suggestions]);
@@ -76,7 +82,7 @@ export function BraceInput({ value, onValueChange, suggestions, multiline, ...re
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (!open || list.length === 0) return;
+    if (!open || list.length === 0) return (ownKeyDown as ((e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void) | undefined)?.(e);
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActive((a) => (a + 1) % list.length);
@@ -95,7 +101,7 @@ export function BraceInput({ value, onValueChange, suggestions, multiline, ...re
 
   const shared = {
     ...rest,
-    ref,
+    ref: setRef,
     value,
     role: "combobox",
     "aria-autocomplete": "list" as const,

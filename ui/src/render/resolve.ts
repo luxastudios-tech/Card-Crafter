@@ -2,6 +2,7 @@
 // template version applies, colors, visibility, text with placeholders and
 // keywords. No React, no DOM: the designer, the library, the card editor and
 // (later) the game table all draw cards through these.
+import { parseMarkup, type StyledRun } from "./markup";
 import {
   MAX_PAINT_COLORS,
   type Card,
@@ -200,29 +201,29 @@ export function componentText(c: Component, card: CardLike, snap: SetupSnapshot)
 }
 
 /** A run of text drawn in one style. */
-export interface Segment {
-  text: string;
-  bold: boolean;
-}
+export type Segment = StyledRun;
 
 /**
- * Split text into plain and keyword runs. `{Name}` that matches a keyword
- * (case-insensitive) becomes the keyword's name in bold; other braces stay
- * as typed.
+ * Split card text into styled runs: formatting markup (see markup.ts) and
+ * keywords. `{Name}` that matches a keyword (case-insensitive) becomes the
+ * keyword's name in bold; other braces stay as typed.
  */
 export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
   const out: Segment[] = [];
   const re = /\{([^{}\n]{1,60})\}/g;
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    const kw = snap.keywords.find((k) => k.name.toLowerCase() === m[1].trim().toLowerCase());
-    if (!kw) continue;
-    if (m.index! > last) out.push({ text: text.slice(last, m.index), bold: false });
-    out.push({ text: kw.name, bold: true });
-    last = m.index! + m[0].length;
+  for (const run of parseMarkup(text)) {
+    const { text: t, ...style } = run;
+    let last = 0;
+    for (const m of t.matchAll(re)) {
+      const kw = snap.keywords.find((k) => k.name.toLowerCase() === m[1].trim().toLowerCase());
+      if (!kw) continue;
+      if (m.index! > last) out.push({ ...style, text: t.slice(last, m.index) });
+      out.push({ ...style, text: kw.name, bold: true });
+      last = m.index! + m[0].length;
+    }
+    if (last < t.length) out.push({ ...style, text: t.slice(last) });
   }
-  if (last < text.length) out.push({ text: text.slice(last), bold: false });
-  return out.length ? out : [{ text: "", bold: false }];
+  return out.length ? out : [{ text: "" }];
 }
 
 /** Keyword ids written as `{Name}` in a text, and the braced words that match no keyword. */
@@ -303,6 +304,13 @@ export const FONT_STACKS: Record<string, string> = {
   serif: "Georgia, 'Times New Roman', 'Noto Serif', serif",
   mono: "Consolas, 'Courier New', 'Noto Sans Mono', monospace",
 };
+
+/** CSS font-family for a [font=…] run: a built-in family or an imported font's asset id. */
+export function runFamily(font: string | undefined, base: string): string {
+  if (!font) return base;
+  const builtin = FONT_STACKS[font.toLowerCase()];
+  return builtin ?? `'cf-${font}', ${base}`;
+}
 
 /** CSS font-family for a component font. */
 export function fontFamily(f: { assetId: string | null; family: string }): string {

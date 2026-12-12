@@ -192,6 +192,8 @@ A keyword with no behavior is only a label. That is fine for keywords you track 
 
 **Keywords in card text.** Write a keyword's name in braces in any text field, like `{Swift}` or `{Rally 2}`. The card then has that keyword (also for its values), templates draw it in bold without the braces, and keyword filters find the card. Typing `{` suggests keywords as you type.
 
+**Formatting card text.** Above rules text is a **Formatting** bar; click the caret to open or close it (it stays the way you left it). Select words and use **B**, **I**, **U**, **S**, a font, or a color. It writes markup such as `**3 damage**` that the card, the test bench, the game table and exported images all draw the same way.
+
 ---
 
 ## 8. Summoning requirements

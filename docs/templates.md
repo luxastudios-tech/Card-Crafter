@@ -81,6 +81,8 @@ In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`,
 
 Writing a keyword's name in braces in any text, like `{Ranged}`, marks it as that keyword. Matching ignores case. The renderer draws it in bold without the braces, the card editor lists the keywords it found under the field, and keyword filters in the card library find the card. Braces that match no keyword are left as typed.
 
+Text components also draw formatting markup: `**bold**`, `*italic*`, `__underline__`, `~~strikethrough~~`, `[font=…]…[/font]` and `[color=#rrggbb]…[/color]`. Code: `ui/src/render/markup.ts`. Fonts named by asset id are registered on screen and embedded in exported images like template fonts. Keywords inside formatted text keep their style and are also bold. Text size is set by the text box; the markup does not change size.
+
 ### Fitting text
 
 Text wraps to its box. When it does not fit and shrink-to-fit is on, it shrinks to the largest size that fits, down to the component's minimum size. Fields can also have a **maximum length** (typing stops there, and the core refuses longer values) and a **recommended length** (a soft hint in the editor). Both are set on the field in the card type.
