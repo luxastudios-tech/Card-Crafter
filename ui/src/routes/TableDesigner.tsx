@@ -221,6 +221,7 @@ export function TableDesigner() {
     choosing: null,
     onSelect: () => {},
     layout: freeShown,
+    hoverZoom: freeShown?.hoverZoom,
     act: () => {},
     dragging: null,
     setDragging: () => {},

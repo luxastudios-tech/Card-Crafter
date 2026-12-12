@@ -151,7 +151,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
-  const hz = ctx.layout?.hoverZoom;
+  const hz = ctx.hoverZoom;
   const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
@@ -164,7 +164,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
-        title={name}
+        title={hz ? undefined : name}
         data-draggable={draggable || undefined}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
