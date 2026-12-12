@@ -271,9 +271,9 @@ describe("card editor", () => {
     await user.selectOptions(screen.getByLabelText("Add to Element"), "Fire");
     // The first element drives element color; the order can be changed.
     await user.click(screen.getByRole("button", { name: "Move Fire earlier" }));
-    await user.type(screen.getByLabelText("Rules text"), "Freeze a Unit. {{ranged} {{Flying}");
+    await user.type(screen.getByLabelText("Rules text"), "Freeze a Unit. {{ranged} {{Burrowing}");
     expect(screen.getByText(/Keywords found: Ranged/)).toBeInTheDocument();
-    expect(screen.getByText(/Not a keyword: \{Flying\}/)).toBeInTheDocument();
+    expect(screen.getByText(/Not a keyword: \{Burrowing\}/)).toBeInTheDocument();
     // The live preview draws the card with the Spell type's default template.
     const preview = screen.getByRole("complementary", { name: "Card preview" });
     expect(within(preview).getByRole("img", { name: "Frost Bolt" })).toBeInTheDocument();

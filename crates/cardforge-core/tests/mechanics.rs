@@ -1585,3 +1585,43 @@ fn new_steps_and_states_are_validated() {
     assert!(check(json!({"id": "x", "trigger": {"event": "turnedFaceUp"}, "steps": [{"do": "effect", "effect": "cardforge.turn-face", "params": {"side": "sideways"}}]})).unwrap_err().contains("must be one of"));
     assert!(check(json!({"id": "x", "trigger": {"event": "played"}, "steps": [{"do": "if", "condition": {"type": "cardState", "subject": "nobody", "state": "faceDown"}, "then": []}]})).is_err());
 }
+
+#[test]
+fn only_if_target_conditions_are_validated() {
+    let kw = "cf0de004-0000-4000-8000-000000000005";
+    let check = |targets: Value| -> Result<(), String> {
+        let a: Ability = serde_json::from_value(json!({"id": "x", "trigger": {"event": "played"}, "targets": targets, "steps": [{"do": "effect", "effect": "cardforge.destroy", "target": "b"}]})).map_err(|e| e.to_string())?;
+        cardforge_core::effects::validate_ability(&a, cardforge_core::effects::AbilityHome::Card)
+    };
+    let has = |s: &str| json!({"type": "hasKeyword", "subject": s, "keywordId": kw});
+    // "candidate", "this", "trigger" and earlier groups are fine.
+    assert!(check(json!([
+        {"key": "a", "filter": {}},
+        {"key": "b", "filter": {"condition": {"type": "all", "conditions": [has("candidate"), has("this"), has("trigger"), has("a")]}}}
+    ]))
+    .is_ok());
+    let err = |targets: Value, want: &str| {
+        let e = check(targets).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    };
+    // A later group, its own group and "each" are not.
+    err(
+        json!([{"key": "b", "filter": {"condition": has("c")}}, {"key": "c", "filter": {}}]),
+        "\"c\" does not name a card here",
+    );
+    err(
+        json!([{"key": "b", "filter": {"condition": has("b")}}]),
+        "\"b\" does not name a card here",
+    );
+    err(
+        json!([{"key": "b", "filter": {"condition": has("each")}}]),
+        "only if",
+    );
+    // "candidate" is reserved.
+    err(json!([{"key": "candidate", "filter": {}}]), "must use a-z");
+    // Paying is not a filter's business.
+    err(
+        json!([{"key": "b", "filter": {"condition": {"type": "resourceCost", "resourceId": kw, "amount": 1}}}]),
+        "pay a resource",
+    );
+}
