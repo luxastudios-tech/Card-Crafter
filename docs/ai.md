@@ -112,6 +112,8 @@ The computer is a seat setting, not part of the rules: `MatchSetup.seats[i].ai` 
 
 The computer is deterministic: the same match always gives the same move (the tests rely on this).
 
+When a developer match ends and a computer seat lost, `Bench` adds `aiReport`: why it lost (see [AI Opponents: why it lost](ai-opponents.md#why-it-lost-loss-report)). `AiPlayer::assess` scores a position from its side, and the bench keeps each computer move's reason so deliberate mistakes can be counted.
+
 ## Measuring and tuning (developers)
 
 The slow checks in `crates/cardforge-core/tests/ai.rs` are marked `#[ignore]` and run on demand, best in a release build:

@@ -29,7 +29,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
@@ -1243,6 +1243,7 @@ export function TestBench() {
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
         </Notice>
       )}
+      {finished && <LossReportPanel table={bench} />}
       {bench.error && <Notice kind="error">{bench.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}

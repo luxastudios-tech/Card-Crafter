@@ -21,7 +21,7 @@ import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
 import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
-import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns } from "../table/computer";
+import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 
 const conn: MatchConnection = tableConnection;
@@ -549,6 +549,7 @@ export function PlayTable({
               <span aria-label="Match reward">{afterText.text}</span>
             </>
           )}
+      {finished && <LossReportPanel table={table} />}
         </Notice>
       )}
       <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />

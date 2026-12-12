@@ -158,6 +158,22 @@ The editor's **Try it out** panel works on the saved opponent (it asks you to sa
 
 Simulated checks of the demo (10 matches each, release build): Fire Devotee with the Fire deck won 8 of 10 against Easy (Earth deck) and 6 of 10 against Normal (Water deck). Tutorial Bot never won against Easy: it lost 6, and 4 were still going at the limit because it avoids winning. Run them with `cargo test --release --test opponents -- --ignored --nocapture`.
 
+## Why it lost (loss report)
+
+After a **developer** test match (test bench, or Game Studio's developer test match), a computer seat that lost explains why in a **Why … lost** panel under "Match over". Hotseat and normal matches against it get no report. It works for built-in levels and creator-made opponents alike.
+
+The report (`engine::report::loss_report`, `BenchView.aiReport`) is worked out once, when the match ends, from the match record: the match is played again command by command, and a neutral judge (the Normal computer's own evaluation, from the loser's side) scores the position after every command. Undo takes the report back; it comes again if the match ends again. It takes about 0.1 to 0.3 seconds in the demo.
+
+- **How it lost**: the turn and round, and the engine's reason (such as "Health reached 0", "Conceded").
+- **On purpose**: when it was set to avoid winning or not to defend, the report says it lost on purpose. Ignoring the win or playing for its own goals first is noted too.
+- **Standing**: its advantage at the end of each round, in roughly cards (above 0: ahead), drawn as a small line. The report names its best moment, its worst round, and the round it fell behind for good, with what happened then (cards the winner played, its own cards that left play; spells that resolve and leave are not counted as lost).
+- **Deliberate mistakes**: moves its level or settings made on purpose ("on a hunch"), by round, compared with the winner's when the computer played the winner too, and the ones that cost it at least a card of advantage right away.
+- **Draws**: its free (cost 0) cards drawn, up to the round it fell behind, against what its deck would give. 20 percentage points or more off counts as too many (flood) or too few (screw). Draws that were much more expensive than its deck's average are noted too.
+- **Matchup**: the main element of each deck (at least half its cards) and the elements' relations: the winner's element "strong" against the loser's, or the loser's "weak" against the winner's, is a bad matchup.
+- **The verdict** picks the first that applies: lost on purpose, conceded, bad draws, a costly deliberate mistake in the round it fell behind, many more deliberate mistakes than the winner, a bad matchup, behind from the start, outplayed from round N.
+
+Example (Easy with the Fire deck against Normal with the Water deck): "Its own mistakes: it made 14 deliberate ones (its level or settings allow them) to Water demo deck's 0." Points: at its best it was ahead by about 5 cards (round 7); it fell behind for good in round 8, when Water played Tide Seer and Brook Sprite and it lost Pyra; its draws were about normal; its Fire deck is weak against Water.
+
 ## The demo's opponents
 
 | | Fire Devotee | Tutorial Bot |
@@ -172,6 +188,8 @@ Simulated checks of the demo (10 matches each, release build): Fire Devotee with
 | Talk | At the start; sometimes when one of its Fire cards is destroyed; when it loses | At the start; now and then when its turn starts; when it loses |
 
 ## Tests
+
+`crates/cardforge-core/tests/ai.rs` has the loss report tests (`the_losing_computer_explains_why`, `a_computer_that_avoids_winning_lost_on_purpose`) and an ignored `print_loss_reports` that prints reports for six demo matches.
 
 `crates/cardforge-core/tests/opponents.rs`: old level names, the demo's opponents, checks and references, seating with handicap and deck, per-turn handicaps and replay, winning intent with and without mistakes, never-played cards, staged goal states, switching to winning, and Easy with mistakes off.
 

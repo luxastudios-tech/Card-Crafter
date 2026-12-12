@@ -1269,8 +1269,25 @@ export interface BenchView {
   aiPauseMs?: number;
   /** What creator-made opponents said (talk lines), oldest first. */
   aiTalk?: TalkLine[];
+  /** Developer test matches only: why the computer lost, once it has. */
+  aiReport?: LossReport;
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
+}
+/** Why a computer player lost a developer test match. */
+export interface LossReport {
+  player: number;
+  name: string;
+  /** The main reason, in one sentence. */
+  verdict: string;
+  /** How the match ended for it. */
+  how: string;
+  /** It was set to avoid winning or not to defend. */
+  onPurpose: boolean;
+  /** What else the report found, most telling first. */
+  points: string[];
+  /** Its standing at the end of each round, in roughly cards of advantage (above 0: ahead). */
+  standing: number[];
 }
 /** A line a creator-made opponent said at the table, after log line `seq`. */
 export interface TalkLine {

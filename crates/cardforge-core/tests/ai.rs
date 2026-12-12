@@ -806,3 +806,111 @@ fn hard_with_responses() {
     }
     println!("hard won {hard} of {seeds}");
 }
+
+fn bench_with(seats: serde_json::Value, seed: u64) -> (Fixture, cardforge_core::engine::bench::Bench) {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::demo();
+    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let decks = demo::decks();
+    let setup: BenchSetup = serde_json::from_value(serde_json::json!({
+        "decks": [decks[0].card_ids(), decks[1].card_ids()],
+        "leaders": [decks[0].leader_id, decks[1].leader_id],
+        "seed": seed,
+        "firstPlayer": 0,
+        "developer": true,
+        "seats": seats
+    }))
+    .unwrap();
+    let b = Bench::start(&f.project, &reg, setup).unwrap();
+    (f, b)
+}
+
+/// After a developer match, the computer that lost says how it lost,
+/// where it fell behind and its standing turn by turn; undo takes the
+/// report back.
+#[test]
+fn the_losing_computer_explains_why() {
+    let (_f, mut b) = bench_with(
+        serde_json::json!([{"name": "Lefty", "ai": "easy"}, {"name": "Righty", "ai": "easy"}]),
+        5,
+    );
+    let mut v = b.view(Viewer::Developer, None).unwrap();
+    let mut steps = 0;
+    while v.ai_to_act && steps < 3_000 {
+        v = b.ai_step(Viewer::Developer).unwrap();
+        steps += 1;
+    }
+    assert!(b.game().state().status != Status::Playing, "the match ended");
+    let r = v.ai_report.clone().expect("a report");
+    assert!(r.name == "Lefty" || r.name == "Righty");
+    assert!(r.how.starts_with("It lost on turn"), "{}", r.how);
+    assert!(!r.verdict.is_empty());
+    assert!(!r.on_purpose);
+    assert!(r.standing.len() >= 3, "{:?}", r.standing);
+    println!("{r:#?}");
+    // Undo the last move: the match is on again and the report is gone.
+    b.undo(1).unwrap();
+    let v = b.view(Viewer::Developer, None).unwrap();
+    assert!(v.ai_report.is_none());
+}
+
+/// A computer that concedes says so; one set to avoid winning says it
+/// lost on purpose. Matches that are not developer matches get no report.
+#[test]
+fn a_computer_that_avoids_winning_lost_on_purpose() {
+    let (_f, mut b) = bench_with(serde_json::json!([{"name": "Ana"}, {"name": "Bot", "ai": "easy"}]), 3);
+    let v = b.apply(1, Command::Concede, Viewer::Developer).unwrap();
+    let r = v.ai_report.expect("a report");
+    assert_eq!(r.player, 1);
+    assert_eq!(r.verdict, "It conceded.");
+    assert!(r.how.contains("Conceded"), "{}", r.how);
+
+    let shy = serde_json::json!({"id": "shy", "name": "Shy Bot", "data": {"win": "avoidWin"}});
+    let (_f, mut b) = bench_with(
+        serde_json::json!([{"name": "Ana"}, {"name": "Shy Bot", "ai": "easy", "opponent": shy}]),
+        3,
+    );
+    let v = b.apply(1, Command::Concede, Viewer::Developer).unwrap();
+    let r = v.ai_report.expect("a report");
+    assert!(r.on_purpose);
+    assert_eq!(r.verdict, "It lost on purpose: it was set to avoid winning.");
+    assert!(r.points.iter().any(|p| p.contains("avoid winning")), "{:?}", r.points);
+}
+
+/// Prints the loser's report for a few matches (run by hand, release:
+/// `cargo test --release --test ai print_loss_reports -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn print_loss_reports() {
+    use cardforge_core::engine::bench::{Bench, BenchSetup};
+    use cardforge_core::extensions::Registry;
+    let f = Fixture::demo();
+    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let decks = demo::decks();
+    for (seed, a, b) in [(1u64, 0usize, 1usize), (2, 0, 2), (3, 1, 2), (4, 2, 0), (5, 1, 0), (6, 0, 1)] {
+        let setup: BenchSetup = serde_json::from_value(serde_json::json!({
+            "decks": [decks[a].card_ids(), decks[b].card_ids()],
+            "leaders": [decks[a].leader_id, decks[b].leader_id],
+            "seed": seed,
+            "developer": true,
+            "seats": [{"name": decks[a].name, "ai": "easy"}, {"name": decks[b].name, "ai": "normal"}]
+        }))
+        .unwrap();
+        let mut bench = Bench::start(&f.project, &reg, setup).unwrap();
+        let mut v = bench.view(Viewer::Developer, None).unwrap();
+        let mut n = 0;
+        while v.ai_to_act && n < 3_000 {
+            if bench.game().state().status != Status::Playing {
+                break;
+            }
+            let t = std::time::Instant::now();
+            v = bench.ai_step(Viewer::Developer).unwrap();
+            if v.ai_report.is_some() {
+                println!("(report and last move took {:?})", t.elapsed());
+            }
+            n += 1;
+        }
+        println!("seed {seed}: {:#?}", v.ai_report);
+    }
+}

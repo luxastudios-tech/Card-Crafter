@@ -412,6 +412,27 @@ describe("playing against the computer", () => {
     expect(within(panel).getByLabelText("Player 2 staged goals")).toHaveTextContent("behind by 2");
   });
 
+  it("shows why the computer lost after a developer match", async () => {
+    const ai = [{ player: 1, level: "easy" as const, study: [] }];
+    const aiReport = {
+      player: 1,
+      name: "Player 2",
+      verdict: "A bad matchup: its Fire deck is weak against Water.",
+      how: "It lost on turn 14 (round 7): Health reached 0.",
+      onPurpose: false,
+      points: ["Its worst round was round 5, losing about 4.0 cards of advantage."],
+      standing: [0, 1.2, -0.5, -2, -4],
+    };
+    const over = seen(0, { status: { type: "finished", winners: [0], reason: "Player 2 lost" } });
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(over), ai, aiReport });
+    go();
+    const report = await screen.findByRole("region", { name: "Why Player 2 lost" });
+    expect(report).toHaveTextContent("A bad matchup");
+    expect(report).toHaveTextContent("Health reached 0");
+    expect(report).toHaveTextContent("Its worst round was round 5");
+    expect(within(report).getByRole("img", { name: /Standing by round/ })).toBeInTheDocument();
+  });
+
   it("lets the computer move on its turn without a hand-over screen", async () => {
     const ai = [{ player: 1, level: "normal" as const, study: ["Bring the opponent's Health to 0 or less, and keep its own above it."] }];
     const theirTurn = { ...bench(seen(0, { activePlayer: 1 })), ai, aiToAct: true };

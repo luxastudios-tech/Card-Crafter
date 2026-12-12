@@ -951,7 +951,7 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
     }
 }
 
-fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64 {
+pub(crate) fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64 {
     def.resources.iter().map(|r| def.cost_of(card, &r.id)).sum::<i64>()
         + def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>()
 }
@@ -1121,6 +1121,37 @@ impl AiPlayer {
                 }
             })
             .collect()
+    }
+
+    /// How the position stands for it, in roughly cards of advantage (its
+    /// own evaluation, on the whole state: for reports after a match).
+    pub fn assess(&self, def: &GameDef, s: &MatchState) -> f64 {
+        let mut ai = self.clone();
+        ai.time_limit = false;
+        let t = Thinker::new(def, &ai, s);
+        t.eval(s)
+    }
+
+    /// What it was told that can make it lose on purpose or play loosely,
+    /// in words (empty for a built-in level playing to win).
+    pub fn intent_notes(&self) -> Vec<String> {
+        let p = &self.plan;
+        let mut v = vec![];
+        match p.win {
+            WinIntent::AvoidWin => v.push("It was set to avoid winning, so it never went for the win.".to_string()),
+            WinIntent::IgnoreWin => v.push("It was set to ignore the win and play only for its own goals.".to_string()),
+            WinIntent::GoalsFirst => v.push("It was set to play for its own goals first.".to_string()),
+            WinIntent::PlayToWin => {}
+        }
+        if !p.avoid_losing {
+            v.push("It was set not to defend against losing.".to_string());
+        }
+        v
+    }
+
+    /// Whether it loses on purpose (avoids winning, or does not defend).
+    pub fn loses_on_purpose(&self) -> bool {
+        self.plan.win == WinIntent::AvoidWin || !self.plan.avoid_losing
     }
 
     /// The opponent's name, when a creator made it.

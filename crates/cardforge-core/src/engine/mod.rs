@@ -17,6 +17,7 @@ pub mod ai;
 pub mod bench;
 pub mod talk;
 pub mod quick;
+pub mod report;
 mod conditions;
 mod def;
 mod effects;

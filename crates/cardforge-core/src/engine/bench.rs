@@ -121,6 +121,12 @@ pub struct Bench {
     /// Creator-made opponents' talk lines: who listens, and what was said.
     talkers: Vec<super::talk::Talker>,
     talk: Vec<super::talk::TalkLine>,
+    /// The computer's moves and why, for the loss report.
+    ai_moves: Vec<super::report::AiMoveNote>,
+    /// Why the computer lost, once a developer match it lost is over.
+    report: Option<super::report::LossReport>,
+    /// Work out loss reports (off for background checks).
+    reports: bool,
 }
 
 /// Most talk lines a view carries (the latest).
@@ -266,6 +272,9 @@ pub struct BenchView {
     /// What creator-made opponents said (talk lines), oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub ai_talk: Vec<super::talk::TalkLine>,
+    /// Developer matches only: why the computer lost, once it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_report: Option<super::report::LossReport>,
     /// Undo and history (test bench only; the game table leaves it out).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<BenchTools>,
@@ -307,6 +316,9 @@ impl Bench {
             past: None,
             talkers: vec![],
             talk: vec![],
+            ai_moves: vec![],
+            report: None,
+            reports: true,
         };
         b.marks = vec![b.log_len(); b.game.record().commands.len() + 1];
         b.study();
@@ -459,6 +471,11 @@ impl Bench {
             let mana = matches!(&cmd, Command::Activate { ability, .. }
                 if self.ai.iter().any(|a| a.is_mana_ability(ability)));
             if self.game.apply(d.player, cmd.clone()).is_ok() {
+                self.ai_moves.push(super::report::AiMoveNote {
+                    index: self.game.record().commands.len() - 1,
+                    player: d.player,
+                    reason: why.clone(),
+                });
                 self.after_command();
                 let pause = pause_after(&cmd, mana, self.game.record().commands.len());
                 self.ai_pause_ms = Some(self.ai.iter().find(|a| a.player == d.player).map_or(pause, |a| a.pause(pause)));
@@ -497,6 +514,29 @@ impl Bench {
     /// Make every computer player think quickly (background checks).
     pub fn hurry(&mut self) {
         self.ai = self.ai.iter().map(AiPlayer::hurried).collect();
+        self.reports = false;
+    }
+
+    /// Once a developer match is over and a computer seat lost: work out
+    /// why (once; undo clears it).
+    fn update_report(&mut self) {
+        let s = self.game.state();
+        if !self.reports || self.report.is_some() || !s.developer_mode {
+            return;
+        }
+        let super::Status::Finished { winners, .. } = &s.status else {
+            return;
+        };
+        let Some(ai) = self.ai.iter().find(|a| !winners.contains(&a.player)) else {
+            return;
+        };
+        self.report = super::report::loss_report(self.game.def_arc(), self.game.record(), ai.player, ai, &self.ai_moves);
+    }
+
+    /// Forget the computer's moves after the first `n` commands.
+    fn forget_after(&mut self, n: usize) {
+        self.ai_moves.retain(|m| m.index < n);
+        self.report = None;
     }
 
     /// Think and act once, in place (tests and simple callers).
@@ -517,6 +557,7 @@ impl Bench {
         self.game = Game::new(def, self.game.record().setup.clone()).map_err(engine)?;
         self.marks = vec![self.log_len()];
         self.study();
+        self.forget_after(0);
         self.redo.clear();
         self.past = None;
         Ok(())
@@ -547,6 +588,7 @@ impl Bench {
             ai_weighed: if viewer == Viewer::Developer { self.ai_weighed.clone() } else { vec![] },
             ai_pause_ms: self.pause_now(),
             ai_talk: self.talk[self.talk.len().saturating_sub(TALK_IN_VIEW)..].to_vec(),
+            ai_report: self.report.clone().filter(|_| self.game.state().developer_mode),
             tools: None,
         })
     }
@@ -606,6 +648,7 @@ impl Bench {
         self.redo.extend(removed.into_iter().rev());
         self.game = game;
         self.marks = marks;
+        self.forget_after(len - steps);
         self.past = None;
         self.ai_note = None;
         self.ai_weighed.clear();
@@ -627,6 +670,7 @@ impl Bench {
         self.marks.push(self.log_len());
         self.past = None;
         self.hear();
+        self.update_report();
         Ok(())
     }
 
@@ -663,6 +707,7 @@ impl Bench {
             ai_weighed: vec![],
             ai_pause_ms: None,
             ai_talk: vec![],
+            ai_report: None,
             tools: Some(self.tools(Some(step))),
         })
     }
@@ -752,6 +797,7 @@ impl Bench {
         }
         let mut b = Bench::with_game(project, game);
         b.marks = marks;
+        b.update_report();
         Ok((b, stopped))
     }
 
@@ -792,6 +838,7 @@ impl Bench {
         self.redo.clear();
         self.past = None;
         self.hear();
+        self.update_report();
     }
 
     /// Where a project's game table match is saved after every command.

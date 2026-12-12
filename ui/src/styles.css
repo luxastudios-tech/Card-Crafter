@@ -688,4 +688,8 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .opponent-slider input.unset { opacity: 0.5; }
 .opponent-slider-ends { justify-content: space-between; align-items: center; }
 .talk-bubble { display: inline-block; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 4px 12px; margin: 0 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.loss-report ul { margin: 4px 0 8px 18px; padding: 0; }
+.loss-standing { display: block; margin-top: 4px; }
+.loss-standing-zero { stroke: var(--border); stroke-dasharray: 3 3; }
+.loss-standing-path { stroke: var(--accent); stroke-width: 2; }
 .bench-log li.talk-line { font-style: italic; }

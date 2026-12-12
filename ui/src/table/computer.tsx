@@ -121,6 +121,53 @@ export function MatchLog({ view, talk }: { view: MatchView; talk?: TalkLine[] })
   );
 }
 
+/** A small line of the loser's standing round by round (above the middle: ahead). */
+function StandingLine({ standing }: { standing: number[] }) {
+  if (standing.length < 2) return null;
+  const w = 220;
+  const h = 48;
+  const top = Math.max(1, ...standing.map((v) => Math.abs(v)));
+  const x = (i: number) => (i / (standing.length - 1)) * w;
+  const y = (v: number) => h / 2 - (v / top) * (h / 2 - 2);
+  const d = standing.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  return (
+    <svg className="loss-standing" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={`Standing by round: ${standing.join(", ")}`}>
+      <line x1={0} x2={w} y1={h / 2} y2={h / 2} className="loss-standing-zero" />
+      <path d={d} className="loss-standing-path" fill="none" />
+    </svg>
+  );
+}
+
+/** After a developer test match: the losing computer says why it lost. */
+export function LossReportPanel({ table }: { table: BenchView }) {
+  const r = table.aiReport;
+  if (!r) return null;
+  return (
+    <section className="panel loss-report" aria-label={`Why ${r.name} lost`}>
+      <h3>
+        Why {r.name} lost{r.onPurpose ? " (on purpose)" : ""}
+      </h3>
+      <p>
+        <strong>{r.verdict}</strong>
+      </p>
+      <p className="small">{r.how}</p>
+      {r.points.length > 0 && (
+        <ul className="small">
+          {r.points.map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ul>
+      )}
+      {r.standing.length >= 2 && (
+        <div className="small muted">
+          <div>Its standing round by round (above the line: ahead)</div>
+          <StandingLine standing={r.standing} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** What the computer read from the rules, for the curious (and for testing rules). */
 export function ComputerStudy({ table, open }: { table: BenchView; open?: boolean }) {
   if (!table.ai || table.ai.length === 0) return null;

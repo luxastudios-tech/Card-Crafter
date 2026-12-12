@@ -622,6 +622,8 @@ The panel on the right, **How it plays**, sums up the opponent in words as you c
 - **Play against it**: a normal match against it in Game Studio.
 - **Quick check**: 10 fast matches in the background. It reports how many it won and how long they lasted, and how often each of its goals was met. A goal it never meets may need cards its deck doesn't have, or a lower target.
 
+**Why it lost**: after a developer test match, a computer that lost says why under "Match over": how it lost, whether it meant to (an opponent set to avoid winning), the round it fell behind and what happened then, its deliberate mistakes, whether its draws were unlucky (too many or too few free cards), and whether its deck's element was weak against the winner's. A small line shows its standing round by round.
+
 To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
 
 ---
