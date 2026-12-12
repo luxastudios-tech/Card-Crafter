@@ -14,6 +14,7 @@ import type {
   DeckEntry,
   DeckReport,
   EffectWarning,
+  HoverZoom,
   MatchCardView,
   MatchCommand,
   MatchView,
@@ -29,6 +30,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
+import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 
 interface SavedSetup {
@@ -156,6 +158,8 @@ export interface Ctx {
   selected: number | null;
   choosing: Set<number> | null;
   onSelect: (c: MatchCardView) => void;
+  /** Enlarge on hover as it is in effect (see `effectiveHoverZoom`); missing: off. */
+  hoverZoom?: HoverZoom;
 }
 
 /** A card's name, or how a face-down card the viewer may not see is called. */
@@ -163,16 +167,27 @@ export function cardName(c: MatchCardView): string {
   return c.hidden ? "Face-down card" : c.name;
 }
 
-export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
+export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: string }) {
   const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
   const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
   const name = cardName(c);
+  const zoom = useHoverZoom(ctx.hoverZoom, !!face && (!!ctx.hoverZoom?.allZones || role === "hand"));
   return (
     <li>
-      <button type="button" className={cls} data-instance={c.instance} aria-label={`${name} (#${c.instance})`} aria-pressed={ctx.selected === c.instance} onClick={() => ctx.onSelect(c)}>
+      <button
+        type="button"
+        className={cls}
+        data-instance={c.instance}
+        aria-label={`${name} (#${c.instance})`}
+        aria-pressed={ctx.selected === c.instance}
+        onClick={() => ctx.onSelect(c)}
+        onMouseEnter={(e) => zoom.enter(e.currentTarget)}
+        onMouseLeave={zoom.leave}
+        onMouseDown={zoom.leave}
+      >
         {c.hidden ? (
           <span className="bench-card-text bench-card-back">Face down</span>
         ) : face ? (
@@ -195,6 +210,7 @@ export function CardTile({ c, ctx }: { c: MatchCardView; ctx: Ctx }) {
           {c.token && <span className="badge">token</span>}
         </span>
       </button>
+      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
     </li>
   );
 }
@@ -237,7 +253,7 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
       ) : (
         <ul className={`bench-cards${z.role === "deck" ? " deck" : ""}`}>
           {(z.role === "deck" ? z.cards.slice(0, 1) : z.cards).map((c) => (
-            <CardTile key={c.instance} c={c} ctx={ctx} />
+            <CardTile key={c.instance} c={c} ctx={ctx} role={z.role} />
           ))}
           {z.role === "deck" && z.cards.length > 1 && <li className="muted small">top card of {z.cards.length}</li>}
           {z.cards.length < z.count && <li className="muted small">{z.count - z.cards.length} hidden</li>}
@@ -836,6 +852,7 @@ export function TestBench() {
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const benchRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
+  const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
   useTableVisuals(benchRef, bench?.view, snap, cardMap, animations);
   // Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes while a match runs,
   // unless the focus is in a text box.
@@ -1054,6 +1071,7 @@ export function TestBench() {
     view,
     seat,
     selected,
+    hoverZoom: effectiveHoverZoom(snap.rules.table, hoverZoomOn),
     choosing: view.choice ? picked : null,
     onSelect: (c) => {
       if (view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance)) {
@@ -1138,6 +1156,17 @@ export function TestBench() {
             }}
           />
           Animations
+        </label>
+        <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
+          <input
+            type="checkbox"
+            checked={hoverZoomOn}
+            onChange={(e) => {
+              setHoverZoomOn(e.target.checked);
+              setHoverZoomEnabled(e.target.checked);
+            }}
+          />
+          Enlarge on hover
         </label>
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">

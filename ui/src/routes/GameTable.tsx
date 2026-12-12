@@ -49,6 +49,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
+import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 
 type Mode = "hotseat" | "test";
 
@@ -200,6 +201,7 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tableRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
+  const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
 
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -361,6 +363,7 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
     selected,
     choosing: view.choice ? picked : null,
     layout,
+    hoverZoom: effectiveHoverZoom(layout, hoverZoomOn),
     act,
     dragging,
     setDragging,
@@ -449,6 +452,17 @@ export function PlayTable({ projectId, player = false, header, afterMatch }: { p
             }}
           />
           Animations
+        </label>
+        <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
+          <input
+            type="checkbox"
+            checked={hoverZoomOn}
+            onChange={(e) => {
+              setHoverZoomOn(e.target.checked);
+              setHoverZoomEnabled(e.target.checked);
+            }}
+          />
+          Enlarge on hover
         </label>
       </div>
       {developer && (
