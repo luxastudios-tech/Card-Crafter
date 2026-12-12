@@ -5,10 +5,10 @@ import type { AmountLook, AmountStyle, Asset, DrawMotion, HoverZoom, SetupSnapsh
 import { ImageSelect } from "../components/ImageSelect";
 import { SlotPicker } from "../vfx/components";
 import { ColorInput } from "./controls";
+import { DEFAULT_HOVER_ZOOM } from "../table/battle";
 
 export const MOTION_LABELS: Record<DrawMotion, string> = { slide: "Slide to the hand", flip: "Slide and turn over", fade: "Fade in", none: "No movement" };
 const STYLE_LABELS: Record<AmountStyle, string> = { number: "Name and number", bar: "Bar", pips: "Pips (one per point)", hidden: "Hidden" };
-const DEFAULT_ZOOM: HoverZoom = { delay: 0.6, size: 55 };
 
 const num = (v: string, min: number, max: number, fallback: number) => {
   const n = Number(v);
@@ -16,8 +16,8 @@ const num = (v: string, min: number, max: number, fallback: number) => {
 };
 
 export function BattleSettings({ table, snap, assets, disabled, set }: { table: TableLayout; snap: Pick<SetupSnapshot, "resources" | "elements">; assets: Asset[]; disabled?: boolean; set: (patch: Partial<TableLayout>) => void }) {
-  const zoom = table.hoverZoom;
-  const setZoom = (patch: Partial<HoverZoom>) => set({ hoverZoom: { ...(zoom ?? DEFAULT_ZOOM), ...patch } });
+  const zoom = table.hoverZoom ?? DEFAULT_HOVER_ZOOM;
+  const setZoom = (patch: Partial<HoverZoom>) => set({ hoverZoom: { ...zoom, ...patch } });
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const setAmount = (id: string, patch: Partial<AmountLook>) => set({ amounts: { ...(table.amounts ?? {}), [id]: { ...(table.amounts?.[id] ?? {}), ...patch } } });
   const rows = [
@@ -27,27 +27,21 @@ export function BattleSettings({ table, snap, assets, disabled, set }: { table: 
   return (
     <section className="stack" aria-label="Battle screen">
       <h3>Battle screen</h3>
+      <h4>Enlarge on hover</h4>
+      <p className="muted small">A card the pointer rests on is drawn large so it is easy to read. Players turn it on or off with <strong>Enlarge on hover</strong> at the table; these settings say how it looks.</p>
       <div className="row wrap">
-        <label className="check">
-          <input type="checkbox" checked={!!zoom} disabled={disabled} onChange={(e) => set({ hoverZoom: e.target.checked ? DEFAULT_ZOOM : undefined })} />
-          Enlarge a card when the pointer rests on it
+        <label>
+          After (seconds)
+          <input type="number" className="narrow" aria-label="Enlarge after (seconds)" min={0} max={10} step={0.1} value={zoom.delay} disabled={disabled} onChange={(e) => setZoom({ delay: num(e.target.value, 0, 10, zoom.delay) })} />
         </label>
-        {zoom && (
-          <>
-            <label>
-              After (seconds)
-              <input type="number" className="narrow" aria-label="Enlarge after (seconds)" min={0} max={10} step={0.1} value={zoom.delay} disabled={disabled} onChange={(e) => setZoom({ delay: num(e.target.value, 0, 10, zoom.delay) })} />
-            </label>
-            <label>
-              Size (% of the window's height)
-              <input type="number" className="narrow" aria-label="Enlarged card size" min={20} max={95} step={1} value={zoom.size} disabled={disabled} onChange={(e) => setZoom({ size: num(e.target.value, 20, 95, zoom.size) })} />
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!zoom.allZones} disabled={disabled} onChange={(e) => setZoom({ allZones: e.target.checked || undefined })} />
-              Every face-up card, not only cards in hand
-            </label>
-          </>
-        )}
+        <label>
+          Size (% of the window's height)
+          <input type="number" className="narrow" aria-label="Enlarged card size" min={20} max={95} step={1} value={zoom.size} disabled={disabled} onChange={(e) => setZoom({ size: num(e.target.value, 20, 95, zoom.size) })} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={!!zoom.allZones} disabled={disabled} onChange={(e) => setZoom({ allZones: e.target.checked })} />
+          Every face-up card, not only cards in hand
+        </label>
       </div>
       <label className="check">
         <input type="checkbox" checked={!!table.showElements} disabled={disabled} onChange={(e) => set({ showElements: e.target.checked || undefined })} />

@@ -43,6 +43,34 @@ export function handSlotStyle(i: number, n: number, spread: number | undefined):
 
 type Rect = { left: number; top: number; width: number; height: number };
 
+/** How cards are enlarged when the game's rules say nothing: every face-up card, after half a second. */
+export const DEFAULT_HOVER_ZOOM: HoverZoom = { delay: 0.5, size: 55, allZones: true };
+
+const HOVER_ZOOM_KEY = "table-hover-zoom";
+
+/** The viewer's own switch for enlarge on hover, kept on this device. On unless turned off. */
+export function hoverZoomEnabled(): boolean {
+  try {
+    return localStorage.getItem(HOVER_ZOOM_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setHoverZoomEnabled(on: boolean) {
+  try {
+    localStorage.setItem(HOVER_ZOOM_KEY, on ? "on" : "off");
+  } catch {
+    /* storage unavailable: the choice lasts for this screen only */
+  }
+}
+
+/** The enlarge-on-hover settings in effect: the game's, else the defaults; none when the viewer turned it off. */
+export function effectiveHoverZoom(layout: TableLayout | undefined, on: boolean): HoverZoom | undefined {
+  if (!on) return undefined;
+  return layout?.hoverZoom ?? DEFAULT_HOVER_ZOOM;
+}
+
 /**
  * Enlarge-on-hover state for one card. `enter` starts the delay; the card is
  * shown enlarged once it passes, until the pointer leaves or presses.
