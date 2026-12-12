@@ -562,6 +562,33 @@ fn demo_content_is_the_official_demo_addon() {
     );
     assert_eq!(count(&p, "SELECT count(*) FROM elements WHERE id = 'cf0de003-0000-4000-8000-000000000001' AND is_demo = 1"), 1);
 
+    // Every demo element comes with its default icon, installed as an asset file.
+    assert_eq!(
+        count(
+            &p,
+            "SELECT count(*) FROM assets WHERE kind = 'icons' AND mime = 'image/svg+xml'"
+        ),
+        7
+    );
+    let conn = p.db().conn();
+    let mut stmt = conn
+        .prepare("SELECT e.name, a.relative_path FROM elements e LEFT JOIN assets a ON a.id = json_extract(e.data, '$.iconAssetId')")
+        .unwrap();
+    let icons: Vec<(String, Option<String>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    drop(stmt);
+    drop(conn);
+    assert_eq!(icons.len(), 7);
+    for (name, path) in &icons {
+        let path = path
+            .as_deref()
+            .unwrap_or_else(|| panic!("{name} has no icon"));
+        assert!(p.root().join(path).is_file(), "{name}: {path} is missing");
+    }
+
     // Adding it again adds nothing and keeps the record.
     let again = demo::add(&p).unwrap();
     assert!(
