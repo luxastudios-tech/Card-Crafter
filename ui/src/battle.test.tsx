@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Card, MatchCardView, MatchView, TableLayout } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { TableSurface, type TableCtx } from "./table/TableRenderer";
-import { handSlot, zoomPlacement } from "./table/battle";
+import { effectiveHoverZoom, handSlot, zoomPlacement } from "./table/battle";
+import { CardTile } from "./routes/TestBench";
 import { planDraws } from "./vfx/draw";
 import { cleanTable } from "./table/designModel";
 
@@ -56,9 +57,9 @@ function view(): MatchView {
   };
 }
 
-function draw(layout: TableLayout) {
+function draw(layout: TableLayout, hoverOn = true) {
   const snap = { ...baseSnap, rules: { ...baseSnap.rules, table: layout } };
-  const ctx: TableCtx = { snap, cards: new Map(cards.map((c) => [c.id, c])), view: view(), seat: 0, selected: null, choosing: null, onSelect: () => {}, layout, act: () => {}, dragging: null, setDragging: () => {} };
+  const ctx: TableCtx = { snap, cards: new Map(cards.map((c) => [c.id, c])), view: view(), seat: 0, selected: null, choosing: null, onSelect: () => {}, layout, hoverZoom: effectiveHoverZoom(layout, hoverOn), act: () => {}, dragging: null, setDragging: () => {} };
   return render(<TableSurface ctx={ctx} />);
 }
 
@@ -117,10 +118,37 @@ describe("enlarge on hover", () => {
     fireEvent.mouseEnter(screen.getByRole("button", { name: "Spark Archer (#3)" }));
     expect(screen.getByRole("img", { name: "Enlarged Spark Archer" })).toBeInTheDocument();
     second.unmount();
-    draw({});
-    fireEvent.mouseEnter(screen.getByRole("button", { name: "Fireball (#1)" }));
+    // Off at the table: never enlarged, and the name shows as a tooltip instead.
+    draw({ hoverZoom: { delay: 0, size: 50, allZones: true } }, false);
+    const fireball = screen.getByRole("button", { name: "Fireball (#1)" });
+    expect(fireball).toHaveAttribute("title", "Fireball");
+    fireEvent.mouseEnter(fireball);
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.queryByRole("img", { name: /Enlarged/ })).toBeNull();
+  });
+
+  it("is on by default for every face-up card when the game's rules say nothing, with no name tooltip", () => {
+    vi.useFakeTimers();
+    draw({});
+    const archer = screen.getByRole("button", { name: "Spark Archer (#3)" });
+    expect(archer).not.toHaveAttribute("title");
+    fireEvent.mouseEnter(archer);
+    act(() => vi.advanceTimersByTime(600));
+    const big = screen.getByRole("img", { name: "Enlarged Spark Archer" });
+    // The real card face, drawn by the card renderer, not just its name.
+    expect(big.querySelector("svg")).not.toBeNull();
+  });
+
+  it("enlarges cards on the test bench too", () => {
+    vi.useFakeTimers();
+    const snap = { ...baseSnap, rules: { ...baseSnap.rules, table: {} } };
+    const v = view();
+    const c = v.zones.flatMap((z) => z.cards ?? []).find((x) => x.name === "Fireball")!;
+    const ctx = { snap, cards: new Map(cards.map((x) => [x.id, x])), view: v, seat: 0, selected: null, choosing: null, onSelect: () => {}, hoverZoom: effectiveHoverZoom({}, true) };
+    render(<ul><CardTile c={c} ctx={ctx} role="hand" /></ul>);
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Fireball (#1)" }));
+    act(() => vi.advanceTimersByTime(600));
+    expect(screen.getByRole("img", { name: "Enlarged Fireball" }).querySelector("svg")).not.toBeNull();
   });
 
   it("places the enlarged card above, below or beside the card, inside the window", () => {
