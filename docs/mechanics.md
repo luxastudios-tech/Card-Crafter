@@ -26,10 +26,10 @@ This is the example from the project instructions: when this card is played, if 
 | `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
-| `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
+| `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
 | `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `coinFlip` (`heads` or `tails` steps, decided at resolution with the match's seeded random generator and logged), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
 
-Names a step can use as its target: a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
+Names a step can use as its target (`candidate` only exists inside a filter's "only if"): a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
 
 Parameter values can be numbers or text, `{"$param": "amount"}` (a keyword's value on this card) or `{"$field": "power", "of": "this"}` (a card's current value).
 
@@ -45,7 +45,7 @@ Each ability has four blocks:
 | --- | --- |
 | **When** | The trigger: played, enters or leaves a zone, drawn, destroyed, start or end of a turn, start of a phase, a value or resource changes, activated (with a cost and "once per turn"), or ongoing. Card triggers pick which card: this card, one of yours, one of your opponent's, or any, narrowed by type, element and keyword. |
 | **If** | An optional condition, built with the same condition editor as summoning requirements. Conditions about a card can name this card, the card that triggered the ability, a target group, or "each" inside a for-each. |
-| **Choose** | Target groups: cards matching a filter (zone, whose, type, element, keyword, a value comparison, not this card) or players, with a count range and who picks (you, your opponent, random, all that match). |
+| **Choose** | Target groups: cards matching a filter (zone, whose, type, element, keyword, a value comparison, not this card, and **Add "only if"**) or players, with a count range and who picks (you, your opponent, random, all that match). |
 | **Do** | Steps: an effect, an if/otherwise branch, or a for-each over a target group. Each effect's settings form is generated from its parameters (numbers with limits, choices, card values, zones, resources, elements, keywords, card types, project cards, durations, card references). Numbers and text can also come from **the keyword's value** (`$param`) or **a card's value** (`$field`). |
 
 Under the builder, a **plain-language preview** reads the ability as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the ability's card text, which the creator can then reword. Closed abilities show their text or preview.
@@ -53,6 +53,26 @@ Under the builder, a **plain-language preview** reads the ability as a sentence,
 The editor offers only what fits: ongoing abilities get built-in modifier effects and "all that match" targets, condition places get condition effects, and an effect that is missing, broken or of the wrong kind is shown with a warning instead of disappearing. The core validates every ability again when the card or keyword is saved and names the problem.
 
 The **Effects** screen lists every effect the editor offers (built-in and Lua, with their settings), effects that cannot be used and why, the custom effects this project uses with their warnings, and buttons to reload effects, accept a new version and copy an installed effect into the project.
+
+## "Only if": comparing a target with this card
+
+A card target group's filter can carry a `condition`: any ability condition, with `all`/`any`/`not` groups, that every card must also meet to be offered. Inside it, **`candidate`** ("the card being chosen" in the editor) names the card being looked at, and `this`, `trigger` and target groups chosen earlier keep their usual meaning. So a filter can compare the possible target with the card using the ability, which the plain filter fields cannot.
+
+```json
+{"key": "defender",
+ "filter": {"zone": "field", "owner": "opponent", "cardTypeId": "<unit type id>",
+   "condition": {"type": "any", "conditions": [
+     {"type": "not", "condition": {"type": "hasKeyword", "subject": "candidate", "keywordId": "<flying id>"}},
+     {"type": "hasKeyword", "subject": "this", "keywordId": "<flying id>"},
+     {"type": "hasKeyword", "subject": "this", "keywordId": "<ranged id>"}]}}}
+```
+
+This is **Flying** in the demo: an enemy Unit with Flying can only be picked by an attacker with Flying or Ranged. The block choice uses the mirror image (`this` is the attacker, `candidate` the possible blocker). The rule lives in the targets of the Unit type's attack and block abilities, so every Unit follows it, and the Flying keyword itself needs no behavior. The same pattern gives "can only be blocked by Units with more Attack" (`valueCompare` on `candidate`), "can't be targeted by Shadow cards" (`hasElement` on `this` inside `not`), or "only Units that share an element with the first target".
+
+- The game only offers cards that pass, both in the table's actions and when the ability is used; an attack with no allowed target cannot be activated. Chosen targets are checked again when the ability resolves, like every other filter part.
+- A custom Lua condition inside "only if" receives the candidate as its target (`ctx.targets[1]`).
+- Not allowed there: "pay a resource", "place on a card", `each`, the group's own name and later groups. `candidate` is reserved, so no target group or decision can use that name.
+- The preview reads it as "one enemy Unit (only if not (it has Flying) or this card has Flying or this card has Ranged)".
 
 ## Keywords with values
 

@@ -221,6 +221,12 @@ pub struct CardFilter {
     /// Only face-down (true) or face-up (false) cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub face_down: Option<bool>,
+    /// "Only if": a condition each matching card must also meet. Inside it,
+    /// `candidate` names the card being considered, and `this` the
+    /// ability's card, so a filter can compare the two (an attacker without
+    /// Flying cannot pick a defender with Flying).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Box<Condition>>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -309,13 +315,16 @@ pub const REF_OPPONENT: &str = "opponent";
 pub const REF_TRIGGER: &str = "trigger";
 pub const REF_TRIGGER_PLAYER: &str = "triggerPlayer";
 pub const REF_EACH: &str = "each";
-pub const RESERVED_REFS: [&str; 6] = [
+/// Inside a card filter's condition: the card the filter is looking at.
+pub const REF_CANDIDATE: &str = "candidate";
+pub const RESERVED_REFS: [&str; 7] = [
     REF_THIS,
     REF_CONTROLLER,
     REF_OPPONENT,
     REF_TRIGGER,
     REF_TRIGGER_PLAYER,
     REF_EACH,
+    REF_CANDIDATE,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

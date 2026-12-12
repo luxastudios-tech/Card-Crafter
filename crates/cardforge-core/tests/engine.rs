@@ -2017,3 +2017,58 @@ fn demo_lands_pay_for_cards_and_units_can_block() {
     g.apply(1, Command::Choose { options: vec![] }).unwrap();
     assert_eq!(res(&g, 1, HEALTH), 18);
 }
+
+#[test]
+fn demo_flying_limits_attacks_and_blocks_through_only_if_target_conditions() {
+    const SKY_SPARROW: &str = "cf0de007-0000-4000-8000-000000000024";
+    const GALE_HAWK: &str = "cf0de007-0000-4000-8000-000000000025";
+    const CLOUD_ROC: &str = "cf0de007-0000-4000-8000-000000000027";
+    const ASHWING_DRAKE: &str = "cf0de007-0000-4000-8000-000000000057";
+    let f = Fixture::demo();
+    // Air against Dawnstorm Crusade: both have flyers.
+    let mut g = demo_match(&f, 3, 5);
+    to_main(&mut g);
+    assert_eq!(g.state().active_player, 0);
+    let enemy_hawk = from_deck(&mut g, 1, GALE_HAWK, "field");
+    let sparrow = from_deck(&mut g, 0, SKY_SPARROW, "field");
+    let roc = from_deck(&mut g, 0, CLOUD_ROC, "field");
+    let hawk = from_deck(&mut g, 0, GALE_HAWK, "field");
+
+    // The only enemy Unit flies: a Unit without Flying or Ranged cannot attack it.
+    let view = g.view(Viewer::Player(0)).unwrap();
+    let usable = |id: InstanceId| {
+        view.actions
+            .as_ref()
+            .unwrap()
+            .activate
+            .iter()
+            .any(|a| a.instance == id && a.ability == ATTACK_UNIT)
+    };
+    assert!(!usable(sparrow), "Sky Sparrow has nothing it may attack");
+    assert!(usable(roc), "Cloud Roc has Ranged");
+    assert!(activate(&mut g, 0, sparrow, ATTACK_UNIT).is_err());
+    assert!(
+        !g.state().instances[&sparrow].tapped,
+        "nothing was paid for the refused attack"
+    );
+
+    // Ranged can: the Roc shoots the Hawk down and takes nothing back.
+    activate(&mut g, 0, roc, ATTACK_UNIT).unwrap();
+    assert_eq!(zone_of(&g, enemy_hawk), "discard");
+    assert_eq!(zone_of(&g, roc), "field");
+
+    // A flying attacker can only be blocked by Units with Flying or Ranged.
+    let drake = from_deck(&mut g, 1, ASHWING_DRAKE, "field");
+    from_deck(&mut g, 1, SKY_SPARROW, "field");
+    let health = res(&g, 1, HEALTH);
+    activate(&mut g, 0, hawk, ATTACK_PLAYER).unwrap();
+    let choice = g.state().choice.clone().expect("the Drake may block");
+    assert_eq!(choice.player, 1);
+    assert_eq!(
+        choice.options,
+        vec![TargetValue::Card { instance: drake }],
+        "only the Drake (Flying) is offered, not the Sparrow"
+    );
+    g.apply(1, Command::Choose { options: vec![] }).unwrap();
+    assert_eq!(res(&g, 1, HEALTH), health - 2);
+}

@@ -2,7 +2,7 @@
 // (targets) and Do (steps), with a plain-language preview. Used for card
 // Abilities fields and keyword behaviors.
 import { useMemo, useRef, useState } from "react";
-import type { Ability, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, StepOption, TargetSpec, Trigger } from "../api/types";
+import type { Ability, CardFilter, Condition, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, StepOption, TargetSpec, Trigger } from "../api/types";
 import { ConditionEditor, defaultCondition } from "../setup/ConditionEditor";
 import { MoveButtons, moveItem } from "../setup/controls";
 import {
@@ -239,6 +239,7 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
           ) : (
             <>
               <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} onChange={(filter) => set(i, { ...t, filter })} />
+              <OnlyIfEditor value={t} earlier={value.slice(0, i)} snap={snap} ctx={ctx} disabled={disabled} onChange={(next) => set(i, next)} />
               {t.chooser !== "all" && !ongoing && (
                 <div className="row wrap">
                   <Num label="At least" value={t.count?.min ?? 1} min={0} max={20} disabled={disabled} onChange={(min) => set(i, { ...t, count: { min, max: Math.max(min, t.count?.max ?? 1) } })} />
@@ -261,6 +262,40 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
           Add target
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Cards an "only if" condition can be about: the card being chosen, this card, the card that triggered it and earlier card groups. */
+export function onlyIfSubjects(earlier: TargetSpec[], ctx: DescribeContext): Option[] {
+  return [
+    { value: "candidate", label: "The card being chosen" },
+    { value: "this", label: "This card" },
+    { value: "trigger", label: "The card that triggered it" },
+    ...earlier.filter((t) => t.kind !== "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, ctx)}` })),
+  ];
+}
+
+/** A target group's "only if": a condition each card must meet, which can compare it with this card (Flying: only Units with Flying or Ranged may pick it). */
+function OnlyIfEditor({ value, earlier, snap, ctx, disabled, onChange }: { value: TargetSpec; earlier: TargetSpec[]; snap: SetupSnapshot; ctx: DescribeContext; disabled?: boolean; onChange: (t: TargetSpec) => void }) {
+  const filter = value.filter ?? {};
+  const setCondition = (condition: Condition | undefined) => {
+    const next: CardFilter = { ...filter, condition };
+    if (!condition) delete next.condition;
+    onChange({ ...value, filter: next });
+  };
+  if (!filter.condition)
+    return (
+      <div>
+        <button type="button" disabled={disabled} title="A condition each card must meet, for example: it has no Flying, or this card has Flying" onClick={() => setCondition({ type: "hasKeyword", subject: "candidate", keywordId: snap.keywords[0]?.id ?? "" })}>
+          Add "only if"
+        </button>
+      </div>
+    );
+  return (
+    <div className="stack">
+      <p className="muted small">Only if (checked for each card that could be chosen; "the card being chosen" is that card):</p>
+      <ConditionEditor value={filter.condition} snap={snap} mode="ability" disabled={disabled} subjects={onlyIfSubjects(earlier, ctx)} onChange={setCondition} onRemove={() => setCondition(undefined)} />
     </div>
   );
 }
