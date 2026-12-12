@@ -501,6 +501,12 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .brace-list li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .brace-list li.active { background: var(--accent); color: var(--accent-text); }
 .brace-list li.active .muted { color: inherit; opacity: 0.85; }
+.format-toolbar { display: flex; flex-direction: column; gap: 4px; }
+.format-toolbar .format-toggle { align-self: flex-start; text-decoration: none; display: inline-flex; gap: 4px; align-items: center; font-size: 0.85em; }
+.format-caret { display: inline-block; width: 1em; }
+.format-buttons { gap: 4px; align-items: center; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.format-buttons button { min-width: 28px; padding: 2px 8px; }
+.format-buttons input[type="color"] { width: 28px; height: 24px; padding: 0; border: none; background: none; }
 
 /* CardForge Player */
 .player-content { max-width: none; padding: 20px 28px; }

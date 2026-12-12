@@ -38,7 +38,7 @@ async function embed(ids: string[]): Promise<Record<string, string>> {
 
 /** The card as a standalone SVG document with embedded images and fonts. */
 export async function cardSvgMarkup(t: TemplateData, card: CardLike, snap: SetupSnapshot): Promise<string> {
-  const [images, fonts] = await Promise.all([embed(assetsFor(t, card, snap)), embed(fontAssets(t))]);
+  const [images, fonts] = await Promise.all([embed(assetsFor(t, card, snap)), embed(fontAssets(t, card))]);
   if (typeof document !== "undefined" && document.fonts?.ready) await document.fonts.ready;
   const markup = renderToStaticMarkup(
     createElement(CardSvg, {

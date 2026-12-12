@@ -1,9 +1,10 @@
 // One input for a card field, chosen by the field's kind. Used by the card
 // editor and by bulk edit.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
+import { FormatToolbar, formatShortcut } from "../components/FormatToolbar";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { scanKeywords } from "../render/resolve";
@@ -243,6 +244,29 @@ function KeywordHint({ text, snap }: { text: string; snap: SetupSnapshot }) {
 /** Keywords, suggested after "{" in card text. */
 const keywordSuggestions = (snap: SetupSnapshot): BraceSuggestion[] => snap.keywords.map((k) => ({ key: k.name, hint: k.data.reminderText || "keyword" }));
 
+/** Rules text: a text area with a collapsible formatting toolbar above it. */
+function LongTextInput({ name, text, max, disabled, snap, assets, onChange }: { name: string; text: string; max: number; disabled?: boolean; snap: SetupSnapshot; assets: Asset[]; onChange: (v: unknown) => void }) {
+  const ref = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const set = (v: string) => onChange(v || undefined);
+  return (
+    <>
+      <FormatToolbar target={ref} value={text} onChange={set} assets={assets} disabled={disabled} label={name} />
+      <BraceInput
+        multiline
+        inputRef={ref}
+        aria-label={name}
+        rows={4}
+        value={text}
+        maxLength={max}
+        disabled={disabled}
+        suggestions={keywordSuggestions(snap)}
+        onValueChange={set}
+        onKeyDown={(e) => formatShortcut(e, text, set)}
+      />
+    </>
+  );
+}
+
 export function FieldInput({ field, value, onChange, snap, assets, disabled, label }: FieldInputProps) {
   const name = label ?? field.label;
   const opt = (v: string) => onChange(v === "" ? undefined : v);
@@ -256,7 +280,7 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
           {field.kind === "text" ? (
             <BraceInput aria-label={name} value={text} maxLength={max} disabled={disabled} suggestions={keywordSuggestions(snap)} onValueChange={(v) => onChange(v || undefined)} />
           ) : (
-            <BraceInput multiline aria-label={name} rows={4} value={text} maxLength={max} disabled={disabled} suggestions={keywordSuggestions(snap)} onValueChange={(v) => onChange(v || undefined)} />
+            <LongTextInput name={name} text={text} max={max} disabled={disabled} snap={snap} assets={assets} onChange={onChange} />
           )}
           {!label && <LengthHint field={field} value={text} />}
           {!label && <KeywordHint text={text} snap={snap} />}

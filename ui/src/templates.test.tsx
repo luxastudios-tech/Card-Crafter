@@ -91,9 +91,9 @@ describe("card rendering rules", () => {
 
   it("finds {Keyword} in text, case-insensitively, and leaves other braces alone", () => {
     expect(keywordSegments("Has {ranged} and {Flying}.", snap)).toEqual([
-      { text: "Has ", bold: false },
+      { text: "Has " },
       { text: "Ranged", bold: true },
-      { text: " and {Flying}.", bold: false },
+      { text: " and {Flying}." },
     ]);
   });
 
