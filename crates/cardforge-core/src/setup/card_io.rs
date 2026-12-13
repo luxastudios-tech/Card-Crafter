@@ -373,6 +373,9 @@ struct Incoming {
     layout: Map<String, Value>,
 }
 
+/// The name table of a kind cards never refer to.
+static NO_NAMES: BTreeMap<String, String> = BTreeMap::new();
+
 struct Resolver<'a> {
     state: &'a State,
     file_names: NameTable,
@@ -423,6 +426,8 @@ impl Resolver<'_> {
                 .iter()
                 .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
                 .collect(),
+            // Cards never name computer opponents.
+            SetupKind::AiOpponent => vec![],
         }
     }
 
@@ -437,6 +442,7 @@ impl Resolver<'_> {
             SetupKind::Rarity => &n.rarities,
             SetupKind::Template => &n.templates,
             SetupKind::VisualEffect => &n.visual_effects,
+            SetupKind::AiOpponent => &NO_NAMES,
         }
     }
 

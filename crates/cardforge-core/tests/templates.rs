@@ -35,6 +35,7 @@ impl Demo {
             SetupKind::Rarity => s.rarities,
             SetupKind::Template => s.templates,
             SetupKind::VisualEffect => s.visual_effects,
+            SetupKind::AiOpponent => s.ai_opponents,
         };
         list.into_iter()
             .find(|i| i.name == name)

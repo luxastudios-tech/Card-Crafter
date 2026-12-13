@@ -442,6 +442,7 @@ fn table(p: &Project, seed: u64) -> Bench {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            opponents: vec![],
         },
     )
     .unwrap()

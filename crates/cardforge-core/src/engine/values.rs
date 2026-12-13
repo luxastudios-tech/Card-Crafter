@@ -410,3 +410,16 @@ pub fn play_face(def: &GameDef, inst: &CardInstance) -> crate::setup::model::Pla
         .map(|(_, t)| t.play_face)
         .unwrap_or_default()
 }
+
+/// A card's printed elements and keywords (as a fresh copy in a deck has
+/// them), for filters such as an opponent's favorite cards.
+pub fn printed_traits(def: &GameDef, card: &crate::setup::model::Card) -> (Vec<String>, Vec<String>) {
+    let fresh: Option<CardInstance> = serde_json::from_value(serde_json::json!({
+        "id": 0, "cardId": card.id, "owner": 0, "controller": 0, "zone": 0
+    }))
+    .ok();
+    let keywords = fresh
+        .map(|i| keywords(def, &i).into_iter().map(|(k, _)| k).collect())
+        .unwrap_or_default();
+    (def.elements_of(card), keywords)
+}

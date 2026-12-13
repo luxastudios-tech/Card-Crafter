@@ -18,6 +18,7 @@ pub mod card_io;
 pub mod cards;
 pub mod demo;
 pub mod model;
+pub mod opponents;
 pub mod refs;
 pub mod ruleset;
 pub mod templates;
@@ -47,6 +48,8 @@ pub struct SetupSnapshot {
     pub rarities: Vec<SetupItem>,
     pub templates: Vec<SetupItem>,
     pub visual_effects: Vec<SetupItem>,
+    /// Computer opponents (the AI Opponents section).
+    pub ai_opponents: Vec<SetupItem>,
     /// Version, draft and usage status of each template.
     pub template_info: Vec<templates::TemplateInfo>,
     /// Published template versions needed to draw the project's cards.
@@ -104,6 +107,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         rarities: list(SetupKind::Rarity)?,
         templates: list(SetupKind::Template)?,
         visual_effects: list(SetupKind::VisualEffect)?,
+        ai_opponents: list(SetupKind::AiOpponent)?,
         template_info: templates::info(&conn, &state)?,
         template_versions: templates::versions_in_use(&conn, &state)?,
         rules,

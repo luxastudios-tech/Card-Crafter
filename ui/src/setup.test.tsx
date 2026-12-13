@@ -47,6 +47,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   templateInfo: [],
   templateVersions: [],
   visualEffects: [],
+  aiOpponents: [],
   rules: {
     players: 2,
     zones: [],

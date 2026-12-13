@@ -126,7 +126,7 @@ The bench's views carry `tools` (`BenchTools`; the game table's views leave it o
 - **Looking back** (`Bench::view_at(step, viewer)`) builds a separate copy of the match after `step` commands and returns its view; the match itself does not change. The copy is kept, so stepping forward applies one command at a time and only stepping backwards replays from the start. A player's view of an earlier step hides what that player could not see then. "Continue from here" in the screen is an undo of the steps after it.
 - **Replays** are `matches/replays/<timestamp>.json` in the project (`ReplayFile`: format, name, saved time and the `MatchRecord`). Opening one replays it on the project as it is now; if a command is refused because the game changed, the match stops before it and the view's `error` says which step and why. File names other than plain `name.json` are refused.
 
-App commands: `start_test_match`, `test_match_view`, `test_match_command`, `restart_test_match`, `end_test_match`, `demo_decks`, `test_match_undo`, `test_match_redo`, `test_match_view_at`, `save_test_replay`, `list_test_replays`, `delete_test_replay`, `open_test_replay`.
+App commands: `start_test_match`, `test_match_view`, `test_match_command`, `test_match_ai_step`, `restart_test_match`, `end_test_match`, `demo_decks`, `test_match_undo`, `test_match_redo`, `test_match_view_at`, `save_test_replay`, `list_test_replays`, `delete_test_replay`, `open_test_replay`.
 
 ## The game table
 
@@ -140,7 +140,7 @@ App commands: `start_test_match`, `test_match_view`, `test_match_command`, `rest
 - **Paying from pools automatically**: the pool payment method has `autoTap` (`{"method": "pool", "autoTap": true}`). When the pools cannot pay an element cost, `payment::plan_auto_taps` looks for the player's untapped cards with an activated ability whose only cost is tapping, with no condition and no targets, and whose single step is `cardforge.modify-pool` adding a fixed amount (a number or a keyword value) of a fixed element or `{"$element": "this"}` to the controller. Single-element cards are used first, specific elements before "any". The plan taps them (marking "once per turn" abilities used), adds what they make to the pools, and pays; the log notes each card. The actions list uses the same check, so such plays are offered and can be dragged. Nothing is tapped when the pools already pay, or when the player chose how to split an "any" cost.
 - The turn bar lists the phases with the current one highlighted, with Next phase and End turn (only for the active player, and not while a choice or a response is pending), Concede, Restart and New match. Choices, the Respond panel, card details and the log sit beside the table, reusing the test bench pieces.
 
-App commands: `start_table_match`, `table_match_view`, `table_match_command`, `restart_table_match`, `end_table_match`, `saved_table_match`, `resume_table_match`, `discard_saved_table_match`.
+App commands: `start_table_match`, `table_match_view`, `table_match_command`, `table_ai_step`, `restart_table_match`, `end_table_match`, `saved_table_match`, `resume_table_match`, `discard_saved_table_match`.
 
 ## Ready for online play
 
@@ -150,6 +150,7 @@ The table is built so online play (Phase 8) can be added without changing it:
 - **Versions**: every view has `version` (accepted commands so far). The table sends it back with each command; `Game::apply_at` refuses a command chosen on an older view (`EngineError::Stale`) and changes nothing.
 - **Spectators**: `Viewer::Spectator` sees public zones only, no face-down cards, no choice options.
 - **Seats** are separate from decks (`MatchSetup.seats`: a name now, a player key online). Names show on the table; a seat with no name is "Player N".
+- **Computer seats**: `seats[i].ai` (`easy`, `medium`, `hard`) seats the computer opponent. The engine ignores it; `Bench` runs the AI, which sends ordinary commands (`table_ai_step`, `test_match_ai_step`). See [ai.md](ai.md).
 - **Records** carry `rulesVersion` (`ENGINE_RULES_VERSION`, bumped when old records would replay differently) and, for published games, `packageHash`.
 - **Leaders**: `MatchSetup.leaders` names each player's leader card (games with a leader rule; see [decks.md](decks.md)). It is placed in the leader rule's starting zone (else the hand) before the decks are shuffled, and `MatchState.leaders` remembers which instance it is. With "can be played from there" on, the leader can be played from that zone while it is in it; the player's playable cards include it. Views mark it with `leader: true`. Matches without leaders replay exactly as before.
 - **Always ask**: `MatchSetup.always_ask` turns auto-pass off for one match, so every player is asked at every response window (an online table can force this so a pause never reveals an empty hand).

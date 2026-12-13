@@ -10,6 +10,8 @@ export const CONTENT_LABELS: Record<string, string> = {
   requirements: "Summoning requirements",
   rarities: "Rarities",
   templates: "Templates",
+  visualEffects: "Visual effects",
+  aiOpponents: "Computer opponents",
   assets: "Images and fonts",
   effects: "Custom effects",
   cards: "Sample cards",

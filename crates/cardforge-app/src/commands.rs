@@ -512,6 +512,24 @@ pub fn test_match_command(
     })
 }
 
+/// Let the computer make its next move in the test match (when a computer
+/// seat has to act). Thinking runs off the main thread.
+#[tauri::command]
+pub async fn test_match_ai_step(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let job = with_bench(&state, |b, _| Ok(b.ai_job()))?;
+    let Some(job) = job else {
+        return with_bench(&state, |b, _| b.tools_view(viewer, None));
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
+    with_bench(&state, |b, _| {
+        let mut v = b.ai_apply(decision, viewer)?;
+        v.tools = Some(b.history());
+        Ok(v)
+    })
+}
+
 /// Start the match again with the same decks and seed, using the project as it is now.
 #[tauri::command]
 pub fn restart_test_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
@@ -692,6 +710,24 @@ pub fn table_match_command(
     })
 }
 
+/// Let the computer make its next move on the table (when a computer seat
+/// has to act). Thinking runs off the main thread.
+#[tauri::command]
+pub async fn table_ai_step(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    let job = with_table(&state, |b, _| Ok(b.ai_job()))?;
+    let Some(job) = job else {
+        return with_table(&state, |b, _| b.view(viewer, None));
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
+    with_table(&state, |b, p| {
+        let v = b.ai_apply(decision, viewer)?;
+        save_table(b, p);
+        Ok(v)
+    })
+}
+
 #[tauri::command]
 pub fn restart_table_match(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
     let reg = registry(&state)?;
@@ -753,6 +789,39 @@ pub fn log_frontend_error(message: String, stack: Option<String>) {
 #[tauri::command]
 pub fn get_setup(state: State<'_, AppState>) -> Cmd<SetupSnapshot> {
     state.with_project(|p| setup::snapshot(p.db()))
+}
+
+/// The AI Opponents screen's preview of an opponent's settings: the plan in
+/// words, the goals read from the rules and the problems it can see.
+#[tauri::command]
+pub fn preview_ai_opponent(
+    state: State<'_, AppState>,
+    name: String,
+    data: serde_json::Value,
+) -> Cmd<cardforge_core::engine::ai::OpponentPreview> {
+    let reg = registry(&state)?;
+    state.with_project(|p| {
+        let data: cardforge_core::setup::opponents::AiOpponentData = serde_json::from_value(data)
+            .map_err(|e| CoreError::Validation(format!("the opponent's settings could not be read: {e}")))?;
+        let def = cardforge_core::engine::bench::game_def(p, &reg)?;
+        let decks = cardforge_core::decks::list(p.db())?;
+        Ok(cardforge_core::engine::ai::preview(&def, &name, &data, &|id| decks.iter().any(|d| d.id == id)))
+    })
+}
+
+/// AI Opponents' Quick check: a few fast matches in the background (a few
+/// seconds each), reporting wins, match length and goals met.
+#[tauri::command]
+pub async fn quick_check_ai_opponent(
+    state: State<'_, AppState>,
+    setup: cardforge_core::engine::quick::QuickCheckSetup,
+) -> Cmd<cardforge_core::engine::quick::QuickCheckReport> {
+    let reg = registry(&state)?;
+    let job = state.with_project(|p| cardforge_core::engine::quick::prepare(p, &reg, &setup))?;
+    let report = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the quick check stopped: {e}")))??;
+    Ok(report)
 }
 
 #[tauri::command]

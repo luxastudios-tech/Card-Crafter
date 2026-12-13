@@ -38,6 +38,7 @@ impl Demo {
             SetupKind::Rarity => &self.snap.rarities,
             SetupKind::Template => &self.snap.templates,
             SetupKind::VisualEffect => &self.snap.visual_effects,
+            SetupKind::AiOpponent => &self.snap.ai_opponents,
         };
         list.iter()
             .find(|i| i.name == name)
