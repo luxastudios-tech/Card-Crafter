@@ -2079,3 +2079,102 @@ fn demo_flying_limits_attacks_and_blocks_through_only_if_target_conditions() {
     g.apply(1, Command::Choose { options: vec![] }).unwrap();
     assert_eq!(res(&g, 1, HEALTH), health - 2);
 }
+
+fn set_leader_stats(f: &Fixture, card: &str, stats: serde_json::Value) -> Result<(), String> {
+    use cardforge_core::setup::cards;
+    let c = cards::get(f.project.db(), card).unwrap();
+    let mut values = c.values.clone();
+    values.insert("$leader".into(), stats);
+    cards::save(
+        &f.project,
+        cards::CardInput::values_only(Some(c.id.clone()), c.card_type_id.clone(), c.name.clone(), values),
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+#[test]
+fn leader_cards_can_set_their_players_stats() {
+    let f = Fixture::new();
+    f.edit_rules(|r| {
+        r.deck.leader = Some(LeaderRule {
+            label: "Wizard".into(),
+            start_zone: "command".into(),
+            ..Default::default()
+        });
+    });
+    set_leader_stats(
+        &f,
+        EMBER_SCOUT,
+        json!({
+            "resources": {
+                HEALTH: { "starting": 30, "max": 35 },
+                ENERGY: { "perTurn": 3 }
+            },
+            "startingHand": 3,
+            "drawPerTurn": 2,
+            "startingCards": [{ "cardId": FIREBALL, "count": 2 }]
+        }),
+    )
+    .unwrap();
+    let mut s = setup(deck(STONE_BRUTE, 12), deck(TIDE_WARDEN, 12), false);
+    s.leaders = vec![Some(EMBER_SCOUT.into()), None];
+
+    // The game-wide switch is off: saved stats are ignored.
+    let g = Game::new(f.def(), s.clone()).unwrap();
+    assert_eq!(res(&g, 0, HEALTH), 20);
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 5);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 7);
+
+    f.edit_rules(|r| r.deck.leader.as_mut().unwrap().leader_stats = true);
+    let mut g = Game::new(f.def(), s.clone()).unwrap();
+    // Player 1's leader sets their stats; Player 2 keeps the game's.
+    assert_eq!(res(&g, 0, HEALTH), 30);
+    assert_eq!(res(&g, 1, HEALTH), 20);
+    assert_eq!(res(&g, 0, ENERGY), 3, "3 per turn instead of 2");
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 3);
+    assert_eq!(zone(&g, "hand", 1).cards.len(), 5);
+    // Two Fireballs are shuffled into the deck: 12 + 2 - 3 in hand.
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 11);
+    let fireballs = g
+        .state()
+        .instances
+        .values()
+        .filter(|i| i.owner == 0 && i.card_id == FIREBALL)
+        .count();
+    assert_eq!(fireballs, 2);
+    assert!(g.state().log.iter().any(|e| matches!(
+        &e.event,
+        Event::Note { text } if text.starts_with("Player 1's Wizard sets:") && text.contains("Health 30, at most 35")
+    )));
+
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(zone(&g, "hand", 1).cards.len(), 6, "Player 2 draws 1");
+    g.apply(1, Command::EndTurn).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 5, "Player 1 draws 2");
+    assert_eq!(res(&g, 0, ENERGY), 6);
+
+    // The leader's maximum holds: a dev heal cannot go above 35.
+    let mut dev = setup(deck(STONE_BRUTE, 12), deck(TIDE_WARDEN, 12), true);
+    dev.leaders = vec![Some(EMBER_SCOUT.into()), None];
+    let mut g = Game::new(f.def(), dev).unwrap();
+    g.apply(
+        0,
+        Command::AdjustResource {
+            player: 0,
+            resource: HEALTH.into(),
+            amount: 20,
+        },
+    )
+    .unwrap();
+    assert_eq!(res(&g, 0, HEALTH), 35);
+
+    // A starting amount above the leader's maximum is refused.
+    let err = set_leader_stats(
+        &f,
+        EMBER_SCOUT,
+        json!({ "resources": { HEALTH: { "starting": 40, "max": 35 } } }),
+    )
+    .unwrap_err();
+    assert!(err.contains("above its maximum"), "{err}");
+}

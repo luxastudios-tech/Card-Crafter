@@ -1652,6 +1652,12 @@ pub struct LeaderRule {
     /// Elements always allowed, whatever the leader's elements.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub always_allowed_elements: Vec<String>,
+    /// Leader cards may set the player's stats (starting and per-turn
+    /// resources, hand size, draws, starting cards and deck limits; see
+    /// [`super::leader::LeaderStats`]). Off: the card editor hides the
+    /// section and matches ignore saved stats.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub leader_stats: bool,
 }
 
 impl Default for LeaderRule {
@@ -1665,6 +1671,7 @@ impl Default for LeaderRule {
             match_elements: false,
             only_element_costs: false,
             always_allowed_elements: vec![],
+            leader_stats: false,
         }
     }
 }

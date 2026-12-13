@@ -2,6 +2,7 @@
 //! changes), duplicate, bulk edit, trash and restore, and the library query
 //! (full-text search, filters, sorting, paging).
 
+use super::leader::CARD_LEADER_KEY;
 use super::model::*;
 use super::refs::{self, State};
 use super::validate;
@@ -566,7 +567,10 @@ pub fn check_values(
     let mut values = Map::new();
     let mut problems = vec![];
     for key in input.keys() {
-        if key != CARD_VISUALS_KEY && !ty.fields.iter().any(|f| &f.id == key) {
+        if key != CARD_VISUALS_KEY
+            && key != CARD_LEADER_KEY
+            && !ty.fields.iter().any(|f| &f.id == key)
+        {
             problems.push(format!("\"{key}\" is not a field of this card type"));
         }
     }
@@ -591,6 +595,24 @@ pub fn check_values(
                     );
                 }
             }
+            Err(e) => problems.push(e),
+        }
+    }
+    if let Some(v) = input.get(CARD_LEADER_KEY).filter(|v| !v.is_null()) {
+        match super::leader::parse(v) {
+            Ok(Some(ls)) => {
+                for (kind, id, what) in ls.setup_refs() {
+                    let t = refs::Target::Item(kind, id);
+                    if !state.resolves(&t) {
+                        problems.push(format!("{what}: {}", state.describe_missing(&t)));
+                    }
+                }
+                values.insert(
+                    CARD_LEADER_KEY.into(),
+                    serde_json::to_value(ls).unwrap_or_default(),
+                );
+            }
+            Ok(None) => {}
             Err(e) => problems.push(e),
         }
     }
@@ -809,7 +831,7 @@ fn save_inner(
         for (k, v) in &old.values {
             let carried = values.get(k).is_some_and(|nv| nv == v);
             // Visual effect settings belong to the card, not to a field.
-            if carried || k == CARD_VISUALS_KEY || is_empty_value(Some(v)) {
+            if carried || k == CARD_VISUALS_KEY || k == CARD_LEADER_KEY || is_empty_value(Some(v)) {
                 continue;
             }
             let label = old_ty

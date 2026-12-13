@@ -845,3 +845,44 @@ fn library_queries_stay_fast_with_ten_thousand_cards() {
     assert!(elapsed.as_millis() < 3000, "query took {elapsed:?}");
     eprintln!("10k-card filtered, sorted query: {elapsed:?}");
 }
+
+#[test]
+fn leader_stats_travel_with_the_card_through_csv_and_json() {
+    let d = Demo::new();
+    let health = d.id(SetupKind::Resource, "Health");
+    let water = d.id(SetupKind::Element, "Water");
+    let scout = d.card("Ember Scout");
+    let fireball = d.card("Fireball");
+    let mut values = scout.values.clone();
+    let stats = json!({
+        "resources": { health.clone(): { "starting": 30, "perTurn": 1 } },
+        "startingHand": 6,
+        "startingCards": [{ "cardId": fireball.id, "count": 2 }],
+        "deckRules": [{ "name": "No Water", "filter": { "elementId": water }, "max": 0 }]
+    });
+    values.insert("$leader".into(), stats.clone());
+    cards::save(&d.p, CardInput::values_only(Some(scout.id.clone()), scout.card_type_id.clone(), scout.name.clone(), values)).unwrap();
+    assert_eq!(d.card("Ember Scout").values["$leader"], stats);
+
+    // CSV names the resource and element instead of using ids.
+    let file = d._dir.path().join("cards.csv");
+    card_io::export_csv(&d.p, &CardQuery::default(), &file).unwrap();
+    let text = String::from_utf8(std::fs::read(&file).unwrap()).unwrap();
+    assert!(text.contains("$leader") && text.contains("\"\"Health\"\"") && text.contains("\"\"Water\"\""), "{text}");
+    let r = card_io::import(&d.p, &file, CardImportOptions { commit: true, on_conflict: ConflictPolicy::Copy }).unwrap();
+    assert_eq!(r.problems.len(), 0, "{r:?}");
+    let copies: Vec<Card> = cards::list(d.p.db(), &CardQuery { search: Some("Ember Scout".into()), ..Default::default() }).unwrap();
+    assert_eq!(copies.len(), 2);
+    assert!(copies.iter().all(|c| c.values["$leader"] == stats), "{copies:?}");
+
+    // JSON keeps it too.
+    let json_file = d._dir.path().join("cards.json");
+    card_io::export_json(&d.p, &CardQuery::default(), &json_file).unwrap();
+    let r = card_io::import(&d.p, &json_file, CardImportOptions { commit: true, on_conflict: ConflictPolicy::Copy }).unwrap();
+    assert_eq!(r.problems.len(), 0, "{r:?}");
+
+    // A resource that does not exist is refused when saving.
+    let mut bad = d.card("Ember Scout").values.clone();
+    bad.insert("$leader".into(), json!({ "resources": { "00000000-0000-4000-8000-000000000000": { "starting": 1 } } }));
+    assert!(cards::save(&d.p, CardInput::values_only(Some(scout.id.clone()), scout.card_type_id.clone(), scout.name.clone(), bad)).is_err());
+}

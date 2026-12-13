@@ -737,3 +737,54 @@ fn an_unpublished_projects_deck_file_names_the_project() {
     assert_eq!(imp.other_source.as_deref(), Some("Friend's game"));
     assert!(imp.unmatched.is_empty());
 }
+
+#[test]
+fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
+    let (_d, p) = demo_project();
+    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let scout = card_id(&p, "Ember Scout");
+    let sprite = card_id(&p, "Brook Sprite");
+    let deck = vec![entry(&scout, 4), entry(&sprite, 4), entry(&card_id(&p, "Flame Imp"), 4), entry(&card_id(&p, "Spark Archer"), 3)];
+    // Pyra cannot use Water and needs at least 10 Fire cards.
+    let c = cards::get(p.db(), &pyra).unwrap();
+    let mut values = c.values.clone();
+    values.insert(
+        "$leader".into(),
+        serde_json::json!({ "deckRules": [
+            { "name": "Water (deficiency)", "filter": { "elementId": WATER }, "max": 0 },
+            { "name": "Fire (proficiency)", "filter": { "elementId": FIRE }, "min": 13 }
+        ] }),
+    );
+    cards::save(&p, cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values)).unwrap();
+    set_deck_rules(&p, |d| {
+        d.leader = Some(LeaderRule {
+            label: "Wizard".into(),
+            ..Default::default()
+        })
+    });
+    // The game-wide switch is off: the leader's own rules are not checked.
+    let r = check_with_leader(&p, &deck, Some(&pyra));
+    assert!(r.valid, "{:?}", r.problems);
+
+    set_deck_rules(&p, |d| d.leader.as_mut().unwrap().leader_stats = true);
+    let r = check_with_leader(&p, &deck, Some(&pyra));
+    let msgs: Vec<&str> = r.problems.iter().map(|x| x.message.as_str()).collect();
+    assert!(!r.valid);
+    assert!(msgs.iter().any(|m| m.starts_with("Water (deficiency): the deck has 4")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.starts_with("Fire (proficiency)")), "{msgs:?}");
+    assert!(r.rules.iter().any(|x| x.name == "Fire (proficiency)" && x.count == 12), "{:?}", r.rules);
+    // Another leader without stats: no extra rules.
+    let r = check_with_leader(&p, &deck, Some(&scout));
+    assert!(!r.problems.iter().any(|x| x.kind == ProblemKind::Rule));
+
+    // A rule naming an element that does not exist is refused.
+    let c = cards::get(p.db(), &pyra).unwrap();
+    let mut values = c.values.clone();
+    values.insert(
+        "$leader".into(),
+        serde_json::json!({ "deckRules": [
+            { "name": "Nope", "filter": { "elementId": "00000000-0000-4000-8000-000000000000" }, "max": 0 }
+        ] }),
+    );
+    assert!(cards::save(&p, cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values)).is_err());
+}

@@ -129,7 +129,53 @@ pub(crate) fn manual_draws_left(def: &GameDef, s: &MatchState) -> u32 {
     if s.turn == 1 && !def.rules.setup.first_turn_draw {
         return 0;
     }
-    t.draw_per_turn.saturating_sub(s.turn_draws)
+    draw_per_turn(def, s, s.active_player).saturating_sub(s.turn_draws)
+}
+
+/// What `player`'s leader sets for them, when the game lets leaders set
+/// player stats and their leader has any.
+pub(crate) fn leader_stats<'a>(
+    def: &'a GameDef,
+    s: &MatchState,
+    player: usize,
+) -> Option<&'a crate::setup::leader::LeaderStats> {
+    if def.leader_stats.is_empty() {
+        return None;
+    }
+    let id = s.leaders.get(player).copied().flatten()?;
+    let inst = s.instances.get(&id)?;
+    def.leader_stats.get(&inst.card_id)
+}
+
+/// Cards `player` draws each turn: their leader's number, else the rules'.
+pub(crate) fn draw_per_turn(def: &GameDef, s: &MatchState, player: usize) -> u32 {
+    leader_stats(def, s, player)
+        .and_then(|l| l.draw_per_turn)
+        .unwrap_or(def.rules.turn.draw_per_turn)
+}
+
+/// A resource's numbers for `player`: the resource's own, with their
+/// leader's starting amount, per-turn gain and maximum in place.
+pub(crate) fn player_resource(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+    r: &crate::setup::model::ResourceData,
+    id: &str,
+) -> crate::setup::model::ResourceData {
+    let mut d = r.clone();
+    if let Some(o) = leader_stats(def, s, player).and_then(|l| l.resources.get(id)) {
+        if let Some(v) = o.starting {
+            d.starting_value = v;
+        }
+        if let Some(v) = o.per_turn {
+            d.generation.per_turn = v;
+        }
+        if let Some(v) = o.max {
+            d.max_value = Some(v);
+        }
+    }
+    d
 }
 
 /// Bumped whenever a rules change makes old match records replay
@@ -736,7 +782,7 @@ impl Runner<'_> {
         let Some(r) = self.def.resource(resource) else {
             return;
         };
-        let value = clamp(&r.data, value);
+        let value = clamp(&player_resource(self.def, &self.s, player, &r.data, &r.id), value);
         let from = self.s.players[player]
             .resources
             .get(resource)
@@ -827,11 +873,19 @@ impl Runner<'_> {
             self.s.zones[zone].cards.push(id);
             self.s.leaders[p] = Some(id);
         }
+        self.apply_leader_resources();
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing
             // about which card is where.
             let mut cards = deck.clone();
+            if let Some(ls) = leader_stats(self.def, &self.s, p) {
+                for c in &ls.starting_cards {
+                    if self.def.cards.contains_key(&c.card_id) {
+                        cards.extend((0..c.count).map(|_| c.card_id.clone()));
+                    }
+                }
+            }
             rng::shuffle(&mut self.s.rng, &mut cards);
             for card_id in cards {
                 let id = self.s.next_instance;
@@ -889,10 +943,73 @@ impl Runner<'_> {
         Ok(())
     }
 
+    /// Starting amounts and limits from each player's leader, and a log
+    /// line saying what the leader sets (before the match starts, so no
+    /// resource events).
+    fn apply_leader_resources(&mut self) {
+        for p in 0..self.s.players.len() {
+            let Some(ls) = leader_stats(self.def, &self.s, p) else {
+                continue;
+            };
+            let mut said = vec![];
+            for r in &self.def.resources {
+                let Some(o) = ls.resources.get(&r.id) else {
+                    continue;
+                };
+                let d = player_resource(self.def, &self.s, p, &r.data, &r.id);
+                let have = self.s.players[p].resources.get(&r.id).copied().unwrap_or(0);
+                let v = clamp(&d, if o.starting.is_some() { d.starting_value } else { have });
+                self.s.players[p].resources.insert(r.id.clone(), v);
+                let mut parts = vec![];
+                if o.starting.is_some() {
+                    parts.push(format!("{v}"));
+                }
+                if let Some(n) = o.per_turn {
+                    parts.push(format!("{n:+} each turn"));
+                }
+                if let Some(m) = o.max {
+                    parts.push(format!("at most {m}"));
+                }
+                said.push(format!("{} {}", r.name, parts.join(", ")));
+            }
+            if let Some(n) = ls.starting_hand {
+                said.push(format!("starting hand {n}"));
+            }
+            if let Some(n) = ls.draw_per_turn {
+                said.push(format!("draws {n} each turn"));
+            }
+            let extra: u32 = ls
+                .starting_cards
+                .iter()
+                .filter(|c| self.def.cards.contains_key(&c.card_id))
+                .map(|c| c.count)
+                .sum();
+            if extra > 0 {
+                said.push(format!(
+                    "{extra} starting card{} shuffled into the deck",
+                    if extra == 1 { "" } else { "s" }
+                ));
+            }
+            if !said.is_empty() {
+                let label = self
+                    .def
+                    .rules
+                    .deck
+                    .leader
+                    .as_ref()
+                    .map(|l| l.label.clone())
+                    .unwrap_or_else(|| "Leader".into());
+                self.note(format!("Player {}'s {label} sets: {}.", p + 1, said.join("; ")));
+            }
+        }
+    }
+
     /// Cards in a player's opening hand after `mulligans` mulligans.
     fn opening_hand_size(&self, player: usize, mulligans: u32) -> u32 {
         let setup = &self.def.rules.setup;
-        let mut n = setup.starting_hand;
+        let mut n = leader_stats(self.def, &self.s, player)
+            .and_then(|l| l.starting_hand)
+            .unwrap_or(setup.starting_hand);
         if player != self.s.first_player {
             n += setup.later_player_cards;
         }
@@ -1066,10 +1183,11 @@ impl Runner<'_> {
 
     /// Whether a resource is generated or reset during the turn (its
     /// per-turn handicap is added right after, so a reset does not wipe it).
-    fn generates(&self, resource: &str) -> bool {
-        self.def
-            .resource(resource)
-            .is_some_and(|r| r.data.generation.per_turn != 0 || r.data.generation.reset_each_turn)
+    fn generates(&self, player: usize, resource: &str) -> bool {
+        self.def.resource(resource).is_some_and(|r| {
+            let d = player_resource(self.def, &self.s, player, &r.data, &r.id);
+            d.generation.per_turn != 0 || d.generation.reset_each_turn
+        })
     }
 
     /// Whether an element pool empties during the turn.
@@ -1095,7 +1213,7 @@ impl Runner<'_> {
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
             let res: BTreeMap<String, i64> =
-                h.per_turn.into_iter().filter(|(r, _)| !self.generates(r)).collect();
+                h.per_turn.into_iter().filter(|(r, _)| !self.generates(player, r)).collect();
             let pools: BTreeMap<String, i64> =
                 h.per_turn_pools.into_iter().filter(|(e, _)| !self.pool_empties(e)).collect();
             self.add_resources(player, &res);
@@ -1172,7 +1290,8 @@ impl Runner<'_> {
         }
 
         for r in &self.def.resources {
-            let g = &r.data.generation;
+            let d = player_resource(self.def, &self.s, player, &r.data, &r.id);
+            let g = &d.generation;
             if !matches(&g.phase) || (g.per_turn == 0 && !g.reset_each_turn) {
                 continue;
             }
@@ -1182,7 +1301,7 @@ impl Runner<'_> {
                 .copied()
                 .unwrap_or(0);
             let base = if g.reset_each_turn {
-                r.data.min_value
+                d.min_value
             } else {
                 current
             };
@@ -1200,7 +1319,7 @@ impl Runner<'_> {
             if skip {
                 self.note("The first player does not draw on the first turn.");
             } else if self.def.rules.turn.draw_mode == DrawMode::Automatic {
-                self.draw(player, self.def.rules.turn.draw_per_turn, MoveCause::Draw);
+                self.draw(player, draw_per_turn(self.def, &self.s, player), MoveCause::Draw);
             }
             if let Some(n) = handicap.as_ref().map(|h| h.cards_per_turn).filter(|n| *n > 0) {
                 self.note(format!("Player {} draws {n} extra (handicap).", player + 1));
@@ -1481,7 +1600,7 @@ impl Runner<'_> {
                         if self.s.turn == 1 && !self.def.rules.setup.first_turn_draw {
                             0
                         } else {
-                            self.def.rules.turn.draw_per_turn
+                            draw_per_turn(self.def, &self.s, player)
                         }
                     )));
                 }

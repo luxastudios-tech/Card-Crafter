@@ -1637,7 +1637,30 @@ export interface LeaderRule {
   onlyElementCosts?: boolean;
   /** Elements always allowed, whatever the leader's elements. */
   alwaysAllowedElements?: string[];
+  /** Leader cards may set their player's stats (see LeaderStats). */
+  leaderStats?: boolean;
 }
+
+/** A leader's numbers for one resource; unset parts use the resource's own. */
+export interface LeaderResourceStats {
+  starting?: number;
+  perTurn?: number;
+  max?: number;
+}
+
+/** What a leader card sets for its player, stored in its values under CARD_LEADER_KEY. */
+export interface LeaderStats {
+  /** Resource id -> this leader's numbers. */
+  resources?: Record<string, LeaderResourceStats>;
+  startingHand?: number;
+  drawPerTurn?: number;
+  /** Shuffled into the deck when the match begins (not part of the saved deck). */
+  startingCards?: { cardId: string; count: number }[];
+  /** Deck limits only for decks this card leads. */
+  deckRules?: DeckRule[];
+}
+
+export const CARD_LEADER_KEY = "$leader";
 
 export interface DeckEntry {
   cardId: string;
