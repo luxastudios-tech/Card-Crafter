@@ -837,6 +837,14 @@ export interface RulesetImportReport {
   warnings: string[];
 }
 
+/** Whether this version of CardForge has newer demo content for the project. */
+export interface DemoUpdateCheck {
+  available: boolean;
+  installedVersion?: string;
+  appVersion: string;
+  changes: number;
+}
+
 export interface DemoRemovalReport {
   removed: string[];
   kept: string[];

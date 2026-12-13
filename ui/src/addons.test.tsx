@@ -362,7 +362,7 @@ describe("updating and removing addons", () => {
   it("sends the demo content to Game setup instead", async () => {
     mockApi.installedAddons.mockResolvedValue([{ ...realms, id: "cardforge.demo", name: "CardForge demo" }]);
     await openAddons();
-    expect(await screen.findByRole("link", { name: "Remove it in Game setup" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Update or remove it in Game setup" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove CardForge demo" })).not.toBeInTheDocument();
   });
 });
