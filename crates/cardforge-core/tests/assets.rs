@@ -268,3 +268,31 @@ fn oversized_file_is_rejected() {
     let err = assets::import(&p, &big, AssetKind::Artwork, ImportOptions::default()).unwrap_err();
     assert!(err.to_string().contains("limit"), "{err}");
 }
+
+#[test]
+fn setup_snapshot_lists_imported_icons_by_file_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(&dir.path().join("projects"), "Icons", "").unwrap();
+    let icon = imported(
+        assets::import(
+            &p,
+            &write(dir.path(), "tap.png", &png_variant(1)),
+            AssetKind::Icons,
+            ImportOptions::default(),
+        )
+        .unwrap(),
+    );
+    imported(
+        assets::import(
+            &p,
+            &write(dir.path(), "dragon.png", &png_variant(2)),
+            AssetKind::Artwork,
+            ImportOptions::default(),
+        )
+        .unwrap(),
+    );
+    let snap = cardforge_core::setup::snapshot(p.db()).unwrap();
+    assert_eq!(snap.icons.len(), 1, "only icons, not artwork");
+    assert_eq!(snap.icons[0].id, icon.id);
+    assert_eq!(snap.icons[0].file_name, "tap.png");
+}

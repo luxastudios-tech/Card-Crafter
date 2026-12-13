@@ -1,5 +1,7 @@
 // Formatting markup in card text: **bold**, *italic*, __underline__,
 // ~~strikethrough~~, [font=serif]…[/font] and [color=#c62828]…[/color].
+// ~fire.png~ (or [icon=fire.png]) draws an imported icon in the line, as tall
+// as the text around it; [icon=Fire] draws an element's or resource's icon.
 // A marker with no partner is kept as typed, so "2 * 3" stays plain, and a
 // backslash before a marker character (\* \_ \~ \[) shows that character.
 
@@ -17,6 +19,8 @@ export interface TextStyle {
 
 export interface StyledRun extends TextStyle {
   text: string;
+  /** An inline icon: what was written in [icon=…]. Its text is "". */
+  icon?: string;
 }
 
 export const BUILTIN_FONTS = ["sans", "serif", "mono"] as const;
@@ -28,11 +32,19 @@ type Token =
   | { t: "text"; text: string }
   | { t: "toggle"; style: Toggle; raw: string }
   | { t: "open"; tag: "font" | "color"; value: string; raw: string }
-  | { t: "close"; tag: "font" | "color"; raw: string };
+  | { t: "close"; tag: "font" | "color"; raw: string }
+  | { t: "icon"; value: string; raw: string };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const FONT = /^[A-Za-z0-9-]{1,64}$/;
-const TAG = /^\[(font|color)=([^\]\n]{1,64})\]|^\[\/(font|color)\]/i;
+const TAG = /^\[(font|color|icon)=([^\]\n]{1,64})\]|^\[\/(font|color)\]/i;
+/** What [icon=…] may name: an asset id, or an element or resource name. */
+const ICON = /^[\p{L}\p{N} _.'()-]{1,64}$/u;
+/** `~name.png~`: an icon named by its file name, written as you type. */
+const TILDE_ICON = /^~([^~\n[\]]{1,64}?\.(?:png|jpe?g|webp|svg|gif))~/i;
+
+/** The markup for an icon, as `iconMarkup` would write it back. */
+export const iconMarkup = (value: string) => (/\.(?:png|jpe?g|webp|svg|gif)$/i.test(value) && !value.includes("~") ? `~${value}~` : `[icon=${value}]`);
 
 function tokenize(text: string): Token[] {
   const out: Token[] = [];
@@ -56,6 +68,15 @@ function tokenize(text: string): Token[] {
       i += 2;
       continue;
     }
+    if (ch === "~") {
+      const m = TILDE_ICON.exec(text.slice(i));
+      if (m && ICON.test(m[1].trim())) {
+        flush();
+        out.push({ t: "icon", value: m[1].trim(), raw: m[0] });
+        i += m[0].length;
+        continue;
+      }
+    }
     if (ch === "*") {
       flush();
       out.push({ t: "toggle", style: "italic", raw: ch });
@@ -71,9 +92,16 @@ function tokenize(text: string): Token[] {
           i += m[0].length;
           continue;
         }
-        const tag = m[1].toLowerCase() as "font" | "color";
+        const tag = m[1].toLowerCase() as "font" | "color" | "icon";
         const value = m[2].trim();
-        if (tag === "color" ? COLOR.test(value) : FONT.test(value)) {
+        if (tag === "icon") {
+          if (ICON.test(value)) {
+            flush();
+            out.push({ t: "icon", value, raw: m[0] });
+            i += m[0].length;
+            continue;
+          }
+        } else if (tag === "color" ? COLOR.test(value) : FONT.test(value)) {
           flush();
           out.push({ t: "open", tag, value, raw: m[0] });
           i += m[0].length;
@@ -122,7 +150,10 @@ function pairs(tokens: Token[]): Set<number> {
   return paired;
 }
 
-export const sameStyle = (a: TextStyle, b: TextStyle) =>
+/** Whether two runs are drawn alike, so their text can be joined. Icons never join. */
+export const sameStyle = (a: TextStyle & { icon?: string }, b: TextStyle & { icon?: string }) =>
+  !a.icon &&
+  !b.icon &&
   !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.strike === !!b.strike && a.font === b.font && a.color === b.color;
 
 /** Split marked-up text into runs that each have one style. */
@@ -133,8 +164,7 @@ export function parseMarkup(text: string): StyledRun[] {
   const fonts: string[] = [];
   const colors: string[] = [];
   const out: StyledRun[] = [];
-  const emit = (t: string) => {
-    if (!t) return;
+  const style = (): TextStyle => {
     const style: TextStyle = {};
     if (on.bold) style.bold = true;
     if (on.italic) style.italic = true;
@@ -142,12 +172,18 @@ export function parseMarkup(text: string): StyledRun[] {
     if (on.strike) style.strike = true;
     if (fonts.length) style.font = fonts[fonts.length - 1];
     if (colors.length) style.color = colors[colors.length - 1];
+    return style;
+  };
+  const emit = (t: string) => {
+    if (!t) return;
+    const s = style();
     const last = out[out.length - 1];
-    if (last && sameStyle(last, style)) last.text += t;
-    else out.push({ text: t, ...style });
+    if (last && sameStyle(last, s)) last.text += t;
+    else out.push({ text: t, ...s });
   };
   tokens.forEach((tok, i) => {
     if (tok.t === "text") return emit(tok.text);
+    if (tok.t === "icon") return void out.push({ text: "", ...style(), icon: tok.value });
     if (!paired.has(i)) return emit(tok.raw);
     if (tok.t === "toggle") on[tok.style] = !on[tok.style];
     else if (tok.t === "open") (tok.tag === "font" ? fonts : colors).push(tok.value);
@@ -156,10 +192,10 @@ export function parseMarkup(text: string): StyledRun[] {
   return out;
 }
 
-/** The text without its formatting markup, for lists and plain displays. */
-export function plainText(text: string): string {
+/** The text without its formatting markup (and without icons), for lists and plain displays. */
+export function plainText(text: string, opts: { keepIcons?: boolean } = {}): string {
   return parseMarkup(text)
-    .map((r) => r.text)
+    .map((r) => (r.icon && opts.keepIcons ? iconMarkup(r.icon) : r.text))
     .join("");
 }
 
@@ -171,4 +207,11 @@ export function markupFonts(text: string): string[] {
     if (!(BUILTIN_FONTS as readonly string[]).includes(v.toLowerCase())) ids.add(v);
   }
   return [...ids];
+}
+
+/** What each [icon=…] in a text names, in order of first use. */
+export function markupIcons(text: string): string[] {
+  const out = new Set<string>();
+  for (const r of parseMarkup(text)) if (r.icon) out.add(r.icon);
+  return [...out];
 }

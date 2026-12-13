@@ -194,6 +194,8 @@ A keyword with no behavior is only a label. That is fine for keywords you track 
 
 **Formatting card text.** Above rules text is a **Formatting** bar; click the caret to open or close it (it stays the way you left it). Select words and use **B**, **I**, **U**, **S**, a font, or a color. It writes markup such as `**3 damage**` that the card, the test bench, the game table and exported images all draw the same way.
 
+**Icons in card text.** Import a picture as an **Icon** in Assets (or use **Upload icon…** in the Formatting bar). Then type its file name between tildes, like `Pay 2 ~coin.png~`, or click **Icon** in the Formatting bar and pick it. The icon is as tall as the text around it, so it grows and shrinks with the text size. `[icon=Fire]` shows the Fire element's icon.
+
 ---
 
 ## 8. Summoning requirements

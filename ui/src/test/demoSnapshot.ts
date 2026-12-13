@@ -34,6 +34,7 @@ export function demoSnapshot(): SetupSnapshot {
       rulesConfigured: true,
       cardCount: demo.cards.length,
       trashCount: 0,
+      icons: [],
       problems: [],
     }),
   );

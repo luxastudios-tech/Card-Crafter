@@ -2,7 +2,7 @@
 // template version applies, colors, visibility, text with placeholders and
 // keywords. No React, no DOM: the designer, the library, the card editor and
 // (later) the game table all draw cards through these.
-import { parseMarkup, type StyledRun } from "./markup";
+import { iconMarkup, parseMarkup, type StyledRun } from "./markup";
 import {
   MAX_PAINT_COLORS,
   type Card,
@@ -212,6 +212,13 @@ export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
   const out: Segment[] = [];
   const re = /\{([^{}\n]{1,60})\}/g;
   for (const run of parseMarkup(text)) {
+    if (run.icon) {
+      // An icon that names nothing is shown as typed, so the mistake is visible.
+      const { icon, text: _t, ...style } = run;
+      if (inlineIcon(icon, snap)) out.push(run);
+      else out.push({ ...style, text: iconMarkup(icon) });
+      continue;
+    }
     const { text: t, ...style } = run;
     let last = 0;
     for (const m of t.matchAll(re)) {
@@ -224,6 +231,39 @@ export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
     if (last < t.length) out.push({ ...style, text: t.slice(last) });
   }
   return out.length ? out : [{ text: "" }];
+}
+
+/** What an inline [icon=…] draws: a picture, or (an element or resource without one) a colored dot with its first letter. */
+export interface InlineIcon {
+  assetId: string | null;
+  color: string;
+  label: string;
+}
+
+/**
+ * What an inline icon names: an imported icon by file name or asset id, else
+ * an element or resource by name (all case-insensitive). Null when nothing matches.
+ */
+export function inlineIcon(value: string, snap: SetupSnapshot): InlineIcon | null {
+  const v = value.trim().toLowerCase();
+  const icons = snap.icons ?? [];
+  const file = icons.find((i) => i.id.toLowerCase() === v) ?? icons.find((i) => i.fileName.toLowerCase() === v);
+  if (file) return { assetId: file.id, color: "#9a968e", label: file.fileName };
+  const named = snap.elements.find((e) => e.name.toLowerCase() === v) ?? snap.resources.find((r) => r.name.toLowerCase() === v);
+  if (named) return { assetId: named.data.iconAssetId, color: named.data.color, label: named.name };
+  return null;
+}
+
+/** Icons written in a text that name no icon, element or resource, as typed. */
+export function unknownIcons(text: string, snap: SetupSnapshot): string[] {
+  const out: string[] = [];
+  for (const r of parseMarkup(text)) {
+    if (r.icon && !inlineIcon(r.icon, snap)) {
+      const m = iconMarkup(r.icon);
+      if (!out.includes(m)) out.push(m);
+    }
+  }
+  return out;
 }
 
 /** Keyword ids written as `{Name}` in a text, and the braced words that match no keyword. */

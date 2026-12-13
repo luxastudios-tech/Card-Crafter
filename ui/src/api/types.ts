@@ -812,6 +812,14 @@ export interface SetupSnapshot {
   cardCount: number;
   trashCount: number;
   problems: Problem[];
+  /** Imported icons, so card text can name one by file name: `~fire.png~`. */
+  icons: IconName[];
+}
+
+/** An imported icon's asset id and file name. */
+export interface IconName {
+  id: string;
+  fileName: string;
 }
 
 export interface Usage {

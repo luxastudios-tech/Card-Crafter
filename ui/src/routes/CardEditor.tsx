@@ -77,7 +77,11 @@ export function CardEditor() {
 
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
-  useAssetsRefresh(setAssets);
+  // An icon uploaded from the text toolbar is drawn once the setup knows its file name.
+  useAssetsRefresh((a) => {
+    setAssets(a);
+    api.getSetup().then(setSnap, () => undefined);
+  });
   const [card, setCard] = useState<Card | null>(null);
   const [typeId, setTypeId] = useState("");
   const [name, setName] = useState("");

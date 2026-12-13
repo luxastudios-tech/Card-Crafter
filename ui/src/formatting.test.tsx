@@ -5,12 +5,12 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { BraceInput } from "./components/BraceInput";
-import { clearSelection, FormatToolbar, formatShortcut, wrapSelection } from "./components/FormatToolbar";
+import { clearSelection, FormatToolbar, formatShortcut, iconAssetMarkup, insertAt, wrapSelection } from "./components/FormatToolbar";
 import { CardSvg } from "./render/CardSvg";
 import { fontAssets } from "./render/fonts";
-import { markupFonts, parseMarkup, plainText } from "./render/markup";
-import { keywordSegments } from "./render/resolve";
-import { estimate, layoutText } from "./render/textLayout";
+import { markupFonts, markupIcons, parseMarkup, plainText } from "./render/markup";
+import { inlineIcon, keywordSegments, unknownIcons } from "./render/resolve";
+import { estimate, iconAdvance, layoutText } from "./render/textLayout";
 import { baseComponent, emptyTemplate } from "./templates/model";
 import { demoSnapshot } from "./test/demoSnapshot";
 import type { Asset, TemplateData } from "./api/types";
@@ -90,6 +90,83 @@ describe("formatting markup", () => {
   });
 });
 
+describe("inline icons", () => {
+  const withIcons = { ...snap, icons: [{ id: "icon-1", fileName: "Fire Rune.png" }, { id: "icon-2", fileName: "tap.svg" }] };
+  const element = snap.elements[0];
+
+  it("reads ~file.png~ and [icon=…] as icons, keeping the style around them", () => {
+    expect(parseMarkup("Pay ~tap.svg~ to draw.")).toEqual([{ text: "Pay " }, { text: "", icon: "tap.svg" }, { text: " to draw." }]);
+    expect(parseMarkup("**[icon=Fire][icon=Fire]**")).toEqual([
+      { text: "", bold: true, icon: "Fire" },
+      { text: "", bold: true, icon: "Fire" },
+    ]);
+    // Strikethrough and stray tildes are not icons.
+    expect(parseMarkup("~~gone~~")).toEqual([{ text: "gone", strike: true }]);
+    expect(plainText("a ~ b ~ c")).toBe("a ~ b ~ c");
+    expect(plainText("~notes.txt~")).toBe("~notes.txt~");
+    // A backslash before the tilde shows it as typed.
+    expect(plainText("\\~tap.svg~")).toBe("~tap.svg~");
+    expect(markupIcons("~tap.svg~ [icon=Fire] ~TAP.svg~ ~tap.svg~")).toEqual(["tap.svg", "Fire", "TAP.svg"]);
+  });
+
+  it("finds icons by file name or id, then elements and resources by name", () => {
+    expect(inlineIcon("fire rune.PNG", withIcons)?.assetId).toBe("icon-1");
+    expect(inlineIcon("icon-2", withIcons)?.assetId).toBe("icon-2");
+    expect(inlineIcon(element.name.toUpperCase(), withIcons)).toMatchObject({ assetId: element.data.iconAssetId, color: element.data.color });
+    expect(inlineIcon("missing.png", withIcons)).toBeNull();
+    // An icon that names nothing is shown as typed and reported.
+    expect(keywordSegments("A ~missing.png~ B", withIcons)).toEqual([{ text: "A " }, { text: "~missing.png~" }, { text: " B" }]);
+    expect(unknownIcons("~missing.png~ ~tap.svg~ [icon=Nope]", withIcons)).toEqual(["~missing.png~", "[icon=Nope]"]);
+  });
+
+  it("takes as much room as the text is tall, so bigger text means bigger icons", () => {
+    const font = { family: "Arial", weight: 400, italic: false };
+    const lay = (size: number) =>
+      layoutText(keywordSegments("Pay ~tap.svg~ now", withIcons), { size, minSize: size, autoShrink: false, lineHeight: 1.2, width: 1000, height: 1000, font }, (t, s, _f, b) => estimate(t, s, b));
+    for (const size of [20, 40]) {
+      const line = lay(size).lines[0];
+      expect(line.segments.map((s) => s.icon ?? s.text)).toEqual(["Pay ", "tap.svg", " now"]);
+      const pay = estimate("Pay", size, false) + estimate(" ", size, false);
+      expect(line.offsets[1]).toBeCloseTo(pay);
+      expect(line.offsets[2]).toBeCloseTo(pay + iconAdvance(size));
+    }
+    // An icon wraps like a word.
+    const narrow = layoutText(keywordSegments("aaaa ~tap.svg~", withIcons), { size: 20, minSize: 20, autoShrink: false, lineHeight: 1.2, width: 50, height: 1000, font }, (t, s, _f, b) => estimate(t, s, b));
+    expect(narrow.lines.map((l) => l.segments.map((s) => s.icon ?? s.text.trim()))).toEqual([["aaaa"], ["tap.svg"]]);
+  });
+
+  it("draws the icon as an image the size of the text, with the text after it moved over", () => {
+    const unit = snap.cardTypes[0];
+    const draw = (size: number) => {
+      const c = baseComponent({ id: "rules", kind: "text", text: "Pay ~tap.svg~ now", w: 700, h: 300 });
+      const t: TemplateData = { ...emptyTemplate(750, 1050), components: [{ ...c, font: { ...c.font, size, align: "center" } }] };
+      const { container, unmount } = render(<CardSvg template={t} card={{ name: "X", cardTypeId: unit.id, values: {} }} ctx={{ snap: withIcons, assetHref: (id) => `asset:${id}` }} measure={(t2, s, _f, b) => estimate(t2, s, b)} />);
+      const img = container.querySelector('[data-component="rules"] image')!;
+      const after = [...container.querySelectorAll('[data-component="rules"] tspan tspan')].find((s) => s.textContent === " now")!;
+      const out = { href: img.getAttribute("href"), w: Number(img.getAttribute("width")), x: Number(img.getAttribute("x")), afterX: Number(after.getAttribute("x")), text: container.textContent };
+      unmount();
+      return out;
+    };
+    const small = draw(20);
+    const big = draw(40);
+    expect(small.href).toBe("asset:icon-2");
+    expect(small.w).toBe(20);
+    expect(big.w).toBe(40);
+    expect(small.afterX).toBeGreaterThan(small.x + small.w);
+    expect(small.text).not.toContain("tap.svg");
+  });
+
+  it("inserts icons from the toolbar and keeps them when formatting is cleared", () => {
+    expect(insertAt("Pay  now", 4, 4, "~tap.svg~")).toEqual({ text: "Pay ~tap.svg~ now", start: 13, end: 13 });
+    const a = { id: "icon-2", originalFilename: "tap.svg" };
+    expect(iconAssetMarkup(a, [a])).toBe("~tap.svg~");
+    // Two icons with one file name, or a name that does not read back, go in by id.
+    expect(iconAssetMarkup(a, [a, { originalFilename: "TAP.svg" }])).toBe("[icon=icon-2]");
+    expect(iconAssetMarkup({ id: "icon-3", originalFilename: "a~b.png" }, [])).toBe("[icon=icon-3]");
+    expect(clearSelection("**Pay** ~tap.svg~", 0, 0).text).toBe("Pay ~tap.svg~");
+  });
+});
+
 describe("formatting toolbar", () => {
   it("wraps and unwraps the selection", () => {
     expect(wrapSelection("Deal 3 damage", 5, 6, "**", "**")).toEqual({ text: "Deal **3** damage", start: 7, end: 8 });
@@ -151,5 +228,20 @@ describe("formatting toolbar", () => {
     box.setSelectionRange(0, 4);
     fireEvent.keyDown(box, { key: "i", ctrlKey: true });
     expect(screen.getByLabelText("Value").textContent).toBe("*Deal* 3 damage");
+  });
+
+  it("puts an imported icon at the caret from the icon list", async () => {
+    localStorage.setItem("cardforge.formatToolbar", "open");
+    const user = userEvent.setup();
+    const icon = { id: "icon-2", kind: "icons", originalFilename: "tap.svg", mime: "image/svg+xml" } as Asset;
+    const art = { id: "art-1", kind: "artwork", originalFilename: "dragon.png", mime: "image/png" } as Asset;
+    render(<Harness assets={[icon, art]} />);
+    const box = screen.getByRole("combobox", { name: "Rules text" }) as HTMLTextAreaElement;
+    box.setSelectionRange(5, 5);
+    await user.click(screen.getByRole("button", { name: /^Icon/ }));
+    expect(screen.queryByRole("menuitem", { name: "Insert icon dragon.png" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Insert icon tap.svg" }));
+    expect(screen.getByLabelText("Value").textContent).toBe("Deal ~tap.svg~3 damage");
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

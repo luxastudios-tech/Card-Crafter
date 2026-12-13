@@ -60,6 +60,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   rulesConfigured: false,
   cardCount: 0,
   trashCount: 0,
+  icons: [],
   problems: [],
 });
 
