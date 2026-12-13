@@ -399,6 +399,11 @@ describe("game setup", () => {
     expect(within(box).getByRole("checkbox", { name: "Can be played from there" })).toBeChecked();
     expect(within(box).getByRole("checkbox", { name: "Every card must match the Commander's elements" })).toBeChecked();
     await user.click(within(within(box).getByLabelText("Always allowed elements")).getByRole("checkbox", { name: "Shadow" }));
+    // Leader stats are off by default and say so.
+    const stats = within(box).getByRole("checkbox", { name: "Leaders can set player stats" });
+    expect(stats).not.toBeChecked();
+    expect(box).toHaveTextContent("every Commander plays with the game's normal numbers");
+    await user.click(stats);
     mockApi.saveRules.mockResolvedValue(undefined);
     await user.click(screen.getByRole("button", { name: "Save rules" }));
     expect(mockApi.saveRules.mock.calls[0][0].deck.leader).toEqual({
@@ -408,6 +413,7 @@ describe("game setup", () => {
       playableFromStart: true,
       matchElements: true,
       alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000005"],
+      leaderStats: true,
     });
   });
 

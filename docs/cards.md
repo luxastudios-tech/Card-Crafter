@@ -34,6 +34,7 @@ Values are never lost when a card changes type:
 - Changing back to the old type does not restore parked values on its own; use **Put back** for each one.
 - A card holds at most 200 parked values.
 - The card's visual effect settings (Effects tab) always stay with the card.
+- The card's leader stats (games whose leader rule lets leaders set player stats; see [decks.md](decks.md#leader-stats)) always stay with the card.
 
 ## The card library
 

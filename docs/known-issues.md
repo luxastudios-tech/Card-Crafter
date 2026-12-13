@@ -43,6 +43,8 @@
 | Engine | Words for card states (Rules) rename tapped and face down in the match log and on card badges; editor labels, buttons and engine messages keep "tapped" and "face down" | Creators see the usual words while building | Use the words in more places if wanted |
 | Engine | Tokens that leave play stay in their new zone as cards | Creators can move or ignore them | Add a "tokens cease to exist" rule if wanted |
 | Decks | Deck rules are fixed kinds (size, copies, elements, counted rules); a Lua deck rule is not possible yet | Custom counted rules cover most "at most/at least N of a kind" limits | Add scripted deck rules if a game needs them |
+| Leader stats | Starting cards are kept by card id; importing the leader into another project (or as a copy) keeps ids that may not exist there | Missing starting cards are skipped in matches | Match starting cards by name on import if needed |
+| Leader stats | The computer opponent plans with the game's starting values, not a leader's | It may misjudge how far it is from a resource goal early on | Use the player's own starting values if needed |
 | Decks | Decks do not stop a card from being deleted; the deck reports the missing card when checked | Restore the card from the trash or edit the deck | Offer to fix decks when a card is deleted |
 | Demo | Guard has no behavior, and the demo combat lets an attacker pick any enemy Unit or the player | Guard is a label; attacks ignore it | Express Guard as a condition once a "count cards with a keyword" condition exists |
 | Demo | The demo decks have 15 cards (the demo rules allow 15 to 40), and a 15-card deck runs out after about ten turns (drawing from an empty deck loses) | Fine for testing | Make bigger demo decks if wanted |

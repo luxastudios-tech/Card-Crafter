@@ -37,6 +37,9 @@ pub struct GameDef {
     pub scripts: HashMap<String, Arc<Script>>,
     pub deck_zone: String,
     pub hand_zone: String,
+    /// Card id -> what the card sets for its player while it leads a deck.
+    /// Empty unless the leader rule lets leaders set player stats.
+    pub leader_stats: HashMap<String, crate::setup::leader::LeaderStats>,
 }
 
 impl GameDef {
@@ -88,7 +91,19 @@ impl GameDef {
                 card_abilities.insert(c.id.clone(), list);
             }
         }
+        let leader_stats = if rules.deck.leader.as_ref().is_some_and(|l| l.leader_stats) {
+            s.cards
+                .iter()
+                .filter(|c| c.deleted_at.is_none())
+                .filter_map(|c| {
+                    crate::setup::leader::of_values(&c.values).map(|ls| (c.id.clone(), ls))
+                })
+                .collect()
+        } else {
+            HashMap::new()
+        };
         Ok(GameDef {
+            leader_stats,
             element_data: s
                 .elements
                 .iter()

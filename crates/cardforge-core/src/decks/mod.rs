@@ -902,8 +902,16 @@ pub fn check(state: &State, deck_cards: &[DeckEntry], leader_id: Option<&str>) -
         }
     }
 
+    // A leader that sets player stats may add deck limits of its own.
+    let leader_rules: Vec<DeckRule> = leader_rule
+        .filter(|r| r.leader_stats)
+        .and(leader_id)
+        .and_then(live_card)
+        .and_then(|c| crate::setup::leader::of_values(&c.values))
+        .map(|ls| ls.deck_rules)
+        .unwrap_or_default();
     let mut counts = vec![];
-    for r in &rules.custom {
+    for r in rules.custom.iter().chain(&leader_rules) {
         let hits: Vec<&(&DeckEntry, CardFacts<'_>)> =
             live.iter().filter(|(_, f)| matches(f, &r.filter)).collect();
         let n: u32 = hits.iter().map(|(e, _)| e.count).sum();
