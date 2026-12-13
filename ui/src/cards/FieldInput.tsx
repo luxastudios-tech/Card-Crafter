@@ -7,7 +7,7 @@ import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 import { FormatToolbar, formatShortcut } from "../components/FormatToolbar";
 import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
-import { scanKeywords } from "../render/resolve";
+import { scanKeywords, unknownIcons } from "../render/resolve";
 import type { Ability, KeywordEntry, KeywordParam } from "../api/types";
 import { AbilityListEditor } from "../effects/AbilityEditor";
 
@@ -232,11 +232,13 @@ function LengthHint({ field, value }: { field: FieldDef; value: string }) {
 /** Keywords written as {Name} in a text, and braced words that match none. */
 function KeywordHint({ text, snap }: { text: string; snap: SetupSnapshot }) {
   const { found, unknown } = scanKeywords(text, snap);
-  if (!found.length && !unknown.length) return null;
+  const badIcons = unknownIcons(text, snap);
+  if (!found.length && !unknown.length && !badIcons.length) return null;
   return (
     <small className="muted">
       {found.length > 0 && <>Keywords found: {found.map((id) => snap.keywords.find((k) => k.id === id)?.name).join(", ")}. </>}
-      {unknown.length > 0 && <span className="warning-text">Not a keyword: {unknown.map((u) => `{${u}}`).join(", ")}.</span>}
+      {unknown.length > 0 && <span className="warning-text">Not a keyword: {unknown.map((u) => `{${u}}`).join(", ")}. </span>}
+      {badIcons.length > 0 && <span className="warning-text">No icon named {badIcons.join(", ")} (import it as an Icon in Assets).</span>}
     </small>
   );
 }
@@ -250,7 +252,7 @@ function LongTextInput({ name, text, max, disabled, snap, assets, onChange }: { 
   const set = (v: string) => onChange(v || undefined);
   return (
     <>
-      <FormatToolbar target={ref} value={text} onChange={set} assets={assets} disabled={disabled} label={name} />
+      <FormatToolbar target={ref} value={text} onChange={set} assets={assets} snap={snap} disabled={disabled} label={name} />
       <BraceInput
         multiline
         inputRef={ref}

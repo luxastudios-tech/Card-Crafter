@@ -43,8 +43,16 @@ export function estimate(text: string, size: number, bold: boolean): number {
 
 export interface Line {
   segments: Segment[];
+  /** Where each segment starts, from the start of the line. */
+  offsets: number[];
   width: number;
 }
+
+/** An inline icon is a square as tall as the text, with a little room either side. */
+export const ICON_SIZE = 1;
+export const ICON_GAP = 0.08;
+/** The space an inline icon takes in a line of text at `size`. */
+export const iconAdvance = (size: number) => size * (ICON_SIZE + ICON_GAP * 2);
 
 export interface TextLayout {
   size: number;
@@ -56,7 +64,7 @@ export interface TextLayout {
 
 interface Word {
   text: string;
-  style: TextStyle;
+  style: TextStyle & { icon?: string };
   /** Space before this word. */
   space: boolean;
   /** Starts a new paragraph. */
@@ -68,6 +76,13 @@ function words(segments: Segment[]): Word[] {
   let pendingSpace = false;
   let pendingNewline = false;
   for (const s of segments) {
+    if (s.icon) {
+      const { text: _t, ...style } = s;
+      out.push({ text: "", style, space: pendingSpace, newline: pendingNewline });
+      pendingSpace = false;
+      pendingNewline = false;
+      continue;
+    }
     const parts = s.text.split(/(\s+)/);
     for (const p of parts) {
       if (!p) continue;
@@ -100,20 +115,21 @@ function runFont(font: FontSpec, style: TextStyle): FontSpec {
 /** Break words into lines no wider than `width` at `size`. */
 function wrap(ws: Word[], size: number, width: number, font: FontSpec, measure: Measure): Line[] {
   const lines: Line[] = [];
-  let cur: Line = { segments: [], width: 0 };
+  let cur: Line = { segments: [], offsets: [], width: 0 };
   const spaceW = measure(" ", size, font, false);
   const push = () => {
     lines.push(cur);
-    cur = { segments: [], width: 0 };
+    cur = { segments: [], offsets: [], width: 0 };
   };
   for (const w of ws) {
     if (w.newline && (cur.segments.length || lines.length)) push();
-    if (!w.text) continue;
-    const ww = measure(w.text, size, runFont(font, w.style), !!w.style.bold);
+    if (!w.text && !w.style.icon) continue;
+    const ww = w.style.icon ? iconAdvance(size) : measure(w.text, size, runFont(font, w.style), !!w.style.bold);
     const gap = w.space && cur.segments.length ? spaceW : 0;
     if (cur.segments.length && cur.width + gap + ww > width) {
       push();
       cur.segments.push({ ...w.style, text: w.text });
+      cur.offsets.push(0);
       cur.width = ww;
       continue;
     }
@@ -125,9 +141,13 @@ function wrap(ws: Word[], size: number, width: number, font: FontSpec, measure: 
       const plain = sameStyle(w.style, {});
       if (gap && !plain) {
         if (sameStyle(last, {})) last.text += " ";
-        else cur.segments.push({ text: " " });
+        else {
+          cur.segments.push({ text: " " });
+          cur.offsets.push(cur.width);
+        }
       }
       cur.segments.push({ ...w.style, text: (gap && plain ? " " : "") + w.text });
+      cur.offsets.push(gap && plain ? cur.width : cur.width + gap);
     }
     cur.width += gap + ww;
   }
