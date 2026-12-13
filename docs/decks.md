@@ -45,6 +45,23 @@ A game can turn on a leader rule (Rules > Deck building > Leader), like a comman
 | Every card must match the leader's elements | Each element of a card must be one of the leader's elements, or always allowed. A card's elements are its element fields plus the elements named in its element cost ("any" does not count). Cards with no element are always allowed. |
 | Only check cards that have an elemental cost | For games where the element cost is what matters: cards whose element cost names no element are allowed whatever their element fields say. |
 | Elements always allowed | Exceptions: these elements may be in any deck, whatever the leader is. |
+| Leaders can set player stats | Off by default. When on, each card can turn on its own leader stats in the card editor (see below). When off, the card editor hides the section and matches and deck checks ignore any saved stats. |
+
+### Leader stats
+
+For games where the leader decides how a player plays (a wizard that sets your health, your mana and your starting spells). Turned on per game by "Leaders can set player stats", then per card with "This card has its own stats as a …" in Card configuration. Cards that leave it off play with the game's normal numbers, so some leaders can change stats and others not. Every number is optional; a blank uses the game's rules.
+
+| Setting | Effect |
+| --- | --- |
+| Resources: starts with, gain each turn, maximum | Replace the resource's starting value, per-turn generation and maximum for this player only. The maximum holds for the whole match (effects cannot raise the resource above it). |
+| Starting hand | Replaces the rules' starting hand for this player (mulligans and the later-player bonus still apply). |
+| Cards drawn each turn | Replaces the rules' draws per turn (automatic draw, and the limit for manual draw). |
+| Starting cards | Copies of cards shuffled into the player's deck when the match begins. They are extra: not part of the saved deck, and not counted for its size or limits. A card that is gone from the project is skipped. |
+| Proficiencies and deficiencies | Counted deck rules (like the game's custom rules) checked only for decks this card leads, such as "at most 0 Water cards". The Deck Builder lists them with the game's rules. |
+
+Leader stats are stored on the card in the reserved value key `$leader` (like `$visuals`), so they travel with the card through duplication, type changes, card import and export (CSV names resources and filter items by name), rule sets, addons and publishing. Stats naming a resource or element the project does not have are refused when saving and left out (with a warning) when importing. The match log says what each leader set ("Player 1's Wizard sets: Health 30; starting hand 6"). The stats apply for the whole match, wherever the leader card goes.
+
+Cheaper or pricier cards under a leader are made with an ongoing ability on the leader card (for example "Change a cost" on the player's Fire cards) that works in the leader's starting zone.
 
 The check report has a `leader` part with the leader's elements and the elements cards may use, which the Deck Builder shows. Rules that name a card type, rarity, element or zone in the leader rule block deleting it.
 

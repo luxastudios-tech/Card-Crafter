@@ -422,7 +422,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
         actions: None,
         draw: DrawView {
             mode: def.rules.turn.draw_mode,
-            limit: def.rules.turn.draw_per_turn,
+            limit: super::draw_per_turn(def, s, s.active_player),
             left: super::manual_draws_left(def, s),
         },
         reveal: def.rules.face_down.enabled && def.rules.face_down.reveal,

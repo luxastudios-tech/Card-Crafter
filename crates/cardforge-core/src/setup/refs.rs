@@ -769,6 +769,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 }
             }
         }
+        if let Some(ls) = super::leader::of_values(&c.values) {
+            for (kind, id, what) in ls.setup_refs() {
+                out.push(Ref {
+                    from: usage("card", &c.id, &c.name, format!("{what}{trash}"), true),
+                    target: Target::Item(kind, id),
+                });
+            }
+        }
         if let Some(t) = s.card_type(&c.card_type_id) {
             for f in &t.fields {
                 if let Some(v) = c.values.get(&f.id) {

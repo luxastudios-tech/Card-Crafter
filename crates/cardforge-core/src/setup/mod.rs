@@ -17,6 +17,7 @@ pub mod ability;
 pub mod card_io;
 pub mod cards;
 pub mod demo;
+pub mod leader;
 pub mod model;
 pub mod opponents;
 pub mod refs;

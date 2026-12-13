@@ -12,6 +12,7 @@
 //! cards are only replaced when the caller chose that.
 
 use super::cards::{self, CardInput, CardQuery};
+use super::leader::{LeaderStats, CARD_LEADER_KEY};
 use super::model::*;
 use super::refs::State;
 use crate::error::{CoreError, CoreResult, IoContext};
@@ -272,12 +273,46 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         cv.actions.values_mut().for_each(&mut name);
         serde_json::to_string(&cv).unwrap_or_default()
     };
+    // Leader stats: one JSON column naming resources and filter items by name.
+    let with_leader = list.iter().any(|c| c.values.contains_key(CARD_LEADER_KEY));
+    let leader_cell = |c: &Card| -> String {
+        let Some(mut ls) = super::leader::of_values(&c.values) else {
+            return String::new();
+        };
+        ls.resources = ls
+            .resources
+            .into_iter()
+            .map(|(id, r)| {
+                let n = state.name_of(SetupKind::Resource, &id).map(String::from);
+                (n.unwrap_or(id), r)
+            })
+            .collect();
+        for d in &mut ls.deck_rules {
+            let f = &mut d.filter;
+            for (slot, kind) in [
+                (&mut f.card_type_id, SetupKind::CardType),
+                (&mut f.element_id, SetupKind::Element),
+                (&mut f.keyword_id, SetupKind::Keyword),
+                (&mut f.rarity_id, SetupKind::Rarity),
+            ] {
+                if let Some(id) = slot.as_mut() {
+                    if let Some(n) = state.name_of(kind, id) {
+                        *id = n.to_string();
+                    }
+                }
+            }
+        }
+        serde_json::to_string(&ls).unwrap_or_default()
+    };
     let mut w = csv::Writer::from_writer(vec![]);
     let csv_err = |e: csv::Error| CoreError::Other(format!("could not write CSV: {e}"));
     let mut header = vec!["id".to_string(), "name".into(), "type".into()];
     header.extend(columns.iter().cloned());
     if with_visuals {
         header.push(CARD_VISUALS_KEY.into());
+    }
+    if with_leader {
+        header.push(CARD_LEADER_KEY.into());
     }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
@@ -302,6 +337,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         if with_visuals {
             row.push(visuals_cell(c));
+        }
+        if with_leader {
+            row.push(leader_cell(c));
         }
         w.write_record(&row).map_err(csv_err)?;
     }
@@ -618,6 +656,53 @@ impl Resolver<'_> {
         cv.abilities.retain(|_, slot| fix(slot));
         cv.actions.retain(|_, slot| fix(slot));
         (serde_json::to_value(cv).unwrap_or_default(), lost)
+    }
+
+    /// Leader stats in this project's terms: resources and deck rule
+    /// filters by id. Resources and rules naming things the project does
+    /// not have are dropped; what was dropped is returned.
+    fn remap_leader(&self, v: &Value) -> (Value, Vec<String>) {
+        let Ok(mut ls) = serde_json::from_value::<LeaderStats>(v.clone()) else {
+            return (v.clone(), vec![]);
+        };
+        let mut lost = vec![];
+        let named = |kind: SetupKind, token: &str| -> String {
+            self.file_table(kind)
+                .get(token)
+                .cloned()
+                .unwrap_or_else(|| token.to_string())
+        };
+        ls.resources = std::mem::take(&mut ls.resources)
+            .into_iter()
+            .filter_map(|(k, r)| match self.resolve(SetupKind::Resource, &k) {
+                Some(id) => Some((id, r)),
+                None => {
+                    lost.push(named(SetupKind::Resource, &k));
+                    None
+                }
+            })
+            .collect();
+        ls.deck_rules.retain_mut(|d| {
+            let f = &mut d.filter;
+            for (slot, kind) in [
+                (&mut f.card_type_id, SetupKind::CardType),
+                (&mut f.element_id, SetupKind::Element),
+                (&mut f.keyword_id, SetupKind::Keyword),
+                (&mut f.rarity_id, SetupKind::Rarity),
+            ] {
+                if let Some(token) = slot.clone() {
+                    match self.resolve(kind, &token) {
+                        Some(id) => *slot = Some(id),
+                        None => {
+                            lost.push(format!("deck rule \"{}\"", d.name));
+                            return false;
+                        }
+                    }
+                }
+            }
+            true
+        });
+        (serde_json::to_value(ls).unwrap_or_default(), lost)
     }
 
     /// "Rally 2": a keyword name followed by its values, in parameter order.
@@ -997,6 +1082,18 @@ fn import_tx(
                     values.insert(k.clone(), v);
                     continue;
                 }
+                if k == CARD_LEADER_KEY {
+                    let (v, lost) = resolver.remap_leader(v);
+                    if !lost.is_empty() {
+                        report.warnings.push(format!(
+                            "\"{}\": leader stats for things not in this project were left out: {}",
+                            inc.name,
+                            lost.join(", ")
+                        ));
+                    }
+                    values.insert(k.clone(), v);
+                    continue;
+                }
                 match ty.fields.iter().find(|f| &f.id == k) {
                     Some(f) => match resolver.remap_json(f, v) {
                         Ok(v) => {
@@ -1026,6 +1123,26 @@ fn import_tx(
                             values.insert(CARD_VISUALS_KEY.into(), v);
                         }
                         Err(e) => errors.push(format!("visual effects: {e}")),
+                    }
+                    continue;
+                }
+                if header == CARD_LEADER_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            let (v, lost) = resolver.remap_leader(&v);
+                            if !lost.is_empty() {
+                                report.warnings.push(format!(
+                                    "\"{}\": leader stats for things not in this project were left out: {}",
+                                    inc.name,
+                                    lost.join(", ")
+                                ));
+                            }
+                            values.insert(CARD_LEADER_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("leader stats: {e}")),
                     }
                     continue;
                 }

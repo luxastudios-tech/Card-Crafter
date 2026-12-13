@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_VISUALS_KEY } from "../api/types";
+import { CARD_LEADER_KEY, CARD_VISUALS_KEY, type LeaderStats } from "../api/types";
+import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
@@ -43,8 +44,8 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(values)) {
     if (isEmpty(v)) continue;
-    // Visual effect settings belong to the card, whatever its type.
-    if (k === CARD_VISUALS_KEY) {
+    // Visual effects and leader stats belong to the card, whatever its type.
+    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY) {
       kept[k] = v;
       continue;
     }
@@ -93,6 +94,8 @@ export function CardEditor() {
   const [reload, setReload] = useState(0);
   /** Card packs: the card is in every player's collection from the start. */
   const [unlockedDefault, setUnlockedDefault] = useState(true);
+  /** The "own stats as a leader" checkbox (kept while its numbers are blank). */
+  const [leaderOn, setLeaderOn] = useState(false);
   const tabParam = search.get("tab") as CardTab | null;
   const [tab, setTab] = useState<CardTab>(TABS.some((t) => t.id === tabParam) ? tabParam! : "overview");
 
@@ -112,6 +115,7 @@ export function CardEditor() {
           setTypeId(c.cardTypeId);
           setName(c.name);
           setValues(c.values);
+          setLeaderOn(c.values[CARD_LEADER_KEY] !== undefined);
           setParked(c.parked ?? {});
           setTemplateChoice(c.templateId);
           setLayout(c.layout ?? {});
@@ -122,6 +126,7 @@ export function CardEditor() {
           setTypeId(t?.id ?? "");
           setName("");
           setValues(defaults(t));
+          setLeaderOn(false);
           setParked({});
           setTemplateChoice(null);
           setLayout({});
@@ -174,6 +179,9 @@ export function CardEditor() {
   };
 
   const packsOn = !!snap.rules.packs?.enabled;
+  const leaderRule = snap.rules.deck.leader;
+  const leaderStatsShown = !!leaderRule?.leaderStats;
+  const leaderStats = values[CARD_LEADER_KEY] as LeaderStats | undefined;
 
   /** Card packs: keep the rules' locked-card list in step with the checkbox. */
   async function saveUnlocked(cardId: string) {
@@ -196,6 +204,13 @@ export function CardEditor() {
     }
     try {
       const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v) || Array.isArray(v)));
+      // Leader stats: saved only while the checkbox is on (and only when the
+      // game shows the section; otherwise saved stats are kept as they are).
+      if (leaderStatsShown) {
+        const ls = leaderOn ? tidyLeaderStats((values[CARD_LEADER_KEY] as LeaderStats | undefined) ?? {}) : undefined;
+        if (ls) clean[CARD_LEADER_KEY] = ls;
+        else delete clean[CARD_LEADER_KEY];
+      }
       const out = await api.saveCard({ id: card?.id ?? null, cardTypeId: typeId, name, values: clean, parked: card ? parked : null, templateId: templateChoice, layout });
       await saveUnlocked(out.id);
       if (then === "new") {
@@ -206,6 +221,7 @@ export function CardEditor() {
       } else {
         setCard(out);
         setValues(out.values);
+        if (out.values[CARD_LEADER_KEY] !== undefined) setLeaderOn(true);
         setParked(out.parked ?? {});
         setTemplateChoice(out.templateId);
         setLayout(out.layout ?? {});
@@ -274,6 +290,7 @@ export function CardEditor() {
     ["Keywords", keywordFields.length ? (keywordCount ? `${keywordCount} set` : "None") : "This card type has no keyword field"],
     ...(innate.length ? ([["Innate keywords", `${innate.join(", ")} (from ${type?.name})`]] as [string, string][]) : []),
     ["Visual effects", visualCount ? `${visualCount} set on this card` : `${type?.name ?? "Card type"} defaults`],
+    ...(leaderStatsShown ? ([[`${leaderRule?.label.trim() || "Leader"} stats`, leaderOn ? "On (see Card configuration)" : "Off"]] as [string, string][]) : []),
   ];
   const nameAndType = (
     <div className="grid-2">
@@ -413,6 +430,17 @@ export function CardEditor() {
         <div className="field-grid">
           {type?.data.fields.map((f) => fieldBox(f, true))}
         </div>
+        {leaderStatsShown && (
+          <LeaderStatsSection
+            snap={snap}
+            value={leaderStats}
+            on={leaderOn}
+            cardId={card?.id}
+            disabled={readOnly}
+            onToggle={(on) => (setLeaderOn(on), setTouched(true))}
+            onChange={(v) => (setValues({ ...values, [CARD_LEADER_KEY]: v }), setTouched(true))}
+          />
+        )}
         {type && type.data.requirementIds.length > 0 && (
           <p className="muted small">Every {type.name} must also meet: {type.data.requirementIds.map((r) => nameOf(snap.requirements, r)).join(", ")}.</p>
         )}

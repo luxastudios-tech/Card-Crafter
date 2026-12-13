@@ -13,6 +13,7 @@ const mockApi = vi.hoisted(() => ({
   listAssets: vi.fn(),
   getSetup: vi.fn(),
   queryCards: vi.fn(),
+  listCards: vi.fn(),
   getCard: vi.fn(),
   saveCard: vi.fn(),
   duplicateCards: vi.fn(),
@@ -55,6 +56,7 @@ beforeEach(() => {
     if (q.ids) list = list.filter((c) => q.ids!.includes(c.id));
     return { cards: list, total: list.length };
   });
+  mockApi.listCards.mockResolvedValue(cards);
   mockApi.logFrontendError.mockResolvedValue(undefined);
   mockApi.effectLibrary.mockResolvedValue(effectLibrary);
 });
@@ -362,5 +364,69 @@ describe("trash", () => {
     expect(screen.queryByText(/\$visuals/)).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Effects" }));
     expect(screen.getByRole("tabpanel", { name: "Effects" })).toHaveTextContent(/uses what Unit sets/);
+  });
+});
+
+describe("leader stats", () => {
+  const withLeader = (leaderStats: boolean) => ({
+    ...snap,
+    rules: { ...snap.rules, deck: { ...snap.rules.deck, leader: { label: "Wizard", leaderStats } } },
+  });
+
+  it("hides the section unless the leader rule lets leaders set stats", async () => {
+    const user = userEvent.setup();
+    const scout = byName("Ember Scout");
+    mockApi.getCard.mockResolvedValue(scout);
+    mockApi.getSetup.mockResolvedValue(withLeader(false));
+    go(`#/cards/${scout.id}`);
+    await screen.findByDisplayValue("Ember Scout");
+    await user.click(screen.getByRole("tab", { name: "Card configuration" }));
+    expect(screen.queryByText("Wizard stats")).toBeNull();
+  });
+
+  it("turns on a card's own stats and saves only what was set", async () => {
+    const user = userEvent.setup();
+    const scout = byName("Ember Scout");
+    const health = idOf(snap.resources, "Health");
+    const fireball = byName("Fireball");
+    mockApi.getCard.mockResolvedValue(scout);
+    mockApi.getSetup.mockResolvedValue(withLeader(true));
+    go(`#/cards/${scout.id}`);
+    await screen.findByDisplayValue("Ember Scout");
+    expect(screen.getByLabelText("Card summary")).toHaveTextContent("Wizard statsOff");
+    await user.click(screen.getByRole("tab", { name: "Card configuration" }));
+    const box = screen.getByTestId("leader-stats");
+    expect(within(box).queryByLabelText("Health starts with")).toBeNull();
+    await user.click(within(box).getByLabelText("This card has its own stats as a Wizard"));
+    await user.type(within(box).getByLabelText("Health starts with"), "30");
+    await user.type(within(box).getByLabelText(/Starting hand/), "6");
+    await user.click(within(box).getByRole("button", { name: "Add starting card" }));
+    await user.selectOptions(within(box).getByLabelText("Card"), "Fireball");
+    await user.click(within(box).getByRole("button", { name: "Add deck rule" }));
+    mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...scout, ...c, parked: {} }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const sent = mockApi.saveCard.mock.calls[0][0];
+    expect(sent.values.$leader).toEqual({
+      resources: { [health]: { starting: 30 } },
+      startingHand: 6,
+      startingCards: [{ cardId: fireball.id, count: 1 }],
+      deckRules: [{ name: "", filter: { cardTypeId: "" }, min: null, max: null }],
+    });
+  });
+
+  it("removes saved stats when the checkbox is turned off", async () => {
+    const user = userEvent.setup();
+    const scout = { ...byName("Ember Scout") };
+    scout.values = { ...scout.values, $leader: { startingHand: 3 } };
+    mockApi.getCard.mockResolvedValue(scout);
+    mockApi.getSetup.mockResolvedValue(withLeader(true));
+    go(`#/cards/${scout.id}`);
+    await screen.findByDisplayValue("Ember Scout");
+    await user.click(screen.getByRole("tab", { name: "Card configuration" }));
+    expect(screen.getByLabelText(/Starting hand/)).toHaveValue(3);
+    await user.click(screen.getByLabelText("This card has its own stats as a Wizard"));
+    mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...scout, ...c, parked: {} }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveCard.mock.calls[0][0].values.$leader).toBeUndefined();
   });
 });

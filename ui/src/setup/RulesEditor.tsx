@@ -580,7 +580,7 @@ function tidyLeader(l: LeaderRule): LeaderRule {
   if (!out.startZone) delete out.startZone;
   if (!out.startZone) delete out.playableFromStart;
   if (!out.alwaysAllowedElements?.length) delete out.alwaysAllowedElements;
-  for (const k of ["countsTowardSize", "playableFromStart", "matchElements", "onlyElementCosts"] as const) if (!out[k]) delete out[k];
+  for (const k of ["countsTowardSize", "playableFromStart", "matchElements", "onlyElementCosts", "leaderStats"] as const) if (!out[k]) delete out[k];
   if (!out.matchElements) {
     delete out.onlyElementCosts;
     delete out.alwaysAllowedElements;
@@ -637,6 +637,12 @@ function LeaderEditor({ rules, snap, disabled, onChange }: { rules: GameRules; s
             {!!l.startZone && <Check label={`Can be played from there`} checked={!!l.playableFromStart} disabled={disabled} onChange={(v) => set({ playableFromStart: v })} />}
             <Check label="Counts toward the deck size" checked={!!l.countsTowardSize} disabled={disabled} onChange={(v) => set({ countsTowardSize: v })} />
           </div>
+          <Check label={`Leaders can set player stats`} checked={!!l.leaderStats} disabled={disabled} onChange={(v) => set({ leaderStats: v })} />
+          <p className="muted small indent">
+            {l.leaderStats
+              ? `Each card can turn on its own ${label} stats in the card editor: starting and per-turn resources (like Health and Mana), hand size, draws per turn, starting cards and deck limits. Cards that leave it off use the game's normal numbers.`
+              : `Off: every ${label} plays with the game's normal numbers and the card editor hides the stats section.`}
+          </p>
           <p className="small">Which cards can be the {label} (nothing set = any card)</p>
           <ListInput label="Tags it must have (comma separated)" value={eligible.tags ?? []} disabled={disabled} onChange={(tags) => set({ eligible: { ...eligible, tags } })} />
           <p className="muted small">Tags come from tag fields, or the words of a one-line text field such as a Supertype of “Legendary”.</p>
@@ -687,37 +693,14 @@ const FILTER_KINDS: { key: keyof DeckCardFilter; label: string }[] = [
   { key: "tag", label: "Tag" },
 ];
 
-function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (d: DeckRules) => void }) {
-  const deck = rules.deck;
-  const allowed = deck.allowedElements ?? [];
-  const custom = deck.custom ?? [];
-  const change = (patch: Partial<DeckRules>) => onChange(tidyDeck({ ...deck, ...patch }));
-  const setRule = (i: number, r: DeckRule) => change({ custom: custom.map((x, j) => (j === i ? r : x)) });
+/** Counted deck rules ("at most 3 Spells"): the game's custom rules, and a
+ * leader card's own deck rules. */
+export function DeckRuleList({ rules: custom, snap, disabled, onChange }: { rules: DeckRule[]; snap: SetupSnapshot; disabled?: boolean; onChange: (r: DeckRule[]) => void }) {
+  const setRule = (i: number, r: DeckRule) => onChange(custom.map((x, j) => (j === i ? r : x)));
   const options = (key: keyof DeckCardFilter) =>
     key === "cardTypeId" ? snap.cardTypes : key === "elementId" ? snap.elements : key === "keywordId" ? snap.keywords : key === "rarityId" ? snap.rarities : [];
-
   return (
     <>
-      {snap.elements.length > 0 && (
-        <>
-          <p className="small">Elements decks may use (none ticked = every element)</p>
-          <div className="row wrap">
-            {snap.elements.map((e) => (
-              <Check
-                key={e.id}
-                label={e.name}
-                checked={allowed.includes(e.id)}
-                disabled={disabled}
-                onChange={(on) => change({ allowedElements: on ? [...allowed, e.id] : allowed.filter((x) => x !== e.id) })}
-              />
-            ))}
-          </div>
-          <div className="row wrap">
-            <NumberInput label="Most elements in one deck" value={deck.maxElements ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => change({ maxElements: v })} />
-          </div>
-        </>
-      )}
-      <p className="small">Custom rules: how many cards of a kind a deck must or may have</p>
       {custom.map((r, i) => {
         const kind = FILTER_KINDS.find((k) => r.filter[k.key] !== undefined && r.filter[k.key] !== null)?.key ?? "cardTypeId";
         const value = r.filter[kind] ?? "";
@@ -757,7 +740,7 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
             )}
             <NumberInput label="At least" value={r.min ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, min: v })} />
             <NumberInput label="At most" value={r.max ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, max: v })} />
-            <button type="button" className="link danger-text" disabled={disabled} onClick={() => change({ custom: custom.filter((_, j) => j !== i) })}>
+            <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(custom.filter((_, j) => j !== i))}>
               Remove
             </button>
           </div>
@@ -767,11 +750,44 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
         <button
           type="button"
           disabled={disabled || custom.length >= 30}
-          onClick={() => change({ custom: [...custom, { name: "", filter: { cardTypeId: "" }, min: null, max: null }] })}
+          onClick={() => onChange([...custom, { name: "", filter: { cardTypeId: "" }, min: null, max: null }])}
         >
           Add deck rule
         </button>
       </div>
+    </>
+  );
+}
+
+function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (d: DeckRules) => void }) {
+  const deck = rules.deck;
+  const allowed = deck.allowedElements ?? [];
+  const custom = deck.custom ?? [];
+  const change = (patch: Partial<DeckRules>) => onChange(tidyDeck({ ...deck, ...patch }));
+
+  return (
+    <>
+      {snap.elements.length > 0 && (
+        <>
+          <p className="small">Elements decks may use (none ticked = every element)</p>
+          <div className="row wrap">
+            {snap.elements.map((e) => (
+              <Check
+                key={e.id}
+                label={e.name}
+                checked={allowed.includes(e.id)}
+                disabled={disabled}
+                onChange={(on) => change({ allowedElements: on ? [...allowed, e.id] : allowed.filter((x) => x !== e.id) })}
+              />
+            ))}
+          </div>
+          <div className="row wrap">
+            <NumberInput label="Most elements in one deck" value={deck.maxElements ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => change({ maxElements: v })} />
+          </div>
+        </>
+      )}
+      <p className="small">Custom rules: how many cards of a kind a deck must or may have</p>
+      <DeckRuleList rules={custom} snap={snap} disabled={disabled} onChange={(custom) => change({ custom })} />
       <p className="small">Leader</p>
       <LeaderEditor rules={rules} snap={snap} disabled={disabled} onChange={(leader) => change({ leader })} />
       <p className="muted small">The Deck Builder checks decks against these limits.</p>
