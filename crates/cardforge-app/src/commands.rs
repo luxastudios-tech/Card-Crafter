@@ -19,7 +19,7 @@ use cardforge_core::addons::{
 };
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
-use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
+use cardforge_core::config::{AppConfig, ConfigNotice, GuideSettings, Theme};
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
@@ -83,6 +83,7 @@ pub struct SettingsPatch {
     theme: Option<Theme>,
     backup_on_open: Option<bool>,
     backups_keep: Option<u32>,
+    guide: Option<GuideSettings>,
 }
 
 #[tauri::command]
@@ -122,6 +123,9 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         }
         if let Some(v) = patch.theme {
             c.ui.theme = v;
+        }
+        if let Some(v) = patch.guide {
+            c.ui.guide = v;
         }
         if let Some(v) = patch.backup_on_open {
             c.backups.on_open = v;
