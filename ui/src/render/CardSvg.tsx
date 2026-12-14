@@ -11,6 +11,7 @@ import {
   elementIds,
   fontFamily,
   imageAsset,
+  inlineIcon,
   isVisible,
   keywordNames,
   keywordSegments,
@@ -20,7 +21,7 @@ import {
   type CardLike,
   type RenderContext,
 } from "./resolve";
-import { layoutText, type Measure, measureText } from "./textLayout";
+import { ICON_GAP, ICON_SIZE, layoutText, type Line, type Measure, measureText } from "./textLayout";
 
 export interface CardSvgProps {
   template: TemplateData;
@@ -223,6 +224,47 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   const top = c.y + pad + (f.valign === "center" ? (h - total) / 2 : f.valign === "end" ? h - total : 0);
   const anchor = f.align === "center" ? "middle" : f.align === "end" ? "end" : "start";
   const x = f.align === "center" ? c.x + c.w / 2 : f.align === "end" ? c.x + c.w - pad : c.x + pad;
+  const lineBaseline = (i: number) => top + i * lay.lineHeight + (lay.lineHeight - lay.size) / 2 + lay.size * 0.8;
+  const lineStart = (line: Line) => (f.align === "center" ? x - line.width / 2 : f.align === "end" ? x - line.width : x);
+  const segmentSpan = (s: Line["segments"][number], key: number, at?: number) => {
+    const deco = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
+    if (at === undefined && !s.bold && !s.italic && !deco && !s.font && !s.color) return s.text;
+    return (
+      <tspan
+        key={key}
+        x={at}
+        fontWeight={s.bold ? 700 : undefined}
+        fontStyle={s.italic ? "italic" : undefined}
+        fontFamily={s.font ? runFamily(s.font, family) : undefined}
+        fill={s.color}
+        textDecoration={deco || undefined}
+      >
+        {s.text}
+      </tspan>
+    );
+  };
+  // Inline icons are drawn over the text, in the room the layout left for them.
+  const icons = lay.lines.flatMap((line, i) => {
+    if (!line.segments.some((sg) => sg.icon)) return [];
+    const start = lineStart(line);
+    const d = lay.size * ICON_SIZE;
+    const y = lineBaseline(i) - lay.size * 0.8;
+    return line.segments.flatMap((sg, j) => {
+      const icon = sg.icon ? inlineIcon(sg.icon, ctx.snap) : null;
+      if (!icon) return [];
+      const ix = start + line.offsets[j] + lay.size * ICON_GAP;
+      const key = `${i}-${j}`;
+      if (icon.assetId) return [<image key={key} href={ctx.assetHref(icon.assetId)} x={ix} y={y} width={d} height={d} preserveAspectRatio="xMidYMid meet" />];
+      return [
+        <g key={key}>
+          <circle cx={ix + d / 2} cy={y + d / 2} r={d / 2} fill={icon.color} />
+          <text x={ix + d / 2} y={y + d / 2 + d * 0.19} textAnchor="middle" fontSize={d * 0.55} fontWeight={700} fontFamily={family} fill="#ffffff">
+            {icon.label.slice(0, 1).toUpperCase()}
+          </text>
+        </g>,
+      ];
+    });
+  });
   return (
     <>
     {textColors.length > 1 && (
@@ -250,27 +292,26 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
       textAnchor={anchor}
       xmlSpace="preserve"
     >
-      {lay.lines.map((line, i) => (
-        <tspan key={i} x={x} y={top + i * lay.lineHeight + (lay.lineHeight - lay.size) / 2 + lay.size * 0.8}>
-          {line.segments.map((s, j) => {
-            if (!s.bold && !s.italic && !s.underline && !s.strike && !s.font && !s.color) return s.text;
-            const deco = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
-            return (
-              <tspan
-                key={j}
-                fontWeight={s.bold ? 700 : undefined}
-                fontStyle={s.italic ? "italic" : undefined}
-                fontFamily={s.font ? runFamily(s.font, family) : undefined}
-                fill={s.color}
-                textDecoration={deco || undefined}
-              >
-                {s.text}
-              </tspan>
-            );
-          })}
-        </tspan>
-      ))}
+      {lay.lines.map((line, i) => {
+        const baseline = lineBaseline(i);
+        if (!line.segments.some((sg) => sg.icon)) {
+          return (
+            <tspan key={i} x={x} y={baseline}>
+              {line.segments.map((sg, j) => segmentSpan(sg, j))}
+            </tspan>
+          );
+        }
+        // A line with icons is placed from its left end, and the text after
+        // each icon starts where the layout measured it, leaving room for the icon.
+        const start = lineStart(line);
+        return (
+          <tspan key={i} x={start} y={baseline} textAnchor="start">
+            {line.segments.map((sg, j) => (sg.icon ? null : segmentSpan(sg, j, line.segments[j - 1]?.icon ? start + line.offsets[j] : undefined)))}
+          </tspan>
+        );
+      })}
     </text>
+    {icons}
     </>
   );
 }

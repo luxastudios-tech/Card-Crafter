@@ -83,6 +83,8 @@ Writing a keyword's name in braces in any text, like `{Ranged}`, marks it as tha
 
 Text components also draw formatting markup: `**bold**`, `*italic*`, `__underline__`, `~~strikethrough~~`, `[font=…]…[/font]` and `[color=#rrggbb]…[/color]`. Code: `ui/src/render/markup.ts`. Fonts named by asset id are registered on screen and embedded in exported images like template fonts. Keywords inside formatted text keep their style and are also bold. Text size is set by the text box; the markup does not change size.
 
+Inline icons (`~file.png~`, `[icon=…]`) are laid out as words `1.16em` wide (a `1em` square plus a small gap each side) and drawn as `<image>` elements over the text, at the offsets the layout measured; text after an icon is placed with an explicit `x`, and a line that holds an icon is positioned from its left end. File names are looked up in `SetupSnapshot.icons` (assets of kind `icons`), then element and resource names. Exported images embed the icons a card's text uses.
+
 ### Fitting text
 
 Text wraps to its box. When it does not fit and shrink-to-fit is on, it shrinks to the largest size that fits, down to the component's minimum size. Fields can also have a **maximum length** (typing stops there, and the core refuses longer values) and a **recommended length** (a soft hint in the editor). Both are set on the field in the card type.

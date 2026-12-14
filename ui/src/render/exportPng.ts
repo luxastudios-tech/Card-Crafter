@@ -7,9 +7,10 @@ import { dialogs } from "../api/dialogs";
 import type { SetupSnapshot, TemplateData } from "../api/types";
 import { CardSvg } from "./CardSvg";
 import { embeddedFontCss, fontAssets } from "./fonts";
-import { imageAsset, type CardLike } from "./resolve";
+import { markupIcons } from "./markup";
+import { imageAsset, inlineIcon, type CardLike } from "./resolve";
 
-/** Asset ids a card drawing may load: images, element and resource icons. */
+/** Asset ids a card drawing may load: images, element and resource icons, and icons in its text. */
 function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string[] {
   const ids = new Set<string>();
   for (const c of t.components) {
@@ -19,6 +20,14 @@ function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string
   }
   for (const e of snap.elements) if (e.data.iconAssetId) ids.add(e.data.iconAssetId);
   for (const r of snap.resources) if (r.data.iconAssetId) ids.add(r.data.iconAssetId);
+  const texts = [...t.components.map((c) => c.text), ...Object.values(card.values), ...Object.values(card.layout ?? {}).map((o) => o?.text)];
+  for (const v of texts) {
+    if (typeof v !== "string" || !(v.includes("~") || v.includes("[icon="))) continue;
+    for (const name of markupIcons(v)) {
+      const a = inlineIcon(name, snap)?.assetId;
+      if (a) ids.add(a);
+    }
+  }
   return [...ids];
 }
 

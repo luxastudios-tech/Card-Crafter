@@ -60,6 +60,32 @@ pub struct SetupSnapshot {
     pub card_count: i64,
     pub trash_count: i64,
     pub problems: Vec<Problem>,
+    /// Imported icons (assets of kind "icons"), so card text can name one
+    /// by its file name: `~fire.png~`.
+    pub icons: Vec<IconName>,
+}
+
+/// An imported icon's asset id and file name.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct IconName {
+    pub id: String,
+    pub file_name: String,
+}
+
+fn icon_names(conn: &rusqlite::Connection) -> CoreResult<Vec<IconName>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, original_filename FROM assets WHERE kind = 'icons' ORDER BY imported_at, id",
+    )?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(IconName {
+                id: r.get(0)?,
+                file_name: r.get(1)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
 }
 
 /// Something in the setup that needs attention (for example a reference to
@@ -116,6 +142,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         card_count,
         trash_count,
         problems: check(&state),
+        icons: icon_names(&conn)?,
     })
 }
 
