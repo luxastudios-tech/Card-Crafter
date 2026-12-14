@@ -340,7 +340,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
       });
     });
     if (f.rarity)
-      add({ kind: "shape", name: "Rarity gem", shape: "diamond", x: W / 2 - r(22), y: H - r(30) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(GOLD), strokeWidth: r(3), shadow: shadow(6, 2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+      add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "diamond", x: W / 2 - r(22), y: H - r(30) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(GOLD), strokeWidth: r(3), shadow: shadow(6, 2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
     return list;
   }
 
@@ -372,7 +372,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
     });
     add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLORS, strokeWidth: r(12), radius: r(32) });
     if (f.rarity)
-      add({ kind: "shape", name: "Rarity gem", shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+      add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
     return list;
   }
 
@@ -401,7 +401,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
     add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - pad - badge, w: badge, h: badge, stroke: ELEMENT_COLOR, strokeWidth: r(5), fill: fixed("#ffffff"), font: defaultFont({ size: r(38), weight: 700, align: "center", valign: "center", color: fixed(INK), minSize: r(16) }) });
   });
   if (f.rarity)
-    add({ kind: "shape", name: "Rarity mark", shape: "diamond", x: W / 2 - r(14), y: H - pad - r(36), w: r(28), h: r(28), fill: { type: "rarity", fallback: "#9a9a9a" }, showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+    add({ kind: "shape", name: "Rarity mark", rarityIcon: true, shape: "diamond", x: W / 2 - r(14), y: H - pad - r(36), w: r(28), h: r(28), fill: { type: "rarity", fallback: "#9a9a9a" }, showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
   return list;
 }
 
@@ -451,7 +451,7 @@ export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: nu
   });
   const rarity = fields.find((f) => f.kind === "rarity");
   if (rarity)
-    add({ kind: "shape", name: "Rarity gem", shape: "ellipse", x: W / 2 - r(18), y: H - pad - r(42), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(3), showWhen: [{ field: rarity.id, op: "notEmpty" }] });
+    add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "ellipse", x: W / 2 - r(18), y: H - pad - r(42), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(3), showWhen: [{ field: rarity.id, op: "notEmpty" }] });
   return list;
 }
 

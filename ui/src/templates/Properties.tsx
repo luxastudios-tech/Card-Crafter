@@ -503,6 +503,17 @@ export function ComponentProperties({
           </select>
         </label>
         {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} />}
+        {c.kind === "shape" && (
+          <Check
+            label="Use the card's rarity icon"
+            checked={!!c.rarityIcon}
+            disabled={disabled}
+            onChange={(on) => set(on ? { rarityIcon: true, fill: c.fill ?? { type: "rarity", fallback: "#9a9a9a" } } : { rarityIcon: undefined })}
+          />
+        )}
+        {c.rarityIcon && c.kind === "shape" && (
+          <p className="muted small">When the card&apos;s rarity has an icon, it is drawn in the fill (a single solid color) instead of this shape. Pick &quot;Rarity color&quot; as the fill to match the rarity.</p>
+        )}
         <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
         {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
         {c.shape !== "custom" && (

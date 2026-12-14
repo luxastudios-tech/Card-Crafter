@@ -98,7 +98,7 @@ export function genreLayout(style: GenreFrame, ty: SetupItem<CardTypeData> | und
     const typeH = r(62);
     plate("Type plate", px, typeY, pw, typeH, { radius: r(14), tint: 0.6, stroke: fixed(INK), strokeWidth: r(3), shadow: shadow(6, 3, 0.35) });
     add({ kind: "text", name: "Type line", text: typeLine(false), x: px + r(22), y: typeY, w: pw - r(44) - (f.rarity ? r(60) : 0), h: typeH, font: defaultFont({ family: "serif", size: r(30), weight: 700, valign: "center", color: fixed(INK), minSize: r(16) }) });
-    if (f.rarity) add({ kind: "shape", name: "Rarity gem", shape: "diamond", x: px + pw - r(22) - r(40), y: typeY + (typeH - r(40)) / 2, w: r(40), h: r(40), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(INK), strokeWidth: r(2), showWhen: notEmpty(f.rarity) });
+    if (f.rarity) add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "diamond", x: px + pw - r(22) - r(40), y: typeY + (typeH - r(40)) / 2, w: r(40), h: r(40), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(INK), strokeWidth: r(2), showWhen: notEmpty(f.rarity) });
     // Text box: a pale tint of the element colors.
     const boxX = r(60);
     const boxY = typeY + typeH + v(8);
@@ -151,7 +151,7 @@ export function genreLayout(style: GenreFrame, ty: SetupItem<CardTypeData> | und
     const ax = Math.round((W - artW) / 2);
     add({ kind: "shape", name: "Art bevel", x: ax - r(14), y: artY - r(14), w: artW + r(28), h: artH + r(28), fill: fixed("#3b342b"), gradient: { stops: [fixed("#0f0d0a")], angle: 45, sharp: false }, stroke: fixed("#000000"), strokeWidth: r(2), shadow: shadow(8, 4, 0.4) });
     add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: ax, y: artY, w: artW, h: artH, fill: fixed("#cfc8b8"), stroke: fixed("#e9e3d2"), strokeWidth: r(2) });
-    if (f.rarity) add({ kind: "shape", name: "Rarity mark", shape: "star", x: W - px - r(36), y: artY + artH + r(18), w: r(32), h: r(32), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#1a1a1a"), strokeWidth: r(2), showWhen: notEmpty(f.rarity) });
+    if (f.rarity) add({ kind: "shape", name: "Rarity mark", rarityIcon: true, shape: "star", x: W - px - r(36), y: artY + artH + r(18), w: r(32), h: r(32), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#1a1a1a"), strokeWidth: r(2), showWhen: notEmpty(f.rarity) });
     // Text box: pale element tint, type line on top, stats under a rule.
     const boxY = artY + artH + v(58);
     const boxBottom = H - v(36);
@@ -225,6 +225,6 @@ export function genreLayout(style: GenreFrame, ty: SetupItem<CardTypeData> | und
   // Footer: a rule in the element colors, rarity on the right.
   add({ kind: "shape", name: "Footer rule", x: px, y: footY, w: W - 2 * px, h: r(4), fill: ELEMENT_COLORS, gradient: { stops: [], angle: ACROSS, sharp: false }, radius: r(2) });
   add({ kind: "shape", name: "Footer rule shade", x: px, y: footY, w: W - 2 * px, h: r(4), fill: fixed("#000000"), opacity: 0.35, radius: r(2) });
-  if (f.rarity) add({ kind: "shape", name: "Rarity mark", shape: "star", x: W - px - r(36), y: footY + r(18), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(INK), strokeWidth: r(1.5), showWhen: notEmpty(f.rarity) });
+  if (f.rarity) add({ kind: "shape", name: "Rarity mark", rarityIcon: true, shape: "star", x: W - px - r(36), y: footY + r(18), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(INK), strokeWidth: r(1.5), showWhen: notEmpty(f.rarity) });
   return list;
 }

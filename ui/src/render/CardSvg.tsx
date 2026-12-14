@@ -16,6 +16,7 @@ import {
   keywordNames,
   keywordSegments,
   paintColors,
+  rarityIconAsset,
   resolvePaint,
   runFamily,
   type CardLike,
@@ -99,15 +100,19 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
   const angle = c.gradient?.angle ?? 90;
   const sharp = c.gradient?.sharp ?? false;
   const fill = fillColors.length > 1 ? `url(#${ids.grad})` : (fillColors[0] ?? null);
-  const strokeColors = c.strokeWidth > 0 && c.shape !== "custom" ? paintColors(c.stroke, card, ctx.snap) : [];
+  // A rarity symbol may draw the card's rarity icon instead of its shape.
+  const rarityIcon = rarityIconAsset(c, card, ctx.snap);
+  const iconShape = c.shape === "custom" || !!rarityIcon;
+  const strokeColors = c.strokeWidth > 0 && !iconShape ? paintColors(c.stroke, card, ctx.snap) : [];
   const stroke = strokeColors.length > 1 ? `url(#${ids.strokeGrad})` : (strokeColors[0] ?? null);
   const shadowColor = c.shadow ? resolvePaint(c.shadow.color, card, ctx.snap) : null;
   const cx = c.x + c.w / 2;
   const cy = c.y + c.h / 2;
-  const iconHref = c.shape === "custom" && c.shapeAssetId ? ctx.assetHref(c.shapeAssetId) : "";
+  const iconId = rarityIcon ?? (c.shape === "custom" ? c.shapeAssetId : null);
+  const iconHref = iconId ? ctx.assetHref(iconId) : "";
 
   let box: ReactNode = null;
-  if (c.shape === "custom") {
+  if (iconShape) {
     // An uploaded icon: its silhouette filled with the fill, or the icon as it is.
     if (iconHref && fill) box = <rect x={c.x} y={c.y} width={c.w} height={c.h} fill={fill} mask={`url(#${ids.mask})`} />;
     else if (iconHref && c.kind === "shape") box = <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />;

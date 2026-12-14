@@ -6,7 +6,8 @@ import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import type { CardQuery, SetupSnapshot, TemplateData } from "./api/types";
 import { componentText, costEntries, isVisible, keywordSegments, resolvePaint, templateForCard } from "./render/resolve";
 import { estimate, layoutText } from "./render/textLayout";
-import { normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
+import { baseComponent, normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
+import { CardSvg } from "./render/CardSvg";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -130,6 +131,32 @@ describe("card rendering rules", () => {
     expect(templateForCard({ ...byName("Ember Scout"), templateVersion: 1 }, s)?.version).toBe(1);
     expect(templateForCard({ ...byName("Ember Scout"), templateVersion: null }, s)?.data.cornerRadius).toBe(1);
     expect(templateForCard({ ...byName("Iron Blade"), templateId: unitFrame.id }, s)?.templateId).toBe(unitFrame.id);
+  });
+
+  it("draws a rarity symbol as the rarity's icon in one solid color, or its shape without an icon", () => {
+    const rare = snap.rarities.find((r) => r.name === "Rare")!;
+    const gem = baseComponent({ id: "gem", kind: "shape", shape: "diamond", x: 10, y: 10, w: 40, h: 40, fill: { type: "rarity", fallback: "#999999" }, stroke: { type: "fixed", color: "#000000" }, strokeWidth: 2, rarityIcon: true });
+    const tpl: TemplateData = { description: "", width: 200, height: 280, cornerRadius: 0, background: null, components: [gem] };
+    const ctx = { snap, assetHref: (id: string) => `asset://${id}` };
+    const draw = (s: SetupSnapshot) => render(<CardSvg template={tpl} card={byName("Stone Brute")} ctx={{ ...ctx, snap: s }} />).container;
+
+    // No icon: the diamond, in the rarity color.
+    let svg = draw(snap);
+    expect(svg.querySelector("[data-component=gem] path")?.getAttribute("fill")).toBe(rare.data.color);
+    expect(svg.querySelector("[data-component=gem] mask")).toBeNull();
+
+    // With an icon: its silhouette (alpha mask) filled with the rarity color, no border.
+    const withIcon: SetupSnapshot = { ...snap, rarities: snap.rarities.map((r) => (r.id === rare.id ? { ...r, data: { ...r.data, iconAssetId: "skull" } } : r)) };
+    svg = draw(withIcon);
+    const g = svg.querySelector("[data-component=gem]")!;
+    expect(g.querySelector("mask image")?.getAttribute("href")).toBe("asset://skull");
+    const filled = g.querySelector("rect[mask]")!;
+    expect(filled.getAttribute("fill")).toBe(rare.data.color);
+    expect(g.querySelector("path")).toBeNull();
+
+    // A shape that does not ask for the rarity icon keeps its shape.
+    svg = render(<CardSvg template={{ ...tpl, components: [{ ...gem, rarityIcon: undefined }] }} card={byName("Stone Brute")} ctx={{ ...ctx, snap: withIcon }} />).container;
+    expect(svg.querySelector("[data-component=gem] mask")).toBeNull();
   });
 
   it("builds a starter layout from a card type's fields", () => {

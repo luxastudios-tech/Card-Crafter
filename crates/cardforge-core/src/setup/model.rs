@@ -485,6 +485,10 @@ fn trigger_ref() -> String {
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct RarityData {
     pub color: String,
+    /// An uploaded icon. Rarity symbols on cards that ask for it draw the
+    /// icon's silhouette, filled in one solid color (the rarity's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
 }
 
 // ---------------------------------------------------------------- game rules
@@ -2058,6 +2062,10 @@ pub struct Component {
     /// the number in it).
     #[serde(skip_serializing_if = "CostStyle::is_auto")]
     pub cost_style: CostStyle,
+    /// Shapes: when the card's rarity has an icon, draw that icon's
+    /// silhouette instead of the shape (the shape is the fallback).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rarity_icon: bool,
 }
 
 /// How a cost component draws an amount such as 3 Fire.
@@ -2112,6 +2120,7 @@ impl Default for Component {
             crop: Crop::default(),
             field: None,
             cost_style: CostStyle::Auto,
+            rarity_icon: false,
         }
     }
 }

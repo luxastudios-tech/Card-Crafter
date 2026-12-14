@@ -146,6 +146,9 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
         SetupKind::Rarity => {
             let d: RarityData = typed(v, "rarity")?;
             color(&d.color, "rarity color")?;
+            if let Some(a) = &d.icon_asset_id {
+                uuid(a)?;
+            }
             serde_json::to_value(d)
         }
         SetupKind::Template => {
