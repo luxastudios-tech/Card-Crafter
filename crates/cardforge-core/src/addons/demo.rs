@@ -9,12 +9,15 @@
 use super::content::{CARDS_FORMAT, SETUP_FORMAT};
 use super::install::{self, InstallOptions, InstallReport, NameChoice};
 use super::package::{self, Package};
+use super::update;
 use crate::error::{CoreError, CoreResult};
 use crate::project::{Project, APP_VERSION};
+use crate::scripting::Sandbox;
 use crate::setup::demo::DEMO_JSON;
 use crate::setup::model::SetupKind;
 use crate::setup::refs::kind_code;
 use rusqlite::{params, OptionalExtension, Transaction};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
@@ -56,8 +59,12 @@ fn kind_of(code: &str) -> Option<SetupKind> {
 
 /// The demo content in addon form: (setup.json, cards.json).
 pub fn content() -> CoreResult<(Value, Value)> {
+    content_from(DEMO_JSON)
+}
+
+fn content_from(demo_json: &str) -> CoreResult<(Value, Value)> {
     let d: Value =
-        serde_json::from_str(DEMO_JSON).map_err(|e| CoreError::Other(format!("demo.json: {e}")))?;
+        serde_json::from_str(demo_json).map_err(|e| CoreError::Other(format!("demo.json: {e}")))?;
     let mut keys: HashMap<String, String> = HashMap::new();
     for it in d["items"].as_array().into_iter().flatten() {
         let kind = it["kind"].as_str().unwrap_or_default();
@@ -118,7 +125,13 @@ pub fn content() -> CoreResult<(Value, Value)> {
 
 /// Build the demo addon as a zip in memory and read it with the normal reader.
 pub fn package() -> CoreResult<Package> {
-    let (setup, cards) = content()?;
+    package_with(DEMO_JSON, APP_VERSION)
+}
+
+/// The demo addon built from other demo content, at another version. The
+/// app ships [`package`]; this lets tests stand in for a later release.
+pub fn package_with(demo_json: &str, version: &str) -> CoreResult<Package> {
+    let (setup, cards) = content_from(demo_json)?;
     let setup_bytes = serde_json::to_vec_pretty(&setup).unwrap_or_default();
     let cards_bytes = serde_json::to_vec_pretty(&cards).unwrap_or_default();
     let mut counts: BTreeMap<String, u64> = BTreeMap::new();
@@ -153,7 +166,7 @@ pub fn package() -> CoreResult<Package> {
         "manifestVersion": 1,
         "id": DEMO_ADDON_ID,
         "name": "Demo content",
-        "version": APP_VERSION,
+        "version": version,
         "type": "game",
         "author": "CardForge",
         "description": "Example elements, resources, keywords, card types, templates, rules and cards to copy from.",
@@ -306,4 +319,92 @@ pub fn forget_removed(tx: &Transaction<'_>) -> CoreResult<()> {
         tx.execute("DELETE FROM addons WHERE id = ?1", params![DEMO_ADDON_ID])?;
     }
     Ok(())
+}
+
+/// Whether this version of CardForge has newer demo content for a project.
+/// Nothing is ever updated without the person asking: this only checks.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DemoUpdateCheck {
+    /// True when the project has demo content and this version of CardForge
+    /// would change some of it.
+    pub available: bool,
+    /// The demo version the project has; none when it has no demo content.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed_version: Option<String>,
+    pub app_version: String,
+    /// Rows the update would list (updated, added, kept, removed, ...).
+    pub changes: usize,
+}
+
+/// Check for a demo update. Offered only when the project has demo content
+/// from an older version and the newer demo actually changes something.
+pub fn update_check(project: &Project, sandbox: &Sandbox) -> CoreResult<DemoUpdateCheck> {
+    check_with(project, sandbox, &package()?)
+}
+
+pub fn check_with(
+    project: &Project,
+    sandbox: &Sandbox,
+    pkg: &Package,
+) -> CoreResult<DemoUpdateCheck> {
+    let installed: Option<String> = project
+        .db()
+        .conn()
+        .query_row(
+            "SELECT version FROM addons WHERE id = ?1",
+            [DEMO_ADDON_ID],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let mut out = DemoUpdateCheck {
+        available: false,
+        installed_version: installed.clone(),
+        app_version: pkg.manifest.version.clone(),
+        changes: 0,
+    };
+    let newer = match (
+        installed
+            .as_deref()
+            .and_then(|v| semver::Version::parse(v).ok()),
+        semver::Version::parse(&pkg.manifest.version).ok(),
+    ) {
+        (Some(a), Some(b)) => b > a,
+        _ => false,
+    };
+    if !newer {
+        return Ok(out);
+    }
+    let plan = update::plan(project, pkg, sandbox)?;
+    out.changes = plan
+        .rows
+        .iter()
+        .filter(|r| r.status != update::RowStatus::KeptMine)
+        .count();
+    out.available = plan.blockers.is_empty() && out.changes > 0;
+    Ok(out)
+}
+
+/// The demo update's rows, as for any addon update.
+pub fn plan_update(project: &Project, sandbox: &Sandbox) -> CoreResult<update::UpdatePlan> {
+    update::plan(project, &package()?, sandbox)
+}
+
+/// The demo update run and rolled back.
+pub fn preview_update(
+    project: &Project,
+    sandbox: &Sandbox,
+    opts: &update::UpdateOptions,
+) -> CoreResult<update::UpdateReport> {
+    update::preview(project, &package()?, sandbox, opts)
+}
+
+/// Update the demo content to this version of CardForge's. Only demo items
+/// the person has not changed are touched; a backup is written first.
+pub fn apply_update(
+    project: &mut Project,
+    sandbox: &Sandbox,
+    opts: &update::UpdateOptions,
+) -> CoreResult<update::UpdateReport> {
+    update::update(project, &package()?, sandbox, opts)
 }

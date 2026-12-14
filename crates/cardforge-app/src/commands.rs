@@ -3,6 +3,7 @@
 //! `{ code, message }`.
 
 use crate::state::AppState;
+use cardforge_core::addons::demo::{self as demo_addon, DemoUpdateCheck};
 use cardforge_core::addons::export::{
     self as addon_export, ExportDefaults, ExportPlan, ExportRequest, ExportResult,
 };
@@ -18,11 +19,11 @@ use cardforge_core::addons::{
 };
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
-use cardforge_core::packs;
 use cardforge_core::config::{AppConfig, ConfigNotice, Theme};
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::packs;
 use cardforge_core::project::{
     self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport,
 };
@@ -802,10 +803,17 @@ pub fn preview_ai_opponent(
     let reg = registry(&state)?;
     state.with_project(|p| {
         let data: cardforge_core::setup::opponents::AiOpponentData = serde_json::from_value(data)
-            .map_err(|e| CoreError::Validation(format!("the opponent's settings could not be read: {e}")))?;
+            .map_err(|e| {
+            CoreError::Validation(format!("the opponent's settings could not be read: {e}"))
+        })?;
         let def = cardforge_core::engine::bench::game_def(p, &reg)?;
         let decks = cardforge_core::decks::list(p.db())?;
-        Ok(cardforge_core::engine::ai::preview(&def, &name, &data, &|id| decks.iter().any(|d| d.id == id)))
+        Ok(cardforge_core::engine::ai::preview(
+            &def,
+            &name,
+            &data,
+            &|id| decks.iter().any(|d| d.id == id),
+        ))
     })
 }
 
@@ -887,6 +895,39 @@ pub fn remove_demo_content(
         sync_addons(p);
         Ok(report)
     })
+}
+
+/// Whether this version of CardForge has newer demo content for the open
+/// project. Only checks; the person decides whether to update.
+#[tauri::command]
+pub fn demo_update_check(state: State<'_, AppState>) -> Cmd<DemoUpdateCheck> {
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| demo_addon::update_check(p, &sandbox))
+}
+
+#[tauri::command]
+pub fn plan_demo_update(state: State<'_, AppState>) -> Cmd<UpdatePlan> {
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| demo_addon::plan_update(p, &sandbox))
+}
+
+#[tauri::command]
+pub fn preview_demo_update(
+    state: State<'_, AppState>,
+    options: UpdateOptions,
+) -> Cmd<UpdateReport> {
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| demo_addon::preview_update(p, &sandbox, &options))
+}
+
+/// Updates demo items the person has not changed to this version's demo.
+#[tauri::command]
+pub fn update_demo_content(
+    state: State<'_, AppState>,
+    options: UpdateOptions,
+) -> Cmd<UpdateReport> {
+    let sandbox = addon_sandbox()?;
+    state.with_project(|p| demo_addon::apply_update(p, &sandbox, &options))
 }
 
 /// Keeps project.json's list of addons in step with the database.

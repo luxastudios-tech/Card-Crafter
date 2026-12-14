@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DemoUpdateCheck,
   AddonLibrary,
   PublishCheck,
   PublishRequest,
@@ -136,6 +137,10 @@ export const api = {
   saveRules: (rules: GameRules) => call<GameRules>("save_rules", { rules }),
   addDemoContent: () => call<RulesetImportReport>("add_demo_content"),
   removeDemoContent: (confirmed: boolean) => call<DemoRemovalReport>("remove_demo_content", { confirmed }),
+  demoUpdateCheck: () => call<DemoUpdateCheck>("demo_update_check"),
+  planDemoUpdate: () => call<UpdatePlan>("plan_demo_update"),
+  previewDemoUpdate: (options: UpdateOptions) => call<UpdateReport>("preview_demo_update", { options }),
+  updateDemoContent: (options: UpdateOptions) => call<UpdateReport>("update_demo_content", { options }),
   exportRuleset: (destFile: string) => call<string>("export_ruleset", { destFile }),
   previewRuleset: (file: string) => call<RulesetPreview>("preview_ruleset", { file }),
   importRuleset: (file: string, options: RulesetImportOptions, confirmed: boolean) =>

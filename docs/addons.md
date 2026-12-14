@@ -154,6 +154,18 @@ Migration 0006 adds two tables. `addons` holds one row per installed addon (id, 
 
 The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left. The demo elements each come with a simple default icon (`demo/icons/<element>.svg`), packaged as `assets/icons/<element>.svg` and installed like any addon asset; an element that already has an icon keeps it.
 
+### Updating the demo content
+
+Each CardForge release can ship newer demo content (`demo/demo.json`, packaged as `cardforge.demo` at the app's version). A project never gets it automatically. **Game setup** checks (`addons::demo::update_check`) and, only when the project has demo content from an older version and the newer demo would actually change something in it, shows a note with **Review the update…** and **Not now**, plus an **Update demo content…** button. **Not now** hides the note for that project until the next release; the button stays. The update runs through the same wizard and engine as any addon update (Changes → Preview → Updated, a `pre-addon-update` backup, one transaction), with stricter rules for the demo (`update::is_demo_pkg`):
+
+- Only items **still marked as demo** and unchanged since the demo installed them are updated. An item counts as changed if its contents differ from the installed copy *or* it is no longer marked as demo (any edit clears the mark, even one that was later put back).
+- Changed items are listed as **your changes kept** with no choice: the demo update has no "take the new version" or "keep both".
+- Demo items the person deleted stay deleted unless they pick **Add it back**. A demo item the new version drops is removed only if unchanged and unused; a changed one is kept as an ordinary project item.
+- Updated and new items stay marked as demo, so **Remove demo content** still finds them. New demo cards keep the demo's own ids.
+- Saved demo decks are not touched or re-added.
+
+Tests: `crates/cardforge-core/tests/demo_update.rs`; UI: `ui/src/setup.test.tsx` ("demo content updates").
+
 ## Updating
 
 In the app: **Addons → Update…** on an installed addon, or **Install addon…** with a newer file of an addon that is already installed. The wizard steps through **Changes → Preview → Updated**.
@@ -183,7 +195,7 @@ In the app: **Addons → Remove…**. A preview lists what will be removed and w
 - the game rules are deleted only if you did not change them and nothing kept still uses their zones or phases;
 - bundled effects that nothing uses and that you did not change are moved to `backups/trash/`; images and fonts the addon added are removed once nothing uses them.
 
-Removal is refused while another installed addon depends on it. The demo content is removed from **Game setup → Remove demo content**, which has its own preview.
+Removal is refused while another installed addon depends on it. The demo content is updated and removed from **Game setup** (**Update demo content…**, **Remove demo content**), which have their own previews.
 
 ## Dependencies
 

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
-import type { SetupSnapshot } from "./api/types";
+import type { SetupSnapshot, UpdatePlan, UpdateReport } from "./api/types";
 import { effectLibrary } from "./test/effectLibrary";
 import { reloadEffectLibrary } from "./effects/library";
 
@@ -20,6 +20,10 @@ const mockApi = vi.hoisted(() => ({
   saveRules: vi.fn(),
   addDemoContent: vi.fn(),
   removeDemoContent: vi.fn(),
+  demoUpdateCheck: vi.fn(),
+  planDemoUpdate: vi.fn(),
+  previewDemoUpdate: vi.fn(),
+  updateDemoContent: vi.fn(),
   listCards: vi.fn(),
   queryCards: vi.fn(),
   importAssets: vi.fn(),
@@ -75,7 +79,96 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(demoCards());
   mockApi.effectLibrary.mockResolvedValue(effectLibrary);
   mockApi.logFrontendError.mockResolvedValue(undefined);
+  mockApi.demoUpdateCheck.mockResolvedValue({ available: false, installedVersion: "0.1.0", appVersion: "0.1.0", changes: 0 });
+  localStorage.clear();
   reloadEffectLibrary();
+});
+
+const demoPlan = (): UpdatePlan => ({
+  report: { path: "demo.cfaddon", status: "valid", problems: [], warnings: [] } as unknown as UpdatePlan["report"],
+  fromVersion: "0.1.0",
+  toVersion: "0.2.0",
+  downgrade: false,
+  unchanged: 120,
+  blockers: [],
+  rows: [
+    { key: "card.ember-scout", kind: "card", name: "Ember Scout", status: "updated", message: "Updated: you had not changed it.", choices: [] },
+    {
+      key: "card.spark-archer",
+      kind: "card",
+      name: "Spark Archer",
+      status: "keptMine",
+      message: "You changed this demo card, so the update leaves it as it is.",
+      choices: [],
+    },
+    { key: "card.ember-recruit", kind: "card", name: "Ember Recruit", status: "added", message: "New sample card in version 0.2.0.", choices: [] },
+  ],
+});
+
+const demoReport = (preview: boolean): UpdateReport => ({
+  addonId: "cardforge.demo",
+  name: "Demo content",
+  fromVersion: "0.1.0",
+  toVersion: "0.2.0",
+  preview,
+  updated: [],
+  kept: ['card "Spark Archer" (your changes)'],
+  added: [],
+  removed: [],
+  detached: [],
+  skipped: [],
+  templatesPublished: [],
+  effectsUpdated: [],
+  effectsAdded: [],
+  assetsAdded: 0,
+  cardsUpdated: 1,
+  cardsAdded: 1,
+  rules: "",
+  warnings: [],
+});
+
+describe("demo content updates", () => {
+  it("offers nothing when there is no newer demo content", async () => {
+    await openSetup();
+    await screen.findByRole("list", { name: "Card types list" });
+    expect(mockApi.demoUpdateCheck).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Update demo content…" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/newer demo content/)).not.toBeInTheDocument();
+  });
+
+  it("offers newer demo content without forcing it, and Not now stays dismissed", async () => {
+    const user = userEvent.setup();
+    mockApi.demoUpdateCheck.mockResolvedValue({ available: true, installedVersion: "0.1.0", appVersion: "0.2.0", changes: 2 });
+    await openSetup();
+    expect(await screen.findByText(/newer demo content \(2 changes\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText(/newer demo content/)).not.toBeInTheDocument();
+    expect(mockApi.planDemoUpdate).not.toHaveBeenCalled();
+    // The update stays available from the header.
+    expect(screen.getByRole("button", { name: "Update demo content…" })).toBeInTheDocument();
+    expect(localStorage.getItem("cardforge.demoUpdate.notNow.p1")).toBe("0.2.0");
+  });
+
+  it("previews the update, then updates only after the person asks", async () => {
+    const user = userEvent.setup();
+    mockApi.demoUpdateCheck.mockResolvedValue({ available: true, installedVersion: "0.1.0", appVersion: "0.2.0", changes: 2 });
+    mockApi.planDemoUpdate.mockResolvedValue(demoPlan());
+    mockApi.previewDemoUpdate.mockResolvedValue(demoReport(true));
+    mockApi.updateDemoContent.mockResolvedValue(demoReport(false));
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: "Update demo content…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Only demo items you haven.t changed are updated/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Spark Archer")).toBeInTheDocument();
+    // An edited demo card offers no choice that could replace it.
+    expect(within(dialog).queryByRole("combobox")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(mockApi.previewDemoUpdate).toHaveBeenCalledWith({ choices: {}, confirmed: true });
+    expect(mockApi.updateDemoContent).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(mockApi.updateDemoContent).toHaveBeenCalledWith({ choices: {}, confirmed: false });
+    expect(await within(dialog).findByText("The demo content is updated to 0.2.0.")).toBeInTheDocument();
+  });
 });
 
 async function openSetup() {
