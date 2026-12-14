@@ -1,7 +1,7 @@
 // Small pickers shared by the condition editor and the ability editor.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
-import type { CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
+import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { SOURCE_LABELS } from "./library";
 
@@ -106,8 +106,10 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
     onChange(next);
   };
   const fields = numberFieldOptions(snap);
+  const cards = useCardOptions();
   return (
     <div className="row wrap">
+      <Pick label="Card" value={value.cardId ?? ""} empty="Any card" options={cards} disabled={disabled} onChange={(cardId) => set({ cardId })} />
       <Pick label="Zone" value={value.zone ?? ""} empty="Any play zone" options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => set({ zone })} />
       <Pick label="Whose" value={value.owner ?? "any"} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => set({ owner: o === "any" ? undefined : (o as Owner) })} />
       <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -181,29 +183,39 @@ export function DurationInput({ label, value, onChange, disabled }: { label: str
   );
 }
 
-let cardCache: Promise<Option[]> | null = null;
-/** Project cards (for tokens). */
-export function useCardOptions(): Option[] {
-  const [cards, setCards] = useState<Option[]>([]);
+// One request at a time: every picker that mounts while a fetch is running
+// shares it, and the next mount asks again so new and renamed cards show up.
+let cardsInFlight: Promise<Card[]> | null = null;
+function fetchProjectCards(): Promise<Card[]> {
+  cardsInFlight ??= Promise.resolve()
+    .then(() => api.listCards({}))
+    .then((list) => list ?? [])
+    .catch(() => [] as Card[])
+    .finally(() => {
+      cardsInFlight = null;
+    });
+  return cardsInFlight;
+}
+
+/** The project's cards as they are now: fetched on mount, and again on refresh(). */
+export function useProjectCards(): { cards: Card[]; refresh: () => void } {
+  const [cards, setCards] = useState<Card[]>([]);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    cardCache ??= Promise.resolve()
-      .then(() => api.listCards({}))
-      .then((list) => (list ?? []).map((c) => ({ value: c.id, label: c.name })))
-      .catch(() => {
-        cardCache = null;
-        return [];
-      });
-    void cardCache.then((c) => live && setCards(c));
+    void fetchProjectCards().then((c) => live && setCards(c));
     return () => {
       live = false;
     };
-  }, []);
-  return cards;
+  }, [tick]);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  return { cards, refresh };
 }
 
-export function forgetCardOptions() {
-  cardCache = null;
+/** Project cards as picker options (for summoning and tokens). */
+export function useCardOptions(): Option[] {
+  const { cards } = useProjectCards();
+  return useMemo(() => cards.map((c) => ({ value: c.id, label: c.name })), [cards]);
 }
 
 /** Where a value comes from: a fixed value, a keyword value or a card's value. */

@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Ability, Condition } from "./api/types";
-import { demoSnapshot } from "./test/demoSnapshot";
+import type { Ability, Card, Condition } from "./api/types";
+import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { effectLibrary } from "./test/effectLibrary";
 
 const mockApi = vi.hoisted(() => ({ effectLibrary: vi.fn(), listCards: vi.fn() }));
@@ -189,6 +189,50 @@ describe("editor feedback fixes", () => {
     expect(value[0].targets).toEqual([{ key: "target1", kind: "card", filter: { owner: "self", zone: "hand" }, count: { min: 1, max: 1 }, chooser: "controller" }]);
     expect(value[0].steps[0]).toEqual({ do: "effect", effect: "cardforge.summon", params: { to: "field" }, target: "target1" });
     expect(screen.getByLabelText("Ability preview")).toHaveTextContent("summon one card in your Hand to the Field");
+  });
+
+  it("summons a specific card, listing cards made after the editor was first opened", async () => {
+    const summon = { id: "cardforge.summon", name: "Summon", description: "Puts cards into play.", version: "1.0.0", source: "builtin" as const, kind: "action" as const, targets: "cards" as const, modifier: false, params: [] };
+    mockApi.effectLibrary.mockResolvedValue([...effectLibrary, summon]);
+    reloadEffectLibrary();
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const start: Ability = { id: "s", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "cardforge.summon", params: {} }] };
+    mockApi.listCards.mockResolvedValue(demoCards());
+    const first = render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    first.unmount();
+    // A card created after that must show up the next time the editor opens.
+    const mine: Card = { ...demoCards()[0], id: "my-dragon", name: "My Custom Dragon", isDemo: false };
+    mockApi.listCards.mockResolvedValue([...demoCards(), mine]);
+    render(<Harness initial={[start]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const doBlock = screen.getByRole("group", { name: "Do" });
+    await within(doBlock).findByRole("option", { name: /Other cards/ });
+    await user.selectOptions(within(doBlock).getByLabelText("On"), "__new_target");
+    const choose = screen.getByRole("group", { name: "Choose" });
+    await within(choose).findByRole("option", { name: "My Custom Dragon" });
+    await user.selectOptions(within(choose).getByLabelText("Card"), "my-dragon");
+    expect(value[0].targets?.[0].filter).toEqual({ owner: "self", zone: "hand", cardId: "my-dragon" });
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("My Custom Dragon");
+  });
+
+  it("copies an ability from another card", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    const donor: Card = { ...demoCards().find((c) => c.cardTypeId === UNIT)!, id: "donor", name: "Donor", values: { abilities: [{ ...example, name: "Zap" }] } };
+    mockApi.listCards.mockResolvedValue([donor]);
+    render(<Harness initial={[]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: "Copy ability from…" }));
+    const box = screen.getByRole("group", { name: "Copy ability from another card" });
+    await within(box).findByRole("option", { name: "Donor (1)" });
+    await user.selectOptions(within(box).getByLabelText("Card"), "donor");
+    expect(within(box).getByLabelText("Ability")).toHaveDisplayValue(/^Zap: When this card is played/);
+    await user.click(within(box).getByRole("button", { name: "Copy this ability" }));
+    expect(value).toHaveLength(1);
+    expect(value[0]).toEqual({ ...example, name: "Zap", id: value[0].id });
+    expect(value[0].id).not.toBe(example.id);
+    expect(screen.queryByRole("group", { name: "Copy ability from another card" })).toBeNull();
   });
 
   it("targets cards by tag", () => {
