@@ -4,6 +4,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+
+// Rules sections start collapsed: open one by its id.
+async function openRulesSection(id) {
+  const head = await $(`[data-section="${id}"] > button`);
+  await head.waitForExist();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+}
 const dataRoot = process.env.CARDFORGE_DATA_ROOT;
 
 /** Save a screenshot when E2E_SCREENSHOTS names a folder (CI uploads it). */
@@ -94,6 +101,7 @@ describe("CardForge foundation", () => {
     await (await $('ul[aria-label="Summoning list"]')).$("strong=Fire attunement").click();
     await snap("game-setup-summoning");
     await (await $('button[role="tab"]=Rules')).click();
+    await openRulesSection("zones");
     await (await $('input[aria-label="Zone name"]')).waitForDisplayed();
     await snap("game-setup-rules");
     await nav("Cards");

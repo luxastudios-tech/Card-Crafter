@@ -221,7 +221,19 @@ Not every game uses summoning. If yours does not, leave this tab empty.
 
 ## 9. Game rules
 
-**Game setup > Rules** holds one rules document for the whole game. Each section is described below.
+**Game setup > Rules** holds one rules document for the whole game. Its settings are grouped into collapsible sections so you only see the part you are working on:
+
+- **Players and drawing**: players and turns, and drawing cards;
+- **Starting the match**: mulligans, making up for going second, and opening deals;
+- **Turn phases and responding**;
+- **Zones**;
+- **Card states and checks**: face-down cards, words for card states, and checks after every action;
+- **How the game is won**;
+- **Deck building**: deck size and copies, elements, custom deck rules, the leader, and card packs;
+- **Element costs** (shown once the game has elements);
+- **Table**.
+
+Click a section's title to open or close it. A closed section shows a one-line summary of its current settings, such as "2 players · 7-card hand · draw 1 a turn". **Expand all** opens every section, and CardForge remembers which sections you left open. Each setting is described below.
 
 ### Players and turns
 
@@ -634,7 +646,7 @@ To play against one, pick it under **Player 2 is played by** in Game Studio, or 
 
 ## 15. The table designer
 
-By default the game table places zones automatically by their role: hands at each player's edge, decks and discard piles in a side column, play areas in the middle. To design your own table, open **Game setup > Rules > Table** and click **Open the table designer**.
+By default the game table places zones automatically by their role: hands at each player's edge, decks and discard piles in a side column, play areas in the middle. To design your own table, open **Game setup > Rules**, open the **Table** section and click **Open the table designer**.
 
 The canvas is the real game table, drawing a sample match with your own zones and cards.
 
