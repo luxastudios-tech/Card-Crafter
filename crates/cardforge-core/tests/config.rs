@@ -159,5 +159,7 @@ fn guide_progress_persists_and_older_files_start_new() {
     let (old, notices) = s.load();
     assert_eq!(old.ui.theme, Theme::Dark);
     assert_eq!(old.ui.guide.status, GuideStatus::New);
-    assert!(notices.iter().all(|n| n.kind != ConfigNoticeKind::FieldReset));
+    assert!(notices
+        .iter()
+        .all(|n| n.kind != ConfigNoticeKind::FieldReset));
 }
