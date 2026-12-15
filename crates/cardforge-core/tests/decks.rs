@@ -158,10 +158,10 @@ fn decks_survive_reopening() {
 #[test]
 fn demo_decks_are_valid_under_the_demo_rules() {
     let (_d, p) = demo_rules_project();
-    assert_eq!(decks::add_demo(&p).unwrap(), 7);
+    assert_eq!(decks::add_demo(&p).unwrap(), 10);
     assert_eq!(decks::add_demo(&p).unwrap(), 0, "adding twice adds nothing");
     let all = decks::list(p.db()).unwrap();
-    assert_eq!(all.len(), 7);
+    assert_eq!(all.len(), 10);
     for d in &all {
         assert!(d.is_demo);
         assert!(d.leader_id.is_some(), "{} has a leader", d.name);
@@ -169,13 +169,18 @@ fn demo_decks_are_valid_under_the_demo_rules() {
         assert!(report.valid, "{}: {:?}", d.name, report.problems);
         let big = ["Dawnstorm Crusade", "Veilborn Covenant"].contains(&d.name.as_str());
         assert_eq!(report.size, 75, "{}", d.name);
-        // Every card fits the leader's elements.
+        // Every card fits the leader's elements. The artifact deck is
+        // colorless: its cards name no element, and any land pays for them.
         let leader = report.leader.as_ref().unwrap();
-        assert!(
-            report.elements.iter().all(|e| leader.elements.contains(e)),
-            "{}",
-            d.name
-        );
+        if d.name == "Artifact demo deck" {
+            assert!(leader.elements.is_empty());
+        } else {
+            assert!(
+                report.elements.iter().all(|e| leader.elements.contains(e)),
+                "{}",
+                d.name
+            );
+        }
         if big {
             assert!((2..=3).contains(&leader.elements.len()), "{}", d.name);
         }
@@ -195,7 +200,7 @@ fn demo_decks_are_valid_under_the_demo_rules() {
     // Editing a demo deck makes it the user's own, so removing the demo keeps it.
     let water = all.iter().find(|d| d.name == "Water demo deck").unwrap();
     decks::rename(&p, &water.id, "My water deck").unwrap();
-    assert_eq!(decks::remove_demo(&p).unwrap(), 6);
+    assert_eq!(decks::remove_demo(&p).unwrap(), 9);
     let left = decks::list(p.db()).unwrap();
     assert_eq!(left.len(), 1);
     assert!(!left[0].is_demo);

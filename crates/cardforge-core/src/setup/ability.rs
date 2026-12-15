@@ -49,6 +49,36 @@ pub struct Ability {
     /// Optional rules text written by the creator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// How often it may be used or trigger (activated and triggered
+    /// abilities).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<UseLimit>,
+}
+
+/// "Once per turn", "twice per game", "once per turn for all copies".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UseLimit {
+    #[serde(default)]
+    pub per: LimitPer,
+    #[serde(default = "one")]
+    pub count: u32,
+    /// Counted for every copy of the card its controller has (by card
+    /// name), not for each copy on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_name: bool,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitPer {
+    #[default]
+    Turn,
+    Game,
 }
 
 /// Which cards an event must be about. `who` is relative to the ability's
@@ -130,6 +160,16 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// Counters on a card change; `name` empty: any counter. `added`:
+    /// only when counters are put on (true) or removed (false).
+    CounterChanged {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added: Option<bool>,
+        #[serde(default)]
+        source: SourceFilter,
+    },
     #[serde(rename_all = "camelCase")]
     ResourceChanged {
         resource_id: String,
@@ -168,7 +208,8 @@ impl Trigger {
             | Trigger::Drawn { source }
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
-            | Trigger::ValueChanged { source, .. } => Some(source),
+            | Trigger::ValueChanged { source, .. }
+            | Trigger::CounterChanged { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -231,6 +272,13 @@ pub struct CardFilter {
     /// Flying cannot pick a defender with Flying).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<Box<Condition>>,
+    /// Only the top N cards of the zone (index 0 is the top), such as
+    /// "look at the top 3 cards of your deck".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<u32>,
+    /// Leave out cards chosen for these earlier target groups ("the rest").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -314,6 +362,10 @@ pub struct TargetSpec {
     /// off, this target has no candidates (nothing is chosen).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub block: bool,
+    /// The chooser sees the cards offered, even in zones they may not see
+    /// (searching a deck, looking at the top cards). Nobody else does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub see: bool,
 }
 
 /// What kind of attack an ability is.
@@ -325,6 +377,10 @@ pub enum CombatRole {
     /// Attacks a player directly.
     AttackPlayer,
 }
+
+/// A number parameter given as `{"$counters": "name", "of": "this"}`: how
+/// many counters of that name the card has.
+pub const COUNTERS_REF: &str = "$counters";
 
 /// Names a step can use for what it acts on, besides target keys.
 pub const REF_THIS: &str = "this";

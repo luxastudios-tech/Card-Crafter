@@ -11,6 +11,7 @@ import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
+import { ElementDamageEditor } from "./ElementDamageEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -410,6 +411,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               </button>
             </div>
           </fieldset>
+          <ElementDamageEditor value={rules.elementDamage ?? []} snap={snap} disabled={disabled} onChange={(elementDamage) => set({ elementDamage: elementDamage.length ? elementDamage : undefined })} />
         </RulesSection>
 
         <RulesSection id="winning" title="How the game is won" summary={summaries.winning}>

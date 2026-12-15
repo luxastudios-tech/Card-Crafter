@@ -154,6 +154,17 @@ Migration 0006 adds two tables. `addons` holds one row per installed addon (id, 
 
 The demo content is built in memory from `demo/demo.json` as the official addon `cardforge.demo` (version = the app version). Adding demo content installs that addon with **use existing** for every name clash, and keeps the demo's original ids, so saved demo decks keep working. Only an official package may keep its own ids; other addons always get new ids. Projects made before addons existed have their demo items linked to `cardforge.demo` when opened (matched by name, only for items still flagged as demo). Removing demo content forgets the removed items, and the addon itself once nothing of it is left. The demo elements each come with a simple default icon (`demo/icons/<element>.svg`), packaged as `assets/icons/<element>.svg` and installed like any addon asset; an element that already has an icon keeps it.
 
+### Installing a game built on the demo into a project that has the demo
+
+A game made from the demo content and exported as an addon carries copies of the demo items and cards. Installing it into a project that still has the demo (new projects include it by default) used to make every item clash with a demo item owned by `cardforge.demo`, which offered only **Rename** or **Use existing**: the default renamed all of them ("Fire (My game)"), the game's cards were skipped because demo cards of the same name existed, so later updates of the game changed nothing, and the demo decks kept pointing at the old demo cards. Now:
+
+- A clash with an item that is still marked as demo (never edited) is a **demo clash** (`Conflict.demo`): the addon's version **replaces** it by default, keeping its id, and needs no confirmation. Rename and Use existing are still offered.
+- Untouched demo rules (`InstallPlan.rulesDemo`) default to the addon's rules in the wizard, also without confirmation.
+- With sample cards on (the default when there are demo clashes), a demo card of the same name takes the addon's version in place (`InstallReport.cardsReplaced`), keeping its id, so demo decks still find it.
+- What the addon replaces belongs to the addon from then on (the demo addon forgets it), so updates of the game reach it.
+
+Tests: `crates/cardforge-core/tests/demo_upgrade.rs`.
+
 ### Updating the demo content
 
 Each CardForge release can ship newer demo content (`demo/demo.json`, packaged as `cardforge.demo` at the app's version). A project never gets it automatically. **Game setup** checks (`addons::demo::update_check`) and, only when the project has demo content from an older version and the newer demo would actually change something in it, shows a note with **Review the update…** and **Not now**, plus an **Update demo content…** button. **Not now** hides the note for that project until the next release; the button stays. The update runs through the same wizard and engine as any addon update (Changes → Preview → Updated, a `pre-addon-update` backup, one transaction), with stricter rules for the demo (`update::is_demo_pkg`):

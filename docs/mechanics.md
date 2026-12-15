@@ -138,7 +138,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-two official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -156,9 +156,121 @@ Twenty-five official effects, each described by the same kind of manifest a cust
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.become-copy`, `cardforge.copy-ability` | Make cards copies of another card until they change zone; copy the ability this one responds to (see [Copying](#copying)) |
+| `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
+| `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
+| `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
+| `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Copying
+
+- **Become a copy** (`cardforge.become-copy`): target cards become copies of another card, named by a target (`of`) or chosen from the project (`card`). They take its name, values, keywords, abilities and template, and keep what happened to them: damage, counters, tapped, attachments, controller. They turn back into themselves when they change zone (`CardInstance.copiedFrom` remembers what they were). A card that is already a copy becomes a copy of the new card and still turns back into the original.
+- **Copy an ability** (`cardforge.copy-ability`): with responding on, puts a copy of the ability this one responds to on the stack, above everything, controlled by the copier, with the same targets, decisions and card. "Opponent" and "you" in the copy mean the copier's opponent and the copier. The internal "after it is played" entry of a one-time card can't be copied.
+
+## Statuses
+
+A status (asleep, poisoned, stunned, burning...) is a keyword an effect gives a card: *Give a keyword* with a duration ("until end of turn", "for 2 turns") or permanently, and its behavior does what the status does (an ongoing "can't attack", a "start of your turn: take 1 damage", a coin flip to wake up that removes it). Three things make keywords work as statuses:
+
+- **Status group** (on the keyword): keywords in the same group replace each other. When an effect gives a card "Confused", any "Asleep" another effect gave it is removed first (and the log says it lost Asleep). Printed keywords and ones from ongoing abilities are not removed.
+- Every status ends when the card changes zone, like every other change, so moving a card to the bench or the hand clears it.
+- Conditions ("has keyword"), filters and the "has keyword" checks of other abilities see statuses like any keyword.
+
+## Weakness and resistance
+
+Element interactions are labels per pair of elements ("Water is *strong* against Fire"). **Rules > Element interactions in damage** (`rules.elementDamage`) says what a label does to damage:
+
+| Change | Example |
+| --- | --- |
+| `multiply` by a percent (rounded down) | "strong": 200 (double), "resisted": 50 (half) |
+| `add` / `subtract` an amount | "weak": +2, "tough": -1 |
+| `prevent` | "immune": no damage |
+
+When a card's ability deals damage to a card (`cardforge.damage` on a card field), the labels from any of the ability card's elements to any of the damaged card's elements are collected, and each matching rule applies once: multiplying first, then adding and subtracting, then preventing. The result is never below 0, and damage protection (`cardforge.protect`) applies after it. The log says "Tide Spirit is "strong" against Ember Imp: 3 damage became 6." Damage to players and damage from abilities without a card (Lua scripts acting alone) are not changed. A game without rules here works exactly as before.
+
+## Use limits
+
+Any activated or triggered ability can have a **use limit** (`limit`, under **When** in the editor):
+
+```json
+"limit": {"per": "turn", "count": 1, "byName": true}
+```
+
+- **per**: `turn` (counts start over when any turn starts) or `game` (the whole match).
+- **count**: how many times (1 to 99).
+- **byName**: shared by every copy of the card its controller has ("you can only use this once per turn" across all copies); otherwise each copy counts on its own.
+
+An activated ability over its limit is refused with the reason, and the player's actions leave it out. A triggered ability over its limit simply does not trigger. Uses are counted per player in `PlayerState.uses`. Ongoing abilities can't have a limit. Cards that pay for other cards by being tapped automatically are never ones with a use limit; tap them by hand. The older "once per turn" box on activated abilities still works as before.
+
+## Counters
+
+`cardforge.counter` puts named counters on cards or removes them. Three more pieces make counters part of the game rather than just marks:
+
+- **Counters as a number**: any number setting can be `{"$counters": "growth", "of": "this"}` (the editor's **From: Counters on a card**), the number of those counters on that card. An ongoing *modify a value* of Power by the counters on this card makes each "growth" counter a +1 Power counter, and it follows the counters as they come and go. A card type's innate ability does this for every card of the type.
+- **Condition** `counters`: a card has at least / at most / exactly N counters of a name.
+- **Trigger** `counterChanged`: counters of a name (or any) are put on or removed from a card (this card, yours, an opponent's, any; by type, element, keyword).
+
+Example: "When the third growth counter is put on this card, draw a card" is the trigger *counters put on, growth*, with the condition *this card has at least 3 growth counters*. Counters are removed when a card changes zone, like every other change.
+
+## Instead (replacement)
+
+`cardforge.replace` changes a move before it happens, rather than reacting after it ("when this is destroyed" triggers still need the card to be destroyed). It watches for one kind of move:
+
+| When it would be | The move |
+| --- | --- |
+| `destroyed` (default) | From a Play zone to a Discard zone, whatever caused it: "destroy", a state check, sacrifice, an effect moving it |
+| `leavesPlay` | From a Play zone to any zone that is not a Play zone |
+| `discarded` | From the hand to a Discard zone |
+
+**Instead go to** a zone (the card owner's copy): it goes there instead, so "If this would be destroyed, banish it instead". With no zone, the card **stays in play**, its damage removed (number values back to printed) and tapped: regeneration. **Only once** uses it up after one time; ongoing replacements always apply.
+
+- Playing a card is never replaced. The redirected move is not checked again, so two replacements can't loop.
+- When several replacements on one card fit, the first one applies (abilities before keywords, in card order).
+- "Destroyed" triggers do not fire for a replaced move; "leaves a zone" and "enters a zone" triggers follow where the card actually went.
+- Log: "X went to Banished instead." or "X was saved and stays in play."
+
+## Playing from other zones
+
+Cards are normally played from the hand (and a leader from its starting zone). `cardforge.playable` lets a card's controller play it from the zone it is in, such as a discard pile, with every usual rule: timing, plays per turn, summoning requirements and costs.
+
+- **Always, from one zone**: an ongoing ability that works in that zone, acting on this card. A keyword "Echo" whose behavior is *ongoing, works in Discard: this card can be played from where it is* lets every card with Echo be played again from the discard pile. As an innate ability of a card type, it applies to every card of the type.
+- **For a while**: a triggered or activated ability with a duration: "Choose a Unit in your discard pile; you may play it this turn."
+- **Then move it to** (`afterPlay`): once played this way, the card moves to that zone after its "when played" abilities resolve, instead of where its card type sends it, such as a banished zone so it can't be used a third time. This works like a card type's *after play*, so it suits one-time cards; a Unit with it leaves play right after it arrives.
+
+Cards an opponent controls can't be played this way (see the player's actions). Cards in a Play zone or attached to another card are never "played" again. The table and the test bench offer Play for every card in the player's actions, wherever it is.
+
+## Looking at and searching zones
+
+Three target settings let abilities work with decks and other hidden zones. They combine with every other filter part.
+
+- **Only the top N** (`filter.top`): only the top N cards of the zone match (index 0 is the top). "The top card of your deck" is `{"zone": "deck", "owner": "self", "top": 1}`.
+- **The player choosing sees the cards** (`see` on the target group): the chooser's view names the offered cards even in a zone they may not see, such as their deck. Nobody else sees them, and face-down cards another player controls stay hidden. Only for groups a player chooses (not random or "all that match").
+- **Leave out cards chosen for** (`filter.exclude`, earlier group keys): "the rest". "All that match" groups are looked up again when the ability resolves, before any step runs, so the rest is still known when the chosen card moves.
+
+Examples:
+
+| Card text | Built as |
+| --- | --- |
+| Search your deck for a Unit, put it in your hand, then shuffle | group `found` (deck, yours, Unit, **sees**) → move `found` to hand, shuffle deck |
+| Look at the top 3 cards of your deck; put one in your hand and the rest on the bottom | group `pick` (deck, yours, **top 3**, sees, 1) and group `rest` (all that match, deck, yours, top 3, **leave out `pick`**) → move `pick` to hand, move `rest` to deck bottom |
+| Each opponent puts the top 2 cards of their deck into their discard pile | `cardforge.mill` with count 2 on `opponent` |
+| Reveal the top card of your deck; if it is a Spell, draw it | group `top` (all that match, top 1) → reveal `top`, then an "if" on `top` |
+
+`cardforge.reveal` writes "Player N revealed X, Y." into every player's log (the `cardsRevealed` event is never hidden). The cards stay where they are. Like every choice, searching happens while the ability is prepared, before it goes on the stack; a card that leaves the top before it resolves is dropped like any target that no longer qualifies. There is no "put them back in any order" choice yet; the rest keep their order.
+
+## Protection
+
+`cardforge.protect` gives target cards one protection for a duration, or always while it is used in an ongoing ability (a keyword such as "Warded" or "Unbreakable" is a keyword whose behavior is an ongoing `protect` on this card). **Against** is `opponents` (default: only effects controlled by an opponent of the card's controller) or `anyone`.
+
+| Protection | What it stops |
+| --- | --- |
+| `untargetable` | The card can't be chosen as a target, whether a player chooses or the pick is random. "All that match" groups are not targeting, so they still reach it. A chosen target that becomes protected before the ability resolves is dropped, like any target that no longer qualifies. |
+| `indestructible` | `cardforge.destroy` and state checks that move cards to a Discard zone leave it where it is (the log says "X can't be destroyed."). Damage still stays on it. Sacrificing, moving and discarding still work. With "opponents", only an opponent's destroy is stopped; state checks belong to nobody, so they still apply. |
+| `preventDamage` | Each time `cardforge.damage` hits the card, the damage is lowered by **amount** (0: all of it). With **shield** on, it instead stops the next *amount* damage in total and is then used up; ongoing protection is never a shield, because ongoing changes are rebuilt after every action. |
+
+Several protections add up: two "1 less damage" abilities make each hit 2 lower. Protected damage is logged as "N damage to X was prevented." Face-down cards and cards in hidden zones are not named in these lines.
 
 ## Resolution
 

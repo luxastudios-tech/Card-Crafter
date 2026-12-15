@@ -824,6 +824,7 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         token: false,
         tapped: false,
         face_down: false,
+        copied_from: None,
     };
     let mut total = 0.0;
     for h in values::abilities(def, &probe) {
@@ -978,7 +979,8 @@ fn effects_worth(
                 let helps = match name {
                     "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
                     | "negate" => -1.0,
-                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" => 1.0,
+                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect"
+                    | "playable" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
                         let mut s = signed(m, &["amount"]);
                         let mode = m

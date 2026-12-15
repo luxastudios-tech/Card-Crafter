@@ -407,6 +407,8 @@ export interface KeywordData {
   behavior: Ability[] | null;
   /** Cards with this keyword are played this way, whatever their card type says. */
   playFace?: PlayFace | null;
+  /** Statuses: keywords in the same group replace each other when an effect gives one. */
+  statusGroup?: string;
 }
 
 export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";
@@ -442,6 +444,7 @@ export type Trigger =
   | { event: "turnEnds"; whose?: Owner }
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
+  | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
@@ -460,6 +463,10 @@ export interface CardFilter {
   faceDown?: boolean;
   /** "Only if": each card must also meet this; "candidate" names the card, "this" the ability's card. */
   condition?: Condition;
+  /** Only the top N cards of the zone. */
+  top?: number;
+  /** Leave out cards chosen for these earlier target groups. */
+  exclude?: string[];
 }
 
 export interface TargetSpec {
@@ -472,6 +479,8 @@ export interface TargetSpec {
   prompt?: string;
   /** The chosen card blocks an attack; when the rules turn blocking off, nothing can be chosen. */
   block?: boolean;
+  /** The chooser sees the cards offered, even in a deck or another hidden zone. */
+  see?: boolean;
 }
 
 export type Step =
@@ -522,6 +531,8 @@ export interface Ability {
   /** Marks the ability as an attack, so the rules' combat settings can allow or forbid it. */
   combat?: CombatRole;
   text?: string;
+  /** How often it may be used or trigger. */
+  limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
 }
 
 export type CombatRole = "attackCard" | "attackPlayer";
@@ -550,6 +561,7 @@ export type Condition =
   | { type: "turnOf"; owner: Owner }
   | { type: "phaseIs"; phase: string }
   | { type: "cardState"; subject?: string; state: "tapped" | "faceDown"; value?: boolean }
+  | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
@@ -667,6 +679,15 @@ export interface GameRules {
   combat?: CombatRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
   resourceModes?: Record<string, ResourceMode>;
+  /** What element interaction labels do to damage (weakness, resistance). */
+  elementDamage?: ElementDamage[];
+}
+
+export interface ElementDamage {
+  label: string;
+  change: "multiply" | "add" | "subtract" | "prevent";
+  /** Percent for multiply (200 doubles), amount for add and subtract. */
+  amount: number;
 }
 
 /** For abilities marked as attacks (attackCards, attackPlayers) and targets marked as blockers (blocking). Each defaults to true. */
@@ -909,6 +930,14 @@ export interface DemoUpdateCheck {
   installedVersion?: string;
   appVersion: string;
   changes: number;
+}
+
+/** What "Keep demo content" made the project's own. */
+export interface DemoPromoteReport {
+  items: number;
+  cards: number;
+  decks: number;
+  rules: boolean;
 }
 
 export interface DemoRemovalReport {
@@ -1509,6 +1538,8 @@ export interface AddonConflict {
   message: string;
   choices: NameChoice[];
   default: NameChoice;
+  /** The project's item is untouched demo content; replacing it needs no confirmation. */
+  demo?: boolean;
 }
 
 export interface ChainStep {
@@ -1523,6 +1554,8 @@ export interface InstallPlan {
   report: AddonReport;
   conflicts: AddonConflict[];
   rulesConflict: boolean;
+  /** The project's rules are untouched demo rules. */
+  rulesDemo?: boolean;
   blockers: string[];
   /** Dependencies installed first from the addon library, in order. */
   chain: ChainStep[];
@@ -1562,6 +1595,8 @@ export interface InstallReport {
   effectsAdded: string[];
   effectsKept: string[];
   cardsAdded: number;
+  /** Untouched demo cards that took the addon's version. */
+  cardsReplaced?: number;
   cardsSkipped: string[];
   rules: string;
   warnings: string[];

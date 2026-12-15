@@ -1431,7 +1431,10 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
             "Air demo deck",
             "Shadow demo deck",
             "Dawnstorm Crusade",
-            "Veilborn Covenant"
+            "Veilborn Covenant",
+            "Light demo deck",
+            "Arcane demo deck",
+            "Artifact demo deck"
         ]
     );
     for d in &decks {
@@ -1448,9 +1451,12 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
             d.name
         );
         let leader = d.leader_id.as_ref().expect("every demo deck has a leader");
-        assert_eq!(
-            def.cards[leader].values.get("supertype"),
-            Some(&json!("Legendary")),
+        let supertype = def.cards[leader]
+            .values
+            .get("supertype")
+            .and_then(|v| v.as_str());
+        assert!(
+            supertype.is_some_and(|s| s.split(' ').any(|w| w == "Legendary")),
             "{} is led by a Legendary",
             d.name
         );
