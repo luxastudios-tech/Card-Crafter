@@ -81,7 +81,7 @@ export function freshId(doc: TemplateData, base: string): string {
   for (let n = 2; ; n++) if (!taken.has(`${clean}_${n}`)) return `${clean}_${n}`;
 }
 
-export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image";
+export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image" | "setSymbol";
 
 export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "field", label: "Card field", help: "Shows a value from the card editor: name, description, attack, …" },
@@ -89,6 +89,7 @@ export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "cost", label: "Cost", help: "Element or resource cost drawn with icons" },
   { kind: "elementIcons", label: "Element icons", help: "One icon per element of the card" },
   { kind: "keywords", label: "Keyword list", help: "Keywords ticked on the card" },
+  { kind: "setSymbol", label: "Set symbol", help: "The symbol of the card's set, optionally in its rarity color" },
   { kind: "badge", label: "Stat badge", help: "A card number (attack, health, …) on a shield, heart or other badge" },
   { kind: "text", label: "Text", help: "Your own text, e.g. a label" },
   { kind: "rect", label: "Rectangle", help: "Backgrounds, borders, bars, badges" },
@@ -111,6 +112,7 @@ const KIND_OF: Record<AddKind, ComponentKind> = {
   cost: "cost",
   keywords: "keywords",
   image: "image",
+  setSymbol: "setSymbol",
 };
 
 /** A new component of a kind, centered on the card. */
@@ -129,6 +131,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     cost: [doc.width * 0.3, 64],
     keywords: [doc.width * 0.8, 46],
     image: [doc.width * 0.3, doc.width * 0.3],
+    setSymbol: [56, 56],
   };
   const [w, h] = size[kind];
   const names: Record<AddKind, string> = {
@@ -144,6 +147,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     cost: "Cost",
     keywords: "Keywords",
     image: "Image",
+    setSymbol: "Set symbol",
   };
   const c = baseComponent({
     id: freshId(doc, names[kind].toLowerCase().replace(/ /g, "_")),
@@ -214,6 +218,11 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
       break;
     case "image":
       c.fit = "contain";
+      break;
+    case "setSymbol":
+      c.field = pick((f) => f.kind === "cardSet");
+      c.fill = { type: "rarity", fallback: "#1d1d1f" };
+      c.showWhen = c.field ? [{ field: c.field, op: "notEmpty" }] : [];
       break;
   }
   return c;
@@ -341,7 +350,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
       });
     });
     if (f.rarity)
-      add({ kind: "shape", name: "Rarity gem", shape: "diamond", x: W / 2 - r(22), y: H - r(30) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(GOLD), strokeWidth: r(3), shadow: shadow(6, 2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+      add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "diamond", x: W / 2 - r(22), y: H - r(30) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed(GOLD), strokeWidth: r(3), shadow: shadow(6, 2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
     return list;
   }
 
@@ -373,7 +382,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
     });
     add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLORS, strokeWidth: r(12), radius: r(32) });
     if (f.rarity)
-      add({ kind: "shape", name: "Rarity gem", shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+      add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
     return list;
   }
 
@@ -433,7 +442,7 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
     add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - pad - badge, w: badge, h: badge, stroke: ELEMENT_COLOR, strokeWidth: r(5), fill: fixed("#ffffff"), font: defaultFont({ size: r(38), weight: 700, align: "center", valign: "center", color: fixed(INK), minSize: r(16) }) });
   });
   if (f.rarity)
-    add({ kind: "shape", name: "Rarity mark", shape: "diamond", x: W / 2 - r(14), y: H - pad - r(36), w: r(28), h: r(28), fill: { type: "rarity", fallback: "#9a9a9a" }, showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+    add({ kind: "shape", name: "Rarity mark", rarityIcon: true, shape: "diamond", x: W / 2 - r(14), y: H - pad - r(36), w: r(28), h: r(28), fill: { type: "rarity", fallback: "#9a9a9a" }, showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
   return list;
 }
 
@@ -483,7 +492,7 @@ export function starterLayout(ty: SetupItem<CardTypeData> | undefined, width: nu
   });
   const rarity = fields.find((f) => f.kind === "rarity");
   if (rarity)
-    add({ kind: "shape", name: "Rarity gem", shape: "ellipse", x: W / 2 - r(18), y: H - pad - r(42), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(3), showWhen: [{ field: rarity.id, op: "notEmpty" }] });
+    add({ kind: "shape", name: "Rarity gem", rarityIcon: true, shape: "ellipse", x: W / 2 - r(18), y: H - pad - r(42), w: r(36), h: r(36), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(3), showWhen: [{ field: rarity.id, op: "notEmpty" }] });
   return list;
 }
 
@@ -519,6 +528,9 @@ export function sampleCard(snap: SetupSnapshot, ty: SetupItem<CardTypeData> | un
         break;
       case "rarity":
         values[f.id] = snap.rarities[snap.rarities.length - 1]?.id;
+        break;
+      case "cardSet":
+        values[f.id] = snap.cardSets?.[0]?.id;
         break;
       case "cost":
         if (snap.resources[0]) values[f.id] = { [snap.resources[0].id]: 2 };

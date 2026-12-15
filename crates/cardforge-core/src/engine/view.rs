@@ -46,6 +46,11 @@ pub struct MatchView {
     /// Accepted commands so far. A command sent with an older version was
     /// made against an out-of-date view and is refused.
     pub version: usize,
+    /// Cards outside a hand that the rules let their controller try to
+    /// play (a leader in its starting zone). A player's view lists only
+    /// their own; the developer view lists every player's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playable_outside_hand: Vec<InstanceId>,
     /// For a player's own view: what they may do right now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<super::actions::Actions>,
@@ -115,6 +120,10 @@ pub enum OptionView {
         instance: InstanceId,
         card_id: Option<String>,
         name: Option<String>,
+        /// The zone the card is in, so a table can show cards picked from a
+        /// hidden zone (such as an opponent's hand) where they are.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        zone: Option<ZoneRef>,
     },
     Player {
         player: usize,
@@ -422,6 +431,14 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             })
             .collect(),
         version: 0,
+        playable_outside_hand: (0..s.players.len())
+            .filter(|p| match viewer {
+                Viewer::Developer => true,
+                Viewer::Player(v) => v == *p,
+                Viewer::Spectator => false,
+            })
+            .filter_map(|p| super::leader_playable_from_start(def, s, p))
+            .collect(),
         actions: None,
         draw: DrawView {
             mode: def.rules.turn.draw_mode,
@@ -473,6 +490,13 @@ fn option_view(
                 instance: *instance,
                 name: card.as_ref().map(|c| def.card_name(c)),
                 card_id: card,
+                zone: s.instances.get(instance).map(|i| {
+                    let z = &s.zones[i.zone];
+                    ZoneRef {
+                        zone: z.zone_id.clone(),
+                        owner: z.owner,
+                    }
+                }),
             }
         }
     }

@@ -314,7 +314,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     case "cardforge.discard":
       return info?.targets && /you|opponent|player/.test(t) && !/card/.test(t) ? playerVerb(t, `discard ${v("count")} at random`, `discards ${v("count")} at random`) : `discard ${t}`;
     case "cardforge.move":
-      return `move ${t} to ${p.side === "controller" ? "your" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
+      return `${p.side === "you" ? "put" : "move"} ${t} ${p.side === "you" ? "into" : "to"} ${p.side === "you" ? "your" : p.side === "controller" ? "its controller's" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
     case "cardforge.destroy":
       return `destroy ${t}`;
     case "cardforge.sacrifice":
@@ -325,6 +325,10 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `detach ${t}`;
     case "cardforge.summon":
       return `summon ${t}${p.to ? ` to the ${zoneName(snap, String(p.to))}` : ""}`;
+    case "cardforge.play-card": {
+      const who = p.playedBy === "opponent" ? "your opponent" : p.playedBy === "owner" ? "its owner" : "you";
+      return `play ${t}${p.to ? ` to the ${zoneName(snap, String(p.to))}` : ""} as if ${who} played it${p.payCosts ? ", paying its costs" : " for free"}`;
+    }
     case "cardforge.create-token": {
       const n = Number(p.count ?? 1);
       const card = ctx.cardNames?.[String(p.card)] ?? "a card";

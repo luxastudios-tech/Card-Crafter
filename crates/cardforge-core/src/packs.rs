@@ -9,7 +9,10 @@
 use crate::decks::{card_rarities, DeckEntry, DeckProblem, ProblemKind};
 use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
-use crate::setup::model::{CardPack, CollectionMode, PackRules, DEFAULT_RARITY_WEIGHT};
+use crate::setup::cards::refs_of_kind;
+use crate::setup::model::{
+    Card, CardPack, CollectionMode, FieldKind, PackRules, DEFAULT_RARITY_WEIGHT,
+};
 use crate::setup::refs::State;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -34,24 +37,45 @@ pub fn allowed_copies(rules: &PackRules, card_id: &str, pulled: u32) -> Option<u
     }
 }
 
+/// Whether a card belongs to a set (through any set field of its type).
+pub fn in_set(state: &State, card: &Card, set_id: &str) -> bool {
+    state
+        .card_type(&card.card_type_id)
+        .is_some_and(|t| refs_of_kind(card, t, FieldKind::CardSet).contains(&set_id))
+}
+
+/// The card ids a pack can hold: every live card of its set, or its own
+/// list of cards.
+pub fn pool_ids(state: &State, pack: &CardPack) -> Vec<String> {
+    match &pack.set_id {
+        Some(set) => state
+            .cards
+            .iter()
+            .filter(|c| c.deleted_at.is_none() && in_set(state, c, set))
+            .map(|c| c.id.clone())
+            .collect(),
+        None => pack.cards.clone(),
+    }
+}
+
 /// How likely each card of a pack is, as (card id, weight). Cards that are
 /// gone or in the trash are left out.
 pub fn odds(state: &State, pack: &CardPack) -> Vec<(String, u32)> {
     let mut seen = std::collections::HashSet::new();
-    pack.cards
-        .iter()
-        .filter(|id| seen.insert(id.as_str()))
+    pool_ids(state, pack)
+        .into_iter()
+        .filter(|id| seen.insert(id.clone()))
         .filter_map(|id| {
             let card = state
                 .cards
                 .iter()
-                .find(|c| &c.id == id && c.deleted_at.is_none())?;
+                .find(|c| c.id == id && c.deleted_at.is_none())?;
             let rarities = card_rarities(state, card);
             let w = rarities
                 .iter()
                 .find_map(|r| pack.rarity_weights.get(r).copied())
                 .unwrap_or(DEFAULT_RARITY_WEIGHT);
-            Some((id.clone(), w))
+            Some((id, w))
         })
         .collect()
 }

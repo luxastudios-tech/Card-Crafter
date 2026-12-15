@@ -474,7 +474,7 @@ impl Runner<'_> {
 
     // ------------------------------------------------------------ targets
 
-    fn opponent_of(&self, p: usize) -> usize {
+    pub(crate) fn opponent_of(&self, p: usize) -> usize {
         let n = self.s.players.len();
         (1..n)
             .map(|k| (p + k) % n)

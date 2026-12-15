@@ -39,6 +39,7 @@ impl Demo {
             SetupKind::Template => &self.snap.templates,
             SetupKind::VisualEffect => &self.snap.visual_effects,
             SetupKind::AiOpponent => &self.snap.ai_opponents,
+            SetupKind::CardSet => &self.snap.card_sets,
         };
         list.iter()
             .find(|i| i.name == name)

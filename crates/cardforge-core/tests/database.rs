@@ -37,7 +37,8 @@ fn new_database_gets_latest_schema() {
             "0006_addons".to_string(),
             "0007_addon_exports".to_string(),
             "0008_visual_effects".to_string(),
-            "0009_ai_opponents".to_string()
+            "0009_ai_opponents".to_string(),
+            "0010_card_sets".to_string()
         ]
     );
     assert!(

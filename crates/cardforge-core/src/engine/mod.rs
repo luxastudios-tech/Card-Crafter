@@ -477,6 +477,7 @@ impl Game {
                 onto,
                 payment,
                 pool_payment: None,
+                ..Default::default()
             },
         )
     }
@@ -820,10 +821,17 @@ impl Runner<'_> {
             Position::Random => rng::below(&mut self.s.rng, len as u64 + 1) as usize,
         };
         self.s.zones[to].cards.insert(at, id);
+        // A card that goes to a player's own zone outside play (their hand,
+        // deck or discard) is theirs again, such as a stolen spell that
+        // was played and went to its owner's discard.
+        let keeper = self.s.zones[to].owner.filter(|_| !self.is_play_zone(to));
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
             if from != to {
+                if let Some(o) = keeper {
+                    inst.controller = o;
+                }
                 // A card that changes zone starts fresh, as what it is.
                 if let Some(real) = inst.copied_from.take() {
                     inst.card_id = real;
@@ -1837,6 +1845,7 @@ impl Runner<'_> {
                     } else {
                         Some(pool_payment)
                     },
+                    ..Default::default()
                 };
                 let plan = self.plan_play(player, *instance, args)?;
                 let face_down = self.played_face_down(*instance, *face_down)?;

@@ -12,7 +12,7 @@ Game setup is where a game creator defines the building blocks of their game. It
 | Resources | Description, color, icon, starting value, minimum, optional maximum, generation (amount per turn, the phase it happens in, whether unspent amounts are lost) | Health, gold, energy, actions: nothing assumes mana. |
 | Keywords | Kind (passive, triggered, activated), reminder text, description, **parameters**, **behavior** and an optional **status group** | Behavior is a list of abilities the keyword gives a card, built with the visual ability editor; parameters (**Values per card**) are values each card sets, such as the 2 in `{Cheaper 2}`. See [mechanics.md](mechanics.md). |
 | Summoning requirements | Description and a **condition tree** | See below. Attached to card types, or to single cards through a "Summoning requirements" field. |
-| Rarities | Name, color, order | |
+| Rarities | Name, color, icon, order | The icon is drawn by rarity symbols on cards as a solid silhouette in the rarity color (see [templates.md](templates.md)). |
 | Rules | What element interaction labels do to damage (weakness, resistance, immunity; see [mechanics.md](mechanics.md#weakness-and-resistance)), players, zones, turn phases (each can be skipped on the first turn), starting hand, mulligans, a bonus for players going later, opening deals into zones, draws per turn and the phase they happen in, maximum hand size, first player, words for card states, win conditions (including condition-based rules and a turn limit), state checks, deck-building limits (size, copies, copies per rarity, allowed elements, most elements per deck, custom rules, an optional leader rule) | One document per project. The draw phase and state checks have no editor yet (see [engine.md](engine.md)). |
 
 ### Field types
@@ -81,7 +81,7 @@ Positions are percent of a 16:9 table that scales to the window, so a design loo
 
 ## References and deleting
 
-Items refer to each other: a card type names requirements and zones, a requirement names resources, zones, types and elements, a card names its type, elements, keywords, rarity and resources, rules name resources, zones and rarities, and elements and resources can name an icon asset.
+Items refer to each other: a card type names requirements and zones, a requirement names resources, zones, types and elements, a card names its type, elements, keywords, rarity and resources, rules name resources, zones and rarities, and elements, resources and rarities can name an icon asset.
 
 All of these references are listed by one function, `setup::refs::collect`. It is used to:
 
