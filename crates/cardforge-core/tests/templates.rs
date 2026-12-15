@@ -36,6 +36,7 @@ impl Demo {
             SetupKind::Template => s.templates,
             SetupKind::VisualEffect => s.visual_effects,
             SetupKind::AiOpponent => s.ai_opponents,
+            SetupKind::CardSet => s.card_sets,
         };
         list.into_iter()
             .find(|i| i.name == name)
@@ -308,6 +309,32 @@ fn templates_in_use_cannot_be_deleted_and_bad_layouts_are_refused() {
     .is_err());
     let mut bad = tpl.data.clone();
     bad["width"] = json!(10);
+    assert!(setup::save_item(
+        &d.p,
+        SetupKind::Template,
+        ItemInput {
+            id: Some(tpl.id.clone()),
+            name: tpl.name.clone(),
+            data: bad
+        }
+    )
+    .is_err());
+    // A tag separator is kept, and a very long one is refused.
+    let mut sep = tpl.data.clone();
+    sep["tagSeparator"] = json!(" • ");
+    let saved = setup::save_item(
+        &d.p,
+        SetupKind::Template,
+        ItemInput {
+            id: Some(tpl.id.clone()),
+            name: tpl.name.clone(),
+            data: sep,
+        },
+    )
+    .unwrap();
+    assert_eq!(saved.data["tagSeparator"], json!(" • "));
+    let mut bad = tpl.data.clone();
+    bad["tagSeparator"] = json!(" ------------- ");
     assert!(setup::save_item(
         &d.p,
         SetupKind::Template,

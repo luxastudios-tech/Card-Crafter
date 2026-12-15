@@ -20,8 +20,22 @@ export interface AppConfig {
   customEffectsDirectory: string;
   addonLibraryDirectory: string;
   recentProjects: RecentProject[];
-  ui: { theme: Theme; window: { width: number; height: number; maximized: boolean } };
+  ui: {
+    theme: Theme;
+    window: { width: number; height: number; maximized: boolean };
+    /** Missing in settings from before the guide existed; treat as "new". */
+    guide?: GuideSettings;
+  };
   backups: { onOpen: boolean; keep: number };
+}
+
+/** The getting started guide: whether it is offered, open or put away. */
+export type GuideStatus = "new" | "active" | "skipped" | "finished";
+
+export interface GuideSettings {
+  status: GuideStatus;
+  /** The step the guide shows, counted from 0. */
+  step: number;
 }
 
 export interface ConfigNotice {
@@ -187,6 +201,7 @@ export interface SettingsPatch {
   theme?: Theme;
   backupOnOpen?: boolean;
   backupsKeep?: number;
+  guide?: GuideSettings;
 }
 
 export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "logs" | "config";
@@ -194,7 +209,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -221,7 +236,8 @@ export type FieldKind =
   | "cost"
   | "requirements"
   | "elementCost"
-  | "abilities";
+  | "abilities"
+  | "cardSet";
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
@@ -544,6 +560,16 @@ export interface RarityData {
   iconAssetId?: string | null;
 }
 
+/** A set of cards released together, with its own symbol and packs. */
+export interface CardSetData {
+  description?: string;
+  /** Short code shown when the set has no symbol. */
+  code?: string;
+  color: string;
+  /** The set symbol. */
+  iconAssetId?: string | null;
+}
+
 export type ZoneRole = "deck" | "hand" | "play" | "discard" | "other";
 export type Visibility = "public" | "owner" | "hidden";
 export interface Zone {
@@ -605,6 +631,8 @@ export interface GameTerms {
   untapped?: string;
   faceDown?: string;
   faceUp?: string;
+  /** What the game calls a set of cards. */
+  cardSet?: string;
 }
 
 export interface GameRules {
@@ -665,6 +693,8 @@ export interface CardPack {
   /** Rarity id -> relative weight; missing rarities weigh 10. */
   rarityWeights?: Record<string, number>;
   noDuplicates?: boolean;
+  /** Draw from every card of this set instead of `cards`. */
+  setId?: string | null;
   look: PackLook;
 }
 
@@ -807,6 +837,8 @@ export interface SetupSnapshot {
   visualEffects: SetupItem<VisualEffectData>[];
   /** Computer opponents made in the AI Opponents section. */
   aiOpponents: SetupItem<AiOpponentData>[];
+  /** Sets of cards released together. */
+  cardSets: SetupItem<CardSetData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -922,6 +954,8 @@ export interface CardQuery {
   cardTypeIds?: string[];
   elementIds?: string[];
   rarityIds?: string[];
+  /** Cards in any of these sets. */
+  setIds?: string[];
   keywordIds?: string[];
   fieldFilters?: FieldFilter[];
   ids?: string[];
@@ -977,7 +1011,7 @@ export type Paint =
 /** Most colors a fill can blend or split. */
 export const MAX_PAINT_COLORS = 5;
 
-export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost";
+export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost" | "setSymbol";
 export type Align = "start" | "center" | "end";
 
 export interface FontStyle {
@@ -1075,7 +1109,12 @@ export interface TemplateData {
   cornerRadius: number;
   background: Paint | null;
   components: Component[];
+  /** Text drawn between a card's tags (subtypes); missing = DEFAULT_TAG_SEPARATOR. */
+  tagSeparator?: string;
 }
+
+/** What goes between tags on a card face when the template doesn't say. */
+export const DEFAULT_TAG_SEPARATOR = " * ";
 
 export interface LayoutOverride {
   hidden?: boolean | null;

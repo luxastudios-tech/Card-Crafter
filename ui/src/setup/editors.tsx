@@ -2,6 +2,7 @@
 // and reports changes; saving is handled by the surrounding tab.
 import type {
   Asset,
+  CardSetData,
   CardTypeData,
   ElementData,
   FieldDef,
@@ -23,6 +24,7 @@ import { AbilityListEditor } from "../effects/AbilityEditor";
 import { PaymentEditor } from "./PaymentEditor";
 import { KeywordsInput } from "../cards/FieldInput";
 import { TypeVisualsEditor } from "../vfx/TypeVisualsEditor";
+import { termFor } from "../table/terms";
 import { assetUrl } from "../api/client";
 
 export interface EditorProps<D> {
@@ -90,6 +92,44 @@ function RarityIconPreview({ assetId, color }: { assetId: string; color: string 
         maskPosition: "center",
       }}
     />
+  );
+}
+
+// ------------------------------------------------------------------ set
+
+export const emptyCardSet = (): CardSetData => ({ color: "#495057" });
+
+export function CardSetEditor({ data, onChange, snap, assets, selfId, disabled }: EditorProps<CardSetData>) {
+  const word = termFor(snap.rules.terms, "cardSet");
+  return (
+    <>
+      <div className="row wrap">
+        <label>
+          Code
+          <input aria-label={`${word} code`} value={data.code ?? ""} maxLength={8} placeholder="e.g. S1" disabled={disabled} onChange={(e) => onChange({ ...data, code: e.target.value.toUpperCase() || undefined })} />
+        </label>
+        <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+        <IconPicker value={data.iconAssetId ?? null} assets={assets} onChange={(iconAssetId) => onChange({ ...data, iconAssetId: iconAssetId ?? undefined })} disabled={disabled} />
+      </div>
+      <p className="muted small">
+        The icon is the {word.toLowerCase()} symbol drawn on its cards by a template&apos;s Set symbol. Without an icon the code is shown. The color is used for the code, and in
+        lists.
+      </p>
+      <Description value={data.description ?? ""} onChange={(description) => onChange({ ...data, description: description || undefined })} disabled={disabled} />
+      {selfId && <SetPacksNote snap={snap} setId={selfId} word={word} />}
+    </>
+  );
+}
+
+function SetPacksNote({ snap, setId, word }: { snap: SetupSnapshot; setId: string; word: string }) {
+  const packs = (snap.rules.packs?.packs ?? []).filter((p) => p.setId === setId);
+  const w = word.toLowerCase();
+  return (
+    <p className="muted small" data-testid="set-packs">
+      {packs.length === 0
+        ? `No card pack draws from this ${w} yet. Make one on the Card packs tab and choose this ${w} as its contents.`
+        : `Card packs that draw from this ${w}: ${packs.map((p) => p.name).join(", ")}.`}
+    </p>
   );
 }
 
@@ -404,9 +444,10 @@ function DefaultInput({ field, onChange, snap, disabled }: { field: FieldDef; on
         </select>
       );
     case "rarity":
+    case "cardSet":
     case "element": {
       if (field.multiple) return <span className="muted small">None</span>;
-      const list = field.kind === "rarity" ? snap.rarities : snap.elements;
+      const list = field.kind === "rarity" ? snap.rarities : field.kind === "cardSet" ? snap.cardSets : snap.elements;
       return (
         <select {...common} value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || undefined)}>
           <option value="">None</option>

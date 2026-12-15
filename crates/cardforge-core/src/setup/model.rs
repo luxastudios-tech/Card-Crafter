@@ -25,14 +25,17 @@ pub enum SetupKind {
     Template,
     VisualEffect,
     AiOpponent,
+    /// A set of cards released together (with its own symbol and packs).
+    CardSet,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 9] = [
+    pub const ALL: [SetupKind; 10] = [
         SetupKind::Template,
         SetupKind::Rarity,
+        SetupKind::CardSet,
         SetupKind::Resource,
         SetupKind::Element,
         SetupKind::Keyword,
@@ -53,6 +56,7 @@ impl SetupKind {
             SetupKind::Template => "templates",
             SetupKind::VisualEffect => "visual_effects",
             SetupKind::AiOpponent => "ai_opponents",
+            SetupKind::CardSet => "card_sets",
         }
     }
 
@@ -68,6 +72,7 @@ impl SetupKind {
             SetupKind::Template => "template",
             SetupKind::VisualEffect => "visual effect",
             SetupKind::AiOpponent => "computer opponent",
+            SetupKind::CardSet => "set",
         }
     }
 }
@@ -189,6 +194,8 @@ pub enum FieldKind {
     ElementCost,
     /// The card's abilities (effects as structured data).
     Abilities,
+    /// The set the card belongs to (a card set id).
+    CardSet,
 }
 
 /// Key of the generic ("any element") amount in an element cost.
@@ -491,6 +498,27 @@ pub struct RarityData {
     pub icon_asset_id: Option<String>,
 }
 
+// ---------------------------------------------------------------- card sets
+
+/// A set of cards the creator releases together. Cards join a set through a
+/// set field on their card type; a card pack can draw from every card of one
+/// set. What a set is called ("Set", "Expansion"…) is a game term.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardSetData {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Short code shown when the set has no symbol ("S1", "CORE").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub code: String,
+    /// `#rrggbb`: the symbol's color when it has no picture, and the set's
+    /// badge color in lists.
+    pub color: String,
+    /// The set symbol: an uploaded icon drawn on cards of the set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
+}
+
 // ---------------------------------------------------------------- game rules
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -618,6 +646,10 @@ pub struct CardPack {
     /// A pack never holds the same card twice.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_duplicates: bool,
+    /// Draw from every card of this set (a card set id) instead of `cards`,
+    /// so cards added to the set later are in the pack too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_id: Option<String>,
     pub look: PackLook,
 }
 
@@ -634,6 +666,7 @@ impl Default for CardPack {
             cards: vec![],
             rarity_weights: BTreeMap::new(),
             no_duplicates: false,
+            set_id: None,
             look: PackLook::default(),
         }
     }
@@ -704,6 +737,9 @@ pub struct GameTerms {
     pub face_down: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub face_up: String,
+    /// What the game calls a set of cards ("Set", "Expansion", "Series").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub card_set: String,
 }
 
 impl GameTerms {
@@ -734,6 +770,10 @@ impl GameTerms {
 
     pub fn face_up(&self) -> &str {
         Self::pick(&self.face_up, "Face up")
+    }
+
+    pub fn card_set(&self) -> &str {
+        Self::pick(&self.card_set, "Set")
     }
 }
 
@@ -1787,6 +1827,9 @@ pub struct TemplateData {
     pub corner_radius: f64,
     pub background: Option<Paint>,
     pub components: Vec<Component>,
+    /// Text drawn between a card's tags (subtypes); missing = " * ".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag_separator: Option<String>,
 }
 
 impl Default for TemplateData {
@@ -1800,6 +1843,7 @@ impl Default for TemplateData {
                 color: "#ffffff".into(),
             }),
             components: vec![],
+            tag_separator: None,
         }
     }
 }
@@ -1851,6 +1895,10 @@ pub enum ComponentKind {
     Keywords,
     /// The card's cost, one entry per resource.
     Cost,
+    /// The symbol of the card's set (its icon, or its code). With a fill the
+    /// icon is drawn as a silhouette in that color (for example the card's
+    /// rarity color).
+    SetSymbol,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

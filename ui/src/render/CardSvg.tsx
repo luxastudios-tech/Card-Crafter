@@ -3,15 +3,17 @@
 // export, so a card looks the same everywhere.
 import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
-import { MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
 import { gradientVector, ShapeOutline } from "./shapes";
 import {
+  cardSetOf,
   componentText,
   costEntries,
   elementIds,
   fontFamily,
   imageAsset,
   inlineIcon,
+  setCode,
   isVisible,
   keywordNames,
   keywordSegments,
@@ -75,7 +77,7 @@ export function CardSvg({ template, card, ctx, width, className, title, children
         {bg && <rect x={0} y={0} width={template.width} height={template.height} fill={bg} />}
         {template.components.map((c) =>
           showHidden || isVisible(c, card, ctx.snap) ? (
-            <ComponentView key={c.id} c={c} card={card} ctx={ctx} uid={uid} measure={measure} dim={showHidden && !isVisible(c, card, ctx.snap)} />
+            <ComponentView key={c.id} c={c} card={card} ctx={ctx} uid={uid} measure={measure} tagSeparator={template.tagSeparator ?? DEFAULT_TAG_SEPARATOR} dim={showHidden && !isVisible(c, card, ctx.snap)} />
           ) : null,
         )}
       </g>
@@ -90,10 +92,11 @@ interface ViewProps {
   ctx: RenderContext;
   uid: string;
   measure: Measure;
+  tagSeparator: string;
   dim?: boolean;
 }
 
-function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
+function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewProps) {
   const ids = { grad: `g-${uid}-${c.id}`, strokeGrad: `sg-${uid}-${c.id}`, shadow: `s-${uid}-${c.id}`, mask: `m-${uid}-${c.id}` };
   const extra = c.gradient ? (c.gradient.stops?.length ? c.gradient.stops : c.gradient.to ? [c.gradient.to] : []) : [];
   const fillColors = c.fill ? [...paintColors(c.fill, card, ctx.snap), ...extra.flatMap((p) => paintColors(p, card, ctx.snap))].slice(0, MAX_PAINT_COLORS) : [];
@@ -108,11 +111,26 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
   const shadowColor = c.shadow ? resolvePaint(c.shadow.color, card, ctx.snap) : null;
   const cx = c.x + c.w / 2;
   const cy = c.y + c.h / 2;
-  const iconId = rarityIcon ?? (c.shape === "custom" ? c.shapeAssetId : null);
+  const set = c.kind === "setSymbol" ? cardSetOf(card, ctx.snap, c.field) : undefined;
+  const iconId = c.kind === "setSymbol" ? (set?.data.iconAssetId ?? null) : (rarityIcon ?? (c.shape === "custom" ? c.shapeAssetId : null));
   const iconHref = iconId ? ctx.assetHref(iconId) : "";
 
   let box: ReactNode = null;
-  if (iconShape) {
+  if (c.kind === "setSymbol") {
+    // The set's symbol: its silhouette in the fill (for example the card's
+    // rarity color), the symbol as it is, or its code when it has none.
+    if (iconHref && fill) box = <rect x={c.x} y={c.y} width={c.w} height={c.h} fill={fill} mask={`url(#${ids.mask})`} />;
+    else if (iconHref) box = <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />;
+    else if (set) {
+      const code = setCode(set);
+      const size = Math.min(c.h * 0.7, (c.w / Math.max(code.length, 1)) * 1.5);
+      box = (
+        <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontFamily={fontFamily(c.font)} fontWeight={700} fontSize={size} fill={fill ?? set.data.color}>
+          {code}
+        </text>
+      );
+    }
+  } else if (iconShape) {
     // An uploaded icon: its silhouette filled with the fill, or the icon as it is.
     if (iconHref && fill) box = <rect x={c.x} y={c.y} width={c.w} height={c.h} fill={fill} mask={`url(#${ids.mask})`} />;
     else if (iconHref && c.kind === "shape") box = <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />;
@@ -123,7 +141,7 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
   let body: ReactNode = null;
   switch (c.kind) {
     case "text":
-      body = <TextBlock c={c} text={componentText(c, card, ctx.snap)} card={card} ctx={ctx} uid={uid} measure={measure} keywords />;
+      body = <TextBlock c={c} text={componentText(c, card, ctx.snap, tagSeparator)} card={card} ctx={ctx} uid={uid} measure={measure} keywords />;
       break;
     case "keywords":
       body = <TextBlock c={c} text={keywordNames(card, c.field, ctx.snap).join(", ")} card={card} ctx={ctx} uid={uid} measure={measure} />;
@@ -138,6 +156,7 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
       body = <CostRow c={c} card={card} ctx={ctx} />;
       break;
     case "shape":
+    case "setSymbol":
       break;
   }
   // The image draws its own frame on top so the border is not covered.

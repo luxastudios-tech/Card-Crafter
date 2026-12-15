@@ -1,7 +1,7 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
@@ -367,6 +367,7 @@ export function ComponentProperties({
     elementIcons: "Element icons",
     keywords: "Keyword list",
     cost: "Cost",
+    setSymbol: "Set symbol",
   };
   return (
     <div className="stack props">
@@ -490,43 +491,58 @@ export function ComponentProperties({
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend>{c.kind === "shape" ? "Shape" : "Box"}</legend>
-        <label>
-          Shape
-          <select aria-label="Shape" value={c.shape} disabled={disabled} onChange={(e) => set({ shape: e.target.value as ShapeKind })}>
-            {SHAPES.map((k) => (
-              <option key={k} value={k}>
-                {SHAPE_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} />}
-        {c.kind === "shape" && (
-          <Check
-            label="Use the card's rarity icon"
-            checked={!!c.rarityIcon}
-            disabled={disabled}
-            onChange={(on) => set(on ? { rarityIcon: true, fill: c.fill ?? { type: "rarity", fallback: "#9a9a9a" } } : { rarityIcon: undefined })}
-          />
-        )}
-        {c.rarityIcon && c.kind === "shape" && (
-          <p className="muted small">When the card&apos;s rarity has an icon, it is drawn in the fill (a single solid color) instead of this shape. Pick &quot;Rarity color&quot; as the fill to match the rarity.</p>
-        )}
-        <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
-        {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
-        {c.shape !== "custom" && (
-          <>
-            <PaintInput label="Border" value={c.stroke} disabled={disabled} onChange={(stroke) => set({ stroke, strokeWidth: stroke && c.strokeWidth === 0 ? 4 : c.strokeWidth })} />
-            <div className="row wrap">
-              {c.stroke && <Num label="Border width" value={c.strokeWidth} min={0} max={200} disabled={disabled} onChange={(strokeWidth) => set({ strokeWidth })} />}
-              {c.shape === "rect" && <Num label="Corner radius" value={c.radius} min={0} disabled={disabled} onChange={(radius) => set({ radius })} />}
-            </div>
-          </>
-        )}
-        <ShadowInputs prefix="Shadow" value={c.shadow} disabled={disabled} onChange={(shadow) => set({ shadow })} />
-      </fieldset>
+      {c.kind === "setSymbol" && (
+        <fieldset>
+          <legend>Set symbol</legend>
+          {fieldSelect("Set field", c.field, fields.filter((f) => f.kind === "cardSet"), (field) => set({ field }), disabled, "First set field")}
+          <PaintInput label="Symbol color" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
+          {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
+          <small className="muted">
+            No color draws the symbol as it was uploaded. A color fills its shape in one solid color: pick &quot;Rarity color&quot; to match the card&apos;s rarity. A set without a
+            symbol shows its code.
+          </small>
+          <ShadowInputs prefix="Shadow" value={c.shadow} disabled={disabled} onChange={(shadow) => set({ shadow })} />
+        </fieldset>
+      )}
+      {c.kind !== "setSymbol" && (
+        <fieldset>
+          <legend>{c.kind === "shape" ? "Shape" : "Box"}</legend>
+          <label>
+            Shape
+            <select aria-label="Shape" value={c.shape} disabled={disabled} onChange={(e) => set({ shape: e.target.value as ShapeKind })}>
+              {SHAPES.map((k) => (
+                <option key={k} value={k}>
+                  {SHAPE_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {c.shape === "custom" && <IconPicker value={c.shapeAssetId} images={images} disabled={disabled} onChange={(shapeAssetId) => set({ shapeAssetId })} />}
+          {c.kind === "shape" && (
+            <Check
+              label="Use the card's rarity icon"
+              checked={!!c.rarityIcon}
+              disabled={disabled}
+              onChange={(on) => set(on ? { rarityIcon: true, fill: c.fill ?? { type: "rarity", fallback: "#9a9a9a" } } : { rarityIcon: undefined })}
+            />
+          )}
+          {c.rarityIcon && c.kind === "shape" && (
+            <p className="muted small">When the card&apos;s rarity has an icon, it is drawn in the fill (a single solid color) instead of this shape. Pick &quot;Rarity color&quot; as the fill to match the rarity.</p>
+          )}
+          <PaintInput label="Fill" value={c.fill} disabled={disabled} onChange={(fill) => set({ fill, gradient: fill ? c.gradient : null })} />
+          {c.fill && <GradientInputs c={c} set={set} disabled={disabled} />}
+          {c.shape !== "custom" && (
+            <>
+              <PaintInput label="Border" value={c.stroke} disabled={disabled} onChange={(stroke) => set({ stroke, strokeWidth: stroke && c.strokeWidth === 0 ? 4 : c.strokeWidth })} />
+              <div className="row wrap">
+                {c.stroke && <Num label="Border width" value={c.strokeWidth} min={0} max={200} disabled={disabled} onChange={(strokeWidth) => set({ strokeWidth })} />}
+                {c.shape === "rect" && <Num label="Corner radius" value={c.radius} min={0} disabled={disabled} onChange={(radius) => set({ radius })} />}
+              </div>
+            </>
+          )}
+          <ShadowInputs prefix="Shadow" value={c.shadow} disabled={disabled} onChange={(shadow) => set({ shadow })} />
+        </fieldset>
+      )}
 
       {(c.kind === "text" || c.kind === "keywords") && <FontSection c={c} set={set} assets={assets} disabled={disabled} />}
       {(c.kind === "elementIcons" || c.kind === "cost") && (
@@ -646,6 +662,9 @@ export function MultiProperties({
   );
 }
 
+/** Quick picks for the tag separator. */
+const TAG_SEPARATORS = [" * ", " • ", " · ", " / ", ", "];
+
 export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateData; onChange: (d: TemplateData) => void; disabled?: boolean }) {
   const preset = SIZE_PRESETS.find((p) => p.width === doc.width && p.height === doc.height)?.id ?? "custom";
   const resize = (width: number, height: number) => {
@@ -704,6 +723,24 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
       <small className="muted">Sizes are in pixels at 300 dpi. Resizing scales the layout.</small>
       <Num label="Corner radius" value={doc.cornerRadius} min={0} max={Math.min(doc.width, doc.height) / 2} disabled={disabled} onChange={(cornerRadius) => onChange({ ...doc, cornerRadius })} />
       <PaintInput label="Background" value={doc.background} disabled={disabled} onChange={(background) => onChange({ ...doc, background })} />
+      <label>
+        Tag separator
+        <span className="row">
+          <input
+            aria-label="Tag separator"
+            value={doc.tagSeparator ?? DEFAULT_TAG_SEPARATOR}
+            maxLength={12}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...doc, tagSeparator: e.target.value })}
+          />
+          {TAG_SEPARATORS.map((s) => (
+            <button key={s} type="button" className="small" disabled={disabled} aria-pressed={(doc.tagSeparator ?? DEFAULT_TAG_SEPARATOR) === s} onClick={() => onChange({ ...doc, tagSeparator: s })}>
+              {s.trim()}
+            </button>
+          ))}
+        </span>
+      </label>
+      <small className="muted">Drawn between a card's tags, such as its subtypes. Spaces count.</small>
       <label>
         Description
         <textarea rows={2} value={doc.description} maxLength={5000} disabled={disabled} onChange={(e) => onChange({ ...doc, description: e.target.value })} />

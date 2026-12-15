@@ -47,6 +47,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   keywords: [],
   requirements: [],
   rarities: [],
+  cardSets: [],
   templates: [],
   templateInfo: [],
   templateVersions: [],

@@ -116,6 +116,7 @@ const TERMS: { key: keyof GameTerms; label: string; placeholder: string }[] = [
   { key: "untapped", label: "Untapped", placeholder: "e.g. Ready" },
   { key: "faceDown", label: "Face down", placeholder: "e.g. Set" },
   { key: "faceUp", label: "Face up", placeholder: "e.g. Revealed" },
+  { key: "cardSet", label: "Set", placeholder: "e.g. Expansion" },
 ];
 
 export function TermsEditor({ terms, disabled, onChange }: { terms: GameTerms | undefined; disabled?: boolean; onChange: (t: GameTerms | undefined) => void }) {
@@ -127,8 +128,8 @@ export function TermsEditor({ terms, disabled, onChange }: { terms: GameTerms | 
   };
   return (
     <fieldset data-testid="game-terms">
-      <legend>Words for card states</legend>
-      <p className="muted small">What your game calls the engine&apos;s card states. The match log and the table use these words. Leave a box empty to keep the usual word.</p>
+      <legend>Your game&apos;s words</legend>
+      <p className="muted small">What your game calls the engine&apos;s card states, and a set of cards. The match log, the table and the studio use these words. Leave a box empty to keep the usual word.</p>
       <div className="row wrap">
         {TERMS.map((x) => (
           <label key={x.key}>

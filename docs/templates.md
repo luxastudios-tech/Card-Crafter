@@ -49,7 +49,7 @@ A shape can tick **Use the card's rarity icon**. When the card's rarity has an i
 
 ### Starting frames
 
-**New template** with "A layout for <type>" offers seven frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, and three styles laid out the way familiar card-game genres arrange a card:
+**New template** with "A layout for <type>" offers eight frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, **Token** (for cards that effects create with "Create a token": a large art window, a silver TOKEN banner, the name and type line, short centered text, and silver stat badges; it leaves out cost and rarity because tokens are never paid for or opened from packs), and three styles laid out the way familiar card-game genres arrange a card:
 
 - **Grimoire** (spell-book layout): element-colored frame on a black edge, cost at the end of the name bar, type line with the rarity gem, a tinted text box, and a power box such as `2 / 4` in the corner.
 - **Duelist** (duel-monster layout): the whole card in the element colors, element emblems in the name box, a cost row with one symbol per point, square art in a dark bevel, and a tinted text box with the type line on top and the stats under a rule.
@@ -80,6 +80,8 @@ The demo templates' outer frames use **All element colors**, so multi-element de
 Typing `{` in a Text or Card field format opens a list of what can go there: `{value}`, the placeholders, the card type's fields and the project's keywords. Keep typing to filter, use the arrow keys and Enter (or Tab, or a click) to insert, Escape to close. Card text fields in the card editor suggest keywords the same way.
 
 In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing. Put optional parts in square brackets: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Spell - Spirit", or just "Spell" when the card has no supertype or subtypes. A bracketed part appears only when every placeholder inside it has a value.
+
+A card with several tags (such as subtypes) shows them with the template's **Tag separator** between them, " * " unless changed: "Spell - Spirit * Storm". Set it in the Card panel (with no layer selected); quick picks offer `*`, `•`, `·`, `/` and `,`, or type your own (up to 12 characters, spaces count). Tags stay stored as separate values; the separator only changes how they are drawn.
 
 ### Keywords in text
 
