@@ -365,6 +365,12 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
       return `negate ${whose} ${kind}ability this responds to${move}`;
     }
+    case "cardforge.become-copy": {
+      const model = p.of ? refText(String(p.of), ctx, refs) : ctx.cardNames?.[String(p.card)] ?? "a card";
+      return `${t} become${/^(this card|one |it$)/.test(t) ? "s" : ""} a copy of ${model} until ${/^(this card|one |it$)/.test(t) ? "it leaves" : "they leave"} its zone`;
+    }
+    case "cardforge.copy-ability":
+      return "copy the ability this responds to (you control the copy)";
     case "cardforge.replace": {
       const would = p.when === "leavesPlay" ? "leave play" : p.when === "discarded" ? "be discarded" : "be destroyed";
       const instead = p.instead ? `put ${t === "this card" ? "it" : "them"} in ${t === "this card" ? "its" : "their"} owner's ${zoneName(snap, String(p.instead))} instead` : `${t === "this card" ? "it stays" : "they stay"} in play instead, with damage removed, tapped`;

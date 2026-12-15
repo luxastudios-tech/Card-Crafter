@@ -860,3 +860,82 @@ fn statuses_in_a_group_replace_each_other() {
     assert!(values::has_keyword(g.def(), i, &confused));
     assert!(values::has_keyword(g.def(), i, &other), "other groups stay");
 }
+
+#[test]
+fn a_card_becomes_a_copy_until_it_moves() {
+    let w = World::new();
+    let big = w.card(&w.unit, "Giant", json!({"health": 9, "power": 7}));
+    let mimic = w.card(
+        &w.unit,
+        "Mimic",
+        json!({"health": 1, "power": 0, "abilities": [{
+            "id": "m", "trigger": {"event": "played"},
+            "targets": [{"key": "model", "filter": {"cardTypeId": w.unit, "excludeSelf": true}}],
+            "steps": [{"do": "effect", "effect": "cardforge.become-copy", "params": {"of": "model"}}]
+        }]}),
+    );
+    let mut g = w.game(&[(&mimic, 1)], &[(&big, 1)]);
+    fetch(&mut g, 1, &big, "field");
+    let m = fetch(&mut g, 0, &mimic, "hand");
+    g.apply(0, Command::play(m, None)).unwrap();
+    assert_eq!(g.state().instances[&m].card_id, big);
+    assert_eq!(num(&g, m, "power"), 7);
+    g.apply(
+        0,
+        Command::MoveCard {
+            instance: m,
+            zone: "hand".into(),
+            owner: None,
+            position: Position::Top,
+        },
+    )
+    .unwrap();
+    assert_eq!(g.state().instances[&m].card_id, mimic, "back to itself");
+}
+
+#[test]
+fn copying_an_ability_on_the_stack() {
+    let w = World::new();
+    let mut rules = State::load(&w.p.db().conn()).unwrap().rules;
+    rules.turn.responses.enabled = true;
+    rules.turn.responses.auto_pass = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let echo_type = item(
+        &w.p,
+        SetupKind::CardType,
+        "Quick",
+        json!({"fields": unit_fields(), "speed": "response", "requirementIds": [w.pay], "restrictions": {"playZones": ["field"]}, "afterPlay": "grave"}),
+    );
+    let twin = w.card(
+        &echo_type,
+        "Twin",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "t", "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.copy-ability"}]
+        }]}),
+    );
+    let burn = w.card(
+        &w.spell,
+        "Burn",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "b", "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 2, "resource": w.life}, "target": "opponent"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&burn, 1)], &[(&twin, 1)]);
+    let b = fetch(&mut g, 0, &burn, "hand");
+    let t = fetch(&mut g, 1, &twin, "hand");
+    g.apply(0, Command::play(b, None)).unwrap();
+    g.apply(1, Command::play(t, None)).unwrap();
+    for _ in 0..10 {
+        if g.state().stack.is_empty() {
+            break;
+        }
+        let p = g.state().priority.as_ref().map(|p| p.player).unwrap_or(0);
+        g.apply(p, Command::Pass).unwrap();
+    }
+    // Player 2's copy hits player 1, then the original hits player 2.
+    assert_eq!(res(&g, 0, &w.life), 18);
+    assert_eq!(res(&g, 1, &w.life), 18);
+    assert!(notes(&g).iter().any(|n| n.ends_with("was copied.")));
+}

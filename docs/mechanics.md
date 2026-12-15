@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-nine official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-one official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -146,6 +146,7 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.become-copy`, `cardforge.copy-ability` | Make cards copies of another card until they change zone; copy the ability this one responds to (see [Copying](#copying)) |
 | `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
@@ -153,6 +154,11 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Copying
+
+- **Become a copy** (`cardforge.become-copy`): target cards become copies of another card, named by a target (`of`) or chosen from the project (`card`). They take its name, values, keywords, abilities and template, and keep what happened to them: damage, counters, tapped, attachments, controller. They turn back into themselves when they change zone (`CardInstance.copiedFrom` remembers what they were). A card that is already a copy becomes a copy of the new card and still turns back into the original.
+- **Copy an ability** (`cardforge.copy-ability`): with responding on, puts a copy of the ability this one responds to on the stack, above everything, controlled by the copier, with the same targets, decisions and card. "Opponent" and "you" in the copy mean the copier's opponent and the copier. The internal "after it is played" entry of a one-time card can't be copied.
 
 ## Statuses
 

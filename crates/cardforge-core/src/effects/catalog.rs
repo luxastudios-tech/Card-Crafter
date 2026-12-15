@@ -243,6 +243,11 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.become-copy", "Become a copy", "Target cards become copies of another card (a card named by a target, or a card from the project): they have its name, values, keywords and abilities, keeping their damage, counters and state. They turn back when they change zone.", Targets::Cards, false, vec![
+            p("of", "Copy of (a target)", TargetRef),
+            p("card", "Or a card from the project", Card),
+        ]),
+        e("cardforge.copy-ability", "Copy an ability", "Puts a copy of the ability this one responds to (the one waiting under it) on the stack, controlled by you, with the same targets and choices. Needs responses to be on in the game rules.", Targets::None, false, vec![]),
         e("cardforge.replace", "Instead", "Changes what happens to target cards when they would be destroyed (go from play to a discard zone), leave play, or be discarded from the hand: they go to another zone instead (their owner's), or, with no zone, stay in play with their damage removed and tapped. Once: used up after it happens one time.", Targets::Cards, true, vec![
             p("when", "When it would be", Choice).def(json!("destroyed")).opts(&["destroyed", "leavesPlay", "discarded"]),
             p("instead", "Instead go to (empty: stay in play)", Zone),

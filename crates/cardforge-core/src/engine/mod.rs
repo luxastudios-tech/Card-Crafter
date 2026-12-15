@@ -824,7 +824,10 @@ impl Runner<'_> {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
             if from != to {
-                // A card that changes zone starts fresh.
+                // A card that changes zone starts fresh, as what it is.
+                if let Some(real) = inst.copied_from.take() {
+                    inst.card_id = real;
+                }
                 inst.overrides.clear();
                 inst.modifiers.clear();
                 inst.counters.clear();
@@ -993,6 +996,7 @@ impl Runner<'_> {
                     token: false,
                     tapped: false,
                     face_down: false,
+                    copied_from: None,
                 },
             );
             self.s.zones[zone].cards.push(id);
@@ -1031,6 +1035,7 @@ impl Runner<'_> {
                         token: false,
                         tapped: false,
                         face_down: false,
+                        copied_from: None,
                     },
                 );
                 self.s.zones[zone].cards.push(id);

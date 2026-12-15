@@ -844,6 +844,14 @@ fn build_api(
         ("reveal", "cardforge.reveal", |_, a| {
             Ok((cards(a)?, Map::new(), None))
         }),
+        ("becomeCopy", "cardforge.become-copy", |lua, a| {
+            let mut p = Map::new();
+            p.insert(
+                "card".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            Ok((cards(a)?, p, None))
+        }),
         ("replace", "cardforge.replace", |lua, a| {
             Ok((
                 cards(a)?,

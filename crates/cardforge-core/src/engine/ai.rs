@@ -824,6 +824,7 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         token: false,
         tapped: false,
         face_down: false,
+        copied_from: None,
     };
     let mut total = 0.0;
     for h in values::abilities(def, &probe) {

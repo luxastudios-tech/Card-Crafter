@@ -656,6 +656,7 @@ impl Runner<'_> {
                                 token: true,
                                 tapped: false,
                                 face_down: false,
+                                copied_from: None,
                             },
                         );
                         self.s.zones[z].cards.push(id);
@@ -794,6 +795,58 @@ impl Runner<'_> {
                         self.shuffle(z);
                     }
                 }
+            }
+            "cardforge.become-copy" => {
+                let model = match text(p.get("of")) {
+                    Some(r) => Self::cards(&self.resolve_ref(&r, ex))
+                        .first()
+                        .and_then(|i| self.s.instances.get(i))
+                        .map(|i| i.card_id.clone()),
+                    None => text(p.get("card")).filter(|c| self.def.cards.contains_key(c)),
+                };
+                let Some(model) = model else {
+                    self.note("A copy effect found no card to copy.");
+                    return;
+                };
+                for c in cards {
+                    let Some(i) = self.s.instances.get_mut(&c) else {
+                        continue;
+                    };
+                    if i.card_id == model {
+                        continue;
+                    }
+                    if i.copied_from.is_none() {
+                        i.copied_from = Some(i.card_id.clone());
+                    }
+                    i.card_id = model.clone();
+                    let before = self.public_name(c);
+                    let after = self.def.card_name(&model);
+                    self.note(format!("{before} became a copy of {after}."));
+                }
+            }
+            "cardforge.copy-ability" => {
+                let Some(target) = ex.responds_to else {
+                    self.note("There was nothing to copy.");
+                    return;
+                };
+                let Some(e) = self.s.stack.iter().find(|e| e.id == target).cloned() else {
+                    self.note("The ability to copy has already resolved.");
+                    return;
+                };
+                if e.after_play.is_some() {
+                    self.note("There was no ability to copy.");
+                    return;
+                }
+                let name = self.ability_name(&e);
+                let copy = StackEntry {
+                    id: self.next_entry_id(),
+                    controller: ex.controller,
+                    responds_to: None,
+                    answered: false,
+                    ..e
+                };
+                self.note(format!("{name} was copied."));
+                self.s.stack.push(copy);
             }
             "cardforge.replace" => {
                 let when = match text(p.get("when")).as_deref() {

@@ -42,6 +42,10 @@ pub struct CardInstance {
     /// abilities do not work. Cleared when it changes zone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// Set while the card is a copy of another (`cardforge.become-copy`):
+    /// the card it really is. It turns back when it changes zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_from: Option<String>,
 }
 
 /// A change an effect made to a card.
