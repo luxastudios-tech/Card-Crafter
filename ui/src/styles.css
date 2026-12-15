@@ -705,6 +705,17 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .loss-standing-path { stroke: var(--accent); stroke-width: 2; }
 .bench-log li.talk-line { font-style: italic; }
 
+/* Rules tab: collapsible sections */
+.rules-sections-bar { align-items: center; }
+.rules-section { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.rules-section.open { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.rules-section-head { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; background: none; border: none; border-radius: var(--radius); padding: 10px 12px; color: inherit; cursor: pointer; }
+.rules-section-head:hover { background: rgba(109, 74, 255, 0.06); }
+.rules-section-head .caret { width: 12px; color: var(--muted); }
+.rules-section-title { font-weight: 600; font-size: 15px; white-space: nowrap; }
+.rules-section-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rules-section-body { padding: 0 12px 12px; }
+
 /* ---------------------------------------------------------------- getting started guide */
 .guide-invite { flex-direction: row; align-items: center; justify-content: space-between; gap: 18px; border-color: var(--accent); margin-bottom: 16px; }
 .guide-invite h2 { margin: 0 0 4px; font-size: 17px; }
@@ -733,3 +744,16 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   position: fixed; right: 18px; bottom: 18px; z-index: 900; background: var(--accent); color: var(--accent-text);
   border-color: var(--accent); border-radius: 18px; padding: 7px 14px; box-shadow: 0 6px 18px rgba(20, 10, 60, 0.25);
 }
+
+/* Picking from another player's hand: their cards fanned out face down. */
+.hand-pick { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / 0.45); }
+.hand-pick-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 24px 16px; border-radius: 12px; background: var(--panel, #1d2330); border: 1px solid var(--warn); box-shadow: 0 10px 40px rgb(0 0 0 / 0.5); max-width: min(92vw, 900px); }
+.hand-pick-fan { list-style: none; display: flex; justify-content: center; margin: 18px 0 26px; padding: 0 40px; }
+.hand-pick-fan li { margin-left: calc(var(--card-w, 96px) * -0.38); transform-origin: 50% 120%; transform: translateY(var(--drop, 0%)) rotate(var(--rot, 0deg)); transition: transform 0.15s ease; }
+.hand-pick-fan li:first-child { margin-left: 0; }
+.hand-pick-fan li:hover { transform: translateY(calc(var(--drop, 0%) - 12%)) rotate(var(--rot, 0deg)); }
+.hand-pick-card { display: block; width: var(--card-w, 96px); aspect-ratio: 5 / 7; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; overflow: hidden; }
+.hand-pick-card > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hand-pick-card:focus-visible { outline: 2px solid var(--accent, #5b8cff); outline-offset: 2px; }
+.hand-pick-card.picked { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn), 0 0 18px var(--warn); transform: translateY(-14%); }
+.hand-pick-back { background: repeating-linear-gradient(45deg, #3a4357, #3a4357 6px, #2a3142 6px, #2a3142 12px); border-radius: 6px; }

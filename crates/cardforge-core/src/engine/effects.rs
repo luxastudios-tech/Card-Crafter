@@ -504,14 +504,26 @@ impl Runner<'_> {
                     Some("random") => Position::Random,
                     _ => Position::Top,
                 };
-                let by_controller = text(p.get("side")).as_deref() == Some("controller");
+                let side_of = text(p.get("side"));
                 for c in cards {
                     let Some(i) = self.s.instances.get(&c) else {
                         continue;
                     };
-                    let side = if by_controller { i.controller } else { i.owner };
+                    let side = match side_of.as_deref() {
+                        Some("controller") => i.controller,
+                        // The ability's controller: takes the card for them,
+                        // such as from an opponent's hand into theirs.
+                        Some("you") => ex.controller,
+                        _ => i.owner,
+                    };
                     if let Some(z) = self.zone_for(text(p.get("to")).as_deref(), side) {
                         self.put(c, z, pos);
+                        // A card moved to a player's own zone is theirs to use.
+                        if self.s.zones[z].owner == Some(side) {
+                            if let Some(i) = self.s.instances.get_mut(&c) {
+                                i.controller = side;
+                            }
+                        }
                     }
                 }
             }
@@ -589,6 +601,21 @@ impl Runner<'_> {
                     .unwrap_or(false);
                 for c in cards {
                     self.summon(c, text(p.get("to")).as_deref(), check, ex.controller);
+                }
+            }
+            "cardforge.play-card" => {
+                let pay = p.get("payCosts").and_then(|v| v.as_bool()).unwrap_or(false);
+                let to = text(p.get("to"));
+                for c in cards {
+                    let Some(owner) = self.s.instances.get(&c).map(|i| i.owner) else {
+                        continue;
+                    };
+                    let player = match text(p.get("playedBy")).as_deref() {
+                        Some("opponent") => self.opponent_of(ex.controller),
+                        Some("owner") => owner,
+                        _ => ex.controller,
+                    };
+                    self.play_by_effect(player, c, to.as_deref(), pay);
                 }
             }
             "cardforge.create-token" => {

@@ -16,6 +16,7 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   requirements: "Summoning requirements",
   elementCost: "Element cost",
   abilities: "Abilities",
+  cardSet: "Set",
 };
 
 /** Field kinds the card type editor offers. */
@@ -64,6 +65,8 @@ export function formatFieldValue(field: FieldDef, value: unknown, snap: SetupSna
       return many(value).map((v) => nameOf(snap.requirements, v)).join(", ");
     case "rarity":
       return nameOf(snap.rarities, value);
+    case "cardSet":
+      return nameOf(snap.cardSets, value);
     case "cost":
       return Object.entries(value as Record<string, number>)
         .map(([rid, n]) => `${n} ${nameOf(snap.resources, rid)}`)

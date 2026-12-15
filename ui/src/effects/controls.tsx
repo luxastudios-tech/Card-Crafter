@@ -324,7 +324,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         );
         break;
       case "choice":
-        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: o }))} disabled={disabled} onChange={setStr} />;
+        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: CHOICE_LABELS[`${param.key}.${o}`] ?? o }))} disabled={disabled} onChange={setStr} />;
         break;
       case "field":
         input = <Pick label={label} value={str} empty={empty} options={numberFieldOptions(snap)} disabled={disabled} onChange={setStr} />;
@@ -402,6 +402,16 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
 }
 
 /** Generated form for every parameter of an effect. */
+/** Plain words for some built-in effects' choices, by "param.option". */
+const CHOICE_LABELS: Record<string, string> = {
+  "playedBy.you": "Play as yourself",
+  "playedBy.opponent": "Play as your opponent",
+  "playedBy.owner": "Play as its owner",
+  "side.owner": "its owner's",
+  "side.controller": "its controller's",
+  "side.you": "yours (taken by you)",
+};
+
 export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {
   const shown = effect.params.filter((p) => !skip.includes(p.key));
   if (shown.length === 0) return null;
