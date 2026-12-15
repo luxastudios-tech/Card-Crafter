@@ -243,6 +243,12 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.mill", "Move top cards", "Moves the top cards of a zone of target players (default: their deck) to another zone (default: their discard zone), one at a time, such as milling.", Targets::Players, false, vec![
+            p("count", "Cards", Integer).def(json!(1)).min(0),
+            p("from", "From zone (default: deck)", Zone),
+            p("to", "To zone (default: discard)", Zone),
+        ]),
+        e("cardforge.reveal", "Reveal", "Shows target cards to every player: the log names them, even cards in a hand or a deck. They stay where they are.", Targets::Cards, false, vec![]),
         e("cardforge.protect", "Protect", "Protects target cards for a duration: they can't be targeted (chosen by a player or at random), can't be destroyed (by \"destroy\" or by state checks; sacrificing and moving still work), or take less damage. Damage protection lowers each hit by the amount (0: all of it), or as a shield prevents the next amount of damage and is then used up.", Targets::Cards, true, vec![
             p("protection", "Protection", Choice).def(json!("untargetable")).opts(&["untargetable", "indestructible", "preventDamage"]),
             p("from", "Against", Choice).def(json!("opponents")).opts(&["opponents", "anyone"]),

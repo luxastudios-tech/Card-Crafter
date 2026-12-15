@@ -124,6 +124,26 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
             return Err("a target prompt can be at most 200 characters".into());
         }
         filter(&t.filter)?;
+        for x in &t.filter.exclude {
+            if !earlier.contains(x.as_str()) {
+                return Err(format!(
+                    "target group \"{}\" leaves out \"{x}\", which is not an earlier target group",
+                    t.key
+                ));
+            }
+        }
+        if t.filter.top == Some(0) || t.filter.top.is_some_and(|n| n > 100) {
+            return Err(format!(
+                "target group \"{}\": \"only the top cards\" needs 1 to 100",
+                t.key
+            ));
+        }
+        if t.see && t.chooser != Chooser::Controller && t.chooser != Chooser::Opponent {
+            return Err(format!(
+                "target group \"{}\": only a player who chooses can see the cards",
+                t.key
+            ));
+        }
         if let Some(c) = &t.filter.condition {
             let scope = Scope {
                 keys: &earlier,

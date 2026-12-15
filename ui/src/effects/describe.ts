@@ -98,6 +98,8 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.tapped !== undefined) s = s.replace(/^(\S+ )/, `$1${f.tapped ? "tapped" : "untapped"} `);
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.excludeSelf) s += " other than this card";
+  if (f?.top) s += ` among the top ${f.top === 1 ? "card" : `${f.top} cards`}`;
+  if (f?.exclude?.length) s += ` not chosen for ${f.exclude.map((k) => `"${k}"`).join(" or ")}`;
   if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
   if (f?.condition) s += ` (only if ${conditionText(f.condition, ctx, refs)})`;
   return s;
@@ -352,6 +354,15 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
       return `negate ${whose} ${kind}ability this responds to${move}`;
     }
+    case "cardforge.mill": {
+      const n = typeof p.count === "object" ? v("count") : String(Number(p.count ?? 1));
+      const from = p.from ? zoneName(snap, String(p.from)) : "deck";
+      const to = p.to ? zoneName(snap, String(p.to)) : "discard pile";
+      const cards = n === "1" ? "the top card" : `the top ${n} cards`;
+      return playerVerb(t, `put ${cards} of your ${from} into your ${to}`, `puts ${cards} of their ${from} into their ${to}`);
+    }
+    case "cardforge.reveal":
+      return `reveal ${t}`;
     case "cardforge.protect": {
       const from = p.from === "anyone" ? "" : " by your opponents";
       const n = Number(p.amount ?? 0);

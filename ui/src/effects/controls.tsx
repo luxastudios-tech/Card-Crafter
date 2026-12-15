@@ -162,6 +162,23 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         disabled={disabled}
         onChange={(v) => set({ faceDown: v === "" ? undefined : v === "down" })}
       />
+      <label>
+        Only the top
+        <input
+          className="narrow"
+          type="number"
+          min={1}
+          max={100}
+          value={value.top ?? ""}
+          disabled={disabled}
+          placeholder="All"
+          aria-label="Only the top cards of the zone"
+          onChange={(e) => {
+            const n = Math.trunc(Number(e.target.value));
+            set({ top: e.target.value === "" || !n || n < 1 ? undefined : Math.min(n, 100) });
+          }}
+        />
+      </label>
       {allowSelf && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />

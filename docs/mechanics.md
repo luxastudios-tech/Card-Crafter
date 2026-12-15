@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-seven official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -146,10 +146,30 @@ Twenty-five official effects, each described by the same kind of manifest a cust
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Looking at and searching zones
+
+Three target settings let abilities work with decks and other hidden zones. They combine with every other filter part.
+
+- **Only the top N** (`filter.top`): only the top N cards of the zone match (index 0 is the top). "The top card of your deck" is `{"zone": "deck", "owner": "self", "top": 1}`.
+- **The player choosing sees the cards** (`see` on the target group): the chooser's view names the offered cards even in a zone they may not see, such as their deck. Nobody else sees them, and face-down cards another player controls stay hidden. Only for groups a player chooses (not random or "all that match").
+- **Leave out cards chosen for** (`filter.exclude`, earlier group keys): "the rest". "All that match" groups are looked up again when the ability resolves, before any step runs, so the rest is still known when the chosen card moves.
+
+Examples:
+
+| Card text | Built as |
+| --- | --- |
+| Search your deck for a Unit, put it in your hand, then shuffle | group `found` (deck, yours, Unit, **sees**) → move `found` to hand, shuffle deck |
+| Look at the top 3 cards of your deck; put one in your hand and the rest on the bottom | group `pick` (deck, yours, **top 3**, sees, 1) and group `rest` (all that match, deck, yours, top 3, **leave out `pick`**) → move `pick` to hand, move `rest` to deck bottom |
+| Each opponent puts the top 2 cards of their deck into their discard pile | `cardforge.mill` with count 2 on `opponent` |
+| Reveal the top card of your deck; if it is a Spell, draw it | group `top` (all that match, top 1) → reveal `top`, then an "if" on `top` |
+
+`cardforge.reveal` writes "Player N revealed X, Y." into every player's log (the `cardsRevealed` event is never hidden). The cards stay where they are. Like every choice, searching happens while the ability is prepared, before it goes on the stack; a card that leaves the top before it resolves is dropped like any target that no longer qualifies. There is no "put them back in any order" choice yet; the rest keep their order.
 
 ## Protection
 

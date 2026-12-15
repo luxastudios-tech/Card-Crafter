@@ -235,6 +235,10 @@ pub struct PendingChoice {
     /// `options` is empty then, and picks are indexes into `labels`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
+    /// The chooser sees the offered cards even where they may not see the
+    /// zone (searching a deck).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub see: bool,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -760,6 +764,13 @@ pub enum Event {
         card_id: Option<String>,
         player: usize,
         to: ZoneRef,
+    },
+    /// Cards shown to every player (`cardforge.reveal`). Never hidden.
+    #[serde(rename_all = "camelCase")]
+    CardsRevealed {
+        player: usize,
+        cards: Vec<InstanceId>,
+        card_ids: Vec<String>,
     },
     #[serde(rename_all = "camelCase")]
     ChoiceRequested { player: usize, prompt: String },

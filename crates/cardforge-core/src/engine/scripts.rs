@@ -830,6 +830,20 @@ fn build_api(
                 None,
             ))
         }),
+        ("mill", "cardforge.mill", |lua, a| {
+            let mut p = table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?;
+            if let Some(c) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("count".into(), lua.from_value(c.clone())?);
+            }
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
+        }),
+        ("reveal", "cardforge.reveal", |_, a| {
+            Ok((cards(a)?, Map::new(), None))
+        }),
         ("protect", "cardforge.protect", |lua, a| {
             Ok((
                 cards(a)?,

@@ -127,6 +127,18 @@ impl Eval<'_> {
             })
             && f.tapped.is_none_or(|t| inst.tapped == t)
             && f.face_down.is_none_or(|d| inst.face_down == d)
+            && f.top.is_none_or(|n| {
+                zone.cards
+                    .iter()
+                    .position(|c| *c == inst.id)
+                    .is_some_and(|k| k < n as usize)
+            })
+            && f.exclude.iter().all(|key| {
+                self.ctx
+                    .targets
+                    .and_then(|t| t.get(key))
+                    .is_none_or(|list| !list.contains(&TargetValue::Card { instance: inst.id }))
+            })
             && f.condition
                 .as_ref()
                 .is_none_or(|c| self.candidate_meets(inst, c))

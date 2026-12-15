@@ -459,6 +459,10 @@ export interface CardFilter {
   faceDown?: boolean;
   /** "Only if": each card must also meet this; "candidate" names the card, "this" the ability's card. */
   condition?: Condition;
+  /** Only the top N cards of the zone. */
+  top?: number;
+  /** Leave out cards chosen for these earlier target groups. */
+  exclude?: string[];
 }
 
 export interface TargetSpec {
@@ -469,6 +473,8 @@ export interface TargetSpec {
   count?: { min: number; max: number };
   chooser?: "controller" | "opponent" | "random" | "all";
   prompt?: string;
+  /** The chooser sees the cards offered, even in a deck or another hidden zone. */
+  see?: boolean;
 }
 
 export type Step =

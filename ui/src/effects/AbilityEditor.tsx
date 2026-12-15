@@ -240,6 +240,24 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
             <>
               <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} onChange={(filter) => set(i, { ...t, filter })} />
               <OnlyIfEditor value={t} earlier={value.slice(0, i)} snap={snap} ctx={ctx} disabled={disabled} onChange={(next) => set(i, next)} />
+              {value.slice(0, i).some((x) => x.kind !== "player") && (
+                <Pick
+                  label="Leave out cards chosen for"
+                  value={t.filter?.exclude?.[0] ?? ""}
+                  empty="Nothing"
+                  options={value
+                    .slice(0, i)
+                    .filter((x) => x.kind !== "player")
+                    .map((x) => ({ value: x.key, label: `Target "${x.key}"` }))}
+                  disabled={disabled}
+                  onChange={(k) => {
+                    const filter = { ...(t.filter ?? {}) };
+                    if (k) filter.exclude = [k];
+                    else delete filter.exclude;
+                    set(i, { ...t, filter });
+                  }}
+                />
+              )}
               {t.chooser !== "all" && !ongoing && (
                 <div className="row wrap">
                   <Num label="At least" value={t.count?.min ?? 1} min={0} max={20} disabled={disabled} onChange={(min) => set(i, { ...t, count: { min, max: Math.max(min, t.count?.max ?? 1) } })} />
@@ -247,6 +265,12 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
                 </div>
               )}
             </>
+          )}
+          {t.kind !== "player" && t.chooser !== "all" && t.chooser !== "random" && !ongoing && (
+            <label className="check">
+              <input type="checkbox" checked={!!t.see} disabled={disabled} onChange={(e) => set(i, { ...t, see: e.target.checked || undefined })} />
+              The player choosing sees the cards (searching a deck, looking at the top cards)
+            </label>
           )}
           {t.chooser !== "all" && t.chooser !== "random" && !ongoing && (
             <label>

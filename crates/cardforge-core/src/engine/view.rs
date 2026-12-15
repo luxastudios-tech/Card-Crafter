@@ -369,7 +369,10 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .iter()
                         .map(|(k, v)| TargetView {
                             key: k.clone(),
-                            values: v.iter().map(|t| option_view(def, s, t, viewer)).collect(),
+                            values: v
+                                .iter()
+                                .map(|t| option_view(def, s, t, viewer, false))
+                                .collect(),
                         })
                         .collect(),
                     responds_to: e.responds_to,
@@ -388,7 +391,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 if c.labels.is_empty() {
                     c.options
                         .iter()
-                        .map(|t| option_view(def, s, t, viewer))
+                        .map(|t| option_view(def, s, t, viewer, c.see))
                         .collect()
                 } else {
                     c.labels
@@ -448,14 +451,23 @@ fn knows_face_down(viewer: Viewer, controller: Option<usize>) -> bool {
     }
 }
 
-fn option_view(def: &GameDef, s: &MatchState, t: &TargetValue, viewer: Viewer) -> OptionView {
+fn option_view(
+    def: &GameDef,
+    s: &MatchState,
+    t: &TargetValue,
+    viewer: Viewer,
+    see: bool,
+) -> OptionView {
     match t {
         TargetValue::Player { player } => OptionView::Player { player: *player },
         TargetValue::Card { instance } => {
             let card = s
                 .instances
                 .get(instance)
-                .filter(|_| visible(def, s, *instance, viewer))
+                .filter(|i| {
+                    visible(def, s, *instance, viewer)
+                        || (see && (!i.face_down || knows_face_down(viewer, Some(i.controller))))
+                })
                 .map(|i| i.card_id.clone());
             OptionView::Card {
                 instance: *instance,
@@ -982,6 +994,18 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             card(card_id),
             def.zone_name(&to.zone)
         ),
+        Event::CardsRevealed {
+            player: p,
+            card_ids,
+            ..
+        } => {
+            let names: Vec<String> = card_ids.iter().map(|c| def.card_name(c)).collect();
+            if names.is_empty() {
+                format!("{} revealed nothing.", player(*p))
+            } else {
+                format!("{} revealed {}.", player(*p), names.join(", "))
+            }
+        }
         Event::ChoiceRequested { player: p, prompt } => {
             format!("{} must choose: {prompt}", player(*p))
         }

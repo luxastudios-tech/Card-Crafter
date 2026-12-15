@@ -1549,6 +1549,8 @@ impl Speed {
     }
 }
 
+// The condition variant holds a whole condition tree; win rules are few.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WinCondition {

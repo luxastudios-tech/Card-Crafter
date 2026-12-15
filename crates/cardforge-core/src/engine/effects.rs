@@ -772,6 +772,42 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.mill" => {
+                let count = int(p.get("count")).clamp(0, 100) as usize;
+                let from = text(p.get("from")).unwrap_or_else(|| self.def.deck_zone.clone());
+                for pl in players {
+                    let Some(src) = self.zone_index(&from, Some(pl)) else {
+                        continue;
+                    };
+                    let dest = match text(p.get("to")) {
+                        Some(z) => self.zone_index(&z, Some(pl)),
+                        None => self.discard_zone(pl).ok(),
+                    };
+                    let Some(dest) = dest.filter(|d| *d != src) else {
+                        continue;
+                    };
+                    for _ in 0..count {
+                        let Some(&id) = self.s.zones[src].cards.first() else {
+                            break;
+                        };
+                        self.put(id, dest, Position::Top);
+                    }
+                }
+            }
+            "cardforge.reveal" => {
+                let card_ids: Vec<String> = cards
+                    .iter()
+                    .filter_map(|c| self.s.instances.get(c).map(|i| i.card_id.clone()))
+                    .collect();
+                if card_ids.is_empty() {
+                    return;
+                }
+                self.emit(Event::CardsRevealed {
+                    player: ex.controller,
+                    cards: cards.clone(),
+                    card_ids,
+                });
+            }
             "cardforge.protect" => {
                 let protection = match text(p.get("protection")).as_deref() {
                     Some("indestructible") => Protection::Indestructible,

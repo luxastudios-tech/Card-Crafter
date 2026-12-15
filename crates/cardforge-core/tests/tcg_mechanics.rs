@@ -412,3 +412,157 @@ fn zap(w: &World, amount: i64) -> String {
         }]}),
     )
 }
+
+fn choice_names(g: &Game, p: usize) -> Vec<Option<String>> {
+    g.view(Viewer::Player(p))
+        .unwrap()
+        .choice
+        .map(|c| {
+            c.options
+                .into_iter()
+                .map(|o| match o {
+                    view::OptionView::Card { name, .. } => name,
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn searching_a_deck_lets_only_the_chooser_see_it() {
+    let w = World::new();
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let tutor = w.card(
+        &w.spell,
+        "Tutor",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "t", "trigger": {"event": "played"},
+            "targets": [{"key": "found", "see": true, "filter": {"zone": "deck", "owner": "self", "cardTypeId": w.unit}}],
+            "steps": [
+                {"do": "effect", "effect": "cardforge.move", "params": {"to": "hand"}, "target": "found"},
+                {"do": "effect", "effect": "cardforge.shuffle", "params": {"zone": "deck"}}
+            ]
+        }]}),
+    );
+    let mut g = w.game(
+        &[(&tutor, 1), (&grunt, 2), (&zap(&w, 1), 2)],
+        &[(&grunt, 1)],
+    );
+    let t = fetch(&mut g, 0, &tutor, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    let names = choice_names(&g, 0);
+    assert_eq!(
+        names,
+        vec![Some("Grunt".to_string()); 2],
+        "only units, named"
+    );
+    assert!(g
+        .view(Viewer::Player(1))
+        .unwrap()
+        .choice
+        .unwrap()
+        .options
+        .is_empty());
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 1);
+    assert_eq!(zone(&g, "deck", 0).cards.len(), 3);
+}
+
+#[test]
+fn look_at_the_top_cards_take_one_and_put_the_rest_on_the_bottom() {
+    let w = World::new();
+    let a = w.card(&w.unit, "A", json!({"health": 1}));
+    let seer = w.card(
+        &w.spell,
+        "Seer",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [
+                {"key": "pick", "see": true, "count": {"min": 1, "max": 1}, "filter": {"zone": "deck", "owner": "self", "top": 3}},
+                {"key": "rest", "chooser": "all", "count": {"min": 0, "max": 20}, "filter": {"zone": "deck", "owner": "self", "top": 3, "exclude": ["pick"]}}
+            ],
+            "steps": [
+                {"do": "effect", "effect": "cardforge.move", "params": {"to": "hand"}, "target": "pick"},
+                {"do": "effect", "effect": "cardforge.move", "params": {"to": "deck", "position": "bottom"}, "target": "rest"}
+            ]
+        }]}),
+    );
+    let mut g = w.game(&[(&seer, 1), (&a, 6)], &[(&a, 1)]);
+    let s = fetch(&mut g, 0, &seer, "hand");
+    let top3: Vec<InstanceId> = zone(&g, "deck", 0).cards[..3].to_vec();
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!(choice_names(&g, 0).len(), 3, "only the top 3 are offered");
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    let deck = &zone(&g, "deck", 0).cards;
+    assert_eq!(deck.len(), 5);
+    assert!(zone(&g, "hand", 0).cards.contains(&top3[1]));
+    assert_eq!(
+        &deck[3..],
+        &[top3[0], top3[2]],
+        "the rest went to the bottom"
+    );
+}
+
+#[test]
+fn milling_and_revealing() {
+    let w = World::new();
+    let a = w.card(&w.unit, "A", json!({"health": 1}));
+    let mill = w.card(
+        &w.spell,
+        "Mill",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "m", "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.mill", "params": {"count": 2}, "target": "opponent"}]
+        }]}),
+    );
+    let peek = w.card(
+        &w.spell,
+        "Peek",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "p", "trigger": {"event": "played"},
+            "targets": [{"key": "top", "chooser": "all", "count": {"min": 0, "max": 1}, "filter": {"zone": "deck", "owner": "self", "top": 1}}],
+            "steps": [{"do": "effect", "effect": "cardforge.reveal", "target": "top"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&mill, 1), (&peek, 1), (&a, 2)], &[(&a, 5)]);
+    let m = fetch(&mut g, 0, &mill, "hand");
+    g.apply(0, Command::play(m, None)).unwrap();
+    assert_eq!(zone(&g, "deck", 1).cards.len(), 3);
+    assert_eq!(zone(&g, "grave", 1).cards.len(), 2);
+    let p = fetch(&mut g, 0, &peek, "hand");
+    g.apply(0, Command::play(p, None)).unwrap();
+    let theirs = g.view(Viewer::Player(1)).unwrap();
+    assert!(
+        theirs.log.iter().any(|l| l.text == "Player 1 revealed A."),
+        "{:?}",
+        theirs.log.iter().map(|l| &l.text).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn search_settings_are_validated() {
+    let w = World::new();
+    let bad = |targets: Value| {
+        cards::save(
+            &w.p,
+            CardInput::values_only(
+                None,
+                w.spell.clone(),
+                "Bad".into(),
+                json!({"abilities": [{"id": "b", "trigger": {"event": "played"}, "targets": targets,
+                    "steps": [{"do": "effect", "effect": "cardforge.reveal", "target": "x"}]}]})
+                .as_object()
+                .cloned()
+                .unwrap(),
+            ),
+        )
+        .unwrap_err()
+        .to_string()
+    };
+    assert!(bad(json!([{"key": "x", "filter": {"exclude": ["nope"]}}]))
+        .contains("not an earlier target group"));
+    assert!(bad(json!([{"key": "x", "filter": {"top": 0}}])).contains("1 to 100"));
+    assert!(bad(json!([{"key": "x", "chooser": "all", "see": true}]))
+        .contains("only a player who chooses"));
+}

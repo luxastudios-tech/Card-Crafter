@@ -1070,6 +1070,7 @@ impl Runner<'_> {
             max: 1,
             key: MULLIGAN_KEY.into(),
             labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
+            see: false,
         });
         self.emit(Event::ChoiceRequested {
             player: m.player,

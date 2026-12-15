@@ -227,6 +227,13 @@ pub struct CardFilter {
     /// Flying cannot pick a defender with Flying).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<Box<Condition>>,
+    /// Only the top N cards of the zone (index 0 is the top), such as
+    /// "look at the top 3 cards of your deck".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top: Option<u32>,
+    /// Leave out cards chosen for these earlier target groups ("the rest").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -306,6 +313,10 @@ pub struct TargetSpec {
     pub chooser: Chooser,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt: String,
+    /// The chooser sees the cards offered, even in zones they may not see
+    /// (searching a deck, looking at the top cards). Nobody else does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub see: bool,
 }
 
 /// Names a step can use for what it acts on, besides target keys.

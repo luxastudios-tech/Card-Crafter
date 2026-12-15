@@ -492,6 +492,7 @@ impl Runner<'_> {
                         max: max as u32,
                         key: spec.key.clone(),
                         labels: vec![],
+                        see: spec.see,
                     });
                     self.s.building = Some(e);
                     self.emit(Event::ChoiceRequested { player, prompt });
@@ -630,6 +631,7 @@ impl Runner<'_> {
             max: 1,
             key,
             labels,
+            see: false,
         });
         self.s.building = Some(e);
         self.emit(Event::ChoiceRequested { player, prompt });
