@@ -53,6 +53,8 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "phaseStarts", label: "At the start of a phase" },
   { value: "valueChanged", label: "When a card's value changes" },
   { value: "counterChanged", label: "When counters on a card change" },
+  { value: "dealsDamage", label: "When a card deals damage" },
+  { value: "damaged", label: "When a card is dealt damage" },
   { value: "resourceChanged", label: "When a resource changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
@@ -77,6 +79,8 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "valueChanged":
       return { event, field: numberFieldOptions(snap)[0]?.value ?? "", source: { who: "this" } };
     case "counterChanged":
+    case "dealsDamage":
+    case "damaged":
       return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
@@ -153,6 +157,27 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
           <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
         </>
       );
+      break;
+    case "dealsDamage":
+      extra = (
+        <>
+          <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
+          <Pick
+            label="To"
+            value={value.to ?? "any"}
+            options={[
+              { value: "any", label: "A card or a player" },
+              { value: "cards", label: "A card" },
+              { value: "players", label: "A player" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...value, to: v === "any" ? undefined : (v as "cards" | "players") })}
+          />
+        </>
+      );
+      break;
+    case "damaged":
+      extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
       break;
     case "counterChanged":
       extra = (

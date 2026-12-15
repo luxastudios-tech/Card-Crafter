@@ -68,6 +68,28 @@ fn text(v: Option<&Value>) -> Option<String> {
 }
 
 impl Runner<'_> {
+    fn emit_damage(
+        &mut self,
+        source: Option<InstanceId>,
+        card: Option<InstanceId>,
+        player: Option<usize>,
+        amount: i64,
+    ) {
+        let id_of = |r: &Self, i: Option<InstanceId>| {
+            i.and_then(|i| r.s.instances.get(&i))
+                .map(|x| x.card_id.clone())
+        };
+        let (source_card_id, card_id) = (id_of(self, source), id_of(self, card));
+        self.emit(Event::Damaged {
+            source,
+            source_card_id,
+            instance: card,
+            card_id,
+            player,
+            amount,
+        });
+    }
+
     /// A prompt asked inside "for each" names the target it is about.
     fn each_prompt(&self, prompt: String, ex: &Exec) -> String {
         match &ex.each {
@@ -512,6 +534,9 @@ impl Runner<'_> {
                             };
                             if delta != 0 {
                                 self.change_base(*c, &f, delta, cap);
+                                if !heal {
+                                    self.emit_damage(ex.source, Some(*c), None, -delta);
+                                }
                             }
                         }
                     }
@@ -525,6 +550,9 @@ impl Runner<'_> {
                         for pl in &players {
                             let have = self.s.players[*pl].resources.get(&r).copied().unwrap_or(0);
                             self.set_resource(*pl, &r, have.saturating_add(delta));
+                            if !heal && delta != 0 {
+                                self.emit_damage(ex.source, None, Some(*pl), -delta);
+                            }
                         }
                     }
                     None if !players.is_empty() => {

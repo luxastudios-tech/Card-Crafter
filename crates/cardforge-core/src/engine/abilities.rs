@@ -376,6 +376,44 @@ impl Runner<'_> {
                 }
             }
             (
+                Trigger::DealsDamage { source, to },
+                Event::Damaged {
+                    source: Some(src),
+                    instance,
+                    player,
+                    ..
+                },
+            ) => {
+                let kind_fits = match to {
+                    DamageTo::Any => true,
+                    DamageTo::Cards => instance.is_some(),
+                    DamageTo::Players => player.is_some(),
+                };
+                if kind_fits && self.source_matches(holder, source, *src) {
+                    let who = player.or_else(|| {
+                        instance
+                            .and_then(|i| self.s.instances.get(&i))
+                            .map(|x| x.controller)
+                    });
+                    about = Some((*instance, who));
+                }
+            }
+            (
+                Trigger::Damaged { source },
+                Event::Damaged {
+                    source: src,
+                    instance: Some(i),
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    let who = src
+                        .and_then(|s| self.s.instances.get(&s))
+                        .map(|x| x.controller);
+                    about = Some((*src, who));
+                }
+            }
+            (
                 Trigger::ResourceChanged { resource_id, whose },
                 Event::ResourceChanged {
                     player, resource, ..

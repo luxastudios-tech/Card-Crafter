@@ -177,6 +177,10 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       const how = t.added === true ? "are put on" : t.added === false ? "are removed from" : "change on";
       return `When ${what} ${how} ${sourceText(t.source, ctx)}`;
     }
+    case "dealsDamage":
+      return `When ${sourceText(t.source, ctx)} deals damage${t.to === "cards" ? " to a card" : t.to === "players" ? " to a player" : ""}`;
+    case "damaged":
+      return `When ${sourceText(t.source, ctx)} is dealt damage`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":

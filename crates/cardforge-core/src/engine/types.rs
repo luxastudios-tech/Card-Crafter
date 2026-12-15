@@ -784,6 +784,17 @@ pub enum Event {
         ability: String,
         reason: String,
     },
+    /// "Deal damage" hit a card or a player (after weakness, resistance
+    /// and prevention), from `source` when a card dealt it.
+    #[serde(rename_all = "camelCase")]
+    Damaged {
+        source: Option<InstanceId>,
+        source_card_id: Option<String>,
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        player: Option<usize>,
+        amount: i64,
+    },
     #[serde(rename_all = "camelCase")]
     CounterChanged {
         instance: Option<InstanceId>,

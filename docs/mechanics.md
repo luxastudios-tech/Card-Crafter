@@ -23,7 +23,7 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
@@ -205,6 +205,11 @@ An activated ability over its limit is refused with the reason, and the player's
 - **Counters as a number**: any number setting can be `{"$counters": "growth", "of": "this"}` (the editor's **From: Counters on a card**), the number of those counters on that card. An ongoing *modify a value* of Power by the counters on this card makes each "growth" counter a +1 Power counter, and it follows the counters as they come and go. A card type's innate ability does this for every card of the type.
 - **Condition** `counters`: a card has at least / at most / exactly N counters of a name.
 - **Trigger** `counterChanged`: counters of a name (or any) are put on or removed from a card (this card, yours, an opponent's, any; by type, element, keyword).
+
+**Damage triggers.** "Deal damage" logs a `Damaged` event for each card or player it hits (after weakness, resistance and prevention; nothing when all of it was prevented), naming the card that dealt it.
+
+- **Trigger** `dealsDamage`: a card (this card by default, or yours, an opponent's, any) deals damage, to a card, a player or either (`to`). `trigger` is the damaged card.
+- **Trigger** `damaged`: a card is dealt damage. `trigger` is the card that dealt it (when a card did), so "deal 1 damage to `trigger`" strikes back.
 
 Example: "When the third growth counter is put on this card, draw a card" is the trigger *counters put on, growth*, with the condition *this card has at least 3 growth counters*. Counters are removed when a card changes zone, like every other change.
 

@@ -1308,3 +1308,56 @@ fn you_may_inside_if_and_for_each_is_asked_while_resolving() {
     let tapped = |id| g.state().instances[&id].tapped;
     assert!(tapped(a) != tapped(b), "one tapped, one left");
 }
+
+#[test]
+fn abilities_trigger_on_dealing_and_being_dealt_damage() {
+    let w = World::new();
+    let zap = zap(&w, 2);
+    // When dealt damage: its controller's opponent (the attacker's side) loses 1 Life.
+    let thorns = ability_card(
+        &w,
+        &w.unit,
+        "Thorns",
+        json!({"health": 9}),
+        json!([{"id": "t", "trigger": {"event": "damaged"},
+               "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 1, "resource": w.life}, "target": "opponent"}]}]),
+    );
+    // Whenever one of your cards deals damage to a card: gain 1 Mana.
+    let fan = ability_card(
+        &w,
+        &w.unit,
+        "Fan",
+        json!({"health": 1}),
+        json!([{"id": "f", "trigger": {"event": "dealsDamage", "source": {"who": "mine"}, "to": "cards"},
+               "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "params": {"amount": 1, "resource": w.mana}, "target": "controller"}]}]),
+    );
+    let mut g = w.game(&[(&zap, 2), (&fan, 1)], &[(&thorns, 1)]);
+    let t = fetch(&mut g, 1, &thorns, "field");
+    fetch(&mut g, 0, &fan, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(num(&g, t, "health"), 7);
+    assert_eq!(res(&g, 0, &w.life), 19, "Thorns struck back");
+    assert_eq!(
+        res(&g, 0, &w.mana),
+        10,
+        "paid 1 for Zap, got 1 back from Fan"
+    );
+    assert!(g
+        .state()
+        .log
+        .iter()
+        .any(|e| matches!(&e.event, Event::Damaged { amount: 2, .. })));
+    let text: Vec<String> = g
+        .view(Viewer::Player(0))
+        .unwrap()
+        .log
+        .iter()
+        .map(|l| l.text.clone())
+        .collect();
+    assert!(
+        text.iter()
+            .any(|t| t.contains("Zap dealt 2 damage to Thorns")),
+        "{text:?}"
+    );
+}

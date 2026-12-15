@@ -445,6 +445,10 @@ export type Trigger =
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
   | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
+  /** A card deals damage with "deal damage" (to cards, players or either); "trigger" is the damaged card. */
+  | { event: "dealsDamage"; source?: SourceFilter; to?: "any" | "cards" | "players" }
+  /** A card is dealt damage; "trigger" is the card that dealt it. */
+  | { event: "damaged"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
