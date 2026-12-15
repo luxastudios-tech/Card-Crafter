@@ -154,6 +154,16 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
+## Counters
+
+`cardforge.counter` puts named counters on cards or removes them. Three more pieces make counters part of the game rather than just marks:
+
+- **Counters as a number**: any number setting can be `{"$counters": "growth", "of": "this"}` (the editor's **From: Counters on a card**), the number of those counters on that card. An ongoing *modify a value* of Power by the counters on this card makes each "growth" counter a +1 Power counter, and it follows the counters as they come and go. A card type's innate ability does this for every card of the type.
+- **Condition** `counters`: a card has at least / at most / exactly N counters of a name.
+- **Trigger** `counterChanged`: counters of a name (or any) are put on or removed from a card (this card, yours, an opponent's, any; by type, element, keyword).
+
+Example: "When the third growth counter is put on this card, draw a card" is the trigger *counters put on, growth*, with the condition *this card has at least 3 growth counters*. Counters are removed when a card changes zone, like every other change.
+
 ## Instead (replacement)
 
 `cardforge.replace` changes a move before it happens, rather than reacting after it ("when this is destroyed" triggers still need the card to be destroyed). It watches for one kind of move:

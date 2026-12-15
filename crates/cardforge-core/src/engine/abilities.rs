@@ -326,6 +326,27 @@ impl Runner<'_> {
                 }
             }
             (
+                Trigger::CounterChanged {
+                    name,
+                    added,
+                    source,
+                },
+                Event::CounterChanged {
+                    instance: Some(i),
+                    name: n,
+                    from,
+                    to,
+                    ..
+                },
+            ) => {
+                let fits = (name.is_empty() || name == n)
+                    && added.is_none_or(|a| a == (to > from))
+                    && self.source_matches(holder, source, *i);
+                if fits {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
                 Trigger::ResourceChanged { resource_id, whose },
                 Event::ResourceChanged {
                     player, resource, ..

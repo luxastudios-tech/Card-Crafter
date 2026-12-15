@@ -57,6 +57,10 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
       const of = typeof o.of === "string" ? o.of : "this";
       return `${possessive(refText(of, ctx, refs))} ${fieldLabel(ctx.snap, o.$field)}`;
     }
+    if (typeof o.$counters === "string") {
+      const of = typeof o.of === "string" ? o.of : "this";
+      return `the number of ${o.$counters} counters on ${refText(of, ctx, refs)}`;
+    }
   }
   return v === undefined || v === null ? "?" : String(v);
 }
@@ -168,6 +172,11 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} ${phaseName(snap, t.phase)} phase`;
     case "valueChanged":
       return `When ${possessive(sourceText(t.source, ctx))} ${fieldLabel(snap, t.field)} changes`;
+    case "counterChanged": {
+      const what = t.name ? `${t.name} counters` : "counters";
+      const how = t.added === true ? "are put on" : t.added === false ? "are removed from" : "change on";
+      return `When ${what} ${how} ${sourceText(t.source, ctx)}`;
+    }
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":
@@ -212,6 +221,8 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return c.owner === "opponent" ? "it is your opponent's turn" : c.owner === "any" ? "it is anyone's turn" : "it is your turn";
     case "phaseIs":
       return `it is the ${phaseName(snap, c.phase)} phase`;
+    case "counters":
+      return `${subj(c.subject)} has ${comparison(c.comparison, c.count)} ${c.name} counters`;
     case "cardState": {
       const word = c.state === "tapped" ? (c.value === false ? "untapped" : "tapped") : c.value === false ? "face up" : "face down";
       return `${subj(c.subject)} is ${word}`;

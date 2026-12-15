@@ -426,6 +426,15 @@ pub enum Condition {
     PhaseIs {
         phase: String,
     },
+    /// How many named counters a card has.
+    Counters {
+        #[serde(default = "this_ref")]
+        subject: String,
+        name: String,
+        #[serde(default)]
+        comparison: Comparison,
+        count: i64,
+    },
     /// A card is tapped or face down (or, with `value: false`, is not).
     CardState {
         #[serde(default = "this_ref")]

@@ -236,7 +236,7 @@ export function forgetCardOptions() {
 }
 
 /** Where a value comes from: a fixed value, a keyword value or a card's value. */
-type ValueMode = "fixed" | "param" | "field";
+type ValueMode = "fixed" | "param" | "field" | "counters";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -251,6 +251,7 @@ function modeOf(v: unknown): ValueMode {
   if (v && typeof v === "object" && !Array.isArray(v)) {
     if ("$param" in v) return "param";
     if ("$field" in v) return "field";
+    if ("$counters" in v) return "counters";
   }
   return "fixed";
 }
@@ -274,6 +275,17 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         disabled={disabled}
         onChange={(k) => onChange({ $param: k })}
       />
+    );
+  } else if (mode === "counters") {
+    const o = value as { $counters: string; of?: string };
+    input = (
+      <>
+        <Pick label={`${label}: card`} value={o.of ?? "this"} options={scope.cardRefs} disabled={disabled} onChange={(of) => onChange({ ...o, of })} />
+        <label>
+          {label}: counter name
+          <input className="narrow" value={o.$counters} maxLength={40} disabled={disabled} onChange={(e) => onChange({ ...o, $counters: e.target.value })} />
+        </label>
+      </>
     );
   } else if (mode === "field") {
     const o = value as { $field: string; of?: string };
@@ -387,12 +399,14 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
               const m = e.target.value as ValueMode;
               if (m === "fixed") onChange(param.default);
               else if (m === "param") onChange({ $param: kwNumber[0]?.key ?? "" });
+              else if (m === "counters") onChange({ $counters: "counter", of: "this" });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
             <option value="fixed">A fixed value</option>
             {kwNumber.length > 0 && <option value="param">The keyword&apos;s value</option>}
             <option value="field">A card&apos;s value</option>
+            {param.kind !== "text" && <option value="counters">Counters on a card</option>}
           </select>
         </label>
       )}

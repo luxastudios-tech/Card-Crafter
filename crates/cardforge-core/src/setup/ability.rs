@@ -126,6 +126,16 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// Counters on a card change; `name` empty: any counter. `added`:
+    /// only when counters are put on (true) or removed (false).
+    CounterChanged {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added: Option<bool>,
+        #[serde(default)]
+        source: SourceFilter,
+    },
     #[serde(rename_all = "camelCase")]
     ResourceChanged {
         resource_id: String,
@@ -164,7 +174,8 @@ impl Trigger {
             | Trigger::Drawn { source }
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
-            | Trigger::ValueChanged { source, .. } => Some(source),
+            | Trigger::ValueChanged { source, .. }
+            | Trigger::CounterChanged { source, .. } => Some(source),
             _ => None,
         }
     }
@@ -318,6 +329,10 @@ pub struct TargetSpec {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub see: bool,
 }
+
+/// A number parameter given as `{"$counters": "name", "of": "this"}`: how
+/// many counters of that name the card has.
+pub const COUNTERS_REF: &str = "$counters";
 
 /// Names a step can use for what it acts on, besides target keys.
 pub const REF_THIS: &str = "this";

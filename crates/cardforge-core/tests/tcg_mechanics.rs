@@ -676,3 +676,49 @@ fn replacement_sends_a_destroyed_card_elsewhere_or_keeps_it() {
     g.apply(0, Command::play(z, None)).unwrap();
     assert_eq!(zone_of(&g, t), "grave", "used up");
 }
+
+#[test]
+fn counters_change_stats_and_set_off_abilities() {
+    let w = World::new();
+    // Each "growth" counter gives +1 power; at 3 or more, draw a card.
+    let sprout = ability_card(
+        &w,
+        &w.unit,
+        "Sprout",
+        json!({"health": 2, "power": 1}),
+        json!([
+            {"id": "grow", "trigger": {"event": "ongoing"},
+             "steps": [{"do": "effect", "effect": "cardforge.modify-value", "params": {"field": "power", "amount": {"$counters": "growth", "of": "this"}}}]},
+            {"id": "bloom", "trigger": {"event": "counterChanged", "name": "growth", "added": true},
+             "condition": {"type": "counters", "name": "growth", "comparison": "atLeast", "count": 3},
+             "steps": [{"do": "effect", "effect": "cardforge.draw"}]}
+        ]),
+    );
+    let feed = w.card(
+        &w.spell,
+        "Feed",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "f", "trigger": {"event": "played"},
+            "targets": [{"key": "u", "filter": {"owner": "self", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "growth", "amount": 2}, "target": "u"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&sprout, 1), (&feed, 2), (&sprout, 3)], &[(&sprout, 1)]);
+    let s = fetch(&mut g, 0, &sprout, "field");
+    let f = fetch(&mut g, 0, &feed, "hand");
+    g.apply(0, Command::play(f, None)).unwrap();
+    assert_eq!(num(&g, s, "power"), 3);
+    assert_eq!(
+        zone(&g, "hand", 0).cards.len(),
+        0,
+        "2 counters: no draw yet"
+    );
+    let f = fetch(&mut g, 0, &feed, "hand");
+    g.apply(0, Command::play(f, None)).unwrap();
+    assert_eq!(num(&g, s, "power"), 5);
+    assert_eq!(
+        zone(&g, "hand", 0).cards.len(),
+        1,
+        "4 counters: drew a card"
+    );
+}

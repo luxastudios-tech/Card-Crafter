@@ -36,6 +36,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   turnOf: "Whose turn it is",
   phaseIs: "The current phase",
   cardState: "A card is tapped or face down",
+  counters: "Counters on a card",
   poolAtLeast: "Have at least an amount in an element pool",
   elementRelation: "Element interaction",
   placeOn: "Place on a card (evolution)",
@@ -47,7 +48,7 @@ const MODE_TYPES: Record<"requirement" | "ability" | "match", CondType[]> = {
   /** Game rules checked for each player (win conditions): no card, nothing paid. */
   match: ["all", "any", "not", "resourceAtLeast", "cardCount", "turnOf", "phaseIs", "poolAtLeast", "custom"],
   requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "custom"],
-  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
+  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "counters", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
 };
 
 export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition {
@@ -80,6 +81,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, phase: snap.rules.phases[0]?.id ?? "" };
     case "cardState":
       return { type, state: "tapped" };
+    case "counters":
+      return { type, name: "counter", comparison: "atLeast", count: 1 };
     case "poolAtLeast":
       return { type, elementId: snap.elements[0]?.id ?? "", amount: 1 };
     case "elementRelation":
@@ -250,6 +253,19 @@ export function ConditionEditor({
               onChange({ ...value, state: state as "tapped" | "faceDown", value: yes === "yes" ? undefined : false });
             }}
           />
+        </div>
+      );
+      break;
+    case "counters":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <label>
+            Counter name
+            <input className="narrow" value={value.name} maxLength={40} disabled={disabled} onChange={(e) => onChange({ ...value, name: e.target.value })} />
+          </label>
+          <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
+          <NumberInput label="Count" value={value.count} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, count: Math.max(0, n ?? 0) })} />
         </div>
       );
       break;

@@ -197,6 +197,20 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
+                Some(o) if o.contains_key(crate::setup::ability::COUNTERS_REF) => {
+                    let name = o
+                        .get(crate::setup::ability::COUNTERS_REF)
+                        .and_then(|f| f.as_str())
+                        .unwrap_or_default();
+                    let of = o.get("of").and_then(|f| f.as_str()).unwrap_or(REF_THIS);
+                    self.resolve_ref(of, ex)
+                        .iter()
+                        .find_map(|t| match t {
+                            TargetValue::Card { instance } => self.s.instances.get(instance),
+                            TargetValue::Player { .. } => None,
+                        })
+                        .map(|i| Value::from(i.counters.get(name).copied().unwrap_or(0)))
+                }
                 Some(o) if o.contains_key(ELEMENT_REF) => {
                     let of = o
                         .get(ELEMENT_REF)

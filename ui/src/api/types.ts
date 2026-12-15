@@ -441,6 +441,7 @@ export type Trigger =
   | { event: "turnEnds"; whose?: Owner }
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
+  | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
@@ -549,6 +550,7 @@ export type Condition =
   | { type: "turnOf"; owner: Owner }
   | { type: "phaseIs"; phase: string }
   | { type: "cardState"; subject?: string; state: "tapped" | "faceDown"; value?: boolean }
+  | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }

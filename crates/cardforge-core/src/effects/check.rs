@@ -264,6 +264,11 @@ fn trigger(t: &Trigger) -> Result<(), String> {
             }
         }
         Trigger::ResourceChanged { resource_id, .. } => need_uuid(resource_id, "resource")?,
+        Trigger::CounterChanged { name, .. } => {
+            if name.chars().count() > 40 {
+                return Err("a counter name can be at most 40 characters".into());
+            }
+        }
         _ => {}
     }
     if let Some(s) = t.source() {
@@ -445,6 +450,14 @@ fn validate_condition(
         }
         Condition::TurnOf { .. } => {}
         Condition::CardState { subject: s, .. } => subject(s)?,
+        Condition::Counters {
+            subject: s, name, ..
+        } => {
+            subject(s)?;
+            if name.trim().is_empty() || name.chars().count() > 40 {
+                return Err("a counter name needs 1 to 40 characters".into());
+            }
+        }
         Condition::PhaseIs { phase } => {
             if !is_slug(phase) {
                 return Err(format!("\"{phase}\" is not a phase key"));
@@ -723,6 +736,23 @@ fn param_value(
                 Err(format!("\"{of}\" does not name a card here"))
             };
         }
+        if let Some(name) = o.get(crate::setup::ability::COUNTERS_REF) {
+            if kind != ParamKind::Integer {
+                return Err("only numbers can be a number of counters".into());
+            }
+            if !name
+                .as_str()
+                .is_some_and(|n| !n.trim().is_empty() && n.chars().count() <= 40)
+            {
+                return Err("\"$counters\" needs a counter name".into());
+            }
+            let of = o.get("of").and_then(|x| x.as_str()).unwrap_or(REF_THIS);
+            return if scope.subject_ok(of, in_each) {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card here"))
+            };
+        }
         if let Some(field) = o.get("$field") {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
                 return Err("only numbers and text can come from a card's value".into());
@@ -864,6 +894,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
         Condition::ValueCompare { .. }
+        | Condition::Counters { .. }
         | Condition::CardState { .. }
         | Condition::TurnOf { .. }
         | Condition::ElementRelation { .. }

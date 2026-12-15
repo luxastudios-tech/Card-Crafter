@@ -52,6 +52,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "turnEnds", label: "At the end of a turn" },
   { value: "phaseStarts", label: "At the start of a phase" },
   { value: "valueChanged", label: "When a card's value changes" },
+  { value: "counterChanged", label: "When counters on a card change" },
   { value: "resourceChanged", label: "When a resource changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
@@ -75,6 +76,8 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
       return { event, phase: snap.rules.phases[0]?.id ?? "", whose: "self" };
     case "valueChanged":
       return { event, field: numberFieldOptions(snap)[0]?.value ?? "", source: { who: "this" } };
+    case "counterChanged":
+      return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
     case "activated":
@@ -147,6 +150,28 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       extra = (
         <>
           <Pick label="Value" value={value.field} options={numberFieldOptions(snap)} disabled={disabled} onChange={(field) => onChange({ ...value, field })} />
+          <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
+        </>
+      );
+      break;
+    case "counterChanged":
+      extra = (
+        <>
+          <label>
+            Counter name
+            <input className="narrow" value={value.name ?? ""} maxLength={40} placeholder="Any counter" disabled={disabled} onChange={(e) => onChange({ ...value, name: e.target.value || undefined })} />
+          </label>
+          <Pick
+            label="Change"
+            value={value.added === undefined ? "" : value.added ? "added" : "removed"}
+            empty="Added or removed"
+            options={[
+              { value: "added", label: "Put on" },
+              { value: "removed", label: "Removed" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...value, added: v === "" ? undefined : v === "added" })}
+          />
           <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
         </>
       );

@@ -321,6 +321,21 @@ impl Eval<'_> {
                 };
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
+            Condition::Counters {
+                subject,
+                name,
+                comparison,
+                count,
+            } => {
+                let ok = self.all_subjects(subject, |i| {
+                    compare(
+                        i.counters.get(name).copied().unwrap_or(0),
+                        *comparison,
+                        *count,
+                    )
+                });
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
             Condition::CardState {
                 subject,
                 state,
@@ -631,6 +646,16 @@ impl Eval<'_> {
                 Owner::Any => "any turn".into(),
             },
             Condition::PhaseIs { phase } => format!("the {} phase", self.def.phase_name(phase)),
+            Condition::Counters {
+                subject,
+                name,
+                comparison,
+                count,
+            } => format!(
+                "{} to have {} {count} {name} counters",
+                subj(subject),
+                cmp_words(*comparison)
+            ),
             Condition::CardState {
                 subject,
                 state,
