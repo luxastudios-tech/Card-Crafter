@@ -69,12 +69,14 @@ impl Runner<'_> {
             self.check_timing(player, Default::default())?;
         }
         let hand = self.zone_index(&self.def.hand_zone, Some(player));
+        let in_play = self.is_play_zone(inst.zone);
         if args.by_effect && self.is_play_zone(inst.zone) {
             return Err(EngineError::Invalid("it is already in play".into()));
         }
         if !args.by_effect
             && Some(inst.zone) != hand
             && super::leader_playable_from_start(self.def, &self.s, player) != Some(id)
+            && (in_play || inst.attached_to.is_some() || values::playable_here(&inst).is_none())
         {
             return Err(EngineError::Invalid(format!(
                 "only cards in your {} can be played",
@@ -261,6 +263,14 @@ impl Runner<'_> {
                 *self.s.players[player].plays_this_turn.entry(t).or_insert(0) += 1;
             }
         }
+        // Played from another zone through an effect that says where it
+        // goes afterwards (read before the move clears its changes).
+        let playable_after = self
+            .s
+            .instances
+            .get(&id)
+            .and_then(values::playable_here)
+            .flatten();
         self.move_card_as(
             id,
             plan.zone_index,
@@ -297,7 +307,7 @@ impl Runner<'_> {
             .as_ref()
             .and_then(|c| self.def.cards.get(c))
             .and_then(|c| self.def.after_play(c));
-        if let Some(zone) = after {
+        if let Some(zone) = playable_after.or(after) {
             // Resolves after the card's "when played" abilities, which are
             // put on the stack above it.
             let entry = StackEntry {
@@ -318,6 +328,7 @@ impl Runner<'_> {
                     steps: vec![],
                     tap_after: false,
                     text: String::new(),
+                    limit: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),

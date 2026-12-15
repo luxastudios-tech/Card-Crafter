@@ -317,6 +317,10 @@ pub struct KeywordData {
     /// type says (for example "Hidden: played face down").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_face: Option<PlayFace>,
+    /// Statuses: keywords in the same group replace each other when an
+    /// effect gives one ("asleep" and "confused" can't both apply).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub status_group: String,
 }
 
 // -------------------------------------------------------------- requirements
@@ -432,6 +436,15 @@ pub enum Condition {
     },
     PhaseIs {
         phase: String,
+    },
+    /// How many named counters a card has.
+    Counters {
+        #[serde(default = "this_ref")]
+        subject: String,
+        name: String,
+        #[serde(default)]
+        comparison: Comparison,
+        count: i64,
     },
     /// A card is tapped or face down (or, with `value: false`, is not).
     CardState {
@@ -551,6 +564,34 @@ pub struct GameRules {
     /// unlock cards, and build decks only from cards they have.
     #[serde(skip_serializing_if = "PackRules::is_default")]
     pub packs: PackRules,
+    /// What element interaction labels do to damage: when a card's ability
+    /// damages a card, each label between the source's elements and the
+    /// damaged card's elements changes the amount (weakness, resistance).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub element_damage: Vec<ElementDamage>,
+}
+
+/// One element interaction label's effect on damage.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ElementDamage {
+    /// The interaction label ("weak", "strong", "immune"...), any case.
+    pub label: String,
+    pub change: DamageChange,
+    /// Percent for `multiply` (200 doubles, 50 halves, rounded down), or
+    /// the amount for `add` and `subtract`.
+    #[serde(default)]
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageChange {
+    Multiply,
+    Add,
+    Subtract,
+    /// No damage at all.
+    Prevent,
 }
 
 /// Card packs. Off by default; a game that turns them on decides which
@@ -1317,6 +1358,7 @@ impl Default for GameRules {
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
             packs: PackRules::default(),
+            element_damage: vec![],
         }
     }
 }
@@ -1593,6 +1635,8 @@ impl Speed {
     }
 }
 
+// The condition variant holds a whole condition tree; win rules are few.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WinCondition {
