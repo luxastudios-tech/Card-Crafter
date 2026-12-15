@@ -7,7 +7,8 @@ import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
 import { ConditionEditor } from "./ConditionEditor";
 import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
-import { PaymentEditor } from "./PaymentEditor";
+import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
+import { RulesSection, RulesSections } from "./RulesSection";
 import { TableEditor } from "./TableEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
@@ -38,512 +39,530 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
   const autoKey = (oldKey: string, oldName: string, name: string, fallback: string) =>
     oldKey === slugify(oldName, fallback) || oldKey === "" ? slugify(name, fallback) : oldKey;
 
+  // Element costs only matter once the game has elements.
+  const showElementCosts = snap.elements.length > 0;
+  const sectionIds = ["players", "start", "turns", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table"];
+  const summaries = rulesSummaries(rules);
+
   return (
     <div className="stack">
       {!snap.rulesConfigured && <Notice kind="info">This project has no game rules yet. Fill these in, or add the demo content to start from an example.</Notice>}
 
-      <fieldset>
-        <legend>Players and turns</legend>
-        <div className="row wrap">
-          <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2 })} />
-          <NumberInput label="Starting hand" value={rules.setup.startingHand} min={0} disabled={disabled} onChange={(v) => set({ setup: { ...rules.setup, startingHand: v ?? 0 } })} />
-          <NumberInput label="Cards drawn each turn" value={rules.turn.drawPerTurn} min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, drawPerTurn: v ?? 0 } })} />
-          <NumberInput label="Maximum hand size" value={rules.turn.maxHandSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, maxHandSize: v } })} />
-          <label>
-            First player
-            <select value={rules.setup.firstPlayer} disabled={disabled} onChange={(e) => set({ setup: { ...rules.setup, firstPlayer: e.target.value as "random" | "choose" } })}>
-              <option value="random">Random</option>
-              <option value="choose">Players choose</option>
-            </select>
-          </label>
-          <Check label="First player draws on turn one" checked={rules.setup.firstTurnDraw} disabled={disabled} onChange={(firstTurnDraw) => set({ setup: { ...rules.setup, firstTurnDraw } })} />
-        </div>
-      </fieldset>
-
-      <MatchStartEditor rules={rules} snap={snap} disabled={disabled} onChange={(setup) => set({ setup })} />
-
-      <fieldset>
-        <legend>Drawing cards</legend>
-        <p className="muted small">
-          "Cards drawn each turn" is the draw limit: the most cards a player draws for their turn. Cards drawn by card effects never count against it. The draw happens in the draw phase (set under Phases).
-        </p>
-        <div className="row wrap">
-          <label>
-            How the turn's cards are drawn
-            <select aria-label="Draw mode" value={rules.turn.drawMode ?? "automatic"} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawMode: e.target.value === "manual" ? "manual" : undefined } })}>
-              <option value="automatic">Automatically, when the draw phase starts</option>
-              <option value="manual">By the player, clicking their deck during the draw phase</option>
-            </select>
-          </label>
-          {rules.turn.drawMode === "manual" && (
-            <Check
-              label="Draw any cards left when the draw phase ends"
-              checked={rules.turn.drawRequired ?? true}
-              disabled={disabled}
-              onChange={(v) => set({ turn: { ...rules.turn, drawRequired: v ? undefined : false } })}
-            />
-          )}
-        </div>
-        <p className="muted small">
-          {rules.turn.drawMode === "manual"
-            ? `Each turn the active player may draw up to ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} from their deck. ${(rules.turn.drawRequired ?? true) ? "Cards they have not drawn are drawn for them when the phase ends." : "Cards they do not draw are skipped."}`
-            : `Each turn the active player draws ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} on their own; players cannot draw more themselves.`}
-        </p>
-      </fieldset>
-
-      <fieldset>
-        <legend>Face-down cards</legend>
-        <Check
-          label="Cards can be played face down"
-          checked={rules.faceDown?.enabled ?? true}
-          disabled={disabled}
-          onChange={(enabled) => set({ faceDown: { enabled, reveal: rules.faceDown?.reveal ?? true } })}
-        />
-        {(rules.faceDown?.enabled ?? true) ? (
-          <>
-            <p className="muted small">Each card type says whether its cards are played face up (the default), face down, or as the player chooses. A keyword can change that for the cards that have it.</p>
-            <Check
-              label="Players may reveal (turn face up) their own face-down cards on their turn"
-              checked={rules.faceDown?.reveal ?? true}
-              disabled={disabled}
-              onChange={(reveal) => set({ faceDown: { enabled: true, reveal } })}
-            />
-            {!(rules.faceDown?.reveal ?? true) && <p className="muted small">Only abilities turn face-down cards face up, such as one that can be used while face down.</p>}
-          </>
-        ) : (
-          <p className="muted small">Every card is played face up, whatever its card type or keywords say.</p>
-        )}
-      </fieldset>
-
-      <TermsEditor
-        terms={rules.terms}
-        disabled={disabled}
-        onChange={(terms) =>
-          setRules((r) => {
-            const next = { ...r, terms };
-            if (!terms) delete next.terms;
-            return next;
-          })
-        }
-      />
-
-      <fieldset>
-        <legend>Zones</legend>
-        <p className="muted small">The places cards can be. Each player gets their own copy of a zone unless it is shared.</p>
-        <table className="table compact">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Key</th>
-              <th>Role</th>
-              <th>Who can see cards</th>
-              <th>Max cards</th>
-              <th>Options</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rules.zones.map((z, i) => (
-              <tr key={i}>
-                <td>
-                  <input aria-label="Zone name" value={z.name} disabled={disabled} maxLength={60} onChange={(e) => setZone(i, { ...z, name: e.target.value, id: autoKey(z.id, z.name, e.target.value, "zone") })} />
-                </td>
-                <td>
-                  <input aria-label="Zone key" className="mono key-input" value={z.id} disabled={disabled} maxLength={40} onChange={(e) => setZone(i, { ...z, id: e.target.value })} />
-                </td>
-                <td>
-                  <select aria-label="Zone role" value={z.role} disabled={disabled} onChange={(e) => setZone(i, { ...z, role: e.target.value as ZoneRole })}>
-                    {(Object.keys(ROLE_LABELS) as ZoneRole[]).map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <select aria-label="Zone visibility" value={z.visibility} disabled={disabled} onChange={(e) => setZone(i, { ...z, visibility: e.target.value as Visibility })}>
-                    {(Object.keys(VIS_LABELS) as Visibility[]).map((r) => (
-                      <option key={r} value={r}>
-                        {VIS_LABELS[r]}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input aria-label="Zone max cards" type="number" className="narrow" min={0} value={z.maxCards ?? ""} placeholder="None" disabled={disabled} onChange={(e) => setZone(i, { ...z, maxCards: e.target.value === "" ? null : Number(e.target.value) })} />
-                </td>
-                <td>
-                  <Check label="Ordered" checked={z.ordered} disabled={disabled} onChange={(ordered) => setZone(i, { ...z, ordered })} />
-                  <Check label="Shared" checked={z.shared} disabled={disabled} onChange={(shared) => setZone(i, { ...z, shared })} />
-                </td>
-                <td className="nowrap">
-                  <MoveButtons index={i} length={rules.zones.length} onMove={(a, b) => set({ zones: moveItem(rules.zones, a, b) })} label={`zone ${z.name}`} disabled={disabled} />
-                  <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ zones: rules.zones.filter((_, j) => j !== i) })}>
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => set({ zones: [...rules.zones, { id: `zone_${rules.zones.length + 1}`, name: `Zone ${rules.zones.length + 1}`, role: "other", visibility: "public", ordered: false, shared: false, maxCards: null }] })}
-          >
-            Add zone
-          </button>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Turn phases</legend>
-        {rules.phases.map((p, i) => (
-          <div className="row wrap" key={i}>
-            <label>
-              Name
-              <input value={p.name} maxLength={60} disabled={disabled} onChange={(e) => setPhase(i, { ...p, name: e.target.value, id: autoKey(p.id, p.name, e.target.value, "phase") })} />
-            </label>
-            <label>
-              Key
-              <input className="mono key-input" value={p.id} maxLength={40} disabled={disabled} onChange={(e) => setPhase(i, { ...p, id: e.target.value })} />
-            </label>
-            <label className="grow">
-              Description
-              <input value={p.description} maxLength={200} disabled={disabled} onChange={(e) => setPhase(i, { ...p, description: e.target.value })} />
-            </label>
-            {rules.turn.responses?.enabled && (
-              <label className="check" title="Before this phase ends, the other players may respond">
-                <input type="checkbox" aria-label={`Respond before ${p.name} ends`} checked={!!p.responseWindow} disabled={disabled} onChange={(e) => setPhase(i, { ...p, responseWindow: e.target.checked || undefined })} />
-                Respond before it ends
-              </label>
-            )}
-            {rules.phases.length > 1 && (
+      <RulesSections ids={sectionIds}>
+        <RulesSection id="players" title="Players and drawing" summary={summaries.players}>
+          <fieldset>
+            <legend>Players and turns</legend>
+            <div className="row wrap">
+              <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2 })} />
+              <NumberInput label="Starting hand" value={rules.setup.startingHand} min={0} disabled={disabled} onChange={(v) => set({ setup: { ...rules.setup, startingHand: v ?? 0 } })} />
+              <NumberInput label="Cards drawn each turn" value={rules.turn.drawPerTurn} min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, drawPerTurn: v ?? 0 } })} />
+              <NumberInput label="Maximum hand size" value={rules.turn.maxHandSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, maxHandSize: v } })} />
               <label>
-                On the first turn
-                <select
-                  aria-label={`${p.name} on the first turn`}
-                  value={p.skipFirstTurn ?? ""}
-                  disabled={disabled}
-                  onChange={(e) => {
-                    const next = { ...p, skipFirstTurn: (e.target.value || undefined) as Phase["skipFirstTurn"] };
-                    if (!next.skipFirstTurn) delete next.skipFirstTurn;
-                    setPhase(i, next);
-                  }}
-                >
-                  <option value="">Happens as usual</option>
-                  <option value="firstPlayer">Skipped on the first player&apos;s first turn</option>
-                  <option value="everyPlayer">Skipped on each player&apos;s first turn</option>
+                First player
+                <select value={rules.setup.firstPlayer} disabled={disabled} onChange={(e) => set({ setup: { ...rules.setup, firstPlayer: e.target.value as "random" | "choose" } })}>
+                  <option value="random">Random</option>
+                  <option value="choose">Players choose</option>
                 </select>
               </label>
-            )}
-            <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
-            <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
-          </div>
-        ))}
-        <div>
-          <button type="button" disabled={disabled} onClick={() => set({ phases: [...rules.phases, { id: `phase_${rules.phases.length + 1}`, name: `Phase ${rules.phases.length + 1}`, description: "" }] })}>
-            Add phase
-          </button>
-        </div>
-        <label>
-          Cards are drawn in
-          <select aria-label="Draw phase" value={rules.turn.drawPhase ?? ""} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawPhase: e.target.value || undefined } })}>
-            <option value="">The first phase</option>
-            {rules.phases.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
-          Tapped cards untap when their controller's turn starts
-        </label>
-      </fieldset>
+              <Check label="First player draws on turn one" checked={rules.setup.firstTurnDraw} disabled={disabled} onChange={(firstTurnDraw) => set({ setup: { ...rules.setup, firstTurnDraw } })} />
+            </div>
+          </fieldset>
 
-      <fieldset>
-        <legend>Responding</legend>
-        <p className="muted small">
-          With responding on, nothing waiting to resolve happens until every player has passed on it. Players respond with cards whose card type has Response speed, and with abilities set to Response speed. Traps are abilities that can be used while the card is face down.
-        </p>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={!!rules.turn.responses?.enabled}
-            disabled={disabled}
-            onChange={(e) => set({ turn: { ...rules.turn, responses: e.target.checked ? { enabled: true, resolve: rules.turn.responses?.resolve, autoPass: rules.turn.responses?.autoPass } : undefined } })}
-          />
-          Players may respond to each other's actions
-        </label>
-        {rules.turn.responses?.enabled && (
-          <>
+          <fieldset>
+            <legend>Drawing cards</legend>
+            <p className="muted small">
+              "Cards drawn each turn" is the draw limit: the most cards a player draws for their turn. Cards drawn by card effects never count against it. The draw happens in the draw phase (set under Turn phases and responding).
+            </p>
+            <div className="row wrap">
+              <label>
+                How the turn's cards are drawn
+                <select aria-label="Draw mode" value={rules.turn.drawMode ?? "automatic"} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawMode: e.target.value === "manual" ? "manual" : undefined } })}>
+                  <option value="automatic">Automatically, when the draw phase starts</option>
+                  <option value="manual">By the player, clicking their deck during the draw phase</option>
+                </select>
+              </label>
+              {rules.turn.drawMode === "manual" && (
+                <Check
+                  label="Draw any cards left when the draw phase ends"
+                  checked={rules.turn.drawRequired ?? true}
+                  disabled={disabled}
+                  onChange={(v) => set({ turn: { ...rules.turn, drawRequired: v ? undefined : false } })}
+                />
+              )}
+            </div>
+            <p className="muted small">
+              {rules.turn.drawMode === "manual"
+                ? `Each turn the active player may draw up to ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} from their deck. ${(rules.turn.drawRequired ?? true) ? "Cards they have not drawn are drawn for them when the phase ends." : "Cards they do not draw are skipped."}`
+                : `Each turn the active player draws ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} on their own; players cannot draw more themselves.`}
+            </p>
+          </fieldset>
+        </RulesSection>
+
+        <RulesSection id="start" title="Starting the match" summary={summaries.start}>
+          <MatchStartEditor rules={rules} snap={snap} disabled={disabled} onChange={(setup) => set({ setup })} />
+        </RulesSection>
+
+        <RulesSection id="turns" title="Turn phases and responding" summary={summaries.turns}>
+          <fieldset>
+            <legend>Turn phases</legend>
+            {rules.phases.map((p, i) => (
+              <div className="row wrap" key={i}>
+                <label>
+                  Name
+                  <input value={p.name} maxLength={60} disabled={disabled} onChange={(e) => setPhase(i, { ...p, name: e.target.value, id: autoKey(p.id, p.name, e.target.value, "phase") })} />
+                </label>
+                <label>
+                  Key
+                  <input className="mono key-input" value={p.id} maxLength={40} disabled={disabled} onChange={(e) => setPhase(i, { ...p, id: e.target.value })} />
+                </label>
+                <label className="grow">
+                  Description
+                  <input value={p.description} maxLength={200} disabled={disabled} onChange={(e) => setPhase(i, { ...p, description: e.target.value })} />
+                </label>
+                {rules.turn.responses?.enabled && (
+                  <label className="check" title="Before this phase ends, the other players may respond">
+                    <input type="checkbox" aria-label={`Respond before ${p.name} ends`} checked={!!p.responseWindow} disabled={disabled} onChange={(e) => setPhase(i, { ...p, responseWindow: e.target.checked || undefined })} />
+                    Respond before it ends
+                  </label>
+                )}
+                {rules.phases.length > 1 && (
+                  <label>
+                    On the first turn
+                    <select
+                      aria-label={`${p.name} on the first turn`}
+                      value={p.skipFirstTurn ?? ""}
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const next = { ...p, skipFirstTurn: (e.target.value || undefined) as Phase["skipFirstTurn"] };
+                        if (!next.skipFirstTurn) delete next.skipFirstTurn;
+                        setPhase(i, next);
+                      }}
+                    >
+                      <option value="">Happens as usual</option>
+                      <option value="firstPlayer">Skipped on the first player&apos;s first turn</option>
+                      <option value="everyPlayer">Skipped on each player&apos;s first turn</option>
+                    </select>
+                  </label>
+                )}
+                <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
+                <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div>
+              <button type="button" disabled={disabled} onClick={() => set({ phases: [...rules.phases, { id: `phase_${rules.phases.length + 1}`, name: `Phase ${rules.phases.length + 1}`, description: "" }] })}>
+                Add phase
+              </button>
+            </div>
             <label>
-              Once everyone passes
-              <select
-                aria-label="Once everyone passes"
-                value={rules.turn.responses.resolve ?? "oneAtATime"}
-                disabled={disabled}
-                onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, resolve: e.target.value as "oneAtATime" | "wholeChain" } } })}
-              >
-                <option value="oneAtATime">The top item resolves, then players may respond again</option>
-                <option value="wholeChain">Everything waiting resolves</option>
+              Cards are drawn in
+              <select aria-label="Draw phase" value={rules.turn.drawPhase ?? ""} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, drawPhase: e.target.value || undefined } })}>
+                <option value="">The first phase</option>
+                {rules.phases.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="check">
+              <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
+              Tapped cards untap when their controller's turn starts
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Responding</legend>
+            <p className="muted small">
+              With responding on, nothing waiting to resolve happens until every player has passed on it. Players respond with cards whose card type has Response speed, and with abilities set to Response speed. Traps are abilities that can be used while the card is face down.
+            </p>
+            <label className="check">
               <input
                 type="checkbox"
-                checked={rules.turn.responses.autoPass ?? true}
+                checked={!!rules.turn.responses?.enabled}
                 disabled={disabled}
-                onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, autoPass: e.target.checked } } })}
+                onChange={(e) => set({ turn: { ...rules.turn, responses: e.target.checked ? { enabled: true, resolve: rules.turn.responses?.resolve, autoPass: rules.turn.responses?.autoPass } : undefined } })}
               />
-              Skip players who have nothing they could respond with (faster, but shows that they have nothing)
+              Players may respond to each other's actions
             </label>
-            <p className="muted small">Tick "Respond before it ends" on a phase above to let players act at the end of that phase.</p>
-          </>
-        )}
-      </fieldset>
+            {rules.turn.responses?.enabled && (
+              <>
+                <label>
+                  Once everyone passes
+                  <select
+                    aria-label="Once everyone passes"
+                    value={rules.turn.responses.resolve ?? "oneAtATime"}
+                    disabled={disabled}
+                    onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, resolve: e.target.value as "oneAtATime" | "wholeChain" } } })}
+                  >
+                    <option value="oneAtATime">The top item resolves, then players may respond again</option>
+                    <option value="wholeChain">Everything waiting resolves</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={rules.turn.responses.autoPass ?? true}
+                    disabled={disabled}
+                    onChange={(e) => set({ turn: { ...rules.turn, responses: { ...rules.turn.responses!, autoPass: e.target.checked } } })}
+                  />
+                  Skip players who have nothing they could respond with (faster, but shows that they have nothing)
+                </label>
+                <p className="muted small">Tick "Respond before it ends" on a phase above to let players act at the end of that phase.</p>
+              </>
+            )}
+          </fieldset>
+        </RulesSection>
 
-      <fieldset>
-        <legend>Checks after every action</legend>
-        <p className="muted small">For example, Units with no Health left are destroyed. The match checks these after each action and each ability.</p>
-        {(rules.stateChecks ?? []).map((c, i) => {
-          const checks = rules.stateChecks ?? [];
-          const setCheck = (patch: Partial<StateCheck>) => set({ stateChecks: checks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
-          return (
+        <RulesSection id="zones" title="Zones" summary={summaries.zones}>
+          <p className="muted small">The places cards can be. Each player gets their own copy of a zone unless it is shared.</p>
+          <table className="table compact">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Key</th>
+                <th>Role</th>
+                <th>Who can see cards</th>
+                <th>Max cards</th>
+                <th>Options</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rules.zones.map((z, i) => (
+                <tr key={i}>
+                  <td>
+                    <input aria-label="Zone name" value={z.name} disabled={disabled} maxLength={60} onChange={(e) => setZone(i, { ...z, name: e.target.value, id: autoKey(z.id, z.name, e.target.value, "zone") })} />
+                  </td>
+                  <td>
+                    <input aria-label="Zone key" className="mono key-input" value={z.id} disabled={disabled} maxLength={40} onChange={(e) => setZone(i, { ...z, id: e.target.value })} />
+                  </td>
+                  <td>
+                    <select aria-label="Zone role" value={z.role} disabled={disabled} onChange={(e) => setZone(i, { ...z, role: e.target.value as ZoneRole })}>
+                      {(Object.keys(ROLE_LABELS) as ZoneRole[]).map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select aria-label="Zone visibility" value={z.visibility} disabled={disabled} onChange={(e) => setZone(i, { ...z, visibility: e.target.value as Visibility })}>
+                      {(Object.keys(VIS_LABELS) as Visibility[]).map((r) => (
+                        <option key={r} value={r}>
+                          {VIS_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input aria-label="Zone max cards" type="number" className="narrow" min={0} value={z.maxCards ?? ""} placeholder="None" disabled={disabled} onChange={(e) => setZone(i, { ...z, maxCards: e.target.value === "" ? null : Number(e.target.value) })} />
+                  </td>
+                  <td>
+                    <Check label="Ordered" checked={z.ordered} disabled={disabled} onChange={(ordered) => setZone(i, { ...z, ordered })} />
+                    <Check label="Shared" checked={z.shared} disabled={disabled} onChange={(shared) => setZone(i, { ...z, shared })} />
+                  </td>
+                  <td className="nowrap">
+                    <MoveButtons index={i} length={rules.zones.length} onMove={(a, b) => set({ zones: moveItem(rules.zones, a, b) })} label={`zone ${z.name}`} disabled={disabled} />
+                    <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ zones: rules.zones.filter((_, j) => j !== i) })}>
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => set({ zones: [...rules.zones, { id: `zone_${rules.zones.length + 1}`, name: `Zone ${rules.zones.length + 1}`, role: "other", visibility: "public", ordered: false, shared: false, maxCards: null }] })}
+            >
+              Add zone
+            </button>
+          </div>
+        </RulesSection>
+
+        <RulesSection id="cards" title="Card states and checks" summary={summaries.cards}>
+          <fieldset>
+            <legend>Face-down cards</legend>
+            <Check
+              label="Cards can be played face down"
+              checked={rules.faceDown?.enabled ?? true}
+              disabled={disabled}
+              onChange={(enabled) => set({ faceDown: { enabled, reveal: rules.faceDown?.reveal ?? true } })}
+            />
+            {(rules.faceDown?.enabled ?? true) ? (
+              <>
+                <p className="muted small">Each card type says whether its cards are played face up (the default), face down, or as the player chooses. A keyword can change that for the cards that have it.</p>
+                <Check
+                  label="Players may reveal (turn face up) their own face-down cards on their turn"
+                  checked={rules.faceDown?.reveal ?? true}
+                  disabled={disabled}
+                  onChange={(reveal) => set({ faceDown: { enabled: true, reveal } })}
+                />
+                {!(rules.faceDown?.reveal ?? true) && <p className="muted small">Only abilities turn face-down cards face up, such as one that can be used while face down.</p>}
+              </>
+            ) : (
+              <p className="muted small">Every card is played face up, whatever its card type or keywords say.</p>
+            )}
+          </fieldset>
+
+          <TermsEditor
+            terms={rules.terms}
+            disabled={disabled}
+            onChange={(terms) =>
+              setRules((r) => {
+                const next = { ...r, terms };
+                if (!terms) delete next.terms;
+                return next;
+              })
+            }
+          />
+
+          <fieldset>
+            <legend>Checks after every action</legend>
+            <p className="muted small">For example, Units with no Health left are destroyed. The match checks these after each action and each ability.</p>
+            {(rules.stateChecks ?? []).map((c, i) => {
+              const checks = rules.stateChecks ?? [];
+              const setCheck = (patch: Partial<StateCheck>) => set({ stateChecks: checks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+              return (
+                <div className="row wrap" key={i}>
+                  <label>
+                    When a card&apos;s
+                    <select aria-label="Checked field" value={c.field} disabled={disabled} onChange={(e) => setCheck({ field: e.target.value })}>
+                      {!numberFields.some((f) => f.id === c.field) && <option value={c.field}>{c.field || "Choose…"}</option>}
+                      {numberFields.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <NumberInput label="is at or below" value={c.atOrBelow} disabled={disabled} onChange={(v) => setCheck({ atOrBelow: v ?? 0 })} />
+                  <label>
+                    it moves to
+                    <select aria-label="Move to zone" value={c.moveTo} disabled={disabled} onChange={(e) => setCheck({ moveTo: e.target.value })}>
+                      {!rules.zones.some((z) => z.id === c.moveTo) && <option value={c.moveTo}>{c.moveTo || "Choose…"}</option>}
+                      {rules.zones.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {z.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grow">
+                    Description
+                    <input value={c.description} maxLength={200} disabled={disabled} onChange={(e) => setCheck({ description: e.target.value })} />
+                  </label>
+                  <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ stateChecks: checks.filter((_, j) => j !== i) })}>
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+            <div>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  set({
+                    stateChecks: [
+                      ...(rules.stateChecks ?? []),
+                      { description: "", field: numberFields[0]?.id ?? "", atOrBelow: 0, moveTo: rules.zones.find((z) => z.role === "discard")?.id ?? rules.zones[0]?.id ?? "" },
+                    ],
+                  })
+                }
+              >
+                Add check
+              </button>
+            </div>
+          </fieldset>
+        </RulesSection>
+
+        <RulesSection id="winning" title="How the game is won" summary={summaries.winning}>
+          {rules.winConditions.map((w, i) => (
             <div className="row wrap" key={i}>
               <label>
-                When a card&apos;s
-                <select aria-label="Checked field" value={c.field} disabled={disabled} onChange={(e) => setCheck({ field: e.target.value })}>
-                  {!numberFields.some((f) => f.id === c.field) && <option value={c.field}>{c.field || "Choose…"}</option>}
-                  {numberFields.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
+                Condition
+                <select
+                  value={w.type}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const t = e.target.value as WinCondition["type"];
+                    const resourceId = snap.resources[0]?.id ?? "";
+                    const zone = rules.zones.find((z) => z.role === "deck")?.id ?? rules.zones[0]?.id ?? "";
+                    const play = rules.zones.find((z) => z.role === "play")?.id ?? zone;
+                    setWin(
+                      i,
+                      t === "custom"
+                        ? { type: t, description: "" }
+                        : t === "emptyZoneDraw"
+                          ? { type: t, zone }
+                          : t === "condition"
+                            ? { type: t, result: "win", description: "", condition: { type: "cardCount", zone: play, owner: "self", cardTypeId: null, elementId: null, comparison: "atLeast", count: 5 } }
+                            : t === "turnLimit"
+                              ? { type: t, turns: 20, resourceId: null }
+                              : { type: t, resourceId, value: 0 },
+                    );
+                  }}
+                >
+                  <option value="resourceAtOrBelow">A player loses when a resource drops to</option>
+                  <option value="resourceAtOrAbove">A player wins when a resource reaches</option>
+                  <option value="emptyZoneDraw">A player loses when they must draw from an empty zone</option>
+                  <option value="condition">A player wins or loses when a condition is met</option>
+                  <option value="turnLimit">The match ends after a number of turns</option>
+                  <option value="custom">Custom (described in words)</option>
                 </select>
               </label>
-              <NumberInput label="is at or below" value={c.atOrBelow} disabled={disabled} onChange={(v) => setCheck({ atOrBelow: v ?? 0 })} />
-              <label>
-                it moves to
-                <select aria-label="Move to zone" value={c.moveTo} disabled={disabled} onChange={(e) => setCheck({ moveTo: e.target.value })}>
-                  {!rules.zones.some((z) => z.id === c.moveTo) && <option value={c.moveTo}>{c.moveTo || "Choose…"}</option>}
-                  {rules.zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grow">
-                Description
-                <input value={c.description} maxLength={200} disabled={disabled} onChange={(e) => setCheck({ description: e.target.value })} />
-              </label>
-              <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ stateChecks: checks.filter((_, j) => j !== i) })}>
+              {w.type === "condition" && (
+                <>
+                  <label>
+                    The player
+                    <select aria-label="Win or lose" value={w.result ?? "win"} disabled={disabled} onChange={(e) => setWin(i, { ...w, result: e.target.value as "win" | "lose" })}>
+                      <option value="win">wins</option>
+                      <option value="lose">loses</option>
+                    </select>
+                  </label>
+                  <label className="grow">
+                    Reason shown (optional)
+                    <input value={w.description ?? ""} disabled={disabled} maxLength={200} placeholder="e.g. controls five Dragons" onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
+                  </label>
+                  <div className="stack win-condition-tree" style={{ flexBasis: "100%" }}>
+                    <p className="muted small">Checked for each player after every action, with that player as &quot;you&quot;.</p>
+                    <ConditionEditor value={w.condition} snap={snap} disabled={disabled} mode="match" onChange={(condition) => setWin(i, { ...w, condition })} />
+                  </div>
+                </>
+              )}
+              {w.type === "turnLimit" && (
+                <>
+                  <NumberInput label="Turns (every player's turns count)" value={w.turns} min={1} max={1000} disabled={disabled} onChange={(v) => setWin(i, { ...w, turns: v ?? 0 })} />
+                  <label>
+                    Then the winner is
+                    <select aria-label="Turn limit winner" value={w.resourceId ?? ""} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value || null })}>
+                      <option value="">Nobody (a draw)</option>
+                      {snap.resources.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          The player with the most {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              {(w.type === "resourceAtOrBelow" || w.type === "resourceAtOrAbove") && (
+                <>
+                  <label>
+                    Resource
+                    <select value={w.resourceId} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value })}>
+                      {!snap.resources.some((r) => r.id === w.resourceId) && <option value={w.resourceId}>Choose…</option>}
+                      {snap.resources.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <NumberInput label="Value" value={w.value} disabled={disabled} onChange={(value) => setWin(i, { ...w, value: value ?? 0 })} />
+                </>
+              )}
+              {w.type === "emptyZoneDraw" && (
+                <label>
+                  Zone
+                  <select value={w.zone} disabled={disabled} onChange={(e) => setWin(i, { ...w, zone: e.target.value })}>
+                    {!rules.zones.some((z) => z.id === w.zone) && <option value={w.zone}>Choose…</option>}
+                    {rules.zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {w.type === "custom" && (
+                <label className="grow">
+                  Description
+                  <input value={w.description} disabled={disabled} maxLength={200} onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
+                </label>
+              )}
+              <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ winConditions: rules.winConditions.filter((_, j) => j !== i) })}>
                 Remove
               </button>
             </div>
-          );
-        })}
-        <div>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() =>
-              set({
-                stateChecks: [
-                  ...(rules.stateChecks ?? []),
-                  { description: "", field: numberFields[0]?.id ?? "", atOrBelow: 0, moveTo: rules.zones.find((z) => z.role === "discard")?.id ?? rules.zones[0]?.id ?? "" },
-                ],
-              })
-            }
-          >
-            Add check
-          </button>
-        </div>
-      </fieldset>
+          ))}
+          <div>
+            <button type="button" disabled={disabled} onClick={() => set({ winConditions: [...rules.winConditions, { type: "custom", description: "" }] })}>
+              Add win condition
+            </button>
+          </div>
+        </RulesSection>
 
-      <fieldset>
-        <legend>How the game is won</legend>
-        {rules.winConditions.map((w, i) => (
-          <div className="row wrap" key={i}>
-            <label>
-              Condition
-              <select
-                value={w.type}
-                disabled={disabled}
-                onChange={(e) => {
-                  const t = e.target.value as WinCondition["type"];
-                  const resourceId = snap.resources[0]?.id ?? "";
-                  const zone = rules.zones.find((z) => z.role === "deck")?.id ?? rules.zones[0]?.id ?? "";
-                  const play = rules.zones.find((z) => z.role === "play")?.id ?? zone;
-                  setWin(
-                    i,
-                    t === "custom"
-                      ? { type: t, description: "" }
-                      : t === "emptyZoneDraw"
-                        ? { type: t, zone }
-                        : t === "condition"
-                          ? { type: t, result: "win", description: "", condition: { type: "cardCount", zone: play, owner: "self", cardTypeId: null, elementId: null, comparison: "atLeast", count: 5 } }
-                          : t === "turnLimit"
-                            ? { type: t, turns: 20, resourceId: null }
-                            : { type: t, resourceId, value: 0 },
-                  );
-                }}
-              >
-                <option value="resourceAtOrBelow">A player loses when a resource drops to</option>
-                <option value="resourceAtOrAbove">A player wins when a resource reaches</option>
-                <option value="emptyZoneDraw">A player loses when they must draw from an empty zone</option>
-                <option value="condition">A player wins or loses when a condition is met</option>
-                <option value="turnLimit">The match ends after a number of turns</option>
-                <option value="custom">Custom (described in words)</option>
-              </select>
-            </label>
-            {w.type === "condition" && (
+        <RulesSection id="deck" title="Deck building" summary={summaries.deck}>
+          <fieldset>
+            <legend>Deck size and copies</legend>
+            <div className="row wrap">
+              <NumberInput label="Minimum deck size" value={rules.deck.minSize} min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, minSize: v ?? 0 } })} />
+              <NumberInput label="Maximum deck size" value={rules.deck.maxSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxSize: v } })} />
+              <NumberInput label="Copies of a card" value={rules.deck.maxCopies} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxCopies: v } })} />
+            </div>
+            {snap.rarities.length > 0 && (
               <>
-                <label>
-                  The player
-                  <select aria-label="Win or lose" value={w.result ?? "win"} disabled={disabled} onChange={(e) => setWin(i, { ...w, result: e.target.value as "win" | "lose" })}>
-                    <option value="win">wins</option>
-                    <option value="lose">loses</option>
-                  </select>
-                </label>
-                <label className="grow">
-                  Reason shown (optional)
-                  <input value={w.description ?? ""} disabled={disabled} maxLength={200} placeholder="e.g. controls five Dragons" onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
-                </label>
-                <div className="stack win-condition-tree" style={{ flexBasis: "100%" }}>
-                  <p className="muted small">Checked for each player after every action, with that player as &quot;you&quot;.</p>
-                  <ConditionEditor value={w.condition} snap={snap} disabled={disabled} mode="match" onChange={(condition) => setWin(i, { ...w, condition })} />
+                <p className="small">Copy limit by rarity (blank = use the general limit)</p>
+                <div className="row wrap">
+                  {snap.rarities.map((r) => (
+                    <NumberInput
+                      key={r.id}
+                      label={r.name}
+                      value={rules.deck.maxCopiesByRarity[r.id] ?? null}
+                      allowEmpty
+                      min={0}
+                      disabled={disabled}
+                      onChange={(v) => {
+                        const by = { ...rules.deck.maxCopiesByRarity };
+                        if (v === null) delete by[r.id];
+                        else by[r.id] = v;
+                        set({ deck: { ...rules.deck, maxCopiesByRarity: by } });
+                      }}
+                    />
+                  ))}
                 </div>
               </>
             )}
-            {w.type === "turnLimit" && (
-              <>
-                <NumberInput label="Turns (every player's turns count)" value={w.turns} min={1} max={1000} disabled={disabled} onChange={(v) => setWin(i, { ...w, turns: v ?? 0 })} />
-                <label>
-                  Then the winner is
-                  <select aria-label="Turn limit winner" value={w.resourceId ?? ""} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value || null })}>
-                    <option value="">Nobody (a draw)</option>
-                    {snap.resources.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        The player with the most {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-            {(w.type === "resourceAtOrBelow" || w.type === "resourceAtOrAbove") && (
-              <>
-                <label>
-                  Resource
-                  <select value={w.resourceId} disabled={disabled} onChange={(e) => setWin(i, { ...w, resourceId: e.target.value })}>
-                    {!snap.resources.some((r) => r.id === w.resourceId) && <option value={w.resourceId}>Choose…</option>}
-                    {snap.resources.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <NumberInput label="Value" value={w.value} disabled={disabled} onChange={(value) => setWin(i, { ...w, value: value ?? 0 })} />
-              </>
-            )}
-            {w.type === "emptyZoneDraw" && (
-              <label>
-                Zone
-                <select value={w.zone} disabled={disabled} onChange={(e) => setWin(i, { ...w, zone: e.target.value })}>
-                  {!rules.zones.some((z) => z.id === w.zone) && <option value={w.zone}>Choose…</option>}
-                  {rules.zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {w.type === "custom" && (
-              <label className="grow">
-                Description
-                <input value={w.description} disabled={disabled} maxLength={200} onChange={(e) => setWin(i, { ...w, description: e.target.value })} />
-              </label>
-            )}
-            <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ winConditions: rules.winConditions.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
-          </div>
-        ))}
-        <div>
-          <button type="button" disabled={disabled} onClick={() => set({ winConditions: [...rules.winConditions, { type: "custom", description: "" }] })}>
-            Add win condition
-          </button>
-        </div>
-      </fieldset>
+          </fieldset>
+          <DeckLimits rules={rules} snap={snap} disabled={disabled} onChange={(deck) => set({ deck })} />
+          <fieldset>
+            <legend>Card packs</legend>
+            <Check
+              label="Use card packs to unlock cards"
+              checked={!!rules.packs?.enabled}
+              disabled={disabled}
+              onChange={(on) => {
+                const packs = { ...(rules.packs ?? {}), enabled: on };
+                const next: GameRules = { ...rules, packs };
+                // Off with nothing else set: leave the rules as they were.
+                if (!on && Object.keys(packs).length === 1) delete next.packs;
+                setRules(next);
+              }}
+            />
+            <p className="small muted">
+              Players of the published game open packs to unlock cards, and build decks only from cards they have. Design the packs and choose the starting cards under{" "}
+              <a href="#/packs">Card packs</a>, which has the same switch.
+            </p>
+          </fieldset>
+        </RulesSection>
 
-      <fieldset>
-        <legend>Deck building</legend>
-        <div className="row wrap">
-          <NumberInput label="Minimum deck size" value={rules.deck.minSize} min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, minSize: v ?? 0 } })} />
-          <NumberInput label="Maximum deck size" value={rules.deck.maxSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxSize: v } })} />
-          <NumberInput label="Copies of a card" value={rules.deck.maxCopies} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ deck: { ...rules.deck, maxCopies: v } })} />
-        </div>
-        {snap.rarities.length > 0 && (
-          <>
-            <p className="small">Copy limit by rarity (blank = use the general limit)</p>
-            <div className="row wrap">
-              {snap.rarities.map((r) => (
-                <NumberInput
-                  key={r.id}
-                  label={r.name}
-                  value={rules.deck.maxCopiesByRarity[r.id] ?? null}
-                  allowEmpty
-                  min={0}
-                  disabled={disabled}
-                  onChange={(v) => {
-                    const by = { ...rules.deck.maxCopiesByRarity };
-                    if (v === null) delete by[r.id];
-                    else by[r.id] = v;
-                    set({ deck: { ...rules.deck, maxCopiesByRarity: by } });
-                  }}
-                />
-              ))}
-            </div>
-          </>
+        {showElementCosts && (
+          <RulesSection id="elementCosts" title="Element costs" summary={summaries.elementCosts}>
+            <p className="muted small">The default way element costs (a cost field with an amount per element) are paid. Each card type can choose its own way instead.</p>
+            <PaymentEditor value={rules.elementPayment} snap={snap} disabled={disabled} onChange={(elementPayment) => set({ elementPayment })} />
+          </RulesSection>
         )}
-        <DeckLimits rules={rules} snap={snap} disabled={disabled} onChange={(deck) => set({ deck })} />
-        <Check
-          label="Use card packs to unlock cards"
-          checked={!!rules.packs?.enabled}
-          disabled={disabled}
-          onChange={(on) => {
-            const packs = { ...(rules.packs ?? {}), enabled: on };
-            const next: GameRules = { ...rules, packs };
-            // Off with nothing else set: leave the rules as they were.
-            if (!on && Object.keys(packs).length === 1) delete next.packs;
-            setRules(next);
-          }}
-        />
-        <p className="small muted">
-          Players of the published game open packs to unlock cards, and build decks only from cards they have. Design the packs and choose the starting cards under{" "}
-          <a href="#/packs">Card packs</a>, which has the same switch.
-        </p>
-      </fieldset>
 
-      <fieldset>
-        <legend>Element costs</legend>
-        <p className="muted small">The default way element costs (a cost field with an amount per element) are paid. Each card type can choose its own way instead.</p>
-        <PaymentEditor value={rules.elementPayment} snap={snap} disabled={disabled} onChange={(elementPayment) => set({ elementPayment })} />
-      </fieldset>
-
-      <fieldset>
-        <legend>Table</legend>
-        <TableEditor rules={rules} snap={snap} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
-      </fieldset>
+        <RulesSection id="table" title="Table" summary={summaries.table}>
+          <TableEditor rules={rules} snap={snap} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
+        </RulesSection>
+      </RulesSections>
 
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
       <div className="actions sticky-actions">
@@ -556,6 +575,36 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
       </div>
     </div>
   );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** One line per rules section, describing its settings while it is closed. */
+export function rulesSummaries(rules: GameRules): Record<string, string> {
+  const s = rules.setup;
+  const t = rules.turn;
+  const start: string[] = [s.mulligan ? `up to ${plural(s.mulligan.max, "mulligan")}` : "no mulligans"];
+  if (s.laterPlayerCards || Object.keys(s.laterPlayerResources ?? {}).length) start.push("bonus for going second");
+  if (s.openingDeals?.length) start.push(plural(s.openingDeals.length, "opening deal"));
+  const phaseNames = rules.phases.map((p) => p.name || p.id);
+  const phases = phaseNames.length === 0 ? "no phases" : phaseNames.length > 5 ? `${phaseNames.slice(0, 5).join(" › ")} › …` : phaseNames.join(" › ");
+  const deck: string[] = [rules.deck.maxSize === null || rules.deck.maxSize === undefined ? `${rules.deck.minSize}+ cards` : rules.deck.minSize === rules.deck.maxSize ? `${rules.deck.minSize} cards` : `${rules.deck.minSize}–${rules.deck.maxSize} cards`];
+  if (rules.deck.maxCopies !== null && rules.deck.maxCopies !== undefined) deck.push(`up to ${rules.deck.maxCopies} ${rules.deck.maxCopies === 1 ? "copy" : "copies"} of a card`);
+  if (rules.deck.custom?.length) deck.push(plural(rules.deck.custom.length, "custom rule"));
+  if (rules.deck.leader) deck.push(`${rules.deck.leader.label.trim() || "Leader"} card`);
+  if (rules.packs?.enabled) deck.push("card packs");
+  const checks = rules.stateChecks?.length ?? 0;
+  return {
+    players: `${plural(rules.players, "player")} · ${s.startingHand}-card hand · draw ${t.drawPerTurn} a turn${t.drawMode === "manual" ? " by hand" : ""}`,
+    start: start.join(" · "),
+    turns: `${phases} · responding ${t.responses?.enabled ? "on" : "off"}`,
+    zones: plural(rules.zones.length, "zone"),
+    cards: `face-down play ${(rules.faceDown?.enabled ?? true) ? "on" : "off"} · ${checks === 0 ? "no checks" : plural(checks, "check")} after actions${rules.terms ? " · own words" : ""}`,
+    winning: rules.winConditions.length === 0 ? "nothing set" : plural(rules.winConditions.length, "way") + " to end the match",
+    deck: deck.join(" · "),
+    elementCosts: rules.elementPayment ? PAYMENT_LABELS[rules.elementPayment.method] : "spend from element pools",
+    table: rules.table ? "custom look" : "default look",
+  };
 }
 
 /** Drop empty optional deck settings so an untouched rule set stays unchanged. */
@@ -768,7 +817,8 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
   return (
     <>
       {snap.elements.length > 0 && (
-        <>
+        <fieldset>
+          <legend>Elements</legend>
           <p className="small">Elements decks may use (none ticked = every element)</p>
           <div className="row wrap">
             {snap.elements.map((e) => (
@@ -784,13 +834,17 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
           <div className="row wrap">
             <NumberInput label="Most elements in one deck" value={deck.maxElements ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => change({ maxElements: v })} />
           </div>
-        </>
+        </fieldset>
       )}
-      <p className="small">Custom rules: how many cards of a kind a deck must or may have</p>
-      <DeckRuleList rules={custom} snap={snap} disabled={disabled} onChange={(custom) => change({ custom })} />
-      <p className="small">Leader</p>
-      <LeaderEditor rules={rules} snap={snap} disabled={disabled} onChange={(leader) => change({ leader })} />
-      <p className="muted small">The Deck Builder checks decks against these limits.</p>
+      <fieldset>
+        <legend>Custom deck rules</legend>
+        <p className="muted small">How many cards of a kind a deck must or may have. The Deck Builder checks decks against these limits.</p>
+        <DeckRuleList rules={custom} snap={snap} disabled={disabled} onChange={(custom) => change({ custom })} />
+      </fieldset>
+      <fieldset>
+        <legend>Leader</legend>
+        <LeaderEditor rules={rules} snap={snap} disabled={disabled} onChange={(leader) => change({ leader })} />
+      </fieldset>
     </>
   );
 }

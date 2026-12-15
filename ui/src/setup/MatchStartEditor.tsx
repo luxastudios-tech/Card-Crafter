@@ -41,73 +41,80 @@ export function MatchStartEditor({ rules, snap, disabled, onChange }: { rules: G
   }
 
   return (
-    <fieldset data-testid="match-start">
-      <legend>Starting the match</legend>
-      <Check
-        label="Players may mulligan (shuffle their opening hand back and draw a new one)"
-        checked={!!m}
-        disabled={disabled}
-        onChange={(on) => set({ mulligan: on ? { max: 1 } : undefined })}
-      />
-      {m && (
-        <div className="stack indent">
-          <div className="row wrap">
-            <NumberInput label="Most mulligans per player" value={m.max} min={1} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, max: v ?? 0 } })} />
-            <NumberInput label="Cards fewer each time" value={m.fewerEachTime ?? 0} min={0} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, fewerEachTime: v ?? 0 } })} />
-            {(m.fewerEachTime ?? 0) > 0 && <Check label="The first mulligan is free (full hand)" checked={!!m.freeFirst} disabled={disabled} onChange={(freeFirst) => set({ mulligan: { ...m, freeFirst } })} />}
+    <div className="stack" data-testid="match-start">
+      <fieldset>
+        <legend>Mulligans</legend>
+        <Check
+          label="Players may mulligan (shuffle their opening hand back and draw a new one)"
+          checked={!!m}
+          disabled={disabled}
+          onChange={(on) => set({ mulligan: on ? { max: 1 } : undefined })}
+        />
+        {m && (
+          <div className="stack indent">
+            <div className="row wrap">
+              <NumberInput label="Most mulligans per player" value={m.max} min={1} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, max: v ?? 0 } })} />
+              <NumberInput label="Cards fewer each time" value={m.fewerEachTime ?? 0} min={0} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, fewerEachTime: v ?? 0 } })} />
+              {(m.fewerEachTime ?? 0) > 0 && <Check label="The first mulligan is free (full hand)" checked={!!m.freeFirst} disabled={disabled} onChange={(freeFirst) => set({ mulligan: { ...m, freeFirst } })} />}
+            </div>
+            <p className="muted small">{mulliganSummary} Players decide in turn order, starting with the first player, before the first turn.</p>
           </div>
-          <p className="muted small">{mulliganSummary} Players decide in turn order, starting with the first player, before the first turn.</p>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Making up for going second</legend>
+        <div className="row wrap">
+          <NumberInput label="Extra cards in the opening hand" value={s.laterPlayerCards ?? 0} min={0} max={20} disabled={disabled} onChange={(v) => set({ laterPlayerCards: v ?? 0 })} />
+          {snap.resources.map((r) => (
+            <NumberInput
+              key={r.id}
+              label={`Extra starting ${r.name}`}
+              value={bonus[r.id] ?? 0}
+              disabled={disabled}
+              onChange={(v) => {
+                const next = { ...bonus };
+                if (!v) delete next[r.id];
+                else next[r.id] = v;
+                set({ laterPlayerResources: next });
+              }}
+            />
+          ))}
         </div>
-      )}
+        <p className="muted small">Every player who does not go first gets these. Leave them at 0 for no bonus.</p>
+      </fieldset>
 
-      <p className="small">Making up for going second</p>
-      <div className="row wrap">
-        <NumberInput label="Extra cards in the opening hand" value={s.laterPlayerCards ?? 0} min={0} max={20} disabled={disabled} onChange={(v) => set({ laterPlayerCards: v ?? 0 })} />
-        {snap.resources.map((r) => (
-          <NumberInput
-            key={r.id}
-            label={`Extra starting ${r.name}`}
-            value={bonus[r.id] ?? 0}
-            disabled={disabled}
-            onChange={(v) => {
-              const next = { ...bonus };
-              if (!v) delete next[r.id];
-              else next[r.id] = v;
-              set({ laterPlayerResources: next });
-            }}
-          />
+      <fieldset>
+        <legend>Opening deals</legend>
+        <p className="muted small">Cards moved from each deck before the first turn (prize cards, life cards, shields).</p>
+        {deals.map((d, i) => (
+          <div className="row wrap" key={i} data-testid="opening-deal">
+            <NumberInput label="Cards" value={d.count} min={1} max={100} disabled={disabled} onChange={(v) => setDeal(i, { ...d, count: v ?? 0 })} />
+            <label>
+              Go to
+              <select aria-label="Opening deal zone" value={d.zone} disabled={disabled} onChange={(e) => setDeal(i, { ...d, zone: e.target.value })}>
+                {!dealZones.some((z) => z.id === d.zone) && <option value={d.zone}>{d.zone || "Choose…"}</option>}
+                {dealZones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Check label="Face down" checked={!!d.faceDown} disabled={disabled} onChange={(faceDown) => setDeal(i, { ...d, faceDown: faceDown || undefined })} />
+            <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ openingDeals: deals.filter((_, j) => j !== i) })}>
+              Remove
+            </button>
+          </div>
         ))}
-      </div>
-      <p className="muted small">Every player who does not go first gets these. Leave them at 0 for no bonus.</p>
-
-      <p className="small">Opening deals: cards moved from each deck before the first turn (prize cards, life cards, shields)</p>
-      {deals.map((d, i) => (
-        <div className="row wrap" key={i} data-testid="opening-deal">
-          <NumberInput label="Cards" value={d.count} min={1} max={100} disabled={disabled} onChange={(v) => setDeal(i, { ...d, count: v ?? 0 })} />
-          <label>
-            Go to
-            <select aria-label="Opening deal zone" value={d.zone} disabled={disabled} onChange={(e) => setDeal(i, { ...d, zone: e.target.value })}>
-              {!dealZones.some((z) => z.id === d.zone) && <option value={d.zone}>{d.zone || "Choose…"}</option>}
-              {dealZones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Check label="Face down" checked={!!d.faceDown} disabled={disabled} onChange={(faceDown) => setDeal(i, { ...d, faceDown: faceDown || undefined })} />
-          <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ openingDeals: deals.filter((_, j) => j !== i) })}>
-            Remove
+        <div>
+          <button type="button" disabled={disabled || deals.length >= 10 || dealZones.length === 0} onClick={() => set({ openingDeals: [...deals, { zone: dealZones[0]?.id ?? "", count: 1 }] })}>
+            Add opening deal
           </button>
         </div>
-      ))}
-      <div>
-        <button type="button" disabled={disabled || deals.length >= 10 || dealZones.length === 0} onClick={() => set({ openingDeals: [...deals, { zone: dealZones[0]?.id ?? "", count: 1 }] })}>
-          Add opening deal
-        </button>
-      </div>
-      {dealZones.length === 0 && <p className="muted small">Add a zone that is not the deck or the hand to deal cards into it.</p>}
-    </fieldset>
+        {dealZones.length === 0 && <p className="muted small">Add a zone that is not the deck or the hand to deal cards into it.</p>}
+      </fieldset>
+    </div>
   );
 }
 

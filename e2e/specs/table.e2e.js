@@ -4,6 +4,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+
+// Rules sections start collapsed: open one by its id.
+async function openRulesSection(id) {
+  const head = await $(`[data-section="${id}"] > button`);
+  await head.waitForExist();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+}
 async function snap(name) {
   const dir = process.env.E2E_SCREENSHOTS;
   if (!dir) return;
@@ -70,9 +77,9 @@ describe("CardForge game table", () => {
     await nav("Game setup");
     await heading("Game setup");
     await press(await $('button[role="tab"]=Rules'));
-    const legend = await $("legend=Table");
-    await legend.scrollIntoView();
-    const fieldset = await legend.$("..");
+    await openRulesSection("table");
+    const fieldset = await $('[data-section="table"]');
+    await fieldset.scrollIntoView();
     const colorText = async (label) => (await fieldset.$(`label*=${label}`)).$("input.mono");
     await setValue(await colorText("Background color"), "#5a3a22");
     await setValue(await colorText("Playmat color"), "#2f6b45");

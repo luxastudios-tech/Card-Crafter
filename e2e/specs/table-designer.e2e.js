@@ -4,6 +4,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+
+// Rules sections start collapsed: open one by its id.
+async function openRulesSection(id) {
+  const head = await $(`[data-section="${id}"] > button`);
+  await head.waitForExist();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+}
 async function snap(name) {
   const dir = process.env.E2E_SCREENSHOTS;
   if (!dir) return;
@@ -67,6 +74,7 @@ describe("CardForge table designer", () => {
     await nav("Game setup");
     await heading("Game setup");
     await press(await $('button[role="tab"]=Rules'));
+    await openRulesSection("table");
     await press(await $("a=Open the table designer"));
     await heading("Table designer");
 
