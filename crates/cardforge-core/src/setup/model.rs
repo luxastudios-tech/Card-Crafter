@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use super::ability::*;
+pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
 pub use super::visuals::*;
 
@@ -519,6 +520,10 @@ pub struct GameRules {
     /// unlock cards, and build decks only from cards they have.
     #[serde(skip_serializing_if = "PackRules::is_default")]
     pub packs: PackRules,
+    /// The screens players see around the match in CardForge Player (home,
+    /// menus, collection, profile) and their look. Presentation only.
+    #[serde(skip_serializing_if = "FrontEnd::is_default")]
+    pub front_end: FrontEnd,
 }
 
 /// Card packs. Off by default; a game that turns them on decides which
@@ -1037,6 +1042,14 @@ pub struct ZoneFrame {
     pub hide_label: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_frame: bool,
+    /// An image drawn as the zone's frame (a carved slot, a glowing ring).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// Nine-slice: how much of each image edge (percent, 1 to 50) is kept
+    /// as the frame's border while the middle stretches. None: the whole
+    /// image is stretched to the zone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_slice: Option<f64>,
 }
 
 impl ZoneFrame {
@@ -1081,6 +1094,25 @@ pub struct TableTheme {
     /// travels with the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_asset_id: Option<String>,
+    /// The turn bar (phase, whose turn, the end turn button) behind its text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_color: Option<String>,
+    /// Buttons on the table (Next phase, End turn, Pass).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_text_color: Option<String>,
+    /// An image drawn as the table's buttons.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_asset_id: Option<String>,
+    /// Behind each player's name and resources.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info_color: Option<String>,
+    /// Behind the cards in a hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_asset_id: Option<String>,
 }
 
 impl TableTheme {
@@ -1098,6 +1130,12 @@ impl TableTheme {
         }
         if let Some(a) = &self.font_asset_id {
             out.push(("table font", a.as_str()));
+        }
+        if let Some(a) = &self.button_asset_id {
+            out.push(("table button image", a.as_str()));
+        }
+        if let Some(a) = &self.hand_asset_id {
+            out.push(("table hand backdrop", a.as_str()));
         }
         out
     }
@@ -1139,6 +1177,11 @@ impl TableLayout {
         for l in &self.layers {
             if let LayerKind::Image { asset_id, .. } = &l.kind {
                 out.push(("table image", asset_id.as_str()));
+            }
+        }
+        for z in self.zones.values() {
+            if let Some(a) = &z.frame.image_asset_id {
+                out.push(("table zone frame image", a.as_str()));
             }
         }
         out
@@ -1273,6 +1316,7 @@ impl Default for GameRules {
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
             packs: PackRules::default(),
+            front_end: FrontEnd::default(),
         }
     }
 }

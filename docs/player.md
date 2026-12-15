@@ -20,6 +20,9 @@ cardforge-core         player::Library, publish, engine
   shows who published it, then offers Install, Update, or says why it is
   refused. Remove takes a game out of the library and keeps the player's
   decks for it.
+- **A game with a front end** (see [front-end.md](front-end.md)): opens on
+  the creator's start screen; its buttons lead to the screens below, plus
+  Collection, Profile and Settings, all in the game's theme.
 - **A game**: Play (the hotseat table with the hand-over screen, or against
   the computer at Easy or Normal, see [ai.md](ai.md); developer
   testing is not available) and Decks (premade decks, read-only, and, when
@@ -46,6 +49,7 @@ games/<game id>/cover.<ext>      its cover, if any
 games/<game id>/project/         the game installed as a project (engine and renderer read it)
 decks/<game id>.json             the player's own decks, by card key
 collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md)
+profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
 ```
 
 `CARDFORGE_PLAYER_DATA_ROOT` points everything at another folder (used by

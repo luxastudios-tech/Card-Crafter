@@ -635,6 +635,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Asset(a.to_string()),
         });
     }
+    for (what, a) in s.rules.front_end.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for o in s.rules.front_end.opponents() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "front end play button", true),
+            target: Target::Item(SetupKind::AiOpponent, o.to_string()),
+        });
+    }
+    for l in &s.rules.front_end.table_looks {
+        for z in l.table.zones.keys() {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", format!("table look \"{}\"", l.name), false),
+                target: Target::Zone(z.clone()),
+            });
+        }
+    }
     for (z, zl) in &s.rules.table.zones {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "table layout", false),

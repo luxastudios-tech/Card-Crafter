@@ -642,6 +642,144 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** The screens players see around the match in CardForge Player. Missing: the plain built-in screens. */
+  frontEnd?: FrontEnd;
+}
+
+// ------------------------------------------------------------ front end
+
+export interface ButtonStyle {
+  color?: string;
+  textColor?: string;
+  borderColor?: string;
+  hoverColor?: string;
+  /** Percent of the screen's height. */
+  radius?: number;
+  /** Percent of the screen's height. */
+  textSize?: number;
+  imageAssetId?: string;
+  hoverAssetId?: string;
+  pressedAssetId?: string;
+}
+
+export interface FrontTheme {
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  textColor?: string;
+  accentColor?: string;
+  panelColor?: string;
+  panelBorderColor?: string;
+  fontFamily?: string;
+  fontAssetId?: string;
+  headingFontAssetId?: string;
+  logoAssetId?: string;
+  button?: ButtonStyle;
+}
+
+export type PlayMode = "choose" | "hotseat" | "computer";
+
+export type FrontAction =
+  | { type: "screen"; screenId: string }
+  | { type: "back" }
+  | { type: "play"; mode?: PlayMode; opponent?: string }
+  | { type: "decks" }
+  | { type: "packs" }
+  | { type: "collection" }
+  | { type: "profile" }
+  | { type: "settings" }
+  | { type: "quit" };
+
+export interface MenuItem {
+  label: string;
+  action: FrontAction;
+}
+
+export type BlockKind =
+  | { kind: "image"; assetId: string; fit?: BackgroundFit }
+  | { kind: "text"; text: string; size?: number; color?: string; bold?: boolean; align?: "center" | "left" | "right"; heading?: boolean }
+  | { kind: "shape"; shape?: "rectangle" | "ellipse"; fill?: string; border?: string; radius?: number }
+  | { kind: "button"; label: string; action: FrontAction; style?: ButtonStyle }
+  | { kind: "menu"; items: MenuItem[]; direction?: "vertical" | "horizontal"; gap?: number; style?: ButtonStyle }
+  | { kind: "title"; color?: string }
+  | { kind: "cards"; cardIds: string[]; fan?: boolean }
+  | { kind: "profile"; color?: string }
+  | { kind: "collection" };
+
+export type Block = BlockKind & {
+  id: string;
+  name?: string;
+  box: TableBox;
+  rotation?: number;
+  opacity?: number;
+  hidden?: boolean;
+};
+
+export interface Screen {
+  id: string;
+  name: string;
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  showMenu?: boolean;
+  blocks?: Block[];
+}
+
+export interface MenuBar {
+  items: MenuItem[];
+  position?: "top" | "bottom" | "left";
+  /** Also on the built-in screens (decks, collection, profile, settings). */
+  onBuiltIn?: boolean;
+  color?: string;
+}
+
+export interface CollectionOptions {
+  locked?: "greyed" | "silhouette" | "hidden";
+  showCounts?: boolean;
+  showCompletion?: boolean;
+  /** Pixels, 80 to 400. */
+  cardSize?: number;
+}
+
+export interface ProfileOptions {
+  enabled?: boolean;
+  avatarAssetIds?: string[];
+  cardAvatars?: boolean;
+  titles?: string[];
+  favoriteCard?: boolean;
+}
+
+export interface SettingsOptions {
+  animations?: boolean;
+  hoverZoom?: boolean;
+  tableLook?: boolean;
+}
+
+export interface TableLook {
+  id: string;
+  name: string;
+  table: TableLayout;
+}
+
+export interface FrontEnd {
+  enabled?: boolean;
+  theme?: FrontTheme;
+  screens?: Screen[];
+  startScreen?: string;
+  menu?: MenuBar;
+  collection?: CollectionOptions;
+  profile?: ProfileOptions;
+  settings?: SettingsOptions;
+  tableLooks?: TableLook[];
+}
+
+/** The player's profile in one game (CardForge Player; a test profile in the preview). */
+export interface PlayerProfile {
+  name: string;
+  avatarAssetId?: string;
+  avatarCardId?: string;
+  title?: string;
+  favoriteCardId?: string;
 }
 
 /** "unlock": one pull unlocks a card for good; "copies": each pull is one copy. */
@@ -733,6 +871,10 @@ export interface ZoneFrame {
   opacity?: number;
   hideLabel?: boolean;
   hideFrame?: boolean;
+  /** An image drawn as the zone's frame. */
+  imageAssetId?: string;
+  /** Nine-slice: percent of each image edge kept as the border (1 to 50). Missing: stretched. */
+  imageSlice?: number;
 }
 export interface ZoneLayout {
   area?: TableArea;
@@ -779,6 +921,17 @@ export interface TableTheme {
   fontFamily?: string;
   /** A font file from the project's assets, used before `fontFamily`. */
   fontAssetId?: string;
+  /** The turn bar behind its text. */
+  barColor?: string;
+  /** Buttons on the table (Next phase, End turn, Pass). */
+  buttonColor?: string;
+  buttonTextColor?: string;
+  buttonAssetId?: string;
+  /** Behind each player's name and resources. */
+  infoColor?: string;
+  /** Behind the cards in a hand. */
+  handColor?: string;
+  handAssetId?: string;
 }
 export interface TableLayout {
   cardBackAssetId?: string;

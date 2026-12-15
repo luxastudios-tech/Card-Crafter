@@ -8,6 +8,8 @@ import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
+import { FrontEndShell } from "../frontend/FrontEndShell";
+import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
 
 /** What a finished match earned, in words (games that earn packs). */
 async function rewardText(): Promise<string | null> {
@@ -170,16 +172,95 @@ function Library({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
+/** What a game with a designed front end needs before its first screen shows. */
+interface FrontData {
+  snap: SetupSnapshot;
+  cards: Card[];
+  profile: PlayerProfile;
+  ownership: CardOwnership[] | null;
+}
+
+/** The game's own front end (rules.frontEnd), with the Player's screens behind its buttons. */
+function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean }) {
+  const g = opened.game;
+  const front = data.snap.rules.frontEnd!;
+  const [profile, setProfile] = useState(data.profile);
+  const [ownership, setOwnership] = useState(data.ownership);
+  return (
+    <FrontEndShell
+      front={front}
+      snap={data.snap}
+      cards={data.cards}
+      gameName={g.name}
+      gameKey={opened.summary.id}
+      profile={profile}
+      saveProfile={async (p) => {
+        const saved = await playerApi.saveProfile(p);
+        setProfile(saved);
+        return saved;
+      }}
+      ownership={ownership}
+      onQuit={() => void playerApi.quit()}
+      corner={
+        !standalone && (
+          <button type="button" className="small" onClick={onBack}>
+            ← Library
+          </button>
+        )
+      }
+      renderBuiltIn={(page, action) => {
+        if (page === "play")
+          return (
+            <PlayTable
+              key={`${opened.summary.id}-${JSON.stringify(action)}`}
+              projectId={opened.summary.id}
+              player
+              header={<span />}
+              afterMatch={async () => {
+                const t = await rewardText();
+                if (data.snap.rules.packs?.enabled) void playerApi.packStatus().then((s) => setOwnership(s.cards)).catch(() => undefined);
+                return t;
+              }}
+              preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
+              defaultName={profile.name}
+            />
+          );
+        if (page === "packs")
+          return (
+            <PlayerPacks
+              onChange={(s) => setOwnership(s.cards)}
+            />
+          );
+        return <PlayerDecks canBuild={g.deckMode === "builder"} />;
+      }}
+    />
+  );
+}
+
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
   const [tab, setTab] = useState<"play" | "decks" | "packs">("play");
   // Games with card packs get a Packs section.
   const [packs, setPacks] = useState(false);
+  // A game with a designed front end shows it instead of these plain screens.
+  const [front, setFront] = useState<FrontData | null | undefined>(undefined);
   useEffect(() => {
-    void api
-      .getSetup()
-      .then((s) => setPacks(!!s.rules.packs?.enabled))
-      .catch(() => setPacks(false));
+    void (async () => {
+      try {
+        const s = await api.getSetup();
+        setPacks(!!s.rules.packs?.enabled);
+        const f = s.rules.frontEnd;
+        if (f?.enabled && (f.screens?.length ?? 0) > 0) {
+          const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
+          setFront({ snap: s, cards, profile, ownership: status ? status.cards : null });
+        } else setFront(null);
+      } catch {
+        setPacks(false);
+        setFront(null);
+      }
+    })();
   }, [opened.summary.id]);
+  if (front === undefined) return <p className="muted">Loading…</p>;
+  if (front) return <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />;
   const g = opened.game;
   const header = (
     <div className="row wrap player-game-header">

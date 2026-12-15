@@ -3,9 +3,9 @@
 // real table renderer drawing a sample match; handles on top move and resize
 // what is selected. Saves `rules.table` (only that part of the rules).
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, SetupSnapshot, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
+import type { Asset, Card, GameRules, SetupSnapshot, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { Notice, PageHeader } from "../components/ui";
 import { ColorInput } from "../setup/controls";
@@ -21,7 +21,7 @@ type Selection = { type: "zone"; id: string; far?: boolean } | { type: "layer"; 
 
 const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan", hand: "Held in a hand" };
 
-function NumberField({ label, value, onChange, step = 1, min, max }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
+export function NumberField({ label, value, onChange, step = 1, min, max }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
   return (
     <label className="table-num">
       {label}
@@ -30,7 +30,7 @@ function NumberField({ label, value, onChange, step = 1, min, max }: { label: st
   );
 }
 
-function BoxFields({ box, onChange, prefix = "" }: { box: TableBox; onChange: (b: TableBox) => void; prefix?: string }) {
+export function BoxFields({ box, onChange, prefix = "" }: { box: TableBox; onChange: (b: TableBox) => void; prefix?: string }) {
   return (
     <div className="row wrap">
       <NumberField label={`${prefix}Left %`} value={box.x} onChange={(x) => onChange(clampBox({ ...box, x }))} />
@@ -77,8 +77,23 @@ function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; lab
   );
 }
 
+/** The table being designed: the main table, or one of the front end's extra looks. */
+function tableOf(rules: GameRules, lookId: string | null): TableLayout {
+  if (lookId) return rules.frontEnd?.tableLooks?.find((l) => l.id === lookId)?.table ?? {};
+  return rules.table ?? {};
+}
+
+function withDesignedTable(rules: GameRules, lookId: string | null, table: TableLayout): GameRules {
+  if (!lookId) return withTable(rules, table);
+  const looks = rules.frontEnd?.tableLooks ?? [];
+  if (!looks.some((l) => l.id === lookId)) throw new Error("This table look no longer exists. Save the front end first, or add the look again.");
+  return { ...rules, frontEnd: { ...rules.frontEnd, tableLooks: looks.map((l) => (l.id === lookId ? { ...l, table } : l)) } };
+}
+
 export function TableDesigner() {
   const { project } = useApp();
+  const [params] = useSearchParams();
+  const lookId = params.get("look");
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -101,12 +116,12 @@ export function TableDesigner() {
         setSnap(s);
         setCards(c);
         setAssets(a);
-        setDoc(s.rules.table ?? {});
+        setDoc(tableOf(s.rules, lookId));
       } catch (e) {
         setError(errorMessage(e));
       }
     })();
-  }, [project]);
+  }, [project, lookId]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -200,13 +215,13 @@ export function TableDesigner() {
     setStatus(null);
     try {
       const latest = await api.getSetup();
-      const rules = withTable(latest.rules, doc);
+      const rules = withDesignedTable(latest.rules, lookId, doc);
       await api.saveRules(rules);
       const s = await api.getSetup();
       setSnap(s);
-      setDoc(s.rules.table ?? {});
+      setDoc(tableOf(s.rules, lookId));
       setDirty(false);
-      setStatus({ kind: "success", text: "Table saved. Game Studio uses it for the next match view." });
+      setStatus({ kind: "success", text: lookId ? "Table look saved. Players can pick it in the front end's Settings." : "Table saved. Game Studio uses it for the next match view." });
     } catch (e) {
       setStatus({ kind: "error", text: errorMessage(e) });
     }
@@ -308,6 +323,21 @@ export function TableDesigner() {
           <input type="checkbox" checked={!!f.hideFrame} onChange={(e) => setF({ hideFrame: e.target.checked })} />
           No frame (cards only)
         </label>
+        <label>
+          Frame image
+          <ImageSelect label="Zone frame image" kind="other" value={f.imageAssetId ?? null} images={images} emptyLabel="None (use the colors)" onChange={(id) => setF({ imageAssetId: id ?? undefined, imageSlice: id ? f.imageSlice : undefined })} />
+        </label>
+        {f.imageAssetId && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={f.imageSlice !== undefined} onChange={(e) => setF({ imageSlice: e.target.checked ? 30 : undefined })} />
+              Keep the image's edges, stretch only the middle
+            </label>
+            {f.imageSlice !== undefined && (
+              <NumberField label="Edge size (% of the image)" value={f.imageSlice} min={1} max={50} onChange={(v) => setF({ imageSlice: Math.min(50, Math.max(1, v)) })} />
+            )}
+          </>
+        )}
         <button type="button" className="danger" onClick={() => {
           const next = setZone(selectedZone.id, { box: undefined, opponentBox: undefined });
           commit(next);
@@ -428,12 +458,12 @@ export function TableDesigner() {
   return (
     <div className="stack table-designer">
       <PageHeader
-        title="Table designer"
-        subtitle="Place zones, playmats, pictures, text and shapes on the game table. The canvas shows a sample match with your cards."
+        title={lookId ? `Table designer: ${snap.rules.frontEnd?.tableLooks?.find((l) => l.id === lookId)?.name ?? "missing look"}` : "Table designer"}
+        subtitle={lookId ? "An extra table look players can pick in the front end's Settings. The main table is not changed." : "Place zones, playmats, pictures, text and shapes on the game table. The canvas shows a sample match with your cards."}
         actions={
           <div className="row wrap">
-            <Link to="/setup" className="button-link">
-              Back to Game setup
+            <Link to={lookId ? "/front-end" : "/setup"} className="button-link">
+              {lookId ? "Back to Front End" : "Back to Game setup"}
             </Link>
             <Link to="/game" className="button-link">
               Play
@@ -514,7 +544,7 @@ export function TableDesigner() {
         <button type="button" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Y)">
           Redo
         </button>
-        <button type="button" disabled={!dirty} onClick={() => { setDoc(snap.rules.table ?? {}); setPast([]); setFuture([]); setDirty(false); setSel(null); }}>
+        <button type="button" disabled={!dirty} onClick={() => { setDoc(tableOf(snap.rules, lookId)); setPast([]); setFuture([]); setDirty(false); setSel(null); }}>
           Discard changes
         </button>
         <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>

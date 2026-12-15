@@ -1,0 +1,201 @@
+// Editors for parts of the front end: button actions, button looks, menu
+// items, and pickers for fonts and cards.
+import { useState } from "react";
+import type { Asset, ButtonStyle, Card, FrontAction, FrontEnd, MenuItem, PlayMode, SetupSnapshot } from "../api/types";
+import { ImageSelect } from "../components/ImageSelect";
+import { ColorInput } from "../setup/controls";
+import { NumberField } from "../routes/TableDesigner";
+import { ACTION_LABELS } from "./model";
+
+/** An empty color field means "not set". */
+export const col = (v: string) => (v ? v : undefined);
+
+export function ActionEditor({ value, onChange, front, snap, label = "Does" }: { value: FrontAction; onChange: (a: FrontAction) => void; front: FrontEnd; snap: SetupSnapshot; label?: string }) {
+  const screens = front.screens ?? [];
+  return (
+    <div className="stack" role="group" aria-label={label}>
+      <label>
+        {label}
+        <select
+          aria-label={label}
+          value={value.type}
+          onChange={(e) => {
+            const t = e.target.value as FrontAction["type"];
+            if (t === "screen") onChange({ type: "screen", screenId: screens[0]?.id ?? "" });
+            else if (t === "play") onChange({ type: "play" });
+            else onChange({ type: t } as FrontAction);
+          }}
+        >
+          {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
+            .filter((t) => t !== "packs" || snap.rules.packs?.enabled || value.type === "packs")
+            .map((t) => (
+              <option key={t} value={t}>
+                {ACTION_LABELS[t]}
+              </option>
+            ))}
+        </select>
+      </label>
+      {value.type === "screen" && (
+        <label>
+          Screen
+          <select aria-label={`${label}: screen`} value={value.screenId} onChange={(e) => onChange({ type: "screen", screenId: e.target.value })}>
+            {screens.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {value.type === "play" && (
+        <>
+          <label>
+            Other side played by
+            <select aria-label={`${label}: who plays`} value={value.mode ?? "choose"} onChange={(e) => onChange({ type: "play", mode: e.target.value as PlayMode, opponent: e.target.value === "computer" ? value.opponent : undefined })}>
+              <option value="choose">The player chooses</option>
+              <option value="computer">The computer</option>
+              <option value="hotseat">A second player on this device</option>
+            </select>
+          </label>
+          {value.mode === "computer" && (
+            <label>
+              Computer opponent
+              <select aria-label={`${label}: opponent`} value={value.opponent ?? ""} onChange={(e) => onChange({ ...value, opponent: e.target.value || undefined })}>
+                <option value="">Built-in (Normal)</option>
+                {snap.aiOpponents.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
+      )}
+      {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
+    </div>
+  );
+}
+
+export function ButtonStyleEditor({ value, onChange, images, title = "Button look" }: { value: ButtonStyle | undefined; onChange: (s: ButtonStyle | undefined) => void; images: Asset[]; title?: string }) {
+  const s = value ?? {};
+  const set = (patch: Partial<ButtonStyle>) => {
+    const next: ButtonStyle = { ...s, ...patch };
+    for (const k of Object.keys(next) as (keyof ButtonStyle)[]) if (next[k] === undefined || next[k] === "") delete next[k];
+    onChange(Object.keys(next).length ? next : undefined);
+  };
+  return (
+    <details className="stack" open={false}>
+      <summary>{title}</summary>
+      <div className="row wrap">
+        <ColorInput label="Color" value={s.color ?? ""} onChange={(v) => set({ color: col(v) })} />
+        <ColorInput label="Text color" value={s.textColor ?? ""} onChange={(v) => set({ textColor: col(v) })} />
+        <ColorInput label="Outline" value={s.borderColor ?? ""} onChange={(v) => set({ borderColor: col(v) })} />
+        <ColorInput label="Color when pointed at" value={s.hoverColor ?? ""} onChange={(v) => set({ hoverColor: col(v) })} />
+      </div>
+      <div className="row wrap">
+        <NumberField label="Corner rounding" value={s.radius ?? 1} step={0.5} min={0} max={50} onChange={(v) => set({ radius: Math.min(50, Math.max(0, v)) })} />
+        <NumberField label="Text size" value={s.textSize ?? 3} step={0.5} min={0.5} max={30} onChange={(v) => set({ textSize: Math.min(30, Math.max(0.5, v)) })} />
+      </div>
+      <label>
+        Image
+        <ImageSelect label={`${title}: image`} kind="other" value={s.imageAssetId ?? null} images={images} emptyLabel="None (use the color)" onChange={(id) => set({ imageAssetId: id ?? undefined })} />
+      </label>
+      {s.imageAssetId && (
+        <>
+          <label>
+            Image when pointed at
+            <ImageSelect label={`${title}: image when pointed at`} kind="other" value={s.hoverAssetId ?? null} images={images} emptyLabel="Same image" onChange={(id) => set({ hoverAssetId: id ?? undefined })} />
+          </label>
+          <label>
+            Image when pressed
+            <ImageSelect label={`${title}: image when pressed`} kind="other" value={s.pressedAssetId ?? null} images={images} emptyLabel="Same image" onChange={(id) => set({ pressedAssetId: id ?? undefined })} />
+          </label>
+        </>
+      )}
+    </details>
+  );
+}
+
+export function MenuItemsEditor({ items, onChange, front, snap }: { items: MenuItem[]; onChange: (items: MenuItem[]) => void; front: FrontEnd; snap: SetupSnapshot }) {
+  const set = (i: number, patch: Partial<MenuItem>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const move = (i: number, by: number) => {
+    const j = i + by;
+    if (j < 0 || j >= items.length) return;
+    const next = [...items];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
+  return (
+    <div className="stack" role="group" aria-label="Menu items">
+      <ol className="plain-list stack">
+        {items.map((it, i) => (
+          <li key={i} className="panel stack front-menu-item">
+            <label>
+              Label
+              <input aria-label={`Item ${i + 1} label`} maxLength={60} value={it.label} onChange={(e) => set(i, { label: e.target.value })} />
+            </label>
+            <ActionEditor label={`Item ${i + 1} does`} value={it.action} onChange={(action) => set(i, { action })} front={front} snap={snap} />
+            <div className="row">
+              <button type="button" className="small" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move item ${i + 1} up`}>
+                ↑
+              </button>
+              <button type="button" className="small" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={`Move item ${i + 1} down`}>
+                ↓
+              </button>
+              <button type="button" className="small danger" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Remove item ${i + 1}`}>
+                Remove
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button type="button" disabled={items.length >= 20} onClick={() => onChange([...items, { label: "New item", action: { type: "decks" } }])}>
+        Add an item
+      </button>
+    </div>
+  );
+}
+
+export function FontSelect({ label, value, assets, onChange }: { label: string; value: string | undefined; assets: Asset[]; onChange: (id: string | undefined) => void }) {
+  const fonts = assets.filter((a) => a.kind === "fonts");
+  return (
+    <label>
+      {label}
+      <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">{fonts.length ? "None" : "None (import a font under Assets)"}</option>
+        {fonts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.originalFilename}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function CardPicker({ value, cards, onChange, max = 20 }: { value: string[]; cards: Card[]; onChange: (ids: string[]) => void; max?: number }) {
+  const [q, setQ] = useState("");
+  const shown = cards.filter((c) => !c.deletedAt && c.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 200);
+  return (
+    <div className="stack" role="group" aria-label="Cards shown">
+      <input aria-label="Find cards" placeholder="Find cards" value={q} onChange={(e) => setQ(e.target.value)} />
+      <ul className="plain-list front-card-picker">
+        {shown.map((c) => {
+          const on = value.includes(c.id);
+          return (
+            <li key={c.id}>
+              <label className="check">
+                <input type="checkbox" checked={on} disabled={!on && value.length >= max} onChange={(e) => onChange(e.target.checked ? [...value, c.id] : value.filter((x) => x !== c.id))} />
+                {c.name}
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <span className="small muted">
+        {value.length} of at most {max} chosen
+      </span>
+    </div>
+  );
+}

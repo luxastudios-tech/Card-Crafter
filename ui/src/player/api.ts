@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Deck, DeckInput, PackOpening, PackStatus } from "../api/types";
+import type { Deck, DeckInput, PackOpening, PackStatus, PlayerProfile } from "../api/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -94,6 +94,9 @@ export const playerApi = {
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
+  profile: () => call<PlayerProfile>("get_profile"),
+  saveProfile: (profile: PlayerProfile) => call<PlayerProfile>("save_profile", { profile }),
+  quit: () => call<void>("quit_player"),
 };
 
 export async function pickGameFile(): Promise<string | null> {

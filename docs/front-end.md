@@ -1,0 +1,145 @@
+# The game's front end
+
+The **Front End** tab (`/front-end`, after Game Studio in the sidebar)
+designs what players see around the match in CardForge Player: the home
+screen, menus, extra pages, the look, the collection, player profiles,
+settings and extra table looks. A game without a front end, or with it
+turned off, keeps the Player's plain screens.
+
+The front end is presentation only. The engine, match records, hidden
+information and the future online server never read it, so turning it on
+changes no rules and no rules version.
+
+## Where it is stored
+
+Everything lives in the game rules as `rules.frontEnd`, beside `rules.table`
+(`setup::frontend`, types in `ui/src/api/types.ts`). An untouched front end
+is left out of the rules file, so older projects are unchanged and no
+migration is needed. Rule set export, addon export, publishing and installing
+carry it with the rules; ids inside it (cards, images, opponents) are mapped
+like every other id in the rules.
+
+| Part | What it holds |
+| --- | --- |
+| `enabled` | CardForge Player shows the front end (needs at least one screen) |
+| `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
+| `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
+| `startScreen` | The screen the game opens on (default: the first) |
+| `menu` | The menu bar: items, position (top, bottom, left), color, and whether it also shows on the built-in screens |
+| `collection` | How cards the player does not have look (faded, card back, hidden), copy counts, completion, card size |
+| `profile` | Profiles on or off, avatars offered, whether an owned card can be an avatar, titles, favorite card |
+| `settings` | Which settings players get: animations, enlarging cards, table look |
+| `tableLooks` | Extra designs of the game table players can pick (each a full `rules.table`) |
+
+Positions are percent of a 16:9 screen that scales to the window, the same
+as the table designer, so a design looks the same on any screen size.
+
+## Blocks
+
+| Block | What it does |
+| --- | --- |
+| Image | An image, filling the box, shown whole, or repeated |
+| Text | Text with the card text formatting (`**bold**`, `[color=…]`, `~icon.png~`, fonts), size, color, alignment, heading font |
+| Shape or panel | A rectangle or ellipse with fill, outline and rounding |
+| Button | A label and an action, with its own look or the theme's |
+| Menu | Buttons in a column or a row |
+| Game title | The logo from the theme, or the game's name in the heading font |
+| Card showcase | Up to 20 cards drawn with the card renderer, optionally fanned |
+| Player badge | The player's avatar, name and title; opens the profile |
+| Collection | The player's collection, with search and filters, inside the box |
+
+Every block has a box, rotation, opacity, a name and can be hidden.
+
+## Actions
+
+Buttons and menu items do one of a fixed list of actions, so a button can
+never do something CardForge Player does not know:
+
+| Action | In CardForge Player |
+| --- | --- |
+| Open a screen | Shows that screen (a screen a button opens cannot be deleted while it is used: saving refuses) |
+| Go back | The screen before |
+| Play a match | The match setup. "The computer" preselects the built-in Normal opponent or a creator-made one (and its deck); "a second player" preselects hotseat |
+| Decks | The player's decks |
+| Open packs | The game's card packs (hidden in games without packs) |
+| Collection, Profile, Settings | The built-in screens below, in the game's theme |
+| Quit the game | Closes CardForge Player |
+
+## Built-in screens
+
+Play, Decks, Open packs, Collection, Profile and Settings are drawn by
+CardForge in the game's theme, with a Back button and, if chosen, the menu
+bar.
+
+- **Collection**: every card; in games with card packs, cards not pulled yet
+  are locked and shown as the creator chose. Search, card type, element and
+  rarity filters, "only cards I have", copy counts and completion. Clicking a
+  card enlarges it.
+- **Profile**: display name, an avatar (an image the game offers or a card
+  the player has), a title from the game's list, and a favorite card. Saved
+  by the Player in `profile.json` (see [player.md](player.md)); the name is
+  also used as Player 1's name at the table.
+- **Settings**: animations, enlarging cards, and the table look, if the
+  creator offers them. Kept on the player's computer.
+
+## Table looks
+
+`rules.table` is the main table. Extra looks are listed under Front End >
+Table looks and edited in the table designer (`/table-designer?look=<id>`),
+which then saves into that look instead of the main table. A player picks a
+look in Settings; the game table draws with it (`frontend/model.ts`
+`tableLookFor`). Looks are checked like the main table and their images are
+in use like any other.
+
+The table itself gained (for the main table and every look):
+
+- turn bar, button and button text colors, a button image, a player info
+  color, and a hand backdrop color or image (`rules.table.theme`);
+- a frame image per zone, stretched or nine-sliced (`frame.imageAssetId`,
+  `frame.imageSlice`: percent of each edge kept as the border).
+
+## Designing and previewing
+
+The designer canvas is the real renderer (`ui/src/frontend/ScreenRenderer.tsx`)
+with handles on top, like the table designer: drag to move, drag the corner
+to resize, or type Left, Top, Width and Height. Presets (Classic, Arcade,
+Minimal) build a home screen and a play screen with working buttons. Undo
+and redo (Ctrl+Z, Ctrl+Y), copy and paste of blocks (Ctrl+C, Ctrl+V), snap to
+grid. Save reads the latest rules and replaces only `rules.frontEnd`.
+
+**Preview as player** runs the front end in CardForge with a test profile
+(kept in local storage by project) and the Pack test collection. Play, Decks
+and Open packs say what they open in the Player and link to Game Studio, the
+Deck Builder and Pack test.
+
+## Code
+
+```
+ui/src/frontend/model.ts          presets, new screens and blocks, collection counts, table looks
+ui/src/frontend/ScreenRenderer.tsx  one screen and its blocks (designer, preview, Player)
+ui/src/frontend/FrontEndShell.tsx   navigation and the built-in screens
+ui/src/frontend/CollectionView.tsx  the collection grid
+ui/src/frontend/controls.tsx        action, button look, menu item, font and card pickers
+ui/src/routes/FrontEndStudio.tsx    the Front End tab
+crates/cardforge-core/src/setup/frontend.rs  the format and its checks
+crates/cardforge-core/src/player.rs          profiles (profile.json)
+```
+
+## Tests
+
+- `crates/cardforge-core/tests/frontend.rs`: round trip, every refusal,
+  images and opponents in use, profile checks.
+- `crates/cardforge-core/tests/player.rs`
+  (`a_front_end_travels_with_the_game_and_the_profile_survives_an_update`):
+  publish, install with ids mapped, save a profile, update, profile kept.
+- `ui/src/frontend.test.tsx`: presets, collection counts, table looks, the tab
+  (preset, save, add a button, undo), the preview, the shell.
+- `ui/src/playerFrontEnd.test.tsx`: the Player opens on the home screen,
+  plays against the computer, saves the profile, goes back to the library,
+  and keeps the plain screens when the front end is off.
+
+## Later
+
+Screen transitions and animations, music and sounds, cosmetic unlocks
+(avatars, table looks and card backs earned by playing), an in-game shop and
+online profiles are not part of this. They can build on the same format.

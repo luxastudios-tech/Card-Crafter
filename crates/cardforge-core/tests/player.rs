@@ -586,3 +586,72 @@ fn premade_only_games_refuse_imported_decks() {
     assert_eq!(file.cards.len(), premade.cards.len());
     assert!(message(lib.import_deck(&g.id, &project, &file).unwrap_err()).contains("premade"));
 }
+
+#[test]
+fn a_front_end_travels_with_the_game_and_the_profile_survives_an_update() {
+    use cardforge_core::player::PlayerProfile;
+    use cardforge_core::setup;
+    let mut author = Author::new();
+    let a = &author.project;
+    let avatar = cardforge_core::assets::list(a)
+        .unwrap()
+        .into_iter()
+        .find(|x| x.mime.starts_with("image/"))
+        .expect("the demo has images")
+        .id;
+    let first = State::load(&a.db().conn()).unwrap().cards[0].name.clone();
+    let fav = card_id(a, &first);
+    let mut rules = State::load(&a.db().conn()).unwrap().rules;
+    rules.front_end = serde_json::from_value(serde_json::json!({
+        "enabled": true,
+        "screens": [{"id": "home", "name": "Home", "blocks": [
+            {"id": "cards1", "kind": "cards", "cardIds": [fav], "box": {"x": 10, "y": 10, "w": 40, "h": 40}},
+            {"id": "p", "kind": "profile", "box": {"x": 70, "y": 2, "w": 25, "h": 10}}
+        ]}],
+        "profile": {"avatarAssetIds": [avatar], "titles": ["Champion"], "favoriteCard": true}
+    }))
+    .unwrap();
+    setup::save_rules(a, &rules).unwrap();
+    let v1 = author.publish("1.0.0", DeckMode::Builder);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&v1, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let state = State::load(&project.db().conn()).unwrap();
+    let f = &state.rules.front_end;
+    assert!(f.enabled);
+    // Ids in the front end point at the installed game's own card and image.
+    let shown = match &f.screens[0].blocks[0].kind {
+        cardforge_core::setup::frontend::BlockKind::Cards { card_ids, .. } => card_ids[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(state.cards.iter().any(|c| c.id == shown));
+    let installed_avatar = f.profile.avatar_asset_ids[0].clone();
+    assert!(cardforge_core::assets::get(&project, &installed_avatar).is_ok());
+
+    assert_eq!(lib.profile(&g.id, &project).unwrap(), PlayerProfile::default());
+    let saved = lib
+        .save_profile(
+            &g.id,
+            &project,
+            &PlayerProfile { name: "Sam".into(), avatar_asset_id: Some(installed_avatar.clone()), title: Some("Champion".into()), favorite_card_id: Some(shown.clone()), ..Default::default() },
+        )
+        .unwrap();
+    assert_eq!(saved.name, "Sam");
+    assert_eq!(saved.favorite_card_id.as_deref(), Some(shown.as_str()));
+    let e = lib
+        .save_profile(&g.id, &project, &PlayerProfile { title: Some("Emperor".into()), ..Default::default() })
+        .unwrap_err();
+    assert!(message(e).contains("title"));
+    drop(project);
+
+    // An update keeps the profile, by stable keys.
+    let v2 = author.publish("1.1.0", DeckMode::Builder);
+    lib.install(&v2, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    let after = lib.profile(&g.id, &project).unwrap();
+    assert_eq!(after.name, "Sam");
+    assert_eq!(after.title.as_deref(), Some("Champion"));
+    assert!(after.avatar_asset_id.is_some());
+    assert!(after.favorite_card_id.is_some());
+}
