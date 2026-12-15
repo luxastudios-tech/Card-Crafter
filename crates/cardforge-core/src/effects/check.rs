@@ -264,10 +264,8 @@ fn trigger(t: &Trigger) -> Result<(), String> {
             }
         }
         Trigger::ResourceChanged { resource_id, .. } => need_uuid(resource_id, "resource")?,
-        Trigger::CounterChanged { name, .. } => {
-            if name.chars().count() > 40 {
-                return Err("a counter name can be at most 40 characters".into());
-            }
+        Trigger::CounterChanged { name, .. } if name.chars().count() > 40 => {
+            return Err("a counter name can be at most 40 characters".into());
         }
         _ => {}
     }
