@@ -312,6 +312,10 @@ pub struct PlayerState {
     /// (for card types with a plays-per-turn limit).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plays_this_turn: BTreeMap<String, u32>,
+    /// Uses of abilities with a use limit: "turn:" keys are cleared when a
+    /// turn starts, "game:" keys last the whole match.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub uses: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

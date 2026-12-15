@@ -704,6 +704,30 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       <fieldset className="ability-block">
         <legend>When</legend>
         <TriggerEditor value={value.trigger} snap={snap} disabled={disabled} onChange={(trigger) => onChange({ ...value, trigger, cost: trigger.event === "activated" ? value.cost : undefined })} />
+        {value.trigger.event !== "ongoing" && (
+          <div className="row wrap">
+            <Pick
+              label="Use limit"
+              value={value.limit ? (value.limit.per ?? "turn") : ""}
+              empty="No limit"
+              options={[
+                { value: "turn", label: "Per turn" },
+                { value: "game", label: "Per game" },
+              ]}
+              disabled={disabled}
+              onChange={(per) => onChange({ ...value, limit: per ? { ...value.limit, per: per as "turn" | "game", count: value.limit?.count ?? 1 } : undefined })}
+            />
+            {value.limit && (
+              <>
+                <Num label="Times" value={value.limit.count ?? 1} min={1} max={99} disabled={disabled} onChange={(count) => onChange({ ...value, limit: { ...value.limit, count: Math.max(1, Math.min(99, count)) } })} />
+                <label className="check">
+                  <input type="checkbox" checked={!!value.limit.byName} disabled={disabled} onChange={(e) => onChange({ ...value, limit: { ...value.limit, byName: e.target.checked || undefined } })} />
+                  Shared by every copy of the card
+                </label>
+              </>
+            )}
+          </div>
+        )}
         {value.trigger.event === "activated" && (
           <>
             <p className="muted small">Cost to activate</p>

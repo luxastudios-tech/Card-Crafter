@@ -524,6 +524,8 @@ export interface Ability {
   /** Tap this card once the ability has resolved. */
   tapAfter?: boolean;
   text?: string;
+  /** How often it may be used or trigger. */
+  limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
 }
 
 export type Owner = "self" | "opponent" | "any";

@@ -154,6 +154,20 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
+## Use limits
+
+Any activated or triggered ability can have a **use limit** (`limit`, under **When** in the editor):
+
+```json
+"limit": {"per": "turn", "count": 1, "byName": true}
+```
+
+- **per**: `turn` (counts start over when any turn starts) or `game` (the whole match).
+- **count**: how many times (1 to 99).
+- **byName**: shared by every copy of the card its controller has ("you can only use this once per turn" across all copies); otherwise each copy counts on its own.
+
+An activated ability over its limit is refused with the reason, and the player's actions leave it out. A triggered ability over its limit simply does not trigger. Uses are counted per player in `PlayerState.uses`. Ongoing abilities can't have a limit. Cards that pay for other cards by being tapped automatically are never ones with a use limit; tap them by hand. The older "once per turn" box on activated abilities still works as before.
+
 ## Counters
 
 `cardforge.counter` puts named counters on cards or removes them. Three more pieces make counters part of the game rather than just marks:

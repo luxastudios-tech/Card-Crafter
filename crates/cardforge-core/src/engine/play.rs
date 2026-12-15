@@ -317,6 +317,7 @@ impl Runner<'_> {
                     steps: vec![],
                     tap_after: false,
                     text: String::new(),
+                    limit: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),

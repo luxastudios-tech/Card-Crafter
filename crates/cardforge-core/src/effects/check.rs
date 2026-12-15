@@ -92,6 +92,14 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         return Err("only activated abilities have a cost".into());
     }
     cost(&a.cost)?;
+    if let Some(l) = &a.limit {
+        if ongoing {
+            return Err("ongoing abilities always apply, so they can't have a use limit".into());
+        }
+        if l.count == 0 || l.count > 99 {
+            return Err("a use limit needs 1 to 99 uses".into());
+        }
+    }
 
     if a.targets.len() > MAX_TARGET_SPECS {
         return Err(format!(

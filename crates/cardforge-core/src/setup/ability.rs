@@ -45,6 +45,36 @@ pub struct Ability {
     /// Optional rules text written by the creator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// How often it may be used or trigger (activated and triggered
+    /// abilities).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<UseLimit>,
+}
+
+/// "Once per turn", "twice per game", "once per turn for all copies".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UseLimit {
+    #[serde(default)]
+    pub per: LimitPer,
+    #[serde(default = "one")]
+    pub count: u32,
+    /// Counted for every copy of the card its controller has (by card
+    /// name), not for each copy on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_name: bool,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitPer {
+    #[default]
+    Turn,
+    Game,
 }
 
 /// Which cards an event must be about. `who` is relative to the ability's

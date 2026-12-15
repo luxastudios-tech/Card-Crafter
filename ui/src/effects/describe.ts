@@ -433,11 +433,18 @@ function costText(a: Ability, ctx: DescribeContext): string {
   return all.length ? ` (${all.join(", ")})` : "";
 }
 
+function limitText(l: Ability["limit"]): string {
+  if (!l) return "";
+  const n = l.count ?? 1;
+  const times = n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+  return ` (${times} per ${l.per === "game" ? "game" : "turn"}${l.byName ? " for all copies" : ""})`;
+}
+
 /** The whole ability as one sentence. */
 export function describeAbility(a: Ability, ctx: DescribeContext): string {
   const refs: Record<string, string> = {};
   for (const t of a.targets ?? []) refs[t.key] = targetText(t, ctx);
-  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "");
+  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "") + limitText(a.limit);
   const cond = a.condition ? `, if ${conditionText(a.condition, ctx, refs)}` : "";
   const body = stepsText(a.steps, ctx, refs) + (a.tapAfter ? ", then tap this card" : "");
   return `${head}${cond}: ${body}.`;

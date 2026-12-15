@@ -722,3 +722,50 @@ fn counters_change_stats_and_set_off_abilities() {
         "4 counters: drew a card"
     );
 }
+
+#[test]
+fn use_limits_per_turn_per_game_and_by_name() {
+    let w = World::new();
+    let pinger = |limit: Value| {
+        ability_card(
+            &w,
+            &w.unit,
+            &format!("Pinger {limit}"),
+            json!({"health": 3}),
+            json!([{"id": "ping", "trigger": {"event": "activated"}, "limit": limit,
+                "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 1, "resource": w.life}, "target": "opponent"}]}]),
+        )
+    };
+    let by_name = pinger(json!({"per": "turn", "byName": true}));
+    let per_game = pinger(json!({"per": "game", "count": 2}));
+    let mut g = w.game(&[(&by_name, 2), (&per_game, 1)], &[(&by_name, 1)]);
+    let a = fetch(&mut g, 0, &by_name, "field");
+    let b = fetch(&mut g, 0, &by_name, "field");
+    let c = fetch(&mut g, 0, &per_game, "field");
+    let act = |g: &mut Game, id| {
+        g.apply(
+            0,
+            Command::Activate {
+                instance: id,
+                ability: "ping".into(),
+                payment: vec![],
+                pool_payment: Default::default(),
+            },
+        )
+    };
+    act(&mut g, a).unwrap();
+    let err = act(&mut g, b).unwrap_err().to_string();
+    assert!(err.contains("once per turn for all copies"), "{err}");
+    act(&mut g, c).unwrap();
+    act(&mut g, c).unwrap();
+    assert!(act(&mut g, c).is_err());
+    // Next turn of player 1: the per-turn limit is back, the per-game one is not.
+    g.apply(0, Command::EndTurn).unwrap();
+    g.apply(1, Command::EndTurn).unwrap();
+    act(&mut g, b).unwrap();
+    assert!(act(&mut g, c)
+        .unwrap_err()
+        .to_string()
+        .contains("twice per game"));
+    assert_eq!(res(&g, 1, &w.life), 16);
+}

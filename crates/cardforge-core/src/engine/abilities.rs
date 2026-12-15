@@ -366,6 +366,53 @@ impl Runner<'_> {
         Some((card, player))
     }
 
+    fn limit_key(inst: &CardInstance, a: &Ability) -> Option<String> {
+        let l = a.limit.as_ref()?;
+        let per = match l.per {
+            LimitPer::Turn => "turn",
+            LimitPer::Game => "game",
+        };
+        Some(if l.by_name {
+            format!("{per}:{}/{}", inst.card_id, a.id)
+        } else {
+            format!("{per}:#{}/{}", inst.id, a.id)
+        })
+    }
+
+    /// Why an ability with a use limit can't be used again, if it can't.
+    pub(crate) fn limit_reached(
+        &self,
+        player: usize,
+        inst: &CardInstance,
+        a: &Ability,
+    ) -> Option<String> {
+        let (l, key) = (a.limit.as_ref()?, Self::limit_key(inst, a)?);
+        let used = self.s.players[player].uses.get(&key).copied().unwrap_or(0);
+        (used >= l.count.max(1)).then(|| {
+            let times = match l.count.max(1) {
+                1 => "once".to_string(),
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            let per = match l.per {
+                LimitPer::Turn => "per turn",
+                LimitPer::Game => "per game",
+            };
+            let copies = if l.by_name {
+                " for all copies of the card"
+            } else {
+                ""
+            };
+            format!("it can only be used {times} {per}{copies}")
+        })
+    }
+
+    fn count_use(&mut self, player: usize, inst: &CardInstance, a: &Ability) {
+        if let Some(key) = Self::limit_key(inst, a) {
+            *self.s.players[player].uses.entry(key).or_insert(0) += 1;
+        }
+    }
+
     /// Check new log entries for triggered abilities and queue them, the
     /// active player's first (so the other players' resolve first).
     fn collect_triggers(&mut self) {
@@ -393,6 +440,14 @@ impl Runner<'_> {
                         continue;
                     }
                 }
+                let holder_inst = self.s.instances[&holder].clone();
+                if self
+                    .limit_reached(controller, &holder_inst, &h.ability)
+                    .is_some()
+                {
+                    continue;
+                }
+                self.count_use(controller, &holder_inst, &h.ability);
                 let id = self.next_entry_id();
                 found.push(StackEntry {
                     id,
@@ -1005,6 +1060,9 @@ impl Runner<'_> {
         if *once_per_turn && inst.used_this_turn.iter().any(|u| u == ability_id) {
             reasons.push("it was already used this turn".into());
         }
+        if let Some(why) = self.limit_reached(player, &inst, &h.ability) {
+            reasons.push(why);
+        }
         if h.ability.cost.tap && inst.tapped {
             reasons.push("it has to be tapped to use this, and it is already tapped".into());
         }
@@ -1120,6 +1178,7 @@ impl Runner<'_> {
                 i.used_this_turn.push(ability_id.to_string());
             }
         }
+        self.count_use(player, &inst, &h.ability);
         let card_id = Some(inst.card_id.clone());
         let name = if h.ability.name.is_empty() {
             format!("{}'s ability", self.def.card_name(&inst.card_id))
