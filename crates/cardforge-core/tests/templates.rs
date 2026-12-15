@@ -318,6 +318,32 @@ fn templates_in_use_cannot_be_deleted_and_bad_layouts_are_refused() {
         }
     )
     .is_err());
+    // A tag separator is kept, and a very long one is refused.
+    let mut sep = tpl.data.clone();
+    sep["tagSeparator"] = json!(" • ");
+    let saved = setup::save_item(
+        &d.p,
+        SetupKind::Template,
+        ItemInput {
+            id: Some(tpl.id.clone()),
+            name: tpl.name.clone(),
+            data: sep,
+        },
+    )
+    .unwrap();
+    assert_eq!(saved.data["tagSeparator"], json!(" • "));
+    let mut bad = tpl.data.clone();
+    bad["tagSeparator"] = json!(" ------------- ");
+    assert!(setup::save_item(
+        &d.p,
+        SetupKind::Template,
+        ItemInput {
+            id: Some(tpl.id.clone()),
+            name: tpl.name.clone(),
+            data: bad
+        }
+    )
+    .is_err());
 
     // A new template starts at version 1 and can be deleted while unused.
     let new = setup::save_item(

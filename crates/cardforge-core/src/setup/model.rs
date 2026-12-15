@@ -1783,6 +1783,9 @@ pub struct TemplateData {
     pub corner_radius: f64,
     pub background: Option<Paint>,
     pub components: Vec<Component>,
+    /// Text drawn between a card's tags (subtypes); missing = " * ".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag_separator: Option<String>,
 }
 
 impl Default for TemplateData {
@@ -1796,6 +1799,7 @@ impl Default for TemplateData {
                 color: "#ffffff".into(),
             }),
             components: vec![],
+            tag_separator: None,
         }
     }
 }
