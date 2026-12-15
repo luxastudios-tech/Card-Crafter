@@ -56,6 +56,37 @@ pub fn decks() -> Vec<DemoDeck> {
     serde_json::from_str(DEMO_DECKS_JSON).expect("demo/decks.json is valid")
 }
 
+/// A resource as the demo content defines it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DemoResource {
+    pub id: String,
+    pub name: String,
+    pub data: super::model::ResourceData,
+}
+
+/// The demo content's resources, for the "demo settings" resource mode.
+/// Parsed once.
+pub fn resources() -> &'static [DemoResource] {
+    static LIST: std::sync::OnceLock<Vec<DemoResource>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        let Ok(file) = demo_file() else {
+            return vec![];
+        };
+        file.items
+            .into_iter()
+            .filter(|i| i.kind == SetupKind::Resource)
+            .filter_map(|i| {
+                Some(DemoResource {
+                    data: serde_json::from_value(i.data).ok()?,
+                    id: i.id,
+                    name: i.name,
+                })
+            })
+            .collect()
+    })
+}
+
 /// Demo card names by demo card id.
 pub fn card_names() -> std::collections::HashMap<String, String> {
     let d: serde_json::Value = serde_json::from_str(DEMO_JSON).expect("demo/demo.json is valid");

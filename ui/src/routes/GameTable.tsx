@@ -254,6 +254,8 @@ export function PlayTable({
   const tableRef = useRef<HTMLDivElement>(null);
   const [animations, setAnimations] = useState(animationsEnabled);
   const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
+  // Pop-ups the player sent to the side panel (by what they were showing).
+  const [popupAside, setPopupAside] = useState<string | null>(null);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
 
   useEffect(() => {
@@ -478,6 +480,25 @@ export function PlayTable({
   const canNext = developer ? !view.priority && !view.choice : !!can?.nextPhase;
   const canEnd = developer ? !view.priority && !view.choice : !!can?.endTurn;
   const nameOf = (p: number) => view.players[p]?.name || playerName(p);
+  // The game's "pop-ups in the middle of the screen" setting: choices,
+  // responding and the result show over the table instead of in the side panel.
+  const popupKey = finished ? `end:${table.seed}` : view.choice ? `choice:${view.version}:${view.choice.prompt}` : view.priority ? `respond:${view.version}` : null;
+  const popup = !!layout?.centerPopups && popupKey !== null && popupAside !== popupKey;
+  const prompts = (
+    <>
+      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />}
+      {!view.choice && view.priority && (
+        <div className="panel bench-choice" role="region" aria-label="Respond">
+          <p>
+            <strong>{playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
+          </p>
+          <button type="button" className="primary" disabled={busy || (!developer && !can?.pass)} onClick={() => act({ type: "pass" }, view.priority!.player)}>
+            Pass
+          </button>
+        </div>
+      )}
+    </>
+  );
   const restart = () =>
     run(async () => {
       const [s, c] = await Promise.all([api.getSetup(), api.listCards({})]);
@@ -608,19 +629,24 @@ export function PlayTable({
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
           <TableSurface ctx={ctx} />
+          {popup && (
+            <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : view.choice ? "Choice" : "Respond"}>
+              {finished ? (
+                <div className="panel stack">
+                  <h2>{finished.winners.length ? `${finished.winners.map(nameOf).join(" and ")} won` : "No winner"}</h2>
+                  <p className="muted">{finished.reason}</p>
+                </div>
+              ) : (
+                prompts
+              )}
+              <button type="button" className="link small" onClick={() => setPopupAside(popupKey)}>
+                {finished ? "Close" : "Show in the side panel instead"}
+              </button>
+            </div>
+          )}
           <aside className="table-panel stack">
             {layout?.mode === "free" && <StackList view={view} />}
-            {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />}
-            {!view.choice && view.priority && (
-              <div className="panel bench-choice" role="region" aria-label="Respond">
-                <p>
-                  <strong>{playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
-                </p>
-                <button type="button" className="primary" disabled={busy || (!developer && !can?.pass)} onClick={() => act({ type: "pass" }, view.priority!.player)}>
-                  Pass
-                </button>
-              </div>
-            )}
+            {!popup && prompts}
             {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it. Drag a card from your hand onto a zone to play it.</p>}
             <ComputerStudy table={table} />
             <MatchLog view={view} talk={table.aiTalk} />

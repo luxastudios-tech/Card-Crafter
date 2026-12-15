@@ -47,6 +47,10 @@ export function BattleSettings({ table, snap, assets, disabled, set }: { table: 
         <input type="checkbox" checked={!!table.showElements} disabled={disabled} onChange={(e) => set({ showElements: e.target.checked || undefined })} />
         Show element icons on cards on the table
       </label>
+      <label className="check">
+        <input type="checkbox" checked={!!table.centerPopups} disabled={disabled} onChange={(e) => set({ centerPopups: e.target.checked || undefined })} />
+        Show choices, "may respond" prompts and the match result in a pop-up in the middle of the screen
+      </label>
       {rows.length > 0 && (
         <table className="table compact" aria-label="How amounts look">
           <thead>

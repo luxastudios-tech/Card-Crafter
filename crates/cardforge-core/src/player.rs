@@ -233,7 +233,9 @@ pub fn check_profile(
     let o = &rules.front_end.profile;
     let name = p.name.trim().to_string();
     if name.chars().count() > MAX_PROFILE_NAME {
-        return Err(format!("a name can be at most {MAX_PROFILE_NAME} characters"));
+        return Err(format!(
+            "a name can be at most {MAX_PROFILE_NAME} characters"
+        ));
     }
     if name.chars().any(|c| c.is_control()) {
         return Err("a name cannot contain control characters".into());
@@ -549,7 +551,11 @@ impl Library {
     }
 
     /// Item keys and ids of one kind in an installed game.
-    fn key_maps(project: &Project, game_id: &str, kind: &str) -> CoreResult<(HashMap<String, String>, HashMap<String, String>)> {
+    fn key_maps(
+        project: &Project,
+        game_id: &str,
+        kind: &str,
+    ) -> CoreResult<(HashMap<String, String>, HashMap<String, String>)> {
         let mut by_key = HashMap::new();
         let mut by_id = HashMap::new();
         for ((k, key), id) in install::item_ids(project, game_id)? {
@@ -590,7 +596,12 @@ impl Library {
     }
 
     /// Save the player's profile: the name for every game, the rest for this one.
-    pub fn save_profile(&self, game_id: &str, project: &Project, input: &PlayerProfile) -> CoreResult<PlayerProfile> {
+    pub fn save_profile(
+        &self,
+        game_id: &str,
+        project: &Project,
+        input: &PlayerProfile,
+    ) -> CoreResult<PlayerProfile> {
         let state = State::load(&project.db().conn())?;
         let (_, card_keys) = Self::key_maps(project, game_id, "card")?;
         let (_, asset_keys) = Self::key_maps(project, game_id, "asset")?;
@@ -606,7 +617,13 @@ impl Library {
         } else {
             None
         };
-        let p = check_profile(input, &state.rules, &|c| card_keys.contains_key(c), owned.as_ref()).map_err(refuse)?;
+        let p = check_profile(
+            input,
+            &state.rules,
+            &|c| card_keys.contains_key(c),
+            owned.as_ref(),
+        )
+        .map_err(refuse)?;
         let mut store = self.load_profile()?;
         store.name = p.name.clone();
         let g = store.games.entry(game_id.to_string()).or_default();
@@ -614,9 +631,16 @@ impl Library {
             .avatar_asset_id
             .as_ref()
             .and_then(|a| asset_keys.get(a).cloned())
-            .or_else(|| p.avatar_card_id.as_ref().and_then(|c| card_keys.get(c).cloned()));
+            .or_else(|| {
+                p.avatar_card_id
+                    .as_ref()
+                    .and_then(|c| card_keys.get(c).cloned())
+            });
         g.title = p.title.clone();
-        g.favorite_card = p.favorite_card_id.as_ref().and_then(|c| card_keys.get(c).cloned());
+        g.favorite_card = p
+            .favorite_card_id
+            .as_ref()
+            .and_then(|c| card_keys.get(c).cloned());
         write_json_atomic(&self.root.join(PROFILE_FILE), &store)?;
         self.profile(game_id, project)
     }

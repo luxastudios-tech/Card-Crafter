@@ -853,7 +853,9 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
         }
         if let Some(sl) = z.frame.image_slice {
             if !(sl.is_finite() && (1.0..=50.0).contains(&sl)) {
-                return Err(bad(format!("{what}: the frame image's edge must be 1 to 50 percent")));
+                return Err(bad(format!(
+                    "{what}: the frame image's edge must be 1 to 50 percent"
+                )));
             }
         }
         if let Some(o) = z.frame.opacity {
@@ -1011,6 +1013,15 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
 pub fn rules(r: &GameRules) -> CoreResult<()> {
     table_theme(&r.table.theme)?;
     table(&r.table, r)?;
+    if r.resource_modes.len() > 200 {
+        return Err(bad("the rules can set at most 200 resources' modes"));
+    }
+    if r.resource_modes
+        .keys()
+        .any(|id| id.is_empty() || id.len() > 100)
+    {
+        return Err(bad("a resource mode names no resource"));
+    }
     front_end(r)?;
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));

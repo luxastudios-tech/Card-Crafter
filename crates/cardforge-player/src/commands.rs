@@ -8,8 +8,8 @@ use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::player::{
-    InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck, PlayerDeckImport,
-    PlayerProfile,
+    InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
+    PlayerDeckImport, PlayerProfile,
 };
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};

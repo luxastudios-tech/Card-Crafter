@@ -307,7 +307,8 @@ impl Runner<'_> {
                 .def
                 .element_data
                 .get(e)
-                .and_then(|d| d.backing_resource_id.clone());
+                .and_then(|d| d.backing_resource_id.clone())
+                .filter(|r| self.def.uses_resource(r));
             if let Some(r) = backing {
                 let have = player.resources.get(&r).copied().unwrap_or(0);
                 let min = self.def.resource(&r).map(|x| x.data.min_value).unwrap_or(0);
@@ -499,7 +500,8 @@ impl Runner<'_> {
             self.def
                 .element_data
                 .get(e)
-                .is_some_and(|d| d.backing_resource_id.is_some())
+                .and_then(|d| d.backing_resource_id.as_deref())
+                .is_some_and(|r| self.def.uses_resource(r))
         };
         let mut specific: BTreeMap<String, i64> = BTreeMap::new();
         let mut any = 0;

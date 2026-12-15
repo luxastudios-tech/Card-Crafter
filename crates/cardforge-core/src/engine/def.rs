@@ -126,10 +126,26 @@ impl GameDef {
             resources: s
                 .resources
                 .iter()
-                .map(|(i, d)| NamedResource {
-                    id: i.id.clone(),
-                    name: i.name.clone(),
-                    data: d.clone(),
+                .filter_map(|(i, d)| {
+                    let data = match rules.resource_modes.get(&i.id).copied().unwrap_or_default() {
+                        ResourceMode::Off => return None,
+                        ResourceMode::On => d.clone(),
+                        ResourceMode::Demo => crate::setup::demo::resources()
+                            .iter()
+                            .find(|r| r.id == i.id)
+                            .or_else(|| {
+                                crate::setup::demo::resources()
+                                    .iter()
+                                    .find(|r| r.name.eq_ignore_ascii_case(&i.name))
+                            })
+                            .map(|r| r.data.clone())
+                            .unwrap_or_else(|| d.clone()),
+                    };
+                    Some(NamedResource {
+                        id: i.id.clone(),
+                        name: i.name.clone(),
+                        data,
+                    })
                 })
                 .collect(),
             elements: s
@@ -180,6 +196,21 @@ impl GameDef {
 
     pub fn zone(&self, id: &str) -> Option<&Zone> {
         self.rules.zones.iter().find(|z| z.id == id)
+    }
+
+    /// Whether the rules let this ability be used (combat settings).
+    pub fn combat_allows(&self, a: &Ability) -> bool {
+        match a.combat {
+            None => true,
+            Some(CombatRole::AttackCard) => self.rules.combat.attack_cards,
+            Some(CombatRole::AttackPlayer) => self.rules.combat.attack_players,
+        }
+    }
+
+    /// Whether a resource is part of this match. Costs in, and changes to,
+    /// a resource the rules turned off are ignored.
+    pub fn uses_resource(&self, id: &str) -> bool {
+        self.resource(id).is_some()
     }
 
     pub fn resource(&self, id: &str) -> Option<&NamedResource> {

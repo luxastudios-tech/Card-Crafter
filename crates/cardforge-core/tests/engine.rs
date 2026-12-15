@@ -2214,3 +2214,129 @@ fn leader_cards_can_set_their_players_stats() {
     .unwrap_err();
     assert!(err.contains("above its maximum"), "{err}");
 }
+
+#[test]
+fn resource_modes_turn_a_resource_off_or_use_the_demo_settings() {
+    // Off: players don't have Energy, and cards that cost Energy are free.
+    let f = Fixture::new();
+    f.edit_rules(|r| {
+        r.resource_modes.insert(ENERGY.into(), ResourceMode::Off);
+    });
+    let def = f.def();
+    assert!(!def.uses_resource(ENERGY));
+    let mut g = Game::new(
+        def,
+        setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), false),
+    )
+    .unwrap();
+    assert!(!g.state().players[0].resources.contains_key(ENERGY));
+    assert!(g
+        .view(Viewer::Player(0))
+        .unwrap()
+        .players
+        .iter()
+        .all(|p| !p.resources.iter().any(|r| r.id == ENERGY)));
+    let scout = hand_card(&g, 0, EMBER_SCOUT);
+    g.apply(0, Command::play(scout, None)).unwrap();
+    assert!(zone(&g, "field", 0).cards.contains(&scout));
+
+    // Demo: the demo's Energy settings (+2 a turn), not the edited ones.
+    let f = Fixture::new();
+    let state = State::load(&f.project.db().conn()).unwrap();
+    let (item, data) = state
+        .resources
+        .iter()
+        .find(|(i, _)| i.id == ENERGY)
+        .unwrap()
+        .clone();
+    let mut edited = data.clone();
+    edited.generation.per_turn = 5;
+    setup::save_item(
+        &f.project,
+        SetupKind::Resource,
+        setup::ItemInput {
+            id: Some(item.id.clone()),
+            name: item.name.clone(),
+            data: serde_json::to_value(&edited).unwrap(),
+        },
+    )
+    .unwrap();
+    let start = |f: &Fixture| {
+        Game::new(
+            f.def(),
+            setup(deck(EMBER_SCOUT, 12), deck(TIDE_WARDEN, 12), false),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        res(&start(&f), 0, ENERGY),
+        5,
+        "on: the resource's own settings"
+    );
+    f.edit_rules(|r| {
+        r.resource_modes.insert(ENERGY.into(), ResourceMode::Demo);
+    });
+    assert_eq!(res(&start(&f), 0, ENERGY), 2, "demo: the demo's settings");
+
+    // Deleting the resource removes its mode from the rules.
+    f.edit_rules(|r| {
+        r.resource_modes.insert(ENERGY.into(), ResourceMode::Off);
+    });
+    let usages = setup::usages(f.project.db(), SetupKind::Resource, ENERGY).unwrap();
+    assert!(usages
+        .iter()
+        .any(|u| u.detail == "resource in matches" && !u.blocking));
+}
+
+#[test]
+fn combat_rules_allow_attacks_and_blocking() {
+    const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
+    let f = Fixture::demo();
+
+    // Only the player may be attacked: "Attack a Unit" is not offered.
+    f.edit_rules(|r| r.combat.attack_cards = false);
+    let mut g = demo_match(&f, 5, 1);
+    to_main(&mut g);
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    let offered = |g: &Game, id: InstanceId| -> Vec<String> {
+        g.view(Viewer::Developer)
+            .unwrap()
+            .zones
+            .iter()
+            .filter_map(|z| z.cards.as_ref())
+            .flatten()
+            .filter(|c| c.instance == id)
+            .flat_map(|c| c.activated.iter().map(|a| a.id.clone()))
+            .collect()
+    };
+    let ids = offered(&g, scout);
+    assert!(!ids.contains(&ATTACK_UNIT.to_string()), "{ids:?}");
+    assert!(ids.contains(&ATTACK_PLAYER.to_string()), "{ids:?}");
+    assert!(activate(&mut g, 0, scout, ATTACK_UNIT).is_err());
+
+    // Blocking off: the untapped Golem is never asked to block.
+    f.edit_rules(|r| {
+        r.combat.attack_cards = true;
+        r.combat.blocking = false;
+    });
+    let mut g = demo_match(&f, 5, 1);
+    to_main(&mut g);
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    let golem = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    assert!(offered(&g, scout).contains(&ATTACK_UNIT.to_string()));
+    activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+    assert!(g.state().choice.is_none(), "no blocking choice");
+    assert_eq!(res(&g, 1, HEALTH), 19, "the attack went through");
+    assert_eq!(zone_of(&g, golem), "field");
+
+    // Attacking players off.
+    f.edit_rules(|r| {
+        r.combat.blocking = true;
+        r.combat.attack_players = false;
+    });
+    let mut g = demo_match(&f, 5, 1);
+    to_main(&mut g);
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
+}

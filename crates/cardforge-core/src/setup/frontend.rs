@@ -63,8 +63,14 @@ impl FrontEnd {
             ("front end font", &t.font_asset_id),
             ("front end heading font", &t.heading_font_asset_id),
             ("front end button image", &t.button.image_asset_id),
-            ("front end button image (pointed at)", &t.button.hover_asset_id),
-            ("front end button image (pressed)", &t.button.pressed_asset_id),
+            (
+                "front end button image (pointed at)",
+                &t.button.hover_asset_id,
+            ),
+            (
+                "front end button image (pressed)",
+                &t.button.pressed_asset_id,
+            ),
         ] {
             if let Some(a) = a {
                 out.push((what.to_string(), a.as_str()));
@@ -80,9 +86,13 @@ impl FrontEnd {
                         out.push((format!("screen \"{}\" image", s.name), asset_id.as_str()))
                     }
                     BlockKind::Button { style, .. } | BlockKind::Menu { style, .. } => {
-                        for a in [&style.image_asset_id, &style.hover_asset_id, &style.pressed_asset_id]
-                            .into_iter()
-                            .flatten()
+                        for a in [
+                            &style.image_asset_id,
+                            &style.hover_asset_id,
+                            &style.pressed_asset_id,
+                        ]
+                        .into_iter()
+                        .flatten()
                         {
                             out.push((format!("screen \"{}\" button image", s.name), a.as_str()));
                         }
@@ -384,7 +394,9 @@ pub struct MenuItem {
 pub enum Action {
     /// Open another screen of the front end.
     #[serde(rename_all = "camelCase")]
-    Screen { screen_id: String },
+    Screen {
+        screen_id: String,
+    },
     /// The screen shown before this one.
     Back,
     /// The match setup: `mode` picks who plays the other side.
@@ -610,7 +622,9 @@ pub fn validate(
     let font = |f: &Option<String>, what: &str| -> Result<(), String> {
         if let Some(f) = f {
             text(f, 60, what)?;
-            if f.chars().any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>')) {
+            if f.chars()
+                .any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>'))
+            {
                 return Err(format!("{what}: use only the font's name"));
             }
         }
@@ -634,7 +648,9 @@ pub fn validate(
         if ok {
             Ok(())
         } else {
-            Err(format!("{what}: the box is outside the screen or has no size"))
+            Err(format!(
+                "{what}: the box is outside the screen or has no size"
+            ))
         }
     };
     let style = |s: &ButtonStyle, what: &str| -> Result<(), String> {
@@ -669,7 +685,9 @@ pub fn validate(
     style(&t.button, "theme")?;
 
     if f.screens.len() > MAX_SCREENS {
-        return Err(format!("a front end can have at most {MAX_SCREENS} screens"));
+        return Err(format!(
+            "a front end can have at most {MAX_SCREENS} screens"
+        ));
     }
     if f.enabled && f.screens.is_empty() {
         return Err("the front end is turned on but has no screens; add a home screen".into());
@@ -677,7 +695,10 @@ pub fn validate(
     let mut ids = HashSet::new();
     for s in &f.screens {
         if s.id.is_empty() || s.id.len() > 40 || !ids.insert(s.id.as_str()) {
-            return Err(format!("screen \"{}\" needs a unique id of 1 to 40 characters", s.name));
+            return Err(format!(
+                "screen \"{}\" needs a unique id of 1 to 40 characters",
+                s.name
+            ));
         }
         let n = s.name.trim();
         if n.is_empty() {
@@ -690,9 +711,9 @@ pub fn validate(
     }
     let action = |a: &Action, what: &str| -> Result<(), String> {
         match a {
-            Action::Screen { screen_id } if !ids.contains(screen_id.as_str()) => Err(format!(
-                "{what} opens a screen that no longer exists"
-            )),
+            Action::Screen { screen_id } if !ids.contains(screen_id.as_str()) => {
+                Err(format!("{what} opens a screen that no longer exists"))
+            }
             Action::Play { opponent, .. } if opponent.len() > 100 => {
                 Err(format!("{what} names an opponent that is not valid"))
             }
@@ -714,7 +735,10 @@ pub fn validate(
         Ok(())
     };
     for s in &f.screens {
-        opt_color(&s.background_color, &format!("screen \"{}\" background color", s.name))?;
+        opt_color(
+            &s.background_color,
+            &format!("screen \"{}\" background color", s.name),
+        )?;
         if s.blocks.len() > MAX_BLOCKS {
             return Err(format!(
                 "screen \"{}\" can have at most {MAX_BLOCKS} blocks",
@@ -741,17 +765,31 @@ pub fn validate(
                         return Err(format!("{what}: choose an image"));
                     }
                 }
-                BlockKind::Text { text: t, size: sz, color: c, .. } => {
+                BlockKind::Text {
+                    text: t,
+                    size: sz,
+                    color: c,
+                    ..
+                } => {
                     text(t, 2000, &format!("{what} text"))?;
                     size(*sz, 0.5, 50.0, &format!("{what}: text size"))?;
                     opt_color(c, &format!("{what} color"))?;
                 }
-                BlockKind::Shape { fill, border, radius, .. } => {
+                BlockKind::Shape {
+                    fill,
+                    border,
+                    radius,
+                    ..
+                } => {
                     opt_color(fill, &format!("{what} fill"))?;
                     opt_color(border, &format!("{what} outline"))?;
                     size(*radius, 0.0, 50.0, &format!("{what}: corner rounding"))?;
                 }
-                BlockKind::Button { label, action: a, style: st } => {
+                BlockKind::Button {
+                    label,
+                    action: a,
+                    style: st,
+                } => {
                     let l = label.trim();
                     if l.is_empty() {
                         return Err(format!("{what}: the button needs a label"));
@@ -760,7 +798,12 @@ pub fn validate(
                     action(a, &what)?;
                     style(st, &what)?;
                 }
-                BlockKind::Menu { items: it, gap, style: st, .. } => {
+                BlockKind::Menu {
+                    items: it,
+                    gap,
+                    style: st,
+                    ..
+                } => {
                     if it.is_empty() {
                         return Err(format!("{what}: the menu needs at least one item"));
                     }
@@ -784,7 +827,12 @@ pub fn validate(
         items(&m.items, "the menu bar")?;
         opt_color(&m.color, "menu bar color")?;
     }
-    size(f.collection.card_size, 80.0, 400.0, "collection card height")?;
+    size(
+        f.collection.card_size,
+        80.0,
+        400.0,
+        "collection card height",
+    )?;
     let p = &f.profile;
     if p.avatar_asset_ids.len() > MAX_AVATARS {
         return Err(format!("a game can offer at most {MAX_AVATARS} avatars"));
@@ -804,7 +852,9 @@ pub fn validate(
         }
     }
     if f.table_looks.len() > MAX_TABLE_LOOKS {
-        return Err(format!("a game can have at most {MAX_TABLE_LOOKS} extra table looks"));
+        return Err(format!(
+            "a game can have at most {MAX_TABLE_LOOKS} extra table looks"
+        ));
     }
     let mut lids = HashSet::new();
     for l in &f.table_looks {

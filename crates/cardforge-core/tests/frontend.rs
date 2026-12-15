@@ -80,7 +80,9 @@ fn a_front_end_round_trips_and_an_untouched_one_is_left_out() {
     assert!(plain.get("frontEnd").is_none());
     // Defaults are written out only when changed.
     let v = serde_json::to_value(&r).unwrap();
-    assert!(v["frontEnd"]["screens"][0]["blocks"][0].get("opacity").is_none());
+    assert!(v["frontEnd"]["screens"][0]["blocks"][0]
+        .get("opacity")
+        .is_none());
 }
 
 #[test]
@@ -88,18 +90,53 @@ fn broken_front_ends_are_refused_with_plain_messages() {
     let (_d, p) = new_project();
     type Change = Box<dyn Fn(&mut serde_json::Value)>;
     let cases: Vec<(Change, &str)> = vec![
-        (Box::new(|v| v["screens"][0]["blocks"][1]["items"][0]["action"]["screenId"] = json!("gone")), "opens a screen that no longer exists"),
-        (Box::new(|v| v["startScreen"] = json!("gone")), "start screen no longer exists"),
+        (
+            Box::new(|v| {
+                v["screens"][0]["blocks"][1]["items"][0]["action"]["screenId"] = json!("gone")
+            }),
+            "opens a screen that no longer exists",
+        ),
+        (
+            Box::new(|v| v["startScreen"] = json!("gone")),
+            "start screen no longer exists",
+        ),
         (Box::new(|v| v["screens"] = json!([])), "has no screens"),
-        (Box::new(|v| v["theme"]["textColor"] = json!("red")), "front end text color"),
-        (Box::new(|v| v["screens"][1]["id"] = json!("home")), "unique id"),
-        (Box::new(|v| v["screens"][0]["blocks"][1]["items"][0]["label"] = json!("  ")), "needs a label"),
-        (Box::new(|v| v["screens"][0]["blocks"][0]["box"]["w"] = json!(0)), "outside the screen or has no size"),
-        (Box::new(|v| v["profile"]["titles"] = json!(["Ace", "ace"])), "listed twice"),
-        (Box::new(|v| v["collection"]["cardSize"] = json!(10)), "collection card height"),
-        (Box::new(|v| v["theme"]["button"]["radius"] = json!(90)), "corner rounding"),
-        (Box::new(|v| v["tableLooks"][0]["table"]["theme"]["barColor"] = json!("blue")), "table look \"Night\": turn bar color"),
-        (Box::new(|v| v["tableLooks"][0]["id"] = json!("default")), "needs a unique id"),
+        (
+            Box::new(|v| v["theme"]["textColor"] = json!("red")),
+            "front end text color",
+        ),
+        (
+            Box::new(|v| v["screens"][1]["id"] = json!("home")),
+            "unique id",
+        ),
+        (
+            Box::new(|v| v["screens"][0]["blocks"][1]["items"][0]["label"] = json!("  ")),
+            "needs a label",
+        ),
+        (
+            Box::new(|v| v["screens"][0]["blocks"][0]["box"]["w"] = json!(0)),
+            "outside the screen or has no size",
+        ),
+        (
+            Box::new(|v| v["profile"]["titles"] = json!(["Ace", "ace"])),
+            "listed twice",
+        ),
+        (
+            Box::new(|v| v["collection"]["cardSize"] = json!(10)),
+            "collection card height",
+        ),
+        (
+            Box::new(|v| v["theme"]["button"]["radius"] = json!(90)),
+            "corner rounding",
+        ),
+        (
+            Box::new(|v| v["tableLooks"][0]["table"]["theme"]["barColor"] = json!("blue")),
+            "table look \"Night\": turn bar color",
+        ),
+        (
+            Box::new(|v| v["tableLooks"][0]["id"] = json!("default")),
+            "needs a unique id",
+        ),
     ];
     for (edit, want) in cases {
         let mut v = home();
@@ -158,11 +195,17 @@ fn images_the_front_end_and_table_looks_use_cannot_be_deleted() {
     let mut v = home();
     v["theme"]["logoAssetId"] = json!(logo);
     v["profile"]["avatarAssetIds"] = json!([avatar]);
-    v["tableLooks"][0]["table"]["zones"] = json!({"field": {"frame": {"imageAssetId": frame, "imageSlice": 25}}});
+    v["tableLooks"][0]["table"]["zones"] =
+        json!({"field": {"frame": {"imageAssetId": frame, "imageSlice": 25}}});
     r.front_end = front(v);
     r.table.theme.button_asset_id = Some(button.clone());
     setup::save_rules(&p, &r).unwrap();
-    for (id, want) in [(&logo, "front end logo"), (&avatar, "profile avatar"), (&frame, "table look \"Night\": table zone frame image"), (&button, "table button image")] {
+    for (id, want) in [
+        (&logo, "front end logo"),
+        (&avatar, "profile avatar"),
+        (&frame, "table look \"Night\": table zone frame image"),
+        (&button, "table button image"),
+    ] {
         let e = message(assets::remove(&p, id, true).unwrap_err());
         assert!(e.contains(want), "expected \"{want}\" in \"{e}\"");
     }
@@ -173,7 +216,11 @@ fn images_the_front_end_and_table_looks_use_cannot_be_deleted() {
     assert!(setup::save_rules(&p, &r).is_err());
     // Zone frame edges are checked.
     let mut r = basic_rules();
-    r.table.zones.insert("field".into(), serde_json::from_value(json!({"frame": {"imageAssetId": frame, "imageSlice": 80}})).unwrap());
+    r.table.zones.insert(
+        "field".into(),
+        serde_json::from_value(json!({"frame": {"imageAssetId": frame, "imageSlice": 80}}))
+            .unwrap(),
+    );
     assert!(message(setup::save_rules(&p, &r).unwrap_err()).contains("edge must be 1 to 50"));
 }
 
@@ -182,7 +229,16 @@ fn a_computer_opponent_a_play_button_names_cannot_be_deleted() {
     let (_d, p) = new_project();
     let mut r = basic_rules();
     setup::save_rules(&p, &r).unwrap();
-    let opp = setup::save_item(&p, SetupKind::AiOpponent, ItemInput { id: None, name: "Fire Devotee".into(), data: json!({}) }).unwrap();
+    let opp = setup::save_item(
+        &p,
+        SetupKind::AiOpponent,
+        ItemInput {
+            id: None,
+            name: "Fire Devotee".into(),
+            data: json!({}),
+        },
+    )
+    .unwrap();
     let mut v = home();
     v["screens"][1]["blocks"][0]["action"]["opponent"] = json!(opp.id);
     r.front_end = front(v);
@@ -198,21 +254,64 @@ fn a_profile_only_takes_what_the_game_offers() {
     r.front_end.profile.avatar_asset_ids = vec!["a1".into()];
     let exists = |c: &str| c == "card1" || c == "card2";
     let owned: HashSet<String> = ["card1".to_string()].into();
-    let ok = PlayerProfile { name: "  Sam ".into(), avatar_asset_id: Some("a1".into()), title: Some("Champion".into()), favorite_card_id: Some("card1".into()), ..Default::default() };
-    assert_eq!(check_profile(&ok, &r, &exists, Some(&owned)).unwrap().name, "Sam");
+    let ok = PlayerProfile {
+        name: "  Sam ".into(),
+        avatar_asset_id: Some("a1".into()),
+        title: Some("Champion".into()),
+        favorite_card_id: Some("card1".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        check_profile(&ok, &r, &exists, Some(&owned)).unwrap().name,
+        "Sam"
+    );
     let bad = [
-        (PlayerProfile { avatar_asset_id: Some("other".into()), ..Default::default() }, "does not offer that avatar"),
-        (PlayerProfile { avatar_card_id: Some("card2".into()), ..Default::default() }, "only pick a card you have"),
-        (PlayerProfile { avatar_card_id: Some("card1".into()), avatar_asset_id: Some("a1".into()), ..Default::default() }, "pick one avatar"),
-        (PlayerProfile { title: Some("Emperor".into()), ..Default::default() }, "does not offer that title"),
-        (PlayerProfile { name: "x".repeat(41), ..Default::default() }, "at most 40"),
+        (
+            PlayerProfile {
+                avatar_asset_id: Some("other".into()),
+                ..Default::default()
+            },
+            "does not offer that avatar",
+        ),
+        (
+            PlayerProfile {
+                avatar_card_id: Some("card2".into()),
+                ..Default::default()
+            },
+            "only pick a card you have",
+        ),
+        (
+            PlayerProfile {
+                avatar_card_id: Some("card1".into()),
+                avatar_asset_id: Some("a1".into()),
+                ..Default::default()
+            },
+            "pick one avatar",
+        ),
+        (
+            PlayerProfile {
+                title: Some("Emperor".into()),
+                ..Default::default()
+            },
+            "does not offer that title",
+        ),
+        (
+            PlayerProfile {
+                name: "x".repeat(41),
+                ..Default::default()
+            },
+            "at most 40",
+        ),
     ];
     for (p, want) in bad {
         let e = check_profile(&p, &r, &exists, Some(&owned)).unwrap_err();
         assert!(e.contains(want), "expected \"{want}\" in \"{e}\"");
     }
     // Without card packs every card counts as owned.
-    let any = PlayerProfile { avatar_card_id: Some("card2".into()), ..Default::default() };
+    let any = PlayerProfile {
+        avatar_card_id: Some("card2".into()),
+        ..Default::default()
+    };
     assert!(check_profile(&any, &r, &exists, None).is_ok());
     r.front_end.profile.card_avatars = false;
     assert!(check_profile(&any, &r, &exists, None).is_err());

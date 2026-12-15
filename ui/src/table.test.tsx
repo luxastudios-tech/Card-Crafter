@@ -305,6 +305,39 @@ describe("game table match", () => {
     expect(mockApi.tableMatchCommand).not.toHaveBeenCalled();
   });
 
+  it("shows choices and the result in a pop-up in the middle when the rules ask for it", async () => {
+    const user = userEvent.setup();
+    const choice = { player: 1, prompt: "Block with one of your untapped Units?", options: [{ type: "label" as const, index: 0, label: "Yes" }, { type: "label" as const, index: 1, label: "No" }], min: 1, max: 1 };
+    mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
+    go();
+    const popup = await screen.findByRole("dialog", { name: "Choice" });
+    expect(within(popup).getByText(/Block with one of your untapped Units/)).toBeInTheDocument();
+    expect(popup.closest(".table-panel")).toBeNull();
+    await user.click(within(popup).getByRole("button", { name: "Show in the side panel instead" }));
+    expect(screen.queryByRole("dialog", { name: "Choice" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Choice" }).closest(".table-panel")).not.toBeNull();
+  });
+
+  it("keeps choices in the side panel when pop-ups are off", async () => {
+    mockApi.getSetup.mockResolvedValue({ ...snap, rules: { ...snap.rules, table: { ...snap.rules.table, centerPopups: undefined } } });
+    const choice = { player: 0, prompt: "Pick one", options: [{ type: "label" as const, index: 0, label: "Yes" }], min: 1, max: 1 };
+    mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
+    go();
+    const region = await screen.findByRole("region", { name: "Choice" });
+    expect(region.closest(".table-panel")).not.toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Choice" })).toBeNull();
+  });
+
+  it("shows the match result in a pop-up", async () => {
+    const user = userEvent.setup();
+    mockApi.tableMatchView.mockResolvedValue(bench(matchView({ status: { type: "finished", winners: [0], reason: "Health reached 0" } })));
+    go();
+    const popup = await screen.findByRole("dialog", { name: "Match over" });
+    expect(within(popup).getByRole("heading", { name: "Player 1 won" })).toBeInTheDocument();
+    await user.click(within(popup).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Match over" })).toBeNull();
+  });
+
   it("uses the card back and look from the rules", async () => {
     const themed = { ...snap, rules: { ...snap.rules, table: { cardBackAssetId: "back1", zones: { field: { display: "fan" as const } }, theme: { backgroundColor: "#203040", fontFamily: "Georgia" } } } };
     mockApi.getSetup.mockResolvedValue(themed);
