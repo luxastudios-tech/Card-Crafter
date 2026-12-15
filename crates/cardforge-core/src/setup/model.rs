@@ -1705,6 +1705,66 @@ pub struct DeckRules {
     /// commander). None: decks have no leader.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader: Option<LeaderRule>,
+    /// Optional second deck per player (an extra deck, a side deck, an
+    /// artifact deck), with its own deck-building rules. None: one deck.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<SecondaryDeckRule>,
+}
+
+/// Players bring a primary deck and, with this rule, a secondary deck that
+/// starts the match in its own zone. Each saved deck is one or the other.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SecondaryDeckRule {
+    /// What the game calls the main deck ("Primary", "Main deck").
+    pub primary_label: String,
+    /// What the game calls the second deck ("Secondary", "Extra deck").
+    pub label: String,
+    /// Zone the secondary deck starts the match in (the player's copy).
+    pub zone: String,
+    /// Shuffled at the start of the match.
+    pub shuffle: bool,
+    /// Players must bring one to start a match.
+    pub required: bool,
+    /// Cards can be played straight from the secondary deck's zone, as
+    /// from the hand (otherwise only effects take them out).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub playable: bool,
+    /// Only cards of these types may be in a secondary deck; empty: any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_type_ids: Vec<String>,
+    /// Cards of those types may only be in the secondary deck, never in
+    /// the primary deck.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_there: bool,
+    pub min_size: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_size: Option<u32>,
+    /// Copies of a card; none: the game's usual copy limits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_copies: Option<u32>,
+    /// Counted rules for secondary decks only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<DeckRule>,
+}
+
+impl Default for SecondaryDeckRule {
+    fn default() -> Self {
+        Self {
+            primary_label: "Primary".into(),
+            label: "Secondary".into(),
+            zone: String::new(),
+            shuffle: false,
+            required: false,
+            playable: false,
+            card_type_ids: vec![],
+            only_there: false,
+            min_size: 0,
+            max_size: Some(15),
+            max_copies: None,
+            custom: vec![],
+        }
+    }
 }
 
 /// Each deck names one leader card. The creator names the role ("Leader",

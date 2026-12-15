@@ -24,6 +24,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `rule` | A custom rule's count is below its minimum or above its maximum |
 | `leader` | The game has a leader rule and the deck has no leader, its leader was deleted, or its leader may not lead |
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
+| `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
 
 ### Custom rules
 
@@ -64,6 +65,23 @@ Leader stats are stored on the card in the reserved value key `$leader` (like `$
 Cheaper or pricier cards under a leader are made with an ongoing ability on the leader card (for example "Change a cost" on the player's Fire cards) that works in the leader's starting zone.
 
 The check report has a `leader` part with the leader's elements and the elements cards may use, which the Deck Builder shows. Rules that name a card type, rarity, element or zone in the leader rule block deleting it.
+
+## Primary and secondary decks
+
+A game can let each player bring a second deck with its own rules (Rules > Deck building > Second deck), like an extra deck of special cards that sits beside the main deck. Every saved deck is then tagged as one or the other (`kind` on the deck: `primary`, the default, or `secondary`), and the Deck Builder has a **Deck kind** picker. The creator sets:
+
+| Setting | Effect |
+| --- | --- |
+| Name for the main deck / the second deck | What the game calls them ("Primary" and "Secondary" by default; "Main deck" and "Extra deck", for example). The Deck Builder, the deck pickers and problems use these names. |
+| Starts the match in | A zone of the player's own that is not the deck, the hand or a play zone (for example an "Extra" zone with the Other role, seen only by its owner). |
+| Shuffle it at the start | Off: the cards start in the order they are listed. |
+| Every player must bring one | On: a match does not start until each player has picked one. Off: "None" is allowed. |
+| Cards can be played straight from it | On: its cards can be played as from the hand, paying their costs. Off: only effects take them out (for example "Play a card" with a filter on that zone, or a summon that uses materials). |
+| Fewest and most cards, copies of a card | The secondary deck's own size and copy limits (copies left empty: the game's usual limits). |
+| Card types allowed in it | Only these card types may be in a secondary deck; "those card types can only go in it" also keeps them out of primary decks. |
+| Deck rules for it | Counted rules (like the custom rules) checked only for secondary decks. The game's custom rules and leader rule apply to primary decks only; element limits and rarity copy limits apply to both. |
+
+`decks::check_kind` checks a deck as its kind. Secondary decks never have a leader. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
 
 ## Demo decks
 

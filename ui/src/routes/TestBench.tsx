@@ -22,6 +22,7 @@ import type {
   OptionView,
   Position,
   ReplaySummary,
+  SecondaryDeckRule,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
@@ -46,9 +47,11 @@ interface SavedSetup {
   allowInvalid: boolean;
   /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
   computer: [SeatChoice, SeatChoice];
+  /** Saved secondary deck ids (games with a secondary deck rule); empty: none. */
+  secondaryIds: [string, string];
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -58,7 +61,8 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
-    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
+    const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
   } catch {
     return EMPTY_SETUP;
   }
@@ -91,6 +95,40 @@ export function optionLabel(o: OptionView): string {
 
 // ------------------------------------------------------------------ setup
 
+function Problems({ report }: { report: DeckReport }) {
+  return (
+    <ul className="plain-list small">
+      {report.problems.slice(0, 5).map((p, i) => (
+        <li key={i} className="danger-text">
+          {p.message}
+        </li>
+      ))}
+      {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
+    </ul>
+  );
+}
+
+/** A player's chosen secondary deck, when the game has a secondary deck rule and the deck still exists. */
+export function secondaryOf(id: string | undefined, decks: Deck[], snap: SetupSnapshot): Deck | undefined {
+  if (!snap.rules.deck.secondary || !id) return undefined;
+  return decks.find((d) => d.id === id && d.kind === "secondary");
+}
+
+/** Whether the secondary deck choices can start a match: a required rule needs one for each player. */
+export function secondaryReady(ids: [string, string], decks: Deck[], snap: SetupSnapshot): boolean {
+  const rule = snap.rules.deck.secondary;
+  return !rule?.required || ids.every((id) => !!secondaryOf(id, decks, snap));
+}
+
+/** Secondary decks to start a match with (empty when nobody brings one). */
+export function secondaryCards(ids: [string, string], decks: Deck[], cards: Card[], snap: SetupSnapshot): string[][] {
+  const out = ids.map((id) => {
+    const d = secondaryOf(id, decks, snap);
+    return d ? expand(d.cards, cards) : [];
+  });
+  return out.some((x) => x.length > 0) ? out : [];
+}
+
 export function DeckChoice({
   index,
   decks,
@@ -99,6 +137,7 @@ export function DeckChoice({
   onChange,
   cards,
   editLink = true,
+  secondary,
 }: {
   index: number;
   decks: Deck[];
@@ -107,17 +146,23 @@ export function DeckChoice({
   onChange: (id: string) => void;
   cards?: Map<string, Card>;
   editLink?: boolean;
+  /** Games with a secondary deck rule: the rule and the chosen secondary deck. */
+  secondary?: { rule: SecondaryDeckRule; value: string; onChange: (id: string) => void };
 }) {
-  const deck = decks.find((d) => d.id === value);
+  const rule = secondary?.rule;
+  const primaries = rule ? decks.filter((d) => d.kind !== "secondary") : decks;
+  const deck = primaries.find((d) => d.id === value);
   const report = deck ? reports[deck.id] : undefined;
+  const second = rule ? decks.find((d) => d.kind === "secondary" && d.id === secondary.value) : undefined;
+  const secondReport = second ? reports[second.id] : undefined;
   return (
     <div className="panel bench-deck" aria-label={`${playerName(index)} setup`}>
       <h3>{playerName(index)}</h3>
       <label>
-        Deck
+        {rule ? `${rule.primaryLabel || "Primary"} deck` : "Deck"}
         <select aria-label={`${playerName(index)} deck`} value={deck ? deck.id : ""} onChange={(e) => onChange(e.target.value)}>
           <option value="">Choose a deck…</option>
-          {decks.map((d) => (
+          {primaries.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name} ({deckSize(d)} cards){reports[d.id] && !reports[d.id].valid ? " – breaks the rules" : ""}
             </option>
@@ -141,15 +186,30 @@ export function DeckChoice({
         </p>
       )}
       {deck?.description && <p className="muted small">{deck.description}</p>}
-      {report && !report.valid && (
-        <ul className="plain-list small">
-          {report.problems.slice(0, 5).map((p, i) => (
-            <li key={i} className="danger-text">
-              {p.message}
-            </li>
-          ))}
-          {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
-        </ul>
+      {report && !report.valid && <Problems report={report} />}
+      {rule && secondary && (
+        <>
+          <label>
+            {rule.label || "Secondary"} deck
+            <select aria-label={`${playerName(index)} ${rule.label || "secondary"} deck`} value={second ? second.id : ""} onChange={(e) => secondary.onChange(e.target.value)}>
+              <option value="">{rule.required ? "Choose a deck…" : "None"}</option>
+              {decks
+                .filter((d) => d.kind === "secondary")
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({deckSize(d)} cards){reports[d.id] && !reports[d.id].valid ? " – breaks the rules" : ""}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {second && (
+            <p className="small">
+              {deckSize(second)} cards <DeckBadge report={secondReport} />
+            </p>
+          )}
+          {secondReport && !secondReport.valid && <Problems report={secondReport} />}
+          {!second && rule.required && <p className="small danger-text">This game needs a {rule.label || "secondary"} deck.</p>}
+        </>
       )}
     </div>
   );
@@ -914,8 +974,9 @@ export function TestBench() {
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
-  const invalid = chosen.some((d) => d && reports[d.id] && !reports[d.id].valid);
-  const canStart = chosen.every((d) => d && deckSize(d) > 0) && (!invalid || setup.allowInvalid);
+  const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
+  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
+  const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
@@ -928,16 +989,19 @@ export function TestBench() {
       const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
       if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
       const [a, b] = picked as [Deck, Deck];
-      const broken = [a, b].filter((d) => rs[d.id] && !rs[d.id].valid);
+      const s = await api.getSetup();
+      setSnap(s);
+      if (!secondaryReady(setup.secondaryIds, saved, s)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player.`);
+      const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
+      const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      const s = await api.getSetup();
-      setSnap(s);
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
@@ -1056,6 +1120,7 @@ export function TestBench() {
                 reports={reports}
                 value={setup.deckIds[i]}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
           </div>

@@ -188,6 +188,33 @@ describe("test bench setup", () => {
     expect(saved.deckIds).toEqual([decks[0].id, decks[2].id]);
   });
 
+  it("picks a secondary deck for each player when the game has one", async () => {
+    const user = userEvent.setup();
+    const s = demoSnapshot();
+    s.rules.deck.secondary = { primaryLabel: "Main", label: "Extra", zone: "leader", shuffle: false, required: true, minSize: 0, maxSize: 15 };
+    mockApi.getSetup.mockResolvedValue(s);
+    const extra = { ...decks[1], id: "x1", name: "My extras", kind: "secondary" as const, cards: decks[1].cards.slice(0, 2) };
+    mockApi.listDecks.mockResolvedValue([...decks, extra]);
+    mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
+    go();
+    await screen.findByLabelText("Player 1 setup");
+    // Secondary decks are not offered as main decks.
+    expect(within(screen.getByLabelText("Player 1 deck")).queryByRole("option", { name: /My extras/ })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
+    await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
+    // Required: the match waits for both.
+    expect(screen.getByRole("button", { name: "Start match" })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Player 1 Extra deck"), "x1");
+    await user.selectOptions(screen.getByLabelText("Player 2 Extra deck"), "x1");
+    await user.click(screen.getByRole("button", { name: "Start match" }));
+    await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
+    const [setup] = mockApi.startTestMatch.mock.lastCall!;
+    const n = extra.cards.reduce((a, e) => a + e.count, 0);
+    expect(setup.secondary[0]).toHaveLength(n);
+    expect(setup.secondary[1]).toHaveLength(n);
+    expect(setup.decks[0]).toHaveLength(75);
+  });
+
   it("starts each player with their deck's leader when the game has a leader rule", async () => {
     const user = userEvent.setup();
     const s = demoSnapshot();

@@ -169,6 +169,7 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                secondary: vec![],
                 seed: 3,
                 decks: vec![list(a), list(b)],
                 first_player: Some(0),
@@ -938,4 +939,120 @@ fn copying_an_ability_on_the_stack() {
     assert_eq!(res(&g, 0, &w.life), 18);
     assert_eq!(res(&g, 1, &w.life), 18);
     assert!(notes(&g).iter().any(|n| n.ends_with("was copied.")));
+}
+
+/// Add an "Extra" zone and a secondary deck rule to the test game.
+fn with_secondary(w: &World, extra: Value) -> GameRules {
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    let mut v = serde_json::to_value(&rules).unwrap();
+    let zones = v["zones"].as_array_mut().unwrap();
+    if !zones.iter().any(|z| z["id"] == "extra") {
+        zones.push(json!({"id": "extra", "name": "Extra", "role": "other", "visibility": "owner"}));
+    }
+    let mut rule = json!({
+        "primaryLabel": "Main", "label": "Extra", "zone": "extra",
+        "shuffle": false, "required": false, "minSize": 0, "maxSize": 5
+    });
+    for (k, x) in extra.as_object().unwrap() {
+        rule[k] = x.clone();
+    }
+    v["deck"]["secondary"] = rule;
+    rules = serde_json::from_value(v).unwrap();
+    setup::save_rules(&w.p, &rules).unwrap()
+}
+
+#[test]
+fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
+    let w = World::new();
+    with_secondary(&w, json!({"playable": true}));
+    let big = w.card(&w.unit, "Big", json!({"cost": {&w.mana: 3}, "health": 5}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![vec![big.clone(), big.clone()], vec![]],
+            seed: 3,
+            decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    assert_eq!(zone(&g, "extra", 0).cards.len(), 2);
+    assert_eq!(zone(&g, "extra", 1).cards.len(), 0);
+    assert_eq!(
+        zone(&g, "deck", 0).cards.len(),
+        3,
+        "not mixed into the main deck"
+    );
+    let b = zone(&g, "extra", 0).cards[0];
+    let view = g.view(Viewer::Player(0)).unwrap();
+    assert!(view.actions.unwrap().play.iter().any(|p| p.instance == b));
+    g.apply(0, Command::play(b, None)).unwrap();
+    assert_eq!(zone_of(&g, b), "field");
+    assert_eq!(res(&g, 0, &w.mana), 7, "paid like any card");
+
+    // Without "playable", only effects take cards out of it.
+    with_secondary(&w, json!({}));
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![vec![big.clone()]],
+            seed: 3,
+            decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    let b = zone(&g, "extra", 0).cards[0];
+    assert!(g.apply(0, Command::play(b, None)).is_err());
+}
+
+#[test]
+fn secondary_deck_rules_are_checked_and_validated() {
+    let w = World::new();
+    let big = w.card(&w.spell, "Big", json!({}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    with_secondary(
+        &w,
+        json!({"cardTypeIds": [w.spell], "onlyThere": true, "maxCopies": 1}),
+    );
+    let state = State::load(&w.p.db().conn()).unwrap();
+    let e = |id: &str, count: u32| cardforge_core::decks::DeckEntry {
+        card_id: id.into(),
+        count,
+    };
+    use cardforge_core::decks::{check_kind, DeckKind, ProblemKind};
+    let r = check_kind(&state, &[e(&big, 1)], None, DeckKind::Secondary);
+    assert!(r.valid, "{:?}", r.problems);
+    let r = check_kind(
+        &state,
+        &[e(&big, 2), e(&grunt, 1)],
+        None,
+        DeckKind::Secondary,
+    );
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Copies));
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Section));
+    let r = check_kind(&state, &[e(&big, 7)], None, DeckKind::Secondary);
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::TooMany));
+    // Spells only go in the secondary deck.
+    let r = check_kind(&state, &[e(&big, 1), e(&grunt, 1)], None, DeckKind::Primary);
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Section));
+
+    // The zone must be the player's own, and not the deck or hand.
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.deck.secondary.as_mut().unwrap().zone = "deck".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
+    rules.deck.secondary.as_mut().unwrap().zone = "nowhere".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
+    rules.deck.secondary.as_mut().unwrap().zone = "extra".into();
+    rules.deck.secondary.as_mut().unwrap().label = " ".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
 }

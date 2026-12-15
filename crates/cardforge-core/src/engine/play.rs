@@ -76,6 +76,8 @@ impl Runner<'_> {
         if !args.by_effect
             && Some(inst.zone) != hand
             && super::leader_playable_from_start(self.def, &self.s, player) != Some(id)
+            && super::secondary_play_zone(self.def)
+                != Some(self.s.zones[inst.zone].zone_id.as_str())
             && (in_play || inst.attached_to.is_some() || values::playable_here(&inst).is_none())
         {
             return Err(EngineError::Invalid(format!(

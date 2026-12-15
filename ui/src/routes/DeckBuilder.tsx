@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Card, CardTypeData, Deck, DeckEntry, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardFace } from "../render/CardFace";
@@ -16,10 +16,11 @@ interface Draft {
   description: string;
   cards: DeckEntry[];
   leaderId: string | null;
+  kind: DeckKind;
 }
 
-const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null };
-const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null });
+const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary" };
+const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary" });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
@@ -151,13 +152,12 @@ export function DeckBuilder() {
       return;
     }
     const t = setTimeout(() => {
-      api
-        .checkDeckCards(draft.cards, draft.leaderId)
+      (draft.kind === "secondary" ? api.checkDeckCards(draft.cards, null, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId))
         .then(setReport)
         .catch((e) => setError(errorMessage(e)));
     }, 150);
     return () => clearTimeout(t);
-  }, [draft?.cards, draft?.leaderId]);
+  }, [draft?.cards, draft?.leaderId, draft?.kind]);
 
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
@@ -166,7 +166,10 @@ export function DeckBuilder() {
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 || draft.leaderId !== null : !sameDraft(draft, saved));
-  const leaderRule = snap.rules.deck.leader;
+  const secondaryRule = snap.rules.deck.secondary;
+  const isSecondary = !!secondaryRule && draft?.kind === "secondary";
+  const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
+  const leaderRule = isSecondary ? undefined : snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
   /** Run `f`, asking first when the open deck has unsaved changes. */
   const guard = (f: () => void) => (dirty ? setDiscard(() => f) : f());
@@ -214,7 +217,7 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId });
+      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.kind === "secondary" ? null : draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
       setSaved(toDraft(d));
       setDraft(toDraft(d));
       await refreshDecks();
@@ -346,6 +349,7 @@ export function DeckBuilder() {
                   {d.name}
                 </button>
                 <span className="muted small"> {size(d.cards)} cards</span>
+                {secondaryRule && <span className="badge">{kindLabel(d.kind)}</span>}
                 {d.isDemo && <span className="badge">Demo</span>}
                 <DeckBadge report={reports[d.id]} />
               </li>
@@ -433,6 +437,15 @@ export function DeckBuilder() {
                 Description
                 <textarea rows={2} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </label>
+              {secondaryRule && (
+                <label>
+                  Deck kind
+                  <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as DeckKind })} title="A secondary deck is brought alongside a primary deck and follows its own rules (Game rules, Deck building)">
+                    <option value="primary">{kindLabel("primary")}</option>
+                    <option value="secondary">{kindLabel("secondary")}</option>
+                  </select>
+                </label>
+              )}
               <div className="row wrap">
                 <button type="button" className="primary" onClick={() => void save()} disabled={busy || !dirty || !draft.name.trim()}>
                   Save deck

@@ -39,6 +39,10 @@ pub struct BenchSetup {
     /// Each player's leader card id (games with a leader rule).
     #[serde(default)]
     pub leaders: Vec<Option<String>>,
+    /// Each player's secondary deck (games with a secondary deck rule):
+    /// card ids, one entry per copy.
+    #[serde(default)]
+    pub secondary: Vec<Vec<String>>,
     /// A creator-made computer opponent (AI Opponents) for each seat, by
     /// id; `None` keeps the seat as given. The opponent is copied into the
     /// seat, with its handicap, and its deck when it always uses one.
@@ -359,6 +363,7 @@ pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResul
             seats: setup.seats,
             always_ask: setup.always_ask,
             leaders: setup.leaders,
+            secondary: setup.secondary,
         })
     }
 }

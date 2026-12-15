@@ -98,6 +98,8 @@ struct StoredDeck {
     /// The deck's leader, by card key (games with a leader rule).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leader: Option<String>,
+    #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
+    kind: decks::DeckKind,
     created_at: String,
     updated_at: String,
 }
@@ -684,6 +686,7 @@ impl Library {
                             is_demo: false,
                             cards,
                             leader_id,
+                            kind: d.kind,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
@@ -760,6 +763,7 @@ impl Library {
                 d.description = input.description.trim().to_string();
                 d.cards = cards;
                 d.leader = leader;
+                d.kind = input.kind;
                 d.updated_at = now;
                 id.clone()
             }
@@ -774,6 +778,7 @@ impl Library {
                     description: input.description.trim().to_string(),
                     cards,
                     leader,
+                    kind: input.kind,
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -897,6 +902,7 @@ impl Library {
                     .collect(),
                 cards: m.cards,
                 leader_id: m.leader_id,
+                kind: file.kind,
             },
         )?;
         Ok(PlayerDeckImport {
@@ -920,7 +926,12 @@ impl Library {
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
         let state = State::load(&project.db().conn())?;
-        let mut report = decks::check(&state, &deck.deck.cards, deck.deck.leader_id.as_deref());
+        let mut report = decks::check_kind(
+            &state,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+            deck.deck.kind,
+        );
         if state.rules.packs.enabled {
             let pulled = self.pulled(game_id, project)?;
             report.problems.extend(packs::deck_problems(

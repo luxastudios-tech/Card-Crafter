@@ -104,6 +104,7 @@ impl World {
         Game::new(
             Arc::new(GameDef::from_state(&state).unwrap()),
             MatchSetup {
+                secondary: vec![],
                 seed: 1,
                 decks: vec![deck.clone(), deck],
                 first_player: Some(0),

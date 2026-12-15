@@ -29,6 +29,21 @@ pub const MAX_DECKS: usize = 1000;
 pub const DECK_FILE_FORMAT: &str = "cardforge-deck";
 pub const DECK_FILE_VERSION: u32 = 1;
 
+/// Which of a player's decks this is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeckKind {
+    #[default]
+    Primary,
+    Secondary,
+}
+
+impl DeckKind {
+    pub fn is_primary(&self) -> bool {
+        *self == DeckKind::Primary
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeckEntry {
@@ -48,6 +63,10 @@ pub struct Deck {
     /// from `cards`.
     #[serde(default)]
     pub leader_id: Option<String>,
+    /// Primary (the usual deck) or secondary (games with a secondary deck
+    /// rule, such as an extra deck).
+    #[serde(default)]
+    pub kind: DeckKind,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -80,6 +99,8 @@ pub struct DeckInput {
     pub cards: Vec<DeckEntry>,
     #[serde(default)]
     pub leader_id: Option<String>,
+    #[serde(default)]
+    pub kind: DeckKind,
 }
 
 #[derive(Deserialize, Serialize, Default)]
@@ -88,6 +109,8 @@ struct DeckData {
     cards: Vec<DeckEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leader: Option<String>,
+    #[serde(default, skip_serializing_if = "DeckKind::is_primary")]
+    kind: DeckKind,
 }
 
 const COLUMNS: &str = "id, name, description, is_demo, data, created_at, updated_at";
@@ -102,6 +125,7 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
         is_demo: r.get::<_, i64>(3)? != 0,
         cards: d.cards,
         leader_id: d.leader,
+        kind: d.kind,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
     })
@@ -210,7 +234,14 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
             "a deck called \"{name}\""
         )));
     }
-    let data = serde_json::to_string(&DeckData { cards, leader }).unwrap_or_default();
+    // A secondary deck has no leader.
+    let leader = leader.filter(|_| input.kind.is_primary());
+    let data = serde_json::to_string(&DeckData {
+        cards,
+        leader,
+        kind: input.kind,
+    })
+    .unwrap_or_default();
     let now = now_iso();
     let id = match existing {
         // Editing a demo deck makes it the user's own.
@@ -270,6 +301,7 @@ pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
                 description: d.description,
                 cards: d.cards,
                 leader_id: d.leader_id,
+                kind: d.kind,
             },
             false,
         )
@@ -312,6 +344,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                 description: d.description,
                 cards: d.cards,
                 leader_id: d.leader_id,
+                kind: d.kind,
             },
             false,
         )
@@ -399,6 +432,7 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
                     description: d.description,
                     cards,
                     leader_id,
+                    kind: d.kind,
                 },
                 true,
             )?;
@@ -444,6 +478,8 @@ pub enum ProblemKind {
     /// Games with card packs: a card the player has not unlocked, or more
     /// copies than the player owns.
     Locked,
+    /// A card in the wrong one of a player's decks (primary or secondary).
+    Section,
 }
 
 /// The deck's leader, for games with a leader rule.
@@ -681,7 +717,16 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
 /// Check a deck's cards (and its leader, for games with a leader rule)
 /// against the project's deck rules.
 pub fn check(state: &State, deck_cards: &[DeckEntry], leader_id: Option<&str>) -> DeckReport {
-    let rules = &state.rules.deck;
+    check_with(state, &state.rules.deck, deck_cards, leader_id)
+}
+
+/// Check a deck against the given deck-building rules.
+fn check_with(
+    state: &State,
+    rules: &DeckRules,
+    deck_cards: &[DeckEntry],
+    leader_id: Option<&str>,
+) -> DeckReport {
     let leader_rule = rules.leader.as_ref();
     let leader_id = leader_id.filter(|_| leader_rule.is_some());
     let mut problems = vec![];
@@ -967,11 +1012,110 @@ pub fn check(state: &State, deck_cards: &[DeckEntry], leader_id: Option<&str>) -
     }
 }
 
+/// Check a deck of either kind. A secondary deck is checked against the
+/// secondary deck rule (its size, copies, card types and own rules, with
+/// the game's element and rarity limits); a primary deck also may not hold
+/// cards that belong only in the secondary deck.
+pub fn check_kind(
+    state: &State,
+    deck_cards: &[DeckEntry],
+    leader_id: Option<&str>,
+    kind: DeckKind,
+) -> DeckReport {
+    let Some(sd) = state.rules.deck.secondary.clone() else {
+        return check(state, deck_cards, leader_id);
+    };
+    let type_of = |id: &str| {
+        state
+            .cards
+            .iter()
+            .find(|c| c.id == id && c.deleted_at.is_none())
+            .map(|c| (c.name.clone(), c.card_type_id.clone()))
+    };
+    let types: Vec<&str> = sd
+        .card_type_ids
+        .iter()
+        .filter_map(|t| state.name_of(SetupKind::CardType, t))
+        .collect();
+    match kind {
+        DeckKind::Primary => {
+            let mut report = check(state, deck_cards, leader_id);
+            if sd.only_there && !sd.card_type_ids.is_empty() {
+                let wrong: Vec<(String, String)> = deck_cards
+                    .iter()
+                    .filter_map(|e| {
+                        type_of(&e.card_id)
+                            .filter(|(_, t)| sd.card_type_ids.contains(t))
+                            .map(|(n, _)| (e.card_id.clone(), n))
+                    })
+                    .collect();
+                if !wrong.is_empty() {
+                    let names: Vec<&str> = wrong.iter().map(|(_, n)| n.as_str()).collect();
+                    report.problems.push(DeckProblem {
+                        kind: ProblemKind::Section,
+                        message: format!(
+                            "{} cards go in the {} deck, not the {} deck: {}",
+                            types.join(" and "),
+                            sd.label.trim(),
+                            sd.primary_label.trim(),
+                            names.join(", ")
+                        ),
+                        card_ids: wrong.into_iter().map(|(id, _)| id).collect(),
+                    });
+                    report.valid = false;
+                }
+            }
+            report
+        }
+        DeckKind::Secondary => {
+            let mut d = state.rules.deck.clone();
+            d.min_size = sd.min_size;
+            d.max_size = sd.max_size;
+            if sd.max_copies.is_some() {
+                d.max_copies = sd.max_copies;
+            }
+            d.custom = sd.custom.clone();
+            d.leader = None;
+            let mut report = check_with(state, &d, deck_cards, None);
+            if !sd.card_type_ids.is_empty() {
+                let wrong: Vec<(String, String)> = deck_cards
+                    .iter()
+                    .filter_map(|e| {
+                        type_of(&e.card_id)
+                            .filter(|(_, t)| !sd.card_type_ids.contains(t))
+                            .map(|(n, _)| (e.card_id.clone(), n))
+                    })
+                    .collect();
+                if !wrong.is_empty() {
+                    let names: Vec<&str> = wrong.iter().map(|(_, n)| n.as_str()).collect();
+                    report.problems.push(DeckProblem {
+                        kind: ProblemKind::Section,
+                        message: format!(
+                            "only {} cards can be in the {} deck: {}",
+                            types.join(" and "),
+                            sd.label.trim(),
+                            names.join(", ")
+                        ),
+                        card_ids: wrong.into_iter().map(|(id, _)| id).collect(),
+                    });
+                    report.valid = false;
+                }
+            }
+            report
+        }
+    }
+}
+
 /// Load the project and check one of its decks.
 pub fn check_deck(project: &Project, id: &str) -> CoreResult<DeckReport> {
     let deck = get(project.db(), id)?;
     let state = State::load(&project.db().conn())?;
-    Ok(check(&state, &deck.cards, deck.leader_id.as_deref()))
+    Ok(check_kind(
+        &state,
+        &deck.cards,
+        deck.leader_id.as_deref(),
+        deck.kind,
+    ))
 }
 
 // ------------------------------------------------------------------ files
@@ -1000,6 +1144,9 @@ pub struct DeckFile {
     /// The deck's leader (older files have none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader: Option<DeckFileEntry>,
+    /// Primary or secondary (older files are primary).
+    #[serde(default, skip_serializing_if = "DeckKind::is_primary")]
+    pub kind: DeckKind,
 }
 
 /// Where a deck file came from: an id and a name to show.
@@ -1052,6 +1199,7 @@ pub fn deck_file(
             .map(|e| entry(&e.card_id, e.count))
             .collect(),
         leader: deck.leader_id.as_deref().map(|id| entry(id, 1)),
+        kind: deck.kind,
     }
 }
 
@@ -1286,6 +1434,7 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 description,
                 cards: m.cards,
                 leader_id: m.leader_id,
+                kind: file.kind,
             },
             false,
         )

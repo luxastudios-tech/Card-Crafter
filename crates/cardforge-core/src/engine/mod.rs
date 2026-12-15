@@ -82,6 +82,10 @@ pub struct MatchSetup {
     /// hand) instead of being shuffled into the deck.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leaders: Vec<Option<String>>,
+    /// Each player's secondary deck (games with a secondary deck rule):
+    /// card ids, one entry per copy. It starts in the rule's zone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secondary: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -232,6 +236,48 @@ impl Game {
                 let card = def.cards.get(id).ok_or_else(|| {
                     EngineError::Setup(format!(
                         "player {}'s deck names a card that does not exist ({id})",
+                        p + 1
+                    ))
+                })?;
+                if !def.card_types.contains_key(&card.card_type_id) {
+                    return Err(EngineError::Setup(format!(
+                        "card \"{}\" has a card type that no longer exists",
+                        card.name
+                    )));
+                }
+            }
+        }
+        if setup.secondary.len() > players {
+            return Err(EngineError::Setup(format!(
+                "this game is for {players} players, but {} secondary decks were given",
+                setup.secondary.len()
+            )));
+        }
+        if setup.secondary.iter().any(|d| !d.is_empty()) {
+            let zone = def
+                .rules
+                .deck
+                .secondary
+                .as_ref()
+                .map(|r| r.zone.as_str())
+                .unwrap_or_default();
+            if def.zone(zone).is_none() {
+                return Err(EngineError::Setup(
+                    "secondary decks need a secondary deck rule with a zone (Game rules, Deck building)".into(),
+                ));
+            }
+        }
+        for (p, deck) in setup.secondary.iter().enumerate() {
+            if deck.len() > MAX_DECK_CARDS {
+                return Err(EngineError::Setup(format!(
+                    "player {}'s secondary deck has more than {MAX_DECK_CARDS} cards",
+                    p + 1
+                )));
+            }
+            for id in deck {
+                let card = def.cards.get(id).ok_or_else(|| {
+                    EngineError::Setup(format!(
+                        "player {}'s secondary deck names a card that does not exist ({id})",
                         p + 1
                     ))
                 })?;
@@ -578,6 +624,16 @@ pub(crate) fn leader_playable_from_start(
         .map(|i| i.id)
 }
 
+/// The secondary deck's zone, when the rule lets cards be played from it.
+pub(crate) fn secondary_play_zone(def: &GameDef) -> Option<&str> {
+    def.rules
+        .deck
+        .secondary
+        .as_ref()
+        .filter(|r| r.playable && def.zone(&r.zone).is_some_and(|z| z.role != ZoneRole::Play))
+        .map(|r| r.zone.as_str())
+}
+
 /// Cards `player` may try to play: those in their hand, and their leader
 /// while the leader rule lets it be played from its starting zone.
 pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
@@ -590,6 +646,22 @@ pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> 
     if let Some(id) = leader_playable_from_start(def, s, player) {
         if !out.contains(&id) {
             out.push(id);
+        }
+    }
+    // Cards in the secondary deck, when the rule lets them be played from
+    // there.
+    if let Some(zone) = secondary_play_zone(def) {
+        if let Some(z) = s
+            .zones
+            .iter()
+            .find(|z| z.zone_id == zone && (z.owner == Some(player) || z.owner.is_none()))
+        {
+            for id in &z.cards {
+                if s.instances.get(id).is_some_and(|i| i.controller == player) && !out.contains(id)
+                {
+                    out.push(*id);
+                }
+            }
         }
     }
     // Cards an effect lets their controller play from another zone (such
@@ -1047,6 +1119,44 @@ impl Runner<'_> {
                     },
                 );
                 self.s.zones[zone].cards.push(id);
+            }
+        }
+        // Secondary decks, after the primary decks so that matches without
+        // them shuffle exactly as before.
+        if let Some(rule) = self.def.rules.deck.secondary.clone() {
+            for (p, deck) in setup.secondary.iter().enumerate() {
+                if deck.is_empty() {
+                    continue;
+                }
+                let zone = self.player_zone(&rule.zone, p)?;
+                let mut cards = deck.clone();
+                if rule.shuffle {
+                    rng::shuffle(&mut self.s.rng, &mut cards);
+                }
+                for card_id in cards {
+                    let id = self.s.next_instance;
+                    self.s.next_instance += 1;
+                    self.s.instances.insert(
+                        id,
+                        CardInstance {
+                            id,
+                            card_id,
+                            owner: p,
+                            controller: p,
+                            zone,
+                            overrides: BTreeMap::new(),
+                            modifiers: vec![],
+                            counters: BTreeMap::new(),
+                            attached_to: None,
+                            used_this_turn: vec![],
+                            token: false,
+                            tapped: false,
+                            face_down: false,
+                            copied_from: None,
+                        },
+                    );
+                    self.s.zones[zone].cards.push(id);
+                }
             }
         }
         let players = self.s.players.len();

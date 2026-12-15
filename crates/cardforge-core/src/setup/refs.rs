@@ -743,6 +743,35 @@ pub fn collect(s: &State) -> Vec<Ref> {
             }
         }
     }
+    if let Some(sd) = &s.rules.deck.secondary {
+        let detail = format!("{} deck rule", sd.label);
+        for id in &sd.card_type_ids {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                target: Target::Item(SetupKind::CardType, id.clone()),
+            });
+        }
+        for d in &sd.custom {
+            let f = &d.filter;
+            for (id, kind) in [
+                (&f.card_type_id, SetupKind::CardType),
+                (&f.element_id, SetupKind::Element),
+                (&f.keyword_id, SetupKind::Keyword),
+                (&f.rarity_id, SetupKind::Rarity),
+            ] {
+                if let Some(id) = id {
+                    out.push(Ref {
+                        from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                        target: Target::Item(kind, id.clone()),
+                    });
+                }
+            }
+        }
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", detail, true),
+            target: Target::Zone(sd.zone.clone()),
+        });
+    }
     if let Some(l) = &s.rules.deck.leader {
         let detail = format!("{} rule", l.label);
         let e = &l.eligible;

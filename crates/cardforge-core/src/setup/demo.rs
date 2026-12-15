@@ -30,6 +30,9 @@ pub struct DemoDeck {
     /// The deck's leader card, for games with a leader rule.
     #[serde(default)]
     pub leader_id: Option<String>,
+    /// Primary or secondary deck.
+    #[serde(default)]
+    pub kind: crate::decks::DeckKind,
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]

@@ -1439,6 +1439,8 @@ export interface BenchSetup {
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */
   leaders?: (string | null)[];
+  /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
+  secondary?: string[][];
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -1697,7 +1699,37 @@ export interface DeckRules {
   custom?: DeckRule[];
   /** Each deck picks one leader card; missing means decks have none. */
   leader?: LeaderRule;
+  /** Players may also bring a secondary deck with its own rules; missing means none. */
+  secondary?: SecondaryDeckRule;
 }
+
+/** A second deck each player may bring (an extra deck, a side pile...), with its own rules. */
+export interface SecondaryDeckRule {
+  /** What the game calls the main deck ("Primary", "Main deck"). */
+  primaryLabel: string;
+  /** What the game calls the second deck ("Secondary", "Extra deck"). */
+  label: string;
+  /** Zone the secondary deck starts the match in. */
+  zone: string;
+  /** Shuffled at the start of the match. */
+  shuffle: boolean;
+  /** Players must bring one to start a match. */
+  required: boolean;
+  /** Cards can be played straight from its zone, as from the hand. */
+  playable?: boolean;
+  /** Only cards of these types may be in it; empty or missing: any. */
+  cardTypeIds?: string[];
+  /** Cards of those types may only be in the secondary deck. */
+  onlyThere?: boolean;
+  minSize: number;
+  maxSize: number | null;
+  /** Copies of a card; null: the game's usual copy limits. */
+  maxCopies?: number | null;
+  /** Counted rules for secondary decks only. */
+  custom?: DeckRule[];
+}
+
+export type DeckKind = "primary" | "secondary";
 
 /** Which cards may lead a deck. Every list that is set must be met. */
 export interface LeaderEligibility {
@@ -1763,6 +1795,8 @@ export interface Deck {
   cards: DeckEntry[];
   /** The deck's leader card, for games with a leader rule. */
   leaderId?: string | null;
+  /** Primary (missing) or secondary. */
+  kind?: DeckKind;
   createdAt: string;
   updatedAt: string;
 }
@@ -1773,9 +1807,10 @@ export interface DeckInput {
   description: string;
   cards: DeckEntry[];
   leaderId?: string | null;
+  kind?: DeckKind;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";
 
 export interface LeaderReport {
   label: string;
