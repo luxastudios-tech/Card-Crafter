@@ -57,6 +57,7 @@ pub struct NameTable {
     pub elements: BTreeMap<String, String>,
     pub keywords: BTreeMap<String, String>,
     pub rarities: BTreeMap<String, String>,
+    pub card_sets: BTreeMap<String, String>,
     pub resources: BTreeMap<String, String>,
     pub requirements: BTreeMap<String, String>,
     pub visual_effects: BTreeMap<String, String>,
@@ -94,6 +95,7 @@ fn name_table(conn: &rusqlite::Connection, state: &State) -> CoreResult<NameTabl
         elements: pairs(&state.elements),
         keywords: pairs(&state.keywords),
         rarities: pairs(&state.rarities),
+        card_sets: pairs(&state.card_sets),
         resources: pairs(&state.resources),
         requirements: pairs(&state.requirements),
         templates: pairs(&state.templates),
@@ -195,6 +197,11 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
         FieldKind::Rarity => list(v)
             .iter()
             .map(|id| name(SetupKind::Rarity, id))
+            .collect::<Vec<_>>()
+            .join("; "),
+        FieldKind::CardSet => list(v)
+            .iter()
+            .map(|id| name(SetupKind::CardSet, id))
             .collect::<Vec<_>>()
             .join("; "),
         FieldKind::Image => list(v)
@@ -466,6 +473,11 @@ impl Resolver<'_> {
                 .collect(),
             // Cards never name computer opponents.
             SetupKind::AiOpponent => vec![],
+            SetupKind::CardSet => s
+                .card_sets
+                .iter()
+                .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
+                .collect(),
         }
     }
 
@@ -481,6 +493,7 @@ impl Resolver<'_> {
             SetupKind::Template => &n.templates,
             SetupKind::VisualEffect => &n.visual_effects,
             SetupKind::AiOpponent => &NO_NAMES,
+            SetupKind::CardSet => &n.card_sets,
         }
     }
 
@@ -525,6 +538,7 @@ impl Resolver<'_> {
             FieldKind::Element => Some(SetupKind::Element),
             FieldKind::Keywords => Some(SetupKind::Keyword),
             FieldKind::Rarity => Some(SetupKind::Rarity),
+            FieldKind::CardSet => Some(SetupKind::CardSet),
             FieldKind::Requirements => Some(SetupKind::Requirement),
             _ => None,
         }

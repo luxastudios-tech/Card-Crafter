@@ -122,6 +122,14 @@ ai_opponents(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at,
 
 The same shape as the other setup tables; `data` is `setup::opponents::AiOpponentData`. See [ai-opponents.md](ai-opponents.md). Full DDL: [`0009_ai_opponents.sql`](../crates/cardforge-core/migrations/0009_ai_opponents.sql).
 
+## Schema version 10 (card sets)
+
+```
+card_sets(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+```
+
+The same shape as the other setup tables; `data` is `setup::model::CardSetData`. See [card-sets.md](card-sets.md). Full DDL: [`0010_card_sets.sql`](../crates/cardforge-core/migrations/0010_card_sets.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

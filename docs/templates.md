@@ -45,7 +45,7 @@ Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an ima
 
 ### Starting frames
 
-**New template** with "A layout for <type>" offers seven frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, and three styles laid out the way familiar card-game genres arrange a card:
+**New template** with "A layout for <type>" offers eight frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, **Token** (for cards that effects create with "Create a token": a large art window, a silver TOKEN banner, the name and type line, short centered text, and silver stat badges; it leaves out cost and rarity because tokens are never paid for or opened from packs), and three styles laid out the way familiar card-game genres arrange a card:
 
 - **Grimoire** (spell-book layout): element-colored frame on a black edge, cost at the end of the name bar, type line with the rarity gem, a tinted text box, and a power box such as `2 / 4` in the corner.
 - **Duelist** (duel-monster layout): the whole card in the element colors, element emblems in the name box, a cost row with one symbol per point, square art in a dark bevel, and a tinted text box with the type line on top and the stats under a rule.
