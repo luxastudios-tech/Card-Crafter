@@ -628,3 +628,51 @@ fn an_effect_lets_a_card_be_played_from_the_grave_this_turn() {
     g.apply(0, Command::play(gr, None)).unwrap();
     assert_eq!(zone_of(&g, gr), "field");
 }
+
+#[test]
+fn replacement_sends_a_destroyed_card_elsewhere_or_keeps_it() {
+    let w = World::new();
+    let zap = zap(&w, 5);
+    let ghost = ability_card(
+        &w,
+        &w.unit,
+        "Wisp",
+        json!({"health": 2}),
+        json!([{"id": "r", "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.replace", "params": {"when": "destroyed", "instead": "deck"}}]}]),
+    );
+    let mut g = w.game(&[(&zap, 2)], &[(&ghost, 1)]);
+    let gh = fetch(&mut g, 1, &ghost, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(zone_of(&g, gh), "deck");
+    assert!(notes(&g).iter().any(|n| n == "Wisp went to Deck instead."));
+
+    // Regeneration: a one-time shield that keeps the card in play.
+    let troll = w.card(&w.unit, "Troll", json!({"health": 3}));
+    let regen = w.card(
+        &w.spell,
+        "Regrow",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "g", "trigger": {"event": "played"},
+            "targets": [{"key": "u", "filter": {"owner": "self", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.replace", "params": {"once": true}, "target": "u"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&zap, 2)], &[(&troll, 1), (&regen, 1)]);
+    let t = fetch(&mut g, 1, &troll, "field");
+    let r = fetch(&mut g, 1, &regen, "hand");
+    g.apply(1, Command::play(r, None)).unwrap();
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(
+        zone_of(&g, t),
+        "field",
+        "saved by the state check replacement"
+    );
+    assert_eq!(num(&g, t, "health"), 3, "damage removed");
+    assert!(g.state().instances[&t].tapped);
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(zone_of(&g, t), "grave", "used up");
+}

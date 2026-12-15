@@ -17,6 +17,9 @@ const CHOICE_LABELS: Record<string, string> = {
   preventDamage: "takes less damage",
   opponents: "opponents",
   anyone: "anyone",
+  destroyed: "destroyed",
+  leavesPlay: "leaving play",
+  discarded: "discarded from the hand",
 };
 
 export function Pick({

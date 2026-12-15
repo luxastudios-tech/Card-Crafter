@@ -87,6 +87,18 @@ pub enum ModKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after_play: Option<String>,
     },
+    /// "Instead" (`cardforge.replace`): when the card would make this
+    /// move, it goes to `instead` (its owner's copy), or with no zone it
+    /// stays where it is with its damage removed, tapped.
+    #[serde(rename_all = "camelCase")]
+    Replace {
+        when: ReplaceWhen,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instead: Option<String>,
+        /// Used up after it replaces one move.
+        #[serde(default)]
+        once: bool,
+    },
     /// Protection (`cardforge.protect`).
     #[serde(rename_all = "camelCase")]
     Protect {
@@ -103,6 +115,18 @@ pub enum ModKind {
         #[serde(default)]
         shield: bool,
     },
+}
+
+/// Which move a replacement watches for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplaceWhen {
+    /// From a Play zone to a Discard zone, whatever the cause.
+    Destroyed,
+    /// From a Play zone to any zone that is not a Play zone.
+    LeavesPlay,
+    /// From the hand to a Discard zone.
+    Discarded,
 }
 
 /// What a protection modifier stops.

@@ -354,6 +354,11 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
       return `negate ${whose} ${kind}ability this responds to${move}`;
     }
+    case "cardforge.replace": {
+      const would = p.when === "leavesPlay" ? "leave play" : p.when === "discarded" ? "be discarded" : "be destroyed";
+      const instead = p.instead ? `put ${t === "this card" ? "it" : "them"} in ${t === "this card" ? "its" : "their"} owner's ${zoneName(snap, String(p.instead))} instead` : `${t === "this card" ? "it stays" : "they stay"} in play instead, with damage removed, tapped`;
+      return `${p.once ? "the next time" : "if"} ${t} would ${would}, ${instead}${dur}`;
+    }
     case "cardforge.playable": {
       const after = p.afterPlay ? `; once played, put it in its owner's ${zoneName(snap, String(p.afterPlay))}` : "";
       return `${t} can be played from where ${/s$/.test(t) && !/^this/.test(t) ? "they are" : "it is"}${dur}${after}`;

@@ -243,6 +243,12 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.replace", "Instead", "Changes what happens to target cards when they would be destroyed (go from play to a discard zone), leave play, or be discarded from the hand: they go to another zone instead (their owner's), or, with no zone, stay in play with their damage removed and tapped. Once: used up after it happens one time.", Targets::Cards, true, vec![
+            p("when", "When it would be", Choice).def(json!("destroyed")).opts(&["destroyed", "leavesPlay", "discarded"]),
+            p("instead", "Instead go to (empty: stay in play)", Zone),
+            p("once", "Only once", Boolean).def(json!(false)),
+            duration(),
+        ]),
         e("cardforge.playable", "Can be played from here", "Lets target cards' controller play them from the zone they are in (such as the discard pile), following the usual rules for playing cards, for a duration. In an ongoing ability that works in that zone, the card is always playable from there. Optionally, once played, the card goes to another zone after its \"when played\" abilities resolve (such as a banished zone) instead of where its card type sends it.", Targets::Cards, true, vec![
             p("afterPlay", "Then move it to", Zone),
             duration(),

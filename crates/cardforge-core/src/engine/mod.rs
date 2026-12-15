@@ -623,6 +623,13 @@ fn clamp(r: &crate::setup::model::ResourceData, v: i64) -> i64 {
     }
 }
 
+/// What an "instead" change did to a move.
+enum Replaced {
+    No,
+    Stays,
+    To(usize),
+}
+
 /// Applies one command to a working copy of the state and collects events.
 pub(crate) struct Runner<'a> {
     pub def: &'a GameDef,
@@ -699,6 +706,86 @@ impl Runner<'_> {
     }
 
     /// Move a card between zones, keeping instance and zone in step.
+    /// Apply the first "instead" change on the card that watches for this
+    /// move (`cardforge.replace`).
+    fn replacement(&mut self, id: InstanceId, from: usize, to: usize) -> Replaced {
+        let role = |z: usize| self.def.zone(&self.s.zones[z].zone_id).map(|d| d.role);
+        let (fr, tr) = (role(from), role(to));
+        let play = Some(ZoneRole::Play);
+        let Some(inst) = self.s.instances.get(&id) else {
+            return Replaced::No;
+        };
+        let found = inst
+            .modifiers
+            .iter()
+            .enumerate()
+            .find_map(|(k, m)| match &m.kind {
+                ModKind::Replace {
+                    when,
+                    instead,
+                    once,
+                } => {
+                    let hit = match when {
+                        ReplaceWhen::Destroyed => fr == play && tr == Some(ZoneRole::Discard),
+                        ReplaceWhen::LeavesPlay => fr == play && tr != play,
+                        ReplaceWhen::Discarded => {
+                            fr == Some(ZoneRole::Hand) && tr == Some(ZoneRole::Discard)
+                        }
+                    };
+                    hit.then(|| (k, instead.clone(), *once))
+                }
+                _ => None,
+            });
+        let Some((k, instead, once)) = found else {
+            return Replaced::No;
+        };
+        let owner = inst.owner;
+        let name = self.public_name(id);
+        match instead {
+            Some(zone) => {
+                let Some(z) = self.zone_index(&zone, Some(owner)) else {
+                    return Replaced::No;
+                };
+                if z == to {
+                    return Replaced::No;
+                }
+                if z == from {
+                    // "Instead, it stays where it is."
+                    self.note(format!("{name} stayed where it was instead."));
+                    if once {
+                        self.s.instances.get_mut(&id).map(|i| i.modifiers.remove(k));
+                    }
+                    return Replaced::Stays;
+                }
+                self.note(format!(
+                    "{name} went to {} instead.",
+                    self.def.zone_name(&zone)
+                ));
+                Replaced::To(z)
+            }
+            None => {
+                // Stays, with its damage healed, tapped (regeneration).
+                let i = self.s.instances.get_mut(&id).expect("instance exists");
+                if once {
+                    i.modifiers.remove(k);
+                }
+                let printed = self.def.cards.get(&i.card_id).map(|c| c.values.clone());
+                i.overrides.retain(|f, v| {
+                    !(v.is_number()
+                        && printed
+                            .as_ref()
+                            .and_then(|p| p.get(f))
+                            .is_some_and(|x| x.is_number()))
+                });
+                self.note(format!("{name} was saved and stays in play."));
+                if !self.s.instances[&id].tapped {
+                    self.set_card_state(id, CardStateKind::Tapped, true);
+                }
+                Replaced::Stays
+            }
+        }
+    }
+
     pub fn move_card(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause) {
         self.move_card_as(id, to, position, cause, false)
     }
@@ -716,6 +803,14 @@ impl Runner<'_> {
             return;
         };
         let from = inst.zone;
+        let mut to = to;
+        if from != to && cause != MoveCause::Play {
+            match self.replacement(id, from, to) {
+                Replaced::No => {}
+                Replaced::Stays => return,
+                Replaced::To(z) => to = z,
+            }
+        }
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
         let at = match position {

@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-eight official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-nine official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -146,12 +146,30 @@ Twenty-eight official effects, each described by the same kind of manifest a cus
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Instead (replacement)
+
+`cardforge.replace` changes a move before it happens, rather than reacting after it ("when this is destroyed" triggers still need the card to be destroyed). It watches for one kind of move:
+
+| When it would be | The move |
+| --- | --- |
+| `destroyed` (default) | From a Play zone to a Discard zone, whatever caused it: "destroy", a state check, sacrifice, an effect moving it |
+| `leavesPlay` | From a Play zone to any zone that is not a Play zone |
+| `discarded` | From the hand to a Discard zone |
+
+**Instead go to** a zone (the card owner's copy): it goes there instead, so "If this would be destroyed, banish it instead". With no zone, the card **stays in play**, its damage removed (number values back to printed) and tapped: regeneration. **Only once** uses it up after one time; ongoing replacements always apply.
+
+- Playing a card is never replaced. The redirected move is not checked again, so two replacements can't loop.
+- When several replacements on one card fit, the first one applies (abilities before keywords, in card order).
+- "Destroyed" triggers do not fire for a replaced move; "leaves a zone" and "enters a zone" triggers follow where the card actually went.
+- Log: "X went to Banished instead." or "X was saved and stays in play."
 
 ## Playing from other zones
 

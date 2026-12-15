@@ -772,6 +772,22 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.replace" => {
+                let when = match text(p.get("when")).as_deref() {
+                    Some("leavesPlay") => ReplaceWhen::LeavesPlay,
+                    Some("discarded") => ReplaceWhen::Discarded,
+                    _ => ReplaceWhen::Destroyed,
+                };
+                let kind = ModKind::Replace {
+                    when,
+                    instead: text(p.get("instead")),
+                    once: ex.ongoing.is_none()
+                        && p.get("once").and_then(|v| v.as_bool()).unwrap_or(false),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
             "cardforge.playable" => {
                 let kind = ModKind::Playable {
                     after_play: text(p.get("afterPlay")),
