@@ -245,7 +245,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
           <>
             <label className="check">
               <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
-              Include demo content (simple example card types, elements, rules and 8 cards you can edit or remove)
+              Include demo content (example card types, elements, rules, cards and a ready-made deck for every element, all of which you can edit, keep or remove)
             </label>
             <button type="button" onClick={() => void chooseAddon()}>
               Start from an addon…

@@ -1,4 +1,4 @@
-// The demo game: seven decks led by Legendary cards, including two 60-card decks of
+// The demo game: ten decks led by Legendary cards, including two 60-card decks of
 // two and three elements, and a match where each leader starts in its Leader zone.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -55,7 +55,7 @@ describe("CardForge demo game", () => {
     await browser.setWindowSize(1500, 1000);
   });
 
-  it("comes with seven valid decks, each led by a Legendary", async () => {
+  it("comes with ten valid decks, each led by a Legendary", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
     await (await $("button=New project")).click();
@@ -67,7 +67,7 @@ describe("CardForge demo game", () => {
     }, "create the project");
     await heading("Demo Game");
     const decks = (await invoke("list_decks", {})).ok;
-    assert.equal(decks.length, 7);
+    assert.equal(decks.length, 10);
     for (const d of decks) {
       const r = (await invoke("check_deck", { id: d.id })).ok;
       assert.ok(r.valid, `${d.name}: ${JSON.stringify(r.problems)}`);

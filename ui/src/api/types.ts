@@ -887,6 +887,14 @@ export interface DemoUpdateCheck {
   changes: number;
 }
 
+/** What "Keep demo content" made the project's own. */
+export interface DemoPromoteReport {
+  items: number;
+  cards: number;
+  decks: number;
+  rules: boolean;
+}
+
 export interface DemoRemovalReport {
   removed: string[];
   kept: string[];
@@ -1485,6 +1493,8 @@ export interface AddonConflict {
   message: string;
   choices: NameChoice[];
   default: NameChoice;
+  /** The project's item is untouched demo content; replacing it needs no confirmation. */
+  demo?: boolean;
 }
 
 export interface ChainStep {
@@ -1499,6 +1509,8 @@ export interface InstallPlan {
   report: AddonReport;
   conflicts: AddonConflict[];
   rulesConflict: boolean;
+  /** The project's rules are untouched demo rules. */
+  rulesDemo?: boolean;
   blockers: string[];
   /** Dependencies installed first from the addon library, in order. */
   chain: ChainStep[];
@@ -1538,6 +1550,8 @@ export interface InstallReport {
   effectsAdded: string[];
   effectsKept: string[];
   cardsAdded: number;
+  /** Untouched demo cards that took the addon's version. */
+  cardsReplaced?: number;
   cardsSkipped: string[];
   rules: string;
   warnings: string[];

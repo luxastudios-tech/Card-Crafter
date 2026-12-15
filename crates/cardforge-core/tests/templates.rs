@@ -97,7 +97,7 @@ fn demo_templates_are_published_and_used_by_card_types() {
             unit.card_count,
             unit.outdated_count
         ),
-        (1, false, 53, 0)
+        (1, false, 71, 0)
     );
     let unit_type: CardTypeData =
         serde_json::from_value(d.item(SetupKind::CardType, "Unit").data).unwrap();
@@ -155,7 +155,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
             info.has_draft_changes,
             info.outdated_count
         ),
-        (2, false, 53)
+        (2, false, 71)
     );
     assert_eq!(
         d.card("Ember Scout").template_version,
@@ -164,7 +164,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     );
 
     let preview = templates::update_preview(d.p.db(), &tpl.id, 2).unwrap();
-    assert_eq!(preview.cards.len(), 53);
+    assert_eq!(preview.cards.len(), 71);
     let scout_update = preview
         .cards
         .iter()
@@ -194,7 +194,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
     );
     assert_eq!(
         templates::apply_version(&d.p, &tpl.id, 2, None).unwrap(),
-        52
+        70
     );
     assert_eq!(d.info("Unit frame").outdated_count, 0);
 
@@ -205,7 +205,7 @@ fn publishing_does_not_change_cards_until_the_update_is_applied() {
             .iter()
             .map(|v| (v.version, v.card_count))
             .collect::<Vec<_>>(),
-        [(2, 53), (1, 0)]
+        [(2, 71), (1, 0)]
     );
     assert_eq!(versions[0].note, "Removed rarity gem");
     let restored = templates::restore_version(&d.p, &tpl.id, 1).unwrap();
@@ -271,11 +271,11 @@ fn cards_choose_a_template_or_follow_their_type_default() {
 #[test]
 fn templates_in_use_cannot_be_deleted_and_bad_layouts_are_refused() {
     let d = Demo::new();
-    let tpl = d.item(SetupKind::Template, "Equipment frame");
+    let tpl = d.item(SetupKind::Template, "Artifact frame");
     let err = setup::delete_item(&d.p, SetupKind::Template, &tpl.id, true)
         .unwrap_err()
         .to_string();
-    assert!(err.contains("Equipment"), "{err}");
+    assert!(err.contains("Artifact"), "{err}");
 
     let mut dup = tpl.data.clone();
     let first = dup["components"][0].clone();

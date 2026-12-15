@@ -194,6 +194,7 @@ export function GameSetup() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
+  const [confirmKeepDemo, setConfirmKeepDemo] = useState(false);
   const [importing, setImporting] = useState<{ file: string; preview: RulesetPreview } | null>(null);
   const [demoUpdate, setDemoUpdate] = useState<DemoUpdateCheck | null>(null);
   const [demoPlan, setDemoPlan] = useState<UpdatePlan | null>(null);
@@ -247,6 +248,21 @@ export function GameSetup() {
         r.added.length || r.cardsAdded
           ? `Added ${r.added.length} demo setup items and ${r.cardsAdded} demo cards. ${r.rules}`
           : "The demo content is already in this project.",
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function keepDemo() {
+    setConfirmKeepDemo(false);
+    setError(null);
+    try {
+      const r = await api.promoteDemoContent(true);
+      await reload();
+      void checkDemoUpdate();
+      setNotice(
+        `Kept the demo content as your own: ${r.items} setup items, ${r.cards} cards and ${r.decks} decks${r.rules ? ", and the game rules" : ""}. They are no longer marked Demo.`,
       );
     } catch (e) {
       setError(errorMessage(e));
@@ -323,6 +339,9 @@ export function GameSetup() {
                 Update demo content…
               </button>
             )}
+            <button onClick={() => setConfirmKeepDemo(true)} disabled={readOnly || !hasDemo}>
+              Keep demo content…
+            </button>
             <button onClick={() => setConfirmRemoveDemo(true)} disabled={readOnly || !hasDemo}>
               Remove demo content
             </button>
@@ -400,6 +419,20 @@ export function GameSetup() {
             void reload();
             void checkDemoUpdate();
           }}
+        />
+      )}
+      {confirmKeepDemo && (
+        <ConfirmDialog
+          title="Keep demo content"
+          confirmLabel="Keep it as my own"
+          message={
+            <p>
+              Every demo item, card and deck becomes ordinary content of this project, including the ones you haven&apos;t changed. They lose the Demo
+              mark, so Remove demo content will no longer remove them and demo updates in later versions of CardForge will no longer change them.
+            </p>
+          }
+          onConfirm={() => void keepDemo()}
+          onCancel={() => setConfirmKeepDemo(false)}
         />
       )}
       {confirmRemoveDemo && (
