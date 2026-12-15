@@ -316,6 +316,13 @@ pub fn any_ability(
 /// or for a face-down card only the activated abilities (its own or its
 /// type's) that may be used while face down.
 pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
+    let mut out = held_usable_abilities(def, inst);
+    // Attacks the game rules turn off cannot be used.
+    out.retain(|h| def.combat_allows(&h.ability));
+    out
+}
+
+fn held_usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     if !inst.face_down {
         return abilities(def, inst);
     }

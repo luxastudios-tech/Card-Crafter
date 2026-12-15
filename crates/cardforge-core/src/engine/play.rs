@@ -418,6 +418,7 @@ impl Runner<'_> {
                     targets: vec![],
                     steps: vec![],
                     tap_after: false,
+                    combat: None,
                     text: String::new(),
                     limit: None,
                 },

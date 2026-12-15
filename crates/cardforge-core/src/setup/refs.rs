@@ -691,14 +691,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for o in s.rules.front_end.opponents() {
         out.push(Ref {
-            from: usage("rules", "rules", "Game rules", "front end play button", true),
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                "front end play button",
+                true,
+            ),
             target: Target::Item(SetupKind::AiOpponent, o.to_string()),
         });
     }
     for l in &s.rules.front_end.table_looks {
         for z in l.table.zones.keys() {
             out.push(Ref {
-                from: usage("rules", "rules", "Game rules", format!("table look \"{}\"", l.name), false),
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("table look \"{}\"", l.name),
+                    false,
+                ),
                 target: Target::Zone(z.clone()),
             });
         }
@@ -726,6 +738,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "table amount look", false),
             target: Target::Item(kind, id.clone()),
+        });
+    }
+    for id in s.rules.resource_modes.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "resource in matches", false),
+            target: Target::Item(SetupKind::Resource, id.clone()),
         });
     }
     if !s.rules.turn.draw_phase.is_empty() {
@@ -953,6 +971,15 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
         {
             if let Some(mut rules) = load_rules_row(conn)? {
                 rules.table.amounts.remove(id);
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
+        ("rules", Target::Item(SetupKind::Resource, id)) if u.detail == "resource in matches" => {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                rules.resource_modes.remove(id);
                 conn.execute(
                     "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
                     params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],

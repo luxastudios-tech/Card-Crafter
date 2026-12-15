@@ -551,6 +551,10 @@ impl Runner<'_> {
 
     /// What a target spec may pick right now.
     fn candidates(&self, e: &StackEntry, spec: &TargetSpec) -> Vec<TargetValue> {
+        if spec.block && !self.def.rules.combat.blocking {
+            // Blocking is turned off: nothing may block.
+            return vec![];
+        }
         let eval = Eval {
             def: self.def,
             s: &self.s,
@@ -816,7 +820,11 @@ impl Runner<'_> {
         let player = e.controller;
         let mut reasons = vec![];
         let mut resources = BTreeMap::new();
-        for (r, n) in cost.resources.iter().filter(|(_, n)| **n > 0) {
+        for (r, n) in cost
+            .resources
+            .iter()
+            .filter(|(r, n)| **n > 0 && self.def.uses_resource(r))
+        {
             let have = self.s.players[player]
                 .resources
                 .get(r)
@@ -1275,7 +1283,10 @@ impl Runner<'_> {
             }
         }
         let mut resources = BTreeMap::new();
-        for (r, n) in &cost_resources {
+        for (r, n) in cost_resources
+            .iter()
+            .filter(|(r, _)| self.def.uses_resource(r))
+        {
             let have = self.s.players[player]
                 .resources
                 .get(r)

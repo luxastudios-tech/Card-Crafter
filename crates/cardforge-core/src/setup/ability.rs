@@ -42,6 +42,10 @@ pub struct Ability {
     /// trigger, and also when the card is already tapped).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tap_after: bool,
+    /// Marks the ability as an attack, so the game rules' combat settings
+    /// can allow or forbid it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combat: Option<CombatRole>,
     /// Optional rules text written by the creator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
@@ -407,10 +411,24 @@ pub struct TargetSpec {
     pub chooser: Chooser,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt: String,
+    /// The chosen card blocks an attack. When the game rules turn blocking
+    /// off, this target has no candidates (nothing is chosen).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
     /// The chooser sees the cards offered, even in zones they may not see
     /// (searching a deck, looking at the top cards). Nobody else does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub see: bool,
+}
+
+/// What kind of attack an ability is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CombatRole {
+    /// Attacks a card (a creature).
+    AttackCard,
+    /// Attacks a player directly.
+    AttackPlayer,
 }
 
 /// A number parameter given as `{"$counters": "name", "of": "this"}`: how

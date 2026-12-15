@@ -9,6 +9,7 @@ import { ConditionEditor } from "./ConditionEditor";
 import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
+import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
 import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
@@ -43,7 +44,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table"];
+  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table"];
   const summaries = rulesSummaries(rules);
 
   return (
@@ -227,6 +228,36 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               </>
             )}
           </fieldset>
+        </RulesSection>
+
+        <RulesSection id="resources" title="Resources in matches" summary={summaries.resources}>
+          <ResourceModesEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(resourceModes) =>
+              setRules((r) => {
+                const next = { ...r, resourceModes };
+                if (!resourceModes) delete next.resourceModes;
+                return next;
+              })
+            }
+          />
+        </RulesSection>
+
+        <RulesSection id="combat" title="Combat" summary={summaries.combat}>
+          <CombatEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(combat) =>
+              setRules((r) => {
+                const next = { ...r, combat };
+                if (!combat) delete next.combat;
+                return next;
+              })
+            }
+          />
         </RulesSection>
 
         <RulesSection id="zones" title="Zones" summary={summaries.zones}>
@@ -610,7 +641,15 @@ export function rulesSummaries(rules: GameRules): Record<string, string> {
   if (rules.deck.secondary) deck.push(`${rules.deck.secondary.label.trim() || "Secondary"} deck`);
   if (rules.packs?.enabled) deck.push("card packs");
   const checks = rules.stateChecks?.length ?? 0;
+  const modes = Object.values(rules.resourceModes ?? {});
+  const off = modes.filter((m) => m === "off").length;
+  const demo = modes.filter((m) => m === "demo").length;
+  const resources = [off ? `${off} off` : "", demo ? `${demo} on demo settings` : ""].filter(Boolean);
+  const combat = rules.combat ?? { attackCards: true, attackPlayers: true, blocking: true };
+  const attackWords = combat.attackCards && combat.attackPlayers ? "attack creatures and players" : combat.attackPlayers ? "attack only players" : combat.attackCards ? "attack only creatures" : "no attacks";
   return {
+    resources: resources.length ? resources.join(" · ") : "all on",
+    combat: `${attackWords} · blocking ${combat.blocking ? "on" : "off"}`,
     players: `${plural(rules.players, "player")} · ${s.startingHand}-card hand · draw ${t.drawPerTurn} a turn${t.drawMode === "manual" ? " by hand" : ""}`,
     start: start.join(" · "),
     turns: `${phases} · responding ${t.responses?.enabled ? "on" : "off"}`,

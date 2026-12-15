@@ -2,7 +2,7 @@
 // (targets) and Do (steps), with a plain-language preview. Used for card
 // Abilities fields and keyword behaviors.
 import { useMemo, useRef, useState } from "react";
-import type { Ability, Card, CardFilter, Condition, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, StepOption, TargetSpec, Trigger } from "../api/types";
+import type { Ability, Card, CardFilter, CombatRole, Condition, KeywordParam, LibraryEffect, SetupSnapshot, SourceFilter, SourceWho, Step, StepOption, TargetSpec, Trigger } from "../api/types";
 import { ConditionEditor, defaultCondition } from "../setup/ConditionEditor";
 import { MoveButtons, moveItem } from "../setup/controls";
 import {
@@ -253,6 +253,12 @@ function nextKey(list: TargetSpec[]) {
   return `target${n}`;
 }
 
+const COMBAT_ROLES: Option[] = [
+  { value: "", label: "Not an attack" },
+  { value: "attackCard", label: "An attack on a card (such as a creature)" },
+  { value: "attackPlayer", label: "An attack on a player" },
+];
+
 const CHOOSERS: Option[] = [
   { value: "controller", label: "You choose" },
   { value: "opponent", label: "Your opponent chooses" },
@@ -316,6 +322,12 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
                 </div>
               )}
             </>
+          )}
+          {t.kind !== "player" && t.chooser !== "all" && !ongoing && (
+            <label className="check" title="Game setup › Rules › Combat can turn blocking off; then nothing is chosen here">
+              <input type="checkbox" checked={!!t.block} disabled={disabled} onChange={(e) => set(i, { ...t, block: e.target.checked || undefined })} />
+              The chosen card blocks an attack (skipped when the rules turn blocking off)
+            </label>
           )}
           {t.kind !== "player" && t.chooser !== "all" && t.chooser !== "random" && !ongoing && (
             <label className="check">
@@ -779,7 +791,12 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       </label>
       <fieldset className="ability-block">
         <legend>When</legend>
-        <TriggerEditor value={value.trigger} snap={snap} disabled={disabled} onChange={(trigger) => onChange({ ...value, trigger, cost: trigger.event === "activated" ? value.cost : undefined })} />
+        <TriggerEditor
+          value={value.trigger}
+          snap={snap}
+          disabled={disabled}
+          onChange={(trigger) => onChange({ ...value, trigger, cost: trigger.event === "activated" ? value.cost : undefined, combat: trigger.event === "activated" ? value.combat : undefined })}
+        />
         {value.trigger.event !== "ongoing" && (
           <div className="row wrap">
             <Pick
@@ -808,6 +825,14 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
           <>
             <p className="muted small">Cost to activate</p>
             <CostEditor value={value.cost} snap={snap} disabled={disabled} allowX onChange={(cost) => onChange({ ...value, cost })} />
+            <Pick
+              label="Combat"
+              value={value.combat ?? ""}
+              options={COMBAT_ROLES}
+              disabled={disabled}
+              onChange={(c) => onChange({ ...value, combat: (c || undefined) as CombatRole | undefined })}
+            />
+            {value.combat && <p className="muted small">Game setup › Rules › Combat decides whether this attack may be used.</p>}
           </>
         )}
       </fieldset>

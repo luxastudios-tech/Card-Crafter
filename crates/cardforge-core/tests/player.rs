@@ -634,18 +634,34 @@ fn a_front_end_travels_with_the_game_and_the_profile_survives_an_update() {
     let installed_avatar = f.profile.avatar_asset_ids[0].clone();
     assert!(cardforge_core::assets::get(&project, &installed_avatar).is_ok());
 
-    assert_eq!(lib.profile(&g.id, &project).unwrap(), PlayerProfile::default());
+    assert_eq!(
+        lib.profile(&g.id, &project).unwrap(),
+        PlayerProfile::default()
+    );
     let saved = lib
         .save_profile(
             &g.id,
             &project,
-            &PlayerProfile { name: "Sam".into(), avatar_asset_id: Some(installed_avatar.clone()), title: Some("Champion".into()), favorite_card_id: Some(shown.clone()), ..Default::default() },
+            &PlayerProfile {
+                name: "Sam".into(),
+                avatar_asset_id: Some(installed_avatar.clone()),
+                title: Some("Champion".into()),
+                favorite_card_id: Some(shown.clone()),
+                ..Default::default()
+            },
         )
         .unwrap();
     assert_eq!(saved.name, "Sam");
     assert_eq!(saved.favorite_card_id.as_deref(), Some(shown.as_str()));
     let e = lib
-        .save_profile(&g.id, &project, &PlayerProfile { title: Some("Emperor".into()), ..Default::default() })
+        .save_profile(
+            &g.id,
+            &project,
+            &PlayerProfile {
+                title: Some("Emperor".into()),
+                ..Default::default()
+            },
+        )
         .unwrap_err();
     assert!(message(e).contains("title"));
     drop(project);

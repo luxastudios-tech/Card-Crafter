@@ -37,6 +37,7 @@ export function demoSnapshot(): SetupSnapshot {
       trashCount: 0,
       icons: [],
       problems: [],
+      demoResources: of("resource").map((r) => ({ id: r.id, name: r.name, data: r.data })),
     }),
   );
 }

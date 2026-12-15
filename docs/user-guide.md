@@ -348,9 +348,15 @@ always used by hand. Cards that make one element are tapped before cards that
 make several, and the log says which cards were tapped. The pool is used
 first, so lands tapped by hand still count.
 
+### Resources in matches and combat
+
+**Resources in matches** turns each resource on, off, or onto the demo's settings. Turn Energy off when your game doesn't use it: it disappears from the match, and anything that costs Energy becomes free. **Demo energy** uses the demo's Energy (starts at 0, +2 each turn, up to 10) without changing your own Energy settings.
+
+**Combat** decides whether creatures can attack opposing creatures, only the opposing player, or both, and whether defenders may block. It works on abilities you mark in the ability editor: set **Combat** on an attack ability to "An attack on a card" or "An attack on a player", and tick **The chosen card blocks an attack** on a blocker target (with "At least" 0). The demo's Units are already set up this way.
+
 ### Table
 
-**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. Each zone can show its cards as a pile, a row, a fan, or **held in a hand** (a curved fan like real cards in your hand), and can choose how cards drawn from it fly to the hand (slide, turn over, fade) and an effect where they land. Under **Battle screen** you can enlarge a card when the pointer rests on it (you set the delay and size), show element icons on cards, and choose how each resource and element pool looks in battle: a number, a bar (good for Health), pips (good for Energy), or hidden, with its own color and icon. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
+**Table** sets how the game table looks: the card back, background, playmat, colors, font, and where each zone sits. Each zone can show its cards as a pile, a row, a fan, or **held in a hand** (a curved fan like real cards in your hand), and can choose how cards drawn from it fly to the hand (slide, turn over, fade) and an effect where they land. Under **Battle screen** you can enlarge a card when the pointer rests on it (you set the delay and size), show element icons on cards, show choices and the match result in a **pop-up in the middle of the screen**, and choose how each resource and element pool looks in battle: a number, a bar (good for Health), pips (good for Energy), or hidden, with its own color and icon. **Automatic layout** places zones by their role; **Designed layout** uses what you placed in the [table designer](#15-the-table-designer).
 
 More detail: [game-setup.md](game-setup.md), [engine.md](engine.md).
 

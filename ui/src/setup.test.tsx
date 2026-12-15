@@ -404,6 +404,31 @@ describe("game setup", () => {
     expect(mockApi.saveRules.mock.calls[0][0].zones).toHaveLength(6);
   });
 
+  it("turns a resource off or onto its demo settings, and sets combat rules", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    expect(screen.getByRole("button", { name: /Resources in matches/ })).toHaveTextContent("all on");
+    expect(screen.getByRole("button", { name: /Combat/ })).toHaveTextContent("attack creatures and players · blocking on");
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    const energy = screen.getByLabelText("Energy in matches");
+    expect(within(energy).getByRole("option", { name: /Demo energy: starts at 0, \+2 each turn, up to 10/ })).toBeInTheDocument();
+    await user.selectOptions(energy, "off");
+    await user.selectOptions(screen.getByLabelText("Health in matches"), "demo");
+    // The demo's Unit type marks its two attacks and its blocker.
+    expect(screen.getByText(/Card types and keywords have 2 attacks and 1 with a blocker/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("What can be attacked"), "players");
+    await user.click(screen.getByLabelText("Defenders may block attacks with their creatures"));
+    await user.click(screen.getByLabelText(/pop-up in the middle of the screen/));
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const saved = mockApi.saveRules.mock.calls[0][0];
+    expect(saved.resourceModes).toEqual({ "cf0de002-0000-4000-8000-000000000001": "off", "cf0de002-0000-4000-8000-000000000002": "demo" });
+    expect(saved.combat).toEqual({ attackCards: false, attackPlayers: true, blocking: false });
+    // The demo turns pop-ups on; the box was unticked.
+    expect(saved.table?.centerPopups).toBeUndefined();
+  });
+
   it("sets manual drawing and face-down rules", async () => {
     const user = userEvent.setup();
     await openSetup();
