@@ -19,7 +19,7 @@ const CHOICE_LABELS: Record<NameChoice, string> = {
   replace: "Replace the project's one with the addon's",
 };
 
-/** The built-in demo content; it is removed from Game setup, with its own preview. */
+/** The built-in demo content; it is updated and removed from Game setup. */
 const DEMO_ADDON_ID = "cardforge.demo";
 
 type Step = "details" | "choices" | "preview" | "done";
@@ -502,7 +502,7 @@ export function Addons() {
                   <td className="row">
                     {a.id === DEMO_ADDON_ID ? (
                       <Link to="/setup" className="small">
-                        Remove it in Game setup
+                        Update or remove it in Game setup
                       </Link>
                     ) : (
                       <>

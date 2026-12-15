@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { RecentProject } from "../api/types";
 import { Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
+import { GuideInvite, GuideReopenButton } from "../guide/GuideInvite";
 
 export function Home() {
   const { info, config, project, setProject, setConfig } = useApp();
@@ -41,6 +42,7 @@ export function Home() {
         </Notice>
       )}
       {error && <Notice kind="error">{error}</Notice>}
+      <GuideInvite />
 
       <div className="grid-2">
         <Section title={project ? "Continue working" : "Get started"}>
@@ -53,6 +55,7 @@ export function Home() {
                 <button className="primary" onClick={() => navigate("/project")}>
                   Go to project
                 </button>
+                <GuideReopenButton className="link" />
               </div>
             </div>
           ) : (
@@ -63,6 +66,7 @@ export function Home() {
                   New project
                 </button>
                 <button onClick={() => navigate("/projects")}>Browse projects</button>
+                <GuideReopenButton className="link" />
               </div>
             </div>
           )}

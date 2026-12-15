@@ -715,3 +715,32 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .rules-section-title { font-weight: 600; font-size: 15px; white-space: nowrap; }
 .rules-section-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rules-section-body { padding: 0 12px 12px; }
+
+/* ---------------------------------------------------------------- getting started guide */
+.guide-invite { flex-direction: row; align-items: center; justify-content: space-between; gap: 18px; border-color: var(--accent); margin-bottom: 16px; }
+.guide-invite h2 { margin: 0 0 4px; font-size: 17px; }
+.guide-invite p { margin: 0; max-width: 640px; }
+.guide-invite .actions { flex-shrink: 0; }
+.guide-panel {
+  position: fixed; right: 18px; bottom: 18px; z-index: 900; width: 340px; max-height: calc(100vh - 36px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 14px 16px;
+  box-shadow: 0 10px 30px rgba(20, 10, 60, 0.25); display: flex; flex-direction: column; gap: 10px;
+}
+.guide-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.guide-head h3 { margin: 2px 0 0; font-size: 16px; }
+.guide-head-actions { display: flex; gap: 4px; }
+.guide-head-actions button.icon { font-size: 15px; line-height: 1; padding: 3px 8px; }
+.guide-steps { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
+.guide-dot { width: 22px; height: 6px; padding: 0; border-radius: 3px; border: none; background: var(--border); }
+.guide-dot.done { background: var(--good, #2f9e6a); }
+.guide-dot.current { background: var(--accent); }
+.guide-body p { margin: 0 0 8px; }
+.guide-body p:last-child { margin-bottom: 0; }
+.guide-status { margin: 0; }
+.guide-status.done { color: var(--good, #2f9e6a); font-weight: 600; }
+.guide-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.guide-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 8px; }
+.guide-fold {
+  position: fixed; right: 18px; bottom: 18px; z-index: 900; background: var(--accent); color: var(--accent-text);
+  border-color: var(--accent); border-radius: 18px; padding: 7px 14px; box-shadow: 0 6px 18px rgba(20, 10, 60, 0.25);
+}

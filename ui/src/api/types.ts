@@ -20,8 +20,22 @@ export interface AppConfig {
   customEffectsDirectory: string;
   addonLibraryDirectory: string;
   recentProjects: RecentProject[];
-  ui: { theme: Theme; window: { width: number; height: number; maximized: boolean } };
+  ui: {
+    theme: Theme;
+    window: { width: number; height: number; maximized: boolean };
+    /** Missing in settings from before the guide existed; treat as "new". */
+    guide?: GuideSettings;
+  };
   backups: { onOpen: boolean; keep: number };
+}
+
+/** The getting started guide: whether it is offered, open or put away. */
+export type GuideStatus = "new" | "active" | "skipped" | "finished";
+
+export interface GuideSettings {
+  status: GuideStatus;
+  /** The step the guide shows, counted from 0. */
+  step: number;
 }
 
 export interface ConfigNotice {
@@ -187,6 +201,7 @@ export interface SettingsPatch {
   theme?: Theme;
   backupOnOpen?: boolean;
   backupsKeep?: number;
+  guide?: GuideSettings;
 }
 
 export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "logs" | "config";
@@ -843,6 +858,14 @@ export interface RulesetImportReport {
   cardsAdded: number;
   cardsSkipped: string[];
   warnings: string[];
+}
+
+/** Whether this version of CardForge has newer demo content for the project. */
+export interface DemoUpdateCheck {
+  available: boolean;
+  installedVersion?: string;
+  appVersion: string;
+  changes: number;
 }
 
 export interface DemoRemovalReport {
