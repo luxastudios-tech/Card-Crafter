@@ -17,6 +17,7 @@ import { TestBench } from "./routes/TestBench";
 import { PackTest } from "./routes/PackTest";
 import { GameTable } from "./routes/GameTable";
 import { TableDesigner } from "./routes/TableDesigner";
+import { FrontEndStudio } from "./routes/FrontEndStudio";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
@@ -111,6 +112,7 @@ function Shell() {
               <Route path="/pack-test" element={<PackTest />} />
               <Route path="/game" element={<GameTable />} />
               <Route path="/table-designer" element={<TableDesigner />} />
+              <Route path="/front-end" element={<FrontEndStudio />} />
               <Route path="/publish" element={<Publish />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -44,6 +44,16 @@ export function themeStyle(layout: TableLayout | undefined): CSSProperties {
   if (t.zoneBorderColor) v["--table-zone-border"] = t.zoneBorderColor;
   if (t.textColor) v["--table-text"] = t.textColor;
   if (t.accentColor) v["--table-accent"] = t.accentColor;
+  if (t.barColor) v["--table-bar"] = t.barColor;
+  if (t.buttonColor) v["--table-button"] = t.buttonColor;
+  if (t.buttonTextColor) v["--table-button-text"] = t.buttonTextColor;
+  if (t.buttonAssetId) v["--table-button-image"] = `url("${assetUrl(t.buttonAssetId)}")`;
+  if (t.infoColor) {
+    v["--table-info"] = t.infoColor;
+    v["--table-info-pad"] = "2px 8px";
+  }
+  if (t.handColor) v["--table-hand"] = t.handColor;
+  if (t.handAssetId) v["--table-hand-image"] = `url("${assetUrl(t.handAssetId)}")`;
   if (t.fontAssetId) v["--table-font"] = `"${TABLE_FONT}"${t.fontFamily ? `, "${t.fontFamily}"` : ""}, var(--font, system-ui)`;
   else if (t.fontFamily) v["--table-font"] = `"${t.fontFamily}", var(--font, system-ui)`;
   return v as CSSProperties;
@@ -326,7 +336,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
     <section
       data-zone={z.zone}
       data-owner={z.owner ?? "shared"}
-      className={`table-zone display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}`}
+      className={`table-zone display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}${frame?.imageAssetId ? " zone-image" : ""}`}
       aria-label={label}
       style={{ ...zoneStyle(zl), ...style }}
       ref={ref}
@@ -437,6 +447,14 @@ export function zoneStyle(zl: ZoneLayout | undefined): CSSProperties {
   if (f?.border) v["--zone-border"] = f.border;
   if (f?.radius !== undefined) v.borderRadius = `${f.radius}px`;
   if (f?.opacity !== undefined) v["--zone-opacity"] = f.opacity;
+  if (f?.imageAssetId) {
+    const url = `url("${assetUrl(f.imageAssetId)}")`;
+    if (f.imageSlice) {
+      v["--zone-image-9"] = url;
+      v["--zone-slice"] = `${f.imageSlice}%`;
+      v["--zone-slice-w"] = "clamp(8px, 2.5cqh, 28px)";
+    } else v["--zone-image"] = url;
+  }
   if (zl?.cardSize) v["--card-h"] = `${zl.cardSize}cqh`;
   return v as CSSProperties;
 }

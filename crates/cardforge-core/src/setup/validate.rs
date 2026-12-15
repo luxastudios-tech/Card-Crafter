@@ -851,6 +851,11 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                 return Err(bad(format!("{what}: corner rounding must be 0 to 200")));
             }
         }
+        if let Some(sl) = z.frame.image_slice {
+            if !(sl.is_finite() && (1.0..=50.0).contains(&sl)) {
+                return Err(bad(format!("{what}: the frame image's edge must be 1 to 50 percent")));
+            }
+        }
         if let Some(o) = z.frame.opacity {
             if !(o.is_finite() && (0.0..=1.0).contains(&o)) {
                 return Err(bad(format!("{what}: opacity must be 0 to 1")));
@@ -957,8 +962,24 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
     Ok(())
 }
 
-pub fn rules(r: &GameRules) -> CoreResult<()> {
-    let t = &r.table.theme;
+/// A table look of the front end: the same checks as `rules.table`.
+fn table_look(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
+    table_theme(&t.theme)?;
+    table(t, r)
+}
+
+fn front_end(r: &GameRules) -> CoreResult<()> {
+    let color_check = |c: &str, what: &str| color(c, what).map_err(|e| e.to_string());
+    let table_check = |t: &TableLayout, what: &str| {
+        table_look(t, r).map_err(|e| match e {
+            CoreError::Validation(m) => format!("{what}: {m}"),
+            other => format!("{what}: {other}"),
+        })
+    };
+    super::frontend::validate(&r.front_end, &color_check, &table_check).map_err(bad)
+}
+
+fn table_theme(t: &TableTheme) -> CoreResult<()> {
     for (c, what) in [
         (&t.background_color, "table background color"),
         (&t.mat_color, "table playmat color"),
@@ -966,6 +987,11 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         (&t.zone_border_color, "table zone outline color"),
         (&t.text_color, "table text color"),
         (&t.accent_color, "table highlight color"),
+        (&t.bar_color, "turn bar color"),
+        (&t.button_color, "table button color"),
+        (&t.button_text_color, "table button text color"),
+        (&t.info_color, "player info color"),
+        (&t.hand_color, "hand backdrop color"),
     ] {
         if let Some(c) = c {
             color(c, what)?;
@@ -979,7 +1005,13 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("table font: use only the font's name"));
         }
     }
+    Ok(())
+}
+
+pub fn rules(r: &GameRules) -> CoreResult<()> {
+    table_theme(&r.table.theme)?;
     table(&r.table, r)?;
+    front_end(r)?;
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));
     }

@@ -22,7 +22,8 @@ import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerN
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
-import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
+import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
+import { chosenTableLook, tableLookFor } from "../frontend/model";
 
 const conn: MatchConnection = tableConnection;
 
@@ -109,7 +110,13 @@ export function PlayTable({
   afterMatch,
   autoStart = false,
   onAutoStarted,
+  preset,
+  defaultName,
 }: {
+  /** Player 1's name when none was typed (the player's profile name). */
+  defaultName?: string;
+  /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
+  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string };
   projectId: string;
   player?: boolean;
   header?: ReactNode;
@@ -165,7 +172,15 @@ export function PlayTable({
       setCards(c);
       setDecks(saved);
       setReports(await checkAll(saved));
-      setSetup(loadSetup(projectId));
+      const stored = loadSetup(projectId);
+      if (preset?.mode === "hotseat") stored.computer = "";
+      else if (preset?.mode === "computer") stored.computer = preset.opponent && s.aiOpponents.some((o) => o.id === preset.opponent) ? opponentChoice(preset.opponent) : stored.computer && !choiceOpponentId(stored.computer) ? stored.computer : "normal";
+      if (preset?.mode === "computer" && preset.opponent) {
+        const deck = opponentDeck(s.aiOpponents.find((o) => o.id === preset.opponent) as SetupItem<OpponentData> | undefined);
+        if (deck && saved.some((d) => d.id === deck)) stored.deckIds = [stored.deckIds[0], deck];
+      }
+      if (defaultName && !stored.names[0].trim()) stored.names = [defaultName.slice(0, 40), stored.names[1]];
+      setSetup(stored);
       // A running match is shown from the seat of whoever must act: no hand is shown until they take the device.
       const peek = await conn.view({ type: "player", player: 0 });
       const human = peek ? humanSeat(peek) : null;
@@ -249,7 +264,8 @@ export function PlayTable({
 
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
-  const layout = snap.rules.table;
+  // A table look the player picked in the front end's Settings, else the main table.
+  const layout = tableLookFor(snap.rules, chosenTableLook(projectId));
 
   if (!table) {
     const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
@@ -468,7 +484,7 @@ export function PlayTable({
     });
 
   return (
-    <div className="game-table" style={themeStyle(layout)}>
+    <div className={`game-table${layout?.theme?.buttonAssetId ? " button-images" : ""}`} style={themeStyle(layout)}>
       <TableFontFace layout={layout} />
       <div className="table-bar" role="toolbar" aria-label="Turn">
         {view.mulligan !== undefined ? (

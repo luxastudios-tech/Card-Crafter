@@ -1,0 +1,822 @@
+//! The game's front end: the screens a player sees around the match in
+//! CardForge Player (home screen, menus, collection, profile, settings) and
+//! their look. Stored in the rules as `rules.frontEnd`, beside
+//! `rules.table`; presentation only, so the engine never reads it.
+//!
+//! Positions are percent of a 16:9 screen, like the table designer.
+
+use super::model::{BackgroundFit, LayerShape, TableBox, TableLayout};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+/// Screens a front end may hold.
+pub const MAX_SCREENS: usize = 40;
+/// Blocks on one screen.
+pub const MAX_BLOCKS: usize = 200;
+/// Items in one menu.
+pub const MAX_MENU_ITEMS: usize = 20;
+/// Extra table looks.
+pub const MAX_TABLE_LOOKS: usize = 12;
+/// Avatars the creator offers.
+pub const MAX_AVATARS: usize = 60;
+/// Titles a player can pick.
+pub const MAX_TITLES: usize = 60;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FrontEnd {
+    /// CardForge Player shows these screens. Off: its plain built-in screens.
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "FrontTheme::is_default")]
+    pub theme: FrontTheme,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub screens: Vec<Screen>,
+    /// The screen the game opens on. Empty: the first screen.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub start_screen: String,
+    /// A menu bar shown on screens that turn it on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menu: Option<MenuBar>,
+    #[serde(skip_serializing_if = "CollectionOptions::is_default")]
+    pub collection: CollectionOptions,
+    #[serde(skip_serializing_if = "ProfileOptions::is_default")]
+    pub profile: ProfileOptions,
+    #[serde(skip_serializing_if = "SettingsOptions::is_default")]
+    pub settings: SettingsOptions,
+    /// More table designs; `rules.table` is the default look.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub table_looks: Vec<TableLook>,
+}
+
+impl FrontEnd {
+    pub fn is_default(&self) -> bool {
+        *self == FrontEnd::default()
+    }
+
+    /// Every asset the front end uses, with what it is used for.
+    pub fn assets(&self) -> Vec<(String, &str)> {
+        let mut out: Vec<(String, &str)> = vec![];
+        let t = &self.theme;
+        for (what, a) in [
+            ("front end background", &t.background_asset_id),
+            ("front end logo", &t.logo_asset_id),
+            ("front end font", &t.font_asset_id),
+            ("front end heading font", &t.heading_font_asset_id),
+            ("front end button image", &t.button.image_asset_id),
+            ("front end button image (pointed at)", &t.button.hover_asset_id),
+            ("front end button image (pressed)", &t.button.pressed_asset_id),
+        ] {
+            if let Some(a) = a {
+                out.push((what.to_string(), a.as_str()));
+            }
+        }
+        for s in &self.screens {
+            if let Some(a) = &s.background_asset_id {
+                out.push((format!("screen \"{}\" background", s.name), a.as_str()));
+            }
+            for b in &s.blocks {
+                match &b.kind {
+                    BlockKind::Image { asset_id, .. } => {
+                        out.push((format!("screen \"{}\" image", s.name), asset_id.as_str()))
+                    }
+                    BlockKind::Button { style, .. } | BlockKind::Menu { style, .. } => {
+                        for a in [&style.image_asset_id, &style.hover_asset_id, &style.pressed_asset_id]
+                            .into_iter()
+                            .flatten()
+                        {
+                            out.push((format!("screen \"{}\" button image", s.name), a.as_str()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for a in &self.profile.avatar_asset_ids {
+            out.push(("profile avatar".to_string(), a.as_str()));
+        }
+        for l in &self.table_looks {
+            for (what, a) in l.table.assets() {
+                out.push((format!("table look \"{}\": {what}", l.name), a));
+            }
+        }
+        out
+    }
+
+    /// Card ids the front end shows (card showcases, favorite card choices are the player's).
+    pub fn cards(&self) -> Vec<(String, &str)> {
+        let mut out = vec![];
+        for s in &self.screens {
+            for b in &s.blocks {
+                if let BlockKind::Cards { card_ids, .. } = &b.kind {
+                    for c in card_ids {
+                        out.push((format!("screen \"{}\" card showcase", s.name), c.as_str()));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Creator-made computer opponents that play buttons name.
+    pub fn opponents(&self) -> Vec<&str> {
+        self.actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Play { opponent, .. } if !opponent.is_empty() => Some(opponent.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every button action: on screens and in the menu bar.
+    pub fn actions(&self) -> Vec<&Action> {
+        let mut out = vec![];
+        for s in &self.screens {
+            for b in &s.blocks {
+                match &b.kind {
+                    BlockKind::Button { action, .. } => out.push(action),
+                    BlockKind::Menu { items, .. } => out.extend(items.iter().map(|i| &i.action)),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(m) = &self.menu {
+            out.extend(m.items.iter().map(|i| &i.action));
+        }
+        out
+    }
+
+    /// The screen the game opens on.
+    pub fn start(&self) -> Option<&Screen> {
+        self.screens
+            .iter()
+            .find(|s| s.id == self.start_screen)
+            .or(self.screens.first())
+    }
+}
+
+/// The front end's look. Unset fields use CardForge Player's own look.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FrontTheme {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "is_cover")]
+    pub background_fit: BackgroundFit,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
+    /// Highlights, links, selected items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
+    /// Panels behind the built-in screens (decks, collection, profile).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel_border_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_asset_id: Option<String>,
+    /// Font for titles and headings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading_font_asset_id: Option<String>,
+    /// The game's logo (the Title block shows it when set).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "ButtonStyle::is_default")]
+    pub button: ButtonStyle,
+}
+
+impl FrontTheme {
+    pub fn is_default(&self) -> bool {
+        *self == FrontTheme::default()
+    }
+}
+
+/// How buttons look. On a block, set fields replace the theme's.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ButtonStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<String>,
+    /// Color while the pointer is on the button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_color: Option<String>,
+    /// Corner rounding, percent of the screen's height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
+    /// Text size, percent of the screen's height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_size: Option<f64>,
+    /// An image drawn as the button (stretched to its box).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressed_asset_id: Option<String>,
+}
+
+impl ButtonStyle {
+    pub fn is_default(&self) -> bool {
+        *self == ButtonStyle::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Screen {
+    /// Unique within the front end; buttons name screens by it.
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "is_cover")]
+    pub background_fit: BackgroundFit,
+    /// Show the menu bar on this screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_menu: bool,
+    /// Drawn in list order (later ones on top).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<Block>,
+}
+
+/// Something placed on a screen.
+// No deny_unknown_fields here: serde does not support it with `flatten`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Block {
+    /// Unique within its screen.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(flatten)]
+    pub kind: BlockKind,
+    #[serde(rename = "box")]
+    pub area: TableBox,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: f64,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub opacity: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextAlign {
+    #[default]
+    Center,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MenuDirection {
+    #[default]
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BlockKind {
+    #[serde(rename_all = "camelCase")]
+    Image {
+        asset_id: String,
+        #[serde(default, skip_serializing_if = "is_cover")]
+        fit: BackgroundFit,
+    },
+    /// Text, with CardForge's card text formatting.
+    #[serde(rename_all = "camelCase")]
+    Text {
+        text: String,
+        /// Percent of the screen's height.
+        #[serde(default = "text_size")]
+        size: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bold: bool,
+        #[serde(default, skip_serializing_if = "is_center")]
+        align: TextAlign,
+        /// Use the theme's heading font.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        heading: bool,
+    },
+    /// A rectangle or ellipse; a panel behind other blocks.
+    #[serde(rename_all = "camelCase")]
+    Shape {
+        #[serde(default)]
+        shape: LayerShape,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border: Option<String>,
+        /// Corner rounding, percent of the screen's height.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        radius: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Button {
+        label: String,
+        action: Action,
+        #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
+        style: ButtonStyle,
+    },
+    /// Buttons in a column or row.
+    #[serde(rename_all = "camelCase")]
+    Menu {
+        items: Vec<MenuItem>,
+        #[serde(default, skip_serializing_if = "is_vertical")]
+        direction: MenuDirection,
+        /// Space between items, percent of the screen's height.
+        #[serde(default = "menu_gap")]
+        gap: f64,
+        #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
+        style: ButtonStyle,
+    },
+    /// The game's logo, or its name in the heading font.
+    #[serde(rename_all = "camelCase")]
+    Title {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+    },
+    /// Cards drawn with the card renderer.
+    #[serde(rename_all = "camelCase")]
+    Cards {
+        card_ids: Vec<String>,
+        /// Tilt the cards like a hand.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fan: bool,
+    },
+    /// The player's name and avatar; opens the profile.
+    #[serde(rename_all = "camelCase")]
+    Profile {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+    },
+    /// The player's collection, right on the screen.
+    #[serde(rename_all = "camelCase")]
+    Collection {},
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MenuItem {
+    pub label: String,
+    pub action: Action,
+}
+
+/// What a button does. A fixed list CardForge Player understands, so a
+/// button can never do something unknown.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Action {
+    /// Open another screen of the front end.
+    #[serde(rename_all = "camelCase")]
+    Screen { screen_id: String },
+    /// The screen shown before this one.
+    Back,
+    /// The match setup: `mode` picks who plays the other side.
+    #[serde(rename_all = "camelCase")]
+    Play {
+        #[serde(default, skip_serializing_if = "is_choose")]
+        mode: PlayMode,
+        /// `computer`: a creator-made opponent's id. Empty: the built-in Normal.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        opponent: String,
+    },
+    Decks,
+    Packs,
+    Collection,
+    Profile,
+    Settings,
+    /// Close CardForge Player.
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayMode {
+    /// The player chooses on the match screen.
+    #[default]
+    Choose,
+    /// Two players on one device.
+    Hotseat,
+    /// Against the computer.
+    Computer,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MenuPosition {
+    #[default]
+    Top,
+    Bottom,
+    Left,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct MenuBar {
+    pub items: Vec<MenuItem>,
+    #[serde(skip_serializing_if = "is_top")]
+    pub position: MenuPosition,
+    /// Also on the built-in screens (decks, collection, profile, settings).
+    pub on_built_in: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LockedLook {
+    /// Shown faded and grey.
+    #[default]
+    Greyed,
+    /// Only the card back and its name.
+    Silhouette,
+    /// Not shown at all.
+    Hidden,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CollectionOptions {
+    #[serde(skip_serializing_if = "is_greyed")]
+    pub locked: LockedLook,
+    pub show_counts: bool,
+    pub show_completion: bool,
+    /// Card height in the collection, in pixels (80 to 400).
+    pub card_size: f64,
+}
+
+impl Default for CollectionOptions {
+    fn default() -> Self {
+        Self {
+            locked: LockedLook::Greyed,
+            show_counts: true,
+            show_completion: true,
+            card_size: 180.0,
+        }
+    }
+}
+
+impl CollectionOptions {
+    pub fn is_default(&self) -> bool {
+        *self == CollectionOptions::default()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ProfileOptions {
+    /// Players have a profile (name and avatar).
+    pub enabled: bool,
+    /// Avatars a player can pick.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub avatar_asset_ids: Vec<String>,
+    /// A card the player owns can be their avatar.
+    pub card_avatars: bool,
+    /// Titles a player can show under their name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub titles: Vec<String>,
+    /// A favorite card shown on the profile.
+    pub favorite_card: bool,
+}
+
+impl Default for ProfileOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            avatar_asset_ids: vec![],
+            card_avatars: true,
+            titles: vec![],
+            favorite_card: false,
+        }
+    }
+}
+
+impl ProfileOptions {
+    pub fn is_default(&self) -> bool {
+        *self == ProfileOptions::default()
+    }
+}
+
+/// Which settings players get on the Settings screen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SettingsOptions {
+    pub animations: bool,
+    pub hover_zoom: bool,
+    /// Players pick one of the table looks.
+    pub table_look: bool,
+}
+
+impl Default for SettingsOptions {
+    fn default() -> Self {
+        Self {
+            animations: true,
+            hover_zoom: true,
+            table_look: true,
+        }
+    }
+}
+
+impl SettingsOptions {
+    pub fn is_default(&self) -> bool {
+        *self == SettingsOptions::default()
+    }
+}
+
+/// Another design of the game table a player can pick.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TableLook {
+    /// Unique among the looks; `default` is the main table.
+    pub id: String,
+    pub name: String,
+    pub table: TableLayout,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+fn one() -> f64 {
+    1.0
+}
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+fn text_size() -> f64 {
+    5.0
+}
+fn menu_gap() -> f64 {
+    2.0
+}
+fn is_cover(f: &BackgroundFit) -> bool {
+    *f == BackgroundFit::Cover
+}
+fn is_center(a: &TextAlign) -> bool {
+    *a == TextAlign::Center
+}
+fn is_vertical(d: &MenuDirection) -> bool {
+    *d == MenuDirection::Vertical
+}
+fn is_choose(m: &PlayMode) -> bool {
+    *m == PlayMode::Choose
+}
+fn is_top(p: &MenuPosition) -> bool {
+    *p == MenuPosition::Top
+}
+fn is_greyed(l: &LockedLook) -> bool {
+    *l == LockedLook::Greyed
+}
+
+// ---------------------------------------------------------------- checks
+
+/// Structural checks. `check_table` validates a table look the same way as
+/// `rules.table`. Errors are plain sentences.
+pub fn validate(
+    f: &FrontEnd,
+    color: &dyn Fn(&str, &str) -> Result<(), String>,
+    check_table: &dyn Fn(&TableLayout, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    let text = |s: &str, max: usize, what: &str| -> Result<(), String> {
+        if s.chars().count() > max {
+            Err(format!("{what} can be at most {max} characters"))
+        } else if s.chars().any(|c| c.is_control() && c != '\n') {
+            Err(format!("{what} cannot contain control characters"))
+        } else {
+            Ok(())
+        }
+    };
+    let opt_color = |c: &Option<String>, what: &str| -> Result<(), String> {
+        match c {
+            Some(c) => color(c, what),
+            None => Ok(()),
+        }
+    };
+    let font = |f: &Option<String>, what: &str| -> Result<(), String> {
+        if let Some(f) = f {
+            text(f, 60, what)?;
+            if f.chars().any(|c| matches!(c, ';' | '{' | '}' | '"' | '\\' | '<' | '>')) {
+                return Err(format!("{what}: use only the font's name"));
+            }
+        }
+        Ok(())
+    };
+    let size = |v: f64, lo: f64, hi: f64, what: &str| -> Result<(), String> {
+        if v.is_finite() && (lo..=hi).contains(&v) {
+            Ok(())
+        } else {
+            Err(format!("{what} must be {lo} to {hi}"))
+        }
+    };
+    let area = |b: &TableBox, what: &str| -> Result<(), String> {
+        let ok = [b.x, b.y, b.w, b.h].iter().all(|v| v.is_finite())
+            && (-50.0..=150.0).contains(&b.x)
+            && (-50.0..=150.0).contains(&b.y)
+            && b.w > 0.0
+            && b.h > 0.0
+            && b.w <= 200.0
+            && b.h <= 200.0;
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("{what}: the box is outside the screen or has no size"))
+        }
+    };
+    let style = |s: &ButtonStyle, what: &str| -> Result<(), String> {
+        for (c, w) in [
+            (&s.color, "button color"),
+            (&s.text_color, "button text color"),
+            (&s.border_color, "button outline color"),
+            (&s.hover_color, "button color when pointed at"),
+        ] {
+            opt_color(c, &format!("{what} {w}"))?;
+        }
+        if let Some(r) = s.radius {
+            size(r, 0.0, 50.0, &format!("{what}: corner rounding"))?;
+        }
+        if let Some(t) = s.text_size {
+            size(t, 0.5, 30.0, &format!("{what}: text size"))?;
+        }
+        Ok(())
+    };
+
+    let t = &f.theme;
+    for (c, what) in [
+        (&t.background_color, "front end background color"),
+        (&t.text_color, "front end text color"),
+        (&t.accent_color, "front end highlight color"),
+        (&t.panel_color, "front end panel color"),
+        (&t.panel_border_color, "front end panel outline color"),
+    ] {
+        opt_color(c, what)?;
+    }
+    font(&t.font_family, "front end font")?;
+    style(&t.button, "theme")?;
+
+    if f.screens.len() > MAX_SCREENS {
+        return Err(format!("a front end can have at most {MAX_SCREENS} screens"));
+    }
+    if f.enabled && f.screens.is_empty() {
+        return Err("the front end is turned on but has no screens; add a home screen".into());
+    }
+    let mut ids = HashSet::new();
+    for s in &f.screens {
+        if s.id.is_empty() || s.id.len() > 40 || !ids.insert(s.id.as_str()) {
+            return Err(format!("screen \"{}\" needs a unique id of 1 to 40 characters", s.name));
+        }
+        let n = s.name.trim();
+        if n.is_empty() {
+            return Err("every screen needs a name".into());
+        }
+        text(n, 60, "a screen's name")?;
+    }
+    if !f.start_screen.is_empty() && !ids.contains(f.start_screen.as_str()) {
+        return Err("the start screen no longer exists; pick another".into());
+    }
+    let action = |a: &Action, what: &str| -> Result<(), String> {
+        match a {
+            Action::Screen { screen_id } if !ids.contains(screen_id.as_str()) => Err(format!(
+                "{what} opens a screen that no longer exists"
+            )),
+            Action::Play { opponent, .. } if opponent.len() > 100 => {
+                Err(format!("{what} names an opponent that is not valid"))
+            }
+            _ => Ok(()),
+        }
+    };
+    let items = |items: &[MenuItem], what: &str| -> Result<(), String> {
+        if items.len() > MAX_MENU_ITEMS {
+            return Err(format!("{what} can have at most {MAX_MENU_ITEMS} items"));
+        }
+        for i in items {
+            let l = i.label.trim();
+            if l.is_empty() {
+                return Err(format!("{what}: every item needs a label"));
+            }
+            text(l, 60, &format!("{what} item label"))?;
+            action(&i.action, &format!("{what} item \"{l}\""))?;
+        }
+        Ok(())
+    };
+    for s in &f.screens {
+        opt_color(&s.background_color, &format!("screen \"{}\" background color", s.name))?;
+        if s.blocks.len() > MAX_BLOCKS {
+            return Err(format!(
+                "screen \"{}\" can have at most {MAX_BLOCKS} blocks",
+                s.name
+            ));
+        }
+        let mut bids = HashSet::new();
+        for b in &s.blocks {
+            let what = format!(
+                "screen \"{}\", block \"{}\"",
+                s.name,
+                if b.name.is_empty() { &b.id } else { &b.name }
+            );
+            if b.id.is_empty() || b.id.len() > 40 || !bids.insert(b.id.as_str()) {
+                return Err(format!("{what}: needs a unique id of 1 to 40 characters"));
+            }
+            text(&b.name, 60, &format!("{what} name"))?;
+            area(&b.area, &what)?;
+            size(b.opacity, 0.0, 1.0, &format!("{what}: opacity"))?;
+            size(b.rotation, -360.0, 360.0, &format!("{what}: rotation"))?;
+            match &b.kind {
+                BlockKind::Image { asset_id, .. } => {
+                    if asset_id.is_empty() {
+                        return Err(format!("{what}: choose an image"));
+                    }
+                }
+                BlockKind::Text { text: t, size: sz, color: c, .. } => {
+                    text(t, 2000, &format!("{what} text"))?;
+                    size(*sz, 0.5, 50.0, &format!("{what}: text size"))?;
+                    opt_color(c, &format!("{what} color"))?;
+                }
+                BlockKind::Shape { fill, border, radius, .. } => {
+                    opt_color(fill, &format!("{what} fill"))?;
+                    opt_color(border, &format!("{what} outline"))?;
+                    size(*radius, 0.0, 50.0, &format!("{what}: corner rounding"))?;
+                }
+                BlockKind::Button { label, action: a, style: st } => {
+                    let l = label.trim();
+                    if l.is_empty() {
+                        return Err(format!("{what}: the button needs a label"));
+                    }
+                    text(l, 60, &format!("{what} label"))?;
+                    action(a, &what)?;
+                    style(st, &what)?;
+                }
+                BlockKind::Menu { items: it, gap, style: st, .. } => {
+                    if it.is_empty() {
+                        return Err(format!("{what}: the menu needs at least one item"));
+                    }
+                    items(it, &what)?;
+                    size(*gap, 0.0, 20.0, &format!("{what}: space between items"))?;
+                    style(st, &what)?;
+                }
+                BlockKind::Title { color: c } | BlockKind::Profile { color: c } => {
+                    opt_color(c, &format!("{what} color"))?;
+                }
+                BlockKind::Cards { card_ids, .. } => {
+                    if card_ids.len() > 20 {
+                        return Err(format!("{what}: a showcase can show at most 20 cards"));
+                    }
+                }
+                BlockKind::Collection {} => {}
+            }
+        }
+    }
+    if let Some(m) = &f.menu {
+        items(&m.items, "the menu bar")?;
+        opt_color(&m.color, "menu bar color")?;
+    }
+    size(f.collection.card_size, 80.0, 400.0, "collection card height")?;
+    let p = &f.profile;
+    if p.avatar_asset_ids.len() > MAX_AVATARS {
+        return Err(format!("a game can offer at most {MAX_AVATARS} avatars"));
+    }
+    if p.titles.len() > MAX_TITLES {
+        return Err(format!("a game can offer at most {MAX_TITLES} titles"));
+    }
+    let mut seen = HashSet::new();
+    for t in &p.titles {
+        let t = t.trim();
+        if t.is_empty() {
+            return Err("a profile title is empty".into());
+        }
+        text(t, 40, "a profile title")?;
+        if !seen.insert(t.to_lowercase()) {
+            return Err(format!("the profile title \"{t}\" is listed twice"));
+        }
+    }
+    if f.table_looks.len() > MAX_TABLE_LOOKS {
+        return Err(format!("a game can have at most {MAX_TABLE_LOOKS} extra table looks"));
+    }
+    let mut lids = HashSet::new();
+    for l in &f.table_looks {
+        if l.id.is_empty() || l.id.len() > 40 || l.id == "default" || !lids.insert(l.id.as_str()) {
+            return Err(format!("table look \"{}\" needs a unique id", l.name));
+        }
+        let n = l.name.trim();
+        if n.is_empty() {
+            return Err("every table look needs a name".into());
+        }
+        text(n, 60, "a table look's name")?;
+        check_table(&l.table, &format!("table look \"{n}\""))?;
+    }
+    Ok(())
+}
