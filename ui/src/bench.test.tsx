@@ -296,6 +296,41 @@ describe("test bench match", () => {
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
   });
 
+  it("picks from the opponent's hand by clicking their cards fanned out face down", async () => {
+    const user = userEvent.setup();
+    const hidden = (instance: number) => ({ type: "card" as const, instance, cardId: null, name: null, zone: { zone: "hand", owner: 1 } });
+    const choice = { player: 0, prompt: "Take a card", min: 1, max: 1, options: [hidden(4), hidden(7)] };
+    mockApi.testMatchView.mockResolvedValue(bench(matchView({ choice })));
+    mockApi.testMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const fan = await screen.findByRole("dialog", { name: "Pick from Player 2's hand" });
+    const take = within(fan).getByRole("button", { name: "Take this card" });
+    expect(take).toBeDisabled();
+    // Face down: the buttons do not name the cards.
+    expect(within(fan).queryByText("Moss Golem")).not.toBeInTheDocument();
+    await user.click(within(fan).getByRole("button", { name: "Card 2 of 2 in Player 2's hand" }));
+    expect(within(fan).getByRole("button", { name: "Card 2 of 2 in Player 2's hand" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(take);
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
+  });
+
+  it("plays a leader from its zone when the rules allow it", async () => {
+    const user = userEvent.setup();
+    const base = matchView();
+    const leader = { ...inst(9, "Spark Archer", 0), leader: true };
+    const view = matchView({
+      zones: [...base.zones, { zone: "command", name: "Leader zone", role: "other", owner: 0, visibility: "public", count: 1, cards: [leader] }],
+      playableOutsideHand: [9],
+    });
+    mockApi.testMatchView.mockResolvedValue(bench(view));
+    mockApi.testMatchCommand.mockResolvedValue(bench(view));
+    go();
+    const p1 = await screen.findByLabelText("Player 1");
+    await user.click(within(p1).getByRole("button", { name: "Spark Archer (#9)" }));
+    await user.click(within(screen.getByLabelText("Card details")).getByRole("button", { name: "Play" }));
+    expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "playCard", instance: 9, zone: null, onto: null, payment: [] }, { type: "developer" });
+  });
+
   it("shows tapped and face-down cards, plays face down and taps from the developer tools", async () => {
     const user = userEvent.setup();
     const hidden: MatchCardView = { ...inst(7, "Moss Golem", 1), cardId: "", name: "", cardTypeId: "", values: {}, activated: [], faceDown: true, hidden: true };

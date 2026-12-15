@@ -30,6 +30,7 @@ import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
+import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
@@ -294,7 +295,9 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   }, [c.instance, c.owner]);
   const controllerCards = zones.filter((z) => z.role !== "deck").flatMap((z) => (z.cards ?? []).filter((x) => x.controller === c.controller && x.instance !== c.instance));
   const inPlay = zones.filter((z) => z.role === "play").flatMap((z) => z.cards ?? []);
-  const inHand = zone?.role === "hand";
+  // Cards in a hand, and cards the rules let be played from where they are
+  // (a leader in its starting zone).
+  const inHand = zone?.role === "hand" || (view.playableOutsideHand ?? []).includes(c.instance) || !!view.actions?.play.some((p) => p.instance === c.instance);
   const numberFields = (ty?.data.fields ?? []).filter((f) => ["text", "longText", "number", "boolean", "choice"].includes(f.kind));
   const moveTarget = snap.rules.zones.find((z) => z.id === moveZone);
   // Face up, face down or the player's choice: the card type and keywords decide.
@@ -543,7 +546,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   );
 }
 
-export function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void }) {
+export function ChoicePanel({ view, picked, setPicked, act, cardBack }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void; cardBack?: ReactNode }) {
   const choice = view.choice!;
   const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : o.type === "player" ? -1 - o.player : -1000 - o.index);
   const labels = choice.options.length > 0 && choice.options.every((o) => o.type === "label");
@@ -576,8 +579,16 @@ export function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView;
     setPicked(next);
   };
   const ok = chosen.length >= choice.min && chosen.length <= choice.max;
+  const confirm = () => act({ type: "choose", options: chosen }, choice.player);
+  // Cards from another player's hand: shown fanned out face down to pick from.
+  const fan = hiddenHandOptions(view);
+  const fanned = new Set(fan.map((o) => o.instance));
+  const listed = choice.options.filter((o) => !(o.type === "card" && fanned.has(o.instance)));
   return (
     <div className="panel bench-choice" role="region" aria-label="Choice">
+      {fan.length > 0 && (
+        <HandPickFan view={view} options={fan} picked={picked} onToggle={toggle} onConfirm={confirm} canConfirm={ok} cardBack={cardBack} ownerName={(p) => view.players[p]?.name || playerName(p)} />
+      )}
       <strong>
         {playerName(choice.player)}: {choice.prompt}
       </strong>
@@ -588,7 +599,8 @@ export function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView;
         <p className="muted small">Only {playerName(choice.player)} can see the options. Switch to their view.</p>
       ) : (
         <div className="row wrap">
-          {choice.options.map((o) => (
+          {fan.length > 0 && <span className="small">{fan.length === choice.options.length ? "Pick from the cards in the middle of the screen." : `Or pick from the ${fan.length} cards in the middle of the screen.`} {picked.size > 0 && `${chosen.length} picked.`}</span>}
+          {listed.map((o) => (
             <label key={keyOf(o)} className="check">
               <input type={choice.max === 1 ? "radio" : "checkbox"} name="bench-choice" checked={picked.has(keyOf(o))} onChange={() => toggle(o)} />
               {optionLabel(o)}
@@ -598,7 +610,7 @@ export function ChoicePanel({ view, picked, setPicked, act }: { view: MatchView;
         </div>
       )}
       <div className="row">
-        <button type="button" className="primary" disabled={!ok} onClick={() => act({ type: "choose", options: chosen }, choice.player)}>
+        <button type="button" className="primary" disabled={!ok} onClick={confirm}>
           Confirm
         </button>
         {choice.min === 0 && (

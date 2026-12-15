@@ -186,7 +186,7 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.move", "Move cards", "Moves target cards to a zone.", Targets::Cards, false, vec![
             p("to", "To zone", Zone).req(),
             p("position", "Position", Choice).def(json!("top")).opts(&["top", "bottom", "random"]),
-            p("side", "Whose zone", Choice).def(json!("owner")).opts(&["owner", "controller"]),
+            p("side", "Whose zone", Choice).def(json!("owner")).opts(&["owner", "controller", "you"]),
         ]),
         e("cardforge.destroy", "Destroy", "Moves target cards to their owner's discard zone.", Targets::Cards, false, vec![]),
         e("cardforge.sacrifice", "Sacrifice", "The controller moves target cards they control to a zone (default: discard).", Targets::Cards, false, vec![
@@ -201,6 +201,11 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.summon", "Summon", "Puts target cards into a play zone without playing them, optionally checking and paying their summoning requirements.", Targets::Cards, false, vec![
             p("to", "To zone", Zone),
             p("checkRequirements", "Check summoning requirements", Boolean).def(json!(false)),
+        ]),
+        e("cardforge.play-card", "Play a card", "Plays target cards from wherever they are (such as a card taken from an opponent's hand), as if the chosen player played them: \"when played\" abilities trigger for that player, who controls the card afterwards. By default the card is played for free; with \"Pay its costs\" on, that player must meet its summoning requirements and pay its costs, or it is not played.", Targets::Cards, false, vec![
+            p("playedBy", "Played by", Choice).def(json!("you")).opts(&["you", "opponent", "owner"]),
+            p("to", "To zone", Zone),
+            p("payCosts", "Pay its costs", Boolean).def(json!(false)),
         ]),
         e("cardforge.create-token", "Create a token", "Creates copies of a card from the project for target players (not from a deck).", Targets::Players, false, vec![
             p("card", "Card", Card).req(),
