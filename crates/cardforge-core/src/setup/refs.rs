@@ -53,6 +53,7 @@ impl Usage {
             "template" => "Template",
             "visualEffect" => "Visual effect",
             "aiOpponent" => "Computer opponent",
+            "cardSet" => "Set",
             _ => "Game rules",
         }
     }
@@ -88,6 +89,7 @@ pub fn kind_code(kind: SetupKind) -> &'static str {
         SetupKind::Template => "template",
         SetupKind::VisualEffect => "visualEffect",
         SetupKind::AiOpponent => "aiOpponent",
+        SetupKind::CardSet => "cardSet",
     }
 }
 
@@ -103,6 +105,7 @@ pub struct State {
     pub templates: Vec<(SetupItem, TemplateData)>,
     pub visual_effects: Vec<(SetupItem, VisualEffectData)>,
     pub ai_opponents: Vec<(SetupItem, AiOpponentData)>,
+    pub card_sets: Vec<(SetupItem, CardSetData)>,
     /// Published template versions: (template id, version, document).
     pub template_versions: Vec<(String, u32, TemplateData)>,
     pub rules: GameRules,
@@ -154,6 +157,7 @@ impl State {
             templates: parse(list_items(conn, SetupKind::Template)?, &mut problems),
             visual_effects: parse(list_items(conn, SetupKind::VisualEffect)?, &mut problems),
             ai_opponents: parse(list_items(conn, SetupKind::AiOpponent)?, &mut problems),
+            card_sets: parse(list_items(conn, SetupKind::CardSet)?, &mut problems),
             template_versions: {
                 let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
                 let rows = stmt
@@ -278,6 +282,10 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
         FieldKind::Rarity => strings(value)
             .into_iter()
             .map(|s| Target::Item(SetupKind::Rarity, s))
+            .collect(),
+        FieldKind::CardSet => strings(value)
+            .into_iter()
+            .map(|s| Target::Item(SetupKind::CardSet, s))
             .collect(),
         FieldKind::Requirements => strings(value)
             .into_iter()
@@ -492,6 +500,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
             &mut out,
         );
     }
+    for (i, d) in &s.card_sets {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref {
+                from: usage("cardSet", &i.id, &i.name, "symbol", true),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
     for (i, d) in &s.elements {
         if let Some(a) = &d.icon_asset_id {
             out.push(Ref {
@@ -612,6 +628,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for pack in &s.rules.packs.packs {
         let detail = format!("card pack \"{}\"", pack.name);
+        if let Some(set) = &pack.set_id {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                target: Target::Item(SetupKind::CardSet, set.clone()),
+            });
+        }
         if let Some(a) = &pack.look.image_asset_id {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), true),

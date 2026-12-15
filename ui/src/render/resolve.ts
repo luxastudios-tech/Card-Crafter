@@ -6,6 +6,7 @@ import { iconMarkup, parseMarkup, type StyledRun } from "./markup";
 import {
   MAX_PAINT_COLORS,
   type Card,
+  type CardSetData,
   type CardTypeData,
   type Component,
   type FieldDef,
@@ -73,6 +74,20 @@ export function elementIds(card: CardLike, snap: SetupSnapshot, fieldId?: string
   if (!f) return [];
   if (f.kind === "elementCost") return Object.keys((card.values[f.id] as Record<string, number>) ?? {}).filter((k) => k !== ANY_ELEMENT);
   return asList(card.values[f.id]);
+}
+
+/** The set a card belongs to: from `fieldId`, or its first set field. */
+export function cardSetOf(card: CardLike, snap: SetupSnapshot, fieldId?: string | null): SetupItem<CardSetData> | undefined {
+  const ty = cardType(snap, card.cardTypeId)?.data;
+  const f = fieldId ? field(ty, fieldId) : ty?.fields.find((x) => x.kind === "cardSet");
+  if (!f || f.kind !== "cardSet") return undefined;
+  const id = asList(card.values[f.id])[0];
+  return (snap.cardSets ?? []).find((s) => s.id === id);
+}
+
+/** What a set shows when it has no symbol: its code, or its name's first letters. */
+export function setCode(set: { name: string; data: CardSetData }): string {
+  return (set.data.code?.trim() || set.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3)).toUpperCase();
 }
 
 /** The color a paint resolves to for a card (null = nothing drawn). */
