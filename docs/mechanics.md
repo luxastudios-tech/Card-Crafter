@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -137,9 +137,10 @@ Twenty-four official effects, each described by the same kind of manifest a cust
 | `cardforge.modify-value`, `cardforge.set-value` | Add to or set a card's number for a duration |
 | `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, or every resource cost |
 | `cardforge.draw`, `cardforge.discard` | Players draw; cards are discarded, or players discard at random |
-| `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` | Move cards to a zone (top, bottom or random; owner's or controller's side), to the discard zone, or sacrifice your own |
+| `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` | Move cards to a zone (top, bottom or random; owner's, controller's or yours: a card put into your zone, such as your hand, is yours to play), to the discard zone, or sacrifice your own |
 | `cardforge.attach`, `cardforge.detach` | Attach cards to another card (they move with it) or take them off |
 | `cardforge.summon` | Put cards into play without playing them, optionally checking and paying their summoning requirements |
+| `cardforge.play-card` | Play cards from wherever they are (such as a card taken from an opponent's hand), as if a player played them: **Played by** you (default), your opponent or the card's owner. That player controls the card, and its "when played" abilities trigger for them; a spell then goes to its owner's discard. Free by default; with **Pay its costs** on, the player must meet its summoning requirements and pay, or it is not played (a note says why) |
 | `cardforge.create-token` | Create copies of a project card that come from no deck |
 | `cardforge.add-keyword`, `cardforge.remove-keyword` | Give or take a keyword (with values) for a duration |
 | `cardforge.modify-resource`, `cardforge.modify-pool` | Add to, subtract from or set a resource or an element pool |

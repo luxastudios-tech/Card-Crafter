@@ -1217,7 +1217,7 @@ export interface MatchZoneView {
   cards: MatchCardView[] | null;
 }
 export type OptionView =
-  | { type: "card"; instance: number; cardId: string | null; name: string | null }
+  | { type: "card"; instance: number; cardId: string | null; name: string | null; zone?: { zone: string; owner: number | null } }
   | { type: "player"; player: number }
   | { type: "label"; index: number; label: string };
 export interface MatchChoiceView {
@@ -1275,6 +1275,8 @@ export interface MatchView {
   log: MatchLogLine[];
   /** Accepted commands so far; sent back with each command. */
   version: number;
+  /** Cards outside a hand the rules let their controller try to play (a leader in its starting zone). */
+  playableOutsideHand?: number[];
   actions?: MatchActions;
   /** How cards are drawn; `left`: what the active player may still draw themselves now. */
   draw?: { mode: DrawMode; limit: number; left: number };

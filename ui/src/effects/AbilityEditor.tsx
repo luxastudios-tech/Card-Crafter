@@ -413,7 +413,9 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
                   const summonLike = step.effect === "cardforge.summon" || step.effect === "cardforge.move";
                   const hand = scope.snap.rules.zones.find((z) => z.role === "hand")?.id;
                   const key = scope.addTarget(
-                    summonLike
+                    step.effect === "cardforge.play-card"
+                      ? { kind: "card", filter: { owner: "opponent", ...(hand ? { zone: hand } : {}) }, count: { min: 1, max: 1 }, chooser: "controller" }
+                      : summonLike
                       ? { kind: "card", filter: { owner: "self", ...(hand ? { zone: hand } : {}) }, count: { min: 1, max: 1 }, chooser: "controller" }
                       : { kind: "card", filter: { owner: "opponent" }, count: { min: 1, max: 1 }, chooser: "controller" },
                   );

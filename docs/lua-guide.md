@@ -325,6 +325,7 @@ Arguments:
 | `attach(cards, onto)` | Attach cards to another card. | Attach |
 | `detach(cards, zone)` | Take attached cards off, to a zone (default: discard). | Detach |
 | `summon(cards, options)` | Put cards into play without playing them. Options: `to` (zone), `checkRequirements` (default `false`). | Summon |
+| `playCard(cards, options)` | Play cards as if a player played them. Options: `playedBy` (`"you"`, `"opponent"` or `"owner"`; default `"you"`), `to` (zone), `payCosts` (default `false`). | Play a card |
 | `createToken(player, cardId, options)` | Create a copy of a project card for a player. Options: `zone`, `count` (default 1). | Create a token |
 | `shuffle(player, zone)` | Shuffle a player's zone. | Shuffle |
 | `counter(cards, name, amount)` | Add (negative: remove) named counters. | Counters |
