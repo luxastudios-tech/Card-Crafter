@@ -43,9 +43,13 @@ Every component has position, size, rotation, opacity, a shape, a fill that can 
 
 Choose **Custom icon** as the shape (or add an **Icon shape**), then pick an image from the asset library or choose **Upload image…** at the top of the dropdown. Use a PNG with a transparent background, or an SVG. With a fill, the icon's silhouette is painted in that color, so element color, gradients and shadows work on it; with no fill, the icon is drawn with its own colors. Borders are not drawn around custom icons. An icon in use by a template cannot be removed from the project.
 
+### Rarity icons
+
+A shape can tick **Use the card's rarity icon**. When the card's rarity has an icon (set in Game Setup > Rarities), the shape draws that icon's silhouette instead, filled with the shape's fill in one solid color. Ticking it sets the fill to **Rarity color** if the shape had none, so a red rarity with a skull icon shows a solid red skull. Transparent parts of the image (eye sockets, for example) stay see-through. Rarities without an icon keep the shape, so it works as the fallback. Borders are not drawn around the icon. The rarity gems and marks in new starter and genre layouts have it ticked; existing templates need the box ticked once.
+
 ### Starting frames
 
-**New template** with "A layout for <type>" offers seven frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, and three styles laid out the way familiar card-game genres arrange a card:
+**New template** with "A layout for <type>" offers eight frame styles, previewed with a sample card: **Classic**, **Ornate** (gradient frame, gold trim, banner name plate, shield and heart stat badges), **Full art** (artwork covers the card, text on a dark panel), **Minimal**, **Token** (for cards that effects create with "Create a token": a large art window, a silver TOKEN banner, the name and type line, short centered text, and silver stat badges; it leaves out cost and rarity because tokens are never paid for or opened from packs), and three styles laid out the way familiar card-game genres arrange a card:
 
 - **Grimoire** (spell-book layout): element-colored frame on a black edge, cost at the end of the name bar, type line with the rarity gem, a tinted text box, and a power box such as `2 / 4` in the corner.
 - **Duelist** (duel-monster layout): the whole card in the element colors, element emblems in the name box, a cost row with one symbol per point, square art in a dark bevel, and a tinted text box with the type line on top and the stats under a rule.

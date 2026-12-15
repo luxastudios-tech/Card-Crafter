@@ -8,7 +8,7 @@ import type { SetupSnapshot, TemplateData } from "../api/types";
 import { CardSvg } from "./CardSvg";
 import { embeddedFontCss, fontAssets } from "./fonts";
 import { markupIcons } from "./markup";
-import { imageAsset, inlineIcon, type CardLike } from "./resolve";
+import { imageAsset, inlineIcon, rarityIconAsset, type CardLike } from "./resolve";
 
 /** Asset ids a card drawing may load: images, element and resource icons, and icons in its text. */
 function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string[] {
@@ -17,6 +17,8 @@ function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string
     const a = imageAsset(c, card);
     if (a) ids.add(a);
     if (c.shape === "custom" && c.shapeAssetId) ids.add(c.shapeAssetId);
+    const r = rarityIconAsset(c, card, snap);
+    if (r) ids.add(r);
   }
   for (const e of snap.elements) if (e.data.iconAssetId) ids.add(e.data.iconAssetId);
   for (const r of snap.resources) if (r.data.iconAssetId) ids.add(r.data.iconAssetId);

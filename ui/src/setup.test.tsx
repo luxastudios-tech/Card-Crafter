@@ -47,6 +47,7 @@ const emptySnapshot = (): SetupSnapshot => ({
   keywords: [],
   requirements: [],
   rarities: [],
+  cardSets: [],
   templates: [],
   templateInfo: [],
   templateVersions: [],
@@ -69,6 +70,7 @@ const emptySnapshot = (): SetupSnapshot => ({
 });
 
 beforeEach(() => {
+  localStorage.clear();
   Object.values(mockApi).forEach((f) => f.mockReset());
   Object.values(mockDialogs).forEach((f) => f.mockReset());
   mockApi.getAppInfo.mockResolvedValue(info);
@@ -310,6 +312,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     const method = await screen.findByLabelText("How element costs are paid");
     await user.selectOptions(method, "Move cards of that element (for example, discard them)");
     expect(screen.getByLabelText("From zone")).toHaveValue("field");
@@ -327,6 +330,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     await screen.findByLabelText("How element costs are paid");
     await user.click(screen.getByLabelText("Tap cards for what the pool is missing (such as lands)"));
     expect(screen.getByText(/Cards that make one element go first/)).toBeInTheDocument();
@@ -347,10 +351,42 @@ describe("game setup", () => {
     expect(mockApi.saveSetupItem.mock.calls[0][1].data.afterPlay).toBeUndefined();
   });
 
+  it("groups the rules into collapsible sections and remembers which are open", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    // Only the first section starts open; the others show a summary line.
+    expect(await screen.findByLabelText("Starting hand")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add zone" })).toBeNull();
+    const zones = screen.getByRole("button", { name: /^Zones/ });
+    expect(zones).toHaveAttribute("aria-expanded", "false");
+    expect(zones).toHaveTextContent(/\d+ zones/);
+    expect(screen.getByRole("button", { name: /Deck building/ })).toHaveTextContent(/cards/);
+    await user.click(zones);
+    expect(screen.getByRole("button", { name: "Add zone" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("cardforge.rulesSections")!)).toEqual(["players", "zones"]);
+    await user.click(screen.getByRole("button", { name: /Players and drawing/ }));
+    expect(screen.queryByLabelText("Starting hand")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    expect(screen.getByLabelText("Starting hand")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Collapse all" }));
+    expect(screen.queryByRole("button", { name: "Add zone" })).toBeNull();
+  });
+
+  it("hides element costs until the game has elements", async () => {
+    const user = userEvent.setup();
+    mockApi.getSetup.mockResolvedValue(emptySnapshot());
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await screen.findByRole("button", { name: /Players and drawing/ });
+    expect(screen.queryByRole("button", { name: /Element costs/ })).toBeNull();
+  });
+
   it("edits and saves the game rules", async () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     const hand = await screen.findByLabelText("Starting hand");
     await user.clear(hand);
     await user.type(hand, "7");
@@ -371,6 +407,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     await user.selectOptions(await screen.findByLabelText("Draw mode"), "manual");
     await user.click(screen.getByLabelText("Draw any cards left when the draw phase ends"));
     expect(screen.getByText(/Cards they do not draw are skipped/)).toBeInTheDocument();
@@ -386,6 +423,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     await user.click(await screen.findByLabelText(/Players may mulligan/));
     const max = screen.getByLabelText("Most mulligans per player");
     await user.clear(max);
@@ -458,6 +496,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     // The first "Fire" box is "elements decks may use"; the leader rule has its own.
     await user.click((await screen.findAllByRole("checkbox", { name: "Fire" }))[0]);
     await user.type(screen.getByLabelText("Most elements in one deck"), "2");
@@ -478,6 +517,7 @@ describe("game setup", () => {
     const user = userEvent.setup();
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     // The demo rules already have a Leader rule (Legendary, Leader zone, matching elements).
     const box = await screen.findByTestId("leader-rule");
     expect(within(box).getByRole("checkbox", { name: /Each deck has a leader card/ })).toBeChecked();

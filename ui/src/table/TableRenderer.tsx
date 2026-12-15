@@ -268,9 +268,14 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
   );
 }
 
-/** Whether a card from a hand (by instance) may be dropped on a zone now. */
+/** A card outside a hand that may be played from where it is (a leader in its starting zone). */
+function playableOutsideHand(view: MatchView, instance: number) {
+  return (view.playableOutsideHand ?? []).includes(instance) || !!view.actions?.play.some((p) => p.instance === instance);
+}
+
+/** Whether a card from a hand (or a leader zone) may be dropped on a zone now. */
 function dropCheck(ctx: TableCtx, z: MatchZoneView, instance: number | null) {
-  const dragged = instance !== null ? ctx.view.zones.flatMap((h) => (h.role === "hand" ? h.cards ?? [] : [])).find((x) => x.instance === instance) : undefined;
+  const dragged = instance !== null ? ctx.view.zones.flatMap((h) => (h.cards ?? []).filter((x) => h.role === "hand" || playableOutsideHand(ctx.view, x.instance))).find((x) => x.instance === instance) : undefined;
   if (!dragged) return { dragged, droppable: false };
   const ty = ctx.snap.cardTypes.find((t) => t.id === dragged.cardTypeId);
   // A player's own view says exactly where each card can be played now; the
@@ -359,7 +364,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
             <span className="table-empty">Empty</span>
           ) : cards && cards.length > 0 && z.role !== "deck" ? (
             <ul className="plain-list">
-              <TableCard c={cards[0]} ctx={ctx} role={z.role} draggable={false} />
+              <TableCard c={cards[0]} ctx={ctx} role={z.role} draggable={playableOutsideHand(ctx.view, cards[0].instance)} />
             </ul>
           ) : (
             ownDraw ? (
@@ -384,7 +389,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
       ) : (
         <ul className={`table-cards ${display}`}>
           {cards.map((c, i) => (
-            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={z.role === "hand" && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
+            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={(z.role === "hand" || playableOutsideHand(ctx.view, c.instance)) && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
           ))}
         </ul>
       )}

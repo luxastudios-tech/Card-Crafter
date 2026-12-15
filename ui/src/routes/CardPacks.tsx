@@ -9,10 +9,11 @@ import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
-import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, newPack, packOdds, packRules, percent, rarityLook, simulateOpen } from "../packs/model";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateOpen } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { useApp } from "../state/AppContext";
+import { termFor } from "../table/terms";
 
 const MODE_TEXT: Record<CollectionMode, string> = {
   unlock: "Pulling a card once unlocks it: decks may use as many copies as the deck rules allow",
@@ -41,10 +42,19 @@ function useCardFilter(cards: Card[], snap: SetupSnapshot | null) {
   const [search, setSearch] = useState("");
   const [typeId, setTypeId] = useState("");
   const [rarityId, setRarityId] = useState("");
+  const [setId, setSetId] = useState("");
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return cards.filter((c) => (!q || c.name.toLowerCase().includes(q)) && (!typeId || c.cardTypeId === typeId) && (!rarityId || (snap && cardRarity(c, snap) === rarityId)));
-  }, [cards, snap, search, typeId, rarityId]);
+    return cards.filter(
+      (c) =>
+        (!q || c.name.toLowerCase().includes(q)) &&
+        (!typeId || c.cardTypeId === typeId) &&
+        (!rarityId || (snap && cardRarity(c, snap) === rarityId)) &&
+        (!setId || (snap && cardSetId(c, snap) === setId)),
+    );
+  }, [cards, snap, search, typeId, rarityId, setId]);
+  const sets = snap?.cardSets ?? [];
+  const setWord = termFor(snap?.rules.terms, "cardSet");
   const controls = (
     <div className="row wrap">
       <input type="search" aria-label="Search cards" placeholder="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -62,6 +72,16 @@ function useCardFilter(cards: Card[], snap: SetupSnapshot | null) {
           {snap.rarities.map((r) => (
             <option key={r.id} value={r.id}>
               {r.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {sets.length > 0 && (
+        <select aria-label={setWord} value={setId} onChange={(e) => setSetId(e.target.value)}>
+          <option value="">Any {setWord.toLowerCase()}</option>
+          {sets.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
             </option>
           ))}
         </select>
@@ -106,7 +126,8 @@ export function CardPacks() {
 
   const locked = useMemo(() => new Set(draft.lockedCards ?? []), [draft.lockedCards]);
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
-  const inSomePack = useMemo(() => new Set(packs.flatMap((p) => p.cards)), [packs]);
+  const poolOf = useCallback((p: CardPack) => (snap ? packCardIds(p, cards, snap) : p.cards), [snap, cards]);
+  const inSomePack = useMemo(() => new Set(packs.flatMap(poolOf)), [packs, poolOf]);
   const pack = packs.find((p) => p.id === selected) ?? null;
   const contents = useCardFilter(cards, snap);
   const unlocks = useCardFilter(cards, snap);
@@ -116,6 +137,7 @@ export function CardPacks() {
   if (!snap) return <p className="muted">{status?.text ?? "Loading…"}</p>;
 
   const readOnly = project.readOnly;
+  const setWord = termFor(snap.rules.terms, "cardSet");
   const saved = packRules(snap);
   const dirty = !same(draft, saved);
 
@@ -232,7 +254,8 @@ export function CardPacks() {
                       {p.name || "Unnamed pack"}
                       <br />
                       <span className="small muted">
-                        {p.cards.length} cards · {p.cardsPerPack} per pack
+                        {p.setId ? `${snap.cardSets?.find((s) => s.id === p.setId)?.name ?? "Missing set"}: ` : ""}
+                        {poolOf(p).length} cards · {p.cardsPerPack} per pack
                       </span>
                     </span>
                   </button>
@@ -374,22 +397,53 @@ export function CardPacks() {
                   </div>
                 </div>
               )}
+              <label>
+                Cards in this pack
+                <select
+                  aria-label="Pack contents"
+                  value={pack.setId ?? ""}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    const next = { ...pack };
+                    if (e.target.value) next.setId = e.target.value;
+                    else delete next.setId;
+                    setPack(next);
+                  }}
+                >
+                  <option value="">Cards I pick from the list below</option>
+                  {(snap.cardSets ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      Every card of the {setWord.toLowerCase()} {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {pack.setId && (
+                <p className="small muted">
+                  The pack draws from every card in this {setWord.toLowerCase()}, so cards you add to it later are in the pack too. Change a card&apos;s {setWord.toLowerCase()} in the
+                  card editor.
+                </p>
+              )}
               {contents.controls}
               <div className="row wrap">
                 <span className="muted small">
-                  {pack.cards.length} of {cards.length} cards can come out of this pack
+                  {poolOf(pack).length} of {cards.length} cards can come out of this pack
                 </span>
                 <span className="spacer" />
-                <button type="button" disabled={readOnly} onClick={() => setPack({ ...pack, cards: [...new Set([...pack.cards, ...contents.shown.map((c) => c.id)])] })}>
-                  Add all shown
-                </button>
-                <button type="button" disabled={readOnly} onClick={() => setPack({ ...pack, cards: pack.cards.filter((id) => !contents.shown.some((c) => c.id === id)) })}>
-                  Remove all shown
-                </button>
+                {!pack.setId && (
+                  <>
+                    <button type="button" disabled={readOnly} onClick={() => setPack({ ...pack, cards: [...new Set([...pack.cards, ...contents.shown.map((c) => c.id)])] })}>
+                      Add all shown
+                    </button>
+                    <button type="button" disabled={readOnly} onClick={() => setPack({ ...pack, cards: pack.cards.filter((id) => !contents.shown.some((c) => c.id === id)) })}>
+                      Remove all shown
+                    </button>
+                  </>
+                )}
               </div>
               <ul className="pack-card-list" aria-label="Cards in this pack">
                 {contents.shown.map((c) => {
-                  const inPack = pack.cards.includes(c.id);
+                  const inPack = pack.setId ? cardSetId(c, snap) === pack.setId : pack.cards.includes(c.id);
                   const o = odds.get(c.id);
                   return (
                     <li key={c.id}>
@@ -397,7 +451,7 @@ export function CardPacks() {
                         <input
                           type="checkbox"
                           checked={inPack}
-                          disabled={readOnly}
+                          disabled={readOnly || !!pack.setId}
                           aria-label={`${c.name} in this pack`}
                           onChange={(e) => setPack({ ...pack, cards: e.target.checked ? [...pack.cards, c.id] : pack.cards.filter((x) => x !== c.id) })}
                         />
@@ -447,7 +501,7 @@ export function CardPacks() {
         </div>
         <ul className="pack-card-list" aria-label="Cards unlocked by default">
           {unlocks.shown.map((c) => {
-            const packsWith = packs.filter((p) => p.cards.includes(c.id));
+            const packsWith = packs.filter((p) => poolOf(p).includes(c.id));
             return (
               <li key={c.id}>
                 <label>

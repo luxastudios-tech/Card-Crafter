@@ -99,7 +99,7 @@ export const GUIDE_STEPS: GuideStep[] = [
     body: (
       <>
         <p>
-          On the <strong>Rules</strong> tab, look through zones, turn phases and drawing. The defaults are a fine start. Under{" "}
+          On the <strong>Rules</strong> tab, click a section to open it and look through zones, turn phases and drawing. The defaults are a fine start. Open{" "}
           <strong>How the game is won</strong>, add "Health at or below 0 loses", then click <strong>Save rules</strong>.
         </p>
       </>

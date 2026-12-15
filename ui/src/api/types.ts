@@ -209,7 +209,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -236,7 +236,8 @@ export type FieldKind =
   | "cost"
   | "requirements"
   | "elementCost"
-  | "abilities";
+  | "abilities"
+  | "cardSet";
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
@@ -555,6 +556,18 @@ export interface RequirementData {
 
 export interface RarityData {
   color: string;
+  /** Uploaded icon; rarity symbols that use it draw its silhouette in the rarity color. */
+  iconAssetId?: string | null;
+}
+
+/** A set of cards released together, with its own symbol and packs. */
+export interface CardSetData {
+  description?: string;
+  /** Short code shown when the set has no symbol. */
+  code?: string;
+  color: string;
+  /** The set symbol. */
+  iconAssetId?: string | null;
 }
 
 export type ZoneRole = "deck" | "hand" | "play" | "discard" | "other";
@@ -618,6 +631,8 @@ export interface GameTerms {
   untapped?: string;
   faceDown?: string;
   faceUp?: string;
+  /** What the game calls a set of cards. */
+  cardSet?: string;
 }
 
 export interface GameRules {
@@ -816,6 +831,8 @@ export interface CardPack {
   /** Rarity id -> relative weight; missing rarities weigh 10. */
   rarityWeights?: Record<string, number>;
   noDuplicates?: boolean;
+  /** Draw from every card of this set instead of `cards`. */
+  setId?: string | null;
   look: PackLook;
 }
 
@@ -973,6 +990,8 @@ export interface SetupSnapshot {
   visualEffects: SetupItem<VisualEffectData>[];
   /** Computer opponents made in the AI Opponents section. */
   aiOpponents: SetupItem<AiOpponentData>[];
+  /** Sets of cards released together. */
+  cardSets: SetupItem<CardSetData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1088,6 +1107,8 @@ export interface CardQuery {
   cardTypeIds?: string[];
   elementIds?: string[];
   rarityIds?: string[];
+  /** Cards in any of these sets. */
+  setIds?: string[];
   keywordIds?: string[];
   fieldFilters?: FieldFilter[];
   ids?: string[];
@@ -1143,7 +1164,7 @@ export type Paint =
 /** Most colors a fill can blend or split. */
 export const MAX_PAINT_COLORS = 5;
 
-export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost";
+export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost" | "setSymbol";
 export type Align = "start" | "center" | "end";
 
 export interface FontStyle {
@@ -1230,6 +1251,8 @@ export interface Component {
   field: string | null;
   /** Cost: repeat the symbol per point, or one symbol with the number; missing = auto. */
   costStyle?: CostStyle;
+  /** Shapes: draw the card's rarity icon (its silhouette in the fill) when the rarity has one; the shape is the fallback. */
+  rarityIcon?: boolean;
 }
 
 export interface TemplateData {
@@ -1370,7 +1393,7 @@ export interface MatchZoneView {
   cards: MatchCardView[] | null;
 }
 export type OptionView =
-  | { type: "card"; instance: number; cardId: string | null; name: string | null }
+  | { type: "card"; instance: number; cardId: string | null; name: string | null; zone?: { zone: string; owner: number | null } }
   | { type: "player"; player: number }
   | { type: "label"; index: number; label: string };
 export interface MatchChoiceView {
@@ -1428,6 +1451,8 @@ export interface MatchView {
   log: MatchLogLine[];
   /** Accepted commands so far; sent back with each command. */
   version: number;
+  /** Cards outside a hand the rules let their controller try to play (a leader in its starting zone). */
+  playableOutsideHand?: number[];
   actions?: MatchActions;
   /** How cards are drawn; `left`: what the active player may still draw themselves now. */
   draw?: { mode: DrawMode; limit: number; left: number };

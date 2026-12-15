@@ -108,6 +108,8 @@ pub struct CardQuery {
     /// Cards with any of these elements / rarities / keywords.
     pub element_ids: Vec<String>,
     pub rarity_ids: Vec<String>,
+    /// Cards in any of these sets.
+    pub set_ids: Vec<String>,
     pub keyword_ids: Vec<String>,
     pub field_filters: Vec<FieldFilter>,
     /// Restrict to these ids (e.g. the current selection).
@@ -189,6 +191,11 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
         FieldKind::Rarity => strings(v)
             .iter()
             .map(|id| name(SetupKind::Rarity, id))
+            .collect::<Vec<_>>()
+            .join(", "),
+        FieldKind::CardSet => strings(v)
+            .iter()
+            .map(|id| name(SetupKind::CardSet, id))
             .collect::<Vec<_>>()
             .join(", "),
         FieldKind::Cost => v
@@ -404,6 +411,7 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
                 &q.rarity_ids,
             )
         })
+        .filter(|c| any_of(refs_of_kind(c, type_of(c), FieldKind::CardSet), &q.set_ids))
         .filter(|c| {
             q.keyword_ids.is_empty() || {
                 let mut have: Vec<String> = keyword_ids(c, type_of(c));

@@ -52,6 +52,8 @@ pub struct SetupSnapshot {
     pub visual_effects: Vec<SetupItem>,
     /// Computer opponents (the AI Opponents section).
     pub ai_opponents: Vec<SetupItem>,
+    /// Sets of cards the creator releases together.
+    pub card_sets: Vec<SetupItem>,
     /// Version, draft and usage status of each template.
     pub template_info: Vec<templates::TemplateInfo>,
     /// Published template versions needed to draw the project's cards.
@@ -136,6 +138,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         templates: list(SetupKind::Template)?,
         visual_effects: list(SetupKind::VisualEffect)?,
         ai_opponents: list(SetupKind::AiOpponent)?,
+        card_sets: list(SetupKind::CardSet)?,
         template_info: templates::info(&conn, &state)?,
         template_versions: templates::versions_in_use(&conn, &state)?,
         rules,
