@@ -78,6 +78,8 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `summon(cards, options)`, `playCard(cards, options)`, `createToken(player, cardId, options)` | `cardforge.summon`, `cardforge.play-card`, `cardforge.create-token` |
 | `shuffle(player, zone)`, `counter(cards, name, amount)` | `cardforge.shuffle`, `cardforge.counter` |
 | `goToPhase(phase)` (no phase: end the turn) | `cardforge.go-to-phase` |
+| `extraTurn(player, count)` | `cardforge.extra-turn` |
+| `extraPhase(phase, count)` | `cardforge.extra-phase` |
 | `tap(cards, "tap" or "untap")`, `turnFace(cards, "down" or "up")` | `cardforge.tap`, `cardforge.turn-face` |
 | `mill(player, count, options)` (options `from`, `to`), `reveal(cards)` | `cardforge.mill`, `cardforge.reveal` |
 | `playable(cards, options)` (options `afterPlay`, `duration`) | `cardforge.playable` |

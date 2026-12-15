@@ -134,6 +134,9 @@ pub struct PublishedDeck {
     /// The deck's leader, by card key (games with a leader rule).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leader: Option<String>,
+    /// Primary or secondary deck (older games' decks are primary).
+    #[serde(default, skip_serializing_if = "crate::decks::DeckKind::is_primary")]
+    pub kind: crate::decks::DeckKind,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

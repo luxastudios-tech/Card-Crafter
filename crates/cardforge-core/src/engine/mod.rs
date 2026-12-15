@@ -50,6 +50,10 @@ use std::sync::Arc;
 const MAX_STATE_CHECK_ROUNDS: usize = 100;
 /// Choice key of the "keep or mulligan" question.
 pub(crate) const MULLIGAN_KEY: &str = "__mulligan";
+/// The choice key for ordering abilities that triggered together.
+pub(crate) const ORDER_KEY: &str = "__order";
+/// Prefix of the choice key for a decision asked while an ability resolves.
+pub(crate) const RESOLVE_PREFIX: &str = "__resolve:";
 /// Most cards a player can start with in their deck.
 pub const MAX_DECK_CARDS: usize = 2_000;
 
@@ -82,6 +86,10 @@ pub struct MatchSetup {
     /// hand) instead of being shuffled into the deck.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leaders: Vec<Option<String>>,
+    /// Each player's secondary deck (games with a secondary deck rule):
+    /// card ids, one entry per copy. It starts in the rule's zone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secondary: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -243,6 +251,48 @@ impl Game {
                 }
             }
         }
+        if setup.secondary.len() > players {
+            return Err(EngineError::Setup(format!(
+                "this game is for {players} players, but {} secondary decks were given",
+                setup.secondary.len()
+            )));
+        }
+        if setup.secondary.iter().any(|d| !d.is_empty()) {
+            let zone = def
+                .rules
+                .deck
+                .secondary
+                .as_ref()
+                .map(|r| r.zone.as_str())
+                .unwrap_or_default();
+            if def.zone(zone).is_none() {
+                return Err(EngineError::Setup(
+                    "secondary decks need a secondary deck rule with a zone (Game rules, Deck building)".into(),
+                ));
+            }
+        }
+        for (p, deck) in setup.secondary.iter().enumerate() {
+            if deck.len() > MAX_DECK_CARDS {
+                return Err(EngineError::Setup(format!(
+                    "player {}'s secondary deck has more than {MAX_DECK_CARDS} cards",
+                    p + 1
+                )));
+            }
+            for id in deck {
+                let card = def.cards.get(id).ok_or_else(|| {
+                    EngineError::Setup(format!(
+                        "player {}'s secondary deck names a card that does not exist ({id})",
+                        p + 1
+                    ))
+                })?;
+                if !def.card_types.contains_key(&card.card_type_id) {
+                    return Err(EngineError::Setup(format!(
+                        "card \"{}\" has a card type that no longer exists",
+                        card.name
+                    )));
+                }
+            }
+        }
         if setup.leaders.len() > players {
             return Err(EngineError::Setup(format!(
                 "this game is for {players} players, but {} leaders were given",
@@ -338,6 +388,9 @@ impl Game {
             next_turn: None,
             scratch: BTreeMap::new(),
             goto: None,
+            extra_turns: vec![],
+            extra_phases: vec![],
+            phase_return: None,
             priority: None,
             resume: None,
             phase_window: None,
@@ -578,6 +631,16 @@ pub(crate) fn leader_playable_from_start(
         .map(|i| i.id)
 }
 
+/// The secondary deck's zone, when the rule lets cards be played from it.
+pub(crate) fn secondary_play_zone(def: &GameDef) -> Option<&str> {
+    def.rules
+        .deck
+        .secondary
+        .as_ref()
+        .filter(|r| r.playable && def.zone(&r.zone).is_some_and(|z| z.role != ZoneRole::Play))
+        .map(|r| r.zone.as_str())
+}
+
 /// Cards `player` may try to play: those in their hand, and their leader
 /// while the leader rule lets it be played from its starting zone.
 pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
@@ -590,6 +653,22 @@ pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> 
     if let Some(id) = leader_playable_from_start(def, s, player) {
         if !out.contains(&id) {
             out.push(id);
+        }
+    }
+    // Cards in the secondary deck, when the rule lets them be played from
+    // there.
+    if let Some(zone) = secondary_play_zone(def) {
+        if let Some(z) = s
+            .zones
+            .iter()
+            .find(|z| z.zone_id == zone && (z.owner == Some(player) || z.owner.is_none()))
+        {
+            for id in &z.cards {
+                if s.instances.get(id).is_some_and(|i| i.controller == player) && !out.contains(id)
+                {
+                    out.push(*id);
+                }
+            }
         }
     }
     // Cards an effect lets their controller play from another zone (such
@@ -644,6 +723,10 @@ pub(crate) struct Runner<'a> {
     /// Stack entries that were there before this command (fewer once some
     /// have resolved): what new entries respond to.
     pub(crate) stack_base: usize,
+    /// While an ability resolves: steps may stop to ask a decision.
+    pub(crate) resolving: bool,
+    /// A decision reached while resolving that has no answer yet.
+    pub(crate) pause: Option<effects::Paused>,
 }
 
 impl<'a> Runner<'a> {
@@ -655,6 +738,8 @@ impl<'a> Runner<'a> {
             events: vec![],
             resolved: 0,
             lua: scripts::LuaHost::default(),
+            resolving: false,
+            pause: None,
         }
     }
 }
@@ -1049,6 +1134,44 @@ impl Runner<'_> {
                 self.s.zones[zone].cards.push(id);
             }
         }
+        // Secondary decks, after the primary decks so that matches without
+        // them shuffle exactly as before.
+        if let Some(rule) = self.def.rules.deck.secondary.clone() {
+            for (p, deck) in setup.secondary.iter().enumerate() {
+                if deck.is_empty() {
+                    continue;
+                }
+                let zone = self.player_zone(&rule.zone, p)?;
+                let mut cards = deck.clone();
+                if rule.shuffle {
+                    rng::shuffle(&mut self.s.rng, &mut cards);
+                }
+                for card_id in cards {
+                    let id = self.s.next_instance;
+                    self.s.next_instance += 1;
+                    self.s.instances.insert(
+                        id,
+                        CardInstance {
+                            id,
+                            card_id,
+                            owner: p,
+                            controller: p,
+                            zone,
+                            overrides: BTreeMap::new(),
+                            modifiers: vec![],
+                            counters: BTreeMap::new(),
+                            attached_to: None,
+                            used_this_turn: vec![],
+                            token: false,
+                            tapped: false,
+                            face_down: false,
+                            copied_from: None,
+                        },
+                    );
+                    self.s.zones[zone].cards.push(id);
+                }
+            }
+        }
         let players = self.s.players.len();
         self.s.first_player = match setup.first_player {
             Some(f) => f,
@@ -1350,6 +1473,8 @@ impl Runner<'_> {
 
     fn start_turn(&mut self, player: usize) {
         self.s.turn += 1;
+        self.s.extra_phases.clear();
+        self.s.phase_return = None;
         self.s.turn_draws = 0;
         for p in &mut self.s.players {
             p.plays_this_turn.clear();
@@ -1418,6 +1543,12 @@ impl Runner<'_> {
             self.enter_phase(index + 1);
             return;
         }
+        self.begin_phase(index);
+    }
+
+    /// Start phase `index` (also for an extra phase, which is never skipped).
+    fn begin_phase(&mut self, index: usize) {
+        let phases = self.def.phase_ids();
         self.s.phase = index;
         let phase = phases[index].clone();
         let player = self.s.active_player;
@@ -1548,10 +1679,28 @@ impl Runner<'_> {
         if self.s.next_turn.is_some() {
             return Err(EngineError::Invalid("the turn is already ending".into()));
         }
-        if self.s.phase + 1 < count {
+        // Extra phases first, then on from where the turn was.
+        if !self.s.extra_phases.is_empty() {
+            let extra = self.s.extra_phases.remove(0);
+            if self.s.phase_return.is_none() {
+                self.s.phase_return = Some(self.s.phase + 1);
+            }
             self.finish_manual_draw();
             self.expire_phase(self.s.phase);
-            self.enter_phase(self.s.phase + 1);
+            self.note(format!(
+                "An extra {} phase begins.",
+                self.def.phase_name(&self.def.phase_ids()[extra])
+            ));
+            // Its response window opens again.
+            self.s.phase_window = None;
+            self.begin_phase(extra);
+            return Ok(());
+        }
+        let following = self.s.phase_return.take().unwrap_or(self.s.phase + 1);
+        if following < count {
+            self.finish_manual_draw();
+            self.expire_phase(self.s.phase);
+            self.enter_phase(following);
             return Ok(());
         }
         self.end_turn_now(player)
@@ -1560,6 +1709,8 @@ impl Runner<'_> {
     /// "Go to phase": jump forward to a later phase of this turn, skipping
     /// the phases between, or (with `None`) end the turn.
     fn skip_to(&mut self, phase: Option<usize>) -> Result<(), EngineError> {
+        self.s.extra_phases.clear();
+        self.s.phase_return = None;
         match phase {
             Some(i) if i > self.s.phase && i < self.def.phase_ids().len() => {
                 self.finish_manual_draw();
@@ -1589,6 +1740,15 @@ impl Runner<'_> {
         for _ in 0..players {
             next = (next + 1) % players;
             if self.s.players[next].outcome.is_none() {
+                break;
+            }
+        }
+        // Extra turns come first, for players still in the match.
+        while !self.s.extra_turns.is_empty() {
+            let p = self.s.extra_turns.remove(0);
+            if self.s.players.get(p).is_some_and(|x| x.outcome.is_none()) {
+                self.note(format!("Player {} takes an extra turn.", p + 1));
+                next = p;
                 break;
             }
         }
@@ -1835,11 +1995,13 @@ impl Runner<'_> {
                 payment,
                 pool_payment,
                 face_down,
+                materials,
             } => {
                 let args = PlayArgs {
                     zone: zone.as_deref(),
                     onto: *onto,
                     payment,
+                    materials: (!materials.is_empty()).then_some(materials.as_slice()),
                     pool_payment: if pool_payment.is_empty() {
                         None
                     } else {

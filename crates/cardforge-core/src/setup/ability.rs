@@ -104,6 +104,22 @@ pub enum SourceWho {
     Any,
 }
 
+/// What "deals damage" counts: damage to cards, to players, or either.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageTo {
+    #[default]
+    Any,
+    Cards,
+    Players,
+}
+
+impl DamageTo {
+    pub fn is_any(&self) -> bool {
+        *self == DamageTo::Any
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "event", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Trigger {
@@ -172,6 +188,20 @@ pub enum Trigger {
         #[serde(default)]
         whose: Owner,
     },
+    /// A card (by default: this card) deals damage with "deal damage", to
+    /// a card or a player. "trigger" is the damaged card.
+    DealsDamage {
+        #[serde(default)]
+        source: SourceFilter,
+        #[serde(default, skip_serializing_if = "DamageTo::is_any")]
+        to: DamageTo,
+    },
+    /// A card (by default: this card) is dealt damage. "trigger" is the card
+    /// that dealt it, when a card did.
+    Damaged {
+        #[serde(default)]
+        source: SourceFilter,
+    },
     /// A player uses it. Works while the card is in `zone` (default: any Play zone).
     #[serde(rename_all = "camelCase")]
     Activated {
@@ -205,7 +235,9 @@ impl Trigger {
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
             | Trigger::ValueChanged { source, .. }
-            | Trigger::CounterChanged { source, .. } => Some(source),
+            | Trigger::CounterChanged { source, .. }
+            | Trigger::DealsDamage { source, .. }
+            | Trigger::Damaged { source } => Some(source),
             _ => None,
         }
     }

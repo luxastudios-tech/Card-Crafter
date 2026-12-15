@@ -51,6 +51,7 @@ impl Fixture {
         Game::new(
             self.def(),
             MatchSetup {
+                secondary: vec![],
                 seed: 11,
                 decks: vec![
                     vec![EMBER_SCOUT.to_string(); 30],
@@ -346,6 +347,7 @@ fn game_terms_name_card_states_in_the_log() {
     let mut g = Game::new(
         def,
         MatchSetup {
+            secondary: vec![],
             seed: 3,
             decks: vec![
                 vec![EMBER_SCOUT.to_string(); 20],

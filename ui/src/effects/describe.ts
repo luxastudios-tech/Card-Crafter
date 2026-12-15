@@ -177,6 +177,10 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       const how = t.added === true ? "are put on" : t.added === false ? "are removed from" : "change on";
       return `When ${what} ${how} ${sourceText(t.source, ctx)}`;
     }
+    case "dealsDamage":
+      return `When ${sourceText(t.source, ctx)} deals damage${t.to === "cards" ? " to a card" : t.to === "players" ? " to a player" : ""}`;
+    case "damaged":
+      return `When ${sourceText(t.source, ctx)} is dealt damage`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":
@@ -233,6 +237,10 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return `${subj(c.from)} is "${c.label}" against ${c.to ? subj(c.to) : "the target"}`;
     case "placeOn":
       return `it is placed on ${filterText(c.filter, ctx)}`;
+    case "materials": {
+      const to = c.to ? `, sent to ${snap.rules.zones.find((z) => z.id === c.to)?.name ?? c.to}` : "";
+      return `you give up ${c.count} ${c.count === 1 ? "material" : "materials"}: ${filterText({ ...c.filter, owner: "self" }, ctx)}${to}`;
+    }
     case "custom":
       return c.description || "a custom condition holds";
   }
@@ -361,6 +369,16 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `${p.mode === "untap" ? "untap" : "tap"} ${t}`;
     case "cardforge.turn-face":
       return `turn ${t} face ${p.side === "up" ? "up" : "down"}`;
+    case "cardforge.extra-turn": {
+      const n = Number(p.count ?? 1);
+      const what = n === 1 ? "an extra turn" : `${n} extra turns`;
+      return playerVerb(t, `take ${what} after this one`, `takes ${what} after this one`);
+    }
+    case "cardforge.extra-phase": {
+      const n = Number(p.count ?? 1);
+      const what = `${n === 1 ? "an extra" : `${n} extra`} ${phaseName(snap, String(p.phase ?? ""))} ${n === 1 ? "phase" : "phases"}`;
+      return `after this phase, have ${what}`;
+    }
     case "cardforge.go-to-phase":
       return p.phase ? `go to the ${phaseName(snap, String(p.phase))} phase` : "end the turn";
     case "cardforge.negate": {

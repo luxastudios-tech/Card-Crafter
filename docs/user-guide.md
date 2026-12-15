@@ -213,6 +213,7 @@ Requirements are built from blocks:
 | **Have at least** | Have at least 5 Health (nothing is paid) |
 | **Count cards in a zone** | Control at least 1 Unit; have exactly 0 cards in hand; at least 2 Fire cards in your discard pile |
 | **Place on a card** | Must be played on top of a "Pup" card (evolution) |
+| **Give up cards as materials** | Give up 2 Units you control (tribute or fusion); the player picks which in the card details, under Materials |
 | **All of these / Any of these / Not** | Combine blocks |
 | **Custom** | Described in words, or checked by a custom Lua condition effect |
 

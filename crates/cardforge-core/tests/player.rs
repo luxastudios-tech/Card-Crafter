@@ -117,6 +117,7 @@ fn a_game_installs_opens_and_plays() {
     let game = Game::new(
         def,
         MatchSetup {
+            secondary: vec![],
             seed: 1,
             decks: vec![ds[0].deck.card_ids(), ds[1].deck.card_ids()],
             first_player: Some(0),
@@ -144,6 +145,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
             &g.id,
             &project,
             DeckInput {
+                kind: Default::default(),
                 id: None,
                 name: "My deck".into(),
                 description: String::new(),
@@ -160,6 +162,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
             &g.id,
             &project,
             DeckInput {
+                kind: Default::default(),
                 id: Some(premade.id.clone()),
                 name: "Changed".into(),
                 description: String::new(),
@@ -271,6 +274,7 @@ fn only_the_same_publisher_can_update() {
             &g.id,
             &project,
             DeckInput {
+                kind: Default::default(),
                 id: None,
                 name: "Mine".into(),
                 description: String::new(),
@@ -435,6 +439,7 @@ fn a_players_deck_keeps_its_leader_across_an_update() {
             &g.id,
             &project,
             DeckInput {
+                kind: Default::default(),
                 id: None,
                 name: "Mine".into(),
                 description: String::new(),

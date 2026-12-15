@@ -243,6 +243,7 @@ impl Default for Weights {
 
 /// A goal read from a win condition.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 enum Goal {
     /// Lose when the resource is at or below `value`; `span` is how far it
     /// starts from there.
@@ -980,7 +981,7 @@ fn effects_worth(
                     "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
                     | "negate" => -1.0,
                     "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect"
-                    | "playable" => 1.0,
+                    | "playable" | "extra-turn" | "extra-phase" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
                         let mut s = signed(m, &["amount"]);
                         let mode = m
@@ -1021,6 +1022,8 @@ fn effects_worth(
                         "add-keyword" | "remove-keyword" => 0.5,
                         "modify-resource" | "modify-pool" => 0.2 * amount(m, &["amount"], 1.0),
                         "negate" => 1.5,
+                        "extra-turn" => 4.0,
+                        "extra-phase" => 1.0,
                         "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
                             0.3
                         }
@@ -1608,6 +1611,7 @@ impl<'a> Thinker<'a> {
                                 payment: payment.clone(),
                                 pool_payment: BTreeMap::new(),
                                 face_down,
+                                materials: vec![],
                             });
                         }
                     }

@@ -445,6 +445,10 @@ export type Trigger =
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
   | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
+  /** A card deals damage with "deal damage" (to cards, players or either); "trigger" is the damaged card. */
+  | { event: "dealsDamage"; source?: SourceFilter; to?: "any" | "cards" | "players" }
+  /** A card is dealt damage; "trigger" is the card that dealt it. */
+  | { event: "damaged"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
@@ -559,6 +563,8 @@ export type Condition =
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
+  /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
+  | { type: "materials"; filter: CardFilter; count: number; to?: string }
   | { type: "custom"; description: string; effectId: string | null; params?: Record<string, unknown> };
 
 export interface RequirementData {
@@ -654,7 +660,7 @@ export interface GameRules {
   setup: SetupRules;
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean; orderTriggers?: boolean };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -1592,6 +1598,8 @@ export interface BenchSetup {
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */
   leaders?: (string | null)[];
+  /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
+  secondary?: string[][];
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -1600,7 +1608,7 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[] }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }
   | { type: "discard"; instance: number }
@@ -1850,7 +1858,37 @@ export interface DeckRules {
   custom?: DeckRule[];
   /** Each deck picks one leader card; missing means decks have none. */
   leader?: LeaderRule;
+  /** Players may also bring a secondary deck with its own rules; missing means none. */
+  secondary?: SecondaryDeckRule;
 }
+
+/** A second deck each player may bring (an extra deck, a side pile...), with its own rules. */
+export interface SecondaryDeckRule {
+  /** What the game calls the main deck ("Primary", "Main deck"). */
+  primaryLabel: string;
+  /** What the game calls the second deck ("Secondary", "Extra deck"). */
+  label: string;
+  /** Zone the secondary deck starts the match in. */
+  zone: string;
+  /** Shuffled at the start of the match. */
+  shuffle: boolean;
+  /** Players must bring one to start a match. */
+  required: boolean;
+  /** Cards can be played straight from its zone, as from the hand. */
+  playable?: boolean;
+  /** Only cards of these types may be in it; empty or missing: any. */
+  cardTypeIds?: string[];
+  /** Cards of those types may only be in the secondary deck. */
+  onlyThere?: boolean;
+  minSize: number;
+  maxSize: number | null;
+  /** Copies of a card; null: the game's usual copy limits. */
+  maxCopies?: number | null;
+  /** Counted rules for secondary decks only. */
+  custom?: DeckRule[];
+}
+
+export type DeckKind = "primary" | "secondary";
 
 /** Which cards may lead a deck. Every list that is set must be met. */
 export interface LeaderEligibility {
@@ -1899,6 +1937,14 @@ export interface LeaderStats {
   startingCards?: { cardId: string; count: number }[];
   /** Deck limits only for decks this card leads. */
   deckRules?: DeckRule[];
+  /** Main deck size for decks this card leads (replaces the game's). */
+  deckMinSize?: number;
+  deckMaxSize?: number;
+  /** Secondary deck (games with one): size, card types allowed (replaces the rule's list) and extra rules. */
+  secondaryMinSize?: number;
+  secondaryMaxSize?: number;
+  secondaryCardTypeIds?: string[];
+  secondaryDeckRules?: DeckRule[];
 }
 
 export const CARD_LEADER_KEY = "$leader";
@@ -1916,6 +1962,8 @@ export interface Deck {
   cards: DeckEntry[];
   /** The deck's leader card, for games with a leader rule. */
   leaderId?: string | null;
+  /** Primary (missing) or secondary. */
+  kind?: DeckKind;
   createdAt: string;
   updatedAt: string;
 }
@@ -1926,9 +1974,10 @@ export interface DeckInput {
   description: string;
   cards: DeckEntry[];
   leaderId?: string | null;
+  kind?: DeckKind;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";
 
 export interface LeaderReport {
   label: string;

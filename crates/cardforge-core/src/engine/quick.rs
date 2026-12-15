@@ -308,6 +308,7 @@ pub fn prepare(
                     } else {
                         vec![]
                     },
+                    secondary: vec![],
                     opponents: vec![against_opp.clone(), Some(setup.opponent_id.clone())],
                 },
             )

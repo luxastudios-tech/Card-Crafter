@@ -196,9 +196,9 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
 struct Place {
     /// Inside "for each": "each" names the current target.
     in_each: bool,
-    /// Decisions ("you may", "choose one") are allowed here: at the top level
-    /// and inside other decisions, since players answer them before the
-    /// ability goes on the stack.
+    /// Decisions ("you may", "choose one") here are answered before the
+    /// ability goes on the stack (at the top level and inside other such
+    /// decisions); elsewhere they are asked while it resolves.
     decide: bool,
 }
 
@@ -209,14 +209,10 @@ fn decision(
     key: &str,
     prompt: &str,
     scope: &Scope<'_>,
-    place: Place,
     seen: &mut HashSet<String>,
 ) -> Result<(), String> {
     if scope.ongoing {
         return Err("ongoing abilities cannot ask \"you may\" or \"choose one\"".into());
-    }
-    if !place.decide {
-        return Err("\"you may\" and \"choose one\" cannot be inside \"if\" or \"for each\"; put the \"if\" inside them instead".into());
     }
     if !is_slug(key) || RESERVED_REFS.contains(&key) {
         return Err(format!(
@@ -490,6 +486,22 @@ fn validate_condition(
                 return Err("the card to place on cannot have an \"only if\" condition".into());
             }
         }
+        Condition::Materials {
+            filter: f,
+            count,
+            to,
+        } => {
+            if !matches!(ctx, Ctx::Requirement) {
+                return Err("\"use materials\" is only a summoning requirement".into());
+            }
+            filter(f)?;
+            if !(1..=20).contains(count) {
+                return Err("materials need a count from 1 to 20".into());
+            }
+            if to.chars().count() > 64 {
+                return Err("the zone for materials is not a zone key".into());
+            }
+        }
         Condition::Custom {
             description,
             effect_id,
@@ -597,8 +609,11 @@ fn steps(
                 steps: yes,
                 otherwise,
             } => {
-                decision(key, prompt, scope, place, seen)?;
+                decision(key, prompt, scope, seen)?;
                 cost(c)?;
+                if !place.decide && !c.is_empty() {
+                    return Err("a \"you may\" inside \"if\", \"for each\" or a coin flip is asked while the ability resolves, so it cannot have a cost; put the cost on a \"you may\" outside them".into());
+                }
                 if yes.is_empty() && otherwise.is_empty() {
                     return Err("\"you may\" needs at least one step".into());
                 }
@@ -611,7 +626,7 @@ fn steps(
                 chooser,
                 options,
             } => {
-                decision(key, prompt, scope, place, seen)?;
+                decision(key, prompt, scope, seen)?;
                 if *chooser == Chooser::All {
                     return Err(
                         "\"choose one\" is chosen by a player or at random, not \"all\"".into(),
@@ -899,6 +914,12 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         Condition::InZone { zone, .. } => push(out, "zone condition", Target::Zone(zone.clone())),
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
+        Condition::Materials { filter, to, .. } => {
+            filter_refs(filter, "materials filter", out);
+            if !to.is_empty() {
+                push(out, "materials zone", Target::Zone(to.clone()));
+            }
+        }
         Condition::ValueCompare { .. }
         | Condition::Counters { .. }
         | Condition::CardState { .. }

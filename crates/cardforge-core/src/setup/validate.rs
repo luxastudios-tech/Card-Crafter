@@ -1220,6 +1220,61 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             }
         }
     }
+    if let Some(sd) = &r.deck.secondary {
+        for (label, what) in [(&sd.primary_label, "primary"), (&sd.label, "secondary")] {
+            let n = label.trim().chars().count();
+            if n == 0 || n > 40 {
+                return Err(bad(format!(
+                    "the name for {what} decks needs 1 to 40 characters"
+                )));
+            }
+        }
+        if !r.zones.iter().any(|z| z.id == sd.zone) {
+            return Err(bad(format!(
+                "the {} deck needs a zone to start in",
+                sd.label.trim()
+            )));
+        }
+        if r.zones.iter().any(|z| {
+            z.id == sd.zone && matches!(z.role, ZoneRole::Deck | ZoneRole::Hand | ZoneRole::Play)
+        }) {
+            return Err(bad(format!(
+                "the {} deck needs its own zone, not the deck, the hand or a play zone",
+                sd.label.trim()
+            )));
+        }
+        if r.zones.iter().any(|z| z.id == sd.zone && z.shared) {
+            return Err(bad(format!(
+                "the {} deck's zone can't be shared by all players",
+                sd.label.trim()
+            )));
+        }
+        if sd.max_size.is_some_and(|m| m < sd.min_size) {
+            return Err(bad(format!(
+                "the {} deck's maximum size is below its minimum",
+                sd.label.trim()
+            )));
+        }
+        for t in &sd.card_type_ids {
+            uuid(t)?;
+        }
+        if sd.custom.len() > 30 {
+            return Err(bad("a game can have at most 30 deck rules"));
+        }
+        for d in &sd.custom {
+            if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
+                return Err(bad(format!(
+                    "each deck rule needs a name of 1 to {MAX_NAME} characters"
+                )));
+            }
+            if d.min.is_none() && d.max.is_none() {
+                return Err(bad(format!(
+                    "deck rule \"{}\" needs a minimum or a maximum",
+                    d.name
+                )));
+            }
+        }
+    }
     if let Some(l) = &r.deck.leader {
         leader_rule(l, r)?;
     }

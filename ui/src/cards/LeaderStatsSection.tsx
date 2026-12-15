@@ -24,6 +24,12 @@ export function tidyLeaderStats(s: LeaderStats): LeaderStats | undefined {
   const cards = (s.startingCards ?? []).filter((c) => c.cardId && c.count > 0);
   if (cards.length) out.startingCards = cards;
   if (s.deckRules?.length) out.deckRules = s.deckRules;
+  for (const k of ["deckMinSize", "deckMaxSize", "secondaryMinSize", "secondaryMaxSize"] as const) {
+    const v = s[k];
+    if (v !== undefined && v !== null) out[k] = v;
+  }
+  if (s.secondaryCardTypeIds?.length) out.secondaryCardTypeIds = s.secondaryCardTypeIds;
+  if (s.secondaryDeckRules?.length) out.secondaryDeckRules = s.secondaryDeckRules;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -47,6 +53,7 @@ export function LeaderStatsSection({
   onChange: (v: LeaderStats) => void;
 }) {
   const label = snap.rules.deck.leader?.label.trim() || "Leader";
+  const second = snap.rules.deck.secondary;
   const s = value ?? {};
   const [cards, setCards] = useState<Card[]>([]);
   useEffect(() => {
@@ -197,6 +204,44 @@ export function LeaderStatsSection({
           <p className="small">Proficiencies and deficiencies: deck limits only for decks this card leads</p>
           <p className="muted small">For example, at most 0 Water cards, or at least 10 Fire cards. They are checked with the game&apos;s own deck rules.</p>
           <DeckRuleList rules={s.deckRules ?? []} snap={snap} disabled={disabled} onChange={(deckRules) => onChange({ ...s, deckRules })} />
+          <p className="small">Deck size for decks this card leads (blank: the game&apos;s)</p>
+          <div className="row wrap">
+            <NumberInput label="Fewest cards" value={s.deckMinSize ?? null} allowEmpty min={0} max={1000} disabled={disabled} onChange={(v) => onChange({ ...s, deckMinSize: num(v) })} />
+            <NumberInput label="Most cards" value={s.deckMaxSize ?? null} allowEmpty min={0} max={1000} disabled={disabled} onChange={(v) => onChange({ ...s, deckMaxSize: num(v) })} />
+          </div>
+          {second && (
+            <div className="stack" aria-label={`${second.label || "Secondary"} deck for this ${label}`}>
+              <p className="small">
+                {second.label || "Secondary"} deck rules for decks built for this {label} (blank: the game&apos;s)
+              </p>
+              <div className="row wrap">
+                <NumberInput label={`Fewest ${second.label || "secondary"} cards`} value={s.secondaryMinSize ?? null} allowEmpty min={0} max={1000} disabled={disabled} onChange={(v) => onChange({ ...s, secondaryMinSize: num(v) })} />
+                <NumberInput label={`Most ${second.label || "secondary"} cards`} value={s.secondaryMaxSize ?? null} allowEmpty min={0} max={1000} disabled={disabled} onChange={(v) => onChange({ ...s, secondaryMaxSize: num(v) })} />
+              </div>
+              {snap.cardTypes.length > 0 && (
+                <>
+                  <p className="small">Card types allowed in it (none ticked: as the game says)</p>
+                  <div className="row wrap">
+                    {snap.cardTypes.map((t) => {
+                      const ids = s.secondaryCardTypeIds ?? [];
+                      return (
+                        <label key={t.id} className="check">
+                          <input
+                            type="checkbox"
+                            checked={ids.includes(t.id)}
+                            disabled={disabled}
+                            onChange={(e) => onChange({ ...s, secondaryCardTypeIds: e.target.checked ? [...ids.filter((x) => x !== t.id), t.id] : ids.filter((x) => x !== t.id) })}
+                          />
+                          {t.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              <DeckRuleList rules={s.secondaryDeckRules ?? []} snap={snap} disabled={disabled} onChange={(secondaryDeckRules) => onChange({ ...s, secondaryDeckRules })} />
+            </div>
+          )}
           <p className="muted small">To make cards cheaper or pricier under this {label}, give it an ongoing ability (such as Change a cost) that works in its starting zone.</p>
         </>
       )}
