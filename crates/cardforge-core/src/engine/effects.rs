@@ -772,6 +772,14 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.playable" => {
+                let kind = ModKind::Playable {
+                    after_play: text(p.get("afterPlay")),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
             "cardforge.mill" => {
                 let count = int(p.get("count")).clamp(0, 100) as usize;
                 let from = text(p.get("from")).unwrap_or_else(|| self.def.deck_zone.clone());

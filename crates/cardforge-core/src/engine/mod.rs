@@ -590,6 +590,28 @@ pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> 
             out.push(id);
         }
     }
+    // Cards an effect lets their controller play from another zone (such
+    // as the discard pile), in zone order.
+    for z in &s.zones {
+        if def
+            .zone(&z.zone_id)
+            .is_some_and(|d| d.role == ZoneRole::Play)
+        {
+            continue;
+        }
+        for id in &z.cards {
+            let Some(i) = s.instances.get(id) else {
+                continue;
+            };
+            if i.controller == player
+                && i.attached_to.is_none()
+                && values::playable_here(i).is_some()
+                && !out.contains(id)
+            {
+                out.push(*id);
+            }
+        }
+    }
     out
 }
 

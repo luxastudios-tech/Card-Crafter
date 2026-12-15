@@ -439,3 +439,12 @@ pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usi
         _ => false,
     })
 }
+
+/// Whether an effect lets the card be played from where it is, and where it
+/// then goes once played (`None` inside: where its card type sends it).
+pub fn playable_here(inst: &CardInstance) -> Option<Option<String>> {
+    inst.modifiers.iter().find_map(|m| match &m.kind {
+        ModKind::Playable { after_play } => Some(after_play.clone()),
+        _ => None,
+    })
+}

@@ -844,6 +844,13 @@ fn build_api(
         ("reveal", "cardforge.reveal", |_, a| {
             Ok((cards(a)?, Map::new(), None))
         }),
+        ("playable", "cardforge.playable", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("protect", "cardforge.protect", |lua, a| {
             Ok((
                 cards(a)?,

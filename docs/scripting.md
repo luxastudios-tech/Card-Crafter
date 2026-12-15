@@ -80,6 +80,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `goToPhase(phase)` (no phase: end the turn) | `cardforge.go-to-phase` |
 | `tap(cards, "tap" or "untap")`, `turnFace(cards, "down" or "up")` | `cardforge.tap`, `cardforge.turn-face` |
 | `mill(player, count, options)` (options `from`, `to`), `reveal(cards)` | `cardforge.mill`, `cardforge.reveal` |
+| `playable(cards, options)` (options `afterPlay`, `duration`) | `cardforge.playable` |
 | `protect(cards, options)` (options as the effect's settings, such as `{ protection = "indestructible", from = "anyone" }`) | `cardforge.protect` |
 
 A duration is a name such as `"endOfTurn"` or a table such as `{ type = "turns", turns = 2 }`.

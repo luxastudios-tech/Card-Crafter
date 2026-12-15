@@ -243,6 +243,10 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.playable", "Can be played from here", "Lets target cards' controller play them from the zone they are in (such as the discard pile), following the usual rules for playing cards, for a duration. In an ongoing ability that works in that zone, the card is always playable from there. Optionally, once played, the card goes to another zone after its \"when played\" abilities resolve (such as a banished zone) instead of where its card type sends it.", Targets::Cards, true, vec![
+            p("afterPlay", "Then move it to", Zone),
+            duration(),
+        ]),
         e("cardforge.mill", "Move top cards", "Moves the top cards of a zone of target players (default: their deck) to another zone (default: their discard zone), one at a time, such as milling.", Targets::Players, false, vec![
             p("count", "Cards", Integer).def(json!(1)).min(0),
             p("from", "From zone (default: deck)", Zone),

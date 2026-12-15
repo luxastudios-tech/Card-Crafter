@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-seven official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-eight official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -146,11 +146,22 @@ Twenty-seven official effects, each described by the same kind of manifest a cus
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Playing from other zones
+
+Cards are normally played from the hand (and a leader from its starting zone). `cardforge.playable` lets a card's controller play it from the zone it is in, such as a discard pile, with every usual rule: timing, plays per turn, summoning requirements and costs.
+
+- **Always, from one zone**: an ongoing ability that works in that zone, acting on this card. A keyword "Echo" whose behavior is *ongoing, works in Discard: this card can be played from where it is* lets every card with Echo be played again from the discard pile. As an innate ability of a card type, it applies to every card of the type.
+- **For a while**: a triggered or activated ability with a duration: "Choose a Unit in your discard pile; you may play it this turn."
+- **Then move it to** (`afterPlay`): once played this way, the card moves to that zone after its "when played" abilities resolve, instead of where its card type sends it, such as a banished zone so it can't be used a third time. This works like a card type's *after play*, so it suits one-time cards; a Unit with it leaves play right after it arrives.
+
+Cards an opponent controls can't be played this way (see the player's actions). Cards in a Play zone or attached to another card are never "played" again. The table and the test bench offer Play for every card in the player's actions, wherever it is.
 
 ## Looking at and searching zones
 

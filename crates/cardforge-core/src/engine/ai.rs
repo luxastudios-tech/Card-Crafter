@@ -978,7 +978,8 @@ fn effects_worth(
                 let helps = match name {
                     "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
                     | "negate" => -1.0,
-                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect" => 1.0,
+                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect"
+                    | "playable" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
                         let mut s = signed(m, &["amount"]);
                         let mode = m

@@ -566,3 +566,65 @@ fn search_settings_are_validated() {
     assert!(bad(json!([{"key": "x", "chooser": "all", "see": true}]))
         .contains("only a player who chooses"));
 }
+
+#[test]
+fn cards_can_be_played_from_the_discard_pile() {
+    let w = World::new();
+    // A keyword-like ongoing ability: while in the grave, this card can be
+    // played from there, and then goes to the bottom of the deck.
+    let echo = w.card(
+        &w.spell,
+        "Echo",
+        json!({"cost": {&w.mana: 2}, "abilities": [
+            {"id": "again", "trigger": {"event": "ongoing", "zone": "grave"},
+             "steps": [{"do": "effect", "effect": "cardforge.playable", "params": {"afterPlay": "deck"}}]},
+            {"id": "hit", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 1, "resource": w.life}, "target": "opponent"}]}
+        ]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&echo, 1), (&grunt, 1)], &[(&grunt, 1)]);
+    let e = fetch(&mut g, 0, &echo, "hand");
+    g.apply(0, Command::play(e, None)).unwrap();
+    assert_eq!(zone_of(&g, e), "grave");
+    assert_eq!(res(&g, 1, &w.life), 19);
+    let view = g.view(Viewer::Player(0)).unwrap();
+    assert!(
+        view.actions.unwrap().play.iter().any(|p| p.instance == e),
+        "offered from the grave"
+    );
+    g.apply(0, Command::play(e, None)).unwrap();
+    assert_eq!(res(&g, 1, &w.life), 18);
+    assert_eq!(zone_of(&g, e), "deck", "goes where the ability says");
+    assert_eq!(res(&g, 0, &w.mana), 6, "paid both times");
+
+    // A card without permission can't be played from the grave.
+    let gr = fetch(&mut g, 0, &grunt, "grave");
+    let err = g.apply(0, Command::play(gr, None)).unwrap_err().to_string();
+    assert!(err.contains("only cards in your"), "{err}");
+    // The opponent can't play your card from your grave.
+    let mut g = w.game(&[(&echo, 1)], &[(&grunt, 1)]);
+    let e = fetch(&mut g, 0, &echo, "grave");
+    assert!(g.apply(1, Command::play(e, None)).is_err());
+}
+
+#[test]
+fn an_effect_lets_a_card_be_played_from_the_grave_this_turn() {
+    let w = World::new();
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1, "cost": {&w.mana: 1}}));
+    let recall = w.card(
+        &w.spell,
+        "Recall",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "r", "trigger": {"event": "played"},
+            "targets": [{"key": "u", "filter": {"zone": "grave", "owner": "self", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.playable", "params": {"duration": {"type": "endOfTurn"}}, "target": "u"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&grunt, 1), (&recall, 1)], &[(&grunt, 1)]);
+    let gr = fetch(&mut g, 0, &grunt, "grave");
+    let r = fetch(&mut g, 0, &recall, "hand");
+    g.apply(0, Command::play(r, None)).unwrap();
+    g.apply(0, Command::play(gr, None)).unwrap();
+    assert_eq!(zone_of(&g, gr), "field");
+}

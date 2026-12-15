@@ -294,7 +294,9 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   }, [c.instance, c.owner]);
   const controllerCards = zones.filter((z) => z.role !== "deck").flatMap((z) => (z.cards ?? []).filter((x) => x.controller === c.controller && x.instance !== c.instance));
   const inPlay = zones.filter((z) => z.role === "play").flatMap((z) => z.cards ?? []);
-  const inHand = zone?.role === "hand";
+  // In hand, or playable from elsewhere (a leader zone, or a discard pile
+  // an effect lets it be played from).
+  const inHand = zone?.role === "hand" || !!view.actions?.play.some((p) => p.instance === c.instance);
   const numberFields = (ty?.data.fields ?? []).filter((f) => ["text", "longText", "number", "boolean", "choice"].includes(f.kind));
   const moveTarget = snap.rules.zones.find((z) => z.id === moveZone);
   // Face up, face down or the player's choice: the card type and keywords decide.

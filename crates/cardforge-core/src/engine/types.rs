@@ -79,6 +79,14 @@ pub enum ModKind {
     RemoveKeyword {
         keyword: String,
     },
+    /// May be played from the zone it is in (`cardforge.playable`). Once
+    /// played, it moves to `after_play` after its "when played" abilities
+    /// resolve, instead of where its card type sends it.
+    #[serde(rename_all = "camelCase")]
+    Playable {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after_play: Option<String>,
+    },
     /// Protection (`cardforge.protect`).
     #[serde(rename_all = "camelCase")]
     Protect {
