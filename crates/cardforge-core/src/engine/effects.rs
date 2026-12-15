@@ -900,6 +900,50 @@ impl Runner<'_> {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
             }
+            "cardforge.extra-turn" => {
+                let count = int(p.get("count")).clamp(1, 5) as usize;
+                for pl in players {
+                    for _ in 0..count {
+                        if self.s.extra_turns.len() < 20 {
+                            self.s.extra_turns.push(pl);
+                        }
+                    }
+                    self.note(format!(
+                        "Player {} will take {} after this one.",
+                        pl + 1,
+                        if count == 1 {
+                            "an extra turn".to_string()
+                        } else {
+                            format!("{count} extra turns")
+                        }
+                    ));
+                }
+            }
+            "cardforge.extra-phase" => {
+                let count = int(p.get("count")).clamp(1, 5) as usize;
+                let Some(id) = text(p.get("phase")) else {
+                    return;
+                };
+                let Some(i) = self.def.phase_ids().iter().position(|x| *x == id) else {
+                    self.note(format!(
+                        "There is no phase \"{id}\" in this game, so \"extra phase\" did nothing."
+                    ));
+                    return;
+                };
+                if self.s.next_turn.is_some() {
+                    self.note("The turn is already ending, so \"extra phase\" did nothing.");
+                    return;
+                }
+                for _ in 0..count {
+                    if self.s.extra_phases.len() < 10 {
+                        self.s.extra_phases.push(i);
+                    }
+                }
+                self.note(format!(
+                    "After this phase comes an extra {} phase.",
+                    self.def.phase_name(&id)
+                ));
+            }
             "cardforge.mill" => {
                 let count = int(p.get("count")).clamp(0, 100) as usize;
                 let from = text(p.get("from")).unwrap_or_else(|| self.def.deck_zone.clone());

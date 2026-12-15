@@ -656,7 +656,7 @@ export interface GameRules {
   setup: SetupRules;
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean; orderTriggers?: boolean };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */

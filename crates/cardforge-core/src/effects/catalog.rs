@@ -276,6 +276,13 @@ fn build() -> Vec<EffectInfo> {
             p("shield", "Used up once it has prevented that much", Boolean).def(json!(false)),
             duration(),
         ]),
+        e("cardforge.extra-turn", "Extra turn", "Target players take an extra turn after this one (several extra turns are taken in the order they were given).", Targets::Players, false, vec![
+            p("count", "Turns", Integer).def(json!(1)).min(1),
+        ]),
+        e("cardforge.extra-phase", "Extra phase", "After the current phase, the turn has an extra copy of a phase (such as a second combat), then goes on from where it was.", Targets::None, false, vec![
+            p("phase", "Phase", Phase).req(),
+            p("count", "Times", Integer).def(json!(1)).min(1),
+        ]),
         e("cardforge.counter", "Counters", "Adds (or, with a negative amount, removes) named counters on target cards.", Targets::Cards, false, vec![
             p("name", "Counter name", Text).req(),
             p("amount", "Amount", Integer).req(),

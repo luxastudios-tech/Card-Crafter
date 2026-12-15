@@ -1554,6 +1554,10 @@ pub struct TurnRules {
     /// then (on), or skipped (off).
     #[serde(skip_serializing_if = "is_true")]
     pub draw_required: bool,
+    /// When several of one player's abilities trigger at once, that player
+    /// picks the order they resolve in (off: the order the cards are in).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub order_triggers: bool,
 }
 
 fn is_true(b: &bool) -> bool {
@@ -1584,6 +1588,7 @@ impl Default for TurnRules {
             draw_phase: String::new(),
             untap_each_turn: true,
             responses: ResponseRules::default(),
+            order_triggers: false,
         }
     }
 }

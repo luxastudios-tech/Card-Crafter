@@ -50,6 +50,8 @@ use std::sync::Arc;
 const MAX_STATE_CHECK_ROUNDS: usize = 100;
 /// Choice key of the "keep or mulligan" question.
 pub(crate) const MULLIGAN_KEY: &str = "__mulligan";
+/// The choice key for ordering abilities that triggered together.
+pub(crate) const ORDER_KEY: &str = "__order";
 /// Most cards a player can start with in their deck.
 pub const MAX_DECK_CARDS: usize = 2_000;
 
@@ -384,6 +386,9 @@ impl Game {
             next_turn: None,
             scratch: BTreeMap::new(),
             goto: None,
+            extra_turns: vec![],
+            extra_phases: vec![],
+            phase_return: None,
             priority: None,
             resume: None,
             phase_window: None,
@@ -1460,6 +1465,8 @@ impl Runner<'_> {
 
     fn start_turn(&mut self, player: usize) {
         self.s.turn += 1;
+        self.s.extra_phases.clear();
+        self.s.phase_return = None;
         self.s.turn_draws = 0;
         for p in &mut self.s.players {
             p.plays_this_turn.clear();
@@ -1528,6 +1535,12 @@ impl Runner<'_> {
             self.enter_phase(index + 1);
             return;
         }
+        self.begin_phase(index);
+    }
+
+    /// Start phase `index` (also for an extra phase, which is never skipped).
+    fn begin_phase(&mut self, index: usize) {
+        let phases = self.def.phase_ids();
         self.s.phase = index;
         let phase = phases[index].clone();
         let player = self.s.active_player;
@@ -1658,10 +1671,28 @@ impl Runner<'_> {
         if self.s.next_turn.is_some() {
             return Err(EngineError::Invalid("the turn is already ending".into()));
         }
-        if self.s.phase + 1 < count {
+        // Extra phases first, then on from where the turn was.
+        if !self.s.extra_phases.is_empty() {
+            let extra = self.s.extra_phases.remove(0);
+            if self.s.phase_return.is_none() {
+                self.s.phase_return = Some(self.s.phase + 1);
+            }
             self.finish_manual_draw();
             self.expire_phase(self.s.phase);
-            self.enter_phase(self.s.phase + 1);
+            self.note(format!(
+                "An extra {} phase begins.",
+                self.def.phase_name(&self.def.phase_ids()[extra])
+            ));
+            // Its response window opens again.
+            self.s.phase_window = None;
+            self.begin_phase(extra);
+            return Ok(());
+        }
+        let following = self.s.phase_return.take().unwrap_or(self.s.phase + 1);
+        if following < count {
+            self.finish_manual_draw();
+            self.expire_phase(self.s.phase);
+            self.enter_phase(following);
             return Ok(());
         }
         self.end_turn_now(player)
@@ -1670,6 +1701,8 @@ impl Runner<'_> {
     /// "Go to phase": jump forward to a later phase of this turn, skipping
     /// the phases between, or (with `None`) end the turn.
     fn skip_to(&mut self, phase: Option<usize>) -> Result<(), EngineError> {
+        self.s.extra_phases.clear();
+        self.s.phase_return = None;
         match phase {
             Some(i) if i > self.s.phase && i < self.def.phase_ids().len() => {
                 self.finish_manual_draw();
@@ -1699,6 +1732,15 @@ impl Runner<'_> {
         for _ in 0..players {
             next = (next + 1) % players;
             if self.s.players[next].outcome.is_none() {
+                break;
+            }
+        }
+        // Extra turns come first, for players still in the match.
+        while !self.s.extra_turns.is_empty() {
+            let p = self.s.extra_turns.remove(0);
+            if self.s.players.get(p).is_some_and(|x| x.outcome.is_none()) {
+                self.note(format!("Player {} takes an extra turn.", p + 1));
+                next = p;
                 break;
             }
         }

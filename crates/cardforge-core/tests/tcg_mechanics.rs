@@ -1152,3 +1152,96 @@ fn materials_pick_the_first_matching_cards_and_go_where_the_rule_says() {
     );
     assert!(bad.is_err());
 }
+
+#[test]
+fn extra_turns_and_extra_phases() {
+    let w = World::new();
+    let again = w.card(
+        &w.spell,
+        "Again",
+        json!({"abilities": [
+            {"id": "t", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.extra-turn", "params": {"count": 1}, "target": "controller"}]}
+        ]}),
+    );
+    let more = w.card(
+        &w.spell,
+        "More",
+        json!({"abilities": [
+            {"id": "p", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.extra-phase", "params": {"phase": "main"}}]}
+        ]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&again, 1), (&more, 1), (&grunt, 5)], &[(&grunt, 5)]);
+    let a = fetch(&mut g, 0, &again, "hand");
+    g.apply(0, Command::play(a, None)).unwrap();
+    let turn = g.state().turn;
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().active_player, 0, "player 1 goes again");
+    assert_eq!(g.state().turn, turn + 1);
+    assert!(notes(&g).iter().any(|n| n.contains("takes an extra turn")));
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().active_player, 1, "then turns pass on as usual");
+    g.apply(1, Command::EndTurn).unwrap();
+
+    // An extra main phase after main, then on to the end phase.
+    let m = fetch(&mut g, 0, &more, "hand");
+    assert_eq!(g.state().phase, 0);
+    g.apply(0, Command::play(m, None)).unwrap();
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().phase, 0, "the extra main phase");
+    assert!(notes(&g).iter().any(|n| n.contains("extra Main phase")));
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().phase, 1, "back on track: the end phase");
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().active_player, 1);
+}
+
+#[test]
+fn players_can_order_abilities_that_trigger_together() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.turn.order_triggers = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let hit = |n: i64| json!({"do": "effect", "effect": "cardforge.damage", "params": {"amount": n, "resource": w.life}, "target": "opponent"});
+    let twin = w.card(
+        &w.spell,
+        "Twin",
+        json!({"abilities": [
+            {"id": "a", "name": "Small hit", "trigger": {"event": "played"}, "steps": [hit(1)]},
+            {"id": "b", "name": "Big hit", "trigger": {"event": "played"}, "steps": [hit(5)]}
+        ]}),
+    );
+    let mut g = w.game(&[(&twin, 2)], &[(&twin, 1)]);
+    let t = fetch(&mut g, 0, &twin, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    let c = g.state().choice.clone().expect("asked for the order");
+    assert_eq!(c.player, 0);
+    assert_eq!(
+        c.labels,
+        vec!["Small hit (Twin)".to_string(), "Big hit (Twin)".to_string()]
+    );
+    // The small hit resolves last: the big one first (20 -> 15 -> 14).
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert!(g.state().choice.is_none(), "one left: nothing more to ask");
+    let changes: Vec<i64> = g
+        .state()
+        .log
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ResourceChanged { player: 1, to, .. } => Some(*to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changes, vec![15, 14]);
+
+    // Off (the default): no question, card order.
+    rules.turn.order_triggers = false;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let mut g = w.game(&[(&twin, 1)], &[(&twin, 1)]);
+    let t = fetch(&mut g, 0, &twin, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(res(&g, 1, &w.life), 14);
+}

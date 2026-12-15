@@ -172,6 +172,18 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
               Tapped cards untap when their controller's turn starts
             </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!rules.turn.orderTriggers}
+                disabled={disabled}
+                onChange={(e) => {
+                  const { orderTriggers: _, ...rest } = rules.turn;
+                  set({ turn: e.target.checked ? { ...rest, orderTriggers: true } : rest });
+                }}
+              />
+              When several of a player's abilities trigger at once, that player picks the order they resolve in
+            </label>
           </fieldset>
 
           <fieldset>

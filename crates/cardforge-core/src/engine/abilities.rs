@@ -85,6 +85,9 @@ impl Runner<'_> {
                 continue;
             }
             if !self.s.pending_triggers.is_empty() {
+                if self.ask_trigger_order() {
+                    return;
+                }
                 let e = self.s.pending_triggers.remove(0);
                 self.s.building = Some(e);
                 continue;
@@ -810,6 +813,60 @@ impl Runner<'_> {
         }
     }
 
+    /// With "players order their triggers": when the next abilities waiting
+    /// to go on the stack are several of one player's, that player picks the
+    /// one to resolve last of them (it goes on the stack first). True when a
+    /// choice was asked.
+    fn ask_trigger_order(&mut self) -> bool {
+        if !self.def.rules.turn.order_triggers {
+            return false;
+        }
+        let Some(player) = self.s.pending_triggers.first().map(|e| e.controller) else {
+            return false;
+        };
+        let group: Vec<StackEntry> = self
+            .s
+            .pending_triggers
+            .iter()
+            .take_while(|e| e.controller == player)
+            .cloned()
+            .collect();
+        let labels: Vec<String> = group
+            .iter()
+            .map(|e| {
+                let card = e
+                    .source
+                    .and_then(|s| self.s.instances.get(&s))
+                    .map(|i| self.def.card_name(&i.card_id));
+                let name = self.ability_name(e);
+                match card {
+                    Some(c) if !name.contains(&c) => format!("{name} ({c})"),
+                    _ => name,
+                }
+            })
+            .collect();
+        // Nothing to decide when they are all the same.
+        if labels.len() < 2 || labels.iter().all(|l| *l == labels[0]) {
+            return false;
+        }
+        let prompt = format!(
+            "{} abilities triggered at once. Pick the one that resolves last of them (it goes on the stack first).",
+            labels.len()
+        );
+        self.s.choice = Some(PendingChoice {
+            player,
+            prompt: prompt.clone(),
+            options: vec![],
+            min: 1,
+            max: 1,
+            key: super::ORDER_KEY.into(),
+            labels,
+            see: false,
+        });
+        self.emit(Event::ChoiceRequested { player, prompt });
+        true
+    }
+
     pub(crate) fn ability_name(&self, e: &StackEntry) -> String {
         if !e.ability.name.is_empty() {
             return e.ability.name.clone();
@@ -864,6 +921,17 @@ impl Runner<'_> {
             if c.key == super::MULLIGAN_KEY {
                 let _ = label;
                 self.answer_mulligan(*i);
+                return Ok(());
+            }
+            if c.key == super::ORDER_KEY {
+                if *i < self.s.pending_triggers.len() {
+                    let e = self.s.pending_triggers.remove(*i);
+                    self.note(format!(
+                        "Player {} puts {label} on the stack first.",
+                        c.player + 1
+                    ));
+                    self.s.building = Some(e);
+                }
                 return Ok(());
             }
             let Some(mut b) = self.s.building.take() else {

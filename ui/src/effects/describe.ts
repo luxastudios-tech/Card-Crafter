@@ -365,6 +365,16 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `${p.mode === "untap" ? "untap" : "tap"} ${t}`;
     case "cardforge.turn-face":
       return `turn ${t} face ${p.side === "up" ? "up" : "down"}`;
+    case "cardforge.extra-turn": {
+      const n = Number(p.count ?? 1);
+      const what = n === 1 ? "an extra turn" : `${n} extra turns`;
+      return playerVerb(t, `take ${what} after this one`, `takes ${what} after this one`);
+    }
+    case "cardforge.extra-phase": {
+      const n = Number(p.count ?? 1);
+      const what = `${n === 1 ? "an extra" : `${n} extra`} ${phaseName(snap, String(p.phase ?? ""))} ${n === 1 ? "phase" : "phases"}`;
+      return `after this phase, have ${what}`;
+    }
     case "cardforge.go-to-phase":
       return p.phase ? `go to the ${phaseName(snap, String(p.phase))} phase` : "end the turn";
     case "cardforge.negate": {

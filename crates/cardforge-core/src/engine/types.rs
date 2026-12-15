@@ -389,6 +389,15 @@ pub struct MatchState {
     /// every ability waiting to resolve has resolved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goto: Option<GoTo>,
+    /// Extra turns to take, in order, before turns pass on as usual.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_turns: Vec<usize>,
+    /// Extra phases (indexes) to run after the current phase, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extra_phases: Vec<usize>,
+    /// After extra phases: the phase the turn goes on with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_return: Option<usize>,
     /// With responses on: who may respond now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
@@ -446,6 +455,9 @@ impl MatchState {
             next_turn,
             scratch,
             goto,
+            extra_turns,
+            extra_phases,
+            phase_return,
             priority,
             resume,
             phase_window,
@@ -478,6 +490,9 @@ impl MatchState {
             next_turn: *next_turn,
             scratch: scratch.clone(),
             goto: goto.clone(),
+            extra_turns: extra_turns.clone(),
+            extra_phases: extra_phases.clone(),
+            phase_return: *phase_return,
             priority: priority.clone(),
             resume: *resume,
             phase_window: *phase_window,

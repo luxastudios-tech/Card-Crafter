@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Thirty-two official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -153,6 +153,8 @@ Thirty-two official effects, each described by the same kind of manifest a custo
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
+| `cardforge.extra-turn` | Target players take an extra turn (or `count` turns) after this one. Extra turns are taken in the order they were given, before turns pass on as usual; a player who has left the match is skipped |
+| `cardforge.extra-phase` | After the current phase, the turn has an extra copy of a `phase` (`count` times), such as a second combat or main phase, and then goes on from where it was. The extra phase starts like the phase itself (its "phase starts" abilities, draws, resource generation and response window). "Go to a phase" and the end of the turn drop extra phases still waiting |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
@@ -303,6 +305,8 @@ How an element cost is paid is set per card type, with a default for the whole g
 **Materials:** a summoning requirement can say "give up cards as materials": a count and a filter (default: cards in play; a zone such as the hand works too), and where they go (default: the discard zone). This covers tributes (give up 2 Units), fusions (a Fire Unit and a Water Unit, as two conditions in an "all of" group), and rituals (a card from your hand plus a cost). The player picks the cards (`materials` on the play command; "Materials" in the card details at the table); with no pick, the first matching cards are used. Several material conditions never share a card. The computer player lets the match pick.
 
 **Evolution:** a summoning requirement can say "place on a card" (with a filter, such as a specific card). The player names the card with `onto`; the new card takes its place, the old one goes under it, and what was attached to the old card moves to the new one. Attached cards do not count as cards in their zone and move with their card; when it leaves play they come off.
+
+**Ordering triggers:** with "players pick the order of their triggers" (Rules > Turns, `turn.orderTriggers`), when several of one player's abilities trigger at once and are not all the same, that player picks the one that resolves last of them (it goes on the stack first), then the next, until one is left. Off (the default), they go on the stack in card order, and each player's in turn order starting with the active player.
 
 ## Hidden information
 
