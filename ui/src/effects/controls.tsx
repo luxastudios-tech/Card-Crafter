@@ -1,6 +1,6 @@
 // Small pickers shared by the condition editor and the ability editor.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../api/client";
+import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
 import { ANY_ELEMENT } from "../api/types";
 import { SOURCE_LABELS } from "./library";
@@ -183,24 +183,43 @@ export function DurationInput({ label, value, onChange, disabled }: { label: str
   );
 }
 
-// One request at a time: every picker that mounts while a fetch is running
-// shares it, and the next mount asks again so new and renamed cards show up.
+// One request at a time: every picker that asks while a fetch is running
+// shares it, and later asks start a new one so new and renamed cards show up.
 let cardsInFlight: Promise<Card[]> | null = null;
 function fetchProjectCards(): Promise<Card[]> {
-  cardsInFlight ??= Promise.resolve()
+  if (cardsInFlight) return cardsInFlight;
+  const p: Promise<Card[]> = Promise.resolve()
     .then(() => api.listCards({}))
     .then((list) => list ?? [])
     .catch(() => [] as Card[])
     .finally(() => {
-      cardsInFlight = null;
+      if (cardsInFlight === p) cardsInFlight = null;
     });
-  return cardsInFlight;
+  cardsInFlight = p;
+  return p;
 }
+// A request that started before a change may answer with the old list.
+onCardsChanged(() => {
+  cardsInFlight = null;
+});
 
-/** The project's cards as they are now: fetched on mount, and again on refresh(). */
+/**
+ * The project's cards as they are now. Read on mount, again whenever a card is
+ * saved, duplicated, deleted or imported anywhere in the app, when the window
+ * regains focus, and on refresh().
+ */
 export function useProjectCards(): { cards: Card[]; refresh: () => void } {
   const [cards, setCards] = useState<Card[]>([]);
   const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => {
+    window.addEventListener("focus", refresh);
+    const off = onCardsChanged(refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      off();
+    };
+  }, [refresh]);
   useEffect(() => {
     let live = true;
     void fetchProjectCards().then((c) => live && setCards(c));
@@ -208,7 +227,6 @@ export function useProjectCards(): { cards: Card[]; refresh: () => void } {
       live = false;
     };
   }, [tick]);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
   return { cards, refresh };
 }
 

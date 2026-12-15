@@ -12,6 +12,7 @@ vi.mock("./api/client", async (orig) => {
   return { ...actual, api: mockApi };
 });
 
+import { cardsChanged } from "./api/client";
 import { AbilityListEditor } from "./effects/AbilityEditor";
 import { describeAbility } from "./effects/describe";
 import { reloadEffectLibrary } from "./effects/library";
@@ -215,6 +216,20 @@ describe("editor feedback fixes", () => {
     await user.selectOptions(within(choose).getByLabelText("Card"), "my-dragon");
     expect(value[0].targets?.[0].filter).toEqual({ owner: "self", zone: "hand", cardId: "my-dragon" });
     expect(screen.getByLabelText("Ability preview")).toHaveTextContent("My Custom Dragon");
+  });
+
+  it("updates the card list live when a card is saved elsewhere", async () => {
+    const user = userEvent.setup();
+    const start: Ability = { ...example, targets: [{ key: "target1", kind: "card", filter: { owner: "self" }, count: { min: 1, max: 1 }, chooser: "controller" }] };
+    mockApi.listCards.mockResolvedValue(demoCards());
+    render(<Harness initial={[start]} onValue={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const choose = screen.getByRole("group", { name: "Choose" });
+    await within(choose).findByRole("option", { name: demoCards()[0].name });
+    expect(within(choose).queryByRole("option", { name: "Brand New Card" })).toBeNull();
+    mockApi.listCards.mockResolvedValue([...demoCards(), { ...demoCards()[0], id: "new", name: "Brand New Card" }]);
+    cardsChanged();
+    expect(await within(choose).findByRole("option", { name: "Brand New Card" })).toBeInTheDocument();
   });
 
   it("copies an ability from another card", async () => {
