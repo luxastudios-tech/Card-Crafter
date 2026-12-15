@@ -8,6 +8,7 @@ import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/moda
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
+import { termFor } from "../table/terms";
 
 const PAGE_SIZE = 100;
 type View = "list" | "grid";
@@ -44,6 +45,7 @@ export function Cards() {
   const [typeId, setTypeId] = useState("");
   const [elementId, setElementId] = useState("");
   const [rarityId, setRarityId] = useState("");
+  const [setId, setSetId] = useState("");
   const [keywordId, setKeywordId] = useState("");
   const [filterField, setFilterField] = useState("");
   const [filterOp, setFilterOp] = useState<FilterOp>("atLeast");
@@ -65,6 +67,7 @@ export function Cards() {
     if (typeId) q.cardTypeIds = [typeId];
     if (elementId) q.elementIds = [elementId];
     if (rarityId) q.rarityIds = [rarityId];
+    if (setId) q.setIds = [setId];
     if (keywordId) q.keywordIds = [keywordId];
     if (filterField) {
       const needsValue = filterOp !== "isEmpty" && filterOp !== "notEmpty";
@@ -74,7 +77,7 @@ export function Cards() {
       }
     }
     return q;
-  }, [debouncedSearch, typeId, elementId, rarityId, keywordId, filterField, filterOp, filterValue, sortBy, descending, offset]);
+  }, [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, filterField, filterOp, filterValue, sortBy, descending, offset]);
 
   const loadSetup = useCallback(async () => {
     const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
@@ -99,7 +102,7 @@ export function Cards() {
   }, [project, query, version]);
 
   // Any change to the filters goes back to the first page.
-  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, keywordId, filterField, filterOp, filterValue, sortBy, descending]);
+  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, filterField, filterOp, filterValue, sortBy, descending]);
 
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
@@ -114,7 +117,7 @@ export function Cards() {
     setSelected(next);
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
-  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || keywordId || query.fieldFilters);
+  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || query.fieldFilters);
 
   async function duplicateSelected() {
     try {
@@ -183,6 +186,9 @@ export function Cards() {
           <Select label="Card type" value={typeId} onChange={setTypeId} items={snap?.cardTypes} all="All types" />
           <Select label="Element" value={elementId} onChange={setElementId} items={snap?.elements} all="Any element" />
           <Select label="Rarity" value={rarityId} onChange={setRarityId} items={snap?.rarities} all="Any rarity" />
+          {!!snap?.cardSets?.length && (
+            <Select label={termFor(snap.rules.terms, "cardSet")} value={setId} onChange={setSetId} items={snap.cardSets} all={`Any ${termFor(snap.rules.terms, "cardSet").toLowerCase()}`} />
+          )}
           <Select label="Keyword" value={keywordId} onChange={setKeywordId} items={snap?.keywords} all="Any keyword" />
         </div>
         <div className="row wrap">

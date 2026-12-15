@@ -95,6 +95,7 @@ pub fn counts(setup: &Value, cards: &Value, assets: u64, effects: u64) -> Value 
         "templates",
         "visualEffects",
         "aiOpponents",
+        "cardSets",
     ] {
         c.insert(k, 0);
     }
@@ -109,6 +110,7 @@ pub fn counts(setup: &Value, cards: &Value, assets: u64, effects: u64) -> Value 
             "template" => "templates",
             "visualEffect" => "visualEffects",
             "aiOpponent" => "aiOpponents",
+            "cardSet" => "cardSets",
             other => panic!("{other}"),
         };
         *c.get_mut(k).unwrap() += 1;

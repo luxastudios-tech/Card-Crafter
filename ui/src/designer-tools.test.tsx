@@ -182,6 +182,31 @@ describe("genre frame styles", () => {
   });
 });
 
+describe("token frame style", () => {
+  it("is offered, shows a TOKEN banner and stats, and leaves out cost and rarity", () => {
+    expect(FRAME_STYLES.some((fs) => fs.id === "token" && fs.label === "Token")).toBe(true);
+    const comps = starterLayout(unit, 750, 1050, "token");
+    expect(comps.find((c) => c.name === "Token banner")?.text).toBe("Token");
+    expect(comps.some((c) => c.kind === "image")).toBe(true);
+    expect(comps.some((c) => c.field === "name")).toBe(true);
+    expect(comps.some((c) => c.field === "attack")).toBe(true);
+    expect(comps.some((c) => c.kind === "cost")).toBe(false);
+    expect(comps.some((c) => c.fill?.type === "rarity")).toBe(false);
+    for (const [w, h] of [[750, 1050], [525, 750]]) {
+      for (const c of starterLayout(unit, w, h, "token")) {
+        expect(c.x).toBeGreaterThanOrEqual(0);
+        expect(c.x + c.w, c.name).toBeLessThanOrEqual(w + 1);
+        expect(c.y + c.h, c.name).toBeLessThanOrEqual(h + 1);
+      }
+    }
+    const tpl = { ...emptyTemplate(750, 1050), components: comps };
+    const { container, unmount } = render(<CardSvg template={tpl} card={cards.find((c) => c.name === "Tide Warden")!} ctx={ctx} />);
+    expect(container.textContent).toContain("TOKEN");
+    expect(container.textContent).toContain("Tide Warden");
+    unmount();
+  });
+});
+
 describe("arranging layers", () => {
   it("aligns to a box and spaces evenly", () => {
     const list = [box("a", 0, 0), box("b", 50, 20, 20), box("c", 200, 5)];

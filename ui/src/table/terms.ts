@@ -2,11 +2,17 @@
 // table and the test bench.
 import type { GameTerms } from "../api/types";
 
-const DEFAULTS: Required<GameTerms> = { tapped: "Tapped", untapped: "Untapped", faceDown: "Face down", faceUp: "Face up" };
+const DEFAULTS: Required<GameTerms> = { tapped: "Tapped", untapped: "Untapped", faceDown: "Face down", faceUp: "Face up", cardSet: "Set" };
 
 /** The word a game uses for a card state. */
 export function termFor(terms: GameTerms | undefined, key: keyof GameTerms): string {
   return terms?.[key]?.trim() || DEFAULTS[key];
+}
+
+/** What the game calls a set of cards, in the plural ("Sets", "Expansions"). */
+export function setsWord(terms: GameTerms | undefined): string {
+  const w = termFor(terms, "cardSet");
+  return /s$/i.test(w) ? w : `${w}s`;
 }
 
 /** The same word in lower case unless the game set its own (kept as written). */
