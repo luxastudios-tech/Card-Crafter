@@ -106,6 +106,7 @@ fn deck(card: &str, n: usize) -> Vec<String> {
 
 fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
     MatchSetup {
+        secondary: vec![],
         seed: 7,
         decks: vec![a, b],
         first_player: Some(0),
@@ -287,6 +288,7 @@ fn board_state_and_combined_requirements() {
     let mut g = Game::new(
         f.def(),
         MatchSetup {
+            secondary: vec![],
             seed: 3,
             decks: vec![a, deck(TIDE_WARDEN, 10)],
             first_player: Some(0),
@@ -352,6 +354,7 @@ fn elemental_requirement_counts_elements() {
     let mut g = Game::new(
         f.def(),
         MatchSetup {
+            secondary: vec![],
             seed: 1,
             decks: vec![a, deck(TIDE_WARDEN, 10)],
             first_player: Some(0),
@@ -800,6 +803,7 @@ fn same_seed_and_commands_replay_exactly() {
     let mut a = deck(EMBER_SCOUT, 6);
     a.extend(deck(TIDE_WARDEN, 6));
     let s = MatchSetup {
+        secondary: vec![],
         seed: 99,
         decks: vec![a.clone(), a.clone()],
         first_player: None,
@@ -861,6 +865,7 @@ fn match_setup_is_checked() {
     let err = Game::new(
         def.clone(),
         MatchSetup {
+            secondary: vec![],
             seed: 1,
             decks: vec![deck(EMBER_SCOUT, 3)],
             first_player: None,
@@ -936,6 +941,7 @@ fn games_without_phases_or_resources_still_run() {
     let mut g = Game::new(
         def,
         MatchSetup {
+            secondary: vec![],
             seed: 5,
             decks: vec![deck(&card.id, 4)],
             first_player: None,
@@ -1103,6 +1109,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         conflicts: vec![],
     };
     let setup = BenchSetup {
+        secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
         seed: Some(11),
         first_player: Some(0),
@@ -1145,6 +1152,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
             &f.project,
             &reg,
             BenchSetup {
+                secondary: vec![],
                 decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
                 seed: Some(11),
                 first_player: Some(0),
@@ -1176,6 +1184,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         conflicts: vec![],
     };
     let setup = BenchSetup {
+        secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
         seed: Some(7),
         first_player: Some(0),
@@ -1249,6 +1258,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         &f.project,
         &reg,
         BenchSetup {
+            secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(7),
             first_player: Some(0),
@@ -1342,6 +1352,7 @@ fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
         &f.project,
         &reg,
         BenchSetup {
+            secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(3),
             first_player: Some(0),
@@ -1733,6 +1744,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
         &f.project,
         &reg,
         BenchSetup {
+            secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(5),
             first_player: Some(1),
@@ -1885,6 +1897,7 @@ fn the_table_match_is_saved_and_resumes() {
         &f.project,
         &reg,
         BenchSetup {
+            secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(3),
             first_player: Some(0),

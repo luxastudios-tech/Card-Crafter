@@ -8,7 +8,8 @@ use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::player::{
-    InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck, PlayerDeckImport,
+    InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
+    PlayerDeckImport, PlayerProfile,
 };
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
@@ -260,6 +261,24 @@ pub fn open_pack(
             .library
             .open_packs(game, p, &pack_id, count.unwrap_or(1))
     })
+}
+
+// ---------------------------------------------------------------- profile
+
+#[tauri::command]
+pub fn get_profile(state: State<'_, PlayerState>) -> Cmd<PlayerProfile> {
+    state.with_game(|game, p| state.library.profile(game, p))
+}
+
+#[tauri::command]
+pub fn save_profile(state: State<'_, PlayerState>, profile: PlayerProfile) -> Cmd<PlayerProfile> {
+    state.with_game(|game, p| state.library.save_profile(game, p, &profile))
+}
+
+/// Close CardForge Player (a front end's Quit button).
+#[tauri::command]
+pub fn quit_player(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 // ---------------------------------------------------------- the game table

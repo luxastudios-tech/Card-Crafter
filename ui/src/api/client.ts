@@ -28,6 +28,7 @@ import type {
   UpdateReport,
   Deck,
   DeckEntry,
+  DeckKind,
   DeckImport,
   DeckInput,
   DeckReport,
@@ -92,7 +93,50 @@ export function errorMessage(e: unknown): string {
   return String(e);
 }
 
-const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
+// Commands after which the project's card list may differ: card edits, and
+// anything that opens, replaces or adds content to a project.
+const CHANGES_CARDS = new Set([
+  "save_card",
+  "duplicate_cards",
+  "bulk_edit_cards",
+  "trash_cards",
+  "restore_cards",
+  "delete_cards_forever",
+  "empty_card_trash",
+  "import_cards",
+  "apply_template_version",
+  "create_project",
+  "create_project_from_addon",
+  "open_project",
+  "close_project",
+  "restore_backup",
+  "add_demo_content",
+  "remove_demo_content",
+  "update_demo_content",
+  "import_ruleset",
+  "install_addon",
+  "update_addon",
+  "remove_addon",
+]);
+
+const cardListeners = new Set<() => void>();
+/** Runs `fn` whenever the project's cards may have changed. Returns an unsubscribe function. */
+export function onCardsChanged(fn: () => void): () => void {
+  cardListeners.add(fn);
+  return () => {
+    cardListeners.delete(fn);
+  };
+}
+/** Tells every card list to read the cards again. */
+export function cardsChanged(): void {
+  for (const fn of [...cardListeners]) fn();
+}
+
+const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+  const result = await invoke<T>(cmd, args);
+  if (CHANGES_CARDS.has(cmd)) cardsChanged();
+  return result;
+};
 
 export const api = {
   getAppInfo: () => call<AppInfo>("get_app_info"),
@@ -154,7 +198,7 @@ export const api = {
   duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
-  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null }),
+  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),

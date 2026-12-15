@@ -61,6 +61,7 @@ fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
         description: String::new(),
         cards,
         leader_id: None,
+        kind: Default::default(),
     }
 }
 
@@ -479,6 +480,7 @@ fn deck_files_round_trip_and_match_by_name() {
                 count: 1,
             },
         ],
+        kind: Default::default(),
         leader: Some(DeckFileEntry {
             card_id: None,
             key: None,

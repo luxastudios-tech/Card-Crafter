@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Card, DeckEntry, DeckReport, SetupSnapshot } from "../api/types";
+import type { Card, DeckEntry, DeckKind, DeckReport, SetupSnapshot } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
@@ -17,6 +17,8 @@ interface Draft {
   cards: DeckEntry[];
   /** The deck's leader (games with a leader rule). */
   leaderId: string | null;
+  /** Primary or secondary (games with a secondary deck rule). */
+  kind?: DeckKind;
 }
 
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
@@ -91,7 +93,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId });
+      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
       setDraft(null);
       await load();
     } catch (e) {
@@ -162,6 +164,8 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     </ul>
   );
 
+  const secondaryRule = snap.rules.deck.secondary;
+  const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
   const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
 
@@ -175,6 +179,15 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
             Deck name
             <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
+          {secondaryRule && (
+            <label>
+              Deck kind
+              <select value={draft.kind ?? "primary"} onChange={(e) => setDraft({ ...draft, kind: e.target.value as DeckKind })}>
+                <option value="primary">{kindLabel("primary")}</option>
+                <option value="secondary">{kindLabel("secondary")}</option>
+              </select>
+            </label>
+          )}
           <span className="muted">{size(draft.cards)} cards</span>
           {leaderRule && (
             <span className="row" aria-label={leaderLabel}>
@@ -266,19 +279,19 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
                   {d.name}
                 </button>
                 <span className="muted small">
-                  {size(d.cards)} cards{d.premade ? " · premade" : ""}
+                  {size(d.cards)} cards{secondaryRule ? ` · ${kindLabel(d.kind)}` : ""}{d.premade ? " · premade" : ""}
                   {d.missingCards > 0 ? ` · ${d.missingCards} cards no longer in the game` : ""}
                 </span>
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null })}>
+                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind })}>
                     Copy
                   </button>
                 )}
                 {canBuild && !d.premade && (
                   <>
-                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null })}>
+                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind })}>
                       Edit
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(d)}>

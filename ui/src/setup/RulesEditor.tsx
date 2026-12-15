@@ -12,6 +12,7 @@ import { RulesSection, RulesSections } from "./RulesSection";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
+import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -171,6 +172,18 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
             <label className="check">
               <input type="checkbox" checked={rules.turn.untapEachTurn ?? true} disabled={disabled} onChange={(e) => set({ turn: { ...rules.turn, untapEachTurn: e.target.checked } })} />
               Tapped cards untap when their controller's turn starts
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!rules.turn.orderTriggers}
+                disabled={disabled}
+                onChange={(e) => {
+                  const { orderTriggers: _, ...rest } = rules.turn;
+                  set({ turn: e.target.checked ? { ...rest, orderTriggers: true } : rest });
+                }}
+              />
+              When several of a player's abilities trigger at once, that player picks the order they resolve in
             </label>
           </fieldset>
 
@@ -625,6 +638,7 @@ export function rulesSummaries(rules: GameRules): Record<string, string> {
   if (rules.deck.maxCopies !== null && rules.deck.maxCopies !== undefined) deck.push(`up to ${rules.deck.maxCopies} ${rules.deck.maxCopies === 1 ? "copy" : "copies"} of a card`);
   if (rules.deck.custom?.length) deck.push(plural(rules.deck.custom.length, "custom rule"));
   if (rules.deck.leader) deck.push(`${rules.deck.leader.label.trim() || "Leader"} card`);
+  if (rules.deck.secondary) deck.push(`${rules.deck.secondary.label.trim() || "Secondary"} deck`);
   if (rules.packs?.enabled) deck.push("card packs");
   const checks = rules.stateChecks?.length ?? 0;
   const modes = Object.values(rules.resourceModes ?? {});
@@ -655,6 +669,7 @@ function tidyDeck(d: DeckRules): DeckRules {
   if (out.maxElements === null || out.maxElements === undefined) delete out.maxElements;
   if (!out.custom?.length) delete out.custom;
   if (!out.leader) delete out.leader;
+  if (!out.secondary) delete out.secondary;
   return out;
 }
 
@@ -885,6 +900,10 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
       <fieldset>
         <legend>Leader</legend>
         <LeaderEditor rules={rules} snap={snap} disabled={disabled} onChange={(leader) => change({ leader })} />
+      </fieldset>
+      <fieldset>
+        <legend>Second deck</legend>
+        <SecondaryDeckEditor rules={rules} snap={snap} disabled={disabled} onChange={(secondary) => change({ secondary })} />
       </fieldset>
     </>
   );

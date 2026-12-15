@@ -841,6 +841,27 @@ fn build_api(
                 None,
             ))
         }),
+        ("extraTurn", "cardforge.extra-turn", |lua, a| {
+            let mut p = Map::new();
+            if let Some(c) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("count".into(), lua.from_value(c.clone())?);
+            }
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
+        }),
+        ("extraPhase", "cardforge.extra-phase", |lua, a| {
+            let mut p = Map::new();
+            if let Some(v) = a.front().filter(|v| !v.is_nil()) {
+                p.insert("phase".into(), lua.from_value(v.clone())?);
+            }
+            if let Some(c) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("count".into(), lua.from_value(c.clone())?);
+            }
+            Ok((vec![], p, None))
+        }),
         ("reveal", "cardforge.reveal", |_, a| {
             Ok((cards(a)?, Map::new(), None))
         }),

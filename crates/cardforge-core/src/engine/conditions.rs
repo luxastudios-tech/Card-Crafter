@@ -21,6 +21,18 @@ pub struct Ctx<'a> {
     pub onto: Option<InstanceId>,
     /// The card a filter's "only if" condition is looking at.
     pub candidate: Option<InstanceId>,
+    /// Playing a card with material requirements: the cards on offer and
+    /// those used so far.
+    pub materials: Option<&'a std::cell::RefCell<Materials>>,
+}
+
+/// Materials for playing a card: what the player offered, and which of
+/// them requirements have used (with the zone each goes to).
+#[derive(Debug, Clone, Default)]
+pub struct Materials {
+    /// Offered cards; `None`: any matching cards, first found first.
+    pub offered: Option<Vec<InstanceId>>,
+    pub used: Vec<(InstanceId, String)>,
 }
 
 pub struct Eval<'a> {
@@ -188,11 +200,13 @@ impl Eval<'_> {
                 for c in conditions {
                     let mut p = pay.clone();
                     let (mut f, mut n) = (vec![], vec![]);
+                    let used = self.materials_used();
                     if self.eval(c, &mut p, &mut f, &mut n) {
                         *pay = p;
                         notes.extend(n);
                         return true;
                     }
+                    self.restore_materials(used);
                     branch_fails.push(f.join(" and "));
                 }
                 fail(
@@ -203,7 +217,10 @@ impl Eval<'_> {
             Condition::Not { condition } => {
                 let mut p = pay.clone();
                 let (mut f, mut n) = (vec![], vec![]);
-                if self.eval(condition, &mut p, &mut f, &mut n) {
+                let used = self.materials_used();
+                let held = self.eval(condition, &mut p, &mut f, &mut n);
+                self.restore_materials(used);
+                if held {
                     fail(
                         fails,
                         format!("must not be true: {}", self.describe(condition)),
@@ -394,6 +411,47 @@ impl Eval<'_> {
                     format!("must be placed on {}", self.describe_filter(filter)),
                 )
             }
+            Condition::Materials { filter, count, to } => {
+                let Some(cell) = self.ctx.materials else {
+                    return fail(fails, format!("needs {}", self.describe(c)));
+                };
+                let mut m = cell.borrow_mut();
+                let f = CardFilter {
+                    owner: FilterOwner::Mine,
+                    ..filter.clone()
+                };
+                let taken: Vec<InstanceId> = m.used.iter().map(|(i, _)| *i).collect();
+                let pool: Vec<InstanceId> = match &m.offered {
+                    Some(o) => o.clone(),
+                    None => self
+                        .s
+                        .zones
+                        .iter()
+                        .flat_map(|z| z.cards.iter().copied())
+                        .collect(),
+                };
+                let found: Vec<InstanceId> = pool
+                    .into_iter()
+                    .filter(|id| Some(*id) != self.ctx.this && !taken.contains(id))
+                    .filter(|id| {
+                        self.s
+                            .instances
+                            .get(id)
+                            .is_some_and(|i| self.matches(i, &f))
+                    })
+                    .take(*count as usize)
+                    .collect();
+                if found.len() < *count as usize {
+                    drop(m);
+                    return fail(
+                        fails,
+                        format!("needs {} (has {})", self.describe(c), found.len()),
+                    );
+                }
+                // An empty zone means the player's discard zone.
+                m.used.extend(found.into_iter().map(|i| (i, to.clone())));
+                true
+            }
             Condition::Custom {
                 description,
                 effect_id: None,
@@ -416,6 +474,16 @@ impl Eval<'_> {
                 ),
                 Err(e) => fail(fails, format!("{description}: {e}")),
             },
+        }
+    }
+
+    fn materials_used(&self) -> usize {
+        self.ctx.materials.map_or(0, |m| m.borrow().used.len())
+    }
+
+    fn restore_materials(&self, len: usize) {
+        if let Some(m) = self.ctx.materials {
+            m.borrow_mut().used.truncate(len);
         }
     }
 
@@ -680,6 +748,22 @@ impl Eval<'_> {
                 from, to, label, ..
             } => format!("{} to be \"{label}\" against {}", subj(from), subj(to)),
             Condition::PlaceOn { filter } => format!("placed on {}", self.describe_filter(filter)),
+            Condition::Materials { filter, count, to } => {
+                let f = CardFilter {
+                    owner: FilterOwner::Mine,
+                    ..filter.clone()
+                };
+                let to = if to.is_empty() {
+                    String::new()
+                } else {
+                    format!(", sent to {}", self.def.zone_name(to))
+                };
+                format!(
+                    "{count} material{} ({}){to}",
+                    if *count == 1 { "" } else { "s" },
+                    self.describe_filter(&f)
+                )
+            }
             Condition::Custom { description, .. } => description.clone(),
         }
     }

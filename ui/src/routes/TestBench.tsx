@@ -10,6 +10,7 @@ import type {
   BenchView,
   BenchTools,
   Card,
+  Condition,
   Deck,
   DeckEntry,
   DeckReport,
@@ -22,6 +23,7 @@ import type {
   OptionView,
   Position,
   ReplaySummary,
+  SecondaryDeckRule,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
@@ -46,9 +48,11 @@ interface SavedSetup {
   allowInvalid: boolean;
   /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
   computer: [SeatChoice, SeatChoice];
+  /** Saved secondary deck ids (games with a secondary deck rule); empty: none. */
+  secondaryIds: [string, string];
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -58,7 +62,8 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
-    return { deckIds: ids, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
+    const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
   } catch {
     return EMPTY_SETUP;
   }
@@ -91,6 +96,48 @@ export function optionLabel(o: OptionView): string {
 
 // ------------------------------------------------------------------ setup
 
+function Problems({ report }: { report: DeckReport }) {
+  return (
+    <ul className="plain-list small">
+      {report.problems.slice(0, 5).map((p, i) => (
+        <li key={i} className="danger-text">
+          {p.message}
+        </li>
+      ))}
+      {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
+    </ul>
+  );
+}
+
+/** A player's chosen secondary deck, when the game has a secondary deck rule and the deck still exists. */
+export function secondaryOf(id: string | undefined, decks: Deck[], snap: SetupSnapshot): Deck | undefined {
+  if (!snap.rules.deck.secondary || !id) return undefined;
+  return decks.find((d) => d.id === id && d.kind === "secondary");
+}
+
+/** Why a secondary deck can't go with a main deck: it is built for another leader. */
+export function secondaryMismatch(primary: Deck | undefined, second: Deck | undefined, snap: SetupSnapshot): string | null {
+  const rule = snap.rules.deck.leader;
+  if (!rule || !primary || !second?.leaderId || second.leaderId === primary.leaderId) return null;
+  return `"${second.name}" is built for another ${rule.label || "leader"} than this deck's.`;
+}
+
+/** Whether the secondary deck choices can start a match: a required rule needs one for each player, and each must fit its main deck's leader. */
+export function secondaryReady(ids: [string, string], decks: Deck[], snap: SetupSnapshot, primaryIds?: [string, string]): boolean {
+  const rule = snap.rules.deck.secondary;
+  if (rule?.required && !ids.every((id) => !!secondaryOf(id, decks, snap))) return false;
+  return !primaryIds || primaryIds.every((p, i) => !secondaryMismatch(decks.find((d) => d.id === p), secondaryOf(ids[i], decks, snap), snap));
+}
+
+/** Secondary decks to start a match with (empty when nobody brings one). */
+export function secondaryCards(ids: [string, string], decks: Deck[], cards: Card[], snap: SetupSnapshot): string[][] {
+  const out = ids.map((id) => {
+    const d = secondaryOf(id, decks, snap);
+    return d ? expand(d.cards, cards) : [];
+  });
+  return out.some((x) => x.length > 0) ? out : [];
+}
+
 export function DeckChoice({
   index,
   decks,
@@ -99,6 +146,7 @@ export function DeckChoice({
   onChange,
   cards,
   editLink = true,
+  secondary,
 }: {
   index: number;
   decks: Deck[];
@@ -107,17 +155,24 @@ export function DeckChoice({
   onChange: (id: string) => void;
   cards?: Map<string, Card>;
   editLink?: boolean;
+  /** Games with a secondary deck rule: the rule and the chosen secondary deck. */
+  secondary?: { rule: SecondaryDeckRule; value: string; onChange: (id: string) => void; snap: SetupSnapshot };
 }) {
-  const deck = decks.find((d) => d.id === value);
+  const snapForMismatch = secondary?.snap;
+  const rule = secondary?.rule;
+  const primaries = rule ? decks.filter((d) => d.kind !== "secondary") : decks;
+  const deck = primaries.find((d) => d.id === value);
   const report = deck ? reports[deck.id] : undefined;
+  const second = rule ? decks.find((d) => d.kind === "secondary" && d.id === secondary.value) : undefined;
+  const secondReport = second ? reports[second.id] : undefined;
   return (
     <div className="panel bench-deck" aria-label={`${playerName(index)} setup`}>
       <h3>{playerName(index)}</h3>
       <label>
-        Deck
+        {rule ? `${rule.primaryLabel || "Primary"} deck` : "Deck"}
         <select aria-label={`${playerName(index)} deck`} value={deck ? deck.id : ""} onChange={(e) => onChange(e.target.value)}>
           <option value="">Choose a deck…</option>
-          {decks.map((d) => (
+          {primaries.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name} ({deckSize(d)} cards){reports[d.id] && !reports[d.id].valid ? " – breaks the rules" : ""}
             </option>
@@ -141,15 +196,31 @@ export function DeckChoice({
         </p>
       )}
       {deck?.description && <p className="muted small">{deck.description}</p>}
-      {report && !report.valid && (
-        <ul className="plain-list small">
-          {report.problems.slice(0, 5).map((p, i) => (
-            <li key={i} className="danger-text">
-              {p.message}
-            </li>
-          ))}
-          {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
-        </ul>
+      {report && !report.valid && <Problems report={report} />}
+      {rule && secondary && (
+        <>
+          <label>
+            {rule.label || "Secondary"} deck
+            <select aria-label={`${playerName(index)} ${rule.label || "secondary"} deck`} value={second ? second.id : ""} onChange={(e) => secondary.onChange(e.target.value)}>
+              <option value="">{rule.required ? "Choose a deck…" : "None"}</option>
+              {decks
+                .filter((d) => d.kind === "secondary")
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({deckSize(d)} cards){reports[d.id] && !reports[d.id].valid ? " – breaks the rules" : ""}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {second && (
+            <p className="small">
+              {deckSize(second)} cards <DeckBadge report={secondReport} />
+            </p>
+          )}
+          {secondReport && !secondReport.valid && <Problems report={secondReport} />}
+          {!second && rule.required && <p className="small danger-text">This game needs a {rule.label || "secondary"} deck.</p>}
+          {snapForMismatch && secondaryMismatch(deck, second, snapForMismatch) && <p className="small danger-text">{secondaryMismatch(deck, second, snapForMismatch)}</p>}
+        </>
       )}
     </div>
   );
@@ -270,6 +341,15 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
   );
 }
 
+/** Whether a summoning condition gives up cards as materials anywhere inside it. */
+function hasMaterials(c: Condition | undefined): boolean {
+  if (!c) return false;
+  if (c.type === "materials") return true;
+  if (c.type === "all" || c.type === "any") return c.conditions.some(hasMaterials);
+  if (c.type === "not") return hasMaterials(c.condition);
+  return false;
+}
+
 export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
@@ -279,6 +359,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const [playZone, setPlayZone] = useState("");
   const [onto, setOnto] = useState("");
   const [payment, setPayment] = useState<number[]>([]);
+  const [materials, setMaterials] = useState<number[]>([]);
   const [moveZone, setMoveZone] = useState("");
   const [moveOwner, setMoveOwner] = useState(String(c.owner));
   const [position, setPosition] = useState<Position>("top");
@@ -288,6 +369,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
     setPlayZone("");
     setOnto("");
     setPayment([]);
+    setMaterials([]);
     setMoveZone("");
     setMoveOwner(String(c.owner));
     setField("");
@@ -305,11 +387,13 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   // A player's own view lists the cards they may reveal; the developer view allows any of theirs in play.
   const canReveal = c.faceDown && !c.hidden && (view.actions ? (view.actions.reveal ?? []).includes(c.instance) : view.reveal !== false && zone?.role === "play");
 
+  const usesMaterials = snap.requirements.some((r) => hasMaterials(r.data.condition));
+  const picked = materials.length > 0 ? { materials } : {};
   function play() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, ...picked }, c.controller);
   }
   function playFaceDown() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true, ...picked }, c.controller);
   }
   function setVal() {
     if (!field) return;
@@ -394,6 +478,27 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               </label>
             )}
           </div>
+          {usesMaterials && controllerCards.length > 0 && (
+            <details>
+              <summary className="small">Materials ({materials.length} picked)</summary>
+              <p className="muted small">Cards to give up for summoning requirements that use materials. Leave empty to let the match pick the first matching ones.</p>
+              <ul className="plain-list small">
+                {controllerCards.map((x) => (
+                  <li key={x.instance}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Use ${cardName(x)} (#${x.instance}) as a material`}
+                        checked={materials.includes(x.instance)}
+                        onChange={(e) => setMaterials(e.target.checked ? [...materials, x.instance] : materials.filter((p) => p !== x.instance))}
+                      />
+                      {cardName(x)} (#{x.instance})
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {controllerCards.length > 0 && (
             <details>
               <summary className="small">Pay with cards ({payment.length} picked)</summary>
@@ -914,8 +1019,9 @@ export function TestBench() {
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
-  const invalid = chosen.some((d) => d && reports[d.id] && !reports[d.id].valid);
-  const canStart = chosen.every((d) => d && deckSize(d) > 0) && (!invalid || setup.allowInvalid);
+  const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
+  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
+  const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
@@ -928,16 +1034,19 @@ export function TestBench() {
       const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
       if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
       const [a, b] = picked as [Deck, Deck];
-      const broken = [a, b].filter((d) => rs[d.id] && !rs[d.id].valid);
+      const s = await api.getSetup();
+      setSnap(s);
+      if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
+      const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
+      const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
-      const s = await api.getSetup();
-      setSnap(s);
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
@@ -1056,6 +1165,7 @@ export function TestBench() {
                 reports={reports}
                 value={setup.deckIds[i]}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
           </div>

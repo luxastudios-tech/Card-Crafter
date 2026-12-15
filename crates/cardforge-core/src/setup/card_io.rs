@@ -294,7 +294,12 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
                 (n.unwrap_or(id), r)
             })
             .collect();
-        for d in &mut ls.deck_rules {
+        for t in &mut ls.secondary_card_type_ids {
+            if let Some(n) = state.name_of(SetupKind::CardType, t) {
+                *t = n.to_string();
+            }
+        }
+        for d in ls.deck_rules.iter_mut().chain(&mut ls.secondary_deck_rules) {
             let f = &mut d.filter;
             for (slot, kind) in [
                 (&mut f.card_type_id, SetupKind::CardType),
@@ -696,7 +701,17 @@ impl Resolver<'_> {
                 }
             })
             .collect();
-        ls.deck_rules.retain_mut(|d| {
+        ls.secondary_card_type_ids = std::mem::take(&mut ls.secondary_card_type_ids)
+            .into_iter()
+            .filter_map(|t| match self.resolve(SetupKind::CardType, &t) {
+                Some(id) => Some(id),
+                None => {
+                    lost.push(named(SetupKind::CardType, &t));
+                    None
+                }
+            })
+            .collect();
+        let mut keep = |d: &mut DeckRule| -> bool {
             let f = &mut d.filter;
             for (slot, kind) in [
                 (&mut f.card_type_id, SetupKind::CardType),
@@ -715,7 +730,9 @@ impl Resolver<'_> {
                 }
             }
             true
-        });
+        };
+        ls.deck_rules.retain_mut(&mut keep);
+        ls.secondary_deck_rules.retain_mut(&mut keep);
         (serde_json::to_value(ls).unwrap_or_default(), lost)
     }
 

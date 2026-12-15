@@ -40,6 +40,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   poolAtLeast: "Have at least an amount in an element pool",
   elementRelation: "Element interaction",
   placeOn: "Place on a card (evolution)",
+  materials: "Give up cards as materials",
   custom: "Custom (described, optionally checked by an effect)",
 };
 
@@ -47,7 +48,7 @@ const TYPE_LABELS: Record<CondType, string> = {
 const MODE_TYPES: Record<"requirement" | "ability" | "match", CondType[]> = {
   /** Game rules checked for each player (win conditions): no card, nothing paid. */
   match: ["all", "any", "not", "resourceAtLeast", "cardCount", "turnOf", "phaseIs", "poolAtLeast", "custom"],
-  requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "custom"],
+  requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "materials", "custom"],
   ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "counters", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
 };
 
@@ -89,6 +90,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, label: "" };
     case "placeOn":
       return { type, filter: { zone } };
+    case "materials":
+      return { type, filter: { zone }, count: 2 };
     case "custom":
       return { type, description: "", effectId: null };
   }
@@ -307,6 +310,28 @@ export function ConditionEditor({
       body = (
         <>
           <p className="muted small">The card is played on top of a card matching this; that card goes under it and moves with it.</p>
+          <CardFilterEditor value={value.filter} snap={snap} disabled={disabled} allowSelf={false} onChange={(filter: CardFilter) => onChange({ ...value, filter })} />
+        </>
+      );
+      break;
+    case "materials":
+      body = (
+        <>
+          <p className="muted small">To play the card, its player gives up cards they control that match this (tribute, fusion and similar). They pick which; the match picks the first matching ones when they don't.</p>
+          <div className="row wrap">
+            <NumberInput label="How many" value={value.count} min={1} max={20} disabled={disabled} onChange={(v) => onChange({ ...value, count: v ?? 1 })} />
+            <label>
+              They go to
+              <select value={value.to ?? ""} disabled={disabled} onChange={(e) => onChange({ ...value, to: e.target.value || undefined })}>
+                <option value="">the discard zone</option>
+                {snap.rules.zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <CardFilterEditor value={value.filter} snap={snap} disabled={disabled} allowSelf={false} onChange={(filter: CardFilter) => onChange({ ...value, filter })} />
         </>
       );

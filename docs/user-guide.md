@@ -213,6 +213,7 @@ Requirements are built from blocks:
 | **Have at least** | Have at least 5 Health (nothing is paid) |
 | **Count cards in a zone** | Control at least 1 Unit; have exactly 0 cards in hand; at least 2 Fire cards in your discard pile |
 | **Place on a card** | Must be played on top of a "Pup" card (evolution) |
+| **Give up cards as materials** | Give up 2 Units you control (tribute or fusion); the player picks which in the card details, under Materials |
 | **All of these / Any of these / Not** | Combine blocks |
 | **Custom** | Described in words, or checked by a custom Lua condition effect |
 
@@ -473,6 +474,10 @@ Every ability is built from four blocks:
 
 Under the editor, a **plain-language preview** reads the ability back as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the card's rules text, which you can then reword.
 
+**Copy ability from…** (next to **Add ability**) reuses an ability you already built: pick any card that has abilities, then one of its abilities, and a copy is added here to edit freely. Its card list updates on its own whenever a card is saved, renamed, duplicated, deleted or imported.
+
+In **Choose**, the **Card** setting narrows a group to one specific card from your project, such as "summon a *Fire Drake* from your hand". Like every card list in the ability editor (including **Create a token**), it updates the moment a card is saved anywhere in the project, without closing the editor.
+
 ### Example: a burn spell
 
 To make "When played, deal 3 damage to an enemy Unit":
@@ -669,6 +674,10 @@ The canvas is the real game table, drawing a sample match with your own zones an
 
 Positions are percentages of a 16:9 table, so the design looks the same on any screen. Back in Rules > Table, choose **Designed layout** to use it.
 
+- **Frame image**: a zone can use an image as its frame, stretched or as a nine-slice frame whose corners keep their size (**Edge size** sets how much of the image is the edge).
+- **Turn bar, buttons and hands** (Rules > Table): colors for the turn bar, buttons and player info, an image for buttons, and a color or image behind each hand.
+- **Table looks**: extra table designs made in the Front End tab. Players pick one in the game's Settings screen.
+
 ---
 
 ## 16. Playing in Game Studio
@@ -765,6 +774,19 @@ CardForge Player is a small separate program for playing published games. It has
 - **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).
 
 A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
+
+### Designing what players see (Front End)
+
+The **Front End** tab on the left designs the screens players see in CardForge Player, from the home screen to the menus. Tick **Show this front end in CardForge Player** and save; until then the Player shows its standard screens.
+
+- **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings or quit.
+- **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
+- **Menu bar**: an optional bar of buttons shown on every screen that asks for it.
+- **Collection, profile and settings**: how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.
+- **Table looks**: extra table designs that players can choose between.
+- **Preview as player** runs the whole front end with a test profile, without leaving CardForge.
+
+The player's name, avatar, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).
 
 ---
 

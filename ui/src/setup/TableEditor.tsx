@@ -79,6 +79,17 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
             {color("Zone outline", "zoneBorderColor")}
             {color("Text color", "textColor")}
             {color("Highlight color", "accentColor")}
+          </div>
+          <div className="row wrap" role="group" aria-label="Turn bar, buttons and hands">
+            {color("Turn bar color", "barColor")}
+            {color("Button color", "buttonColor")}
+            {color("Button text color", "buttonTextColor")}
+            {image("Button image", theme.buttonAssetId, (buttonAssetId) => setTheme({ buttonAssetId }))}
+            {color("Player info color", "infoColor")}
+            {color("Hand backdrop color", "handColor")}
+            {image("Hand backdrop image", theme.handAssetId, (handAssetId) => setTheme({ handAssetId }))}
+          </div>
+          <div className="row wrap">
             <label>
               Font
               <input aria-label="Table font" placeholder="CardForge's font" maxLength={60} value={theme.fontFamily ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontFamily: e.target.value })} />

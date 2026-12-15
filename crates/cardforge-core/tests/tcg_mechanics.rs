@@ -169,6 +169,7 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                secondary: vec![],
                 seed: 3,
                 decks: vec![list(a), list(b)],
                 first_player: Some(0),
@@ -938,4 +939,502 @@ fn copying_an_ability_on_the_stack() {
     assert_eq!(res(&g, 0, &w.life), 18);
     assert_eq!(res(&g, 1, &w.life), 18);
     assert!(notes(&g).iter().any(|n| n.ends_with("was copied.")));
+}
+
+/// Add an "Extra" zone and a secondary deck rule to the test game.
+fn with_secondary(w: &World, extra: Value) -> GameRules {
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    let mut v = serde_json::to_value(&rules).unwrap();
+    let zones = v["zones"].as_array_mut().unwrap();
+    if !zones.iter().any(|z| z["id"] == "extra") {
+        zones.push(json!({"id": "extra", "name": "Extra", "role": "other", "visibility": "owner"}));
+    }
+    let mut rule = json!({
+        "primaryLabel": "Main", "label": "Extra", "zone": "extra",
+        "shuffle": false, "required": false, "minSize": 0, "maxSize": 5
+    });
+    for (k, x) in extra.as_object().unwrap() {
+        rule[k] = x.clone();
+    }
+    v["deck"]["secondary"] = rule;
+    rules = serde_json::from_value(v).unwrap();
+    setup::save_rules(&w.p, &rules).unwrap()
+}
+
+#[test]
+fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
+    let w = World::new();
+    with_secondary(&w, json!({"playable": true}));
+    let big = w.card(&w.unit, "Big", json!({"cost": {&w.mana: 3}, "health": 5}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![vec![big.clone(), big.clone()], vec![]],
+            seed: 3,
+            decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    assert_eq!(zone(&g, "extra", 0).cards.len(), 2);
+    assert_eq!(zone(&g, "extra", 1).cards.len(), 0);
+    assert_eq!(
+        zone(&g, "deck", 0).cards.len(),
+        3,
+        "not mixed into the main deck"
+    );
+    let b = zone(&g, "extra", 0).cards[0];
+    let view = g.view(Viewer::Player(0)).unwrap();
+    assert!(view.actions.unwrap().play.iter().any(|p| p.instance == b));
+    g.apply(0, Command::play(b, None)).unwrap();
+    assert_eq!(zone_of(&g, b), "field");
+    assert_eq!(res(&g, 0, &w.mana), 7, "paid like any card");
+
+    // Without "playable", only effects take cards out of it.
+    with_secondary(&w, json!({}));
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![vec![big.clone()]],
+            seed: 3,
+            decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    let b = zone(&g, "extra", 0).cards[0];
+    assert!(g.apply(0, Command::play(b, None)).is_err());
+}
+
+#[test]
+fn secondary_deck_rules_are_checked_and_validated() {
+    let w = World::new();
+    let big = w.card(&w.spell, "Big", json!({}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    with_secondary(
+        &w,
+        json!({"cardTypeIds": [w.spell], "onlyThere": true, "maxCopies": 1}),
+    );
+    let state = State::load(&w.p.db().conn()).unwrap();
+    let e = |id: &str, count: u32| cardforge_core::decks::DeckEntry {
+        card_id: id.into(),
+        count,
+    };
+    use cardforge_core::decks::{check_kind, DeckKind, ProblemKind};
+    let r = check_kind(&state, &[e(&big, 1)], None, DeckKind::Secondary);
+    assert!(r.valid, "{:?}", r.problems);
+    let r = check_kind(
+        &state,
+        &[e(&big, 2), e(&grunt, 1)],
+        None,
+        DeckKind::Secondary,
+    );
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Copies));
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Section));
+    let r = check_kind(&state, &[e(&big, 7)], None, DeckKind::Secondary);
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::TooMany));
+    // Spells only go in the secondary deck.
+    let r = check_kind(&state, &[e(&big, 1), e(&grunt, 1)], None, DeckKind::Primary);
+    assert!(r.problems.iter().any(|p| p.kind == ProblemKind::Section));
+
+    // The zone must be the player's own, and not the deck or hand.
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.deck.secondary.as_mut().unwrap().zone = "deck".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
+    rules.deck.secondary.as_mut().unwrap().zone = "nowhere".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
+    rules.deck.secondary.as_mut().unwrap().zone = "extra".into();
+    rules.deck.secondary.as_mut().unwrap().label = " ".into();
+    assert!(setup::save_rules(&w.p, &rules).is_err());
+}
+
+#[test]
+fn material_summons_give_up_chosen_cards() {
+    let w = World::new();
+    // Needs two Units in play as materials, sent to the grave.
+    let two = item(
+        &w.p,
+        SetupKind::Requirement,
+        "Two materials",
+        json!({"condition": {"type": "materials", "filter": {"cardTypeId": w.unit}, "count": 2}}),
+    );
+    let fusion_type = item(
+        &w.p,
+        SetupKind::CardType,
+        "Fusion",
+        json!({"fields": unit_fields(), "requirementIds": [two], "restrictions": {"playZones": ["field"]}}),
+    );
+    let fusion = w.card(&fusion_type, "Fusion", json!({"health": 9}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&fusion, 1), (&grunt, 4)], &[(&grunt, 1)]);
+    let f = fetch(&mut g, 0, &fusion, "hand");
+    let a = fetch(&mut g, 0, &grunt, "field");
+    // One material is not enough.
+    let err = g.apply(0, Command::play(f, None)).unwrap_err().to_string();
+    assert!(err.contains("2 materials"), "{err}");
+    let b = fetch(&mut g, 0, &grunt, "field");
+    let c = fetch(&mut g, 0, &grunt, "field");
+    // A chosen pick: exactly the cards given.
+    let pick = |m: Vec<InstanceId>| Command::PlayCard {
+        instance: f,
+        zone: None,
+        onto: None,
+        payment: vec![],
+        pool_payment: Default::default(),
+        face_down: false,
+        materials: m,
+    };
+    let err = g.apply(0, pick(vec![a, b, c])).unwrap_err().to_string();
+    assert!(err.contains("not needed"), "{err}");
+    g.apply(0, pick(vec![a, c])).unwrap();
+    assert_eq!(zone_of(&g, f), "field");
+    assert_eq!(zone_of(&g, a), "grave");
+    assert_eq!(zone_of(&g, c), "grave");
+    assert_eq!(zone_of(&g, b), "field", "the card not picked stays");
+}
+
+#[test]
+fn materials_pick_the_first_matching_cards_and_go_where_the_rule_says() {
+    let w = World::new();
+    // One Fire card from the hand, shuffled away into the deck (instead of
+    // the default, the grave), plus 1 Mana.
+    let req = item(
+        &w.p,
+        SetupKind::Requirement,
+        "A Fire card from hand",
+        json!({"condition": {"type": "all", "conditions": [
+            {"type": "materials", "filter": {"zone": "hand", "elementId": w.fire}, "count": 1, "to": "deck"},
+            {"type": "resourceCost", "resourceId": w.mana, "amount": 1}
+        ]}}),
+    );
+    let ty = item(
+        &w.p,
+        SetupKind::CardType,
+        "Ritual",
+        json!({"fields": unit_fields(), "requirementIds": [req], "restrictions": {"playZones": ["field"]}}),
+    );
+    let ritual = w.card(&ty, "Ritual", json!({"health": 3}));
+    let ember = w.card(&w.unit, "Ember", json!({"health": 1, "element": w.fire}));
+    let drip = w.card(&w.unit, "Drip", json!({"health": 1, "element": w.water}));
+    let mut g = w.game(&[(&ritual, 1), (&ember, 1), (&drip, 1)], &[(&drip, 1)]);
+    let r = fetch(&mut g, 0, &ritual, "hand");
+    let d = fetch(&mut g, 0, &drip, "hand");
+    assert!(
+        g.apply(0, Command::play(r, None)).is_err(),
+        "no Fire card in hand"
+    );
+    let e = fetch(&mut g, 0, &ember, "hand");
+    g.apply(0, Command::play(r, None)).unwrap();
+    assert_eq!(zone_of(&g, e), "deck");
+    assert_eq!(zone_of(&g, d), "hand");
+    assert_eq!(res(&g, 0, &w.mana), 9);
+
+    // "Use materials" is only a summoning requirement.
+    let bad = setup::save_item(
+        &w.p,
+        SetupKind::Keyword,
+        ItemInput {
+            id: None,
+            name: "Bad".into(),
+            data: json!({"behavior": [{"id": "x", "trigger": {"event": "played"},
+                "condition": {"type": "materials", "filter": {}, "count": 1},
+                "steps": [{"do": "effect", "effect": "cardforge.draw", "params": {"count": 1}}]}]}),
+        },
+    );
+    assert!(bad.is_err());
+}
+
+#[test]
+fn extra_turns_and_extra_phases() {
+    let w = World::new();
+    let again = w.card(
+        &w.spell,
+        "Again",
+        json!({"abilities": [
+            {"id": "t", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.extra-turn", "params": {"count": 1}, "target": "controller"}]}
+        ]}),
+    );
+    let more = w.card(
+        &w.spell,
+        "More",
+        json!({"abilities": [
+            {"id": "p", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.extra-phase", "params": {"phase": "main"}}]}
+        ]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&again, 1), (&more, 1), (&grunt, 5)], &[(&grunt, 5)]);
+    let a = fetch(&mut g, 0, &again, "hand");
+    g.apply(0, Command::play(a, None)).unwrap();
+    let turn = g.state().turn;
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().active_player, 0, "player 1 goes again");
+    assert_eq!(g.state().turn, turn + 1);
+    assert!(notes(&g).iter().any(|n| n.contains("takes an extra turn")));
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().active_player, 1, "then turns pass on as usual");
+    g.apply(1, Command::EndTurn).unwrap();
+
+    // An extra main phase after main, then on to the end phase.
+    let m = fetch(&mut g, 0, &more, "hand");
+    assert_eq!(g.state().phase, 0);
+    g.apply(0, Command::play(m, None)).unwrap();
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().phase, 0, "the extra main phase");
+    assert!(notes(&g).iter().any(|n| n.contains("extra Main phase")));
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().phase, 1, "back on track: the end phase");
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(g.state().active_player, 1);
+}
+
+#[test]
+fn players_can_order_abilities_that_trigger_together() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.turn.order_triggers = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let hit = |n: i64| json!({"do": "effect", "effect": "cardforge.damage", "params": {"amount": n, "resource": w.life}, "target": "opponent"});
+    let twin = w.card(
+        &w.spell,
+        "Twin",
+        json!({"abilities": [
+            {"id": "a", "name": "Small hit", "trigger": {"event": "played"}, "steps": [hit(1)]},
+            {"id": "b", "name": "Big hit", "trigger": {"event": "played"}, "steps": [hit(5)]}
+        ]}),
+    );
+    let mut g = w.game(&[(&twin, 2)], &[(&twin, 1)]);
+    let t = fetch(&mut g, 0, &twin, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    let c = g.state().choice.clone().expect("asked for the order");
+    assert_eq!(c.player, 0);
+    assert_eq!(
+        c.labels,
+        vec!["Small hit (Twin)".to_string(), "Big hit (Twin)".to_string()]
+    );
+    // The small hit resolves last: the big one first (20 -> 15 -> 14).
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert!(g.state().choice.is_none(), "one left: nothing more to ask");
+    let changes: Vec<i64> = g
+        .state()
+        .log
+        .iter()
+        .filter_map(|e| match &e.event {
+            Event::ResourceChanged { player: 1, to, .. } => Some(*to),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changes, vec![15, 14]);
+
+    // Off (the default): no question, card order.
+    rules.turn.order_triggers = false;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let mut g = w.game(&[(&twin, 1)], &[(&twin, 1)]);
+    let t = fetch(&mut g, 0, &twin, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(res(&g, 1, &w.life), 14);
+}
+
+#[test]
+fn you_may_inside_if_and_for_each_is_asked_while_resolving() {
+    let w = World::new();
+    let hit = |n: i64| json!({"do": "effect", "effect": "cardforge.damage", "params": {"amount": n, "resource": w.life}, "target": "opponent"});
+    let draw = json!({"do": "effect", "effect": "cardforge.draw", "params": {"count": 1}, "target": "controller"});
+    // Hit for 1; then, if the opponent still has 15+ life, you may draw.
+    let pondering = w.card(
+        &w.spell,
+        "Ponder",
+        json!({"abilities": [
+            {"id": "a", "name": "Ponder", "trigger": {"event": "played"}, "steps": [
+                hit(1),
+                {"do": "if", "condition": {"type": "resourceAtLeast", "resourceId": w.life, "amount": 0},
+                 "then": [{"do": "may", "key": "more", "prompt": "Draw a card?", "steps": [draw]}]}
+            ]}
+        ]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&pondering, 1), (&grunt, 5)], &[(&grunt, 5)]);
+    let p = fetch(&mut g, 0, &pondering, "hand");
+    let hand = zone(&g, "hand", 0).cards.len();
+    g.apply(0, Command::play(p, None)).unwrap();
+    let c = g.state().choice.clone().expect("asked while resolving");
+    assert!(c.prompt.contains("Draw a card?"), "{}", c.prompt);
+    assert_eq!(c.labels, vec!["Yes".to_string(), "No".to_string()]);
+    assert_eq!(res(&g, 1, &w.life), 20, "nothing happened yet");
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(res(&g, 1, &w.life), 19, "the hit happened once");
+    assert_eq!(
+        zone(&g, "hand", 0).cards.len(),
+        hand,
+        "played one, drew one"
+    );
+
+    // "Choose one" for each target: one answer per card.
+    let pick = w.card(
+        &w.spell,
+        "Pick",
+        json!({"abilities": [
+            {"id": "a", "name": "Pick", "trigger": {"event": "played"},
+             "targets": [{"key": "units", "kind": "card", "chooser": "all", "filter": {"zone": "field", "excludeSelf": true}}],
+             "steps": [{"do": "forEach", "target": "units", "steps": [
+                {"do": "chooseOne", "key": "how", "options": [
+                    {"label": "Tap it", "steps": [{"do": "effect", "effect": "cardforge.tap", "params": {"mode": "tap"}, "target": "each"}]},
+                    {"label": "Leave it", "steps": []}
+                ]}
+             ]}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&pick, 1), (&grunt, 2)], &[(&grunt, 1)]);
+    let a = fetch(&mut g, 0, &grunt, "field");
+    let b = fetch(&mut g, 0, &grunt, "field");
+    let k = fetch(&mut g, 0, &pick, "hand");
+    g.apply(0, Command::play(k, None)).unwrap();
+    assert!(g.state().choice.as_ref().unwrap().prompt.contains("Grunt"));
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert!(g.state().choice.is_none(), "{:?}", g.state().choice);
+    let tapped = |id| g.state().instances[&id].tapped;
+    assert!(tapped(a) != tapped(b), "one tapped, one left");
+}
+
+#[test]
+fn abilities_trigger_on_dealing_and_being_dealt_damage() {
+    let w = World::new();
+    let zap = zap(&w, 2);
+    // When dealt damage: its controller's opponent (the attacker's side) loses 1 Life.
+    let thorns = ability_card(
+        &w,
+        &w.unit,
+        "Thorns",
+        json!({"health": 9}),
+        json!([{"id": "t", "trigger": {"event": "damaged"},
+               "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 1, "resource": w.life}, "target": "opponent"}]}]),
+    );
+    // Whenever one of your cards deals damage to a card: gain 1 Mana.
+    let fan = ability_card(
+        &w,
+        &w.unit,
+        "Fan",
+        json!({"health": 1}),
+        json!([{"id": "f", "trigger": {"event": "dealsDamage", "source": {"who": "mine"}, "to": "cards"},
+               "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "params": {"amount": 1, "resource": w.mana}, "target": "controller"}]}]),
+    );
+    let mut g = w.game(&[(&zap, 2), (&fan, 1)], &[(&thorns, 1)]);
+    let t = fetch(&mut g, 1, &thorns, "field");
+    fetch(&mut g, 0, &fan, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(num(&g, t, "health"), 7);
+    assert_eq!(res(&g, 0, &w.life), 19, "Thorns struck back");
+    assert_eq!(
+        res(&g, 0, &w.mana),
+        10,
+        "paid 1 for Zap, got 1 back from Fan"
+    );
+    assert!(g
+        .state()
+        .log
+        .iter()
+        .any(|e| matches!(&e.event, Event::Damaged { amount: 2, .. })));
+    let text: Vec<String> = g
+        .view(Viewer::Player(0))
+        .unwrap()
+        .log
+        .iter()
+        .map(|l| l.text.clone())
+        .collect();
+    assert!(
+        text.iter()
+            .any(|t| t.contains("Zap dealt 2 damage to Thorns")),
+        "{text:?}"
+    );
+}
+
+#[test]
+fn a_leader_can_set_main_and_secondary_deck_rules() {
+    let w = World::new();
+    let big = w.card(&w.spell, "Big", json!({}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut rules = with_secondary(&w, json!({"cardTypeIds": [w.spell], "maxSize": 5}));
+    rules.deck.leader =
+        Some(serde_json::from_value(json!({"label": "Hero", "leaderStats": true})).unwrap());
+    rules.deck.min_size = 0;
+    rules.deck.max_size = Some(40);
+    setup::save_rules(&w.p, &rules).unwrap();
+    // This hero: main decks of exactly 3, secondary decks of Units only,
+    // at most 2 cards, and at least 1 Grunt.
+    let hero = w.card(
+        &w.unit,
+        "Hero",
+        json!({"health": 5, "$leader": {
+            "deckMinSize": 3, "deckMaxSize": 3,
+            "secondaryMaxSize": 2,
+            "secondaryCardTypeIds": [w.unit],
+            "secondaryDeckRules": [{"name": "Grunts", "filter": {"cardTypeId": w.unit}, "min": 1}]
+        }}),
+    );
+    let state = State::load(&w.p.db().conn()).unwrap();
+    let e = |id: &str, count: u32| cardforge_core::decks::DeckEntry {
+        card_id: id.into(),
+        count,
+    };
+    use cardforge_core::decks::{check_kind, DeckKind, ProblemKind};
+    let main = check_kind(&state, &[e(&grunt, 4)], Some(&hero), DeckKind::Primary);
+    assert!(
+        main.problems.iter().any(|p| p.kind == ProblemKind::TooMany),
+        "{:?}",
+        main.problems
+    );
+    let main = check_kind(&state, &[e(&grunt, 3)], Some(&hero), DeckKind::Primary);
+    assert!(main.valid, "{:?}", main.problems);
+    // Without the hero: the game's own sizes.
+    let other = check_kind(&state, &[e(&grunt, 4)], None, DeckKind::Primary);
+    assert!(!other
+        .problems
+        .iter()
+        .any(|p| p.kind == ProblemKind::TooMany));
+
+    // Secondary: Units allowed (Spells not), at most 2, at least 1 Grunt.
+    let side = check_kind(&state, &[e(&grunt, 2)], Some(&hero), DeckKind::Secondary);
+    assert!(side.valid, "{:?}", side.problems);
+    let side = check_kind(
+        &state,
+        &[e(&big, 1), e(&grunt, 2)],
+        Some(&hero),
+        DeckKind::Secondary,
+    );
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::Section));
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::TooMany));
+    let side = check_kind(&state, &[], Some(&hero), DeckKind::Secondary);
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::Rule));
+    // Without a leader: the game's secondary rules (Spells only).
+    let side = check_kind(&state, &[e(&big, 1)], None, DeckKind::Secondary);
+    assert!(side.valid, "{:?}", side.problems);
+
+    // Invalid leader sizes are refused.
+    assert!(cards::save(
+        &w.p,
+        CardInput::values_only(
+            None,
+            w.unit.clone(),
+            "Bad".into(),
+            json!({"$leader": {"secondaryMinSize": 5, "secondaryMaxSize": 2}})
+                .as_object()
+                .unwrap()
+                .clone(),
+        ),
+    )
+    .is_err());
 }

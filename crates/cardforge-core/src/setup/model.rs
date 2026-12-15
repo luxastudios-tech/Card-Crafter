@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use super::ability::*;
+pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
 pub use super::visuals::*;
 
@@ -477,6 +478,16 @@ pub enum Condition {
     PlaceOn {
         filter: CardFilter,
     },
+    /// Summoning only: give up `count` cards the player controls that match
+    /// the filter (default: in play) as materials. They go to `to` (default:
+    /// the player's discard zone) when the card is played. The player picks
+    /// them; without a pick the first matching cards are used.
+    Materials {
+        filter: CardFilter,
+        count: u32,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        to: String,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -572,6 +583,10 @@ pub struct GameRules {
     /// used, with the resource's own settings.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub resource_modes: BTreeMap<String, ResourceMode>,
+    /// The screens players see around the match in CardForge Player (home,
+    /// menus, collection, profile) and their look. Presentation only.
+    #[serde(skip_serializing_if = "FrontEnd::is_default")]
+    pub front_end: FrontEnd,
     /// What element interaction labels do to damage: when a card's ability
     /// damages a card, each label between the source's elements and the
     /// damaged card's elements changes the amount (weakness, resistance).
@@ -1181,6 +1196,14 @@ pub struct ZoneFrame {
     pub hide_label: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_frame: bool,
+    /// An image drawn as the zone's frame (a carved slot, a glowing ring).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// Nine-slice: how much of each image edge (percent, 1 to 50) is kept
+    /// as the frame's border while the middle stretches. None: the whole
+    /// image is stretched to the zone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_slice: Option<f64>,
 }
 
 impl ZoneFrame {
@@ -1225,6 +1248,25 @@ pub struct TableTheme {
     /// travels with the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_asset_id: Option<String>,
+    /// The turn bar (phase, whose turn, the end turn button) behind its text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_color: Option<String>,
+    /// Buttons on the table (Next phase, End turn, Pass).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_text_color: Option<String>,
+    /// An image drawn as the table's buttons.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button_asset_id: Option<String>,
+    /// Behind each player's name and resources.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub info_color: Option<String>,
+    /// Behind the cards in a hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_asset_id: Option<String>,
 }
 
 impl TableTheme {
@@ -1242,6 +1284,12 @@ impl TableTheme {
         }
         if let Some(a) = &self.font_asset_id {
             out.push(("table font", a.as_str()));
+        }
+        if let Some(a) = &self.button_asset_id {
+            out.push(("table button image", a.as_str()));
+        }
+        if let Some(a) = &self.hand_asset_id {
+            out.push(("table hand backdrop", a.as_str()));
         }
         out
     }
@@ -1283,6 +1331,11 @@ impl TableLayout {
         for l in &self.layers {
             if let LayerKind::Image { asset_id, .. } = &l.kind {
                 out.push(("table image", asset_id.as_str()));
+            }
+        }
+        for z in self.zones.values() {
+            if let Some(a) = &z.frame.image_asset_id {
+                out.push(("table zone frame image", a.as_str()));
             }
         }
         out
@@ -1419,6 +1472,7 @@ impl Default for GameRules {
             packs: PackRules::default(),
             combat: CombatRules::default(),
             resource_modes: BTreeMap::new(),
+            front_end: FrontEnd::default(),
             element_damage: vec![],
         }
     }
@@ -1605,6 +1659,10 @@ pub struct TurnRules {
     /// then (on), or skipped (off).
     #[serde(skip_serializing_if = "is_true")]
     pub draw_required: bool,
+    /// When several of one player's abilities trigger at once, that player
+    /// picks the order they resolve in (off: the order the cards are in).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub order_triggers: bool,
 }
 
 fn is_true(b: &bool) -> bool {
@@ -1635,6 +1693,7 @@ impl Default for TurnRules {
             draw_phase: String::new(),
             untap_each_turn: true,
             responses: ResponseRules::default(),
+            order_triggers: false,
         }
     }
 }
@@ -1766,6 +1825,66 @@ pub struct DeckRules {
     /// commander). None: decks have no leader.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader: Option<LeaderRule>,
+    /// Optional second deck per player (an extra deck, a side deck, an
+    /// artifact deck), with its own deck-building rules. None: one deck.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<SecondaryDeckRule>,
+}
+
+/// Players bring a primary deck and, with this rule, a secondary deck that
+/// starts the match in its own zone. Each saved deck is one or the other.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SecondaryDeckRule {
+    /// What the game calls the main deck ("Primary", "Main deck").
+    pub primary_label: String,
+    /// What the game calls the second deck ("Secondary", "Extra deck").
+    pub label: String,
+    /// Zone the secondary deck starts the match in (the player's copy).
+    pub zone: String,
+    /// Shuffled at the start of the match.
+    pub shuffle: bool,
+    /// Players must bring one to start a match.
+    pub required: bool,
+    /// Cards can be played straight from the secondary deck's zone, as
+    /// from the hand (otherwise only effects take them out).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub playable: bool,
+    /// Only cards of these types may be in a secondary deck; empty: any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub card_type_ids: Vec<String>,
+    /// Cards of those types may only be in the secondary deck, never in
+    /// the primary deck.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_there: bool,
+    pub min_size: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_size: Option<u32>,
+    /// Copies of a card; none: the game's usual copy limits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_copies: Option<u32>,
+    /// Counted rules for secondary decks only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<DeckRule>,
+}
+
+impl Default for SecondaryDeckRule {
+    fn default() -> Self {
+        Self {
+            primary_label: "Primary".into(),
+            label: "Secondary".into(),
+            zone: String::new(),
+            shuffle: false,
+            required: false,
+            playable: false,
+            card_type_ids: vec![],
+            only_there: false,
+            min_size: 0,
+            max_size: Some(15),
+            max_copies: None,
+            custom: vec![],
+        }
+    }
 }
 
 /// Each deck names one leader card. The creator names the role ("Leader",

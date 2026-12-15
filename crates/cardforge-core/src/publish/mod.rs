@@ -503,6 +503,7 @@ pub fn publish(
             description: deck.description,
             cards,
             leader,
+            kind: deck.kind,
         });
     }
 
@@ -671,6 +672,7 @@ pub fn install_game(
                     description: d.description.clone(),
                     cards: entries,
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
+                    kind: d.kind,
                 },
             )?;
             deck_ids.push(deck.id);

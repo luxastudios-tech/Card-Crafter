@@ -18,11 +18,12 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
-import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
+import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
+import { chosenTableLook, tableLookFor } from "../frontend/model";
 
 const conn: MatchConnection = tableConnection;
 
@@ -66,9 +67,11 @@ interface SavedSetup {
   allowInvalid: boolean;
   /** The computer plays Player 2 at this level, or as a creator-made opponent (`opp:<id>`); empty: a person does. */
   computer: SeatChoice;
+  /** Secondary deck ids (games with a secondary deck rule); empty: none. */
+  secondaryIds: [string, string];
 }
 
-const EMPTY: SavedSetup = { deckIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
+const EMPTY: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
 
 /** The seat a person plays in a match against the computer (else null). */
 const humanSeat = (v: BenchView) => (v.ai && v.ai.length > 0 ? (v.view.players.find((p) => !v.ai!.some((a) => a.player === p.index))?.index ?? 0) : null);
@@ -81,7 +84,8 @@ function loadSetup(projectId: string): SavedSetup {
     const s = JSON.parse(raw) as Partial<SavedSetup>;
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
-    return { deckIds: ids, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer) };
+    const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.secondaryIds;
+    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer) };
   } catch {
     return EMPTY;
   }
@@ -109,7 +113,13 @@ export function PlayTable({
   afterMatch,
   autoStart = false,
   onAutoStarted,
+  preset,
+  defaultName,
 }: {
+  /** Player 1's name when none was typed (the player's profile name). */
+  defaultName?: string;
+  /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
+  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string };
   projectId: string;
   player?: boolean;
   header?: ReactNode;
@@ -165,7 +175,15 @@ export function PlayTable({
       setCards(c);
       setDecks(saved);
       setReports(await checkAll(saved));
-      setSetup(loadSetup(projectId));
+      const stored = loadSetup(projectId);
+      if (preset?.mode === "hotseat") stored.computer = "";
+      else if (preset?.mode === "computer") stored.computer = preset.opponent && s.aiOpponents.some((o) => o.id === preset.opponent) ? opponentChoice(preset.opponent) : stored.computer && !choiceOpponentId(stored.computer) ? stored.computer : "normal";
+      if (preset?.mode === "computer" && preset.opponent) {
+        const deck = opponentDeck(s.aiOpponents.find((o) => o.id === preset.opponent) as SetupItem<OpponentData> | undefined);
+        if (deck && saved.some((d) => d.id === deck)) stored.deckIds = [stored.deckIds[0], deck];
+      }
+      if (defaultName && !stored.names[0].trim()) stored.names = [defaultName.slice(0, 40), stored.names[1]];
+      setSetup(stored);
       // A running match is shown from the seat of whoever must act: no hand is shown until they take the device.
       const peek = await conn.view({ type: "player", player: 0 });
       const human = peek ? humanSeat(peek) : null;
@@ -251,13 +269,15 @@ export function PlayTable({
 
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
-  const layout = snap.rules.table;
+  // A table look the player picked in the front end's Settings, else the main table.
+  const layout = tableLookFor(snap.rules, chosenTableLook(projectId));
 
   if (!table) {
     const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
-    const invalid = chosen.some((d) => d && reports[d.id] && !reports[d.id].valid);
+    const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
+    const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
     const testing = !player && setup.mode === "test";
-    const canStart = chosen.every((d) => d && deckSize(d) > 0) && (!invalid || (testing && setup.allowInvalid));
+    const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
         const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
@@ -269,13 +289,16 @@ export function PlayTable({
         const ds = setup.deckIds.map((id) => saved.find((d) => d.id === id));
         if (ds.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
         const [a, b] = ds as [Deck, Deck];
-        const broken = [a, b].filter((d) => rs[d.id] && !rs[d.id].valid);
+        if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
+        const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
+        const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
         if (broken.length > 0 && !(testing && setup.allowInvalid)) {
           throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. ${player ? "Pick another deck" : "Fix it in the Deck Builder"}${testing ? ', or tick "Allow decks that break the rules"' : ""}.`);
         }
         const seed = setup.seed.trim() ? Number(setup.seed) : null;
         const firstPlayer = setup.firstPlayer === "" ? null : Number(setup.firstPlayer);
         const decksIds = [expand(a.cards, c), expand(b.cards, c)];
+        const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
         // Start from Player 1's seat; the hand-over screen then asks for whoever acts first.
         setSeat(0);
         setSeeAll(false);
@@ -284,7 +307,7 @@ export function PlayTable({
         const level = who.levels[1];
         const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}) }));
         return conn.start(
-          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
+          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
           { type: "player", player: 0 },
         );
       });
@@ -313,6 +336,7 @@ export function PlayTable({
                 value={setup.deckIds[i]}
                 editLink={!player}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
           </div>
@@ -489,7 +513,7 @@ export function PlayTable({
     });
 
   return (
-    <div className="game-table" style={themeStyle(layout)}>
+    <div className={`game-table${layout?.theme?.buttonAssetId ? " button-images" : ""}`} style={themeStyle(layout)}>
       <TableFontFace layout={layout} />
       <div className="table-bar" role="toolbar" aria-label="Turn">
         {view.mulligan !== undefined ? (

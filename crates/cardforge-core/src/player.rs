@@ -11,6 +11,8 @@
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
 //!   collections/<game id>.json  cards pulled from card packs, by card key
+//!   profile.json              the player's name, and per game their avatar,
+//!                             title and favorite card (by card or asset key)
 //! ```
 //!
 //! Installing verifies the package (signature, hashes, format) and installs
@@ -38,6 +40,8 @@ const PACKAGE_FILE: &str = "game.cfgame";
 const PROJECT_DIR: &str = "project";
 const MAX_DECKS: usize = 500;
 const MAX_DECK_NAME: usize = 80;
+const MAX_PROFILE_NAME: usize = 40;
+const PROFILE_FILE: &str = "profile.json";
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
@@ -98,6 +102,8 @@ struct StoredDeck {
     /// The deck's leader, by card key (games with a leader rule).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leader: Option<String>,
+    #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
+    kind: decks::DeckKind,
     created_at: String,
     updated_at: String,
 }
@@ -173,6 +179,98 @@ pub struct PlayerDeckImport {
     /// The file was made for another game (its name).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_source: Option<String>,
+}
+
+/// The player's profile as saved: one name for every game, and per game
+/// what they picked from that game's choices, by stable key so a game
+/// update keeps it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfileStore {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    games: std::collections::BTreeMap<String, GameProfileStore>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GameProfileStore {
+    /// `asset:<path>` or a card key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    avatar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    /// A card key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    favorite_card: Option<String>,
+}
+
+/// The player's profile in one game, by ids of the installed game. A pick
+/// that is no longer offered (an update removed it) reads as none.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayerProfile {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_card_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favorite_card_id: Option<String>,
+}
+
+/// Check a profile against what a game offers. `owned`: card ids the player
+/// may use (None: every card). Errors are plain sentences.
+pub fn check_profile(
+    p: &PlayerProfile,
+    rules: &crate::setup::model::GameRules,
+    card_exists: &dyn Fn(&str) -> bool,
+    owned: Option<&std::collections::HashSet<String>>,
+) -> Result<PlayerProfile, String> {
+    let o = &rules.front_end.profile;
+    let name = p.name.trim().to_string();
+    if name.chars().count() > MAX_PROFILE_NAME {
+        return Err(format!(
+            "a name can be at most {MAX_PROFILE_NAME} characters"
+        ));
+    }
+    if name.chars().any(|c| c.is_control()) {
+        return Err("a name cannot contain control characters".into());
+    }
+    if p.avatar_asset_id.is_some() && p.avatar_card_id.is_some() {
+        return Err("pick one avatar: an image or a card".into());
+    }
+    if let Some(a) = &p.avatar_asset_id {
+        if !o.avatar_asset_ids.contains(a) {
+            return Err("this game does not offer that avatar".into());
+        }
+    }
+    let usable = |c: &str| card_exists(c) && owned.is_none_or(|s| s.contains(c));
+    if let Some(c) = &p.avatar_card_id {
+        if !o.card_avatars {
+            return Err("this game does not let a card be your avatar".into());
+        }
+        if !usable(c) {
+            return Err("you can only pick a card you have as your avatar".into());
+        }
+    }
+    if let Some(t) = &p.title {
+        if !o.titles.iter().any(|x| x.trim() == t) {
+            return Err("this game does not offer that title".into());
+        }
+    }
+    if let Some(c) = &p.favorite_card_id {
+        if !o.favorite_card {
+            return Err("this game has no favorite card".into());
+        }
+        if !usable(c) {
+            return Err("you can only pick a card you have as your favorite".into());
+        }
+    }
+    Ok(PlayerProfile { name, ..p.clone() })
 }
 
 /// The Player's data folder.
@@ -441,6 +539,112 @@ impl Library {
         Ok((by_key, by_id))
     }
 
+    // ------------------------------------------------------------ profile
+
+    fn load_profile(&self) -> CoreResult<ProfileStore> {
+        let p = self.root.join(PROFILE_FILE);
+        if !p.exists() {
+            return Ok(ProfileStore::default());
+        }
+        // A damaged profile is not worth refusing the game over.
+        Ok(read_json(&p).unwrap_or_default())
+    }
+
+    /// Item keys and ids of one kind in an installed game.
+    fn key_maps(
+        project: &Project,
+        game_id: &str,
+        kind: &str,
+    ) -> CoreResult<(HashMap<String, String>, HashMap<String, String>)> {
+        let mut by_key = HashMap::new();
+        let mut by_id = HashMap::new();
+        for ((k, key), id) in install::item_ids(project, game_id)? {
+            if k == kind {
+                by_id.insert(id.clone(), key.clone());
+                by_key.insert(key, id);
+            }
+        }
+        Ok((by_key, by_id))
+    }
+
+    /// The player's profile in a game. Picks the game no longer offers
+    /// (after an update) are left out.
+    pub fn profile(&self, game_id: &str, project: &Project) -> CoreResult<PlayerProfile> {
+        let store = self.load_profile()?;
+        let g = store.games.get(game_id).cloned().unwrap_or_default();
+        let (cards, _) = Self::key_maps(project, game_id, "card")?;
+        let (assets, _) = Self::key_maps(project, game_id, "asset")?;
+        let state = State::load(&project.db().conn())?;
+        let o = &state.rules.front_end.profile;
+        let mut out = PlayerProfile {
+            name: store.name,
+            ..Default::default()
+        };
+        if let Some(a) = &g.avatar {
+            if let Some(id) = assets.get(a).filter(|id| o.avatar_asset_ids.contains(id)) {
+                out.avatar_asset_id = Some(id.clone());
+            } else if let Some(id) = cards.get(a).filter(|_| o.card_avatars) {
+                out.avatar_card_id = Some(id.clone());
+            }
+        }
+        out.title = g.title.filter(|t| o.titles.iter().any(|x| x.trim() == t));
+        out.favorite_card_id = g
+            .favorite_card
+            .and_then(|k| cards.get(&k).cloned())
+            .filter(|_| o.favorite_card);
+        Ok(out)
+    }
+
+    /// Save the player's profile: the name for every game, the rest for this one.
+    pub fn save_profile(
+        &self,
+        game_id: &str,
+        project: &Project,
+        input: &PlayerProfile,
+    ) -> CoreResult<PlayerProfile> {
+        let state = State::load(&project.db().conn())?;
+        let (_, card_keys) = Self::key_maps(project, game_id, "card")?;
+        let (_, asset_keys) = Self::key_maps(project, game_id, "asset")?;
+        let owned: Option<std::collections::HashSet<String>> = if state.rules.packs.enabled {
+            let pulled = self.pulled(game_id, project)?;
+            Some(
+                packs::ownership(&state, &pulled)
+                    .into_iter()
+                    .filter(|c| c.allowed != Some(0))
+                    .map(|c| c.card_id)
+                    .collect(),
+            )
+        } else {
+            None
+        };
+        let p = check_profile(
+            input,
+            &state.rules,
+            &|c| card_keys.contains_key(c),
+            owned.as_ref(),
+        )
+        .map_err(refuse)?;
+        let mut store = self.load_profile()?;
+        store.name = p.name.clone();
+        let g = store.games.entry(game_id.to_string()).or_default();
+        g.avatar = p
+            .avatar_asset_id
+            .as_ref()
+            .and_then(|a| asset_keys.get(a).cloned())
+            .or_else(|| {
+                p.avatar_card_id
+                    .as_ref()
+                    .and_then(|c| card_keys.get(c).cloned())
+            });
+        g.title = p.title.clone();
+        g.favorite_card = p
+            .favorite_card_id
+            .as_ref()
+            .and_then(|c| card_keys.get(c).cloned());
+        write_json_atomic(&self.root.join(PROFILE_FILE), &store)?;
+        self.profile(game_id, project)
+    }
+
     // -------------------------------------------------------------- packs
 
     fn load_collection(&self, id: &str) -> CoreResult<CollectionStore> {
@@ -684,6 +888,7 @@ impl Library {
                             is_demo: false,
                             cards,
                             leader_id,
+                            kind: d.kind,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
@@ -760,6 +965,7 @@ impl Library {
                 d.description = input.description.trim().to_string();
                 d.cards = cards;
                 d.leader = leader;
+                d.kind = input.kind;
                 d.updated_at = now;
                 id.clone()
             }
@@ -774,6 +980,7 @@ impl Library {
                     description: input.description.trim().to_string(),
                     cards,
                     leader,
+                    kind: input.kind,
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -897,6 +1104,7 @@ impl Library {
                     .collect(),
                 cards: m.cards,
                 leader_id: m.leader_id,
+                kind: file.kind,
             },
         )?;
         Ok(PlayerDeckImport {
@@ -920,7 +1128,12 @@ impl Library {
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
         let state = State::load(&project.db().conn())?;
-        let mut report = decks::check(&state, &deck.deck.cards, deck.deck.leader_id.as_deref());
+        let mut report = decks::check_kind(
+            &state,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+            deck.deck.kind,
+        );
         if state.rules.packs.enabled {
             let pulled = self.pulled(game_id, project)?;
             report.problems.extend(packs::deck_problems(

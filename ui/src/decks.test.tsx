@@ -98,6 +98,24 @@ describe("deck builder", () => {
     expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "My burn" })).toBeInTheDocument();
   });
 
+  it("tags decks as primary or secondary with the game's own names", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    snap.rules.deck.secondary = { primaryLabel: "Main", label: "Extra", zone: "leader", shuffle: false, required: false, minSize: 0, maxSize: 15 };
+    mockApi.getSetup.mockResolvedValue(snap);
+    go("#/decks/new");
+    const deck = await screen.findByLabelText("Deck");
+    expect(within(screen.getByLabelText("Decks")).getAllByText("Main").length).toBeGreaterThan(0);
+    await user.selectOptions(within(deck).getByLabelText("Deck kind"), "secondary");
+    expect(within(deck).getByRole("option", { name: "Extra" })).toBeInTheDocument();
+    await waitFor(() => expect(mockApi.checkDeckCards).toHaveBeenLastCalledWith([], null, "secondary"));
+    await user.type(within(deck).getByLabelText("Deck name"), "Extras");
+    mockApi.saveDeck.mockResolvedValue({ id: "d-x", name: "Extras", description: "", isDemo: false, cards: [], kind: "secondary", createdAt: "", updatedAt: "" });
+    await user.click(within(deck).getByRole("button", { name: "Save deck" }));
+    await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
+    expect(mockApi.saveDeck.mock.lastCall![0]).toMatchObject({ name: "Extras", kind: "secondary", leaderId: null });
+  });
+
   it("picks a leader when the game has a leader rule and checks the deck with it", async () => {
     const user = userEvent.setup();
     const snap = demoSnapshot();
