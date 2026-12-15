@@ -1,6 +1,8 @@
 //! Configuration persistence and recovery.
 
-use cardforge_core::config::{AppConfig, ConfigNoticeKind, ConfigStore, Theme};
+use cardforge_core::config::{
+    AppConfig, ConfigNoticeKind, ConfigStore, GuideSettings, GuideStatus, Theme,
+};
 use std::fs;
 
 fn store() -> (tempfile::TempDir, ConfigStore) {
@@ -132,4 +134,32 @@ fn recent_projects_deduplicate_and_cap() {
         cfg.recent_projects.iter().filter(|r| r.id == "id5").count(),
         1
     );
+}
+
+#[test]
+fn guide_progress_persists_and_older_files_start_new() {
+    let (_d, s) = store();
+    let (mut cfg, _) = s.load();
+    assert_eq!(cfg.ui.guide.status, GuideStatus::New);
+    cfg.ui.guide = GuideSettings {
+        status: GuideStatus::Active,
+        step: 3,
+    };
+    s.save(&cfg).unwrap();
+    let (again, _) = s.load();
+    assert_eq!(again.ui.guide, cfg.ui.guide);
+
+    // A settings file written before the guide existed keeps its theme and
+    // gets the guide's default, with nothing reported as reset.
+    fs::write(
+        s.path(),
+        r#"{"configVersion":1,"ui":{"theme":"dark","window":{"width":900,"height":700,"maximized":false}}}"#,
+    )
+    .unwrap();
+    let (old, notices) = s.load();
+    assert_eq!(old.ui.theme, Theme::Dark);
+    assert_eq!(old.ui.guide.status, GuideStatus::New);
+    assert!(notices
+        .iter()
+        .all(|n| n.kind != ConfigNoticeKind::FieldReset));
 }

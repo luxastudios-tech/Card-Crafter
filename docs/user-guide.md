@@ -49,6 +49,8 @@ You build these in roughly that order, because each layer uses the one before it
 
 The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Game Studio**, **Publish**.
 
+**Getting started guide.** The first time you open CardForge, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
+
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
 ---
