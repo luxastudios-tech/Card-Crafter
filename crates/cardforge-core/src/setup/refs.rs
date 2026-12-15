@@ -534,6 +534,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    for (i, d) in &s.rarities {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref {
+                from: usage("rarity", &i.id, &i.name, "icon", true),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
     for (i, d) in &s.resources {
         if let Some(a) = &d.icon_asset_id {
             out.push(Ref {

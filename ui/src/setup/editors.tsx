@@ -25,6 +25,7 @@ import { PaymentEditor } from "./PaymentEditor";
 import { KeywordsInput } from "../cards/FieldInput";
 import { TypeVisualsEditor } from "../vfx/TypeVisualsEditor";
 import { termFor } from "../table/terms";
+import { assetUrl } from "../api/client";
 
 export interface EditorProps<D> {
   data: D;
@@ -48,8 +49,50 @@ function Description({ value, onChange, disabled }: { value: string; onChange: (
 
 export const emptyRarity = (): RarityData => ({ color: "#8a8f98" });
 
-export function RarityEditor({ data, onChange, disabled }: EditorProps<RarityData>) {
-  return <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />;
+export function RarityEditor({ data, onChange, assets, disabled }: EditorProps<RarityData>) {
+  return (
+    <>
+      <div className="row wrap">
+        <ColorInput label="Color" value={data.color} onChange={(color) => onChange({ ...data, color })} disabled={disabled} />
+        <IconPicker value={data.iconAssetId ?? null} assets={assets} onChange={(iconAssetId) => onChange({ ...data, iconAssetId })} disabled={disabled} />
+      </div>
+      {data.iconAssetId && (
+        <div className="row">
+          <RarityIconPreview assetId={data.iconAssetId} color={data.color} />
+          <p className="muted small">
+            Rarity symbols on cards draw this icon&apos;s shape in one solid color, the rarity color. Transparent parts of the image (like eye sockets) stay
+            see-through. In the template designer, tick &quot;Use the card&apos;s rarity icon&quot; on a shape to use it.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The icon's silhouette filled with the rarity color, as cards draw it. */
+function RarityIconPreview({ assetId, color }: { assetId: string; color: string }) {
+  const url = assetUrl(assetId);
+  return (
+    <span
+      role="img"
+      aria-label="Rarity icon preview"
+      style={{
+        display: "inline-block",
+        flex: "none",
+        width: 40,
+        height: 40,
+        backgroundColor: color,
+        WebkitMaskImage: `url("${url}")`,
+        maskImage: `url("${url}")`,
+        WebkitMaskSize: "contain",
+        maskSize: "contain",
+        WebkitMaskRepeat: "no-repeat",
+        maskRepeat: "no-repeat",
+        WebkitMaskPosition: "center",
+        maskPosition: "center",
+      }}
+    />
+  );
 }
 
 // ------------------------------------------------------------------ set

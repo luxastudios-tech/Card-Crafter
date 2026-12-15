@@ -556,6 +556,8 @@ export interface RequirementData {
 
 export interface RarityData {
   color: string;
+  /** Uploaded icon; rarity symbols that use it draw its silhouette in the rarity color. */
+  iconAssetId?: string | null;
 }
 
 /** A set of cards released together, with its own symbol and packs. */
@@ -1096,6 +1098,8 @@ export interface Component {
   field: string | null;
   /** Cost: repeat the symbol per point, or one symbol with the number; missing = auto. */
   costStyle?: CostStyle;
+  /** Shapes: draw the card's rarity icon (its silhouette in the fill) when the rarity has one; the shape is the fallback. */
+  rarityIcon?: boolean;
 }
 
 export interface TemplateData {
