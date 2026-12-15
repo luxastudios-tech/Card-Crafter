@@ -109,6 +109,9 @@ describe("CardForge templates", () => {
   it("lets a card pick another template and saves it", async () => {
     await nav("Cards");
     await heading("Cards");
+    // The list shows 100 cards a page; search so Tide Warden is on it.
+    await (await $('input[type="search"]')).setValue("Tide Warden");
+    await (await $("button*=Tide Warden")).waitForDisplayed();
     await (await $("button*=Tide Warden")).click();
     await heading("Tide Warden");
     await (await $('aside[aria-label="Card preview"] svg[role="img"]')).waitForDisplayed();
