@@ -50,6 +50,32 @@ pub enum Theme {
     Dark,
 }
 
+/// Where the user is with the getting started guide.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GuideStatus {
+    /// Never started or skipped: Home offers the guide.
+    #[default]
+    New,
+    /// Open, showing `step`.
+    Active,
+    /// The user chose not to follow it. It can be restarted from Home or Settings.
+    Skipped,
+    /// The user went through every step.
+    Finished,
+}
+
+/// The getting started guide's progress. The guide's steps live in the UI;
+/// this only remembers whether it is open and which step it shows.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideSettings {
+    #[serde(default)]
+    pub status: GuideStatus,
+    #[serde(default)]
+    pub step: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UiSettings {
@@ -57,6 +83,8 @@ pub struct UiSettings {
     pub theme: Theme,
     #[serde(default)]
     pub window: WindowState,
+    #[serde(default)]
+    pub guide: GuideSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Asset, RulesetImportOptions, RulesetImportReport, RulesetPreview, SetupItem, SetupKind, SetupSnapshot, Usage } from "../api/types";
+import type { Asset, DemoUpdateCheck, RulesetImportOptions, RulesetImportReport, RulesetPreview, SetupItem, SetupKind, SetupSnapshot, UpdatePlan, Usage } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { Check, MoveButtons, moveItem } from "../setup/controls";
@@ -26,6 +26,7 @@ import {
   type EditorProps,
 } from "../setup/editors";
 import { RulesEditor } from "../setup/RulesEditor";
+import { UpdateWizard } from "../addons/UpdateWizard";
 import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
 import { useApp } from "../state/AppContext";
 import { setsWord, termFor } from "../table/terms";
@@ -194,6 +195,9 @@ export function GameSetup() {
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
   const [importing, setImporting] = useState<{ file: string; preview: RulesetPreview } | null>(null);
+  const [demoUpdate, setDemoUpdate] = useState<DemoUpdateCheck | null>(null);
+  const [demoPlan, setDemoPlan] = useState<UpdatePlan | null>(null);
+  const [demoSnoozed, setDemoSnoozed] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -210,6 +214,24 @@ export function GameSetup() {
     if (project) void reload();
   }, [project, reload]);
 
+  // Newer demo content is only ever offered; nothing changes unless the person asks.
+  const checkDemoUpdate = useCallback(async () => {
+    try {
+      setDemoUpdate(await api.demoUpdateCheck());
+    } catch {
+      setDemoUpdate(null);
+    }
+  }, []);
+  const projectId = project?.summary.id;
+  useEffect(() => {
+    if (!projectId) return;
+    void checkDemoUpdate();
+  }, [projectId, checkDemoUpdate]);
+  const snoozeKey = demoUpdate?.available && projectId ? `cardforge.demoUpdate.notNow.${projectId}` : null;
+  useEffect(() => {
+    setDemoSnoozed(!!snoozeKey && localStorage.getItem(snoozeKey) === demoUpdate?.appVersion);
+  }, [snoozeKey, demoUpdate?.appVersion]);
+
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
   const hasDemo =
@@ -220,6 +242,7 @@ export function GameSetup() {
     try {
       const r = await api.addDemoContent();
       await reload();
+      void checkDemoUpdate();
       setNotice(
         r.added.length || r.cardsAdded
           ? `Added ${r.added.length} demo setup items and ${r.cardsAdded} demo cards. ${r.rules}`
@@ -236,6 +259,7 @@ export function GameSetup() {
     try {
       const r = await api.removeDemoContent(true);
       await reload();
+      void checkDemoUpdate();
       setNotice(
         <>
           Removed {r.removed.length} demo items{r.rulesRemoved ? " and the demo game rules" : ""}.
@@ -245,6 +269,20 @@ export function GameSetup() {
     } catch (e) {
       setError(errorMessage(e));
     }
+  }
+
+  async function reviewDemoUpdate() {
+    setError(null);
+    try {
+      setDemoPlan(await api.planDemoUpdate());
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  function demoNotNow() {
+    if (snoozeKey && demoUpdate) localStorage.setItem(snoozeKey, demoUpdate.appVersion);
+    setDemoSnoozed(true);
   }
 
   async function exportRuleset() {
@@ -280,6 +318,11 @@ export function GameSetup() {
             <button onClick={() => void addDemo()} disabled={readOnly}>
               Add demo content
             </button>
+            {demoUpdate?.available && (
+              <button onClick={() => void reviewDemoUpdate()} disabled={readOnly}>
+                Update demo content…
+              </button>
+            )}
             <button onClick={() => setConfirmRemoveDemo(true)} disabled={readOnly || !hasDemo}>
               Remove demo content
             </button>
@@ -298,6 +341,18 @@ export function GameSetup() {
       {notice && (
         <Notice kind="success" onDismiss={() => setNotice(null)}>
           {notice}
+        </Notice>
+      )}
+      {demoUpdate?.available && !demoSnoozed && !readOnly && (
+        <Notice kind="info" onDismiss={demoNotNow}>
+          This version of CardForge has newer demo content ({demoUpdate.changes} {demoUpdate.changes === 1 ? "change" : "changes"}). Updating is optional
+          and only changes demo items you haven&apos;t edited.{" "}
+          <button className="link" onClick={() => void reviewDemoUpdate()}>
+            Review the update…
+          </button>{" "}
+          <button className="link" onClick={demoNotNow}>
+            Not now
+          </button>
         </Notice>
       )}
       {snap && snap.problems.length > 0 && (
@@ -336,6 +391,17 @@ export function GameSetup() {
           <ItemTab key={`${k.kind}-${version}`} config={named(k, snap)} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
         ))}
 
+      {demoPlan && (
+        <UpdateWizard
+          demo
+          plan={demoPlan}
+          onClose={() => setDemoPlan(null)}
+          onUpdated={() => {
+            void reload();
+            void checkDemoUpdate();
+          }}
+        />
+      )}
       {confirmRemoveDemo && (
         <ConfirmDialog
           title="Remove demo content"

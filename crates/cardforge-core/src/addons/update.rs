@@ -259,6 +259,28 @@ fn hash_of(c: &ItemCopy) -> String {
     base_of(&c.name, &c.data).1
 }
 
+/// The built-in demo content (`cardforge.demo`). Its updates are stricter:
+/// they only ever touch items still marked as demo that the person has not
+/// changed, offer no choice that would replace the person's edits, and keep
+/// what they update or add marked as demo.
+fn is_demo_pkg(pkg: &Package) -> bool {
+    pkg.official && pkg.manifest.id == super::demo::DEMO_ADDON_ID
+}
+
+/// Whether a row is still marked as demo (editing a demo item clears the mark).
+fn still_demo(tx: &Transaction<'_>, table: &str, id: &str) -> CoreResult<bool> {
+    let flag: Option<i64> = tx
+        .query_row(
+            &format!("SELECT is_demo FROM {table} WHERE id = ?1"),
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(flag == Some(1))
+}
+
+const DEMO_KEPT: &str = "You changed this demo item, so the update leaves it as it is.";
+
 fn set_base(
     tx: &Transaction<'_>,
     addon: &str,
@@ -468,6 +490,7 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
     let m = &ctx.pkg.manifest;
     let rows = rows_of(tx, &m.id)?;
     let ids = id_map(tx, ctx.pkg, &rows, true)?;
+    let demo = is_demo_pkg(ctx.pkg);
     let mut out = vec![];
     let mut unchanged = 0;
     let mut seen: HashSet<String> = HashSet::new();
@@ -531,11 +554,21 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                         theirs.name = mine.name.clone();
                     }
                     let (cur, new) = (hash_of(&mine), hash_of(&theirs));
-                    let edited = cur != row.base_hash;
                     let changed = new != row.base_hash;
+                    let edited = cur != row.base_hash
+                        || (demo && changed && !still_demo(tx, it.kind.table(), &row.item_id)?);
                     match (edited, changed) {
                         (false, false) => unchanged += 1,
                         (_, true) if cur == new => unchanged += 1,
+                        (true, true) if demo => push(
+                            &mut out,
+                            RowStatus::KeptMine,
+                            DEMO_KEPT.into(),
+                            vec![],
+                            None,
+                            None,
+                            None,
+                        ),
                         (false, true) => push(
                             &mut out,
                             RowStatus::Updated,
@@ -584,8 +617,9 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                     data: serde_json::to_value(&cur).unwrap_or_default(),
                 };
                 let (c, n) = (hash_of(&mine), hash_of(&theirs));
-                let edited = c != row.base_hash;
                 let changed = n != row.base_hash;
+                let edited =
+                    c != row.base_hash || (demo && changed && !still_demo(tx, "game_rules", "1")?);
                 let row = |status, message: &str, choices: Vec<Choice>, default, mine, theirs| {
                     UpdateRow {
                         key: "rules".into(),
@@ -602,6 +636,14 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                 match (edited, changed) {
                     (false, false) => unchanged += 1,
                     (_, true) if c == n => unchanged += 1,
+                    (true, true) if demo => out.push(row(
+                        RowStatus::KeptMine,
+                        "You changed the demo game rules, so the update leaves them as they are.",
+                        vec![],
+                        None,
+                        None,
+                        None,
+                    )),
                     (false, true) => out.push(row(
                         RowStatus::Updated,
                         "Updated: you had not changed them.",
@@ -663,8 +705,9 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                     continue;
                 };
                 let (cur, new) = (hash_of(&mine), hash_of(&theirs));
-                let edited = cur != row.base_hash;
                 let changed = new != row.base_hash;
+                let edited = cur != row.base_hash
+                    || (demo && changed && !still_demo(tx, "cards", &row.item_id)?);
                 let mk = |status, message: &str, choices: Vec<Choice>, default, mine, theirs| {
                     UpdateRow {
                         key: c.key.clone(),
@@ -681,6 +724,14 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                 match (edited, changed) {
                     (false, false) => unchanged += 1,
                     (_, true) if cur == new => unchanged += 1,
+                    (true, true) if demo => out.push(mk(
+                        RowStatus::KeptMine,
+                        "You changed this demo card, so the update leaves it as it is.",
+                        vec![],
+                        None,
+                        None,
+                        None,
+                    )),
                     (false, true) => out.push(mk(
                         RowStatus::Updated,
                         "Updated: you had not changed it.",
@@ -776,7 +827,12 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
         }
         let (name, edited, kind_ok) = match kind_of(&row.kind) {
             Some(k) => match current_item(tx, k, &row.item_id)? {
-                Some(c) => (c.name.clone(), hash_of(&c) != row.base_hash, true),
+                Some(c) => (
+                    c.name.clone(),
+                    hash_of(&c) != row.base_hash
+                        || (demo && !still_demo(tx, k.table(), &row.item_id)?),
+                    true,
+                ),
                 None => continue,
             },
             None if row.kind == "card" => match current_card(tx, &row.item_id)? {
@@ -799,6 +855,15 @@ fn analyse(tx: &Transaction<'_>, ctx: &Ctx<'_>, opts: &UpdateOptions) -> CoreRes
                 },
                 vec![],
                 None,
+            )
+        } else if edited && demo {
+            (
+                format!(
+                    "Version {} no longer has it. You changed it, so it is kept as your own item.",
+                    m.version
+                ),
+                vec![Choice::Keep],
+                Some(Choice::Keep),
             )
         } else if edited {
             (
@@ -1135,6 +1200,7 @@ fn update_tx(
     opts: &UpdateOptions,
 ) -> CoreResult<UpdateReport> {
     let m = &ctx.pkg.manifest;
+    let demo = is_demo_pkg(ctx.pkg);
     let analysis = analyse(tx, ctx, opts)?;
     let choice = |r: &UpdateRow| opts.choices.get(&r.key).copied().or(r.default);
     let mut report = UpdateReport {
@@ -1245,7 +1311,21 @@ fn update_tx(
                 ids.insert(c.key.clone(), id);
             }
             None => {
-                ids.insert(c.key.clone(), uuid::Uuid::new_v4().to_string());
+                // New demo cards keep the demo's own ids, as when the demo is added.
+                let own = match (&c.id, demo) {
+                    (Some(id), true) => {
+                        let n: i64 =
+                            tx.query_row("SELECT count(*) FROM cards WHERE id = ?1", [id], |r| {
+                                r.get(0)
+                            })?;
+                        (n == 0).then(|| id.clone())
+                    }
+                    _ => None,
+                };
+                ids.insert(
+                    c.key.clone(),
+                    own.unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                );
                 new_cards.insert(c.key.clone());
             }
         }
@@ -1328,8 +1408,12 @@ fn update_tx(
         match (r.status, choice(r)) {
             (RowStatus::Updated, _) | (RowStatus::Conflict, Some(Choice::TakeTheirs)) => {
                 tx.execute(
-                    "UPDATE game_rules SET data = ?1, is_demo = 0, updated_at = ?2 WHERE id = 1",
-                    params![serde_json::to_string(&new_rules).unwrap_or_default(), now],
+                    "UPDATE game_rules SET data = ?1, is_demo = ?3, updated_at = ?2 WHERE id = 1",
+                    params![
+                        serde_json::to_string(&new_rules).unwrap_or_default(),
+                        now,
+                        demo as i64
+                    ],
                 )?;
                 rules_written = true;
                 report.rules = "The game rules were updated.".into();
@@ -1352,8 +1436,8 @@ fn update_tx(
             |r| r.get(0),
         )?;
         tx.execute(
-            &format!("INSERT INTO {table}(id, name, sort_order, is_demo, data, created_at, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?5)"),
-            params![id, name, next, copy.data.to_string(), now],
+            &format!("INSERT INTO {table}(id, name, sort_order, is_demo, data, created_at, updated_at) VALUES (?1, ?2, ?3, ?6, ?4, ?5, ?5)"),
+            params![id, name, next, copy.data.to_string(), now, demo as i64],
         )?;
         let stored = ItemCopy {
             name: name.clone(),
@@ -1404,8 +1488,8 @@ fn update_tx(
                         .unwrap_or(copy.name);
                 }
                 tx.execute(
-                    &format!("UPDATE {} SET name = ?2, data = ?3, is_demo = 0, updated_at = ?4 WHERE id = ?1", kind.table()),
-                    params![row.item_id, copy.name, copy.data.to_string(), now],
+                    &format!("UPDATE {} SET name = ?2, data = ?3, is_demo = ?5, updated_at = ?4 WHERE id = ?1", kind.table()),
+                    params![row.item_id, copy.name, copy.data.to_string(), now, demo as i64],
                 )?;
                 set_base(tx, &m.id, &r.key, &r.kind, &row.item_id, &m.version, &copy)?;
                 if kind == SetupKind::Template {
@@ -1572,7 +1656,10 @@ fn update_tx(
             layout: None,
         };
         tx.execute_batch("SAVEPOINT addon_card")?;
-        let saved = if is_new {
+        let saved = if demo {
+            // Demo cards stay demo cards.
+            cards::save_tx(tx, input, true)
+        } else if is_new {
             cards::insert_with_id_tx(tx, input)
         } else {
             cards::save_tx(tx, input, false)

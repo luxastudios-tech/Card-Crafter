@@ -138,7 +138,24 @@ export function UpdateSummary({ report }: { report: UpdateReport }) {
 
 type Step = "changes" | "preview" | "done";
 
-export function UpdateWizard({ path, plan, onClose, onUpdated }: { path: string; plan: UpdatePlan; onClose: () => void; onUpdated: () => void }) {
+/**
+ * `path` is the new version's file. With `demo`, the new version is the demo
+ * content built into this version of CardForge instead, and the update only
+ * ever touches demo items the person has not changed.
+ */
+export function UpdateWizard({
+  path,
+  demo = false,
+  plan,
+  onClose,
+  onUpdated,
+}: {
+  path?: string;
+  demo?: boolean;
+  plan: UpdatePlan;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
   const [step, setStep] = useState<Step>("changes");
   const [options, setOptions] = useState<UpdateOptions>({ choices: {}, confirmed: false });
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -148,14 +165,16 @@ export function UpdateWizard({ path, plan, onClose, onUpdated }: { path: string;
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const blocked = plan.blockers.length > 0;
-  const name = plan.report.manifest?.name ?? "addon";
+  const name = demo ? "demo content" : (plan.report.manifest?.name ?? "addon");
+  const runPreviewCall = (o: UpdateOptions) => (demo ? api.previewDemoUpdate(o) : api.previewAddonUpdate(path ?? "", o));
+  const runUpdateCall = (o: UpdateOptions) => (demo ? api.updateDemoContent(o) : api.updateAddon(path ?? "", o));
   const confirm = updateNeedsConfirmation(plan, options);
 
   const runPreview = async () => {
     setBusy(true);
     setError(null);
     try {
-      setPreview(await api.previewAddonUpdate(path, { ...options, confirmed: true }));
+      setPreview(await runPreviewCall({ ...options, confirmed: true }));
       setStep("preview");
     } catch (e) {
       setError(errorMessage(e));
@@ -169,7 +188,7 @@ export function UpdateWizard({ path, plan, onClose, onUpdated }: { path: string;
     setBusy(true);
     setError(null);
     try {
-      setResult(await api.updateAddon(path, { ...options, confirmed: confirm }));
+      setResult(await runUpdateCall({ ...options, confirmed: confirm }));
       setStep("done");
       onUpdated();
     } catch (e) {
@@ -191,10 +210,23 @@ export function UpdateWizard({ path, plan, onClose, onUpdated }: { path: string;
       <div className="modal-body stack">
         {step === "changes" && (
           <>
-            <p>
-              Version {plan.fromVersion} is installed. This file has version {plan.toVersion}.
-              {plan.unchanged > 0 && ` ${plan.unchanged} items are the same in both and are not listed.`}
-            </p>
+            {demo ? (
+              <>
+                <p>
+                  This project has the demo content from CardForge {plan.fromVersion}. This version of CardForge comes with newer demo content ({plan.toVersion}).
+                  {plan.unchanged > 0 && ` ${plan.unchanged} items are the same in both and are not listed.`}
+                </p>
+                <Notice kind="info">
+                  Only demo items you haven&apos;t changed are updated. Anything you edited, and anything you deleted, is left exactly as it is. A backup is
+                  saved first.
+                </Notice>
+              </>
+            ) : (
+              <p>
+                Version {plan.fromVersion} is installed. This file has version {plan.toVersion}.
+                {plan.unchanged > 0 && ` ${plan.unchanged} items are the same in both and are not listed.`}
+              </p>
+            )}
             {plan.downgrade && <Notice kind="warning">This is an older version than the one installed. You'll be asked to confirm.</Notice>}
             {blocked && (
               <Notice kind="error">
@@ -267,7 +299,7 @@ export function UpdateWizard({ path, plan, onClose, onUpdated }: { path: string;
         {step === "done" && result && (
           <>
             <Notice kind="success">
-              {result.name} is updated to {result.toVersion}.
+              {demo ? `The demo content is updated to ${result.toVersion}.` : `${result.name} is updated to ${result.toVersion}.`}
             </Notice>
             <UpdateSummary report={result} />
           </>

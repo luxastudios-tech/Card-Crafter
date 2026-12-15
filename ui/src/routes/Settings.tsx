@@ -5,6 +5,7 @@ import { dialogs } from "../api/dialogs";
 import type { EffectRegistry, RevealTarget, SettingsPatch, Theme } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { useApp } from "../state/AppContext";
+import { GuideSettingsSection } from "../guide/GuideInvite";
 
 export function Settings() {
   const { config, info, setConfig } = useApp();
@@ -115,6 +116,10 @@ export function Settings() {
       </Section>
 
       <ExtensionsPanel />
+
+      <Section title="Getting started guide">
+        <GuideSettingsSection />
+      </Section>
 
       <Section title="About">
         <dl className="facts">

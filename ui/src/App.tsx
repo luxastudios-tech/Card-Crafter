@@ -25,6 +25,7 @@ import { Settings } from "./routes/Settings";
 import { TemplateDesigner } from "./routes/TemplateDesigner";
 import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
+import { GuidePanel } from "./guide/GuidePanel";
 
 function Sidebar() {
   const { project } = useApp();
@@ -117,6 +118,11 @@ function Shell() {
           </ErrorBoundary>
         )}
       </main>
+      {!loading && !startupError && (
+        <ErrorBoundary>
+          <GuidePanel />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }

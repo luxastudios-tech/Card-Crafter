@@ -49,6 +49,8 @@ You build these in roughly that order, because each layer uses the one before it
 
 The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Game Studio**, **Publish**.
 
+**Getting started guide.** The first time you open CardForge, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
+
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
 ---
@@ -91,6 +93,7 @@ Things to know before you start:
 
 - **References are checked.** If a card type names a zone that does not exist, the save is refused and the message says why. If you try to delete an element that cards use, CardForge lists the cards instead. A small check at the top of the screen reports any problems in the setup.
 - **Demo content** can be added to an existing project with **Add demo content**, and removed with **Remove demo content**. Removing only deletes demo items your own content does not use, and tells you what it kept.
+- **Newer demo content.** When a CardForge release comes with newer demo content, Game setup offers **Update demo content…** for projects that have the demo. It is optional: choose **Not now** to hide the note. The update shows what will change before anything does, and only updates demo items you haven't edited; anything you changed or deleted is left as it is.
 - **Rule sets.** **Export rule set** saves all of the setup (not the cards) to a file, and **Import rule set** brings one into another project. This is a one-time copy. If you want something you can update later, use an [addon](#17-addons-sharing-parts-of-a-game) instead.
 
 More detail: [game-setup.md](game-setup.md).

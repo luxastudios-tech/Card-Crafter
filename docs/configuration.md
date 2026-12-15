@@ -20,7 +20,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
   "recentProjects": [
     { "id": "6f1c…", "path": "C:\\…\\Example Game", "name": "Example Game", "openedAt": "2026-12-06T06:30:00Z" }
   ],
-  "ui": { "theme": "system", "window": { "width": 1280, "height": 800, "maximized": false } },
+  "ui": { "theme": "system", "window": { "width": 1280, "height": 800, "maximized": false }, "guide": { "status": "new", "step": 0 } },
   "backups": { "onOpen": true, "keep": 10 }
 }
 ```
@@ -32,6 +32,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
 | `addonLibraryDirectory` | The addon library: `.cfaddon` files to install from, and where missing dependencies are looked up ([addons.md](addons.md)) |
 | `recentProjects` | Up to 15, newest first, de-duplicated by id |
 | `ui.theme` | `system`, `light` or `dark` |
+| `ui.guide` | The getting started guide: `status` is `new` (offered on Home), `active` (open), `skipped` or `finished`; `step` is the step it shows, from 0. Missing in older files, which then start at `new`. |
 | `ui.window` | Size and maximized state, restored on next launch |
 | `backups.onOpen` / `backups.keep` | Automatic backup on open, and how many to keep (1 to 1000) |
 
