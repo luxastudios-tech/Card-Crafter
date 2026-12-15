@@ -75,7 +75,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `draw(player, count)`, `discard(targets, count)` | `cardforge.draw`, `cardforge.discard` |
 | `move(cards, zone, options)`, `destroy(cards)`, `sacrifice(cards, zone)` | `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` |
 | `attach(cards, onto)`, `detach(cards, zone)` | `cardforge.attach`, `cardforge.detach` |
-| `summon(cards, options)`, `createToken(player, cardId, options)` | `cardforge.summon`, `cardforge.create-token` |
+| `summon(cards, options)`, `playCard(cards, options)`, `createToken(player, cardId, options)` | `cardforge.summon`, `cardforge.play-card`, `cardforge.create-token` |
 | `shuffle(player, zone)`, `counter(cards, name, amount)` | `cardforge.shuffle`, `cardforge.counter` |
 | `goToPhase(phase)` (no phase: end the turn) | `cardforge.go-to-phase` |
 | `tap(cards, "tap" or "untap")`, `turnFace(cards, "down" or "up")` | `cardforge.tap`, `cardforge.turn-face` |

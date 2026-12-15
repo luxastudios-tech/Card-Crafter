@@ -830,6 +830,13 @@ fn build_api(
                 None,
             ))
         }),
+        ("playCard", "cardforge.play-card", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("attach", "cardforge.attach", |_, a| {
             let mut onto = vec![];
             parse_targets(a.get(1).unwrap_or(&LuaValue::Nil), &mut onto, 0)?;

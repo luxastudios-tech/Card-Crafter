@@ -19,7 +19,7 @@ import type {
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName } from "./TestBench";
-import { StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
+import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
@@ -462,7 +462,7 @@ export function PlayTable({
   const popup = !!layout?.centerPopups && popupKey !== null && popupAside !== popupKey;
   const prompts = (
     <>
-      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}
+      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />}
       {!view.choice && view.priority && (
         <div className="panel bench-choice" role="region" aria-label="Respond">
           <p>

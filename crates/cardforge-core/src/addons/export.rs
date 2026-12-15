@@ -233,6 +233,7 @@ fn holder_data(state: &State, kind: &str, id: &str) -> (Option<Value>, String) {
             .iter()
             .map(|(i, _)| i)
             .find(|i| i.id == id),
+        SetupKind::CardSet => state.card_sets.iter().map(|(i, _)| i).find(|i| i.id == id),
     };
     match item {
         Some(i) => (
@@ -472,6 +473,13 @@ pub(crate) fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> 
         SetupKind::AiOpponent => pick(
             state
                 .ai_opponents
+                .iter()
+                .map(|(i, _)| (&i.id, &i.name))
+                .collect(),
+        ),
+        SetupKind::CardSet => pick(
+            state
+                .card_sets
                 .iter()
                 .map(|(i, _)| (&i.id, &i.name))
                 .collect(),
@@ -1238,6 +1246,7 @@ fn kind_order(k: SetupKind) -> usize {
     [
         SetupKind::Template,
         SetupKind::Rarity,
+        SetupKind::CardSet,
         SetupKind::Resource,
         SetupKind::Element,
         SetupKind::Keyword,

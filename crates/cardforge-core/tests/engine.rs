@@ -1460,6 +1460,18 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
         s.leaders = vec![Some(leader.clone()), decks[0].leader_id.clone()];
         let g = Game::new(Arc::new(def.clone()), s).unwrap();
         assert_eq!(zone(&g, "command", 0).cards.len(), 1, "{}", d.name);
+        // The leader can be played from there: each player's view says so
+        // for their own leader only.
+        let mine = zone(&g, "command", 0).cards[0];
+        let theirs = zone(&g, "command", 1).cards[0];
+        assert_eq!(
+            g.view(Viewer::Player(0)).unwrap().playable_outside_hand,
+            vec![mine]
+        );
+        assert_eq!(
+            g.view(Viewer::Player(1)).unwrap().playable_outside_hand,
+            vec![theirs]
+        );
     }
 }
 
