@@ -35,6 +35,22 @@ export function cardRarity(card: Card, snap: SetupSnapshot): string | undefined 
   return undefined;
 }
 
+/** The card's set id (from its card type's first set field), if it has one. */
+export function cardSetId(card: Card, snap: SetupSnapshot): string | undefined {
+  const ty = snap.cardTypes.find((t) => t.id === card.cardTypeId)?.data;
+  const f = ty?.fields.find((x) => x.kind === "cardSet");
+  const v = f ? card.values[f.id] : undefined;
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+  return undefined;
+}
+
+/** Card ids a pack can hold: every card of its set, or its own list (same as the engine). */
+export function packCardIds(pack: CardPack, cards: Card[], snap: SetupSnapshot): string[] {
+  if (pack.setId) return cards.filter((c) => cardSetId(c, snap) === pack.setId).map((c) => c.id);
+  return pack.cards;
+}
+
 export interface PackOdds {
   cardId: string;
   weight: number;
@@ -46,7 +62,7 @@ export interface PackOdds {
 export function packOdds(pack: CardPack, cards: Card[], snap: SetupSnapshot): PackOdds[] {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const seen = new Set<string>();
-  const rows = pack.cards
+  const rows = packCardIds(pack, cards, snap)
     .filter((id) => !seen.has(id) && seen.add(id) && byId.has(id))
     .map((id) => {
       const r = cardRarity(byId.get(id)!, snap);

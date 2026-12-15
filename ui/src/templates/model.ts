@@ -81,7 +81,7 @@ export function freshId(doc: TemplateData, base: string): string {
   for (let n = 2; ; n++) if (!taken.has(`${clean}_${n}`)) return `${clean}_${n}`;
 }
 
-export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image";
+export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image" | "setSymbol";
 
 export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "field", label: "Card field", help: "Shows a value from the card editor: name, description, attack, …" },
@@ -89,6 +89,7 @@ export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "cost", label: "Cost", help: "Element or resource cost drawn with icons" },
   { kind: "elementIcons", label: "Element icons", help: "One icon per element of the card" },
   { kind: "keywords", label: "Keyword list", help: "Keywords ticked on the card" },
+  { kind: "setSymbol", label: "Set symbol", help: "The symbol of the card's set, optionally in its rarity color" },
   { kind: "badge", label: "Stat badge", help: "A card number (attack, health, …) on a shield, heart or other badge" },
   { kind: "text", label: "Text", help: "Your own text, e.g. a label" },
   { kind: "rect", label: "Rectangle", help: "Backgrounds, borders, bars, badges" },
@@ -111,6 +112,7 @@ const KIND_OF: Record<AddKind, ComponentKind> = {
   cost: "cost",
   keywords: "keywords",
   image: "image",
+  setSymbol: "setSymbol",
 };
 
 /** A new component of a kind, centered on the card. */
@@ -129,6 +131,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     cost: [doc.width * 0.3, 64],
     keywords: [doc.width * 0.8, 46],
     image: [doc.width * 0.3, doc.width * 0.3],
+    setSymbol: [56, 56],
   };
   const [w, h] = size[kind];
   const names: Record<AddKind, string> = {
@@ -144,6 +147,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     cost: "Cost",
     keywords: "Keywords",
     image: "Image",
+    setSymbol: "Set symbol",
   };
   const c = baseComponent({
     id: freshId(doc, names[kind].toLowerCase().replace(/ /g, "_")),
@@ -214,6 +218,11 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
       break;
     case "image":
       c.fit = "contain";
+      break;
+    case "setSymbol":
+      c.field = pick((f) => f.kind === "cardSet");
+      c.fill = { type: "rarity", fallback: "#1d1d1f" };
+      c.showWhen = c.field ? [{ field: c.field, op: "notEmpty" }] : [];
       break;
   }
   return c;
@@ -519,6 +528,9 @@ export function sampleCard(snap: SetupSnapshot, ty: SetupItem<CardTypeData> | un
         break;
       case "rarity":
         values[f.id] = snap.rarities[snap.rarities.length - 1]?.id;
+        break;
+      case "cardSet":
+        values[f.id] = snap.cardSets?.[0]?.id;
         break;
       case "cost":
         if (snap.resources[0]) values[f.id] = { [snap.resources[0].id]: 2 };
