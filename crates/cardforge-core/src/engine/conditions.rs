@@ -208,7 +208,7 @@ impl Eval<'_> {
                     self.ctx
                         .this
                         .and_then(|t| self.s.instances.get(&t))
-                        .map(|i| values::resource_cost(self.def, i, resource_id))
+                        .map(|i| values::resource_cost_in(self.def, self.s, i, resource_id))
                         .unwrap_or(0)
                 });
                 if amount <= 0 {

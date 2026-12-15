@@ -1487,8 +1487,8 @@
             "id": "element",
             "label": "Element",
             "kind": "element",
-            "required": true,
-            "multiple": true
+            "multiple": true,
+            "help": "Leave empty for a Unit with no element."
           },
           {
             "id": "attack",
@@ -1503,7 +1503,7 @@
             "label": "Health",
             "kind": "number",
             "required": true,
-            "min": 1,
+            "min": 0,
             "max": 99
           },
           {

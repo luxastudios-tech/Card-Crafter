@@ -10,14 +10,17 @@ use serde_json::{Map, Value};
 
 /// The printed value, or the in-match replacement set by a developer
 /// command or a permanent change such as damage.
+/// A printed X reads as the card's X once it has one (set when played);
+/// until then it stays "X".
 pub fn base_value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<Value> {
     if let Some(v) = inst.overrides.get(field) {
         return Some(v.clone());
     }
-    def.cards
-        .get(&inst.card_id)
-        .and_then(|c| c.values.get(field))
-        .cloned()
+    let v = def.cards.get(&inst.card_id)?.values.get(field)?;
+    match inst.x {
+        Some(x) if is_x(v) => Some(Value::from(x)),
+        _ => Some(v.clone()),
+    }
 }
 
 /// The current value: base, then "set" modifiers (latest wins), then
@@ -45,8 +48,27 @@ pub fn value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<Value> {
     v
 }
 
+/// The current value as a number: X counts as the card's X (0 before it
+/// is played), and a cost field as the card's whole cost with cost changes,
+/// so abilities can compare and use a card's cost.
 pub fn number_value(def: &GameDef, inst: &CardInstance, field: &str) -> Option<i64> {
-    value(def, inst, field).as_ref().and_then(number)
+    let v = value(def, inst, field)?;
+    if is_x(&v) {
+        return Some(inst.x.unwrap_or(0));
+    }
+    if v.is_object() {
+        let card = def.cards.get(&inst.card_id)?;
+        let kind = def
+            .card_types
+            .get(&card.card_type_id)
+            .and_then(|(_, t)| t.fields.iter().find(|f| f.id == field))
+            .map(|f| f.kind);
+        if matches!(kind, Some(FieldKind::Cost | FieldKind::ElementCost)) {
+            return Some(total_cost(def, inst, &[]));
+        }
+        return None;
+    }
+    number(&v)
 }
 
 /// Fill in a keyword's default parameter values.
@@ -327,14 +349,26 @@ pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> 
 
 /// What the card costs in one resource, with cost changes applied (never below 0).
 pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 {
+    resource_cost_with(def, inst, resource, &[])
+}
+
+/// Like [`resource_cost`], with the controller's changes to the cost of
+/// their next cards.
+pub fn resource_cost_in(def: &GameDef, s: &MatchState, inst: &CardInstance, resource: &str) -> i64 {
+    resource_cost_with(def, inst, resource, &player_changes(def, s, inst))
+}
+
+fn resource_cost_with(def: &GameDef, inst: &CardInstance, resource: &str, extra: &[ModKind]) -> i64 {
     let Some(card) = def.cards.get(&inst.card_id) else {
         return 0;
     };
-    let printed = def.cost_of(card, resource);
+    let printed = def.cost_of(card, resource, inst.x.unwrap_or(0));
     let change: i64 = inst
         .modifiers
         .iter()
-        .filter_map(|m| match &m.kind {
+        .map(|m| &m.kind)
+        .chain(extra)
+        .filter_map(|m| match m {
             ModKind::Cost {
                 resource: r,
                 element: None,
@@ -351,17 +385,33 @@ pub fn resource_cost(def: &GameDef, inst: &CardInstance, resource: &str) -> i64 
 
 /// The card's element cost with cost changes applied; amounts of 0 are left out.
 pub fn element_cost(def: &GameDef, inst: &CardInstance) -> Vec<(String, i64)> {
+    element_cost_with(def, inst, &[])
+}
+
+/// Like [`element_cost`], with the controller's changes to the cost of
+/// their next cards.
+pub fn element_cost_in(def: &GameDef, s: &MatchState, inst: &CardInstance) -> Vec<(String, i64)> {
+    element_cost_with(def, inst, &player_changes(def, s, inst))
+}
+
+fn element_cost_with(def: &GameDef, inst: &CardInstance, extra: &[ModKind]) -> Vec<(String, i64)> {
     let Some(card) = def.cards.get(&inst.card_id) else {
         return vec![];
     };
-    let mut cost = def.element_cost(card);
-    for m in &inst.modifiers {
+    let mut cost = def.element_cost(card, inst.x.unwrap_or(0));
+    for m in inst.modifiers.iter().map(|m| &m.kind).chain(extra) {
         if let ModKind::Cost {
             element: Some(e),
             amount,
             ..
-        } = &m.kind
+        } = m
         {
+            if e == ALL_ELEMENTS {
+                for x in cost.iter_mut() {
+                    x.1 = (x.1 + amount).max(0);
+                }
+                continue;
+            }
             match cost.iter_mut().find(|(k, _)| k == e) {
                 Some(x) => x.1 = (x.1 + amount).max(0),
                 None if *amount > 0 => cost.push((e.clone(), *amount)),
@@ -371,6 +421,37 @@ pub fn element_cost(def: &GameDef, inst: &CardInstance) -> Vec<(String, i64)> {
     }
     cost.retain(|(_, n)| *n > 0);
     cost
+}
+
+/// Everything the card costs, in resources and elements, with its own cost
+/// changes (and `extra` ones) applied.
+pub fn total_cost(def: &GameDef, inst: &CardInstance, extra: &[ModKind]) -> i64 {
+    let resources: i64 = def
+        .resources
+        .iter()
+        .map(|r| resource_cost_with(def, inst, &r.id, extra))
+        .sum();
+    resources
+        + element_cost_with(def, inst, extra)
+            .iter()
+            .map(|(_, n)| n)
+            .sum::<i64>()
+}
+
+/// The controller's cost changes that apply to this card (by card type).
+pub(crate) fn player_changes(def: &GameDef, s: &MatchState, inst: &CardInstance) -> Vec<ModKind> {
+    let Some(p) = s.players.get(inst.controller) else {
+        return vec![];
+    };
+    if p.cost_changes.is_empty() {
+        return vec![];
+    }
+    let ty = def.cards.get(&inst.card_id).map(|c| c.card_type_id.as_str());
+    p.cost_changes
+        .iter()
+        .filter(|c| c.card_type.as_deref().is_none_or(|t| Some(t) == ty))
+        .map(|c| c.as_mod())
+        .collect()
 }
 
 /// Tags in any of the card's tag fields.

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
-import { ANY_ELEMENT } from "../api/types";
+import { ALL_ELEMENTS, ANY_ELEMENT } from "../api/types";
 import { SOURCE_LABELS } from "./library";
 
 export interface Option {
@@ -64,6 +64,9 @@ export function numberFieldOptions(snap: SetupSnapshot, kinds: string[] = ["numb
   return out;
 }
 
+/** Field kinds abilities can compare and read as a number: numbers, and costs (their total). */
+export const COMPARABLE_KINDS = ["number", "cost", "elementCost"];
+
 export const OWNER_OPTIONS: Option[] = [
   { value: "self", label: "Yours" },
   { value: "opponent", label: "Opponent's" },
@@ -105,7 +108,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
     for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || (k === "excludeSelf" && next[k] === false)) delete next[k];
     onChange(next);
   };
-  const fields = numberFieldOptions(snap);
+  const fields = numberFieldOptions(snap, COMPARABLE_KINDS);
   return (
     <div className="row wrap">
       <Pick label="Zone" value={value.zone ?? ""} empty="Any play zone" options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => set({ zone })} />
@@ -206,8 +209,8 @@ export function forgetCardOptions() {
   cardCache = null;
 }
 
-/** Where a value comes from: a fixed value, a keyword value or a card's value. */
-type ValueMode = "fixed" | "param" | "field";
+/** Where a value comes from: a fixed value, a keyword value, a card's value, X or a count of cards. */
+type ValueMode = "fixed" | "param" | "field" | "x" | "count";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -222,6 +225,8 @@ function modeOf(v: unknown): ValueMode {
   if (v && typeof v === "object" && !Array.isArray(v)) {
     if ("$param" in v) return "param";
     if ("$field" in v) return "field";
+    if ("$x" in v) return "x";
+    if ("$count" in v) return "count";
   }
   return "fixed";
 }
@@ -251,8 +256,27 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
     input = (
       <>
         <Pick label={`${label}: card`} value={o.of ?? "this"} options={scope.cardRefs} disabled={disabled} onChange={(of) => onChange({ ...o, of })} />
-        <Pick label={`${label}: value`} value={o.$field} options={numberFieldOptions(snap, param.kind === "text" ? ["text", "longText", "number"] : ["number"])} disabled={disabled} onChange={(f) => onChange({ ...o, $field: f })} />
+        <Pick label={`${label}: value`} value={o.$field} options={numberFieldOptions(snap, param.kind === "text" ? ["text", "longText", "number"] : COMPARABLE_KINDS)} disabled={disabled} onChange={(f) => onChange({ ...o, $field: f })} />
       </>
+    );
+  } else if (mode === "x") {
+    const o = value as { $x: string };
+    input = (
+      <Pick
+        label={`${label}: X of`}
+        value={o.$x}
+        options={[{ value: "ability", label: "This ability (the X paid, else this card's X)" }, ...scope.cardRefs.map((r) => ({ value: r.value, label: `The X of: ${r.label}` }))]}
+        disabled={disabled}
+        onChange={($x) => onChange({ $x })}
+      />
+    );
+  } else if (mode === "count") {
+    const o = value as { $count: CardFilter };
+    input = (
+      <span className="stack tight">
+        <span className="small muted">{label}: the number of cards (whose: relative to you)</span>
+        <CardFilterEditor value={o.$count ?? {}} snap={snap} disabled={disabled} onChange={($count) => onChange({ $count })} />
+      </span>
     );
   } else {
     const str = typeof value === "string" ? value : "";
@@ -317,7 +341,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
             label={label}
             value={ref !== null ? `@${ref}` : str}
             empty={empty}
-            options={[...fromCards, ...elementOptions(snap, true)]}
+            options={[...fromCards, ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []), ...elementOptions(snap, true)]}
             disabled={disabled}
             onChange={(v) => (v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
           />
@@ -358,12 +382,16 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
               const m = e.target.value as ValueMode;
               if (m === "fixed") onChange(param.default);
               else if (m === "param") onChange({ $param: kwNumber[0]?.key ?? "" });
+              else if (m === "x") onChange({ $x: "ability" });
+              else if (m === "count") onChange({ $count: { owner: "self" } });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
             <option value="fixed">A fixed value</option>
             {kwNumber.length > 0 && <option value="param">The keyword&apos;s value</option>}
             <option value="field">A card&apos;s value</option>
+            {param.kind !== "text" && <option value="x">X</option>}
+            {param.kind !== "text" && <option value="count">A number of cards</option>}
           </select>
         </label>
       )}

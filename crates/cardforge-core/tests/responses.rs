@@ -374,6 +374,7 @@ fn a_quick_ability_answers_damage() {
             ability: "brace".into(),
             payment: vec![],
             pool_payment: Default::default(),
+         x: None,
         },
     )
     .unwrap();
@@ -408,6 +409,7 @@ fn normal_abilities_wait_for_their_turn() {
                 ability: "grow".into(),
                 payment: vec![],
                 pool_payment: Default::default(),
+             x: None,
             },
         )
         .unwrap_err()
@@ -445,6 +447,7 @@ fn a_trap_springs_from_face_down() {
             payment: vec![],
             pool_payment: Default::default(),
             face_down: true,
+         x: None,
         },
     )
     .unwrap();
@@ -475,6 +478,7 @@ fn a_trap_springs_from_face_down() {
             ability: "spring".into(),
             payment: vec![],
             pool_payment: Default::default(),
+         x: None,
         },
     )
     .unwrap();
@@ -543,6 +547,7 @@ fn one_at_a_time_asks_again_before_the_next_item() {
         ability: "brace".into(),
         payment: vec![],
         pool_payment: Default::default(),
+     x: None,
     };
     g.apply(1, brace()).unwrap();
     g.apply(0, Command::Pass).unwrap();

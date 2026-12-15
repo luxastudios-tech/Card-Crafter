@@ -128,6 +128,22 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             text(&d.description, MAX_LONG_TEXT, "the description")?;
             text(&d.reminder_text, MAX_TEXT, "reminder text")?;
             keyword_params(&d.parameters)?;
+            if let Some(dc) = &d.deck_copies {
+                if dc.copies.is_some_and(|c| c > 99) {
+                    return Err(bad("a deck can hold at most 99 copies of a card"));
+                }
+                if let Some(key) = &dc.param {
+                    let ok = d
+                        .parameters
+                        .iter()
+                        .any(|p| p.key == *key && p.kind == crate::setup::ability::KeywordParamKind::Number);
+                    if !ok {
+                        return Err(bad(format!(
+                            "copies in a deck: the keyword has no number value \"{key}\""
+                        )));
+                    }
+                }
+            }
             if let Some(b) = &d.behavior {
                 crate::effects::validate_abilities(
                     b,
@@ -648,6 +664,26 @@ pub fn keyword_param_value(p: &KeywordParam, v: &Value) -> Result<(), String> {
     }
 }
 
+/// Check an X rule's structure (references are checked with the other refs).
+pub fn check_x_rule(r: &XRule) -> Result<(), String> {
+    let lo = r.min.unwrap_or(0);
+    if !(0..=MAX_X).contains(&lo) || r.max.is_some_and(|m| !(0..=MAX_X).contains(&m) || m < lo) {
+        return Err(format!(
+            "X must be between 0 and {MAX_X}, and its largest value at least its smallest"
+        ));
+    }
+    match r.source {
+        XSource::Choose | XSource::Count => Ok(()),
+        XSource::Resource if r.resource_id.is_none() => {
+            Err("X counted from a resource needs a resource".into())
+        }
+        XSource::Pool if r.element_id.is_none() => {
+            Err("X counted from an element pool needs an element".into())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Check one field value against its definition (structure only).
 pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
     let is_id = |x: &Value| x.as_str().is_some_and(|s| uuid::Uuid::parse_str(s).is_ok());
@@ -685,7 +721,10 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
             }
         }
         FieldKind::Number => {
-            let n = v.as_f64().ok_or("expects a number")?;
+            if is_x(v) {
+                return Ok(());
+            }
+            let n = v.as_f64().ok_or("expects a number or X")?;
             if f.min.is_some_and(|m| n < m) || f.max.is_some_and(|m| n > m) {
                 return Err(format!(
                     "must be between {} and {}",
@@ -761,24 +800,30 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
         FieldKind::Cost => match v.as_object() {
             Some(o)
                 if o.iter().all(|(k, n)| {
-                    uuid::Uuid::parse_str(k).is_ok() && n.as_i64().is_some_and(|n| n >= 0)
+                    uuid::Uuid::parse_str(k).is_ok()
+                        && (is_x(n) || n.as_i64().is_some_and(|n| n >= 0))
                 }) =>
             {
                 Ok(())
             }
-            _ => Err("expects whole, non-negative amounts per resource".into()),
+            _ => Err("expects whole, non-negative amounts (or X) per resource".into()),
         },
         FieldKind::ElementCost => match v.as_object() {
             Some(o)
                 if o.iter().all(|(k, n)| {
                     (k == ANY_ELEMENT || uuid::Uuid::parse_str(k).is_ok())
-                        && n.as_i64().is_some_and(|n| (0..=99).contains(&n))
+                        && (is_x(n) || n.as_i64().is_some_and(|n| (0..=99).contains(&n)))
                 }) =>
             {
                 Ok(())
             }
-            _ => Err("expects whole amounts from 0 to 99 per element".into()),
+            _ => Err("expects whole amounts from 0 to 99 (or X) per element".into()),
         },
+        FieldKind::XValue => {
+            let rule: XRule =
+                serde_json::from_value(v.clone()).map_err(|e| format!("has an invalid X rule: {e}"))?;
+            check_x_rule(&rule)
+        }
     }
 }
 

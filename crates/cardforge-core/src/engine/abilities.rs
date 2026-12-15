@@ -937,6 +937,7 @@ impl Runner<'_> {
         ability_id: &str,
         payment: &[InstanceId],
         pool_payment: &BTreeMap<String, i64>,
+        x: Option<i64>,
     ) -> Result<(), EngineError> {
         let inst = self
             .s
@@ -996,8 +997,29 @@ impl Runner<'_> {
                 reasons.push(f.join("; "));
             }
         }
+        // "Pay X": the player's X joins the cost of its resource or element.
+        let mut x_paid = None;
+        let mut extra_elements: Vec<(String, i64)> = vec![];
+        let mut cost_resources = h.ability.cost.resources.clone();
+        if let Some(xc) = &h.ability.cost.x {
+            let lo = xc.min.unwrap_or(0).clamp(0, MAX_X);
+            let hi = xc.max.unwrap_or(MAX_X).clamp(lo, MAX_X);
+            let v = x.unwrap_or(lo);
+            if v < lo || v > hi {
+                reasons.push(format!("X must be from {lo} to {hi}"));
+            }
+            let v = v.clamp(lo, hi);
+            x_paid = Some(v);
+            if v > 0 {
+                if let Some(r) = &xc.resource_id {
+                    *cost_resources.entry(r.clone()).or_insert(0) += v;
+                } else if let Some(e) = &xc.element_id {
+                    extra_elements.push((e.clone(), v));
+                }
+            }
+        }
         let mut resources = BTreeMap::new();
-        for (r, n) in &h.ability.cost.resources {
+        for (r, n) in &cost_resources {
             let have = self.s.players[player]
                 .resources
                 .get(r)
@@ -1012,7 +1034,7 @@ impl Runner<'_> {
             }
             resources.insert(r.clone(), *n);
         }
-        let cost: Vec<(String, i64)> = h
+        let mut cost: Vec<(String, i64)> = h
             .ability
             .cost
             .elements
@@ -1020,6 +1042,12 @@ impl Runner<'_> {
             .filter(|(_, n)| **n > 0)
             .map(|(e, n)| (e.clone(), *n))
             .collect();
+        for (e, n) in extra_elements {
+            match cost.iter_mut().find(|(k, _)| *k == e) {
+                Some(c) => c.1 += n,
+                None => cost.push((e, n)),
+            }
+        }
         let card = self.def.cards.get(&inst.card_id).ok_or_else(|| {
             EngineError::Invalid("this card no longer exists in the project".into())
         })?;
@@ -1104,7 +1132,15 @@ impl Runner<'_> {
             ability: name,
         });
         let id = self.next_entry_id();
-        self.s.building = Some(StackEntry { id, ..entry });
+        let mut decisions = BTreeMap::new();
+        if let Some(v) = x_paid {
+            decisions.insert(X_DECISION.to_string(), v.max(0) as usize);
+        }
+        self.s.building = Some(StackEntry {
+            id,
+            decisions,
+            ..entry
+        });
         Ok(())
     }
 
@@ -1116,6 +1152,10 @@ impl Runner<'_> {
         // state (and its hash) only changes when the board does.
         for i in self.s.instances.values_mut() {
             i.modifiers
+                .retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
+        }
+        for p in self.s.players.iter_mut() {
+            p.cost_changes
                 .retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
         }
         let mut work = vec![];
@@ -1198,6 +1238,12 @@ impl Runner<'_> {
                 _ => true,
             });
         }
+        for p in self.s.players.iter_mut() {
+            p.cost_changes.retain(|m| match m.until {
+                Until::WhileSourceIn { source, zone } => zones.get(&source) == Some(&zone),
+                _ => true,
+            });
+        }
     }
 
     /// Remove changes that last until the end of the phase being left.
@@ -1205,6 +1251,9 @@ impl Runner<'_> {
         let turn = self.s.turn;
         for i in self.s.instances.values_mut() {
             i.modifiers.retain(|m| !matches!(m.until, Until::EndOfPhase { turn: t, phase: p } if t == turn && p == phase));
+        }
+        for pl in self.s.players.iter_mut() {
+            pl.cost_changes.retain(|m| !matches!(m.until, Until::EndOfPhase { turn: t, phase: p } if t == turn && p == phase));
         }
     }
 
@@ -1223,6 +1272,17 @@ impl Runner<'_> {
                 _ => true,
             });
             i.used_this_turn.clear();
+        }
+        for p in self.s.players.iter_mut() {
+            p.cost_changes.retain_mut(|m| match &mut m.until {
+                Until::EndOfTurn { turn: t } => *t > turn,
+                Until::EndOfPhase { turn: t, .. } => *t > turn,
+                Until::TurnEnds { remaining } => {
+                    *remaining = remaining.saturating_sub(1);
+                    *remaining > 0
+                }
+                _ => true,
+            });
         }
     }
 

@@ -27,6 +27,12 @@ pub struct PlayPlan {
     pub onto: Option<InstanceId>,
     /// Things the engine does not check yet, in words.
     pub notes: Vec<String>,
+    /// The card's X, when it uses one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i64>,
+    /// The player's cost changes this play uses up (ids).
+    #[serde(skip)]
+    pub(crate) used_changes: Vec<u64>,
     #[serde(skip)]
     pub(crate) elements: ElementPlan,
 }
@@ -38,6 +44,8 @@ pub(crate) struct PlayArgs<'a> {
     pub onto: Option<InstanceId>,
     pub payment: &'a [InstanceId],
     pub pool_payment: Option<&'a BTreeMap<String, i64>>,
+    /// X, for cards whose X the player chooses.
+    pub x: Option<i64>,
 }
 
 impl Runner<'_> {
@@ -148,6 +156,24 @@ impl Runner<'_> {
             }
         }
 
+        // X is worked out before costs: costs and requirements read it.
+        let x = if self.def.uses_x(card) {
+            match self.work_out_x(player, id, card, args.x) {
+                Ok(v) => Some(v),
+                Err(why) => {
+                    reasons.push(why);
+                    Some(0)
+                }
+            }
+        } else {
+            None
+        };
+        let old_x = inst.x;
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.x = x;
+        }
+        let inst = self.s.instances.get(&id).cloned().unwrap_or(inst);
+        let card = self.def.cards.get(&inst.card_id).expect("checked above");
         let eval = Eval {
             def: self.def,
             s: &self.s,
@@ -171,7 +197,8 @@ impl Runner<'_> {
                 reasons.push(format!("{name}: {}", fails.join("; ")));
             }
         }
-        let cost = values::element_cost(self.def, &inst);
+        let cost = values::element_cost_in(self.def, &self.s, &inst);
+        let used_changes = self.changes_used(&inst);
         let method = self.def.element_payment(card);
         let empty = BTreeMap::new();
         let input = PayInput {
@@ -190,6 +217,9 @@ impl Runner<'_> {
             }
         };
         if !reasons.is_empty() {
+            if let Some(i) = self.s.instances.get_mut(&id) {
+                i.x = old_x;
+            }
             return Err(EngineError::PlayRefused(reasons));
         }
         notes.extend(elements.notes.iter().cloned());
@@ -204,6 +234,8 @@ impl Runner<'_> {
             onto: args.onto,
             payments,
             notes,
+            x,
+            used_changes,
             elements: ElementPlan {
                 resources: BTreeMap::new(),
                 notes: vec![],
@@ -231,6 +263,7 @@ impl Runner<'_> {
             self.set_resource(player, resource, have - amount);
         }
         self.pay_elements(player, &plan.elements);
+        self.use_up_changes(player, &plan.used_changes);
         if let Some(t) = self
             .s
             .instances
@@ -254,6 +287,15 @@ impl Runner<'_> {
             MoveCause::Play,
             face_down,
         );
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.x = plan.x;
+        }
+        if let Some(x) = plan.x {
+            let name = self.s.instances.get(&id).map(|i| self.def.card_name(&i.card_id));
+            if !face_down {
+                self.note(format!("{} is played with X = {x}", name.unwrap_or_default()));
+            }
+        }
         if let Some(onto) = plan.onto {
             // The old card goes under the new one; what was attached to it
             // now belongs to the new card.
@@ -316,5 +358,109 @@ impl Runner<'_> {
             };
             self.s.stack.push(entry);
         }
+    }
+}
+
+impl Runner<'_> {
+    /// The X a card is played with: the player's choice (within the rule's
+    /// bounds), or counted from the board, a resource or a pool.
+    pub(crate) fn work_out_x(
+        &self,
+        player: usize,
+        id: InstanceId,
+        card: &crate::setup::model::Card,
+        chosen: Option<i64>,
+    ) -> Result<i64, String> {
+        use crate::setup::model::{XSource, MAX_X};
+        let rule = self.def.x_rule(card).unwrap_or_default();
+        let lo = rule.min.unwrap_or(0).clamp(0, MAX_X);
+        let hi = rule.max.unwrap_or(MAX_X).clamp(lo, MAX_X);
+        let counted = match rule.source {
+            XSource::Choose => {
+                let v = chosen.unwrap_or(lo);
+                if v < lo || v > hi {
+                    return Err(format!("X must be from {lo} to {hi}"));
+                }
+                return Ok(v);
+            }
+            XSource::Count => {
+                let filter = rule.filter.clone().unwrap_or_default();
+                let eval = Eval {
+                    def: self.def,
+                    s: &self.s,
+                    ctx: Ctx {
+                        controller: player,
+                        this: Some(id),
+                        ..Default::default()
+                    },
+                    lua: None,
+                };
+                self.s
+                    .instances
+                    .values()
+                    .filter(|i| eval.matches(i, &filter))
+                    .count() as i64
+            }
+            XSource::Resource => rule
+                .resource_id
+                .as_ref()
+                .and_then(|r| self.s.players[player].resources.get(r))
+                .copied()
+                .unwrap_or(0),
+            XSource::Pool => rule
+                .element_id
+                .as_ref()
+                .and_then(|e| self.s.players[player].pools.get(e))
+                .copied()
+                .unwrap_or(0),
+        };
+        Ok(counted.clamp(lo, hi))
+    }
+
+    /// The player's limited cost changes ("the next card you play") that
+    /// would change this card's cost, so playing it uses them up.
+    fn changes_used(&self, inst: &CardInstance) -> Vec<u64> {
+        use crate::setup::model::ALL_ELEMENTS;
+        let Some(p) = self.s.players.get(inst.controller) else {
+            return vec![];
+        };
+        let Some(card) = self.def.cards.get(&inst.card_id) else {
+            return vec![];
+        };
+        let x = inst.x.unwrap_or(0);
+        let elements = self.def.element_cost(card, x);
+        p.cost_changes
+            .iter()
+            .filter(|c| c.uses.is_some())
+            .filter(|c| c.card_type.as_deref().is_none_or(|t| t == card.card_type_id))
+            .filter(|c| match (&c.resource, &c.element) {
+                (_, Some(e)) if e == ALL_ELEMENTS => !elements.is_empty(),
+                (_, Some(e)) => c.amount > 0 || elements.iter().any(|(k, _)| k == e),
+                (Some(r), None) => c.amount > 0 || self.def.cost_of(card, r, x) > 0,
+                (None, None) => {
+                    c.amount > 0
+                        || self
+                            .def
+                            .resources
+                            .iter()
+                            .any(|r| self.def.cost_of(card, &r.id, x) > 0)
+                }
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// Count down the uses of the cost changes a play used.
+    fn use_up_changes(&mut self, player: usize, used: &[u64]) {
+        if used.is_empty() {
+            return;
+        }
+        let list = &mut self.s.players[player].cost_changes;
+        for c in list.iter_mut().filter(|c| used.contains(&c.id)) {
+            if let Some(n) = c.uses.as_mut() {
+                *n = n.saturating_sub(1);
+            }
+        }
+        list.retain(|c| c.uses != Some(0));
     }
 }

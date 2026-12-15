@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Card, CardTypeData, Deck, DeckEntry, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardFace } from "../render/CardFace";
@@ -50,7 +51,7 @@ export function cardIdentity(card: Card, type: SetupItem<CardTypeData> | undefin
       const v = card.values[f.id];
       if (v && typeof v === "object" && !Array.isArray(v)) {
         Object.entries(v as Record<string, unknown>).forEach(([k, n]) => {
-          if (k !== "any" && typeof n === "number" && n > 0 && !costElements.includes(k)) costElements.push(k);
+          if (k !== "any" && ((typeof n === "number" && n > 0) || isX(n)) && !costElements.includes(k)) costElements.push(k);
         });
       }
     });

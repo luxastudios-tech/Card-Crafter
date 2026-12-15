@@ -526,13 +526,13 @@ impl AiProfile {
         for (id, card) in &def.cards {
             let mut cost = 0i64;
             for r in &def.resources {
-                let c = def.cost_of(card, &r.id);
+                let c = def.cost_of(card, &r.id, 0);
                 if c > 0 {
                     costs_by_resource.entry(r.id.clone()).or_default().push(c);
                 }
                 cost += c;
             }
-            cost += def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>();
+            cost += def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>();
             let abilities = abilities_worth(def, id);
             if abilities < -0.2 {
                 drawbacks.push(card.name.clone());
@@ -653,7 +653,7 @@ impl AiProfile {
                     if !matches!(def.element_payment(card), crate::setup::ability::ElementPayment::Pool { .. }) {
                         continue;
                     }
-                    let needs = def.element_cost(card);
+                    let needs = def.element_cost(card, 0);
                     if needs.iter().any(|(e, _)| e != crate::engine::payment::ANY && !sources.contains(e)) {
                         stuck.insert(id.clone());
                     }
@@ -766,6 +766,7 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         token: false,
         tapped: false,
         face_down: false,
+        x: None,
     };
     let mut total = 0.0;
     for h in values::abilities(def, &probe) {
@@ -952,8 +953,8 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
 }
 
 pub(crate) fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64 {
-    def.resources.iter().map(|r| def.cost_of(card, &r.id)).sum::<i64>()
-        + def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>()
+    def.resources.iter().map(|r| def.cost_of(card, &r.id, 0)).sum::<i64>()
+        + def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>()
 }
 
 /// Find damage to a player's resource whose amount is a card stat
@@ -1475,14 +1476,16 @@ impl<'a> Thinker<'a> {
                 for &face_down in faces {
                     for onto in &ontos {
                         for payment in &paying {
-                            out.push(Command::PlayCard {
+                            let cmd = Command::PlayCard {
                                 instance: id,
                                 zone: Some(z.clone()),
                                 onto: *onto,
                                 payment: payment.clone(),
                                 pool_payment: BTreeMap::new(),
                                 face_down,
-                            });
+                                x: None,
+                            };
+                            out.push(super::actions::with_most_x(self.def, s, p, cmd));
                         }
                     }
                 }
@@ -1491,12 +1494,14 @@ impl<'a> Thinker<'a> {
         for inst in s.instances.values().filter(|i| i.controller == p) {
             for h in values::usable_abilities(self.def, inst) {
                 if matches!(h.ability.trigger, Trigger::Activated { .. }) && first(inst, &h.ability.id) {
-                    out.push(Command::Activate {
+                    let cmd = Command::Activate {
                         instance: inst.id,
                         ability: h.ability.id.clone(),
                         payment: vec![],
                         pool_payment: BTreeMap::new(),
-                    });
+                        x: None,
+                    };
+                    out.push(super::actions::with_most_x(self.def, s, p, cmd));
                 }
             }
             if inst.face_down && self.def.rules.face_down.reveal {
@@ -1528,7 +1533,7 @@ impl<'a> Thinker<'a> {
     /// none first, then its least valuable cards that could pay.
     fn payment_options(&self, s: &MatchState, card: &crate::setup::model::Card) -> Vec<Vec<InstanceId>> {
         let mut out = vec![vec![]];
-        let cost = self.def.element_cost(card);
+        let cost = self.def.element_cost(card, 0);
         let total: i64 = cost.iter().map(|(_, n)| n).sum();
         if total <= 0 {
             return out;
@@ -1688,7 +1693,7 @@ impl<'a> Thinker<'a> {
                 continue;
             }
             let zones = self.def.play_zones(card);
-            let wanted: HashSet<String> = self.def.element_cost(card).into_iter().map(|(e, _)| e).collect();
+            let wanted: HashSet<String> = self.def.element_cost(card, 0).into_iter().map(|(e, _)| e).collect();
             // Sources of the elements it needs first.
             let mut order: Vec<&(InstanceId, String, Vec<String>)> = sources.iter().filter(|x| x.0 != id).collect();
             order.sort_by_key(|x| (!x.2.iter().any(|e| wanted.contains(e)), x.0));
@@ -1709,6 +1714,7 @@ impl<'a> Thinker<'a> {
                     ability: ability.clone(),
                     payment: vec![],
                     pool_payment: BTreeMap::new(),
+                    x: None,
                 };
                 let Some(mut n) = self.step(&st, p, &cmd) else { continue };
                 // A source of several elements asks which one: the one the

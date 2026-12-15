@@ -408,7 +408,10 @@ function CostRow({ c, card, ctx }: { c: Component; card: CardLike; ctx: RenderCo
   const style = c.costStyle ?? "auto";
   const maxRepeat = style === "repeat" ? 10 : style === "number" ? 0 : 4;
   for (const e of entries) {
-    if ((style === "repeat" || elemental) && e.key !== "any" && e.amount >= 1 && e.amount <= maxRepeat) {
+    if (typeof e.amount === "string") {
+      // X: one symbol with the X in it (grey for "any", like a generic cost).
+      symbols.push({ key: e.key, color: e.color, icon: null, label: `${e.label} X`, text: "X" });
+    } else if ((style === "repeat" || elemental) && e.key !== "any" && e.amount >= 1 && e.amount <= maxRepeat) {
       for (let i = 0; i < e.amount; i++) symbols.push({ key: `${e.key}-${i}`, color: e.color, icon: e.iconAssetId, label: e.label, text: e.iconAssetId ? "" : undefined });
     } else {
       symbols.push({ key: e.key, color: e.color, icon: e.iconAssetId, label: e.label, text: String(e.amount) });

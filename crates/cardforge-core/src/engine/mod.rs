@@ -313,6 +313,7 @@ impl Game {
                         .collect(),
                     outcome: None,
                     plays_this_turn: BTreeMap::new(),
+                    cost_changes: vec![],
                 })
                 .collect(),
             zones,
@@ -472,6 +473,7 @@ impl Game {
                 onto,
                 payment,
                 pool_payment: None,
+                x: None,
             },
         )
     }
@@ -709,6 +711,7 @@ impl Runner<'_> {
                 inst.used_this_turn.clear();
                 inst.tapped = false;
                 inst.face_down = face_down;
+                inst.x = None;
             }
             inst.card_id.clone()
         };
@@ -868,6 +871,7 @@ impl Runner<'_> {
                     token: false,
                     tapped: false,
                     face_down: false,
+                    x: None,
                 },
             );
             self.s.zones[zone].cards.push(id);
@@ -906,6 +910,7 @@ impl Runner<'_> {
                         token: false,
                         tapped: false,
                         face_down: false,
+                        x: None,
                     },
                 );
                 self.s.zones[zone].cards.push(id);
@@ -1670,6 +1675,7 @@ impl Runner<'_> {
                 payment,
                 pool_payment,
                 face_down,
+                x,
             } => {
                 let args = PlayArgs {
                     zone: zone.as_deref(),
@@ -1680,6 +1686,7 @@ impl Runner<'_> {
                     } else {
                         Some(pool_payment)
                     },
+                    x: *x,
                 };
                 let plan = self.plan_play(player, *instance, args)?;
                 let face_down = self.played_face_down(*instance, *face_down)?;
@@ -1693,11 +1700,12 @@ impl Runner<'_> {
                 ability,
                 payment,
                 pool_payment,
+                x,
             } => {
                 if self.s.priority.is_none() {
                     self.own_turn(player)?;
                 }
-                self.activate(player, *instance, ability, payment, pool_payment)?;
+                self.activate(player, *instance, ability, payment, pool_payment, *x)?;
                 self.s.priority = None;
                 Ok(())
             }

@@ -171,6 +171,7 @@ fn innate_keywords_work_without_being_printed() {
             ability: "zap".into(),
             payment: vec![],
             pool_payment: BTreeMap::new(),
+         x: None,
         },
     )
     .unwrap();
@@ -196,6 +197,7 @@ fn resolving_actions_are_reported_for_the_table() {
             ability: "zap".into(),
             payment: vec![],
             pool_payment: BTreeMap::new(),
+         x: None,
         },
     )
     .unwrap();

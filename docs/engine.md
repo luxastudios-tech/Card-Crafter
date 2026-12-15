@@ -74,7 +74,7 @@ With **Rules > Responding** on (`turn.responses.enabled`), players can answer ea
 
 ## Playing a card
 
-`PlayCard { instance, zone, onto, payment, poolPayment }` checks, in order:
+`PlayCard { instance, zone, onto, payment, poolPayment, x }` checks, in order (`x` is the X the player picks for a card that uses one; see [X values](mechanics.md#x-values)):
 
 1. The acting player controls the card, it is in their hand zone, and it is their turn (developer matches skip the turn check). With responding on, while a window is open only the priority holder may play, and only Response-speed cards (see [Responding](#responding)).
 2. Plays per turn: a card type with `maxPlaysPerTurn` refuses another card of that type once the player has played that many this turn ("you can play 1 Land card per turn, and you already did this turn").

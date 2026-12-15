@@ -35,6 +35,7 @@ import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
+import { asksForX, clampX } from "../table/xValue";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -278,6 +279,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const [playZone, setPlayZone] = useState("");
   const [onto, setOnto] = useState("");
   const [payment, setPayment] = useState<number[]>([]);
+  const [xPick, setXPick] = useState<number | null>(null);
   const [moveZone, setMoveZone] = useState("");
   const [moveOwner, setMoveOwner] = useState(String(c.owner));
   const [position, setPosition] = useState<Position>("top");
@@ -287,6 +289,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
     setPlayZone("");
     setOnto("");
     setPayment([]);
+    setXPick(null);
     setMoveZone("");
     setMoveOwner(String(c.owner));
     setField("");
@@ -302,11 +305,21 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   // A player's own view lists the cards they may reveal; the developer view allows any of theirs in play.
   const canReveal = c.faceDown && !c.hidden && (view.actions ? (view.actions.reveal ?? []).includes(c.instance) : view.reveal !== false && zone?.role === "play");
 
+  // X: the range the player can pay now (their own view), else any X for the developer view.
+  const xRange = view.actions?.play.find((p) => p.instance === c.instance)?.x;
+  const asksX = !!xRange || (!view.actions && asksForX(printed?.values, ty?.data));
+  const playX = asksX ? clampX(xPick ?? xRange?.max ?? 0, xRange) : null;
+  const abilityX = (a: { id: string; xCost?: unknown }) => {
+    if (!a.xCost) return null;
+    const r = view.actions?.activate.find((u) => u.instance === c.instance && u.ability === a.id)?.x;
+    return clampX(xPick ?? r?.max ?? 0, r);
+  };
+
   function play() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, ...(playX !== null ? { x: playX } : {}) }, c.controller);
   }
   function playFaceDown() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true, ...(playX !== null ? { x: playX } : {}) }, c.controller);
   }
   function setVal() {
     if (!field) return;
@@ -327,6 +340,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           {c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
           {c.tapped ? ` · ${termLower(view.terms, "tapped")}` : ""}
           {c.faceDown ? ` · ${termLower(view.terms, "faceDown")}` : ""}
+          {c.x !== undefined && c.x !== null ? ` · X = ${c.x}` : ""}
         </span>
       </div>
       {printed && !c.hidden && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
@@ -366,6 +380,13 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
         <div className="stack tight">
           <h4>Play as {playerName(c.controller)}</h4>
           <div className="row wrap">
+            {asksX && (
+              <label title="X: how much to pay or put into this card">
+                X
+                <input type="number" className="narrow" aria-label="X" min={xRange?.min ?? 0} max={xRange?.max ?? 99} value={playX ?? 0} onChange={(e) => setXPick(Number(e.target.value))} />
+                {xRange && <small className="muted"> {xRange.min} to {xRange.max}</small>}
+              </label>
+            )}
             <label>
               To
               <select aria-label="Play to zone" value={playZone} onChange={(e) => setPlayZone(e.target.value)}>
@@ -442,6 +463,12 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
       {c.activated.length > 0 && (
         <div className="stack tight">
           <h4>Abilities</h4>
+          {c.activated.some((a) => a.xCost) && (
+            <label title="X for abilities that cost X">
+              X
+              <input type="number" className="narrow" aria-label="X for abilities" min={0} max={99} value={xPick ?? abilityX(c.activated.find((a) => a.xCost)!) ?? 0} onChange={(e) => setXPick(Number(e.target.value))} />
+            </label>
+          )}
           <div className="row wrap">
             {c.activated.map((a) => (
               <button
@@ -449,7 +476,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
                 type="button"
                 disabled={a.oncePerTurn && a.usedThisTurn}
                 title={a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
-                onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment }, c.controller)}
+                onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment, ...(abilityX(a) !== null ? { x: abilityX(a) } : {}) }, c.controller)}
               >
                 {a.name}
                 {a.speed === "response" ? " (response)" : ""}

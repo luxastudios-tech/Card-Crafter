@@ -207,6 +207,9 @@ pub struct CardView {
     /// (card type and keywords). Empty for hidden cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_face: Option<crate::setup::model::PlayFace>,
+    /// The card's X, once it was played with one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -219,6 +222,9 @@ pub struct ActivatedView {
     pub speed: crate::setup::model::Speed,
     /// Can be used while the card is face down (a trap).
     pub from_face_down: bool,
+    /// "Pay X": the player picks X when using it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x_cost: Option<crate::setup::ability::XCost>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -487,6 +493,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         hidden: true,
         leader: false,
         play_face: None,
+        x: None,
     }
 }
 
@@ -537,6 +544,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
                 speed: *speed,
                 from_face_down: *from_face_down,
                 used_this_turn: i.used_this_turn.contains(&h.ability.id),
+                x_cost: h.ability.cost.x.clone(),
                 id: h.ability.id,
             }),
             _ => None,
@@ -561,6 +569,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         hidden: false,
         leader: false,
         play_face: Some(super::values::play_face(def, i)),
+        x: i.x,
     }
 }
 

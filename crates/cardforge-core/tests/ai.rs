@@ -113,7 +113,7 @@ fn reads_goals_and_stats_from_the_rules() {
         .iter()
         .find(|id| {
             let card = &def.cards[*id];
-            let need = def.element_cost(card);
+            let need = def.element_cost(card, 0);
             !need.is_empty() && need.iter().all(|(e, _)| e != "any") && !decks[0].iter().any(|o| def.elements_of(&def.cards[o]).iter().any(|x| need.iter().any(|(e, _)| e == x)))
         })
         .expect("a card of an element deck 1 has and deck 0 lacks")

@@ -557,7 +557,14 @@ function StepsEditor({ steps, onChange, scope, disabled }: { steps: Step[]; onCh
   );
 }
 
-function CostEditor({ value, onChange, snap, disabled }: { value: Ability["cost"]; onChange: (c: Ability["cost"]) => void; snap: SetupSnapshot; disabled?: boolean }) {
+function CostEditor({ value, onChange, snap, disabled, allowX }: { value: Ability["cost"]; onChange: (c: Ability["cost"]) => void; snap: SetupSnapshot; disabled?: boolean; allowX?: boolean }) {
+  const x = value?.x ?? null;
+  const xPick = x ? (x.resourceId ? `r:${x.resourceId}` : x.elementId ? `e:${x.elementId}` : "") : "";
+  const setX = (next: NonNullable<Ability["cost"]>["x"] | null) => {
+    const c = { ...value, x: next ?? undefined };
+    if (!c.x) delete c.x;
+    onChange(Object.keys(c).length ? c : undefined);
+  };
   const set = (group: "resources" | "elements", id: string, n: number) => {
     const g = { ...(value?.[group] ?? {}) };
     if (n > 0) g[id] = n;
@@ -584,6 +591,39 @@ function CostEditor({ value, onChange, snap, disabled }: { value: Ability["cost"
         <input type="checkbox" checked={!!value?.tap} disabled={disabled} onChange={(e) => setTap(e.target.checked)} />
         Tap this card (it must be untapped to use this)
       </label>
+      {allowX && (
+        <>
+          <label>
+            Pay X
+            <select
+              aria-label="Pay X"
+              value={xPick}
+              disabled={disabled}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return setX(null);
+                const base = { min: x?.min ?? undefined, max: x?.max ?? undefined };
+                setX(v.startsWith("r:") ? { ...base, resourceId: v.slice(2) } : { ...base, elementId: v.slice(2) });
+              }}
+            >
+              <option value="">No X</option>
+              {snap.resources.map((r) => (
+                <option key={r.id} value={`r:${r.id}`}>
+                  X {r.name}
+                </option>
+              ))}
+              <option value="e:any">X of any element</option>
+              {snap.elements.map((el) => (
+                <option key={el.id} value={`e:${el.id}`}>
+                  X {el.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {x && <Num label="Largest X" value={x.max ?? null} min={0} max={99} disabled={disabled} onChange={(n) => setX({ ...x, max: Math.max(0, Math.min(99, Math.round(n))) })} />}
+          {x && <small className="muted">The player picks X when using it. Steps can use X as an amount (From: X).</small>}
+        </>
+      )}
     </div>
   );
 }
@@ -658,7 +698,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
         {value.trigger.event === "activated" && (
           <>
             <p className="muted small">Cost to activate</p>
-            <CostEditor value={value.cost} snap={snap} disabled={disabled} onChange={(cost) => onChange({ ...value, cost })} />
+            <CostEditor value={value.cost} snap={snap} disabled={disabled} allowX onChange={(cost) => onChange({ ...value, cost })} />
           </>
         )}
       </fieldset>
