@@ -901,6 +901,19 @@ pub fn remove_demo_content(
     })
 }
 
+/// Keeps all the demo content as the project's own (it loses the demo mark).
+#[tauri::command]
+pub fn promote_demo_content(
+    state: State<'_, AppState>,
+    confirmed: bool,
+) -> Cmd<setup::demo::PromoteReport> {
+    state.with_project(|p| {
+        let report = setup::demo::promote(p, confirmed)?;
+        sync_addons(p);
+        Ok(report)
+    })
+}
+
 /// Whether this version of CardForge has newer demo content for the open
 /// project. Only checks; the person decides whether to update.
 #[tauri::command]

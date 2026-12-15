@@ -73,7 +73,7 @@ describe("card rendering rules", () => {
 
   it("fills text from fields and formats, and hides components by rule or per card", () => {
     const blade = byName("Iron Blade");
-    const equip = snap.templates.find((t) => t.name === "Equipment frame")!.data;
+    const equip = snap.templates.find((t) => t.name === "Artifact frame")!.data;
     const bonus = equip.components.find((c) => c.id === "bonus")!;
     expect(componentText(bonus, blade, snap)).toBe("+2");
     const typeLine = equip.components.find((c) => c.id === "type_line")!;

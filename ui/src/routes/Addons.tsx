@@ -24,15 +24,21 @@ const DEMO_ADDON_ID = "cardforge.demo";
 
 type Step = "details" | "choices" | "preview" | "done";
 
+/** Clashes with untouched demo content default to the addon's version (no
+ * confirmation needed), and then its sample cards replace the demo cards of
+ * the same name, keeping their ids so demo decks keep working. */
+const hasDemoClashes = (plan: InstallPlan) => plan.conflicts.some((c) => c.demo) || !!plan.rulesDemo;
+
 const defaultOptions = (plan: InstallPlan): InstallOptions => ({
-  includeCards: false,
-  rules: "keep",
+  includeCards: hasDemoClashes(plan),
+  rules: plan.rulesDemo ? "replace" : "keep",
   names: Object.fromEntries(plan.conflicts.map((c) => [c.itemKey, c.default])),
   confirmed: false,
 });
 
-function needsConfirmation(o: InstallOptions): boolean {
-  return o.rules === "replace" || Object.values(o.names).includes("replace");
+function needsConfirmation(o: InstallOptions, plan: InstallPlan): boolean {
+  const demoKeys = new Set(plan.conflicts.filter((c) => c.demo).map((c) => c.itemKey));
+  return (o.rules === "replace" && !plan.rulesDemo) || Object.entries(o.names).some(([k, v]) => v === "replace" && !demoKeys.has(k));
 }
 
 function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; plan: InstallPlan; onClose: () => void; onInstalled: () => void }) {
@@ -65,7 +71,7 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
     setBusy(true);
     setError(null);
     try {
-      setResult(await api.installAddon(path, { ...options, confirmed: needsConfirmation(options) }));
+      setResult(await api.installAddon(path, { ...options, confirmed: needsConfirmation(options, plan) }));
       setStep("done");
       onInstalled();
     } catch (e) {
@@ -115,6 +121,12 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
         )}
         {step === "choices" && (
           <>
+            {hasDemoClashes(plan) && (
+              <Notice kind="info">
+                This project has demo content you haven&apos;t changed. The addon&apos;s versions replace it by default (keeping the same items, so cards and demo decks
+                that use them keep working). Anything you edited is listed with its own choice.
+              </Notice>
+            )}
             {plan.conflicts.length > 0 && (
               <fieldset className="stack">
                 <legend>These names are already used in this project</legend>
@@ -161,7 +173,7 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
           <>
             <p>This is what installing will do. Nothing has changed yet.</p>
             <InstallSummary report={preview} />
-            {needsConfirmation(options) && <Notice kind="warning">Some of your choices replace things in this project. You'll be asked to confirm.</Notice>}
+            {needsConfirmation(options, plan) && <Notice kind="warning">Some of your choices replace things in this project. You'll be asked to confirm.</Notice>}
           </>
         )}
         {step === "done" && result && (
@@ -195,7 +207,7 @@ function InstallWizard({ path, plan, onClose, onInstalled }: { path: string; pla
               </button>
             )}
             {step === "preview" && (
-              <button className="primary" disabled={busy} onClick={() => (needsConfirmation(options) ? setConfirming(true) : void install())}>
+              <button className="primary" disabled={busy} onClick={() => (needsConfirmation(options, plan) ? setConfirming(true) : void install())}>
                 {busy ? "Installing…" : "Install"}
               </button>
             )}

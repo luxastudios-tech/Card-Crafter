@@ -75,7 +75,7 @@ describe("card library", () => {
     expect(row).toHaveTextContent("Fire");
     expect(row).toHaveTextContent("1 Fire");
     expect(row).toHaveTextContent("Common");
-    expect(screen.getByText(`1–${cards.length} of ${cards.length}`)).toBeInTheDocument();
+    expect(screen.getByText(`1–${Math.min(100, cards.length)} of ${cards.length}`)).toBeInTheDocument();
   });
 
   it("sends search, filters and sorting to the core", async () => {

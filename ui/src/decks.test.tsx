@@ -65,7 +65,7 @@ describe("deck builder", () => {
     const user = userEvent.setup();
     go();
     const list = await screen.findByLabelText("Decks");
-    expect(within(list).getAllByText("Valid")).toHaveLength(7);
+    expect(within(list).getAllByText("Valid")).toHaveLength(10);
     await user.click(within(list).getByRole("button", { name: "Fire demo deck" }));
     expect(await screen.findByDisplayValue("Fire demo deck")).toBeInTheDocument();
     const deck = screen.getByLabelText("Deck");

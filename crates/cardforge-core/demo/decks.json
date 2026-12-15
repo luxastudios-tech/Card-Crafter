@@ -542,5 +542,221 @@
         "count": 4
       }
     ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000008",
+    "name": "Light demo deck",
+    "description": "Demo, 75 cards with 30 lands. Knights that grow together and Clerics that heal, led by Aurelia, Dawn Paladin, who gives your other Knights +1/+1 and heals you at the start of your turn.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000098",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000046",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000047",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000048",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000049",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000050",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000099",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000100",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000101",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000102",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000117",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 1
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000092",
+        "count": 30
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000009",
+    "name": "Arcane demo deck",
+    "description": "Demo, 75 cards with 30 lands. Mages and spells that draw cards, led by Archmage Velira, who gives your other Mages +1 Attack and draws a card whenever you play a Spell.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000103",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000051",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000052",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000053",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000054",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000055",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000056",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000104",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000105",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000106",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000118",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 1
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000093",
+        "count": 30
+      }
+    ]
+  },
+  {
+    "id": "cf0de00c-0000-4000-8000-000000000010",
+    "name": "Artifact demo deck",
+    "description": "Demo, 75 cards with 30 lands. Colorless artifact creatures (Constructs) and Equipment that any land pays for, led by Forgemaster Automaton, who gives your other Constructs +1/+1.",
+    "leaderId": "cf0de007-0000-4000-8000-000000000107",
+    "cards": [
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000108",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000109",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000110",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000111",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000112",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000113",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000114",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000115",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000116",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000119",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000008",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000039",
+        "count": 2
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000040",
+        "count": 1
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000087",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000088",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000089",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000090",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000091",
+        "count": 4
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000092",
+        "count": 5
+      },
+      {
+        "cardId": "cf0de007-0000-4000-8000-000000000093",
+        "count": 5
+      }
+    ]
   }
 ]

@@ -78,6 +78,11 @@ pub struct Conflict {
     pub message: String,
     pub choices: Vec<NameChoice>,
     pub default: NameChoice,
+    /// The project's item is untouched demo content: replacing it is the
+    /// default and needs no confirmation (the addon's copy takes its place,
+    /// keeping its id, so cards and demo decks that use it keep working).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub demo: bool,
 }
 
 /// Everything known before installing: the package check, choices to make,
@@ -89,6 +94,9 @@ pub struct InstallPlan {
     pub conflicts: Vec<Conflict>,
     /// The game addon has rules and so does the project.
     pub rules_conflict: bool,
+    /// The project's rules are untouched demo rules: replacing them with the
+    /// addon's is the default and needs no confirmation.
+    pub rules_demo: bool,
     pub blockers: Vec<String>,
     /// Dependencies that come from the addon library, installed first, in order.
     pub chain: Vec<ChainStep>,
@@ -110,6 +118,8 @@ pub struct InstallReport {
     pub effects_added: Vec<String>,
     pub effects_kept: Vec<String>,
     pub cards_added: usize,
+    /// Untouched demo cards that took the addon's version (keeping their ids).
+    pub cards_replaced: usize,
     pub cards_skipped: Vec<String>,
     pub rules: String,
     pub warnings: Vec<String>,
@@ -182,6 +192,44 @@ fn addon_name(conn: &rusqlite::Connection, id: &str) -> CoreResult<Option<String
         .optional()?)
 }
 
+/// Whether a project item is demo content the person has never edited
+/// (editing clears the demo flag).
+pub(crate) fn untouched_demo(
+    conn: &rusqlite::Connection,
+    kind: SetupKind,
+    id: &str,
+) -> CoreResult<bool> {
+    let flag: Option<i64> = conn
+        .query_row(
+            &format!("SELECT is_demo FROM {} WHERE id = ?1", kind.table()),
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(flag == Some(1))
+}
+
+/// The demo addon no longer owns an item another addon took over; once it
+/// owns nothing, it is forgotten.
+fn release_from_demo(tx: &Transaction<'_>, kind: &str, id: &str) -> CoreResult<()> {
+    tx.execute(
+        "DELETE FROM addon_items WHERE addon_id = ?1 AND kind = ?2 AND item_id = ?3",
+        params![super::demo::DEMO_ADDON_ID, kind, id],
+    )?;
+    let left: i64 = tx.query_row(
+        "SELECT count(*) FROM addon_items WHERE addon_id = ?1",
+        [super::demo::DEMO_ADDON_ID],
+        |r| r.get(0),
+    )?;
+    if left == 0 {
+        tx.execute(
+            "DELETE FROM addons WHERE id = ?1",
+            [super::demo::DEMO_ADDON_ID],
+        )?;
+    }
+    Ok(())
+}
+
 /// Check the package and compare it with the project: what must be chosen,
 /// and what stops the install.
 pub fn plan(project: &Project, pkg: &Package, sandbox: &Sandbox) -> CoreResult<InstallPlan> {
@@ -212,6 +260,7 @@ fn plan_conn(
     let mut blockers = vec![];
     let mut conflicts = vec![];
     let mut rules_conflict = false;
+    let mut rules_demo = false;
     match report.status {
         AddonStatus::Invalid => blockers.push("the addon did not pass its checks".into()),
         AddonStatus::Incompatible => blockers.extend(
@@ -299,12 +348,39 @@ fn plan_conn(
             blockers.push("this pack needs a project with game rules (zones and phases); install a game addon or set up the rules first".into());
         }
         rules_conflict = report.has_rules && rules.is_some();
+        if rules_conflict {
+            let flag: Option<i64> = conn
+                .query_row("SELECT is_demo FROM game_rules WHERE id = 1", [], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            rules_demo = flag == Some(1);
+        }
         if let (false, Ok((setup, _))) = (updating, content::parse(pkg)) {
             let existing = existing_items(conn)?;
             for it in &setup.items {
-                if let Some((_, name, owner)) =
+                if let Some((id, name, owner)) =
                     existing[&it.kind].get(&it.name.trim().to_lowercase())
                 {
+                    if untouched_demo(conn, it.kind, id)? {
+                        conflicts.push(Conflict {
+                            item_key: it.key.clone(),
+                            kind: it.kind.label().into(),
+                            name: it.name.clone(),
+                            message: format!(
+                                "This project's demo content has a {} named \"{name}\" that you haven't changed. The addon's version replaces it, so cards and demo decks that use it keep working.",
+                                it.kind.label()
+                            ),
+                            choices: vec![
+                                NameChoice::Replace,
+                                NameChoice::Rename,
+                                NameChoice::UseExisting,
+                            ],
+                            default: NameChoice::Replace,
+                            demo: true,
+                        });
+                        continue;
+                    }
                     let (message, choices) = match owner {
                         None => (
                             format!(
@@ -333,6 +409,7 @@ fn plan_conn(
                         message,
                         choices,
                         default: NameChoice::Rename,
+                        demo: false,
                     });
                 }
             }
@@ -342,6 +419,7 @@ fn plan_conn(
         report,
         conflicts,
         rules_conflict,
+        rules_demo,
         blockers,
         chain: vec![],
     })
@@ -582,8 +660,8 @@ fn check_plan(plan: &InstallPlan, opts: &InstallOptions) -> CoreResult<()> {
     let replaces = plan
         .conflicts
         .iter()
-        .any(|c| opts.names.get(&c.item_key) == Some(&NameChoice::Replace))
-        || (plan.rules_conflict && opts.rules == RulesChoice::Replace);
+        .any(|c| !c.demo && opts.names.get(&c.item_key) == Some(&NameChoice::Replace))
+        || (plan.rules_conflict && !plan.rules_demo && opts.rules == RulesChoice::Replace);
     if replaces && !opts.confirmed {
         return Err(CoreError::Cancelled(
             "replacing items or rules in the project needs confirmation".into(),
@@ -916,13 +994,13 @@ fn install_tx(
                 ids.insert(it.key.clone(), id.clone());
                 Plan::Insert(id)
             }
-            Some((id, name, _)) => match ctx
-                .opts
-                .names
-                .get(&it.key)
-                .copied()
-                .unwrap_or(NameChoice::Rename)
-            {
+            Some((id, name, _)) => match ctx.opts.names.get(&it.key).copied().unwrap_or(
+                if !ctx.demo && untouched_demo(tx, it.kind, id)? {
+                    NameChoice::Replace
+                } else {
+                    NameChoice::Rename
+                },
+            ) {
                 NameChoice::UseExisting => {
                     ids.insert(it.key.clone(), id.clone());
                     report
@@ -985,18 +1063,24 @@ fn install_tx(
     // A card whose name the project already has is the project's card.
     let needed_cards = content::needed_cards(setup, cards_file);
     let mut new_cards: HashSet<String> = HashSet::new();
+    let mut adopted_cards: HashSet<String> = HashSet::new();
     for c in &cards_file.cards {
         if !ctx.opts.include_cards && !needed_cards.contains(&c.key) {
             continue;
         }
-        let same_name: Option<String> = tx
+        let same_name: Option<(String, i64)> = tx
             .query_row(
-                "SELECT id FROM cards WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL ORDER BY is_demo DESC LIMIT 1",
+                "SELECT id, is_demo FROM cards WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL ORDER BY is_demo DESC LIMIT 1",
                 [c.name.trim()],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        if let Some(id) = same_name {
+        if let Some((id, is_demo)) = same_name {
+            // An untouched demo card takes the addon's version and keeps its
+            // id, so demo decks that list it keep working.
+            if is_demo == 1 && !ctx.demo {
+                adopted_cards.insert(c.key.clone());
+            }
             ids.insert(c.key.clone(), id);
             continue;
         }
@@ -1030,6 +1114,14 @@ fn install_tx(
         if has_rules && ctx.opts.rules == RulesChoice::Keep {
             report.rules = "This project's game rules were kept.".into();
         } else {
+            let was_demo: Option<i64> = tx
+                .query_row("SELECT is_demo FROM game_rules WHERE id = 1", [], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            if was_demo == Some(1) && !ctx.demo {
+                release_from_demo(tx, "rules", "1")?;
+            }
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",
@@ -1102,6 +1194,7 @@ fn install_tx(
                     &format!("UPDATE {table} SET name = ?2, data = ?3, is_demo = 0, updated_at = ?4 WHERE id = ?1"),
                     params![id, name, data.to_string(), now],
                 )?;
+                release_from_demo(tx, kind_code(it.kind), &id)?;
                 report
                     .replaced
                     .push(format!("{} \"{name}\"", it.kind.label()));
@@ -1221,6 +1314,47 @@ fn install_tx(
             ));
             continue;
         };
+        if adopted_cards.contains(&c.key) {
+            let id = ids[&c.key].clone();
+            let mut values = Value::Object(c.values.clone());
+            Mapper::new(&ids).value(&mut values);
+            let template_id = c.template.as_ref().map(|t| ids.get(t).cloned());
+            tx.execute_batch("SAVEPOINT addon_card")?;
+            let saved = cards::save_tx(
+                tx,
+                CardInput {
+                    id: Some(id.clone()),
+                    card_type_id,
+                    name: c.name.clone(),
+                    values: values.as_object().cloned().unwrap_or_default(),
+                    parked: None,
+                    template_id,
+                    layout: None,
+                },
+                false,
+            );
+            match saved {
+                Ok(card) => {
+                    tx.execute_batch("RELEASE addon_card")?;
+                    tx.execute("UPDATE cards SET is_demo = 0 WHERE id = ?1", [&card.id])?;
+                    release_from_demo(tx, "card", &card.id)?;
+                    let data = serde_json::to_value(&card.values).unwrap_or_default();
+                    let (base, hash) = base_of(&card.name, &data);
+                    record(
+                        tx, &m.id, &c.key, "card", &card.id, &m.version, &base, &hash,
+                    )?;
+                    report.cards_replaced += 1;
+                }
+                Err(e) => {
+                    tx.execute_batch("ROLLBACK TO addon_card; RELEASE addon_card")?;
+                    report.cards_skipped.push(keyed(
+                        format!("\"{}\" ({})", c.name, super::message(e)),
+                        &reverse,
+                    ));
+                }
+            }
+            continue;
+        }
         if !new_cards.contains(&c.key) {
             if ctx.demo {
                 let row: Option<(String, String, String)> = tx

@@ -20,6 +20,7 @@ const mockApi = vi.hoisted(() => ({
   saveRules: vi.fn(),
   addDemoContent: vi.fn(),
   removeDemoContent: vi.fn(),
+  promoteDemoContent: vi.fn(),
   demoUpdateCheck: vi.fn(),
   planDemoUpdate: vi.fn(),
   previewDemoUpdate: vi.fn(),
@@ -506,6 +507,7 @@ describe("game setup", () => {
       startZone: "field",
       playableFromStart: true,
       matchElements: true,
+      onlyElementCosts: true,
       alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000005"],
       leaderStats: true,
     });
@@ -532,6 +534,19 @@ describe("game setup", () => {
     mockApi.removeDemoContent.mockResolvedValue({ removed: ["x"], kept: [], rulesRemoved: true });
     await user.click(within(dialog).getByRole("button", { name: "Remove demo content" }));
     expect(mockApi.removeDemoContent).toHaveBeenCalledWith(true);
+  });
+
+  it("keeps the demo content as the project's own after confirmation", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("button", { name: "Keep demo content…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("lose the Demo mark");
+    expect(mockApi.promoteDemoContent).not.toHaveBeenCalled();
+    mockApi.promoteDemoContent.mockResolvedValue({ items: 37, cards: 119, decks: 10, rules: true });
+    await user.click(within(dialog).getByRole("button", { name: "Keep it as my own" }));
+    expect(mockApi.promoteDemoContent).toHaveBeenCalledWith(true);
+    expect(await screen.findByText(/37 setup items, 119 cards and 10 decks, and the game rules/)).toBeInTheDocument();
   });
 
   it("makes visual effects next to card types, from a preset", async () => {
