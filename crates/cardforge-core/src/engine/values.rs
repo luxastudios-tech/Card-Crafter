@@ -294,6 +294,13 @@ pub fn any_ability(
 /// or for a face-down card only the activated abilities (its own or its
 /// type's) that may be used while face down.
 pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
+    let mut out = held_usable_abilities(def, inst);
+    // Attacks the game rules turn off cannot be used.
+    out.retain(|h| def.combat_allows(&h.ability));
+    out
+}
+
+fn held_usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> {
     if !inst.face_down {
         return abilities(def, inst);
     }
@@ -413,7 +420,10 @@ pub fn play_face(def: &GameDef, inst: &CardInstance) -> crate::setup::model::Pla
 
 /// A card's printed elements and keywords (as a fresh copy in a deck has
 /// them), for filters such as an opponent's favorite cards.
-pub fn printed_traits(def: &GameDef, card: &crate::setup::model::Card) -> (Vec<String>, Vec<String>) {
+pub fn printed_traits(
+    def: &GameDef,
+    card: &crate::setup::model::Card,
+) -> (Vec<String>, Vec<String>) {
     let fresh: Option<CardInstance> = serde_json::from_value(serde_json::json!({
         "id": 0, "cardId": card.id, "owner": 0, "controller": 0, "zone": 0
     }))

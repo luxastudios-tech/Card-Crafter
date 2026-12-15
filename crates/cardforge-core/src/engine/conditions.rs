@@ -211,7 +211,8 @@ impl Eval<'_> {
                         .map(|i| values::resource_cost(self.def, i, resource_id))
                         .unwrap_or(0)
                 });
-                if amount <= 0 {
+                if amount <= 0 || !self.def.uses_resource(resource_id) {
+                    // Nothing to pay, or the rules turned the resource off.
                     return true;
                 }
                 let have = self.have(resource_id);
@@ -238,7 +239,7 @@ impl Eval<'_> {
             Condition::ResourceAtLeast {
                 resource_id,
                 amount,
-            } => {
+            } if self.def.uses_resource(resource_id) => {
                 let have = self.have(resource_id);
                 if have >= *amount {
                     true
@@ -252,6 +253,8 @@ impl Eval<'_> {
                     )
                 }
             }
+            // A resource the rules turned off never holds a requirement back.
+            Condition::ResourceAtLeast { .. } => true,
             Condition::CardCount {
                 zone,
                 owner,

@@ -519,6 +519,61 @@ pub struct GameRules {
     /// unlock cards, and build decks only from cards they have.
     #[serde(skip_serializing_if = "PackRules::is_default")]
     pub packs: PackRules,
+    /// Which attacks the game allows, and whether defenders may block.
+    /// Applies to abilities marked as attacks or blockers.
+    #[serde(skip_serializing_if = "CombatRules::is_default")]
+    pub combat: CombatRules,
+    /// Resource id -> whether the resource is used in matches. Missing:
+    /// used, with the resource's own settings.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub resource_modes: BTreeMap<String, ResourceMode>,
+}
+
+/// Combat settings. Combat itself is made of abilities; these say which of
+/// the abilities marked as attacks may be used, and whether targets marked
+/// as blockers may be chosen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CombatRules {
+    /// Abilities marked "attacks a card" may be used.
+    pub attack_cards: bool,
+    /// Abilities marked "attacks the player" may be used.
+    pub attack_players: bool,
+    /// Targets marked as blockers may be chosen. Off: they are never
+    /// chosen, so the attack goes through unblocked.
+    pub blocking: bool,
+}
+
+impl Default for CombatRules {
+    fn default() -> Self {
+        Self {
+            attack_cards: true,
+            attack_players: true,
+            blocking: true,
+        }
+    }
+}
+
+impl CombatRules {
+    pub fn is_default(&self) -> bool {
+        *self == CombatRules::default()
+    }
+}
+
+/// Whether a resource is part of matches.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResourceMode {
+    /// Used, with the resource's own settings.
+    #[default]
+    On,
+    /// Not used: players don't have it, it is not shown, costs in it are
+    /// free and changes to it do nothing.
+    Off,
+    /// Used with the demo content's settings for this resource (same id),
+    /// whatever the resource's own settings are. Falls back to `On` when the
+    /// demo has no such resource.
+    Demo,
 }
 
 /// Card packs. Off by default; a game that turns them on decides which
@@ -803,6 +858,10 @@ pub struct TableLayout {
     /// by resource or element id. Missing: the name and the number.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub amounts: std::collections::BTreeMap<String, AmountLook>,
+    /// Battle screen: choices, "may respond" prompts and the match result
+    /// show in a box in the middle of the table, not only in the side panel.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub center_popups: bool,
 }
 
 /// Enlarge a card when the pointer rests on it.
@@ -1273,6 +1332,8 @@ impl Default for GameRules {
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
             packs: PackRules::default(),
+            combat: CombatRules::default(),
+            resource_modes: BTreeMap::new(),
         }
     }
 }

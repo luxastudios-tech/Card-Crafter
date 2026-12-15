@@ -744,7 +744,12 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
     let pyra = card_id(&p, "Pyra, the Undying Flame");
     let scout = card_id(&p, "Ember Scout");
     let sprite = card_id(&p, "Brook Sprite");
-    let deck = vec![entry(&scout, 4), entry(&sprite, 4), entry(&card_id(&p, "Flame Imp"), 4), entry(&card_id(&p, "Spark Archer"), 3)];
+    let deck = vec![
+        entry(&scout, 4),
+        entry(&sprite, 4),
+        entry(&card_id(&p, "Flame Imp"), 4),
+        entry(&card_id(&p, "Spark Archer"), 3),
+    ];
     // Pyra cannot use Water and needs at least 10 Fire cards.
     let c = cards::get(p.db(), &pyra).unwrap();
     let mut values = c.values.clone();
@@ -755,7 +760,11 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
             { "name": "Fire (proficiency)", "filter": { "elementId": FIRE }, "min": 13 }
         ] }),
     );
-    cards::save(&p, cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values)).unwrap();
+    cards::save(
+        &p,
+        cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values),
+    )
+    .unwrap();
     set_deck_rules(&p, |d| {
         d.leader = Some(LeaderRule {
             label: "Wizard".into(),
@@ -770,9 +779,22 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
     let r = check_with_leader(&p, &deck, Some(&pyra));
     let msgs: Vec<&str> = r.problems.iter().map(|x| x.message.as_str()).collect();
     assert!(!r.valid);
-    assert!(msgs.iter().any(|m| m.starts_with("Water (deficiency): the deck has 4")), "{msgs:?}");
-    assert!(msgs.iter().any(|m| m.starts_with("Fire (proficiency)")), "{msgs:?}");
-    assert!(r.rules.iter().any(|x| x.name == "Fire (proficiency)" && x.count == 12), "{:?}", r.rules);
+    assert!(
+        msgs.iter()
+            .any(|m| m.starts_with("Water (deficiency): the deck has 4")),
+        "{msgs:?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.starts_with("Fire (proficiency)")),
+        "{msgs:?}"
+    );
+    assert!(
+        r.rules
+            .iter()
+            .any(|x| x.name == "Fire (proficiency)" && x.count == 12),
+        "{:?}",
+        r.rules
+    );
     // Another leader without stats: no extra rules.
     let r = check_with_leader(&p, &deck, Some(&scout));
     assert!(!r.problems.iter().any(|x| x.kind == ProblemKind::Rule));
@@ -786,5 +808,9 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
             { "name": "Nope", "filter": { "elementId": "00000000-0000-4000-8000-000000000000" }, "max": 0 }
         ] }),
     );
-    assert!(cards::save(&p, cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values)).is_err());
+    assert!(cards::save(
+        &p,
+        cards::CardInput::values_only(Some(c.id), c.card_type_id, c.name, values)
+    )
+    .is_err());
 }

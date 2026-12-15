@@ -63,6 +63,9 @@ pub struct SetupSnapshot {
     /// Imported icons (assets of kind "icons"), so card text can name one
     /// by its file name: `~fire.png~`.
     pub icons: Vec<IconName>,
+    /// The demo content's resources, for the "demo settings" choice of the
+    /// rules' resource modes.
+    pub demo_resources: Vec<demo::DemoResource>,
 }
 
 /// An imported icon's asset id and file name.
@@ -142,6 +145,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         card_count,
         trash_count,
         problems: check(&state),
+        demo_resources: demo::resources().to_vec(),
         icons: icon_names(&conn)?,
     })
 }

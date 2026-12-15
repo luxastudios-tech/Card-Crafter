@@ -964,6 +964,15 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         }
     }
     table(&r.table, r)?;
+    if r.resource_modes.len() > 200 {
+        return Err(bad("the rules can set at most 200 resources' modes"));
+    }
+    if r.resource_modes
+        .keys()
+        .any(|id| id.is_empty() || id.len() > 100)
+    {
+        return Err(bad("a resource mode names no resource"));
+    }
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));
     }

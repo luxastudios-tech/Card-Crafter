@@ -81,13 +81,19 @@ impl CardFilter {
 
     /// Whether the traits part of the filter (types, elements, keywords) is set.
     pub fn has_traits(&self) -> bool {
-        !(self.card_type_ids.is_empty() && self.element_ids.is_empty() && self.keyword_ids.is_empty())
+        !(self.card_type_ids.is_empty()
+            && self.element_ids.is_empty()
+            && self.keyword_ids.is_empty())
     }
 }
 
 /// What a creator goal asks for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type"
+)]
 pub enum GoalKind {
     /// Bring a resource up to `value` (or down to it, if it starts above).
     Reach { resource_id: String, value: i64 },
@@ -351,7 +357,12 @@ impl Handicap {
 
 /// Which deck the opponent plays.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type", deny_unknown_fields)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
 pub enum DeckChoice {
     /// The player picks the deck when setting up the match
     /// (`AiOpponentData::suggested_deck_id` is picked first).
@@ -465,7 +476,12 @@ pub enum TalkWho {
 
 /// When a talk rule speaks. Only what its seat can see counts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "type", deny_unknown_fields)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "type",
+    deny_unknown_fields
+)]
 pub enum TalkTrigger {
     MatchStarts,
     /// Its own turn starts.
@@ -619,7 +635,9 @@ pub const MAX_CHECKPOINTS: usize = 20;
 pub fn validate(d: &AiOpponentData) -> Result<(), String> {
     fn range(v: Option<f64>, lo: f64, hi: f64, what: &str) -> Result<(), String> {
         match v {
-            Some(x) if !(x.is_finite() && x >= lo && x <= hi) => Err(format!("{what} must be between {lo} and {hi}")),
+            Some(x) if !(x.is_finite() && x >= lo && x <= hi) => {
+                Err(format!("{what} must be between {lo} and {hi}"))
+            }
             _ => Ok(()),
         }
     }
@@ -628,7 +646,9 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
     }
     range(Some(d.win_weight), 0.0, 2.0, "the win condition weight")?;
     if d.goals.len() > MAX_GOALS || d.staged.len() > MAX_GOALS || d.rule_goals.len() > MAX_GOALS {
-        return Err(format!("an opponent can have at most {MAX_GOALS} goals of each kind"));
+        return Err(format!(
+            "an opponent can have at most {MAX_GOALS} goals of each kind"
+        ));
     }
     for g in &d.goals {
         range(Some(g.weight), 0.0, 5.0, "a goal's weight")?;
@@ -646,7 +666,9 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
             return Err("a staged goal needs at least one checkpoint".into());
         }
         if s.checkpoints.len() > MAX_CHECKPOINTS {
-            return Err(format!("a staged goal can have at most {MAX_CHECKPOINTS} checkpoints"));
+            return Err(format!(
+                "a staged goal can have at most {MAX_CHECKPOINTS} checkpoints"
+            ));
         }
         let mut last = 0;
         for c in &s.checkpoints {
@@ -673,12 +695,25 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
     let th = &d.thinking;
     range(th.look_ahead.map(f64::from), 1.0, 5.0, "look-ahead")?;
     range(th.moves_compared.map(f64::from), 1.0, 8.0, "moves compared")?;
-    range(th.time_limit_secs.map(f64::from), 1.0, 30.0, "the thinking time limit")?;
+    range(
+        th.time_limit_secs.map(f64::from),
+        1.0,
+        30.0,
+        "the thinking time limit",
+    )?;
     let h = &d.handicap;
     if h.start_cards > 20 || h.cards_per_turn > 5 {
-        return Err("a handicap can give at most 20 extra starting cards and 5 extra cards a turn".into());
+        return Err(
+            "a handicap can give at most 20 extra starting cards and 5 extra cards a turn".into(),
+        );
     }
-    for v in h.start.values().chain(h.per_turn.values()).chain(h.start_pools.values()).chain(h.per_turn_pools.values()) {
+    for v in h
+        .start
+        .values()
+        .chain(h.per_turn.values())
+        .chain(h.start_pools.values())
+        .chain(h.per_turn_pools.values())
+    {
         if v.abs() > 1_000_000 {
             return Err("a handicap amount is too large".into());
         }
@@ -688,23 +723,39 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
             return Err("the opening hand's most free cards is below its least".into());
         }
     }
-    range(d.responses.hold_back, 0.0, 1.0, "holding cards back for responses")?;
-    range(d.pacing.pause_ms.map(f64::from), 100.0, 10_000.0, "the pause between moves (ms)")?;
+    range(
+        d.responses.hold_back,
+        0.0,
+        1.0,
+        "holding cards back for responses",
+    )?;
+    range(
+        d.pacing.pause_ms.map(f64::from),
+        100.0,
+        10_000.0,
+        "the pause between moves (ms)",
+    )?;
     if d.pacing.pace == Some(Pace::Custom) && d.pacing.pause_ms.is_none() {
         return Err("a custom pace needs a pause between moves".into());
     }
     if d.talk.len() > MAX_TALK_RULES {
-        return Err(format!("an opponent can have at most {MAX_TALK_RULES} talk rules"));
+        return Err(format!(
+            "an opponent can have at most {MAX_TALK_RULES} talk rules"
+        ));
     }
     for t in &d.talk {
         if t.lines.is_empty() || t.lines.iter().all(|l| l.trim().is_empty()) {
             return Err("each talk rule needs at least one line".into());
         }
         if t.lines.len() > MAX_TALK_LINES {
-            return Err(format!("a talk rule can have at most {MAX_TALK_LINES} lines"));
+            return Err(format!(
+                "a talk rule can have at most {MAX_TALK_LINES} lines"
+            ));
         }
         if t.lines.iter().any(|l| l.chars().count() > MAX_LINE_CHARS) {
-            return Err(format!("a talk line can be at most {MAX_LINE_CHARS} characters"));
+            return Err(format!(
+                "a talk line can be at most {MAX_LINE_CHARS} characters"
+            ));
         }
         range(Some(t.chance), 0.0, 1.0, "a talk rule's chance")?;
         if t.cooldown_turns > 100 {

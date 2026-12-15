@@ -114,6 +114,15 @@ A card type can have abilities of its own (`abilities` on the card type, edited 
 
 **One of this card's elements.** An element setting can be `{"$element": "this"}` (or another card name: `trigger`, a target key). It becomes that card's element when the ability resolves. When the card has several elements, its controller picks one before the ability goes on the stack (the choice is stored as the decision `$element:<card name>`). A land is a card type with the innate ability "Tap: change an element pool, add 1 of this card's element to you".
 
+## Attacks and blockers
+
+Combat is made of ordinary abilities, so a game decides what an attack does. Two markers let the game rules switch attacks and blocking on or off without editing every ability:
+
+- An activated ability's **Combat** setting (`"combat": "attackCard"` or `"attackPlayer"`) marks it as an attack on a card or on a player. When Rules > **Combat** forbids that kind of attack, the ability is not offered, cannot be used, and the computer does not consider it (`GameDef::combat_allows`, applied in `usable_abilities`).
+- A card target's **The chosen card blocks an attack** (`"block": true`) marks it as a blocker. When Rules > Combat turns blocking off, the target has no candidates, so nothing is chosen and the ability's steps run as if no blocker was picked (give the target an "at least" of 0). A blocker target with an "at least" above 0 makes the ability unusable while blocking is off.
+
+The demo's Unit type marks "Attack a Unit", "Attack the player" and its blocker target this way.
+
 ## Tapped and face-down cards
 
 Every card in a match can be **tapped** (turned sideways, such as after attacking or using an ability) and **face down**. Both are cleared when the card changes zone.

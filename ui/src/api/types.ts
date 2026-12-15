@@ -469,6 +469,8 @@ export interface TargetSpec {
   count?: { min: number; max: number };
   chooser?: "controller" | "opponent" | "random" | "all";
   prompt?: string;
+  /** The chosen card blocks an attack; when the rules turn blocking off, nothing can be chosen. */
+  block?: boolean;
 }
 
 export type Step =
@@ -516,8 +518,12 @@ export interface Ability {
   steps: Step[];
   /** Tap this card once the ability has resolved. */
   tapAfter?: boolean;
+  /** Marks the ability as an attack, so the rules' combat settings can allow or forbid it. */
+  combat?: CombatRole;
   text?: string;
 }
+
+export type CombatRole = "attackCard" | "attackPlayer";
 
 export type Owner = "self" | "opponent" | "any";
 export type Comparison = "atLeast" | "atMost" | "exactly";
@@ -642,7 +648,21 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
+  combat?: CombatRules;
+  /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
+  resourceModes?: Record<string, ResourceMode>;
 }
+
+/** For abilities marked as attacks (attackCards, attackPlayers) and targets marked as blockers (blocking). Each defaults to true. */
+export interface CombatRules {
+  attackCards: boolean;
+  attackPlayers: boolean;
+  blocking: boolean;
+}
+
+/** on: the resource's own settings; off: not in matches (hidden, costs in it are free); demo: the demo content's settings for it. */
+export type ResourceMode = "on" | "off" | "demo";
 
 /** "unlock": one pull unlocks a card for good; "copies": each pull is one copy. */
 export type CollectionMode = "unlock" | "copies";
@@ -795,6 +815,8 @@ export interface TableLayout {
   showElements?: boolean;
   /** Resource or element id -> how its amount looks in battle. */
   amounts?: Record<string, AmountLook>;
+  /** Battle screen: choices, "may respond" prompts and the match result in a box in the middle of the table. */
+  centerPopups?: boolean;
 }
 
 export interface StateCheck {
@@ -829,6 +851,8 @@ export interface SetupSnapshot {
   problems: Problem[];
   /** Imported icons, so card text can name one by file name: `~fire.png~`. */
   icons: IconName[];
+  /** The demo content's resources, for the "demo settings" resource mode. */
+  demoResources?: { id: string; name: string; data: ResourceData }[];
 }
 
 /** An imported icon's asset id and file name. */

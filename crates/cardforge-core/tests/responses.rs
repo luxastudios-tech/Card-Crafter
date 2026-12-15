@@ -748,7 +748,11 @@ fn the_computer_answers_a_spell_that_would_destroy_its_unit() {
     assert_eq!(priority(&g), Some(1));
     let mut full = cardforge_core::setup::opponents::AiOpponentData::default();
     full.thinking.reply = Some(cardforge_core::setup::opponents::ReplyThinking::Full);
-    let full = cardforge_core::setup::opponents::OpponentSnapshot { id: "p".into(), name: "Professor".into(), data: full };
+    let full = cardforge_core::setup::opponents::OpponentSnapshot {
+        id: "p".into(),
+        name: "Professor".into(),
+        data: full,
+    };
     for level in ["Normal", "full reply thinking"] {
         let decks = &g.record().setup.decks;
         let ai = AiPlayer {

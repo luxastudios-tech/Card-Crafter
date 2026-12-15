@@ -660,6 +660,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Item(kind, id.clone()),
         });
     }
+    for id in s.rules.resource_modes.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "resource in matches", false),
+            target: Target::Item(SetupKind::Resource, id.clone()),
+        });
+    }
     if !s.rules.turn.draw_phase.is_empty() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "draw phase", true),
@@ -862,6 +868,15 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
                 )?;
             }
         }
+        ("rules", Target::Item(SetupKind::Resource, id)) if u.detail == "resource in matches" => {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                rules.resource_modes.remove(id);
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
         ("rules", Target::Item(SetupKind::VisualEffect, id)) => {
             if let Some(mut rules) = load_rules_row(conn)? {
                 for zl in rules.table.zones.values_mut() {
@@ -899,13 +914,22 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
     let item = |k: SetupKind, id: &str| Target::Item(k, id.to_string());
     let filter = |f: &CardFilter, what: &str, out: &mut Vec<Ref>| {
         for t in &f.card_type_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::CardType, t) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::CardType, t),
+            });
         }
         for e in &f.element_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::Element, e) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::Element, e),
+            });
         }
         for k in &f.keyword_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::Keyword, k) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::Keyword, k),
+            });
         }
     };
     for g in &d.goals {
@@ -914,44 +938,75 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
             | GoalKind::KeepAbove { resource_id, .. }
             | GoalKind::KeepBelow { resource_id, .. }
             | GoalKind::Lead { resource_id, .. } => {
-                out.push(Ref { from: u("goals"), target: item(SetupKind::Resource, resource_id) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: item(SetupKind::Resource, resource_id),
+                });
             }
             GoalKind::Control { zone_id, cards, .. } => {
-                out.push(Ref { from: u("goals"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: Target::Zone(zone_id.clone()),
+                });
                 filter(cards, "goals", out);
             }
             GoalKind::ZoneAtMost { zone_id, .. } => {
-                out.push(Ref { from: u("goals"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: Target::Zone(zone_id.clone()),
+                });
             }
-            GoalKind::Condition { condition } => condition_refs(condition, &|x| u(&format!("goals, {x}")), out),
+            GoalKind::Condition { condition } => {
+                condition_refs(condition, &|x| u(&format!("goals, {x}")), out)
+            }
         }
     }
     for g in &d.staged {
-        out.push(Ref { from: u("staged goals"), target: item(SetupKind::Resource, &g.resource_id) });
+        out.push(Ref {
+            from: u("staged goals"),
+            target: item(SetupKind::Resource, &g.resource_id),
+        });
     }
     let h = &d.handicap;
     for r in h.start.keys().chain(h.per_turn.keys()) {
-        out.push(Ref { from: u("handicaps"), target: item(SetupKind::Resource, r) });
+        out.push(Ref {
+            from: u("handicaps"),
+            target: item(SetupKind::Resource, r),
+        });
     }
     for e in h.start_pools.keys().chain(h.per_turn_pools.keys()) {
-        out.push(Ref { from: u("handicaps"), target: item(SetupKind::Element, e) });
+        out.push(Ref {
+            from: u("handicaps"),
+            target: item(SetupKind::Element, e),
+        });
     }
     filter(&d.cards.favorite, "favorite cards", out);
     filter(&d.cards.avoid, "avoided cards", out);
     for t in &d.talk {
         match &t.when {
-            TalkTrigger::CardPlayed { cards, .. } | TalkTrigger::CardDestroyed { cards, .. } => filter(cards, "talk lines", out),
+            TalkTrigger::CardPlayed { cards, .. } | TalkTrigger::CardDestroyed { cards, .. } => {
+                filter(cards, "talk lines", out)
+            }
             TalkTrigger::CardMoved { zone_id, cards, .. } => {
-                out.push(Ref { from: u("talk lines"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("talk lines"),
+                    target: Target::Zone(zone_id.clone()),
+                });
                 filter(cards, "talk lines", out);
             }
             TalkTrigger::StatCrosses { resource_id, .. } => {
-                out.push(Ref { from: u("talk lines"), target: item(SetupKind::Resource, resource_id) });
+                out.push(Ref {
+                    from: u("talk lines"),
+                    target: item(SetupKind::Resource, resource_id),
+                });
             }
             _ => {}
         }
     }
     if let Some(a) = &d.icon_asset_id {
-        out.push(Ref { from: u("portrait"), target: Target::Asset(a.clone()) });
+        out.push(Ref {
+            from: u("portrait"),
+            target: Target::Asset(a.clone()),
+        });
     }
 }
