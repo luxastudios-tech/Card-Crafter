@@ -979,7 +979,7 @@ fn effects_worth(
                 // 1: good for whoever it lands on; -1: bad for them.
                 let helps = match name {
                     "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
-                    | "negate" => -1.0,
+                    | "negate" | "restrict" => -1.0,
                     "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect"
                     | "playable" | "extra-turn" | "extra-phase" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
@@ -1024,6 +1024,7 @@ fn effects_worth(
                         "negate" => 1.5,
                         "extra-turn" => 4.0,
                         "extra-phase" => 1.0,
+                        "restrict" => 0.5,
                         "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
                             0.3
                         }

@@ -206,6 +206,24 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A card (by default: this card) attacks: one of its attack abilities
+    /// goes on the stack. "trigger" is the card attacked, when it is a card.
+    Attacks {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    /// A card (by default: this card) is chosen to block. "trigger" is the
+    /// attacking card.
+    Blocks {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    /// A card's attack (by default: this card's) is blocked. "trigger" is
+    /// the blocking card.
+    Blocked {
+        #[serde(default)]
+        source: SourceFilter,
+    },
     /// A player uses it. Works while the card is in `zone` (default: any Play zone).
     #[serde(rename_all = "camelCase")]
     Activated {
@@ -241,7 +259,10 @@ impl Trigger {
             | Trigger::ValueChanged { source, .. }
             | Trigger::CounterChanged { source, .. }
             | Trigger::DealsDamage { source, .. }
-            | Trigger::Damaged { source } => Some(source),
+            | Trigger::Damaged { source }
+            | Trigger::Attacks { source }
+            | Trigger::Blocks { source }
+            | Trigger::Blocked { source } => Some(source),
             _ => None,
         }
     }

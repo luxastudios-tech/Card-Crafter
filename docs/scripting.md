@@ -85,6 +85,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `playable(cards, options)` (options `afterPlay`, `duration`) | `cardforge.playable` |
 | `replace(cards, options)` (options `when`, `instead`, `once`, `duration`) | `cardforge.replace` |
 | `becomeCopy(cards, cardId)` | `cardforge.become-copy` (with a project card) |
+| `restrict(cards, options)` (such as `{ what = "block" }`) | `cardforge.restrict` |
 | `protect(cards, options)` (options as the effect's settings, such as `{ protection = "indestructible", from = "anyone" }`) | `cardforge.protect` |
 
 A duration is a name such as `"endOfTurn"` or a table such as `{ type = "turns", turns = 2 }`.

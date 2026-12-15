@@ -56,6 +56,9 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "counterChanged", label: "When counters on a card change" },
   { value: "dealsDamage", label: "When a card deals damage" },
   { value: "damaged", label: "When a card is dealt damage" },
+  { value: "attacks", label: "When a card attacks" },
+  { value: "blocks", label: "When a card blocks" },
+  { value: "blocked", label: "When a card's attack is blocked" },
   { value: "resourceChanged", label: "When a resource changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
@@ -82,6 +85,9 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "counterChanged":
     case "dealsDamage":
     case "damaged":
+    case "attacks":
+    case "blocks":
+    case "blocked":
       return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
@@ -178,6 +184,9 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       );
       break;
     case "damaged":
+    case "attacks":
+    case "blocks":
+    case "blocked":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
       break;
     case "counterChanged":

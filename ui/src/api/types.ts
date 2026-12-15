@@ -449,6 +449,12 @@ export type Trigger =
   | { event: "dealsDamage"; source?: SourceFilter; to?: "any" | "cards" | "players" }
   /** A card is dealt damage; "trigger" is the card that dealt it. */
   | { event: "damaged"; source?: SourceFilter }
+  /** A card attacks (one of its attack abilities goes on the stack); "trigger" is the card attacked. */
+  | { event: "attacks"; source?: SourceFilter }
+  /** A card is chosen to block; "trigger" is the attacking card. */
+  | { event: "blocks"; source?: SourceFilter }
+  /** A card's attack is blocked; "trigger" is the blocking card. */
+  | { event: "blocked"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };

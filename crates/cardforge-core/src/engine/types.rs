@@ -119,6 +119,20 @@ pub enum ModKind {
         #[serde(default)]
         shield: bool,
     },
+    /// "Can't attack" or "can't block" (`cardforge.restrict`).
+    Restrict {
+        what: Restriction,
+    },
+}
+
+/// What a restriction stops the card from doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Restriction {
+    /// Using its attack abilities.
+    Attack,
+    /// Being chosen to block.
+    Block,
 }
 
 /// Which move a replacement watches for.
@@ -794,6 +808,24 @@ pub enum Event {
         card_id: Option<String>,
         player: Option<usize>,
         amount: i64,
+    },
+    /// A card's attack ability was put on the stack, at a card or a player.
+    #[serde(rename_all = "camelCase")]
+    Attacked {
+        attacker: InstanceId,
+        card_id: Option<String>,
+        controller: usize,
+        target: Option<InstanceId>,
+        target_card_id: Option<String>,
+        target_player: Option<usize>,
+    },
+    /// A card was chosen to block an attack.
+    #[serde(rename_all = "camelCase")]
+    Blocked {
+        attacker: InstanceId,
+        attacker_card_id: Option<String>,
+        blocker: InstanceId,
+        blocker_card_id: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     CounterChanged {

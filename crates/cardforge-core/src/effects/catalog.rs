@@ -276,6 +276,10 @@ fn build() -> Vec<EffectInfo> {
             p("shield", "Used up once it has prevented that much", Boolean).def(json!(false)),
             duration(),
         ]),
+        e("cardforge.restrict", "Can't attack or block", "Target cards can't attack (use their attack abilities) or can't be chosen to block, for a duration.", Targets::Cards, true, vec![
+            p("what", "They can't", Choice).def(json!("attack")).opts(&["attack", "block"]),
+            duration(),
+        ]),
         e("cardforge.extra-turn", "Extra turn", "Target players take an extra turn after this one (several extra turns are taken in the order they were given).", Targets::Players, false, vec![
             p("count", "Turns", Integer).def(json!(1)).min(1),
         ]),
