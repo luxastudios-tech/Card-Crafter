@@ -7,7 +7,8 @@ import { Notice } from "../components/ui";
 import { PacksScreen } from "../packs/PacksScreen";
 import { playerApi, type PackStatus } from "./api";
 
-export function PlayerPacks() {
+/** `onChange`: the collection changed (a pack was opened). */
+export function PlayerPacks({ onChange }: { onChange?: (s: PackStatus) => void } = {}) {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [status, setStatus] = useState<PackStatus | null>(null);
@@ -42,6 +43,7 @@ export function PlayerPacks() {
         openPacks={async (packId, count) => {
           const o = await playerApi.openPack(packId, count);
           setStatus(o.status);
+          onChange?.(o.status);
           return o;
         }}
       />

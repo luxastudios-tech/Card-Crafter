@@ -170,6 +170,7 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                secondary: vec![],
                 seed: 3,
                 decks: vec![list(a), list(b)],
                 first_player: Some(0),
@@ -666,6 +667,7 @@ fn element_pools_fill_and_pay_costs() {
         .apply(
             0,
             Command::PlayCard {
+                materials: vec![],
                 instance: d,
                 zone: None,
                 onto: None,
@@ -681,6 +683,7 @@ fn element_pools_fill_and_pay_costs() {
     g.apply(
         0,
         Command::PlayCard {
+            materials: vec![],
             instance: d,
             zone: None,
             onto: None,
@@ -760,6 +763,7 @@ fn sacrifice_pays_by_level() {
     g.apply(
         0,
         Command::PlayCard {
+            materials: vec![],
             instance: t,
             zone: None,
             onto: None,
@@ -850,6 +854,7 @@ fn evolution_with_attached_energy() {
     g.apply(
         0,
         Command::PlayCard {
+            materials: vec![],
             instance: d,
             zone: None,
             onto: Some(h),
@@ -1348,9 +1353,14 @@ fn decisions_are_validated() {
         let e = base(steps).unwrap_err();
         assert!(e.contains(want), "{e} should mention {want}");
     };
+    // Inside "if": asked while resolving, so no cost.
+    assert!(base(
+        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "steps": [draw]}]}])
+    )
+    .is_ok());
     err(
-        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "steps": [draw]}]}]),
-        "cannot be inside",
+        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "cost": {"resources": {&w.mana: 1}}, "steps": [draw]}]}]),
+        "cannot have a cost",
     );
     err(
         json!([{"do": "may", "key": "a", "steps": [draw]}, {"do": "may", "key": "a", "steps": [draw]}]),
@@ -1508,6 +1518,7 @@ fn face_down_cards_are_hidden_and_silent_until_turned_up() {
     g.apply(
         0,
         Command::PlayCard {
+            materials: vec![],
             instance: t,
             zone: None,
             onto: None,

@@ -34,6 +34,29 @@ pub struct Exec {
     pub ability: Option<String>,
 }
 
+/// A "you may" or "choose one" inside "if" or "for each", reached while
+/// the ability resolves without an answer yet: the ability stops, the match
+/// goes back to just before it resolved, and the player is asked.
+#[derive(Debug, Clone)]
+pub(crate) struct Paused {
+    /// The answer's key in the ability's decisions.
+    pub key: String,
+    pub player: usize,
+    pub prompt: String,
+    pub labels: Vec<String>,
+}
+
+impl Exec {
+    /// A decision's key: inside "for each", one answer per target.
+    fn decision_key(&self, key: &str) -> String {
+        match &self.each {
+            Some(TargetValue::Card { instance }) => format!("{key}@c{instance}"),
+            Some(TargetValue::Player { player }) => format!("{key}@p{player}"),
+            None => key.to_string(),
+        }
+    }
+}
+
 fn int(v: Option<&Value>) -> i64 {
     v.and_then(super::def::number).unwrap_or(0)
 }
@@ -45,9 +68,48 @@ fn text(v: Option<&Value>) -> Option<String> {
 }
 
 impl Runner<'_> {
+    fn emit_damage(
+        &mut self,
+        source: Option<InstanceId>,
+        card: Option<InstanceId>,
+        player: Option<usize>,
+        amount: i64,
+    ) {
+        let id_of = |r: &Self, i: Option<InstanceId>| {
+            i.and_then(|i| r.s.instances.get(&i))
+                .map(|x| x.card_id.clone())
+        };
+        let (source_card_id, card_id) = (id_of(self, source), id_of(self, card));
+        self.emit(Event::Damaged {
+            source,
+            source_card_id,
+            instance: card,
+            card_id,
+            player,
+            amount,
+        });
+    }
+
+    /// A prompt asked inside "for each" names the target it is about.
+    fn each_prompt(&self, prompt: String, ex: &Exec) -> String {
+        match &ex.each {
+            Some(TargetValue::Card { instance }) => {
+                let name = self
+                    .s
+                    .instances
+                    .get(instance)
+                    .map(|i| self.def.card_name(&i.card_id))
+                    .unwrap_or_else(|| "a card".into());
+                format!("{prompt} ({name})")
+            }
+            Some(TargetValue::Player { player }) => format!("{prompt} (Player {})", player + 1),
+            None => prompt,
+        }
+    }
+
     pub(crate) fn exec_steps(&mut self, steps: &[Step], ex: &Exec) {
         for step in steps {
-            if self.s.status != Status::Playing {
+            if self.s.status != Status::Playing || self.pause.is_some() {
                 return;
             }
             match step {
@@ -95,6 +157,7 @@ impl Runner<'_> {
                             targets: Some(&ex.targets),
                             onto: None,
                             candidate: None,
+                            materials: None,
                         };
                         let eval = Eval {
                             def: self.def,
@@ -126,15 +189,66 @@ impl Runner<'_> {
                 }
                 Step::May {
                     key,
+                    prompt,
                     steps,
                     otherwise,
                     ..
                 } => {
-                    let yes = ex.decisions.get(key) == Some(&0);
+                    let k = ex.decision_key(key);
+                    if !ex.decisions.contains_key(&k) && self.resolving && ex.ongoing.is_none() {
+                        let prompt = if prompt.is_empty() {
+                            "Do you want to?".to_string()
+                        } else {
+                            prompt.clone()
+                        };
+                        self.pause = Some(Paused {
+                            key: k,
+                            player: ex.controller,
+                            prompt: self.each_prompt(prompt, ex),
+                            labels: vec!["Yes".into(), "No".into()],
+                        });
+                        return;
+                    }
+                    let yes = ex.decisions.get(&k) == Some(&0);
                     self.exec_steps(if yes { steps } else { otherwise }, ex);
                 }
-                Step::ChooseOne { key, options, .. } => {
-                    if let Some(o) = ex.decisions.get(key).and_then(|i| options.get(*i)) {
+                Step::ChooseOne {
+                    key,
+                    prompt,
+                    chooser,
+                    options,
+                } => {
+                    let k = ex.decision_key(key);
+                    let mut pick = ex.decisions.get(&k).copied();
+                    if pick.is_none() && self.resolving && ex.ongoing.is_none() {
+                        if *chooser == Chooser::Random || options.len() < 2 {
+                            let i = super::rng::below(&mut self.s.rng, options.len().max(1) as u64)
+                                as usize;
+                            if let Some(o) = options.get(i) {
+                                self.note(format!("\"{}\" was chosen at random.", o.label));
+                            }
+                            pick = Some(i);
+                        } else {
+                            let player = if *chooser == Chooser::Opponent {
+                                self.opponent_of(ex.controller)
+                            } else {
+                                ex.controller
+                            };
+                            let prompt = if prompt.is_empty() {
+                                "Choose one".to_string()
+                            } else {
+                                prompt.clone()
+                            };
+                            self.pause = Some(Paused {
+                                key: k,
+                                player,
+                                prompt: self.each_prompt(prompt, ex),
+                                labels: options.iter().map(|o| o.label.clone()).collect(),
+                            });
+                            return;
+                        }
+                    }
+                    if let Some(o) = pick.and_then(|i| options.get(i)) {
                         self.exec_steps(&o.steps, ex);
                     }
                 }
@@ -464,6 +578,9 @@ impl Runner<'_> {
                             };
                             if delta != 0 {
                                 self.change_base(*c, &f, delta, cap);
+                                if !heal {
+                                    self.emit_damage(ex.source, Some(*c), None, -delta);
+                                }
                             }
                         }
                     }
@@ -477,6 +594,9 @@ impl Runner<'_> {
                         for pl in &players {
                             let have = self.s.players[*pl].resources.get(&r).copied().unwrap_or(0);
                             self.set_resource(*pl, &r, have.saturating_add(delta));
+                            if !heal && delta != 0 {
+                                self.emit_damage(ex.source, None, Some(*pl), -delta);
+                            }
                         }
                     }
                     None if !players.is_empty() => {
@@ -960,6 +1080,50 @@ impl Runner<'_> {
                 for c in cards {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
+            }
+            "cardforge.extra-turn" => {
+                let count = int(p.get("count")).clamp(1, 5) as usize;
+                for pl in players {
+                    for _ in 0..count {
+                        if self.s.extra_turns.len() < 20 {
+                            self.s.extra_turns.push(pl);
+                        }
+                    }
+                    self.note(format!(
+                        "Player {} will take {} after this one.",
+                        pl + 1,
+                        if count == 1 {
+                            "an extra turn".to_string()
+                        } else {
+                            format!("{count} extra turns")
+                        }
+                    ));
+                }
+            }
+            "cardforge.extra-phase" => {
+                let count = int(p.get("count")).clamp(1, 5) as usize;
+                let Some(id) = text(p.get("phase")) else {
+                    return;
+                };
+                let Some(i) = self.def.phase_ids().iter().position(|x| *x == id) else {
+                    self.note(format!(
+                        "There is no phase \"{id}\" in this game, so \"extra phase\" did nothing."
+                    ));
+                    return;
+                };
+                if self.s.next_turn.is_some() {
+                    self.note("The turn is already ending, so \"extra phase\" did nothing.");
+                    return;
+                }
+                for _ in 0..count {
+                    if self.s.extra_phases.len() < 10 {
+                        self.s.extra_phases.push(i);
+                    }
+                }
+                self.note(format!(
+                    "After this phase comes an extra {} phase.",
+                    self.def.phase_name(&id)
+                ));
             }
             "cardforge.mill" => {
                 let count = int(p.get("count")).clamp(0, 100) as usize;

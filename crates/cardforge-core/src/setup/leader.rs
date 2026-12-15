@@ -46,6 +46,23 @@ pub struct LeaderStats {
     /// and deficiencies: "at most 0 Water cards", "at least 5 Fire cards").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deck_rules: Vec<DeckRule>,
+    /// Main deck size for decks this card leads (replaces the game's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_min_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_max_size: Option<u32>,
+    /// Secondary deck size for decks built for this leader (games with a
+    /// secondary deck rule; replaces the rule's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary_min_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary_max_size: Option<u32>,
+    /// Card types allowed in the secondary deck (replaces the rule's list).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub secondary_card_type_ids: Vec<String>,
+    /// Counted rules for the secondary deck only, on top of the rule's own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub secondary_deck_rules: Vec<DeckRule>,
 }
 
 /// A leader's numbers for one resource. Unset parts use the resource's own.
@@ -88,7 +105,14 @@ impl LeaderStats {
         for id in self.resources.keys() {
             out.push((SetupKind::Resource, id.clone(), "leader stats".to_string()));
         }
-        for d in &self.deck_rules {
+        for id in &self.secondary_card_type_ids {
+            out.push((
+                SetupKind::CardType,
+                id.clone(),
+                "leader secondary deck card types".to_string(),
+            ));
+        }
+        for d in self.deck_rules.iter().chain(&self.secondary_deck_rules) {
             let detail = format!("leader deck rule \"{}\"", d.name);
             for (id, kind) in filter_ids(&d.filter) {
                 out.push((kind, id.to_string(), detail.clone()));
@@ -159,6 +183,36 @@ fn check(s: &LeaderStats) -> Result<(), String> {
     }
     for d in &s.deck_rules {
         deck_rule(d)?;
+    }
+    if s.secondary_deck_rules.len() > MAX_DECK_RULES {
+        return Err(format!(
+            "leader stats: at most {MAX_DECK_RULES} secondary deck rules"
+        ));
+    }
+    for d in &s.secondary_deck_rules {
+        deck_rule(d)?;
+    }
+    for (min, max, what) in [
+        (s.deck_min_size, s.deck_max_size, "deck"),
+        (s.secondary_min_size, s.secondary_max_size, "secondary deck"),
+    ] {
+        if min.is_some_and(|n| n > 1000) || max.is_some_and(|n| n > 1000) {
+            return Err(format!("leader stats: a {what} size can be at most 1000"));
+        }
+        if let (Some(a), Some(b)) = (min, max) {
+            if b < a {
+                return Err(format!(
+                    "leader stats: the {what}'s largest size is below its smallest"
+                ));
+            }
+        }
+    }
+    if s.secondary_card_type_ids.len() > 50 {
+        return Err("leader stats: too many secondary deck card types".into());
+    }
+    for t in &s.secondary_card_type_ids {
+        validate::uuid(t)
+            .map_err(|_| "leader stats name a card type that is not valid".to_string())?;
     }
     Ok(())
 }

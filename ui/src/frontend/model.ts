@@ -1,0 +1,244 @@
+// Pure helpers for the game's front end (`rules.frontEnd`): new screens and
+// blocks, presets, action names and the collection's numbers. No React here,
+// so it is easy to test.
+import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, TableBox, TableLook, TableLayout } from "../api/types";
+import { clampBox } from "../table/designModel";
+
+export { clampBox, snapBox } from "../table/designModel";
+
+export const ACTION_LABELS: Record<FrontAction["type"], string> = {
+  screen: "Open a screen",
+  back: "Go back",
+  play: "Play a match",
+  decks: "Decks",
+  packs: "Open packs",
+  collection: "Collection",
+  profile: "Profile",
+  settings: "Settings",
+  quit: "Quit the game",
+};
+
+export const BLOCK_LABELS: Record<BlockKind["kind"], string> = {
+  image: "Image",
+  text: "Text",
+  shape: "Shape or panel",
+  button: "Button",
+  menu: "Menu",
+  title: "Game title",
+  cards: "Card showcase",
+  profile: "Player badge",
+  collection: "Collection",
+};
+
+/** A short description of an action, for lists. */
+export function describeAction(a: FrontAction, front: FrontEnd | undefined): string {
+  if (a.type === "screen") return `Open "${front?.screens?.find((s) => s.id === a.screenId)?.name ?? "a missing screen"}"`;
+  if (a.type === "play") return a.mode === "hotseat" ? "Play: two players, one device" : a.mode === "computer" ? "Play against the computer" : "Play a match";
+  return ACTION_LABELS[a.type];
+}
+
+/** Whether a game can run an action at all (packs need card packs). */
+export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
+  if (a.type === "packs") return !!rules.packs?.enabled;
+  if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;
+  return true;
+}
+
+function freshId(taken: Iterable<string>, base: string): string {
+  const set = new Set(taken);
+  let n = 1;
+  while (set.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
+export function newScreen(front: FrontEnd, name = "New screen"): Screen {
+  return { id: freshId((front.screens ?? []).map((s) => s.id), "screen"), name, showMenu: true, blocks: [] };
+}
+
+export function newBlock(kind: BlockKind["kind"], screen: Screen, front: FrontEnd): Block {
+  const id = freshId((screen.blocks ?? []).map((b) => b.id), kind);
+  const firstScreen = front.screens?.find((s) => s.id !== screen.id);
+  const base = { id, name: BLOCK_LABELS[kind] };
+  switch (kind) {
+    case "image":
+      return { ...base, kind, assetId: "", box: { x: 35, y: 30, w: 30, h: 30 } };
+    case "text":
+      return { ...base, kind, text: "Text", size: 5, box: { x: 30, y: 40, w: 40, h: 12 } };
+    case "shape":
+      return { ...base, kind, shape: "rectangle", fill: "#1f2933", radius: 2, box: { x: 30, y: 25, w: 40, h: 50 }, opacity: 0.85 };
+    case "button":
+      return { ...base, kind, label: "Play", action: firstScreen ? { type: "screen", screenId: firstScreen.id } : { type: "play" }, box: { x: 40, y: 60, w: 20, h: 9 } };
+    case "menu":
+      return {
+        ...base,
+        kind,
+        items: [
+          { label: "Play", action: { type: "play" } },
+          { label: "Decks", action: { type: "decks" } },
+          { label: "Collection", action: { type: "collection" } },
+          { label: "Settings", action: { type: "settings" } },
+        ],
+        gap: 2,
+        box: { x: 38, y: 45, w: 24, h: 44 },
+      };
+    case "title":
+      return { ...base, kind, box: { x: 20, y: 8, w: 60, h: 22 } };
+    case "cards":
+      return { ...base, kind, cardIds: [], fan: true, box: { x: 30, y: 30, w: 40, h: 40 } };
+    case "profile":
+      return { ...base, kind, box: { x: 74, y: 3, w: 24, h: 10 } };
+    case "collection":
+      return { ...base, kind, box: { x: 5, y: 15, w: 90, h: 80 } };
+  }
+}
+
+/** The screen a front end opens on. */
+export function startScreen(front: FrontEnd | undefined): Screen | undefined {
+  const screens = front?.screens ?? [];
+  return screens.find((s) => s.id === front?.startScreen) ?? screens[0];
+}
+
+const item = (label: string, action: FrontAction): MenuItem => ({ label, action });
+
+export type FrontPresetId = "classic" | "arcade" | "minimal";
+export const FRONT_PRESETS: { id: FrontPresetId; name: string; description: string }[] = [
+  { id: "classic", name: "Classic", description: "Logo at the top, a menu in the middle, the player's badge in the corner." },
+  { id: "arcade", name: "Arcade", description: "Big buttons in a row along the bottom, a card showcase above them." },
+  { id: "minimal", name: "Minimal", description: "Title on the left, a short menu below it, nothing else." },
+];
+
+/**
+ * A complete starting front end: a home screen and a play screen with working
+ * buttons. Keeps the theme, options and table looks already set.
+ */
+export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: GameRules, showcase: string[]): FrontEnd {
+  const packs = !!rules.packs?.enabled;
+  const main: MenuItem[] = [
+    item("Play", { type: "screen", screenId: "play" }),
+    item("Decks", { type: "decks" }),
+    ...(packs ? [item("Open packs", { type: "packs" })] : []),
+    item("Collection", { type: "collection" }),
+    item("Settings", { type: "settings" }),
+    item("Quit", { type: "quit" }),
+  ];
+  const playMenu: MenuItem[] = [item("Against the computer", { type: "play", mode: "computer" }), item("Two players, one device", { type: "play", mode: "hotseat" }), item("Back", { type: "back" })];
+  let home: Screen;
+  if (preset === "classic") {
+    home = {
+      id: "home",
+      name: "Home",
+      blocks: [
+        { id: "title1", name: "Game title", kind: "title", box: { x: 20, y: 6, w: 60, h: 24 } },
+        { id: "menu1", name: "Main menu", kind: "menu", items: main, gap: 1.5, box: { x: 37, y: 36, w: 26, h: 58 } },
+        { id: "profile1", name: "Player badge", kind: "profile", box: { x: 74, y: 3, w: 24, h: 10 } },
+      ],
+    };
+  } else if (preset === "arcade") {
+    home = {
+      id: "home",
+      name: "Home",
+      blocks: [
+        { id: "title1", name: "Game title", kind: "title", box: { x: 3, y: 4, w: 40, h: 16 } },
+        { id: "cards1", name: "Card showcase", kind: "cards", cardIds: showcase.slice(0, 5), fan: true, box: { x: 20, y: 20, w: 60, h: 52 } },
+        { id: "menu1", name: "Main menu", kind: "menu", items: main, direction: "horizontal", gap: 1, box: { x: 4, y: 80, w: 92, h: 13 }, style: { textSize: 3.2 } },
+        { id: "profile1", name: "Player badge", kind: "profile", box: { x: 74, y: 3, w: 24, h: 10 } },
+      ],
+    };
+  } else {
+    home = {
+      id: "home",
+      name: "Home",
+      blocks: [
+        { id: "title1", name: "Game title", kind: "title", box: { x: 6, y: 12, w: 44, h: 22 } },
+        { id: "menu1", name: "Main menu", kind: "menu", items: main.filter((m) => m.action.type !== "settings"), gap: 1.2, box: { x: 6, y: 40, w: 24, h: 50 }, style: { borderColor: "#ffffff", radius: 0 } },
+      ],
+    };
+  }
+  const play: Screen = {
+    id: "play",
+    name: "Play",
+    showMenu: preset !== "minimal",
+    blocks: [
+      { id: "text1", name: "Heading", kind: "text", text: "Choose how to play", size: 7, bold: true, heading: true, box: { x: 20, y: 14, w: 60, h: 14 } },
+      { id: "menu1", name: "Play menu", kind: "menu", items: playMenu, gap: 2, box: { x: 34, y: 36, w: 32, h: 40 } },
+    ],
+  };
+  const others = (keep.screens ?? []).filter((s) => s.id !== "home" && s.id !== "play");
+  return {
+    ...keep,
+    enabled: true,
+    screens: [home, play, ...others],
+    startScreen: "home",
+    menu: keep.menu ?? (preset === "minimal" ? undefined : { items: [item("Home", { type: "screen", screenId: "home" }), item("Decks", { type: "decks" }), item("Collection", { type: "collection" })], onBuiltIn: true }),
+  };
+}
+
+/** Write the front end into the latest rules, keeping every other part. */
+export function withFrontEnd(rules: GameRules, front: FrontEnd): GameRules {
+  const out = { ...rules };
+  if (!front || Object.keys(front).length === 0) delete out.frontEnd;
+  else out.frontEnd = front;
+  return out;
+}
+
+// ------------------------------------------------------------ collection
+
+export interface CollectionEntry {
+  cardId: string;
+  owned: boolean;
+  /** Copies the player has, when the game counts them (null: unlimited). */
+  copies: number | null;
+}
+
+/** Every card with whether the player has it. No ownership list: everything is unlocked. */
+export function collectionEntries(cardIds: string[], ownership: CardOwnership[] | null): CollectionEntry[] {
+  const by = new Map((ownership ?? []).map((o) => [o.cardId, o]));
+  return cardIds.map((cardId) => {
+    if (!ownership) return { cardId, owned: true, copies: null };
+    const o = by.get(cardId);
+    if (!o) return { cardId, owned: false, copies: 0 };
+    return { cardId, owned: o.allowed !== 0, copies: o.allowed };
+  });
+}
+
+/** Percent of cards the player has (0 to 100, whole numbers). */
+export function completion(entries: CollectionEntry[]): number {
+  if (!entries.length) return 100;
+  return Math.round((entries.filter((e) => e.owned).length / entries.length) * 100);
+}
+
+// ------------------------------------------------------------ table looks
+
+/** The table a player sees: the chosen look, else the main table. */
+export function tableLookFor(rules: GameRules, lookId: string | null | undefined): TableLayout | undefined {
+  if (lookId) {
+    const l = rules.frontEnd?.tableLooks?.find((x) => x.id === lookId);
+    if (l) return l.table;
+  }
+  return rules.table;
+}
+
+export function newTableLook(front: FrontEnd, from: TableLayout | undefined, name: string): TableLook {
+  return { id: freshId((front.tableLooks ?? []).map((l) => l.id), "look"), name, table: structuredClone(from ?? {}) };
+}
+
+const lookKey = (projectId: string) => `table-look:${projectId}`;
+export function chosenTableLook(projectId: string): string | null {
+  try {
+    return localStorage.getItem(lookKey(projectId));
+  } catch {
+    return null;
+  }
+}
+export function setChosenTableLook(projectId: string, id: string | null) {
+  try {
+    if (id) localStorage.setItem(lookKey(projectId), id);
+    else localStorage.removeItem(lookKey(projectId));
+  } catch {
+    /* storage unavailable: the choice lasts for this screen only */
+  }
+}
+
+export function moveBox(b: TableBox, dx: number, dy: number): TableBox {
+  return clampBox({ ...b, x: b.x + dx, y: b.y + dy });
+}

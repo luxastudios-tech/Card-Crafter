@@ -54,6 +54,8 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "phaseStarts", label: "At the start of a phase" },
   { value: "valueChanged", label: "When a card's value changes" },
   { value: "counterChanged", label: "When counters on a card change" },
+  { value: "dealsDamage", label: "When a card deals damage" },
+  { value: "damaged", label: "When a card is dealt damage" },
   { value: "resourceChanged", label: "When a resource changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
@@ -78,6 +80,8 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "valueChanged":
       return { event, field: numberFieldOptions(snap)[0]?.value ?? "", source: { who: "this" } };
     case "counterChanged":
+    case "dealsDamage":
+    case "damaged":
       return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
@@ -154,6 +158,27 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
           <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
         </>
       );
+      break;
+    case "dealsDamage":
+      extra = (
+        <>
+          <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
+          <Pick
+            label="To"
+            value={value.to ?? "any"}
+            options={[
+              { value: "any", label: "A card or a player" },
+              { value: "cards", label: "A card" },
+              { value: "players", label: "A player" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...value, to: v === "any" ? undefined : (v as "cards" | "players") })}
+          />
+        </>
+      );
+      break;
+    case "damaged":
+      extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
       break;
     case "counterChanged":
       extra = (
@@ -431,10 +456,12 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
     ...(scope.ongoing || scope.targets.length === 0 ? [] : [{ value: "forEach", label: "For each target" }]),
     ...(scope.ongoing ? [] : [{ value: "coinFlip", label: "Flip a coin" }]),
-    ...(scope.ongoing || !scope.decide ? [] : [
-      { value: "may", label: "You may… (optional, can have a cost)" },
-      { value: "chooseOne", label: "Choose one…" },
-    ]),
+    ...(scope.ongoing
+      ? []
+      : [
+          { value: "may", label: scope.decide ? "You may… (optional, can have a cost)" : "You may… (asked while it resolves)" },
+          { value: "chooseOne", label: scope.decide ? "Choose one…" : "Choose one… (asked while it resolves)" },
+        ]),
   ];
   const inner = { ...scope, depth: scope.depth + 1, decide: false };
   let body = null;
@@ -515,8 +542,14 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
           Question (optional)
           <input value={step.prompt ?? ""} maxLength={200} disabled={disabled} placeholder="Shown to the player, such as: Pay 2 to draw a card?" onChange={(e) => onChange({ ...step, prompt: e.target.value || undefined })} />
         </label>
-        <p className="muted small">Cost if they say yes (optional). When it cannot be paid, the answer is no.</p>
-        <CostEditor value={step.cost} snap={scope.snap} disabled={disabled} onChange={(cost) => onChange({ ...step, cost })} />
+        {scope.decide ? (
+          <>
+            <p className="muted small">Asked before the ability waits to resolve. Cost if they say yes (optional). When it cannot be paid, the answer is no.</p>
+            <CostEditor value={step.cost} snap={scope.snap} disabled={disabled} onChange={(cost) => onChange({ ...step, cost })} />
+          </>
+        ) : (
+          <p className="muted small">Asked while the ability resolves, when this step is reached (inside “for each”, once per target). It cannot have a cost.</p>
+        )}
         <div className="step-branch">
           <strong className="small">If they do</strong>
           <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={branch} disabled={disabled} />

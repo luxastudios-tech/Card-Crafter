@@ -896,6 +896,11 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                 return Err(bad(format!("{what}: corner rounding must be 0 to 200")));
             }
         }
+        if let Some(sl) = z.frame.image_slice {
+            if !(sl.is_finite() && (1.0..=50.0).contains(&sl)) {
+                return Err(bad(format!("{what}: the frame image's edge must be 1 to 50 percent")));
+            }
+        }
         if let Some(o) = z.frame.opacity {
             if !(o.is_finite() && (0.0..=1.0).contains(&o)) {
                 return Err(bad(format!("{what}: opacity must be 0 to 1")));
@@ -1002,8 +1007,24 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
     Ok(())
 }
 
-pub fn rules(r: &GameRules) -> CoreResult<()> {
-    let t = &r.table.theme;
+/// A table look of the front end: the same checks as `rules.table`.
+fn table_look(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
+    table_theme(&t.theme)?;
+    table(t, r)
+}
+
+fn front_end(r: &GameRules) -> CoreResult<()> {
+    let color_check = |c: &str, what: &str| color(c, what).map_err(|e| e.to_string());
+    let table_check = |t: &TableLayout, what: &str| {
+        table_look(t, r).map_err(|e| match e {
+            CoreError::Validation(m) => format!("{what}: {m}"),
+            other => format!("{what}: {other}"),
+        })
+    };
+    super::frontend::validate(&r.front_end, &color_check, &table_check).map_err(bad)
+}
+
+fn table_theme(t: &TableTheme) -> CoreResult<()> {
     for (c, what) in [
         (&t.background_color, "table background color"),
         (&t.mat_color, "table playmat color"),
@@ -1011,6 +1032,11 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         (&t.zone_border_color, "table zone outline color"),
         (&t.text_color, "table text color"),
         (&t.accent_color, "table highlight color"),
+        (&t.bar_color, "turn bar color"),
+        (&t.button_color, "table button color"),
+        (&t.button_text_color, "table button text color"),
+        (&t.info_color, "player info color"),
+        (&t.hand_color, "hand backdrop color"),
     ] {
         if let Some(c) = c {
             color(c, what)?;
@@ -1024,7 +1050,13 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("table font: use only the font's name"));
         }
     }
+    Ok(())
+}
+
+pub fn rules(r: &GameRules) -> CoreResult<()> {
+    table_theme(&r.table.theme)?;
     table(&r.table, r)?;
+    front_end(r)?;
     if !(1..=8).contains(&r.players) {
         return Err(bad("a game can have 1 to 8 players"));
     }
@@ -1228,6 +1260,61 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             if t.trim().is_empty() || t.chars().count() > 40 {
                 return Err(bad(format!(
                     "deck rule \"{}\": a tag needs 1 to 40 characters",
+                    d.name
+                )));
+            }
+        }
+    }
+    if let Some(sd) = &r.deck.secondary {
+        for (label, what) in [(&sd.primary_label, "primary"), (&sd.label, "secondary")] {
+            let n = label.trim().chars().count();
+            if n == 0 || n > 40 {
+                return Err(bad(format!(
+                    "the name for {what} decks needs 1 to 40 characters"
+                )));
+            }
+        }
+        if !r.zones.iter().any(|z| z.id == sd.zone) {
+            return Err(bad(format!(
+                "the {} deck needs a zone to start in",
+                sd.label.trim()
+            )));
+        }
+        if r.zones.iter().any(|z| {
+            z.id == sd.zone && matches!(z.role, ZoneRole::Deck | ZoneRole::Hand | ZoneRole::Play)
+        }) {
+            return Err(bad(format!(
+                "the {} deck needs its own zone, not the deck, the hand or a play zone",
+                sd.label.trim()
+            )));
+        }
+        if r.zones.iter().any(|z| z.id == sd.zone && z.shared) {
+            return Err(bad(format!(
+                "the {} deck's zone can't be shared by all players",
+                sd.label.trim()
+            )));
+        }
+        if sd.max_size.is_some_and(|m| m < sd.min_size) {
+            return Err(bad(format!(
+                "the {} deck's maximum size is below its minimum",
+                sd.label.trim()
+            )));
+        }
+        for t in &sd.card_type_ids {
+            uuid(t)?;
+        }
+        if sd.custom.len() > 30 {
+            return Err(bad("a game can have at most 30 deck rules"));
+        }
+        for d in &sd.custom {
+            if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
+                return Err(bad(format!(
+                    "each deck rule needs a name of 1 to {MAX_NAME} characters"
+                )));
+            }
+            if d.min.is_none() && d.max.is_none() {
+                return Err(bad(format!(
+                    "deck rule \"{}\" needs a minimum or a maximum",
                     d.name
                 )));
             }

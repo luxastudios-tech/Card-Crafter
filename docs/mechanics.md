@@ -23,7 +23,7 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
@@ -122,7 +122,8 @@ Two steps let a player decide what an ability does. Both are answered while the 
 - **`may`**: the controller answers yes or no. With a `cost` (resources and elements, like an activated ability's), yes pays it at once; when the cost cannot be paid the answer is no without asking, and the log says why. Element costs are paid the card type's way without choosing cards, so payment methods that need picked cards (sacrifice) count as unpayable here. `else` runs on no.
 - **`chooseOne`**: `chooser` is `controller` (default), `opponent` or `random` (seeded, logged). Only the chosen option's steps run. An option may have no steps ("do nothing").
 - `key` names the decision (a-z, 0-9, _). It must be unique in the ability and differ from target names; the editor fills it in.
-- Decisions can be nested inside each other (a "you may" inside an option is asked only if that option is chosen), but not inside `if` or `forEach`, because they are answered before the ability resolves. Put the `if` inside the decision instead. Ongoing abilities cannot ask.
+- Decisions at the top level of an ability, and inside each other (a "you may" inside an option is asked only if that option is chosen), are answered before the ability goes on the stack. Ongoing abilities cannot ask.
+- Decisions inside `if`, `forEach` or a coin flip are asked **while the ability resolves**, when the step is reached ("deal 1 damage; if the target survived, you may draw a card"). Inside `forEach` each target gets its own answer, and the question names the target. Such a "you may" cannot have a cost. How it works: the match goes back to just before the ability resolved, the player answers, and the ability resolves again with the answer; the engine is deterministic, so everything up to the question happens the same way, once. A "choose one" chosen at random is picked on the spot.
 - In the match, a decision is a choice like a target choice (`Choose { options: [index] }`): for "you may", 0 is yes and 1 is no; for "choose one", the option's index. The chooser's view lists the options as labels.
 - Answers are stored on the stack entry, so replays and the state hash include them.
 
@@ -151,7 +152,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Thirty-two official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -175,6 +176,8 @@ Thirty-two official effects, each described by the same kind of manifest a custo
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
+| `cardforge.extra-turn` | Target players take an extra turn (or `count` turns) after this one. Extra turns are taken in the order they were given, before turns pass on as usual; a player who has left the match is skipped |
+| `cardforge.extra-phase` | After the current phase, the turn has an extra copy of a `phase` (`count` times), such as a second combat or main phase, and then goes on from where it was. The extra phase starts like the phase itself (its "phase starts" abilities, draws, resource generation and response window). "Go to a phase" and the end of the turn drop extra phases still waiting |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
@@ -224,6 +227,11 @@ An activated ability over its limit is refused with the reason, and the player's
 - **Counters as a number**: any number setting can be `{"$counters": "growth", "of": "this"}` (the editor's **From: Counters on a card**), the number of those counters on that card. An ongoing *modify a value* of Power by the counters on this card makes each "growth" counter a +1 Power counter, and it follows the counters as they come and go. A card type's innate ability does this for every card of the type.
 - **Condition** `counters`: a card has at least / at most / exactly N counters of a name.
 - **Trigger** `counterChanged`: counters of a name (or any) are put on or removed from a card (this card, yours, an opponent's, any; by type, element, keyword).
+
+**Damage triggers.** "Deal damage" logs a `Damaged` event for each card or player it hits (after weakness, resistance and prevention; nothing when all of it was prevented), naming the card that dealt it.
+
+- **Trigger** `dealsDamage`: a card (this card by default, or yours, an opponent's, any) deals damage, to a card, a player or either (`to`). `trigger` is the damaged card.
+- **Trigger** `damaged`: a card is dealt damage. `trigger` is the card that dealt it (when a card did), so "deal 1 damage to `trigger`" strikes back.
 
 Example: "When the third growth counter is put on this card, draw a card" is the trigger *counters put on, growth*, with the condition *this card has at least 3 growth counters*. Counters are removed when a card changes zone, like every other change.
 
@@ -322,7 +330,11 @@ How an element cost is paid is set per card type, with a default for the whole g
 | Count only | Have that many cards with the element in a zone, without spending them | Devotion, thresholds |
 | Custom | Described in words; checked by a condition effect when one is named (`effectId`, with optional `params`), otherwise only described | Anything else |
 
+**Materials:** a summoning requirement can say "give up cards as materials": a count and a filter (default: cards in play; a zone such as the hand works too), and where they go (default: the discard zone). This covers tributes (give up 2 Units), fusions (a Fire Unit and a Water Unit, as two conditions in an "all of" group), and rituals (a card from your hand plus a cost). The player picks the cards (`materials` on the play command; "Materials" in the card details at the table); with no pick, the first matching cards are used. Several material conditions never share a card. The computer player lets the match pick.
+
 **Evolution:** a summoning requirement can say "place on a card" (with a filter, such as a specific card). The player names the card with `onto`; the new card takes its place, the old one goes under it, and what was attached to the old card moves to the new one. Attached cards do not count as cards in their zone and move with their card; when it leaves play they come off.
+
+**Ordering triggers:** with "players pick the order of their triggers" (Rules > Turns, `turn.orderTriggers`), when several of one player's abilities trigger at once and are not all the same, that player picks the one that resolves last of them (it goes on the stack first), then the next, until one is left. Off (the default), they go on the stack in card order, and each player's in turn order starting with the active player.
 
 ## Hidden information
 

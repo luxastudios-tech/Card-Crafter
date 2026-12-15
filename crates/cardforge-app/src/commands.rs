@@ -1220,12 +1220,14 @@ pub fn check_deck_cards(
     state: State<'_, AppState>,
     cards: Vec<decks::DeckEntry>,
     leader_id: Option<String>,
+    kind: Option<decks::DeckKind>,
 ) -> Cmd<DeckReport> {
     state.with_project(|p| {
-        Ok(decks::check(
+        Ok(decks::check_kind(
             &setup::refs::State::load(&p.db().conn())?,
             &cards,
             leader_id.as_deref(),
+            kind.unwrap_or_default(),
         ))
     })
 }

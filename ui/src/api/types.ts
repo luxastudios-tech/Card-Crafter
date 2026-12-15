@@ -476,6 +476,10 @@ export type Trigger =
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
   | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
+  /** A card deals damage with "deal damage" (to cards, players or either); "trigger" is the damaged card. */
+  | { event: "dealsDamage"; source?: SourceFilter; to?: "any" | "cards" | "players" }
+  /** A card is dealt damage; "trigger" is the card that dealt it. */
+  | { event: "damaged"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
@@ -592,6 +596,8 @@ export type Condition =
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
+  /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
+  | { type: "materials"; filter: CardFilter; count: number; to?: string }
   | { type: "custom"; description: string; effectId: string | null; params?: Record<string, unknown> };
 
 export interface RequirementData {
@@ -687,7 +693,7 @@ export interface GameRules {
   setup: SetupRules;
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean; orderTriggers?: boolean };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -702,8 +708,146 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** The screens players see around the match in CardForge Player. Missing: the plain built-in screens. */
+  frontEnd?: FrontEnd;
   /** What element interaction labels do to damage (weakness, resistance). */
   elementDamage?: ElementDamage[];
+}
+
+// ------------------------------------------------------------ front end
+
+export interface ButtonStyle {
+  color?: string;
+  textColor?: string;
+  borderColor?: string;
+  hoverColor?: string;
+  /** Percent of the screen's height. */
+  radius?: number;
+  /** Percent of the screen's height. */
+  textSize?: number;
+  imageAssetId?: string;
+  hoverAssetId?: string;
+  pressedAssetId?: string;
+}
+
+export interface FrontTheme {
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  textColor?: string;
+  accentColor?: string;
+  panelColor?: string;
+  panelBorderColor?: string;
+  fontFamily?: string;
+  fontAssetId?: string;
+  headingFontAssetId?: string;
+  logoAssetId?: string;
+  button?: ButtonStyle;
+}
+
+export type PlayMode = "choose" | "hotseat" | "computer";
+
+export type FrontAction =
+  | { type: "screen"; screenId: string }
+  | { type: "back" }
+  | { type: "play"; mode?: PlayMode; opponent?: string }
+  | { type: "decks" }
+  | { type: "packs" }
+  | { type: "collection" }
+  | { type: "profile" }
+  | { type: "settings" }
+  | { type: "quit" };
+
+export interface MenuItem {
+  label: string;
+  action: FrontAction;
+}
+
+export type BlockKind =
+  | { kind: "image"; assetId: string; fit?: BackgroundFit }
+  | { kind: "text"; text: string; size?: number; color?: string; bold?: boolean; align?: "center" | "left" | "right"; heading?: boolean }
+  | { kind: "shape"; shape?: "rectangle" | "ellipse"; fill?: string; border?: string; radius?: number }
+  | { kind: "button"; label: string; action: FrontAction; style?: ButtonStyle }
+  | { kind: "menu"; items: MenuItem[]; direction?: "vertical" | "horizontal"; gap?: number; style?: ButtonStyle }
+  | { kind: "title"; color?: string }
+  | { kind: "cards"; cardIds: string[]; fan?: boolean }
+  | { kind: "profile"; color?: string }
+  | { kind: "collection" };
+
+export type Block = BlockKind & {
+  id: string;
+  name?: string;
+  box: TableBox;
+  rotation?: number;
+  opacity?: number;
+  hidden?: boolean;
+};
+
+export interface Screen {
+  id: string;
+  name: string;
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  showMenu?: boolean;
+  blocks?: Block[];
+}
+
+export interface MenuBar {
+  items: MenuItem[];
+  position?: "top" | "bottom" | "left";
+  /** Also on the built-in screens (decks, collection, profile, settings). */
+  onBuiltIn?: boolean;
+  color?: string;
+}
+
+export interface CollectionOptions {
+  locked?: "greyed" | "silhouette" | "hidden";
+  showCounts?: boolean;
+  showCompletion?: boolean;
+  /** Pixels, 80 to 400. */
+  cardSize?: number;
+}
+
+export interface ProfileOptions {
+  enabled?: boolean;
+  avatarAssetIds?: string[];
+  cardAvatars?: boolean;
+  titles?: string[];
+  favoriteCard?: boolean;
+}
+
+export interface SettingsOptions {
+  animations?: boolean;
+  hoverZoom?: boolean;
+  tableLook?: boolean;
+}
+
+export interface TableLook {
+  id: string;
+  name: string;
+  table: TableLayout;
+}
+
+export interface FrontEnd {
+  enabled?: boolean;
+  theme?: FrontTheme;
+  screens?: Screen[];
+  startScreen?: string;
+  menu?: MenuBar;
+  collection?: CollectionOptions;
+  profile?: ProfileOptions;
+  settings?: SettingsOptions;
+  tableLooks?: TableLook[];
+}
+
+/** The player's profile in one game (CardForge Player; a test profile in the preview). */
+export interface PlayerProfile {
+  name: string;
+  avatarAssetId?: string;
+  avatarCardId?: string;
+  title?: string;
+  favoriteCardId?: string;
 }
 
 export interface ElementDamage {
@@ -804,6 +948,10 @@ export interface ZoneFrame {
   opacity?: number;
   hideLabel?: boolean;
   hideFrame?: boolean;
+  /** An image drawn as the zone's frame. */
+  imageAssetId?: string;
+  /** Nine-slice: percent of each image edge kept as the border (1 to 50). Missing: stretched. */
+  imageSlice?: number;
 }
 export interface ZoneLayout {
   area?: TableArea;
@@ -850,6 +998,17 @@ export interface TableTheme {
   fontFamily?: string;
   /** A font file from the project's assets, used before `fontFamily`. */
   fontAssetId?: string;
+  /** The turn bar behind its text. */
+  barColor?: string;
+  /** Buttons on the table (Next phase, End turn, Pass). */
+  buttonColor?: string;
+  buttonTextColor?: string;
+  buttonAssetId?: string;
+  /** Behind each player's name and resources. */
+  infoColor?: string;
+  /** Behind the cards in a hand. */
+  handColor?: string;
+  handAssetId?: string;
 }
 export interface TableLayout {
   cardBackAssetId?: string;
@@ -1481,6 +1640,8 @@ export interface BenchSetup {
   alwaysAsk?: boolean;
   /** Each player's leader card id (games with a leader rule). */
   leaders?: (string | null)[];
+  /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
+  secondary?: string[][];
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -1489,7 +1650,7 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; x?: number | null }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }
   | { type: "discard"; instance: number }
@@ -1739,7 +1900,37 @@ export interface DeckRules {
   custom?: DeckRule[];
   /** Each deck picks one leader card; missing means decks have none. */
   leader?: LeaderRule;
+  /** Players may also bring a secondary deck with its own rules; missing means none. */
+  secondary?: SecondaryDeckRule;
 }
+
+/** A second deck each player may bring (an extra deck, a side pile...), with its own rules. */
+export interface SecondaryDeckRule {
+  /** What the game calls the main deck ("Primary", "Main deck"). */
+  primaryLabel: string;
+  /** What the game calls the second deck ("Secondary", "Extra deck"). */
+  label: string;
+  /** Zone the secondary deck starts the match in. */
+  zone: string;
+  /** Shuffled at the start of the match. */
+  shuffle: boolean;
+  /** Players must bring one to start a match. */
+  required: boolean;
+  /** Cards can be played straight from its zone, as from the hand. */
+  playable?: boolean;
+  /** Only cards of these types may be in it; empty or missing: any. */
+  cardTypeIds?: string[];
+  /** Cards of those types may only be in the secondary deck. */
+  onlyThere?: boolean;
+  minSize: number;
+  maxSize: number | null;
+  /** Copies of a card; null: the game's usual copy limits. */
+  maxCopies?: number | null;
+  /** Counted rules for secondary decks only. */
+  custom?: DeckRule[];
+}
+
+export type DeckKind = "primary" | "secondary";
 
 /** Which cards may lead a deck. Every list that is set must be met. */
 export interface LeaderEligibility {
@@ -1788,6 +1979,14 @@ export interface LeaderStats {
   startingCards?: { cardId: string; count: number }[];
   /** Deck limits only for decks this card leads. */
   deckRules?: DeckRule[];
+  /** Main deck size for decks this card leads (replaces the game's). */
+  deckMinSize?: number;
+  deckMaxSize?: number;
+  /** Secondary deck (games with one): size, card types allowed (replaces the rule's list) and extra rules. */
+  secondaryMinSize?: number;
+  secondaryMaxSize?: number;
+  secondaryCardTypeIds?: string[];
+  secondaryDeckRules?: DeckRule[];
 }
 
 export const CARD_LEADER_KEY = "$leader";
@@ -1805,6 +2004,8 @@ export interface Deck {
   cards: DeckEntry[];
   /** The deck's leader card, for games with a leader rule. */
   leaderId?: string | null;
+  /** Primary (missing) or secondary. */
+  kind?: DeckKind;
   createdAt: string;
   updatedAt: string;
 }
@@ -1815,9 +2016,10 @@ export interface DeckInput {
   description: string;
   cards: DeckEntry[];
   leaderId?: string | null;
+  kind?: DeckKind;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";
 
 export interface LeaderReport {
   label: string;

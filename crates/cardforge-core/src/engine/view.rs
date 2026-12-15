@@ -702,6 +702,25 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                 }
             }
         }
+        Event::Damaged {
+            source,
+            source_card_id,
+            instance,
+            card_id,
+            player,
+            amount,
+        } => {
+            let src = source.is_none_or(|id| visible(def, s, id, viewer));
+            let hit = instance.is_none_or(|id| visible(def, s, id, viewer));
+            Event::Damaged {
+                source: if src { *source } else { None },
+                source_card_id: if src { source_card_id.clone() } else { None },
+                instance: if hit { *instance } else { None },
+                card_id: if hit { card_id.clone() } else { None },
+                player: *player,
+                amount: *amount,
+            }
+        }
         Event::EffectApplied {
             source,
             card_id,
@@ -990,6 +1009,24 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         Event::AbilityFizzled {
             ability, reason, ..
         } => format!("{ability} did nothing: {reason}."),
+        Event::Damaged {
+            source,
+            source_card_id,
+            instance,
+            card_id,
+            player: p,
+            amount,
+        } => {
+            let whom = match (instance, p) {
+                (_, Some(p)) => player(*p),
+                (Some(_), None) => card(card_id),
+                (None, None) => "a card".into(),
+            };
+            match source {
+                Some(_) => format!("{} dealt {amount} damage to {whom}.", card(source_card_id)),
+                None => format!("{whom} was dealt {amount} damage."),
+            }
+        }
         Event::CounterChanged {
             card_id,
             name,
