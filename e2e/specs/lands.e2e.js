@@ -88,7 +88,7 @@ describe("CardForge lands and innate abilities", () => {
     await heading("Cards");
     await press(await $("button=Grid"));
     await (await $('input[type="search"]')).setValue("your pool");
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 12, { timeoutMsg: "11 lands and Mana Wisp" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 13, { timeoutMsg: "11 lands, Mana Wisp and Mana Surge" });
     await snap("3-lands-in-the-library");
   });
 

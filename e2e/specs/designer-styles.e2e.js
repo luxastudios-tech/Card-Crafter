@@ -48,10 +48,23 @@ describe("CardForge designer styles", () => {
   it("creates a template from the Ornate frame style and makes it Unit's default", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
-    await (await $("button=New project")).click();
-    const dialog = await $('[role="dialog"]');
-    await dialog.$("input").setValue("Style Game");
-    await dialog.$("button=Create project").click();
+    // The Projects screen can re-render while it settles; find the elements again if so.
+    await browser.waitUntil(
+      async () => {
+        try {
+          await (await $("button=New project")).click();
+          const input = await $('[role="dialog"] input');
+          await input.waitForDisplayed();
+          await input.setValue("Style Game");
+          return true;
+        } catch (e) {
+          if (/stale/i.test(String(e))) return false;
+          throw e;
+        }
+      },
+      { timeoutMsg: "open New project" },
+    );
+    await (await $('[role="dialog"]')).$("button=Create project").click();
     await heading("Style Game");
     await nav("Templates");
     await heading("Templates");
@@ -138,7 +151,7 @@ describe("CardForge designer styles", () => {
     await nav("Cards");
     await heading("Cards");
     await (await $("button=Grid")).click();
-    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 97, { timeoutMsg: "97 cards drawn" });
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Cards"] svg[role="img"]')).length === 100, { timeoutMsg: "the first 100 cards drawn" });
     const filters = await $$('ul[aria-label="Cards"] svg filter');
     assert.ok(filters.length > 0, "shadows are drawn");
     await snap("styles-cards-grid");
