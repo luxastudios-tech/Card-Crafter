@@ -1784,6 +1784,14 @@ export interface LeaderStats {
   startingCards?: { cardId: string; count: number }[];
   /** Deck limits only for decks this card leads. */
   deckRules?: DeckRule[];
+  /** Main deck size for decks this card leads (replaces the game's). */
+  deckMinSize?: number;
+  deckMaxSize?: number;
+  /** Secondary deck (games with one): size, card types allowed (replaces the rule's list) and extra rules. */
+  secondaryMinSize?: number;
+  secondaryMaxSize?: number;
+  secondaryCardTypeIds?: string[];
+  secondaryDeckRules?: DeckRule[];
 }
 
 export const CARD_LEADER_KEY = "$leader";

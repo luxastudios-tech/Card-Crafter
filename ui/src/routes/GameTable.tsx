@@ -259,7 +259,7 @@ export function PlayTable({
     const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
     const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
     const testing = !player && setup.mode === "test";
-    const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap) && (!invalid || (testing && setup.allowInvalid));
+    const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
         const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
@@ -271,7 +271,7 @@ export function PlayTable({
         const ds = setup.deckIds.map((id) => saved.find((d) => d.id === id));
         if (ds.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
         const [a, b] = ds as [Deck, Deck];
-        if (!secondaryReady(setup.secondaryIds, saved, s)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player.`);
+        if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
         const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
         const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
         if (broken.length > 0 && !(testing && setup.allowInvalid)) {
@@ -318,7 +318,7 @@ export function PlayTable({
                 value={setup.deckIds[i]}
                 editLink={!player}
                 onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
-                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
+                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
           </div>

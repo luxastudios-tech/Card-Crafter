@@ -234,8 +234,8 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
             "a deck called \"{name}\""
         )));
     }
-    // A secondary deck has no leader.
-    let leader = leader.filter(|_| input.kind.is_primary());
+    // A secondary deck's leader is the one it is built for (its stats can
+    // set the secondary deck's rules); it never starts the match.
     let data = serde_json::to_string(&DeckData {
         cards,
         leader,
@@ -717,7 +717,36 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
 /// Check a deck's cards (and its leader, for games with a leader rule)
 /// against the project's deck rules.
 pub fn check(state: &State, deck_cards: &[DeckEntry], leader_id: Option<&str>) -> DeckReport {
-    check_with(state, &state.rules.deck, deck_cards, leader_id)
+    let mut rules = state.rules.deck.clone();
+    if let Some(ls) = leader_stats_for(state, leader_id) {
+        if let Some(n) = ls.deck_min_size {
+            rules.min_size = n;
+        }
+        if ls.deck_max_size.is_some() {
+            rules.max_size = ls.deck_max_size;
+        }
+    }
+    check_with(state, &rules, deck_cards, leader_id)
+}
+
+/// The stats of a deck's leader, when the game lets leaders set stats and
+/// the card is still in the project.
+fn leader_stats_for(
+    state: &State,
+    leader_id: Option<&str>,
+) -> Option<crate::setup::leader::LeaderStats> {
+    state
+        .rules
+        .deck
+        .leader
+        .as_ref()
+        .filter(|r| r.leader_stats)?;
+    let id = leader_id?;
+    let card = state
+        .cards
+        .iter()
+        .find(|c| c.id == id && c.deleted_at.is_none())?;
+    crate::setup::leader::of_values(&card.values)
 }
 
 /// Check a deck against the given deck-building rules.
@@ -1022,9 +1051,22 @@ pub fn check_kind(
     leader_id: Option<&str>,
     kind: DeckKind,
 ) -> DeckReport {
-    let Some(sd) = state.rules.deck.secondary.clone() else {
+    let Some(mut sd) = state.rules.deck.secondary.clone() else {
         return check(state, deck_cards, leader_id);
     };
+    // The leader may set the secondary deck's size, card types and rules.
+    if let Some(ls) = leader_stats_for(state, leader_id) {
+        if let Some(n) = ls.secondary_min_size {
+            sd.min_size = n;
+        }
+        if ls.secondary_max_size.is_some() {
+            sd.max_size = ls.secondary_max_size;
+        }
+        if !ls.secondary_card_type_ids.is_empty() {
+            sd.card_type_ids = ls.secondary_card_type_ids.clone();
+        }
+        sd.custom.extend(ls.secondary_deck_rules);
+    }
     let type_of = |id: &str| {
         state
             .cards
@@ -1077,6 +1119,23 @@ pub fn check_kind(
             d.custom = sd.custom.clone();
             d.leader = None;
             let mut report = check_with(state, &d, deck_cards, None);
+            if let (Some(l), Some(rule)) = (leader_id, &state.rules.deck.leader) {
+                if !state
+                    .cards
+                    .iter()
+                    .any(|c| c.id == l && c.deleted_at.is_none())
+                {
+                    report.problems.push(DeckProblem {
+                        kind: ProblemKind::Leader,
+                        message: format!(
+                            "the {} this deck is built for is no longer in the project",
+                            rule.label
+                        ),
+                        card_ids: vec![l.to_string()],
+                    });
+                    report.valid = false;
+                }
+            }
             if !sd.card_type_ids.is_empty() {
                 let wrong: Vec<(String, String)> = deck_cards
                     .iter()

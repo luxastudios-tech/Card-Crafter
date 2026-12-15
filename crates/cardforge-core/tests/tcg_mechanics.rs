@@ -1361,3 +1361,80 @@ fn abilities_trigger_on_dealing_and_being_dealt_damage() {
         "{text:?}"
     );
 }
+
+#[test]
+fn a_leader_can_set_main_and_secondary_deck_rules() {
+    let w = World::new();
+    let big = w.card(&w.spell, "Big", json!({}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut rules = with_secondary(&w, json!({"cardTypeIds": [w.spell], "maxSize": 5}));
+    rules.deck.leader =
+        Some(serde_json::from_value(json!({"label": "Hero", "leaderStats": true})).unwrap());
+    rules.deck.min_size = 0;
+    rules.deck.max_size = Some(40);
+    setup::save_rules(&w.p, &rules).unwrap();
+    // This hero: main decks of exactly 3, secondary decks of Units only,
+    // at most 2 cards, and at least 1 Grunt.
+    let hero = w.card(
+        &w.unit,
+        "Hero",
+        json!({"health": 5, "$leader": {
+            "deckMinSize": 3, "deckMaxSize": 3,
+            "secondaryMaxSize": 2,
+            "secondaryCardTypeIds": [w.unit],
+            "secondaryDeckRules": [{"name": "Grunts", "filter": {"cardTypeId": w.unit}, "min": 1}]
+        }}),
+    );
+    let state = State::load(&w.p.db().conn()).unwrap();
+    let e = |id: &str, count: u32| cardforge_core::decks::DeckEntry {
+        card_id: id.into(),
+        count,
+    };
+    use cardforge_core::decks::{check_kind, DeckKind, ProblemKind};
+    let main = check_kind(&state, &[e(&grunt, 4)], Some(&hero), DeckKind::Primary);
+    assert!(
+        main.problems.iter().any(|p| p.kind == ProblemKind::TooMany),
+        "{:?}",
+        main.problems
+    );
+    let main = check_kind(&state, &[e(&grunt, 3)], Some(&hero), DeckKind::Primary);
+    assert!(main.valid, "{:?}", main.problems);
+    // Without the hero: the game's own sizes.
+    let other = check_kind(&state, &[e(&grunt, 4)], None, DeckKind::Primary);
+    assert!(!other
+        .problems
+        .iter()
+        .any(|p| p.kind == ProblemKind::TooMany));
+
+    // Secondary: Units allowed (Spells not), at most 2, at least 1 Grunt.
+    let side = check_kind(&state, &[e(&grunt, 2)], Some(&hero), DeckKind::Secondary);
+    assert!(side.valid, "{:?}", side.problems);
+    let side = check_kind(
+        &state,
+        &[e(&big, 1), e(&grunt, 2)],
+        Some(&hero),
+        DeckKind::Secondary,
+    );
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::Section));
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::TooMany));
+    let side = check_kind(&state, &[], Some(&hero), DeckKind::Secondary);
+    assert!(side.problems.iter().any(|p| p.kind == ProblemKind::Rule));
+    // Without a leader: the game's secondary rules (Spells only).
+    let side = check_kind(&state, &[e(&big, 1)], None, DeckKind::Secondary);
+    assert!(side.valid, "{:?}", side.problems);
+
+    // Invalid leader sizes are refused.
+    assert!(cards::save(
+        &w.p,
+        CardInput::values_only(
+            None,
+            w.unit.clone(),
+            "Bad".into(),
+            json!({"$leader": {"secondaryMinSize": 5, "secondaryMaxSize": 2}})
+                .as_object()
+                .unwrap()
+                .clone(),
+        ),
+    )
+    .is_err());
+}

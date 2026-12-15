@@ -152,7 +152,7 @@ export function DeckBuilder() {
       return;
     }
     const t = setTimeout(() => {
-      (draft.kind === "secondary" ? api.checkDeckCards(draft.cards, null, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId))
+      (draft.kind === "secondary" ? api.checkDeckCards(draft.cards, draft.leaderId, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId))
         .then(setReport)
         .catch((e) => setError(errorMessage(e)));
     }, 150);
@@ -169,7 +169,7 @@ export function DeckBuilder() {
   const secondaryRule = snap.rules.deck.secondary;
   const isSecondary = !!secondaryRule && draft?.kind === "secondary";
   const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
-  const leaderRule = isSecondary ? undefined : snap.rules.deck.leader;
+  const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
   /** Run `f`, asking first when the open deck has unsaved changes. */
   const guard = (f: () => void) => (dirty ? setDiscard(() => f) : f());
@@ -217,7 +217,7 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.kind === "secondary" ? null : draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
+      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
       setSaved(toDraft(d));
       setDraft(toDraft(d));
       await refreshDecks();
@@ -471,7 +471,8 @@ export function DeckBuilder() {
 
               {leaderRule && (
                 <div className={`deck-leader${leaderProblems.length > 0 ? " has-problem" : ""}`} aria-label={leaderLabel}>
-                  <h4>{leaderLabel}</h4>
+                  <h4>{isSecondary ? `Built for a ${leaderLabel} (optional)` : leaderLabel}</h4>
+                  {isSecondary && <p className="muted small">Its {leaderLabel} stats can set this deck&apos;s size, card types and rules. Players use it with a main deck led by the same card.</p>}
                   {draft.leaderId ? (
                     <div className="row">
                       {leaderCard ? (

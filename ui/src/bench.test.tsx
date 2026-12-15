@@ -193,7 +193,7 @@ describe("test bench setup", () => {
     const s = demoSnapshot();
     s.rules.deck.secondary = { primaryLabel: "Main", label: "Extra", zone: "leader", shuffle: false, required: true, minSize: 0, maxSize: 15 };
     mockApi.getSetup.mockResolvedValue(s);
-    const extra = { ...decks[1], id: "x1", name: "My extras", kind: "secondary" as const, cards: decks[1].cards.slice(0, 2) };
+    const extra = { ...decks[1], id: "x1", name: "My extras", kind: "secondary" as const, leaderId: null, cards: decks[1].cards.slice(0, 2) };
     mockApi.listDecks.mockResolvedValue([...decks, extra]);
     mockApi.startTestMatch.mockResolvedValue(bench(matchView()));
     go();

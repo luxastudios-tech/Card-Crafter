@@ -59,6 +59,8 @@ For games where the leader decides how a player plays (a wizard that sets your h
 | Cards drawn each turn | Replaces the rules' draws per turn (automatic draw, and the limit for manual draw). |
 | Starting cards | Copies of cards shuffled into the player's deck when the match begins. They are extra: not part of the saved deck, and not counted for its size or limits. A card that is gone from the project is skipped. |
 | Proficiencies and deficiencies | Counted deck rules (like the game's custom rules) checked only for decks this card leads, such as "at most 0 Water cards". The Deck Builder lists them with the game's rules. |
+| Deck size | Fewest and most cards for decks this card leads, in place of the game's. |
+| Secondary deck (games with a second deck) | Fewest and most cards, the card types allowed in it (in place of the rule's list; "only there" then uses this list too) and extra counted rules, for secondary decks built for this card. |
 
 Leader stats are stored on the card in the reserved value key `$leader` (like `$visuals`), so they travel with the card through duplication, type changes, card import and export (CSV names resources and filter items by name), rule sets, addons and publishing. Stats naming a resource or element the project does not have are refused when saving and left out (with a warning) when importing. The match log says what each leader set ("Player 1's Wizard sets: Health 30; starting hand 6"). The stats apply for the whole match, wherever the leader card goes.
 
@@ -81,7 +83,7 @@ A game can let each player bring a second deck with its own rules (Rules > Deck 
 | Card types allowed in it | Only these card types may be in a secondary deck; "those card types can only go in it" also keeps them out of primary decks. |
 | Deck rules for it | Counted rules (like the custom rules) checked only for secondary decks. The game's custom rules and leader rule apply to primary decks only; element limits and rarity copy limits apply to both. |
 
-`decks::check_kind` checks a deck as its kind. Secondary decks never have a leader. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
+`decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
 
 ## Demo decks
 

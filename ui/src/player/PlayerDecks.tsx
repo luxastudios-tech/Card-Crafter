@@ -93,7 +93,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.kind === "secondary" ? null : draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
+      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
       setDraft(null);
       await load();
     } catch (e) {
@@ -166,7 +166,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
 
   const secondaryRule = snap.rules.deck.secondary;
   const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
-  const leaderRule = secondaryRule && draft?.kind === "secondary" ? undefined : snap.rules.deck.leader;
+  const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
 
   if (draft) {
