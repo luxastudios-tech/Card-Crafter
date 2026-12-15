@@ -415,7 +415,8 @@ impl Runner<'_> {
                             let delta = if heal {
                                 delta
                             } else {
-                                -self.prevent_damage(*c, -delta, ex.controller)
+                                let dealt = self.element_damage(ex.source, *c, -delta);
+                                -self.prevent_damage(*c, dealt, ex.controller)
                             };
                             if delta != 0 {
                                 self.change_base(*c, &f, delta, cap);
@@ -900,6 +901,73 @@ impl Runner<'_> {
                 }
             }
         }
+    }
+
+    /// Damage after the game's element interaction rules: each label
+    /// between the source card's elements and the damaged card's elements
+    /// applies once (multiplying first, then adding and subtracting).
+    pub(crate) fn element_damage(
+        &mut self,
+        source: Option<InstanceId>,
+        target: InstanceId,
+        amount: i64,
+    ) -> i64 {
+        let rules = &self.def.rules.element_damage;
+        if rules.is_empty() || amount <= 0 {
+            return amount;
+        }
+        let (Some(a), Some(b)) = (
+            source.and_then(|s| self.s.instances.get(&s)),
+            self.s.instances.get(&target),
+        ) else {
+            return amount;
+        };
+        let (from, to) = (values::elements(self.def, a), values::elements(self.def, b));
+        let mut labels: Vec<String> = vec![];
+        for x in &from {
+            let Some(d) = self.def.element_data.get(x) else {
+                continue;
+            };
+            for y in &to {
+                if let Some(l) = d.relations.get(y) {
+                    let l = l.to_lowercase();
+                    if !labels.contains(&l) {
+                        labels.push(l);
+                    }
+                }
+            }
+        }
+        let fits: Vec<&ElementDamage> = rules
+            .iter()
+            .filter(|r| labels.contains(&r.label.to_lowercase()))
+            .collect();
+        if fits.is_empty() {
+            return amount;
+        }
+        let mut n = amount;
+        for r in fits.iter().filter(|r| r.change == DamageChange::Multiply) {
+            n = n.saturating_mul(r.amount) / 100;
+        }
+        for r in &fits {
+            match r.change {
+                DamageChange::Add => n = n.saturating_add(r.amount),
+                DamageChange::Subtract => n = n.saturating_sub(r.amount),
+                _ => {}
+            }
+        }
+        if fits.iter().any(|r| r.change == DamageChange::Prevent) {
+            n = 0;
+        }
+        let n = n.max(0);
+        if n != amount {
+            let (sa, sb) = (self.public_name(a.id), self.public_name(target));
+            let words: Vec<String> = fits.iter().map(|r| format!("\"{}\"", r.label)).collect();
+            self.note(format!(
+                "{sa} is {} against {sb}: {amount} damage became {n}.",
+                words.join(" and ")
+            ));
+        }
+        n
     }
 
     /// How much of `amount` damage dealt by `by`'s effect gets through to

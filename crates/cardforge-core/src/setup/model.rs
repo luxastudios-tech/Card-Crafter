@@ -528,6 +528,34 @@ pub struct GameRules {
     /// unlock cards, and build decks only from cards they have.
     #[serde(skip_serializing_if = "PackRules::is_default")]
     pub packs: PackRules,
+    /// What element interaction labels do to damage: when a card's ability
+    /// damages a card, each label between the source's elements and the
+    /// damaged card's elements changes the amount (weakness, resistance).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub element_damage: Vec<ElementDamage>,
+}
+
+/// One element interaction label's effect on damage.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ElementDamage {
+    /// The interaction label ("weak", "strong", "immune"...), any case.
+    pub label: String,
+    pub change: DamageChange,
+    /// Percent for `multiply` (200 doubles, 50 halves, rounded down), or
+    /// the amount for `add` and `subtract`.
+    #[serde(default)]
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageChange {
+    Multiply,
+    Add,
+    Subtract,
+    /// No damage at all.
+    Prevent,
 }
 
 /// Card packs. Off by default; a game that turns them on decides which
@@ -1282,6 +1310,7 @@ impl Default for GameRules {
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
             packs: PackRules::default(),
+            element_damage: vec![],
         }
     }
 }

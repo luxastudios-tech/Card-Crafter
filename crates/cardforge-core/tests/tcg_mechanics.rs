@@ -769,3 +769,47 @@ fn use_limits_per_turn_per_game_and_by_name() {
         .contains("twice per game"));
     assert_eq!(res(&g, 1, &w.life), 16);
 }
+
+#[test]
+fn element_labels_change_damage() {
+    let w = World::new();
+    let rock = item(
+        &w.p,
+        SetupKind::Element,
+        "Rock",
+        json!({"color": "#777777"}),
+    );
+    let wave = item(
+        &w.p,
+        SetupKind::Element,
+        "Wave",
+        json!({"color": "#2255aa", "relations": {&rock: "Super"}}),
+    );
+    let mut rules = State::load(&w.p.db().conn()).unwrap().rules;
+    rules.element_damage = serde_json::from_value(json!([
+        {"label": "super", "change": "multiply", "amount": 200},
+        {"label": "super", "change": "add", "amount": 1}
+    ]))
+    .unwrap();
+    setup::save_rules(&w.p, &rules).unwrap();
+    let golem = w.card(&w.unit, "Golem", json!({"health": 20, "element": rock}));
+    let splash = w.card(
+        &w.spell,
+        "Splash",
+        json!({"cost": {&w.mana: 1}, "element": wave, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 3, "field": "health"}, "target": "v"}]
+        }]}),
+    );
+    let plain = zap(&w, 3);
+    let mut g = w.game(&[(&splash, 1), (&plain, 1)], &[(&golem, 1)]);
+    let gl = fetch(&mut g, 1, &golem, "field");
+    let s = fetch(&mut g, 0, &splash, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!(num(&g, gl, "health"), 13, "3 doubled, plus 1");
+    assert!(notes(&g).iter().any(|n| n.contains("3 damage became 7")));
+    let z = fetch(&mut g, 0, &plain, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(num(&g, gl, "health"), 10, "no element, no change");
+}

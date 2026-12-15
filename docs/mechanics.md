@@ -154,6 +154,18 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
+## Weakness and resistance
+
+Element interactions are labels per pair of elements ("Water is *strong* against Fire"). **Rules > Element interactions in damage** (`rules.elementDamage`) says what a label does to damage:
+
+| Change | Example |
+| --- | --- |
+| `multiply` by a percent (rounded down) | "strong": 200 (double), "resisted": 50 (half) |
+| `add` / `subtract` an amount | "weak": +2, "tough": -1 |
+| `prevent` | "immune": no damage |
+
+When a card's ability deals damage to a card (`cardforge.damage` on a card field), the labels from any of the ability card's elements to any of the damaged card's elements are collected, and each matching rule applies once: multiplying first, then adding and subtracting, then preventing. The result is never below 0, and damage protection (`cardforge.protect`) applies after it. The log says "Tide Spirit is "strong" against Ember Imp: 3 damage became 6." Damage to players and damage from abilities without a card (Lua scripts acting alone) are not changed. A game without rules here works exactly as before.
+
 ## Use limits
 
 Any activated or triggered ability can have a **use limit** (`limit`, under **When** in the editor):

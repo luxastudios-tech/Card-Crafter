@@ -652,6 +652,15 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** What element interaction labels do to damage (weakness, resistance). */
+  elementDamage?: ElementDamage[];
+}
+
+export interface ElementDamage {
+  label: string;
+  change: "multiply" | "add" | "subtract" | "prevent";
+  /** Percent for multiply (200 doubles), amount for add and subtract. */
+  amount: number;
 }
 
 /** "unlock": one pull unlocks a card for good; "copies": each pull is one copy. */
