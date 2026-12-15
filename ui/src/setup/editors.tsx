@@ -287,6 +287,11 @@ export function KeywordEditor({ data, onChange, snap, disabled }: EditorProps<Ke
           <option value="choice">Face up or face down, as the player chooses</option>
         </select>
       </label>
+      <label>
+        Status group (optional)
+        <input value={data.statusGroup ?? ""} maxLength={40} disabled={disabled} placeholder="For example: Condition" onChange={(e) => onChange({ ...data, statusGroup: e.target.value || undefined })} />
+        <span className="muted small">Keywords in the same group replace each other when an effect gives one, so a card has only one of them at a time.</span>
+      </label>
       <fieldset className="ability-block">
         <legend>Values per card</legend>
         <KeywordParamsEditor value={params} disabled={disabled} onChange={(p) => onChange({ ...data, parameters: p.length ? p : undefined })} />

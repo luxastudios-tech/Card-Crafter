@@ -154,6 +154,14 @@ Twenty-nine official effects, each described by the same kind of manifest a cust
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
 
+## Statuses
+
+A status (asleep, poisoned, stunned, burning...) is a keyword an effect gives a card: *Give a keyword* with a duration ("until end of turn", "for 2 turns") or permanently, and its behavior does what the status does (an ongoing "can't attack", a "start of your turn: take 1 damage", a coin flip to wake up that removes it). Three things make keywords work as statuses:
+
+- **Status group** (on the keyword): keywords in the same group replace each other. When an effect gives a card "Confused", any "Asleep" another effect gave it is removed first (and the log says it lost Asleep). Printed keywords and ones from ongoing abilities are not removed.
+- Every status ends when the card changes zone, like every other change, so moving a card to the bench or the hand clears it.
+- Conditions ("has keyword"), filters and the "has keyword" checks of other abilities see statuses like any keyword.
+
 ## Weakness and resistance
 
 Element interactions are labels per pair of elements ("Water is *strong* against Fire"). **Rules > Element interactions in damage** (`rules.elementDamage`) says what a label does to damage:

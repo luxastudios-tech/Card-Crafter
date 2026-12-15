@@ -310,6 +310,10 @@ pub struct KeywordData {
     /// type says (for example "Hidden: played face down").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_face: Option<PlayFace>,
+    /// Statuses: keywords in the same group replace each other when an
+    /// effect gives one ("asleep" and "confused" can't both apply).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub status_group: String,
 }
 
 // -------------------------------------------------------------- requirements

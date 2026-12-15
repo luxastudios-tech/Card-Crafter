@@ -127,6 +127,7 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             let d: KeywordData = typed(v, "keyword")?;
             text(&d.description, MAX_LONG_TEXT, "the description")?;
             text(&d.reminder_text, MAX_TEXT, "reminder text")?;
+            text(&d.status_group, 40, "a status group")?;
             keyword_params(&d.parameters)?;
             if let Some(b) = &d.behavior {
                 crate::effects::validate_abilities(

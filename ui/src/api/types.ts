@@ -406,6 +406,8 @@ export interface KeywordData {
   behavior: Ability[] | null;
   /** Cards with this keyword are played this way, whatever their card type says. */
   playFace?: PlayFace | null;
+  /** Statuses: keywords in the same group replace each other when an effect gives one. */
+  statusGroup?: string;
 }
 
 export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";

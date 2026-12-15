@@ -813,3 +813,50 @@ fn element_labels_change_damage() {
     g.apply(0, Command::play(z, None)).unwrap();
     assert_eq!(num(&g, gl, "health"), 10, "no element, no change");
 }
+
+#[test]
+fn statuses_in_a_group_replace_each_other() {
+    let w = World::new();
+    let status = |name: &str| {
+        item(
+            &w.p,
+            SetupKind::Keyword,
+            name,
+            json!({"kind": "passive", "statusGroup": "Condition"}),
+        )
+    };
+    let (asleep, confused) = (status("Asleep"), status("Confused"));
+    let other = item(
+        &w.p,
+        SetupKind::Keyword,
+        "Shiny",
+        json!({"kind": "passive"}),
+    );
+    let give = |name: &str, kw: &str| {
+        w.card(
+            &w.spell,
+            name,
+            json!({"cost": {&w.mana: 1}, "abilities": [{
+                "id": "g", "trigger": {"event": "played"},
+                "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+                "steps": [{"do": "effect", "effect": "cardforge.add-keyword", "params": {"keyword": kw}, "target": "v"}]
+            }]}),
+        )
+    };
+    let (sleep, confuse, shine) = (
+        give("Sleep", &asleep),
+        give("Confuse", &confused),
+        give("Shine", &other),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 3}));
+    let mut g = w.game(&[(&sleep, 1), (&confuse, 1), (&shine, 1)], &[(&grunt, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    for c in [&sleep, &shine, &confuse] {
+        let id = fetch(&mut g, 0, c, "hand");
+        g.apply(0, Command::play(id, None)).unwrap();
+    }
+    let i = &g.state().instances[&gr];
+    assert!(!values::has_keyword(g.def(), i, &asleep), "replaced");
+    assert!(values::has_keyword(g.def(), i, &confused));
+    assert!(values::has_keyword(g.def(), i, &other), "other groups stay");
+}

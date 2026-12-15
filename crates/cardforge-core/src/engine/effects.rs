@@ -688,7 +688,15 @@ impl Runner<'_> {
                         keyword: keyword.clone(),
                     }
                 };
+                let group = self
+                    .def
+                    .keyword(&keyword)
+                    .map(|k| k.status_group.trim().to_lowercase())
+                    .filter(|g| gained && !g.is_empty());
                 for c in cards {
+                    if let Some(g) = &group {
+                        self.clear_status_group(c, g, &keyword, ex);
+                    }
                     let Some(i) = self.s.instances.get(&c) else {
                         continue;
                     };
@@ -899,6 +907,58 @@ impl Runner<'_> {
                 if ex.ongoing.is_none() {
                     self.run_custom(other, p, targets, ex);
                 }
+            }
+        }
+    }
+
+    /// Remove the other statuses of a group that effects gave a card,
+    /// before it gets `keeping`.
+    fn clear_status_group(&mut self, id: InstanceId, group: &str, keeping: &str, ex: &Exec) {
+        if ex.ongoing.is_some() {
+            return;
+        }
+        let Some(inst) = self.s.instances.get(&id) else {
+            return;
+        };
+        let in_group = |k: &str| {
+            k != keeping
+                && self
+                    .def
+                    .keyword(k)
+                    .is_some_and(|d| d.status_group.trim().to_lowercase() == group)
+        };
+        let gone: Vec<String> = inst
+            .modifiers
+            .iter()
+            .filter_map(|m| match (&m.kind, &m.origin) {
+                (ModKind::GrantKeyword { keyword, .. }, ModOrigin::Effect { .. })
+                    if in_group(keyword) =>
+                {
+                    Some(keyword.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        let i = self.s.instances.get_mut(&id).expect("instance exists");
+        i.modifiers.retain(|m| {
+            !matches!((&m.kind, &m.origin), (ModKind::GrantKeyword { keyword, .. }, ModOrigin::Effect { .. }) if gone.contains(keyword))
+        });
+        let card_id = i.card_id.clone();
+        let still: Vec<bool> = gone
+            .iter()
+            .map(|k| values::has_keyword(self.def, &self.s.instances[&id], k))
+            .collect();
+        for (k, has) in gone.into_iter().zip(still) {
+            if !has {
+                self.emit(Event::KeywordChanged {
+                    instance: Some(id),
+                    card_id: Some(card_id.clone()),
+                    keyword: k,
+                    gained: false,
+                });
             }
         }
     }
