@@ -46,6 +46,32 @@ fn find_decision<'a>(list: &'a [Step], key: &str) -> Option<&'a Step> {
     None
 }
 
+/// Whether steps hold a "you may" or "choose one" inside "if", "for each"
+/// or a coin flip: one asked while the ability resolves.
+fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
+    steps.iter().any(|s| match s {
+        Step::Effect { .. } => false,
+        Step::If {
+            then, otherwise, ..
+        } => asks_while_resolving(then, true) || asks_while_resolving(otherwise, true),
+        Step::ForEach { steps, .. } => asks_while_resolving(steps, true),
+        Step::CoinFlip { heads, tails } => {
+            asks_while_resolving(heads, true) || asks_while_resolving(tails, true)
+        }
+        Step::May {
+            steps, otherwise, ..
+        } => {
+            nested || asks_while_resolving(steps, nested) || asks_while_resolving(otherwise, nested)
+        }
+        Step::ChooseOne { options, .. } => {
+            nested
+                || options
+                    .iter()
+                    .any(|o| asks_while_resolving(&o.steps, nested))
+        }
+    })
+}
+
 /// Most abilities that may resolve because of one command, as a guard
 /// against abilities that keep triggering each other.
 pub const MAX_RESOLUTIONS: usize = 200;
@@ -923,6 +949,12 @@ impl Runner<'_> {
                 self.answer_mulligan(*i);
                 return Ok(());
             }
+            if let Some(k) = c.key.strip_prefix(super::RESOLVE_PREFIX) {
+                if let Some(top) = self.s.stack.last_mut() {
+                    top.decisions.insert(k.to_string(), *i);
+                }
+                return Ok(());
+            }
             if c.key == super::ORDER_KEY {
                 if *i < self.s.pending_triggers.len() {
                     let e = self.s.pending_triggers.remove(*i);
@@ -1056,7 +1088,38 @@ impl Runner<'_> {
             ability: Some(e.ability.id.clone()),
         };
         let steps = e.ability.steps.clone();
+        // A decision inside "if" or "for each" is asked when it is reached:
+        // the match goes back to just before the ability resolved, the
+        // player answers, and the ability resolves again with the answer
+        // (the engine is deterministic, so the same things happen up to it).
+        let asks = asks_while_resolving(&steps, false);
+        let before = asks.then(|| (self.s.clone(), self.events.len()));
+        self.resolving = asks;
         self.exec_steps(&steps, &ex);
+        self.resolving = false;
+        if let (Some(p), Some((state, events))) = (self.pause.take(), before) {
+            self.s = state;
+            self.events.truncate(events);
+            let name = self.ability_name(&e);
+            e.answered = true;
+            self.s.stack.push(e);
+            let prompt = format!("{name}: {}", p.prompt);
+            self.s.choice = Some(PendingChoice {
+                player: p.player,
+                prompt: prompt.clone(),
+                options: vec![],
+                min: 1,
+                max: 1,
+                key: format!("{}{}", super::RESOLVE_PREFIX, p.key),
+                labels: p.labels,
+                see: false,
+            });
+            self.emit(Event::ChoiceRequested {
+                player: p.player,
+                prompt,
+            });
+            return;
+        }
         if e.ability.tap_after {
             let src = e
                 .source

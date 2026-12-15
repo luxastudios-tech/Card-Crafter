@@ -34,6 +34,29 @@ pub struct Exec {
     pub ability: Option<String>,
 }
 
+/// A "you may" or "choose one" inside "if" or "for each", reached while
+/// the ability resolves without an answer yet: the ability stops, the match
+/// goes back to just before it resolved, and the player is asked.
+#[derive(Debug, Clone)]
+pub(crate) struct Paused {
+    /// The answer's key in the ability's decisions.
+    pub key: String,
+    pub player: usize,
+    pub prompt: String,
+    pub labels: Vec<String>,
+}
+
+impl Exec {
+    /// A decision's key: inside "for each", one answer per target.
+    fn decision_key(&self, key: &str) -> String {
+        match &self.each {
+            Some(TargetValue::Card { instance }) => format!("{key}@c{instance}"),
+            Some(TargetValue::Player { player }) => format!("{key}@p{player}"),
+            None => key.to_string(),
+        }
+    }
+}
+
 fn int(v: Option<&Value>) -> i64 {
     v.and_then(super::def::number).unwrap_or(0)
 }
@@ -45,9 +68,26 @@ fn text(v: Option<&Value>) -> Option<String> {
 }
 
 impl Runner<'_> {
+    /// A prompt asked inside "for each" names the target it is about.
+    fn each_prompt(&self, prompt: String, ex: &Exec) -> String {
+        match &ex.each {
+            Some(TargetValue::Card { instance }) => {
+                let name = self
+                    .s
+                    .instances
+                    .get(instance)
+                    .map(|i| self.def.card_name(&i.card_id))
+                    .unwrap_or_else(|| "a card".into());
+                format!("{prompt} ({name})")
+            }
+            Some(TargetValue::Player { player }) => format!("{prompt} (Player {})", player + 1),
+            None => prompt,
+        }
+    }
+
     pub(crate) fn exec_steps(&mut self, steps: &[Step], ex: &Exec) {
         for step in steps {
-            if self.s.status != Status::Playing {
+            if self.s.status != Status::Playing || self.pause.is_some() {
                 return;
             }
             match step {
@@ -127,15 +167,66 @@ impl Runner<'_> {
                 }
                 Step::May {
                     key,
+                    prompt,
                     steps,
                     otherwise,
                     ..
                 } => {
-                    let yes = ex.decisions.get(key) == Some(&0);
+                    let k = ex.decision_key(key);
+                    if !ex.decisions.contains_key(&k) && self.resolving && ex.ongoing.is_none() {
+                        let prompt = if prompt.is_empty() {
+                            "Do you want to?".to_string()
+                        } else {
+                            prompt.clone()
+                        };
+                        self.pause = Some(Paused {
+                            key: k,
+                            player: ex.controller,
+                            prompt: self.each_prompt(prompt, ex),
+                            labels: vec!["Yes".into(), "No".into()],
+                        });
+                        return;
+                    }
+                    let yes = ex.decisions.get(&k) == Some(&0);
                     self.exec_steps(if yes { steps } else { otherwise }, ex);
                 }
-                Step::ChooseOne { key, options, .. } => {
-                    if let Some(o) = ex.decisions.get(key).and_then(|i| options.get(*i)) {
+                Step::ChooseOne {
+                    key,
+                    prompt,
+                    chooser,
+                    options,
+                } => {
+                    let k = ex.decision_key(key);
+                    let mut pick = ex.decisions.get(&k).copied();
+                    if pick.is_none() && self.resolving && ex.ongoing.is_none() {
+                        if *chooser == Chooser::Random || options.len() < 2 {
+                            let i = super::rng::below(&mut self.s.rng, options.len().max(1) as u64)
+                                as usize;
+                            if let Some(o) = options.get(i) {
+                                self.note(format!("\"{}\" was chosen at random.", o.label));
+                            }
+                            pick = Some(i);
+                        } else {
+                            let player = if *chooser == Chooser::Opponent {
+                                self.opponent_of(ex.controller)
+                            } else {
+                                ex.controller
+                            };
+                            let prompt = if prompt.is_empty() {
+                                "Choose one".to_string()
+                            } else {
+                                prompt.clone()
+                            };
+                            self.pause = Some(Paused {
+                                key: k,
+                                player,
+                                prompt: self.each_prompt(prompt, ex),
+                                labels: options.iter().map(|o| o.label.clone()).collect(),
+                            });
+                            return;
+                        }
+                    }
+                    if let Some(o) = pick.and_then(|i| options.get(i)) {
                         self.exec_steps(&o.steps, ex);
                     }
                 }

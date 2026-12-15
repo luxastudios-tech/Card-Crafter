@@ -275,14 +275,14 @@ describe("optional costs, choose one and go to phase", () => {
     expect(screen.queryByRole("list", { name: "Ability problems" })).toHaveTextContent("needs at least one step");
   });
 
-  it("does not offer decisions inside if or for each", async () => {
+  it("offers decisions inside if as questions asked while it resolves", async () => {
     const user = userEvent.setup();
     const start: Ability = { id: "i", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "if", condition: { type: "turnOf", owner: "self" }, then: [{ do: "effect", effect: "cardforge.draw", params: {} }] }] };
     render(<Harness initial={[start]} onValue={() => {}} />);
     await user.click(screen.getByRole("button", { name: /Ability 1/ }));
     const [outer, inner] = within(screen.getByRole("group", { name: "Do" })).getAllByLabelText("Step");
-    expect(within(outer).queryByRole("option", { name: /You may/ })).toBeInTheDocument();
-    expect(within(inner).queryByRole("option", { name: /You may/ })).not.toBeInTheDocument();
+    expect(within(outer).getByRole("option", { name: "You may… (optional, can have a cost)" })).toBeInTheDocument();
+    expect(within(inner).getByRole("option", { name: "You may… (asked while it resolves)" })).toBeInTheDocument();
   });
 });
 

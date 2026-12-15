@@ -1345,9 +1345,14 @@ fn decisions_are_validated() {
         let e = base(steps).unwrap_err();
         assert!(e.contains(want), "{e} should mention {want}");
     };
+    // Inside "if": asked while resolving, so no cost.
+    assert!(base(
+        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "steps": [draw]}]}])
+    )
+    .is_ok());
     err(
-        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "steps": [draw]}]}]),
-        "cannot be inside",
+        json!([{"do": "if", "condition": {"type": "turnOf"}, "then": [{"do": "may", "key": "a", "cost": {"resources": {&w.mana: 1}}, "steps": [draw]}]}]),
+        "cannot have a cost",
     );
     err(
         json!([{"do": "may", "key": "a", "steps": [draw]}, {"do": "may", "key": "a", "steps": [draw]}]),

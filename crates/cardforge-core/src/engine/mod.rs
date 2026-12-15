@@ -52,6 +52,8 @@ const MAX_STATE_CHECK_ROUNDS: usize = 100;
 pub(crate) const MULLIGAN_KEY: &str = "__mulligan";
 /// The choice key for ordering abilities that triggered together.
 pub(crate) const ORDER_KEY: &str = "__order";
+/// Prefix of the choice key for a decision asked while an ability resolves.
+pub(crate) const RESOLVE_PREFIX: &str = "__resolve:";
 /// Most cards a player can start with in their deck.
 pub const MAX_DECK_CARDS: usize = 2_000;
 
@@ -721,6 +723,10 @@ pub(crate) struct Runner<'a> {
     /// Stack entries that were there before this command (fewer once some
     /// have resolved): what new entries respond to.
     pub(crate) stack_base: usize,
+    /// While an ability resolves: steps may stop to ask a decision.
+    pub(crate) resolving: bool,
+    /// A decision reached while resolving that has no answer yet.
+    pub(crate) pause: Option<effects::Paused>,
 }
 
 impl<'a> Runner<'a> {
@@ -732,6 +738,8 @@ impl<'a> Runner<'a> {
             events: vec![],
             resolved: 0,
             lua: scripts::LuaHost::default(),
+            resolving: false,
+            pause: None,
         }
     }
 }

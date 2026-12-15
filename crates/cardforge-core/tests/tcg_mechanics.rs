@@ -1245,3 +1245,66 @@ fn players_can_order_abilities_that_trigger_together() {
     assert!(g.state().choice.is_none());
     assert_eq!(res(&g, 1, &w.life), 14);
 }
+
+#[test]
+fn you_may_inside_if_and_for_each_is_asked_while_resolving() {
+    let w = World::new();
+    let hit = |n: i64| json!({"do": "effect", "effect": "cardforge.damage", "params": {"amount": n, "resource": w.life}, "target": "opponent"});
+    let draw = json!({"do": "effect", "effect": "cardforge.draw", "params": {"count": 1}, "target": "controller"});
+    // Hit for 1; then, if the opponent still has 15+ life, you may draw.
+    let pondering = w.card(
+        &w.spell,
+        "Ponder",
+        json!({"abilities": [
+            {"id": "a", "name": "Ponder", "trigger": {"event": "played"}, "steps": [
+                hit(1),
+                {"do": "if", "condition": {"type": "resourceAtLeast", "resourceId": w.life, "amount": 0},
+                 "then": [{"do": "may", "key": "more", "prompt": "Draw a card?", "steps": [draw]}]}
+            ]}
+        ]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&pondering, 1), (&grunt, 5)], &[(&grunt, 5)]);
+    let p = fetch(&mut g, 0, &pondering, "hand");
+    let hand = zone(&g, "hand", 0).cards.len();
+    g.apply(0, Command::play(p, None)).unwrap();
+    let c = g.state().choice.clone().expect("asked while resolving");
+    assert!(c.prompt.contains("Draw a card?"), "{}", c.prompt);
+    assert_eq!(c.labels, vec!["Yes".to_string(), "No".to_string()]);
+    assert_eq!(res(&g, 1, &w.life), 20, "nothing happened yet");
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(res(&g, 1, &w.life), 19, "the hit happened once");
+    assert_eq!(
+        zone(&g, "hand", 0).cards.len(),
+        hand,
+        "played one, drew one"
+    );
+
+    // "Choose one" for each target: one answer per card.
+    let pick = w.card(
+        &w.spell,
+        "Pick",
+        json!({"abilities": [
+            {"id": "a", "name": "Pick", "trigger": {"event": "played"},
+             "targets": [{"key": "units", "kind": "card", "chooser": "all", "filter": {"zone": "field", "excludeSelf": true}}],
+             "steps": [{"do": "forEach", "target": "units", "steps": [
+                {"do": "chooseOne", "key": "how", "options": [
+                    {"label": "Tap it", "steps": [{"do": "effect", "effect": "cardforge.tap", "params": {"mode": "tap"}, "target": "each"}]},
+                    {"label": "Leave it", "steps": []}
+                ]}
+             ]}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&pick, 1), (&grunt, 2)], &[(&grunt, 1)]);
+    let a = fetch(&mut g, 0, &grunt, "field");
+    let b = fetch(&mut g, 0, &grunt, "field");
+    let k = fetch(&mut g, 0, &pick, "hand");
+    g.apply(0, Command::play(k, None)).unwrap();
+    assert!(g.state().choice.as_ref().unwrap().prompt.contains("Grunt"));
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert!(g.state().choice.is_none(), "{:?}", g.state().choice);
+    let tapped = |id| g.state().instances[&id].tapped;
+    assert!(tapped(a) != tapped(b), "one tapped, one left");
+}

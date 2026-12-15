@@ -35,7 +35,7 @@
 | Engine | Responding: speed is set per card type and per ability, not per card; there is no "not on the turn it was set" option for traps | Make a separate card type (such as Quick Spell) for a single fast card | Add if wanted |
 | Engine | `cardforge.negate` has no Lua API function yet | Lua effects cannot negate | Add to the scripting API (additive) |
 | Engine | Ongoing abilities are applied in one pass: a keyword granted by an ongoing ability does not run that keyword's own ongoing behavior | Rare | Repeat the pass if needed |
-| Engine | "You may" and "choose one" are answered before the ability goes on the stack, not when it resolves, and cannot be inside "if" or "for each" | "If X, you may…" is written as "you may: if X…", so the question is asked even when X turns out false | Ask at resolution if needed |
+| Engine | A "you may" asked while an ability resolves (inside "if" or "for each") cannot have a cost | Put a cost on a top-level "you may" (asked before the ability waits to resolve) | Allow costs there if needed |
 | Engine | A "you may" element cost is paid automatically; payment methods that need picked cards (sacrifice) count as unpayable there | Use resource costs or pool/attached element costs for optional payments | Let the player pick payment cards if wanted |
 | Engine | "Go to phase" only moves forward; there are no extra phases or repeated phases | "Take an extra combat phase" cannot be built yet | Add if a game needs it |
 | Engine | Once a face-down card is turned face up, earlier log lines about it stay hidden from the opponent; a card moved face down from a public zone was already seen there | Expected for hidden information | None planned |
