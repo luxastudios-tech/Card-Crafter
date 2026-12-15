@@ -467,6 +467,10 @@ Every ability is built from four blocks:
 
 Under the editor, a **plain-language preview** reads the ability back as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the card's rules text, which you can then reword.
 
+**Copy ability from…** (next to **Add ability**) reuses an ability you already built: pick any card that has abilities, then one of its abilities, and a copy is added here to edit freely. Its card list updates on its own whenever a card is saved, renamed, duplicated, deleted or imported.
+
+In **Choose**, the **Card** setting narrows a group to one specific card from your project, such as "summon a *Fire Drake* from your hand". Like every card list in the ability editor (including **Create a token**), it updates the moment a card is saved anywhere in the project, without closing the editor.
+
 ### Example: a burn spell
 
 To make "When played, deal 3 damage to an enemy Unit":
