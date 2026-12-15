@@ -497,6 +497,9 @@ export function sampleCard(snap: SetupSnapshot, ty: SetupItem<CardTypeData> | un
       case "rarity":
         values[f.id] = snap.rarities[snap.rarities.length - 1]?.id;
         break;
+      case "cardSet":
+        values[f.id] = snap.cardSets?.[0]?.id;
+        break;
       case "cost":
         if (snap.resources[0]) values[f.id] = { [snap.resources[0].id]: 2 };
         break;

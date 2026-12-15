@@ -173,8 +173,8 @@ function SetFieldHelper({ snap, reload, readOnly }: { snap: SetupSnapshot; reloa
   return (
     <div className="notice notice-info small" style={{ flexDirection: "column", alignItems: "flex-start" }} data-testid="set-field-helper">
       <span>
-        {all ? "No card type has" : `${missing.map((t) => t.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no`} {word} field yet, so {all ? "no card" : "those cards"}{" "}
-        can be put in a {word.toLowerCase()}.
+        {all ? "No card type has a" : `${missing.map((t) => t.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no`} {word} field yet, so {all ? "no card can" : "those cards can't"}{" "}
+        be put in a {word.toLowerCase()} yet.
       </span>
       <button type="button" disabled={readOnly || busy} onClick={() => void addFields()}>
         Add a {word} field to {missing.length === 1 ? missing[0].name : `${missing.length} card types`}
