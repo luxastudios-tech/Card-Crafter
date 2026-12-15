@@ -176,6 +176,8 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
 }
 
 const MAX_COMPONENTS: usize = 300;
+/// Longest text allowed between tags on a card face.
+const MAX_TAG_SEPARATOR: usize = 12;
 const MAX_CANVAS: u32 = 4000;
 const MIN_CANVAS: u32 = 100;
 
@@ -233,6 +235,9 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
     )?;
     if let Some(p) = &d.background {
         paint(p, "background")?;
+    }
+    if let Some(sep) = &d.tag_separator {
+        text(sep, MAX_TAG_SEPARATOR, "the tag separator")?;
     }
     if d.components.len() > MAX_COMPONENTS {
         return Err(bad(format!(

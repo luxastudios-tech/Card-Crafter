@@ -77,6 +77,8 @@ Typing `{` in a Text or Card field format opens a list of what can go there: `{v
 
 In Text and Card field formats: `{value}` (the bound field), `{name}`, `{type}`, `{element}` (all elements, joined with " / "), or any field key such as `{attack}`. A card field whose value is empty and whose format is only decoration around `{value}` draws nothing. Put optional parts in square brackets: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Spell - Spirit", or just "Spell" when the card has no supertype or subtypes. A bracketed part appears only when every placeholder inside it has a value.
 
+A card with several tags (such as subtypes) shows them with the template's **Tag separator** between them, " * " unless changed: "Spell - Spirit * Storm". Set it in the Card panel (with no layer selected); quick picks offer `*`, `•`, `·`, `/` and `,`, or type your own (up to 12 characters, spaces count). Tags stay stored as separate values; the separator only changes how they are drawn.
+
 ### Keywords in text
 
 Writing a keyword's name in braces in any text, like `{Ranged}`, marks it as that keyword. Matching ignores case. The renderer draws it in bold without the braces, the card editor lists the keywords it found under the field, and keyword filters in the card library find the card. Braces that match no keyword are left as typed.
