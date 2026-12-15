@@ -21,12 +21,13 @@ use super::def::GameDef;
 use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
-use crate::setup::opponents::{
-    AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget, IfMissed,
-    MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse, RoundCount, StagedGoal, WinIntent,
-};
 use crate::setup::model::{
     Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
+};
+use crate::setup::opponents::{
+    AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget,
+    IfMissed, MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse,
+    RoundCount, StagedGoal, WinIntent,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -245,9 +246,17 @@ impl Default for Weights {
 enum Goal {
     /// Lose when the resource is at or below `value`; `span` is how far it
     /// starts from there.
-    KeepAbove { resource: String, value: i64, span: f64 },
+    KeepAbove {
+        resource: String,
+        value: i64,
+        span: f64,
+    },
     /// Win when the resource reaches `value`, starting from `start`.
-    Reach { resource: String, value: i64, start: i64 },
+    Reach {
+        resource: String,
+        value: i64,
+        start: i64,
+    },
     /// Lose when drawing from an empty zone.
     KeepCards { zone: String },
     /// Most of the resource when the turn limit is reached wins.
@@ -435,14 +444,20 @@ impl AiProfile {
             }
         }
         if goals.is_empty() {
-            summary.push("The game has no win condition it can read; it plays for board strength.".into());
+            summary.push(
+                "The game has no win condition it can read; it plays for board strength.".into(),
+            );
         }
 
         // What the stats mean: fields that state checks remove cards by, or
         // that damage lowers, keep cards alive; fields used as amounts are
         // their strength.
-        let mut life_fields: HashSet<String> =
-            def.rules.state_checks.iter().map(|c| c.field.clone()).collect();
+        let mut life_fields: HashSet<String> = def
+            .rules
+            .state_checks
+            .iter()
+            .map(|c| c.field.clone())
+            .collect();
         let mut power_fields = HashSet::new();
         let mut face_fields: HashMap<String, HashSet<String>> = HashMap::new();
         let mut scan = |v: &serde_json::Value| {
@@ -477,9 +492,9 @@ impl AiProfile {
                         let mut effects = vec![];
                         list_effects(&v, &mut effects);
                         if !effects.is_empty()
-                            && effects
-                                .iter()
-                                .all(|e| e == "cardforge.modify-pool" || e == "cardforge.modify-resource")
+                            && effects.iter().all(|e| {
+                                e == "cardforge.modify-pool" || e == "cardforge.modify-resource"
+                            })
                         {
                             mana_abilities.insert(a.id.clone());
                         }
@@ -543,7 +558,10 @@ impl AiProfile {
         if !drawbacks.is_empty() {
             drawbacks.sort();
             drawbacks.truncate(4);
-            summary.push(format!("Plays around the drawbacks of: {}.", drawbacks.join(", ")));
+            summary.push(format!(
+                "Plays around the drawbacks of: {}.",
+                drawbacks.join(", ")
+            ));
         }
         // Cards that hit every enemy card at once, so it can avoid putting
         // too many small cards on the table into one.
@@ -583,7 +601,10 @@ impl AiProfile {
             HashSet::new()
         };
         if !response_cards.is_empty() {
-            summary.push("Holds cards that can answer the opponent until there is something to answer.".into());
+            summary.push(
+                "Holds cards that can answer the opponent until there is something to answer."
+                    .into(),
+            );
         }
         let mut resource_weight = HashMap::new();
         for r in &def.resources {
@@ -625,13 +646,21 @@ impl AiProfile {
             found
         };
         if luck {
-            summary.push("Some abilities depend on luck: it judges them on the average of several outcomes.".into());
+            summary.push(
+                "Some abilities depend on luck: it judges them on the average of several outcomes."
+                    .into(),
+            );
         }
         // Cards a deck can never pay for: they need an element (paid from
         // the pool) that none of the deck's mana sources makes.
         let is_source = |id: &String| -> bool {
-            let Some(card) = def.cards.get(id) else { return false };
-            let own = def.card_abilities.get(id).is_some_and(|l| l.iter().any(|a| mana_abilities.contains(&a.id)));
+            let Some(card) = def.cards.get(id) else {
+                return false;
+            };
+            let own = def
+                .card_abilities
+                .get(id)
+                .is_some_and(|l| l.iter().any(|a| mana_abilities.contains(&a.id)));
             let typed = def
                 .card_types
                 .get(&card.card_type_id)
@@ -649,18 +678,29 @@ impl AiProfile {
             let mut stuck = HashSet::new();
             if !sources.is_empty() {
                 for id in deck {
-                    let Some(card) = def.cards.get(id) else { continue };
-                    if !matches!(def.element_payment(card), crate::setup::ability::ElementPayment::Pool { .. }) {
+                    let Some(card) = def.cards.get(id) else {
+                        continue;
+                    };
+                    if !matches!(
+                        def.element_payment(card),
+                        crate::setup::ability::ElementPayment::Pool { .. }
+                    ) {
                         continue;
                     }
                     let needs = def.element_cost(card);
-                    if needs.iter().any(|(e, _)| e != crate::engine::payment::ANY && !sources.contains(e)) {
+                    if needs
+                        .iter()
+                        .any(|(e, _)| e != crate::engine::payment::ANY && !sources.contains(e))
+                    {
                         stuck.insert(id.clone());
                     }
                 }
             }
             if !stuck.is_empty() {
-                let mut names: Vec<String> = stuck.iter().filter_map(|id| def.cards.get(id).map(|c| c.name.clone())).collect();
+                let mut names: Vec<String> = stuck
+                    .iter()
+                    .filter_map(|id| def.cards.get(id).map(|c| c.name.clone()))
+                    .collect();
                 names.sort();
                 names.truncate(4);
                 summary.push(format!(
@@ -687,7 +727,11 @@ impl AiProfile {
                     free += 1.0;
                 }
             }
-            free_share.push(if deck.is_empty() { 0.0 } else { free / deck.len() as f64 });
+            free_share.push(if deck.is_empty() {
+                0.0
+            } else {
+                free / deck.len() as f64
+            });
         }
         let average_card = if n > 0.0 { total / n } else { 1.5 };
         summary.push(format!(
@@ -721,21 +765,35 @@ fn sweep_of(a: &crate::setup::ability::Ability) -> Option<(String, i64)> {
     let all: Vec<&str> = a
         .targets
         .iter()
-        .filter(|t| t.kind == TargetKind::Card && t.chooser == Chooser::All && t.filter.owner == FilterOwner::Opponent)
+        .filter(|t| {
+            t.kind == TargetKind::Card
+                && t.chooser == Chooser::All
+                && t.filter.owner == FilterOwner::Opponent
+        })
         .map(|t| t.key.as_str())
         .collect();
     if all.is_empty() {
         return None;
     }
     for step in &a.steps {
-        let Step::Effect { effect, params, target } = step else { continue };
+        let Step::Effect {
+            effect,
+            params,
+            target,
+        } = step
+        else {
+            continue;
+        };
         if !target.as_deref().is_some_and(|t| all.contains(&t)) {
             continue;
         }
         match effect.trim_start_matches("cardforge.") {
             "damage" => {
                 let amount = params.get("amount").and_then(|x| x.as_i64())?;
-                let field = params.get("field").and_then(|x| x.as_str()).unwrap_or("health");
+                let field = params
+                    .get("field")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("health");
                 return Some((field.to_string(), amount));
             }
             "destroy" => return Some((String::new(), i64::MAX)),
@@ -788,10 +846,14 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
                     0.75
                 }
             }
-            Trigger::TurnStarts { .. } | Trigger::TurnEnds { .. } | Trigger::PhaseStarts { .. } => 0.8,
+            Trigger::TurnStarts { .. } | Trigger::TurnEnds { .. } | Trigger::PhaseStarts { .. } => {
+                0.8
+            }
             _ => 0.4,
         };
-        let Ok(v) = serde_json::to_value(&h.ability.steps) else { continue };
+        let Ok(v) = serde_json::to_value(&h.ability.steps) else {
+            continue;
+        };
         let params = serde_json::Value::Object(h.params.clone());
         let sides = target_sides(&h.ability.targets);
         total += how_often * effects_worth(&v, &params, &sides);
@@ -840,7 +902,10 @@ fn target_sides(targets: &[crate::setup::ability::TargetSpec]) -> HashMap<String
 
 /// Whose side an effect step lands on (see `target_sides`), plus whether it
 /// is the ability's own card.
-fn step_side(m: &serde_json::Map<String, serde_json::Value>, sides: &HashMap<String, i8>) -> (i8, bool) {
+fn step_side(
+    m: &serde_json::Map<String, serde_json::Value>,
+    sides: &HashMap<String, i8>,
+) -> (i8, bool) {
     match m.get("target").and_then(|t| t.as_str()) {
         Some(crate::setup::ability::REF_OPPONENT) => (1, false),
         Some(crate::setup::ability::REF_CONTROLLER) => (-1, false),
@@ -854,7 +919,11 @@ fn step_side(m: &serde_json::Map<String, serde_json::Value>, sides: &HashMap<Str
 /// controller's point of view: hurting the opponent or helping yourself
 /// counts for, and a drawback such as damage to your own side or a gift to
 /// the opponent counts against.
-fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &HashMap<String, i8>) -> f64 {
+fn effects_worth(
+    v: &serde_json::Value,
+    params: &serde_json::Value,
+    sides: &HashMap<String, i8>,
+) -> f64 {
     let signed = |m: &serde_json::Map<String, serde_json::Value>, keys: &[&str]| -> f64 {
         let p = m.get("params");
         for k in keys {
@@ -862,7 +931,11 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
                 Some(serde_json::Value::Number(n)) => return n.as_f64().unwrap_or(1.0).signum(),
                 Some(serde_json::Value::Object(o)) => {
                     if let Some(name) = o.get("$param").and_then(|x| x.as_str()) {
-                        return params.get(name).and_then(|x| x.as_f64()).unwrap_or(1.0).signum();
+                        return params
+                            .get(name)
+                            .and_then(|x| x.as_f64())
+                            .unwrap_or(1.0)
+                            .signum();
                     }
                     return 1.0;
                 }
@@ -871,14 +944,21 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
         }
         1.0
     };
-    let amount = |m: &serde_json::Map<String, serde_json::Value>, keys: &[&str], default: f64| -> f64 {
+    let amount = |m: &serde_json::Map<String, serde_json::Value>,
+                  keys: &[&str],
+                  default: f64|
+     -> f64 {
         let p = m.get("params");
         for k in keys {
             match p.and_then(|p| p.get(*k)) {
                 Some(serde_json::Value::Number(n)) => return n.as_f64().unwrap_or(default).abs(),
                 Some(serde_json::Value::Object(o)) => {
                     if let Some(name) = o.get("$param").and_then(|x| x.as_str()) {
-                        return params.get(name).and_then(|x| x.as_f64()).unwrap_or(default).abs();
+                        return params
+                            .get(name)
+                            .and_then(|x| x.as_f64())
+                            .unwrap_or(default)
+                            .abs();
                     }
                     // A card's stat: about an average stat.
                     return 2.0;
@@ -896,11 +976,15 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
                 let (side, on_this) = step_side(m, sides);
                 // 1: good for whoever it lands on; -1: bad for them.
                 let helps = match name {
-                    "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword" | "negate" => -1.0,
-                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" => 1.0,
+                    "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
+                    | "negate" => -1.0,
+                    "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
                         let mut s = signed(m, &["amount"]);
-                        let mode = m.get("params").and_then(|p| p.get("mode")).and_then(|x| x.as_str());
+                        let mode = m
+                            .get("params")
+                            .and_then(|p| p.get("mode"))
+                            .and_then(|x| x.as_str());
                         if mode == Some("subtract") {
                             s = -s;
                         }
@@ -914,30 +998,34 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
                 };
                 // Removing or moving the ability's own card is how many
                 // abilities are paid for; the card's worth already covers it.
-                let sign = if on_this && helps < 0.0 && matches!(name, "destroy" | "sacrifice" | "move") {
-                    0.0
-                } else if side == 0 || helps == 0.0 || (side > 0) == (helps < 0.0) {
-                    1.0
-                } else {
-                    -1.0
-                };
-                w += sign * match name {
-                    "damage" => 0.35 * amount(m, &["amount"], 1.0),
-                    "heal" => 0.2 * amount(m, &["amount"], 1.0),
-                    "draw" => HAND_CARD * amount(m, &["count", "amount"], 1.0),
-                    "discard" => 0.6 * amount(m, &["count", "amount"], 1.0),
-                    "destroy" | "sacrifice" | "move" => 1.5,
-                    "modify-value" | "set-value" => 0.3 * amount(m, &["amount", "value"], 1.0),
-                    "modify-cost" => 0.3 * amount(m, &["amount"], 1.0),
-                    "summon" | "create-token" => 1.5,
-                    "add-keyword" | "remove-keyword" => 0.5,
-                    "modify-resource" | "modify-pool" => 0.2 * amount(m, &["amount"], 1.0),
-                    "negate" => 1.5,
-                    "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => 0.3,
-                    "shuffle" => 0.0,
-                    // Custom (Lua) effects: something useful, worth unknown.
-                    _ => 0.5,
-                };
+                let sign =
+                    if on_this && helps < 0.0 && matches!(name, "destroy" | "sacrifice" | "move") {
+                        0.0
+                    } else if side == 0 || helps == 0.0 || (side > 0) == (helps < 0.0) {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                w += sign
+                    * match name {
+                        "damage" => 0.35 * amount(m, &["amount"], 1.0),
+                        "heal" => 0.2 * amount(m, &["amount"], 1.0),
+                        "draw" => HAND_CARD * amount(m, &["count", "amount"], 1.0),
+                        "discard" => 0.6 * amount(m, &["count", "amount"], 1.0),
+                        "destroy" | "sacrifice" | "move" => 1.5,
+                        "modify-value" | "set-value" => 0.3 * amount(m, &["amount", "value"], 1.0),
+                        "modify-cost" => 0.3 * amount(m, &["amount"], 1.0),
+                        "summon" | "create-token" => 1.5,
+                        "add-keyword" | "remove-keyword" => 0.5,
+                        "modify-resource" | "modify-pool" => 0.2 * amount(m, &["amount"], 1.0),
+                        "negate" => 1.5,
+                        "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
+                            0.3
+                        }
+                        "shuffle" => 0.0,
+                        // Custom (Lua) effects: something useful, worth unknown.
+                        _ => 0.5,
+                    };
             }
             for (k, x) in m {
                 if k != "params" {
@@ -952,7 +1040,10 @@ fn effects_worth(v: &serde_json::Value, params: &serde_json::Value, sides: &Hash
 }
 
 pub(crate) fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64 {
-    def.resources.iter().map(|r| def.cost_of(card, &r.id)).sum::<i64>()
+    def.resources
+        .iter()
+        .map(|r| def.cost_of(card, &r.id))
+        .sum::<i64>()
         + def.element_cost(card).iter().map(|(_, n)| n).sum::<i64>()
 }
 
@@ -1053,7 +1144,12 @@ impl AiPlayer {
     }
 
     /// A creator-made computer opponent in this seat.
-    pub fn with_opponent(def: &GameDef, player: usize, o: &OpponentSnapshot, decks: &[Vec<String>]) -> AiPlayer {
+    pub fn with_opponent(
+        def: &GameDef,
+        player: usize,
+        o: &OpponentSnapshot,
+        decks: &[Vec<String>],
+    ) -> AiPlayer {
         let profile = AiProfile::study(def, decks);
         let plan = Plan::for_opponent(def, o, &profile);
         AiPlayer {
@@ -1091,7 +1187,10 @@ impl AiPlayer {
         plan.set.sims = plan.set.sims.min(800);
         plan.set.time = plan.set.time.min(Duration::from_millis(120));
         plan.set.reply_samples = plan.set.reply_samples.min(1);
-        AiPlayer { plan: std::sync::Arc::new(plan), ..self.clone() }
+        AiPlayer {
+            plan: std::sync::Arc::new(plan),
+            ..self.clone()
+        }
     }
 
     /// Its staged goals right now, in words, for the thinking panel
@@ -1138,9 +1237,15 @@ impl AiPlayer {
         let p = &self.plan;
         let mut v = vec![];
         match p.win {
-            WinIntent::AvoidWin => v.push("It was set to avoid winning, so it never went for the win.".to_string()),
-            WinIntent::IgnoreWin => v.push("It was set to ignore the win and play only for its own goals.".to_string()),
-            WinIntent::GoalsFirst => v.push("It was set to play for its own goals first.".to_string()),
+            WinIntent::AvoidWin => {
+                v.push("It was set to avoid winning, so it never went for the win.".to_string())
+            }
+            WinIntent::IgnoreWin => {
+                v.push("It was set to ignore the win and play only for its own goals.".to_string())
+            }
+            WinIntent::GoalsFirst => {
+                v.push("It was set to play for its own goals first.".to_string())
+            }
             WinIntent::PlayToWin => {}
         }
         if !p.avoid_losing {
@@ -1301,7 +1406,11 @@ impl<'a> Thinker<'a> {
                 // Hard plays around tricks: an opponent with a chance to
                 // respond is expected to use their most damaging answer
                 // (from the guessed hand), if any beats passing.
-                if p.player != self.me && self.set.opponent_responds && !self.modeling_response && !self.out_of_budget() {
+                if p.player != self.me
+                    && self.set.opponent_responds
+                    && !self.modeling_response
+                    && !self.out_of_budget()
+                {
                     if let Some(n) = self.opponent_response(&s, p.player) {
                         s = n;
                         continue;
@@ -1335,7 +1444,9 @@ impl<'a> Thinker<'a> {
             if self.out_of_budget() {
                 break;
             }
-            let Some(n) = self.step(s, who, &cmd) else { continue };
+            let Some(n) = self.step(s, who, &cmd) else {
+                continue;
+            };
             let n = self.settle(n, 0);
             let v = self.eval(&n);
             if v < pass_value - 0.1 && worst.as_ref().is_none_or(|w| v < w.1) {
@@ -1372,7 +1483,12 @@ impl<'a> Thinker<'a> {
     }
 
     /// The opponent's answer that is worst for the AI.
-    fn worst_choice(&mut self, s: &MatchState, c: &PendingChoice, opts: &[Vec<usize>]) -> Vec<usize> {
+    fn worst_choice(
+        &mut self,
+        s: &MatchState,
+        c: &PendingChoice,
+        opts: &[Vec<usize>],
+    ) -> Vec<usize> {
         let mut worst = (opts[0].clone(), f64::INFINITY);
         for o in opts {
             if self.out_of_budget() {
@@ -1426,7 +1542,8 @@ impl<'a> Thinker<'a> {
             groups.entry(inst.owner).or_default().push(*id);
         }
         for ids in groups.values() {
-            let mut cards: Vec<String> = ids.iter().map(|i| s.instances[i].card_id.clone()).collect();
+            let mut cards: Vec<String> =
+                ids.iter().map(|i| s.instances[i].card_id.clone()).collect();
             // Sorted first, so the result does not depend on the real order.
             cards.sort();
             rng::shuffle(&mut self.rng, &mut cards);
@@ -1453,11 +1570,18 @@ impl<'a> Thinker<'a> {
             if !plain(inst) {
                 return true;
             }
-            seen.insert(format!("{}|{}|{}|{}|{}", inst.card_id, inst.zone, inst.tapped, inst.face_down, what))
+            seen.insert(format!(
+                "{}|{}|{}|{}|{}",
+                inst.card_id, inst.zone, inst.tapped, inst.face_down, what
+            ))
         };
         for id in playable_sources(self.def, s, p) {
-            let Some(inst) = s.instances.get(&id) else { continue };
-            let Some(card) = self.def.cards.get(&inst.card_id) else { continue };
+            let Some(inst) = s.instances.get(&id) else {
+                continue;
+            };
+            let Some(card) = self.def.cards.get(&inst.card_id) else {
+                continue;
+            };
             if !first(inst, "play") {
                 continue;
             }
@@ -1490,7 +1614,9 @@ impl<'a> Thinker<'a> {
         }
         for inst in s.instances.values().filter(|i| i.controller == p) {
             for h in values::usable_abilities(self.def, inst) {
-                if matches!(h.ability.trigger, Trigger::Activated { .. }) && first(inst, &h.ability.id) {
+                if matches!(h.ability.trigger, Trigger::Activated { .. })
+                    && first(inst, &h.ability.id)
+                {
                     out.push(Command::Activate {
                         instance: inst.id,
                         ability: h.ability.id.clone(),
@@ -1517,7 +1643,10 @@ impl<'a> Thinker<'a> {
                 .map(|z| z.cards.clone())
                 .unwrap_or_default();
             if hand.len() > max as usize {
-                out.extend(hand.into_iter().map(|instance| Command::Discard { instance }));
+                out.extend(
+                    hand.into_iter()
+                        .map(|instance| Command::Discard { instance }),
+                );
             }
         }
         out.push(Command::NextPhase);
@@ -1526,14 +1655,20 @@ impl<'a> Thinker<'a> {
 
     /// Ways to pay a card's element cost with picked cards (sacrifice):
     /// none first, then its least valuable cards that could pay.
-    fn payment_options(&self, s: &MatchState, card: &crate::setup::model::Card) -> Vec<Vec<InstanceId>> {
+    fn payment_options(
+        &self,
+        s: &MatchState,
+        card: &crate::setup::model::Card,
+    ) -> Vec<Vec<InstanceId>> {
         let mut out = vec![vec![]];
         let cost = self.def.element_cost(card);
         let total: i64 = cost.iter().map(|(_, n)| n).sum();
         if total <= 0 {
             return out;
         }
-        let crate::setup::ability::ElementPayment::Sacrifice { from_zone, .. } = self.def.element_payment(card) else {
+        let crate::setup::ability::ElementPayment::Sacrifice { from_zone, .. } =
+            self.def.element_payment(card)
+        else {
             return out;
         };
         let wanted: HashSet<&str> = cost.iter().map(|(e, _)| e.as_str()).collect();
@@ -1542,7 +1677,11 @@ impl<'a> Thinker<'a> {
             .instances
             .values()
             .filter(|i| i.controller == self.me && s.zones[i.zone].zone_id == from_zone)
-            .filter(|i| any || values::elements(self.def, i).iter().any(|e| wanted.contains(e.as_str())))
+            .filter(|i| {
+                any || values::elements(self.def, i)
+                    .iter()
+                    .any(|e| wanted.contains(e.as_str()))
+            })
             .map(|i| (i, self.card_value(i)))
             .collect();
         pool.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.id.cmp(&b.0.id)));
@@ -1558,7 +1697,11 @@ impl<'a> Thinker<'a> {
 
     /// Cards this card could be placed on (evolution), when it has such a
     /// requirement; otherwise just "not on a card".
-    fn onto_options(&self, s: &MatchState, card: &crate::setup::model::Card) -> Vec<Option<InstanceId>> {
+    fn onto_options(
+        &self,
+        s: &MatchState,
+        card: &crate::setup::model::Card,
+    ) -> Vec<Option<InstanceId>> {
         let mut out = vec![None];
         let places_on = self.def.requirement_ids(card).iter().any(|id| {
             self.def
@@ -1592,7 +1735,9 @@ impl<'a> Thinker<'a> {
             if self.is_mana(s, &cmd) {
                 continue;
             }
-            let Some(n) = self.step(s, self.me, &cmd) else { continue };
+            let Some(n) = self.step(s, self.me, &cmd) else {
+                continue;
+            };
             let n = self.settle(n, depth.min(1));
             let v = self.average_luck(s, &cmd, &n, depth.min(1));
             out.push((cmd, n, v));
@@ -1612,7 +1757,13 @@ impl<'a> Thinker<'a> {
     /// In games with luck it is the average over a few outcomes of the
     /// random draws (other coin flips, other random picks), so a gamble
     /// is judged on what it gives on average, not on one guessed outcome.
-    fn average_luck(&mut self, before: &MatchState, cmd: &Command, after: &MatchState, depth: u32) -> f64 {
+    fn average_luck(
+        &mut self,
+        before: &MatchState,
+        cmd: &Command,
+        after: &MatchState,
+        depth: u32,
+    ) -> f64 {
         let first = self.eval(after);
         // Only a move that drew on the random generator (a coin flip, a
         // random pick, a shuffle, a custom effect's dice) needs more looks.
@@ -1628,7 +1779,9 @@ impl<'a> Thinker<'a> {
             }
             let mut other = before.clone();
             other.rng = rng::seed(before.rng ^ (0x9E37_79B9_7F4A_7C15u64.wrapping_mul(k)));
-            let Some(m) = self.step(&other, self.me, cmd) else { continue };
+            let Some(m) = self.step(&other, self.me, cmd) else {
+                continue;
+            };
             let m = self.settle(m, depth);
             let v = self.eval(&m);
             lo = lo.min(v);
@@ -1649,9 +1802,9 @@ impl<'a> Thinker<'a> {
 
     fn is_mana(&self, s: &MatchState, cmd: &Command) -> bool {
         match cmd {
-            Command::Activate { instance, ability, .. } => {
-                self.prof.mana_abilities.contains(ability) && s.instances.contains_key(instance)
-            }
+            Command::Activate {
+                instance, ability, ..
+            } => self.prof.mana_abilities.contains(ability) && s.instances.contains_key(instance),
             _ => false,
         }
     }
@@ -1667,7 +1820,11 @@ impl<'a> Thinker<'a> {
         }
         let p = self.me;
         let mut sources: Vec<(InstanceId, String, Vec<String>)> = vec![];
-        for i in s.instances.values().filter(|i| i.controller == p && !i.tapped) {
+        for i in s
+            .instances
+            .values()
+            .filter(|i| i.controller == p && !i.tapped)
+        {
             for h in values::usable_abilities(self.def, i) {
                 if self.prof.mana_abilities.contains(&h.ability.id) {
                     sources.push((i.id, h.ability.id.clone(), values::elements(self.def, i)));
@@ -1682,15 +1839,25 @@ impl<'a> Thinker<'a> {
             if self.out_of_budget() {
                 break;
             }
-            let Some(inst) = s.instances.get(&id) else { continue };
-            let Some(card) = self.def.cards.get(&inst.card_id) else { continue };
+            let Some(inst) = s.instances.get(&id) else {
+                continue;
+            };
+            let Some(card) = self.def.cards.get(&inst.card_id) else {
+                continue;
+            };
             if !tried.insert(inst.card_id.clone()) {
                 continue;
             }
             let zones = self.def.play_zones(card);
-            let wanted: HashSet<String> = self.def.element_cost(card).into_iter().map(|(e, _)| e).collect();
+            let wanted: HashSet<String> = self
+                .def
+                .element_cost(card)
+                .into_iter()
+                .map(|(e, _)| e)
+                .collect();
             // Sources of the elements it needs first.
-            let mut order: Vec<&(InstanceId, String, Vec<String>)> = sources.iter().filter(|x| x.0 != id).collect();
+            let mut order: Vec<&(InstanceId, String, Vec<String>)> =
+                sources.iter().filter(|x| x.0 != id).collect();
             order.sort_by_key(|x| (!x.2.iter().any(|e| wanted.contains(e)), x.0));
             let try_play = |t: &mut Self, st: &MatchState| -> Option<(MatchState, Command)> {
                 zones.iter().find_map(|z| {
@@ -1710,11 +1877,18 @@ impl<'a> Thinker<'a> {
                     payment: vec![],
                     pool_payment: BTreeMap::new(),
                 };
-                let Some(mut n) = self.step(&st, p, &cmd) else { continue };
+                let Some(mut n) = self.step(&st, p, &cmd) else {
+                    continue;
+                };
                 // A source of several elements asks which one: the one the
                 // card needs.
-                if let Some(c) = n.choice.clone().filter(|c| c.player == p && !c.labels.is_empty()) {
-                    let names: Vec<String> = wanted.iter().map(|e| self.def.element_name(e)).collect();
+                if let Some(c) = n
+                    .choice
+                    .clone()
+                    .filter(|c| c.player == p && !c.labels.is_empty())
+                {
+                    let names: Vec<String> =
+                        wanted.iter().map(|e| self.def.element_name(e)).collect();
                     if let Some(i) = c.labels.iter().position(|l| names.contains(l)) {
                         if let Some(m) = self.step(&n, p, &Command::Choose { options: vec![i] }) {
                             n = m;
@@ -1846,7 +2020,11 @@ impl<'a> Thinker<'a> {
             match best {
                 Some((_, n, v)) if v > here + 0.05 => s = n,
                 _ => {
-                    let stop = if s.priority.is_some() { Command::Pass } else { Command::EndTurn };
+                    let stop = if s.priority.is_some() {
+                        Command::Pass
+                    } else {
+                        Command::EndTurn
+                    };
                     match self.step(&s, actor, &stop) {
                         Some(n) => s = self.settle(n, 0),
                         None => break,
@@ -1938,7 +2116,11 @@ impl<'a> Thinker<'a> {
         let stop = if responding {
             // Answering only when clearly good: the answer must beat letting
             // it happen by about a card.
-            let bar = if self.plan.response_use == ResponseUse::WhenGood { 1.0 } else { 0.0 };
+            let bar = if self.plan.response_use == ResponseUse::WhenGood {
+                1.0
+            } else {
+                0.0
+            };
             bar + match self.step(&s, self.me, &Command::Pass) {
                 Some(n) => {
                     let n = self.settle(n, 1);
@@ -1954,14 +2136,31 @@ impl<'a> Thinker<'a> {
 
     /// Pick the best scored move, or stop (end the turn, or pass) when no
     /// move beats doing nothing.
-    fn pick(&mut self, before: &MatchState, scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+    fn pick(
+        &mut self,
+        before: &MatchState,
+        scored: Vec<(Command, f64, MatchState)>,
+        stop: f64,
+        responding: bool,
+    ) -> AiMove {
         // What it weighed, for the test bench: the best few moves and
         // stopping (end turn or pass), scored before any human touch.
         let mut seen: Vec<(Command, f64)> = scored.iter().map(|x| (x.0.clone(), x.1)).collect();
-        seen.push((if responding { Command::Pass } else { Command::EndTurn }, stop));
+        seen.push((
+            if responding {
+                Command::Pass
+            } else {
+                Command::EndTurn
+            },
+            stop,
+        ));
         seen.sort_by(|a, b| b.1.total_cmp(&a.1));
         let mut mv = self.pick_inner(before, scored, stop, responding);
-        let chosen = seen.iter().find(|x| x.0 == mv.command).map(|x| x.1).unwrap_or(stop);
+        let chosen = seen
+            .iter()
+            .find(|x| x.0 == mv.command)
+            .map(|x| x.1)
+            .unwrap_or(stop);
         mv.weighed = seen
             .into_iter()
             .filter(|x| x.0 != mv.command)
@@ -1971,7 +2170,13 @@ impl<'a> Thinker<'a> {
         mv
     }
 
-    fn pick_inner(&mut self, before: &MatchState, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
+    fn pick_inner(
+        &mut self,
+        before: &MatchState,
+        mut scored: Vec<(Command, f64, MatchState)>,
+        stop: f64,
+        responding: bool,
+    ) -> AiMove {
         if self.set.noise > 0.0 {
             for x in scored.iter_mut() {
                 x.1 += (self.random() - 0.5) * 2.0 * self.set.noise;
@@ -1982,15 +2187,21 @@ impl<'a> Thinker<'a> {
         // else first lead to the same end of turn, do the other thing first
         // and make the mana right before the card it pays for (rather than
         // tapping lands, then attacking, then playing the card).
-        let non_mana: Vec<f64> = scored.iter().filter(|x| !self.is_mana(before, &x.0)).map(|x| x.1).collect();
-        scored.retain(|x| !self.is_mana(before, &x.0) || !non_mana.iter().any(|v| (v - x.1).abs() < 1e-9));
+        let non_mana: Vec<f64> = scored
+            .iter()
+            .filter(|x| !self.is_mana(before, &x.0))
+            .map(|x| x.1)
+            .collect();
+        scored.retain(|x| {
+            !self.is_mana(before, &x.0) || !non_mana.iter().any(|v| (v - x.1).abs() < 1e-9)
+        });
         let mut rate = self.set.blunder;
         if rate > 0.0 && self.plan.fewer_slips_when_losing && stop < -2.0 {
             rate /= 2.0;
         }
         // Never slip past a win or into a loss, when asked.
-        let guard = self.plan.never_blunder_the_game
-            && scored.first().is_some_and(|x| x.1 >= WIN / 2.0);
+        let guard =
+            self.plan.never_blunder_the_game && scored.first().is_some_and(|x| x.1 >= WIN / 2.0);
         if !scored.is_empty() && !guard && rate > 0.0 && self.random() < rate {
             // A slip: a reasonable-looking move that isn't the best. Small
             // slips stay near the top of the list; large ones can be
@@ -2018,10 +2229,22 @@ impl<'a> Thinker<'a> {
     }
 
     /// The best move (with Normal's human touch), or stopping.
-    fn pick_best(&mut self, before: &MatchState, mut scored: Vec<(Command, f64, MatchState)>, stop: f64, responding: bool) -> AiMove {
-        let stop_cmd = if responding { Command::Pass } else { Command::EndTurn };
+    fn pick_best(
+        &mut self,
+        before: &MatchState,
+        mut scored: Vec<(Command, f64, MatchState)>,
+        stop: f64,
+        responding: bool,
+    ) -> AiMove {
+        let stop_cmd = if responding {
+            Command::Pass
+        } else {
+            Command::EndTurn
+        };
         if self.set.temperature > 0.0 {
-            if let Some(i) = self.soft_pick(scored.iter().map(|x| x.1).collect(), stop + self.set.margin) {
+            if let Some(i) =
+                self.soft_pick(scored.iter().map(|x| x.1).collect(), stop + self.set.margin)
+            {
                 let (cmd, _, end) = scored.swap_remove(i);
                 return AiMove {
                     reason: self.explain_move(before, &end, &cmd),
@@ -2063,7 +2286,12 @@ impl<'a> Thinker<'a> {
                 .instances
                 .values()
                 .filter(|i| Some(i.zone) == hand)
-                .find(|i| after.instances.get(&i.id).is_some_and(|a| Some(a.zone) != hand));
+                .find(|i| {
+                    after
+                        .instances
+                        .get(&i.id)
+                        .is_some_and(|a| Some(a.zone) != hand)
+                });
             // Not named: the card is still in its hand, hidden from you.
             if paid_for.is_some() {
                 return "making mana to play a card".into();
@@ -2083,7 +2311,9 @@ impl<'a> Thinker<'a> {
             s.instances
                 .values()
                 .filter(|i| (i.controller == me) == mine)
-                .filter(|i| self.def.zone(&s.zones[i.zone].zone_id).map(|z| z.role) == Some(ZoneRole::Play))
+                .filter(|i| {
+                    self.def.zone(&s.zones[i.zone].zone_id).map(|z| z.role) == Some(ZoneRole::Play)
+                })
                 .count()
         };
         for g in &self.prof.goals {
@@ -2097,13 +2327,16 @@ impl<'a> Thinker<'a> {
                     }
                 }
                 Goal::Reach { resource, .. } | Goal::Lead { resource, .. } => {
-                    if after.players[me].resources.get(resource) > before.players[me].resources.get(resource) {
+                    if after.players[me].resources.get(resource)
+                        > before.players[me].resources.get(resource)
+                    {
                         return format!("to gain {}", self.def.resource_name(resource));
                     }
                 }
-                Goal::Condition { condition, win: true }
-                    if self.progress(after, condition, me) > self.progress(before, condition, me) =>
-                {
+                Goal::Condition {
+                    condition,
+                    win: true,
+                } if self.progress(after, condition, me) > self.progress(before, condition, me) => {
                     return "to get closer to the win condition".into();
                 }
                 _ => {}
@@ -2115,7 +2348,8 @@ impl<'a> Thinker<'a> {
         if in_play(after, true) > in_play(before, true) {
             return "to build up its side of the table".into();
         }
-        if count_zone(after, &self.def.hand_zone, me) > count_zone(before, &self.def.hand_zone, me) {
+        if count_zone(after, &self.def.hand_zone, me) > count_zone(before, &self.def.hand_zone, me)
+        {
             return "to draw more cards".into();
         }
         "to set up its next move".into()
@@ -2177,7 +2411,9 @@ impl<'a> Thinker<'a> {
         }
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));
         if self.set.temperature > 0.0 && !scored.is_empty() {
-            let i = self.soft_pick(scored.iter().map(|x| x.1).collect(), f64::NEG_INFINITY).unwrap_or(0);
+            let i = self
+                .soft_pick(scored.iter().map(|x| x.1).collect(), f64::NEG_INFINITY)
+                .unwrap_or(0);
             let pick = scored.swap_remove(i).0;
             return AiMove {
                 command: Command::Choose { options: pick },
@@ -2185,7 +2421,11 @@ impl<'a> Thinker<'a> {
                 weighed: vec![],
             };
         }
-        let pick = scored.into_iter().next().map(|x| x.0).unwrap_or_else(|| opts[0].clone());
+        let pick = scored
+            .into_iter()
+            .next()
+            .map(|x| x.0)
+            .unwrap_or_else(|| opts[0].clone());
         AiMove {
             command: Command::Choose { options: pick },
             reason: "best answer".into(),
@@ -2212,7 +2452,12 @@ impl<'a> Thinker<'a> {
             .zones
             .iter()
             .find(|z| z.zone_id == self.def.hand_zone && z.owner == Some(self.me))
-            .map(|z| z.cards.iter().filter_map(|i| real.instances.get(i)).collect())
+            .map(|z| {
+                z.cards
+                    .iter()
+                    .filter_map(|i| real.instances.get(i))
+                    .collect()
+            })
             .unwrap_or_default();
         if hand.is_empty() {
             return keep;
@@ -2236,7 +2481,8 @@ impl<'a> Thinker<'a> {
         let mut bad = early < 2;
         if o.free_min.is_some() || o.free_max.is_some() {
             // The creator's range of free cards (lands) replaces the guess.
-            bad |= o.free_min.is_some_and(|m| (free as u32) < m) || o.free_max.is_some_and(|m| (free as u32) > m);
+            bad |= o.free_min.is_some_and(|m| (free as u32) < m)
+                || o.free_max.is_some_and(|m| (free as u32) > m);
         } else if free_share >= 0.25 {
             // Decks built on free source cards (lands): want a few, not all.
             let n = hand.len();
@@ -2280,7 +2526,9 @@ impl<'a> Thinker<'a> {
                 OnWin::Avoid => return -WIN / 4.0,
                 OnWin::Neutral => {}
             },
-            Some(Some(false)) if self.plan.avoid_losing || mode.switched => return -WIN + s.turn as f64,
+            Some(Some(false)) if self.plan.avoid_losing || mode.switched => {
+                return -WIN + s.turn as f64
+            }
             Some(None) => return -WIN / 2.0,
             _ => {}
         }
@@ -2297,13 +2545,20 @@ impl<'a> Thinker<'a> {
             // most: by default half the average, half the leader, so it
             // keeps the leader in check rather than spreading its attacks
             // evenly (an opponent's focus setting changes the mix).
-            let sides: Vec<f64> = opponents.iter().map(|&q| self.side(s, q, true, &mode)).collect();
-            let mean = sides.iter().sum::<f64>() / sides.len() as f64;
-            let (li, lead) = sides
+            let sides: Vec<f64> = opponents
                 .iter()
-                .cloned()
-                .enumerate()
-                .fold((0, f64::NEG_INFINITY), |a, (i, x)| if x > a.1 { (i, x) } else { a });
+                .map(|&q| self.side(s, q, true, &mode))
+                .collect();
+            let mean = sides.iter().sum::<f64>() / sides.len() as f64;
+            let (li, lead) =
+                sides
+                    .iter()
+                    .cloned()
+                    .enumerate()
+                    .fold(
+                        (0, f64::NEG_INFINITY),
+                        |a, (i, x)| if x > a.1 { (i, x) } else { a },
+                    );
             leader = Some(opponents[li]);
             let f = self.plan.focus;
             v -= (1.0 - f) * mean + f * lead;
@@ -2319,11 +2574,21 @@ impl<'a> Thinker<'a> {
     /// any staged goal that has switched it to playing to win.
     fn mode(&self, s: &MatchState) -> Mode {
         let p = self.plan;
-        let switched = !p.staged.is_empty()
-            && p.stages(s, self.me).contains(&StageState::SwitchToWinning);
-        let defend = if p.avoid_losing || switched { p.defend_weight } else { 0.0 };
+        let switched =
+            !p.staged.is_empty() && p.stages(s, self.me).contains(&StageState::SwitchToWinning);
+        let defend = if p.avoid_losing || switched {
+            p.defend_weight
+        } else {
+            0.0
+        };
         if switched {
-            return Mode { attack: 1.0, defend, own: 0.0, on_win: OnWin::Take, switched };
+            return Mode {
+                attack: 1.0,
+                defend,
+                own: 0.0,
+                on_win: OnWin::Take,
+                switched,
+            };
         }
         let ww = p.win_weight;
         let (attack, on_win) = match p.win {
@@ -2332,7 +2597,13 @@ impl<'a> Thinker<'a> {
             WinIntent::IgnoreWin => (0.0, OnWin::Neutral),
             WinIntent::AvoidWin => (-0.3, OnWin::Avoid),
         };
-        Mode { attack, defend: defend * ww.max(0.25), own: 1.0, on_win, switched }
+        Mode {
+            attack,
+            defend: defend * ww.max(0.25),
+            own: 1.0,
+            on_win,
+            switched,
+        }
     }
 
     /// Its creator's goals, scored like the rules' goals (a weight of 1 is
@@ -2359,16 +2630,33 @@ impl<'a> Thinker<'a> {
                 continue;
             }
             let cards = &p.goal_cards[gi];
-            let x: f64 = qs.iter().map(|&q| self.goal_score(s, &g.kind, cards, q, opponents)).sum::<f64>() / qs.len() as f64;
+            let x: f64 = qs
+                .iter()
+                .map(|&q| self.goal_score(s, &g.kind, cards, q, opponents))
+                .sum::<f64>()
+                / qs.len() as f64;
             total += unit * g.weight * x;
         }
         for g in &p.staged {
             for q in targets(g.target) {
                 let start = p.starts.get(&g.resource_id).copied().unwrap_or(0);
-                let have = s.players[q].resources.get(&g.resource_id).copied().unwrap_or(0) as f64;
+                let have = s.players[q]
+                    .resources
+                    .get(&g.resource_id)
+                    .copied()
+                    .unwrap_or(0) as f64;
                 let x = match p.stage(s, g, q, start) {
-                    StageState::Active { target, checkpoint, weight, .. } => {
-                        let dir = if checkpoint as f64 >= start as f64 { 1.0 } else { -1.0 };
+                    StageState::Active {
+                        target,
+                        checkpoint,
+                        weight,
+                        ..
+                    } => {
+                        let dir = if checkpoint as f64 >= start as f64 {
+                            1.0
+                        } else {
+                            -1.0
+                        };
                         let span = ((checkpoint - start) as f64).abs().max(3.0);
                         // On the line from the last checkpoint to the next:
                         // full marks on track, less the further behind.
@@ -2393,8 +2681,21 @@ impl<'a> Thinker<'a> {
 
     /// How well player `q` does on one creator goal: 1 met, 0 not at all,
     /// below 0 for a "keep" goal that is broken.
-    fn goal_score(&self, s: &MatchState, g: &GoalKind, wanted: &HashSet<String>, q: usize, opponents: &[usize]) -> f64 {
-        let res = |r: &str, q: usize| s.players.get(q).and_then(|p| p.resources.get(r)).copied().unwrap_or(0);
+    fn goal_score(
+        &self,
+        s: &MatchState,
+        g: &GoalKind,
+        wanted: &HashSet<String>,
+        q: usize,
+        opponents: &[usize],
+    ) -> f64 {
+        let res = |r: &str, q: usize| {
+            s.players
+                .get(q)
+                .and_then(|p| p.resources.get(r))
+                .copied()
+                .unwrap_or(0)
+        };
         let start = |r: &str| self.plan.starts.get(r).copied().unwrap_or(0);
         match g {
             GoalKind::Reach { resource_id, value } => {
@@ -2407,8 +2708,13 @@ impl<'a> Thinker<'a> {
                 let x = x.clamp(0.0, 1.0);
                 x * (0.6 + 0.4 * x)
             }
-            GoalKind::KeepAbove { resource_id, value } | GoalKind::KeepBelow { resource_id, value } => {
-                let dir = if matches!(g, GoalKind::KeepAbove { .. }) { 1.0 } else { -1.0 };
+            GoalKind::KeepAbove { resource_id, value }
+            | GoalKind::KeepBelow { resource_id, value } => {
+                let dir = if matches!(g, GoalKind::KeepAbove { .. }) {
+                    1.0
+                } else {
+                    -1.0
+                };
                 let have = res(resource_id, q) as f64;
                 let span = ((start(resource_id) - value) as f64).abs().max(3.0);
                 let m = dir * (have - *value as f64) / span;
@@ -2418,7 +2724,10 @@ impl<'a> Thinker<'a> {
                     m.max(-1.5)
                 }
             }
-            GoalKind::Lead { resource_id, margin } => {
+            GoalKind::Lead {
+                resource_id,
+                margin,
+            } => {
                 let mine = res(resource_id, q);
                 let best_other = (0..s.players.len())
                     .filter(|&o| o != q && (q != self.me || opponents.contains(&o)))
@@ -2427,12 +2736,20 @@ impl<'a> Thinker<'a> {
                     .unwrap_or(0);
                 (((mine - best_other - margin) as f64 + 5.0) / 10.0).clamp(0.0, 1.0)
             }
-            GoalKind::Control { zone_id, count, cards } => {
+            GoalKind::Control {
+                zone_id,
+                count,
+                cards,
+            } => {
                 let n = s
                     .instances
                     .values()
                     .filter(|i| i.controller == q && s.zones[i.zone].zone_id == *zone_id)
-                    .filter(|i| cards.is_empty() || (!i.face_down || i.controller == self.me) && wanted.contains(&i.card_id))
+                    .filter(|i| {
+                        cards.is_empty()
+                            || (!i.face_down || i.controller == self.me)
+                                && wanted.contains(&i.card_id)
+                    })
                     .count();
                 (n as f64 / (*count).max(1) as f64).min(1.0)
             }
@@ -2489,46 +2806,57 @@ impl<'a> Thinker<'a> {
             if factor == 0.0 {
                 continue;
             }
-            goals += factor * match g {
-                Goal::KeepAbove { resource, value, span } => {
-                    let mut m = (p.resources.get(resource).copied().unwrap_or(0) - value) as f64;
-                    // Cards that can hit this resource directly threaten it.
-                    if self.set.pressure > 0.0 {
-                        m -= self.set.pressure * self.pressure(s, q, resource);
+            goals += factor
+                * match g {
+                    Goal::KeepAbove {
+                        resource,
+                        value,
+                        span,
+                    } => {
+                        let mut m =
+                            (p.resources.get(resource).copied().unwrap_or(0) - value) as f64;
+                        // Cards that can hit this resource directly threaten it.
+                        if self.set.pressure > 0.0 {
+                            m -= self.set.pressure * self.pressure(s, q, resource);
+                        }
+                        let x = (m / span).clamp(0.0, 1.5);
+                        // Concave: each point matters more when close to losing.
+                        self.set.w.goal * x * (1.6 - 0.6 * x.min(1.0))
                     }
-                    let x = (m / span).clamp(0.0, 1.5);
-                    // Concave: each point matters more when close to losing.
-                    self.set.w.goal * x * (1.6 - 0.6 * x.min(1.0))
-                }
-                Goal::Reach { resource, value, start } => {
-                    let have = p.resources.get(resource).copied().unwrap_or(0);
-                    let x = ((have - start) as f64 / ((value - start) as f64).max(1.0)).clamp(0.0, 1.0);
-                    // Convex: the last steps to the goal matter most.
-                    self.set.w.goal * x * (0.6 + 0.4 * x)
-                }
-                Goal::KeepCards { zone } => {
-                    let n = count_zone(s, zone, q);
-                    if n < 6 {
-                        -0.8 * (6 - n) as f64
-                    } else {
-                        0.0
+                    Goal::Reach {
+                        resource,
+                        value,
+                        start,
+                    } => {
+                        let have = p.resources.get(resource).copied().unwrap_or(0);
+                        let x = ((have - start) as f64 / ((value - start) as f64).max(1.0))
+                            .clamp(0.0, 1.0);
+                        // Convex: the last steps to the goal matter most.
+                        self.set.w.goal * x * (0.6 + 0.4 * x)
                     }
-                }
-                Goal::Lead { resource, turns } => {
-                    let have = p.resources.get(resource).copied().unwrap_or(0) as f64;
-                    let urgency = 0.2 + 2.0 * (s.turn as f64 / (*turns).max(1) as f64).min(1.0);
-                    have * urgency
-                }
-                Goal::Condition { condition, win } => {
-                    let x = self.progress(s, condition, q).clamp(0.0, 1.0);
-                    let w = self.set.w.goal * 0.6 * x * (0.6 + 0.4 * x);
-                    if *win {
-                        w
-                    } else {
-                        -w
+                    Goal::KeepCards { zone } => {
+                        let n = count_zone(s, zone, q);
+                        if n < 6 {
+                            -0.8 * (6 - n) as f64
+                        } else {
+                            0.0
+                        }
                     }
-                }
-            };
+                    Goal::Lead { resource, turns } => {
+                        let have = p.resources.get(resource).copied().unwrap_or(0) as f64;
+                        let urgency = 0.2 + 2.0 * (s.turn as f64 / (*turns).max(1) as f64).min(1.0);
+                        have * urgency
+                    }
+                    Goal::Condition { condition, win } => {
+                        let x = self.progress(s, condition, q).clamp(0.0, 1.0);
+                        let w = self.set.w.goal * 0.6 * x * (0.6 + 0.4 * x);
+                        if *win {
+                            w
+                        } else {
+                            -w
+                        }
+                    }
+                };
         }
         if opponent {
             goals *= self.set.aggression;
@@ -2537,15 +2865,26 @@ impl<'a> Thinker<'a> {
         let mut stuff = 0.0;
         // Its own small cards that one card from the opponent could sweep
         // away together: (stat, most it removes, chance the opponent has it).
-        let sweep = if q == self.me && self.set.caution > 0.0 { self.sweep_risk(s) } else { None };
+        let sweep = if q == self.me && self.set.caution > 0.0 {
+            self.sweep_risk(s)
+        } else {
+            None
+        };
         let mut exposed: Vec<f64> = vec![];
-        let max_hand = def.rules.turn.max_hand_size.map(|m| m as usize).unwrap_or(usize::MAX);
+        let max_hand = def
+            .rules
+            .turn
+            .max_hand_size
+            .map(|m| m as usize)
+            .unwrap_or(usize::MAX);
         for (zi, z) in s.zones.iter().enumerate() {
             let role = def.zone(&z.zone_id).map(|d| d.role).unwrap_or_default();
             match role {
                 ZoneRole::Play => {
                     for id in &z.cards {
-                        let Some(i) = s.instances.get(id) else { continue };
+                        let Some(i) = s.instances.get(id) else {
+                            continue;
+                        };
                         if i.controller != q || i.zone != zi {
                             continue;
                         }
@@ -2557,7 +2896,10 @@ impl<'a> Thinker<'a> {
                         stuff += v;
                         if let Some((field, amount, _)) = &sweep {
                             let hit = if field.is_empty() {
-                                self.prof.life_fields.iter().any(|f| values::number_value(def, i, f).is_some())
+                                self.prof
+                                    .life_fields
+                                    .iter()
+                                    .any(|f| values::number_value(def, i, f).is_some())
                             } else {
                                 values::number_value(def, i, field).is_some_and(|h| h <= *amount)
                             };
@@ -2577,14 +2919,24 @@ impl<'a> Thinker<'a> {
                             .take(max_hand)
                             .filter_map(|id| s.instances.get(id))
                             .map(|i| {
-                                if self.prof.no_source.get(q).is_some_and(|n| n.contains(&i.card_id)) {
+                                if self
+                                    .prof
+                                    .no_source
+                                    .get(q)
+                                    .is_some_and(|n| n.contains(&i.card_id))
+                                {
                                     // It can never pay for this card.
                                     return 0.15;
                                 }
-                                let base = self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
+                                let base =
+                                    self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0);
                                 // A card that can answer the opponent is worth
                                 // holding until there is something to answer.
-                                let answer = if self.prof.response_cards.contains(&i.card_id) { self.plan.answer_value } else { 0.0 };
+                                let answer = if self.prof.response_cards.contains(&i.card_id) {
+                                    self.plan.answer_value
+                                } else {
+                                    0.0
+                                };
                                 self.set.w.hand - 0.2 + 0.08 * base.min(5.0) + answer
                             })
                             .sum::<f64>();
@@ -2633,7 +2985,11 @@ impl<'a> Thinker<'a> {
             if owner == self.me {
                 continue;
             }
-            let role = self.def.zone(&z.zone_id).map(|d| d.role).unwrap_or_default();
+            let role = self
+                .def
+                .zone(&z.zone_id)
+                .map(|d| d.role)
+                .unwrap_or_default();
             if !matches!(role, ZoneRole::Deck | ZoneRole::Hand) {
                 continue;
             }
@@ -2642,7 +2998,9 @@ impl<'a> Thinker<'a> {
             }
             for id in &z.cards {
                 unseen += 1;
-                let Some(i) = s.instances.get(id) else { continue };
+                let Some(i) = s.instances.get(id) else {
+                    continue;
+                };
                 if let Some(hit) = self.prof.sweepers.get(&i.card_id) {
                     found += 1;
                     if best.as_ref().is_none_or(|b| hit.1 > b.1) {
@@ -2690,7 +3048,9 @@ impl<'a> Thinker<'a> {
                     if f.kind != FieldKind::Number {
                         continue;
                     }
-                    let Some(n) = values::number_value(def, i, &f.id) else { continue };
+                    let Some(n) = values::number_value(def, i, &f.id) else {
+                        continue;
+                    };
                     let w = if self.prof.life_fields.contains(&f.id) {
                         self.set.w.life
                     } else if self.prof.power_fields.contains(&f.id) {
@@ -2715,14 +3075,25 @@ impl<'a> Thinker<'a> {
     fn progress(&self, s: &MatchState, c: &Condition, q: usize) -> f64 {
         match c {
             Condition::All { conditions } if !conditions.is_empty() => {
-                conditions.iter().map(|c| self.progress(s, c, q)).sum::<f64>() / conditions.len() as f64
+                conditions
+                    .iter()
+                    .map(|c| self.progress(s, c, q))
+                    .sum::<f64>()
+                    / conditions.len() as f64
             }
             Condition::Any { conditions } => conditions
                 .iter()
                 .map(|c| self.progress(s, c, q))
                 .fold(0.0, f64::max),
-            Condition::ResourceAtLeast { resource_id, amount } => {
-                let have = s.players[q].resources.get(resource_id).copied().unwrap_or(0);
+            Condition::ResourceAtLeast {
+                resource_id,
+                amount,
+            } => {
+                let have = s.players[q]
+                    .resources
+                    .get(resource_id)
+                    .copied()
+                    .unwrap_or(0);
                 have as f64 / (*amount).max(1) as f64
             }
             Condition::CardCount {
@@ -2744,7 +3115,10 @@ impl<'a> Thinker<'a> {
                     })
                     .filter(|i| {
                         card_type_id.as_ref().is_none_or(|t| {
-                            self.def.cards.get(&i.card_id).is_some_and(|c| &c.card_type_id == t)
+                            self.def
+                                .cards
+                                .get(&i.card_id)
+                                .is_some_and(|c| &c.card_type_id == t)
                         })
                     })
                     .filter(|i| {
@@ -2782,7 +3156,11 @@ fn count_zone(s: &MatchState, zone: &str, q: usize) -> usize {
 /// Answers worth trying for a choice: nothing (when allowed), each single
 /// option, and the first options up to the most allowed.
 fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
-    let n = if c.labels.is_empty() { c.options.len() } else { c.labels.len() };
+    let n = if c.labels.is_empty() {
+        c.options.len()
+    } else {
+        c.labels.len()
+    };
     let min = c.min as usize;
     let max = (c.max as usize).min(n);
     let mut out: Vec<Vec<usize>> = vec![];
@@ -2868,7 +3246,13 @@ pub struct Plan {
 #[derive(Debug, Clone, PartialEq)]
 pub enum StageState {
     /// Aim for `target` now, on the way to `checkpoint` (by `round`).
-    Active { target: f64, checkpoint: i64, round: u32, weight: f64, ahead: bool },
+    Active {
+        target: f64,
+        checkpoint: i64,
+        round: u32,
+        weight: f64,
+        ahead: bool,
+    },
     /// The last target is met and held.
     Met { value: i64, weight: f64 },
     /// It no longer cares about this goal.
@@ -3058,14 +3442,22 @@ impl Plan {
                 }
             }
         };
-        let have = s.players.get(q).and_then(|p| p.resources.get(&g.resource_id)).copied().unwrap_or(0);
+        let have = s
+            .players
+            .get(q)
+            .and_then(|p| p.resources.get(&g.resource_id))
+            .copied()
+            .unwrap_or(0);
         let last = g.checkpoints.last().expect("checked when built");
         // Up or down: toward the last target from the start.
         let dir: i64 = if last.value >= start { 1 } else { -1 };
         let met = |v: i64| dir * (have - v) >= 0;
         if met(last.value) {
             return match g.after_last {
-                AfterLast::Hold => StageState::Met { value: last.value, weight: last.weight },
+                AfterLast::Hold => StageState::Met {
+                    value: last.value,
+                    weight: last.weight,
+                },
                 AfterLast::Stop => StageState::Off,
                 AfterLast::SwitchToWinning => StageState::SwitchToWinning,
             };
@@ -3109,7 +3501,13 @@ impl Plan {
         // Every checkpoint's round has passed.
         if let Some(x) = carry {
             if !met(x) {
-                return StageState::Active { target: x as f64, checkpoint: x, round: last.round, weight: last.weight, ahead: false };
+                return StageState::Active {
+                    target: x as f64,
+                    checkpoint: x,
+                    round: last.round,
+                    weight: last.weight,
+                    ahead: false,
+                };
             }
         }
         match g.after_last {
@@ -3135,7 +3533,12 @@ impl Plan {
                     GoalTarget::Me => me,
                     _ => (0..s.players.len()).find(|&q| q != me).unwrap_or(me),
                 };
-                self.stage(s, g, q, self.starts.get(&g.resource_id).copied().unwrap_or(0))
+                self.stage(
+                    s,
+                    g,
+                    q,
+                    self.starts.get(&g.resource_id).copied().unwrap_or(0),
+                )
             })
             .collect()
     }
@@ -3146,13 +3549,21 @@ pub(crate) fn matching_cards(def: &GameDef, f: &CardFilter) -> HashSet<String> {
     if f.is_empty() {
         return HashSet::new();
     }
-    let mut out: HashSet<String> = f.card_ids.iter().filter(|c| def.cards.contains_key(*c)).cloned().collect();
+    let mut out: HashSet<String> = f
+        .card_ids
+        .iter()
+        .filter(|c| def.cards.contains_key(*c))
+        .cloned()
+        .collect();
     if f.has_traits() {
         for (id, card) in &def.cards {
-            let type_ok = f.card_type_ids.is_empty() || f.card_type_ids.contains(&card.card_type_id);
+            let type_ok =
+                f.card_type_ids.is_empty() || f.card_type_ids.contains(&card.card_type_id);
             let traits = super::values::printed_traits(def, card);
-            let element_ok = f.element_ids.is_empty() || f.element_ids.iter().any(|e| traits.0.contains(e));
-            let keyword_ok = f.keyword_ids.is_empty() || f.keyword_ids.iter().any(|k| traits.1.contains(k));
+            let element_ok =
+                f.element_ids.is_empty() || f.element_ids.iter().any(|e| traits.0.contains(e));
+            let keyword_ok =
+                f.keyword_ids.is_empty() || f.keyword_ids.iter().any(|k| traits.1.contains(k));
             if type_ok && element_ok && keyword_ok {
                 out.insert(id.clone());
             }
@@ -3171,12 +3582,20 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
             BaseSkill::Easy => "Easy",
             BaseSkill::Normal => "Normal",
         },
-        if d.thinking.reply == Some(ReplyThinking::Full) { ", thinking about your reply in full" } else { "" }
+        if d.thinking.reply == Some(ReplyThinking::Full) {
+            ", thinking about your reply in full"
+        } else {
+            ""
+        }
     ));
     out.push(match d.win {
         WinIntent::PlayToWin => "Plays to win.".to_string(),
-        WinIntent::GoalsFirst => "Plays for its own goals first, but takes a win when it is there.".into(),
-        WinIntent::IgnoreWin => "Ignores the game's win conditions and plays only for its own goals.".into(),
+        WinIntent::GoalsFirst => {
+            "Plays for its own goals first, but takes a win when it is there.".into()
+        }
+        WinIntent::IgnoreWin => {
+            "Ignores the game's win conditions and plays only for its own goals.".into()
+        }
         WinIntent::AvoidWin => "Avoids winning: it never makes a move that wins the match.".into(),
     });
     if !d.avoid_losing {
@@ -3189,12 +3608,33 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     };
     for g in &d.goals {
         let what = match &g.kind {
-            GoalKind::Reach { resource_id, value } => format!("bring {} {} to {value}", who(g.target), res(resource_id)),
-            GoalKind::KeepAbove { resource_id, value } => format!("keep {} {} at {value} or more", who(g.target), res(resource_id)),
-            GoalKind::KeepBelow { resource_id, value } => format!("keep {} {} at {value} or less", who(g.target), res(resource_id)),
-            GoalKind::Lead { resource_id, margin } => format!("lead in {} by {margin}", res(resource_id)),
-            GoalKind::Control { zone_id, count, .. } => format!("keep {count} or more matching cards in {} {}", who(g.target), def.zone_name(zone_id)),
-            GoalKind::ZoneAtMost { zone_id, count } => format!("keep {} {} at {count} cards or fewer", who(g.target), def.zone_name(zone_id)),
+            GoalKind::Reach { resource_id, value } => {
+                format!("bring {} {} to {value}", who(g.target), res(resource_id))
+            }
+            GoalKind::KeepAbove { resource_id, value } => format!(
+                "keep {} {} at {value} or more",
+                who(g.target),
+                res(resource_id)
+            ),
+            GoalKind::KeepBelow { resource_id, value } => format!(
+                "keep {} {} at {value} or less",
+                who(g.target),
+                res(resource_id)
+            ),
+            GoalKind::Lead {
+                resource_id,
+                margin,
+            } => format!("lead in {} by {margin}", res(resource_id)),
+            GoalKind::Control { zone_id, count, .. } => format!(
+                "keep {count} or more matching cards in {} {}",
+                who(g.target),
+                def.zone_name(zone_id)
+            ),
+            GoalKind::ZoneAtMost { zone_id, count } => format!(
+                "keep {} {} at {count} cards or fewer",
+                who(g.target),
+                def.zone_name(zone_id)
+            ),
             GoalKind::Condition { .. } => "meet a custom condition".to_string(),
         };
         let when = match (g.from_round, g.to_round) {
@@ -3213,9 +3653,25 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
         let steps: Vec<String> = g
             .checkpoints
             .iter()
-            .map(|c| format!("{} by {} {}", c.value, if g.count == RoundCount::Rounds { "round" } else { "its turn" }, c.round))
+            .map(|c| {
+                format!(
+                    "{} by {} {}",
+                    c.value,
+                    if g.count == RoundCount::Rounds {
+                        "round"
+                    } else {
+                        "its turn"
+                    },
+                    c.round
+                )
+            })
             .collect();
-        let mut line = format!("Aims for {} {}: {}", who(g.target), res(&g.resource_id), steps.join(", then "));
+        let mut line = format!(
+            "Aims for {} {}: {}",
+            who(g.target),
+            res(&g.resource_id),
+            steps.join(", then ")
+        );
         line.push_str(match g.after_last {
             AfterLast::SwitchToWinning => "; then plays to win.",
             AfterLast::Stop => "; then stops caring about it.",
@@ -3224,12 +3680,20 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
         out.push(line);
     }
     if !p.favorite.is_empty() {
-        out.push(format!("Favors {} card{}.", p.favorite.len(), if p.favorite.len() == 1 { "" } else { "s" }));
+        out.push(format!(
+            "Favors {} card{}.",
+            p.favorite.len(),
+            if p.favorite.len() == 1 { "" } else { "s" }
+        ));
     }
     if !p.avoid.is_empty() {
         out.push(format!(
             "{} {} card{}.",
-            if p.never_play_avoided { "Never plays" } else { "Avoids" },
+            if p.never_play_avoided {
+                "Never plays"
+            } else {
+                "Avoids"
+            },
             p.avoid.len(),
             if p.avoid.len() == 1 { "" } else { "s" }
         ));
@@ -3239,23 +3703,41 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     }
     match p.response_use {
         ResponseUse::Never => out.push("Never answers with response cards.".into()),
-        ResponseUse::WhenGood => out.push("Answers with response cards only when it clearly pays.".into()),
+        ResponseUse::WhenGood => {
+            out.push("Answers with response cards only when it clearly pays.".into())
+        }
         ResponseUse::Worthwhile => {}
     }
     if !d.opening.keep_cards.is_empty() {
-        let names: Vec<&str> = d.opening.keep_cards.iter().filter_map(|c| def.cards.get(c)).map(|c| c.name.as_str()).collect();
+        let names: Vec<&str> = d
+            .opening
+            .keep_cards
+            .iter()
+            .filter_map(|c| def.cards.get(c))
+            .map(|c| c.name.as_str())
+            .collect();
         if !names.is_empty() {
-            out.push(format!("Always keeps an opening hand with {}.", names.join(" or ")));
+            out.push(format!(
+                "Always keeps an opening hand with {}.",
+                names.join(" or ")
+            ));
         }
     }
     match p.pace {
         Some(Pace::Fast) => out.push("Moves quickly.".into()),
         Some(Pace::Slow) => out.push("Takes its time between moves.".into()),
-        Some(Pace::Custom) => out.push(format!("Pauses {:.1} s between moves.", f64::from(p.pause_ms.unwrap_or(0)) / 1000.0)),
+        Some(Pace::Custom) => out.push(format!(
+            "Pauses {:.1} s between moves.",
+            f64::from(p.pause_ms.unwrap_or(0)) / 1000.0
+        )),
         _ => {}
     }
     if !d.talk.is_empty() {
-        out.push(format!("Talks at the table ({} rule{}).", d.talk.len(), if d.talk.len() == 1 { "" } else { "s" }));
+        out.push(format!(
+            "Talks at the table ({} rule{}).",
+            d.talk.len(),
+            if d.talk.len() == 1 { "" } else { "s" }
+        ));
     }
     if let Some(h) = handicap_words(def, &d.handicap) {
         out.push(h);
@@ -3266,7 +3748,11 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
 /// A handicap in words ("Handicap: +5 Health and 2 extra cards at the
 /// start; +1 Energy each turn from round 3."), or `None` without one.
 pub fn handicap_words(def: &GameDef, h: &crate::setup::opponents::Handicap) -> Option<String> {
-    let amounts = |res: &BTreeMap<String, i64>, pools: &BTreeMap<String, i64>, cards: u32, card_word: &str| -> Vec<String> {
+    let amounts = |res: &BTreeMap<String, i64>,
+                   pools: &BTreeMap<String, i64>,
+                   cards: u32,
+                   card_word: &str|
+     -> Vec<String> {
         let mut v: Vec<String> = res
             .iter()
             .filter(|(_, n)| **n != 0)
@@ -3279,7 +3765,10 @@ pub fn handicap_words(def: &GameDef, h: &crate::setup::opponents::Handicap) -> O
                 .map(|(e, n)| format!("{n:+} {} in the pool", def.element_name(e))),
         );
         if cards > 0 {
-            v.push(format!("{cards} extra card{}{card_word}", if cards == 1 { "" } else { "s" }));
+            v.push(format!(
+                "{cards} extra card{}{card_word}",
+                if cards == 1 { "" } else { "s" }
+            ));
         }
         v
     };
@@ -3345,9 +3834,18 @@ pub struct OpponentPreview {
 /// Preview an opponent's settings on this game (without decks: what it
 /// reads from cards depends on the decks of the match). `deck_exists`
 /// says whether a saved deck id exists.
-pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &dyn Fn(&str) -> bool) -> OpponentPreview {
+pub fn preview(
+    def: &GameDef,
+    name: &str,
+    data: &AiOpponentData,
+    deck_exists: &dyn Fn(&str) -> bool,
+) -> OpponentPreview {
     let profile = AiProfile::study(def, &[]);
-    let o = OpponentSnapshot { id: String::new(), name: name.to_string(), data: data.clone() };
+    let o = OpponentSnapshot {
+        id: String::new(),
+        name: name.to_string(),
+        data: data.clone(),
+    };
     let plan = Plan::for_opponent(def, &o, &profile);
     let keys = profile.goal_keys();
     let rule_goals: Vec<RuleGoalInfo> = profile
@@ -3357,24 +3855,38 @@ pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &d
         .map(|(g, key)| RuleGoalInfo {
             key: key.clone(),
             label: match g {
-                Goal::KeepAbove { resource, value, .. } => format!(
+                Goal::KeepAbove {
+                    resource, value, ..
+                } => format!(
                     "Keep its {} above {value}, and bring the opponent's down to it",
                     def.resource_name(resource)
                 ),
-                Goal::Reach { resource, value, .. } => format!("Reach {value} {} first", def.resource_name(resource)),
-                Goal::KeepCards { zone } => format!("Keep cards in its {} to draw", def.zone_name(zone)),
+                Goal::Reach {
+                    resource, value, ..
+                } => format!("Reach {value} {} first", def.resource_name(resource)),
+                Goal::KeepCards { zone } => {
+                    format!("Keep cards in its {} to draw", def.zone_name(zone))
+                }
                 Goal::Lead { resource, turns } => {
-                    format!("Have the most {} when turn {turns} is reached", def.resource_name(resource))
+                    format!(
+                        "Have the most {} when turn {turns} is reached",
+                        def.resource_name(resource)
+                    )
                 }
                 Goal::Condition { win: true, .. } => "Meet the rules' custom win condition".into(),
-                Goal::Condition { win: false, .. } => "Avoid the rules' custom loss condition".into(),
+                Goal::Condition { win: false, .. } => {
+                    "Avoid the rules' custom loss condition".into()
+                }
             },
         })
         .collect();
     let mut warnings = vec![];
     for t in &data.rule_goals {
         if !keys.contains(&t.key) {
-            warnings.push(format!("It changes a goal from the rules that no longer exists ({}); remove that change.", t.key));
+            warnings.push(format!(
+                "It changes a goal from the rules that no longer exists ({}); remove that change.",
+                t.key
+            ));
         }
     }
     let own = !data.goals.is_empty() || !data.staged.is_empty();
@@ -3387,14 +3899,19 @@ pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &d
         ),
         _ => {}
     }
-    if data.win == WinIntent::PlayToWin && !keys.is_empty() && plan.rule_weights.iter().all(|w| *w == 0.0) {
+    if data.win == WinIntent::PlayToWin
+        && !keys.is_empty()
+        && plan.rule_weights.iter().all(|w| *w == 0.0)
+    {
         warnings.push("Every goal from the rules is turned off, so it plays only for its own goals and board strength.".into());
     }
     if keys.is_empty() {
         warnings.push("The game has no win condition the computer can read; it plays for its own goals and board strength.".into());
     }
     for g in &data.staged {
-        let Some(r) = def.resource(&g.resource_id) else { continue };
+        let Some(r) = def.resource(&g.resource_id) else {
+            continue;
+        };
         let rn = def.resource_name(&g.resource_id);
         for c in &g.checkpoints {
             if r.data.max_value.is_some_and(|m| c.value > m) {
@@ -3414,7 +3931,9 @@ pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &d
         }
     }
     for g in &data.goals {
-        if let GoalKind::Reach { resource_id, value } | GoalKind::KeepAbove { resource_id, value } = &g.kind {
+        if let GoalKind::Reach { resource_id, value } | GoalKind::KeepAbove { resource_id, value } =
+            &g.kind
+        {
             if let Some(r) = def.resource(resource_id) {
                 if r.data.max_value.is_some_and(|m| *value > m) {
                     warnings.push(format!(
@@ -3436,5 +3955,9 @@ pub fn preview(def: &GameDef, name: &str, data: &AiOpponentData, deck_exists: &d
             warnings.push("Its suggested deck no longer exists.".into());
         }
     }
-    OpponentPreview { summary: plan.summary.clone(), rule_goals, warnings }
+    OpponentPreview {
+        summary: plan.summary.clone(),
+        rule_goals,
+        warnings,
+    }
 }

@@ -352,6 +352,22 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
       return `negate ${whose} ${kind}ability this responds to${move}`;
     }
+    case "cardforge.protect": {
+      const from = p.from === "anyone" ? "" : " by your opponents";
+      const n = Number(p.amount ?? 0);
+      const is = /^(this card|one |it$)/.test(t) ? "is" : "are";
+      let what: string;
+      if (p.protection === "indestructible") what = `${t} can't be destroyed${from ? " by your opponents' effects" : ""}`;
+      else if (p.protection === "preventDamage") {
+        const amount = typeof p.amount === "object" ? v("amount") : String(n);
+        what = n === 0 && typeof p.amount !== "object"
+          ? `prevent all damage to ${t}${from ? " from your opponents" : ""}`
+          : p.shield
+            ? `prevent the next ${amount} damage to ${t}${from ? " from your opponents" : ""}`
+            : `${t} take${is === "is" ? "s" : ""} ${amount} less damage each time${from ? " from your opponents" : ""}`;
+      } else what = `${t} can't be targeted${from}`;
+      return `${what}${dur}`;
+    }
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;

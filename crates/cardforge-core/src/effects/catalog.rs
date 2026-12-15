@@ -243,6 +243,13 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.protect", "Protect", "Protects target cards for a duration: they can't be targeted (chosen by a player or at random), can't be destroyed (by \"destroy\" or by state checks; sacrificing and moving still work), or take less damage. Damage protection lowers each hit by the amount (0: all of it), or as a shield prevents the next amount of damage and is then used up.", Targets::Cards, true, vec![
+            p("protection", "Protection", Choice).def(json!("untargetable")).opts(&["untargetable", "indestructible", "preventDamage"]),
+            p("from", "Against", Choice).def(json!("opponents")).opts(&["opponents", "anyone"]),
+            p("amount", "Damage prevented (0: all)", Integer).def(json!(0)).min(0),
+            p("shield", "Used up once it has prevented that much", Boolean).def(json!(false)),
+            duration(),
+        ]),
         e("cardforge.counter", "Counters", "Adds (or, with a negative amount, removes) named counters on target cards.", Targets::Cards, false, vec![
             p("name", "Counter name", Text).req(),
             p("amount", "Amount", Integer).req(),

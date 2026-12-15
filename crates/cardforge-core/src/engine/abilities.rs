@@ -426,6 +426,12 @@ impl Runner<'_> {
                 .instances
                 .values()
                 .filter(|i| eval.matches(i, &spec.filter))
+                // "All that match" is not targeting, so protection from
+                // being targeted does not stop it.
+                .filter(|i| {
+                    spec.chooser == Chooser::All
+                        || !values::protected(i, Protection::Untargetable, Some(e.controller))
+                })
                 .map(|i| TargetValue::Card { instance: i.id })
                 .collect(),
             TargetKind::Player => (0..self.s.players.len())

@@ -2087,7 +2087,12 @@ fn set_leader_stats(f: &Fixture, card: &str, stats: serde_json::Value) -> Result
     values.insert("$leader".into(), stats);
     cards::save(
         &f.project,
-        cards::CardInput::values_only(Some(c.id.clone()), c.card_type_id.clone(), c.name.clone(), values),
+        cards::CardInput::values_only(
+            Some(c.id.clone()),
+            c.card_type_id.clone(),
+            c.name.clone(),
+            values,
+        ),
     )
     .map(|_| ())
     .map_err(|e| e.to_string())

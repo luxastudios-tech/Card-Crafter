@@ -129,7 +129,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Twenty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Twenty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -146,9 +146,22 @@ Twenty-four official effects, each described by the same kind of manifest a cust
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 
 **Durations** for lasting changes: permanent, until end of turn, until end of phase, a number of turns, or while the ability's card stays in its zone. Any change to a card ends when the card changes zone.
+
+## Protection
+
+`cardforge.protect` gives target cards one protection for a duration, or always while it is used in an ongoing ability (a keyword such as "Warded" or "Unbreakable" is a keyword whose behavior is an ongoing `protect` on this card). **Against** is `opponents` (default: only effects controlled by an opponent of the card's controller) or `anyone`.
+
+| Protection | What it stops |
+| --- | --- |
+| `untargetable` | The card can't be chosen as a target, whether a player chooses or the pick is random. "All that match" groups are not targeting, so they still reach it. A chosen target that becomes protected before the ability resolves is dropped, like any target that no longer qualifies. |
+| `indestructible` | `cardforge.destroy` and state checks that move cards to a Discard zone leave it where it is (the log says "X can't be destroyed."). Damage still stays on it. Sacrificing, moving and discarding still work. With "opponents", only an opponent's destroy is stopped; state checks belong to nobody, so they still apply. |
+| `preventDamage` | Each time `cardforge.damage` hits the card, the damage is lowered by **amount** (0: all of it). With **shield** on, it instead stops the next *amount* damage in total and is then used up; ongoing protection is never a shield, because ongoing changes are rebuilt after every action. |
+
+Several protections add up: two "1 less damage" abilities make each hit 2 lower. Protected damage is logged as "N damage to X was prevented." Face-down cards and cards in hidden zones are not named in these lines.
 
 ## Resolution
 

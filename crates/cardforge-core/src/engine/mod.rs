@@ -15,17 +15,17 @@ mod abilities;
 pub mod actions;
 pub mod ai;
 pub mod bench;
-pub mod talk;
-pub mod quick;
-pub mod report;
 mod conditions;
 mod def;
 mod effects;
 mod payment;
 mod play;
 mod priority;
+pub mod quick;
+pub mod report;
 pub(crate) mod rng;
 mod scripts;
+pub mod talk;
 mod types;
 pub mod values;
 pub mod view;
@@ -342,7 +342,11 @@ impl Game {
             phase_window: None,
             leaders: vec![],
             mulligan: None,
-            handicaps: if setup.seats.iter().any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty())) {
+            handicaps: if setup
+                .seats
+                .iter()
+                .any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty()))
+            {
                 (0..players)
                     .map(|p| {
                         setup
@@ -782,7 +786,10 @@ impl Runner<'_> {
         let Some(r) = self.def.resource(resource) else {
             return;
         };
-        let value = clamp(&player_resource(self.def, &self.s, player, &r.data, &r.id), value);
+        let value = clamp(
+            &player_resource(self.def, &self.s, player, &r.data, &r.id),
+            value,
+        );
         let from = self.s.players[player]
             .resources
             .get(resource)
@@ -958,7 +965,14 @@ impl Runner<'_> {
                 };
                 let d = player_resource(self.def, &self.s, p, &r.data, &r.id);
                 let have = self.s.players[p].resources.get(&r.id).copied().unwrap_or(0);
-                let v = clamp(&d, if o.starting.is_some() { d.starting_value } else { have });
+                let v = clamp(
+                    &d,
+                    if o.starting.is_some() {
+                        d.starting_value
+                    } else {
+                        have
+                    },
+                );
                 self.s.players[p].resources.insert(r.id.clone(), v);
                 let mut parts = vec![];
                 if o.starting.is_some() {
@@ -999,7 +1013,11 @@ impl Runner<'_> {
                     .as_ref()
                     .map(|l| l.label.clone())
                     .unwrap_or_else(|| "Leader".into());
-                self.note(format!("Player {}'s {label} sets: {}.", p + 1, said.join("; ")));
+                self.note(format!(
+                    "Player {}'s {label} sets: {}.",
+                    p + 1,
+                    said.join("; ")
+                ));
             }
         }
     }
@@ -1212,10 +1230,16 @@ impl Runner<'_> {
         if let Some(h) = self.turn_handicap(player) {
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
-            let res: BTreeMap<String, i64> =
-                h.per_turn.into_iter().filter(|(r, _)| !self.generates(player, r)).collect();
-            let pools: BTreeMap<String, i64> =
-                h.per_turn_pools.into_iter().filter(|(e, _)| !self.pool_empties(e)).collect();
+            let res: BTreeMap<String, i64> = h
+                .per_turn
+                .into_iter()
+                .filter(|(r, _)| !self.generates(player, r))
+                .collect();
+            let pools: BTreeMap<String, i64> = h
+                .per_turn_pools
+                .into_iter()
+                .filter(|(e, _)| !self.pool_empties(e))
+                .collect();
             self.add_resources(player, &res);
             self.add_pools(player, &pools);
         }
@@ -1319,9 +1343,17 @@ impl Runner<'_> {
             if skip {
                 self.note("The first player does not draw on the first turn.");
             } else if self.def.rules.turn.draw_mode == DrawMode::Automatic {
-                self.draw(player, draw_per_turn(self.def, &self.s, player), MoveCause::Draw);
+                self.draw(
+                    player,
+                    draw_per_turn(self.def, &self.s, player),
+                    MoveCause::Draw,
+                );
             }
-            if let Some(n) = handicap.as_ref().map(|h| h.cards_per_turn).filter(|n| *n > 0) {
+            if let Some(n) = handicap
+                .as_ref()
+                .map(|h| h.cards_per_turn)
+                .filter(|n| *n > 0)
+            {
                 self.note(format!("Player {} draws {n} extra (handicap).", player + 1));
                 self.draw(player, n, MoveCause::Draw);
             }
@@ -1892,6 +1924,11 @@ impl Runner<'_> {
                         continue;
                     };
                     if v <= c.at_or_below {
+                        let to_discard =
+                            self.def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard);
+                        if to_discard && values::protected(inst, Protection::Indestructible, None) {
+                            continue;
+                        }
                         if let Some(to) = self.zone_index(&c.move_to, Some(inst.owner)) {
                             if to != inst.zone {
                                 moves.push((*id, to));

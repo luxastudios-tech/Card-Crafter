@@ -10,6 +10,15 @@ export interface Option {
   label: string;
 }
 
+/** Readable names for built-in effects' choice values (others show as they are). */
+const CHOICE_LABELS: Record<string, string> = {
+  untargetable: "can't be targeted",
+  indestructible: "can't be destroyed",
+  preventDamage: "takes less damage",
+  opponents: "opponents",
+  anyone: "anyone",
+};
+
 export function Pick({
   label,
   value,
@@ -294,7 +303,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         );
         break;
       case "choice":
-        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: o }))} disabled={disabled} onChange={setStr} />;
+        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: CHOICE_LABELS[o] ?? o }))} disabled={disabled} onChange={setStr} />;
         break;
       case "field":
         input = <Pick label={label} value={str} empty={empty} options={numberFieldOptions(snap)} disabled={disabled} onChange={setStr} />;

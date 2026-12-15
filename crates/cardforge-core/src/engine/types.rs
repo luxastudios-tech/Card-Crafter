@@ -79,6 +79,34 @@ pub enum ModKind {
     RemoveKeyword {
         keyword: String,
     },
+    /// Protection (`cardforge.protect`).
+    #[serde(rename_all = "camelCase")]
+    Protect {
+        protection: Protection,
+        /// Only against opponents of the card's controller (for "can't be
+        /// targeted"); otherwise against everyone.
+        #[serde(default)]
+        from_opponents: bool,
+        /// Damage prevented: 0 means all of it.
+        #[serde(default)]
+        amount: i64,
+        /// Prevents the next `amount` damage, then is used up (otherwise
+        /// every time damage is dealt).
+        #[serde(default)]
+        shield: bool,
+    },
+}
+
+/// What a protection modifier stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Protection {
+    /// Can't be chosen as a target (chosen by a player or at random).
+    Untargetable,
+    /// Not moved to a discard zone by "destroy" or by state checks.
+    Indestructible,
+    /// Damage to it is lowered or prevented.
+    PreventDamage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

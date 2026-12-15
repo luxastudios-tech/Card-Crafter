@@ -396,9 +396,18 @@ impl Runner<'_> {
                 let delta = if heal { amount.max(0) } else { -amount.max(0) };
                 let cap = heal && p.get("cap").and_then(|c| c.as_bool()).unwrap_or(true);
                 match text(p.get("field")) {
-                    Some(f) => cards
-                        .iter()
-                        .for_each(|c| self.change_base(*c, &f, delta, cap)),
+                    Some(f) => {
+                        for c in &cards {
+                            let delta = if heal {
+                                delta
+                            } else {
+                                -self.prevent_damage(*c, -delta, ex.controller)
+                            };
+                            if delta != 0 {
+                                self.change_base(*c, &f, delta, cap);
+                            }
+                        }
+                    }
                     None if !cards.is_empty() => {
                         self.note("An effect could not change a card: it names no card field.")
                     }
@@ -517,6 +526,13 @@ impl Runner<'_> {
             }
             "cardforge.destroy" => {
                 for c in cards {
+                    if self.s.instances.get(&c).is_some_and(|i| {
+                        values::protected(i, Protection::Indestructible, Some(ex.controller))
+                    }) {
+                        let name = self.public_name(c);
+                        self.note(format!("{name} can't be destroyed."));
+                        continue;
+                    }
                     if let Some(z) = self.discard_of(c) {
                         self.put(c, z, Position::Top);
                     }
@@ -756,6 +772,27 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.protect" => {
+                let protection = match text(p.get("protection")).as_deref() {
+                    Some("indestructible") => Protection::Indestructible,
+                    Some("preventDamage") => Protection::PreventDamage,
+                    _ => Protection::Untargetable,
+                };
+                let kind = ModKind::Protect {
+                    protection,
+                    from_opponents: text(p.get("from")).as_deref() != Some("anyone"),
+                    amount: amount.max(0),
+                    // An ongoing shield would be rebuilt after every action,
+                    // so ongoing protection always works on every hit.
+                    shield: ex.ongoing.is_none()
+                        && protection == Protection::PreventDamage
+                        && amount > 0
+                        && p.get("shield").and_then(|v| v.as_bool()).unwrap_or(false),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
             "cardforge.counter" => {
                 let Some(name) = text(p.get("name")) else {
                     return;
@@ -788,6 +825,74 @@ impl Runner<'_> {
                     self.run_custom(other, p, targets, ex);
                 }
             }
+        }
+    }
+
+    /// How much of `amount` damage dealt by `by`'s effect gets through to
+    /// a card, after its damage protection. Shields are used up.
+    pub(crate) fn prevent_damage(&mut self, id: InstanceId, amount: i64, by: usize) -> i64 {
+        let Some(inst) = self.s.instances.get_mut(&id) else {
+            return amount;
+        };
+        let controller = inst.controller;
+        let mut left = amount.max(0);
+        let mut used_up = vec![];
+        for (k, m) in inst.modifiers.iter_mut().enumerate() {
+            if left == 0 {
+                break;
+            }
+            let ModKind::Protect {
+                protection: Protection::PreventDamage,
+                from_opponents,
+                amount: n,
+                shield,
+            } = &mut m.kind
+            else {
+                continue;
+            };
+            if *from_opponents && by == controller {
+                continue;
+            }
+            if *n == 0 {
+                left = 0;
+            } else if *shield {
+                let stop = (*n).min(left);
+                left -= stop;
+                *n -= stop;
+                if *n == 0 {
+                    used_up.push(k);
+                }
+            } else {
+                left = left.saturating_sub(*n);
+            }
+        }
+        for k in used_up.into_iter().rev() {
+            inst.modifiers.remove(k);
+        }
+        let stopped = amount.max(0) - left;
+        if stopped > 0 {
+            let name = self.public_name(id);
+            self.note(format!("{stopped} damage to {name} was prevented."));
+        }
+        left
+    }
+
+    /// A card's name for a log line every player reads: face-down cards
+    /// and cards in zones that are not public are not named.
+    pub(crate) fn public_name(&self, id: InstanceId) -> String {
+        let Some(i) = self.s.instances.get(&id) else {
+            return "a card".into();
+        };
+        let public = self
+            .def
+            .zone(&self.s.zones[i.zone].zone_id)
+            .is_some_and(|z| z.visibility == Visibility::Public);
+        if i.face_down {
+            "a face-down card".into()
+        } else if !public {
+            "a card".into()
+        } else {
+            self.def.card_name(&i.card_id)
         }
     }
 
