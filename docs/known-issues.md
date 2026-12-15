@@ -92,3 +92,5 @@
 | Engine | Replacement ("instead") effects are on cards and watch that card's own moves; there are no player-wide replacements ("if a card would go to any discard pile", "if you would draw") yet | Use a card's own ongoing replacement, or a keyword many cards share | Add player-wide replacements if a game needs them |
 | Engine | When several replacements on one card fit the same move, the first applies; the player does not choose | Order is fixed and repeatable | Add a choice if needed |
 | Engine | Searching and looking at the top cards happen while the ability is prepared; there is no "put them back in any order" choice | The rest keep their order | Add an ordering choice if needed |
+| Computer opponent | When a card needs materials, the computer lets the match pick the first matching cards instead of its least valuable ones | Plays are legal; the choice may be poor | Weigh material choices like payment cards |
+| Game table | Materials are picked in the card details panel (Materials); dragging a card to play it lets the match pick | Works, one extra step to choose | Add a material picker to the drag-to-play flow |

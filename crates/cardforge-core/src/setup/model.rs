@@ -477,6 +477,16 @@ pub enum Condition {
     PlaceOn {
         filter: CardFilter,
     },
+    /// Summoning only: give up `count` cards the player controls that match
+    /// the filter (default: in play) as materials. They go to `to` (default:
+    /// the player's discard zone) when the card is played. The player picks
+    /// them; without a pick the first matching cards are used.
+    Materials {
+        filter: CardFilter,
+        count: u32,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        to: String,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.

@@ -559,6 +559,8 @@ export type Condition =
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
+  /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
+  | { type: "materials"; filter: CardFilter; count: number; to?: string }
   | { type: "custom"; description: string; effectId: string | null; params?: Record<string, unknown> };
 
 export interface RequirementData {
@@ -1449,7 +1451,7 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[] }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
   | { type: "choose"; options: number[] }
   | { type: "discard"; instance: number }

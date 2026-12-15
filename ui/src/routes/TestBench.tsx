@@ -10,6 +10,7 @@ import type {
   BenchView,
   BenchTools,
   Card,
+  Condition,
   Deck,
   DeckEntry,
   DeckReport,
@@ -330,6 +331,15 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
   );
 }
 
+/** Whether a summoning condition gives up cards as materials anywhere inside it. */
+function hasMaterials(c: Condition | undefined): boolean {
+  if (!c) return false;
+  if (c.type === "materials") return true;
+  if (c.type === "all" || c.type === "any") return c.conditions.some(hasMaterials);
+  if (c.type === "not") return hasMaterials(c.condition);
+  return false;
+}
+
 export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
@@ -339,6 +349,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const [playZone, setPlayZone] = useState("");
   const [onto, setOnto] = useState("");
   const [payment, setPayment] = useState<number[]>([]);
+  const [materials, setMaterials] = useState<number[]>([]);
   const [moveZone, setMoveZone] = useState("");
   const [moveOwner, setMoveOwner] = useState(String(c.owner));
   const [position, setPosition] = useState<Position>("top");
@@ -348,6 +359,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
     setPlayZone("");
     setOnto("");
     setPayment([]);
+    setMaterials([]);
     setMoveZone("");
     setMoveOwner(String(c.owner));
     setField("");
@@ -365,11 +377,13 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   // A player's own view lists the cards they may reveal; the developer view allows any of theirs in play.
   const canReveal = c.faceDown && !c.hidden && (view.actions ? (view.actions.reveal ?? []).includes(c.instance) : view.reveal !== false && zone?.role === "play");
 
+  const usesMaterials = snap.requirements.some((r) => hasMaterials(r.data.condition));
+  const picked = materials.length > 0 ? { materials } : {};
   function play() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, ...picked }, c.controller);
   }
   function playFaceDown() {
-    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true }, c.controller);
+    act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, faceDown: true, ...picked }, c.controller);
   }
   function setVal() {
     if (!field) return;
@@ -454,6 +468,27 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               </label>
             )}
           </div>
+          {usesMaterials && controllerCards.length > 0 && (
+            <details>
+              <summary className="small">Materials ({materials.length} picked)</summary>
+              <p className="muted small">Cards to give up for summoning requirements that use materials. Leave empty to let the match pick the first matching ones.</p>
+              <ul className="plain-list small">
+                {controllerCards.map((x) => (
+                  <li key={x.instance}>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Use ${cardName(x)} (#${x.instance}) as a material`}
+                        checked={materials.includes(x.instance)}
+                        onChange={(e) => setMaterials(e.target.checked ? [...materials, x.instance] : materials.filter((p) => p !== x.instance))}
+                      />
+                      {cardName(x)} (#{x.instance})
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {controllerCards.length > 0 && (
             <details>
               <summary className="small">Pay with cards ({payment.length} picked)</summary>

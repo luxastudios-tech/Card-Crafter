@@ -547,6 +547,10 @@ pub enum Command {
         /// Put it into play face down.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Cards given up as materials (summoning requirements that use
+        /// materials); empty: the first matching cards.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        materials: Vec<InstanceId>,
     },
     /// Use an activated ability.
     #[serde(rename_all = "camelCase")]
@@ -640,6 +644,7 @@ impl Command {
             payment: vec![],
             pool_payment: BTreeMap::new(),
             face_down: false,
+            materials: vec![],
         }
     }
 

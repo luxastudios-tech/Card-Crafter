@@ -440,6 +440,7 @@ fn a_trap_springs_from_face_down() {
     g.apply(
         1,
         Command::PlayCard {
+            materials: vec![],
             instance: t,
             zone: None,
             onto: None,

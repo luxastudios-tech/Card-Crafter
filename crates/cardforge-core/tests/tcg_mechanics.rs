@@ -1056,3 +1056,99 @@ fn secondary_deck_rules_are_checked_and_validated() {
     rules.deck.secondary.as_mut().unwrap().label = " ".into();
     assert!(setup::save_rules(&w.p, &rules).is_err());
 }
+
+#[test]
+fn material_summons_give_up_chosen_cards() {
+    let w = World::new();
+    // Needs two Units in play as materials, sent to the grave.
+    let two = item(
+        &w.p,
+        SetupKind::Requirement,
+        "Two materials",
+        json!({"condition": {"type": "materials", "filter": {"cardTypeId": w.unit}, "count": 2}}),
+    );
+    let fusion_type = item(
+        &w.p,
+        SetupKind::CardType,
+        "Fusion",
+        json!({"fields": unit_fields(), "requirementIds": [two], "restrictions": {"playZones": ["field"]}}),
+    );
+    let fusion = w.card(&fusion_type, "Fusion", json!({"health": 9}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let mut g = w.game(&[(&fusion, 1), (&grunt, 4)], &[(&grunt, 1)]);
+    let f = fetch(&mut g, 0, &fusion, "hand");
+    let a = fetch(&mut g, 0, &grunt, "field");
+    // One material is not enough.
+    let err = g.apply(0, Command::play(f, None)).unwrap_err().to_string();
+    assert!(err.contains("2 materials"), "{err}");
+    let b = fetch(&mut g, 0, &grunt, "field");
+    let c = fetch(&mut g, 0, &grunt, "field");
+    // A chosen pick: exactly the cards given.
+    let pick = |m: Vec<InstanceId>| Command::PlayCard {
+        instance: f,
+        zone: None,
+        onto: None,
+        payment: vec![],
+        pool_payment: Default::default(),
+        face_down: false,
+        materials: m,
+    };
+    let err = g.apply(0, pick(vec![a, b, c])).unwrap_err().to_string();
+    assert!(err.contains("not needed"), "{err}");
+    g.apply(0, pick(vec![a, c])).unwrap();
+    assert_eq!(zone_of(&g, f), "field");
+    assert_eq!(zone_of(&g, a), "grave");
+    assert_eq!(zone_of(&g, c), "grave");
+    assert_eq!(zone_of(&g, b), "field", "the card not picked stays");
+}
+
+#[test]
+fn materials_pick_the_first_matching_cards_and_go_where_the_rule_says() {
+    let w = World::new();
+    // One Fire card from the hand, shuffled away into the deck (instead of
+    // the default, the grave), plus 1 Mana.
+    let req = item(
+        &w.p,
+        SetupKind::Requirement,
+        "A Fire card from hand",
+        json!({"condition": {"type": "all", "conditions": [
+            {"type": "materials", "filter": {"zone": "hand", "elementId": w.fire}, "count": 1, "to": "deck"},
+            {"type": "resourceCost", "resourceId": w.mana, "amount": 1}
+        ]}}),
+    );
+    let ty = item(
+        &w.p,
+        SetupKind::CardType,
+        "Ritual",
+        json!({"fields": unit_fields(), "requirementIds": [req], "restrictions": {"playZones": ["field"]}}),
+    );
+    let ritual = w.card(&ty, "Ritual", json!({"health": 3}));
+    let ember = w.card(&w.unit, "Ember", json!({"health": 1, "element": w.fire}));
+    let drip = w.card(&w.unit, "Drip", json!({"health": 1, "element": w.water}));
+    let mut g = w.game(&[(&ritual, 1), (&ember, 1), (&drip, 1)], &[(&drip, 1)]);
+    let r = fetch(&mut g, 0, &ritual, "hand");
+    let d = fetch(&mut g, 0, &drip, "hand");
+    assert!(
+        g.apply(0, Command::play(r, None)).is_err(),
+        "no Fire card in hand"
+    );
+    let e = fetch(&mut g, 0, &ember, "hand");
+    g.apply(0, Command::play(r, None)).unwrap();
+    assert_eq!(zone_of(&g, e), "deck");
+    assert_eq!(zone_of(&g, d), "hand");
+    assert_eq!(res(&g, 0, &w.mana), 9);
+
+    // "Use materials" is only a summoning requirement.
+    let bad = setup::save_item(
+        &w.p,
+        SetupKind::Keyword,
+        ItemInput {
+            id: None,
+            name: "Bad".into(),
+            data: json!({"behavior": [{"id": "x", "trigger": {"event": "played"},
+                "condition": {"type": "materials", "filter": {}, "count": 1},
+                "steps": [{"do": "effect", "effect": "cardforge.draw", "params": {"count": 1}}]}]}),
+        },
+    );
+    assert!(bad.is_err());
+}

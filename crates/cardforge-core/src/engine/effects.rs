@@ -95,6 +95,7 @@ impl Runner<'_> {
                             targets: Some(&ex.targets),
                             onto: None,
                             candidate: None,
+                            materials: None,
                         };
                         let eval = Eval {
                             def: self.def,

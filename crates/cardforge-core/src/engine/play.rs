@@ -25,6 +25,9 @@ pub struct PlayPlan {
     pub payment_cards: Vec<InstanceId>,
     /// The card it is placed on.
     pub onto: Option<InstanceId>,
+    /// Cards given up as materials, and the zone each goes to (empty: the
+    /// discard zone).
+    pub materials: Vec<(InstanceId, String)>,
     /// Things the engine does not check yet, in words.
     pub notes: Vec<String>,
     #[serde(skip)]
@@ -38,6 +41,8 @@ pub(crate) struct PlayArgs<'a> {
     pub onto: Option<InstanceId>,
     pub payment: &'a [InstanceId],
     pub pool_payment: Option<&'a BTreeMap<String, i64>>,
+    /// Cards offered as materials; `None`: the first matching cards.
+    pub materials: Option<&'a [InstanceId]>,
     /// An ability plays the card: it may come from any zone and anyone's
     /// control, at any time, ignoring plays-per-turn limits.
     pub by_effect: bool,
@@ -164,6 +169,10 @@ impl Runner<'_> {
             }
         }
 
+        let materials = std::cell::RefCell::new(super::conditions::Materials {
+            offered: args.materials.map(|m| m.to_vec()),
+            used: vec![],
+        });
         let eval = Eval {
             def: self.def,
             s: &self.s,
@@ -171,6 +180,7 @@ impl Runner<'_> {
                 controller: player,
                 this: Some(id),
                 onto: args.onto,
+                materials: Some(&materials),
                 ..Default::default()
             },
             lua: Some(&self.lua),
@@ -186,6 +196,28 @@ impl Runner<'_> {
             let mut fails = vec![];
             if !eval.eval(&req.condition, &mut payments, &mut fails, &mut notes) {
                 reasons.push(format!("{name}: {}", fails.join("; ")));
+            }
+        }
+        let materials = materials.into_inner();
+        if let Some(offered) = &materials.offered {
+            let extra = offered
+                .iter()
+                .filter(|o| !materials.used.iter().any(|(u, _)| u == *o))
+                .count();
+            if extra > 0 && reasons.is_empty() {
+                reasons.push(format!(
+                    "{extra} of the chosen materials {} not needed",
+                    if extra == 1 { "is" } else { "are" }
+                ));
+            }
+        }
+        if materials.used.iter().any(|(_, to)| to.is_empty()) && self.discard_zone(player).is_err()
+        {
+            reasons.push("materials go to the discard zone, and the game rules have none".into());
+        }
+        if let Some(onto) = args.onto {
+            if materials.used.iter().any(|(m, _)| *m == onto) {
+                reasons.push("the card it is placed on can't also be a material".into());
             }
         }
         let cost = values::element_cost(self.def, &inst);
@@ -220,6 +252,7 @@ impl Runner<'_> {
             pool_payments: elements.pools.clone(),
             payment_cards: elements.moves.iter().map(|(i, _)| *i).collect(),
             onto: args.onto,
+            materials: materials.used,
             payments,
             notes,
             elements: ElementPlan {
@@ -249,6 +282,20 @@ impl Runner<'_> {
             self.set_resource(player, resource, have - amount);
         }
         self.pay_elements(player, &plan.elements);
+        // Materials go to their zone (each to its owner's copy of it).
+        for (m, to) in &plan.materials {
+            let Some(owner) = self.s.instances.get(m).map(|i| i.owner) else {
+                continue;
+            };
+            let zone = if to.is_empty() {
+                self.discard_zone(owner).ok()
+            } else {
+                self.player_zone(to, owner).ok()
+            };
+            if let Some(z) = zone {
+                self.move_card(*m, z, Position::Top, MoveCause::Payment);
+            }
+        }
         if let Some(t) = self
             .s
             .instances

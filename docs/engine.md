@@ -85,6 +85,7 @@ With **Rules > Responding** on (`turn.responses.enabled`), players can answer ea
    - *Count cards in a zone*: yours, an opponent's or anyone's, filtered by card type and element (any of the card's elements). In a shared zone, a card belongs to its controller.
    - *All / Any / Not*: an *Any* group pays for the first branch that succeeds.
    - *Place on a card*: the card named by `onto` matches a filter (evolution).
+   - *Give up cards as materials*: the player controls `count` cards matching a filter (default: in play), other than the card itself. They are the cards named in `materials` on the play command, or the first matching ones when it names none; named cards that no requirement uses refuse the play. When the card is played they move to the condition's zone (default: the owner's discard zone) before the card moves.
    - *Custom*: not checked yet; the play goes ahead and the log says so.
 5. The **element cost**, paid the card type's way: pools, sacrifice, attached cards, count only or custom (see [mechanics.md](mechanics.md)).
 

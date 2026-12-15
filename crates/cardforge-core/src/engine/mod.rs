@@ -1945,11 +1945,13 @@ impl Runner<'_> {
                 payment,
                 pool_payment,
                 face_down,
+                materials,
             } => {
                 let args = PlayArgs {
                     zone: zone.as_deref(),
                     onto: *onto,
                     payment,
+                    materials: (!materials.is_empty()).then_some(materials.as_slice()),
                     pool_payment: if pool_payment.is_empty() {
                         None
                     } else {

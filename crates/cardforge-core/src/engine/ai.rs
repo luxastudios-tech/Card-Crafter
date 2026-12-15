@@ -243,6 +243,7 @@ impl Default for Weights {
 
 /// A goal read from a win condition.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 enum Goal {
     /// Lose when the resource is at or below `value`; `span` is how far it
     /// starts from there.
@@ -1608,6 +1609,7 @@ impl<'a> Thinker<'a> {
                                 payment: payment.clone(),
                                 pool_payment: BTreeMap::new(),
                                 face_down,
+                                materials: vec![],
                             });
                         }
                     }

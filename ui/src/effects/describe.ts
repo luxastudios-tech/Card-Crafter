@@ -233,6 +233,10 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return `${subj(c.from)} is "${c.label}" against ${c.to ? subj(c.to) : "the target"}`;
     case "placeOn":
       return `it is placed on ${filterText(c.filter, ctx)}`;
+    case "materials": {
+      const to = c.to ? `, sent to ${snap.rules.zones.find((z) => z.id === c.to)?.name ?? c.to}` : "";
+      return `you give up ${c.count} ${c.count === 1 ? "material" : "materials"}: ${filterText({ ...c.filter, owner: "self" }, ctx)}${to}`;
+    }
     case "custom":
       return c.description || "a custom condition holds";
   }

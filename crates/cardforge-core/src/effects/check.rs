@@ -490,6 +490,22 @@ fn validate_condition(
                 return Err("the card to place on cannot have an \"only if\" condition".into());
             }
         }
+        Condition::Materials {
+            filter: f,
+            count,
+            to,
+        } => {
+            if !matches!(ctx, Ctx::Requirement) {
+                return Err("\"use materials\" is only a summoning requirement".into());
+            }
+            filter(f)?;
+            if !(1..=20).contains(count) {
+                return Err("materials need a count from 1 to 20".into());
+            }
+            if to.chars().count() > 64 {
+                return Err("the zone for materials is not a zone key".into());
+            }
+        }
         Condition::Custom {
             description,
             effect_id,
@@ -899,6 +915,12 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         Condition::InZone { zone, .. } => push(out, "zone condition", Target::Zone(zone.clone())),
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
+        Condition::Materials { filter, to, .. } => {
+            filter_refs(filter, "materials filter", out);
+            if !to.is_empty() {
+                push(out, "materials zone", Target::Zone(to.clone()));
+            }
+        }
         Condition::ValueCompare { .. }
         | Condition::Counters { .. }
         | Condition::CardState { .. }

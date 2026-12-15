@@ -300,6 +300,8 @@ How an element cost is paid is set per card type, with a default for the whole g
 | Count only | Have that many cards with the element in a zone, without spending them | Devotion, thresholds |
 | Custom | Described in words; checked by a condition effect when one is named (`effectId`, with optional `params`), otherwise only described | Anything else |
 
+**Materials:** a summoning requirement can say "give up cards as materials": a count and a filter (default: cards in play; a zone such as the hand works too), and where they go (default: the discard zone). This covers tributes (give up 2 Units), fusions (a Fire Unit and a Water Unit, as two conditions in an "all of" group), and rituals (a card from your hand plus a cost). The player picks the cards (`materials` on the play command; "Materials" in the card details at the table); with no pick, the first matching cards are used. Several material conditions never share a card. The computer player lets the match pick.
+
 **Evolution:** a summoning requirement can say "place on a card" (with a filter, such as a specific card). The player names the card with `onto`; the new card takes its place, the old one goes under it, and what was attached to the old card moves to the new one. Attached cards do not count as cards in their zone and move with their card; when it leaves play they come off.
 
 ## Hidden information
