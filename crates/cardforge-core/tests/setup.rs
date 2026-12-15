@@ -364,7 +364,7 @@ fn reorder_requires_every_item() {
 fn demo_content_is_complete_consistent_and_idempotent() {
     let (_d, p) = new_project();
     let report = demo::add(&p).unwrap();
-    assert_eq!(report.cards_added, 97, "{report:?}");
+    assert_eq!(report.cards_added, 119, "{report:?}");
     assert!(report.cards_skipped.is_empty(), "{report:?}");
     let snap = setup::snapshot(p.db()).unwrap();
     for (label, n) in [
@@ -388,7 +388,7 @@ fn demo_content_is_complete_consistent_and_idempotent() {
     );
     assert_eq!(
         cards::list(p.db(), &CardQuery::default()).unwrap().len(),
-        97
+        119
     );
 }
 
@@ -653,7 +653,7 @@ fn cards_are_validated_against_their_type() {
         },
     )
     .unwrap();
-    assert_eq!(spells.len(), 31);
+    assert_eq!(spells.len(), 35);
     let none = cards::list(
         p.db(),
         &CardQuery {
@@ -694,7 +694,7 @@ fn setup_survives_reopen() {
     )
     .unwrap();
     let snap = setup::snapshot(p.db()).unwrap();
-    assert_eq!(snap.card_count, 97);
+    assert_eq!(snap.card_count, 119);
     assert_eq!(snap.rules.zones.len(), 6);
 }
 
@@ -756,6 +756,50 @@ fn assets_used_as_icons_cannot_be_removed() {
     )
     .unwrap();
     assets::remove(&p, &asset.id, true).expect("unused now");
+}
+
+#[test]
+fn rarity_icons_are_saved_validated_and_in_use() {
+    use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions};
+    let (d, p) = new_project();
+    let err = save(
+        &p,
+        SetupKind::Rarity,
+        "Cursed",
+        json!({"color": "#cc0000", "iconAssetId": "not an id"}),
+    )
+    .unwrap_err();
+    assert!(!err.to_string().is_empty());
+    let png: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8,
+        0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let src = d.path().join("skull.png");
+    std::fs::write(&src, png).unwrap();
+    let opts = ImportOptions {
+        on_conflict: ConflictPolicy::Rename,
+        allow_duplicate: false,
+    };
+    let asset = match assets::import(&p, &src, AssetKind::Icons, opts).unwrap() {
+        assets::ImportOutcome::Imported { asset } => asset,
+        other => panic!("{other:?}"),
+    };
+    let cursed = save(
+        &p,
+        SetupKind::Rarity,
+        "Cursed",
+        json!({"color": "#cc0000", "iconAssetId": asset.id}),
+    )
+    .unwrap();
+    assert_eq!(cursed.data["iconAssetId"], json!(asset.id));
+    let err = assets::remove(&p, &asset.id, true).unwrap_err();
+    assert!(err.to_string().contains("rarity \"Cursed\""), "{err}");
+    // Rarities without an icon keep their old shape on disk.
+    let plain = save(&p, SetupKind::Rarity, "Common", json!({"color": "#888888"})).unwrap();
+    assert_eq!(plain.data, json!({"color": "#888888"}));
 }
 
 #[test]

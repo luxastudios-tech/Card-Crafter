@@ -65,6 +65,10 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
       const i = text.indexOf(noun);
       return `the number of ${i < 0 ? text : `${text.slice(0, i)}${noun}s${text.slice(i + noun.length)}`}`;
     }
+    if (typeof o.$counters === "string") {
+      const of = typeof o.of === "string" ? o.of : "this";
+      return `the number of ${o.$counters} counters on ${refText(of, ctx, refs)}`;
+    }
   }
   return v === undefined || v === null ? "?" : String(v);
 }
@@ -106,6 +110,8 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.tapped !== undefined) s = s.replace(/^(\S+ )/, `$1${f.tapped ? "tapped" : "untapped"} `);
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.excludeSelf) s += " other than this card";
+  if (f?.top) s += ` among the top ${f.top === 1 ? "card" : `${f.top} cards`}`;
+  if (f?.exclude?.length) s += ` not chosen for ${f.exclude.map((k) => `"${k}"`).join(" or ")}`;
   if (f?.cardId) s = `${qty} copy of ${ctx.cardNames?.[f.cardId] ?? "a card"}`;
   if (f?.condition) s += ` (only if ${conditionText(f.condition, ctx, refs)})`;
   return s;
@@ -174,6 +180,11 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} ${phaseName(snap, t.phase)} phase`;
     case "valueChanged":
       return `When ${possessive(sourceText(t.source, ctx))} ${fieldLabel(snap, t.field)} changes`;
+    case "counterChanged": {
+      const what = t.name ? `${t.name} counters` : "counters";
+      const how = t.added === true ? "are put on" : t.added === false ? "are removed from" : "change on";
+      return `When ${what} ${how} ${sourceText(t.source, ctx)}`;
+    }
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":
@@ -218,6 +229,8 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return c.owner === "opponent" ? "it is your opponent's turn" : c.owner === "any" ? "it is anyone's turn" : "it is your turn";
     case "phaseIs":
       return `it is the ${phaseName(snap, c.phase)} phase`;
+    case "counters":
+      return `${subj(c.subject)} has ${comparison(c.comparison, c.count)} ${c.name} counters`;
     case "cardState": {
       const word = c.state === "tapped" ? (c.value === false ? "untapped" : "tapped") : c.value === false ? "face up" : "face down";
       return `${subj(c.subject)} is ${word}`;
@@ -316,7 +329,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     case "cardforge.discard":
       return info?.targets && /you|opponent|player/.test(t) && !/card/.test(t) ? playerVerb(t, `discard ${v("count")} at random`, `discards ${v("count")} at random`) : `discard ${t}`;
     case "cardforge.move":
-      return `move ${t} to ${p.side === "controller" ? "your" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
+      return `${p.side === "you" ? "put" : "move"} ${t} ${p.side === "you" ? "into" : "to"} ${p.side === "you" ? "your" : p.side === "controller" ? "its controller's" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
     case "cardforge.destroy":
       return `destroy ${t}`;
     case "cardforge.sacrifice":
@@ -327,6 +340,10 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `detach ${t}`;
     case "cardforge.summon":
       return `summon ${t}${p.to ? ` to the ${zoneName(snap, String(p.to))}` : ""}`;
+    case "cardforge.play-card": {
+      const who = p.playedBy === "opponent" ? "your opponent" : p.playedBy === "owner" ? "its owner" : "you";
+      return `play ${t}${p.to ? ` to the ${zoneName(snap, String(p.to))}` : ""} as if ${who} played it${p.payCosts ? ", paying its costs" : " for free"}`;
+    }
     case "cardforge.create-token": {
       const n = Number(p.count ?? 1);
       const card = ctx.cardNames?.[String(p.card)] ?? "a card";
@@ -367,6 +384,46 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const move = p.moveTo ? ` and put its card in the ${zoneName(snap, String(p.moveTo))}` : "";
       return `negate ${whose} ${kind}ability this responds to${move}`;
     }
+    case "cardforge.become-copy": {
+      const model = p.of ? refText(String(p.of), ctx, refs) : ctx.cardNames?.[String(p.card)] ?? "a card";
+      return `${t} become${/^(this card|one |it$)/.test(t) ? "s" : ""} a copy of ${model} until ${/^(this card|one |it$)/.test(t) ? "it leaves" : "they leave"} its zone`;
+    }
+    case "cardforge.copy-ability":
+      return "copy the ability this responds to (you control the copy)";
+    case "cardforge.replace": {
+      const would = p.when === "leavesPlay" ? "leave play" : p.when === "discarded" ? "be discarded" : "be destroyed";
+      const instead = p.instead ? `put ${t === "this card" ? "it" : "them"} in ${t === "this card" ? "its" : "their"} owner's ${zoneName(snap, String(p.instead))} instead` : `${t === "this card" ? "it stays" : "they stay"} in play instead, with damage removed, tapped`;
+      return `${p.once ? "the next time" : "if"} ${t} would ${would}, ${instead}${dur}`;
+    }
+    case "cardforge.playable": {
+      const after = p.afterPlay ? `; once played, put it in its owner's ${zoneName(snap, String(p.afterPlay))}` : "";
+      return `${t} can be played from where ${/s$/.test(t) && !/^this/.test(t) ? "they are" : "it is"}${dur}${after}`;
+    }
+    case "cardforge.mill": {
+      const n = typeof p.count === "object" ? v("count") : String(Number(p.count ?? 1));
+      const from = p.from ? zoneName(snap, String(p.from)) : "deck";
+      const to = p.to ? zoneName(snap, String(p.to)) : "discard pile";
+      const cards = n === "1" ? "the top card" : `the top ${n} cards`;
+      return playerVerb(t, `put ${cards} of your ${from} into your ${to}`, `puts ${cards} of their ${from} into their ${to}`);
+    }
+    case "cardforge.reveal":
+      return `reveal ${t}`;
+    case "cardforge.protect": {
+      const from = p.from === "anyone" ? "" : " by your opponents";
+      const n = Number(p.amount ?? 0);
+      const is = /^(this card|one |it$)/.test(t) ? "is" : "are";
+      let what: string;
+      if (p.protection === "indestructible") what = `${t} can't be destroyed${from ? " by your opponents' effects" : ""}`;
+      else if (p.protection === "preventDamage") {
+        const amount = typeof p.amount === "object" ? v("amount") : String(n);
+        what = n === 0 && typeof p.amount !== "object"
+          ? `prevent all damage to ${t}${from ? " from your opponents" : ""}`
+          : p.shield
+            ? `prevent the next ${amount} damage to ${t}${from ? " from your opponents" : ""}`
+            : `${t} take${is === "is" ? "s" : ""} ${amount} less damage each time${from ? " from your opponents" : ""}`;
+      } else what = `${t} can't be targeted${from}`;
+      return `${what}${dur}`;
+    }
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;
@@ -401,11 +458,18 @@ function costText(a: Ability, ctx: DescribeContext): string {
   return all.length ? ` (${all.join(", ")})` : "";
 }
 
+function limitText(l: Ability["limit"]): string {
+  if (!l) return "";
+  const n = l.count ?? 1;
+  const times = n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+  return ` (${times} per ${l.per === "game" ? "game" : "turn"}${l.byName ? " for all copies" : ""})`;
+}
+
 /** The whole ability as one sentence. */
 export function describeAbility(a: Ability, ctx: DescribeContext): string {
   const refs: Record<string, string> = {};
   for (const t of a.targets ?? []) refs[t.key] = targetText(t, ctx);
-  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "");
+  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "") + limitText(a.limit);
   const cond = a.condition ? `, if ${conditionText(a.condition, ctx, refs)}` : "";
   const body = stepsText(a.steps, ctx, refs) + (a.tapAfter ? ", then tap this card" : "");
   return `${head}${cond}: ${body}.`;

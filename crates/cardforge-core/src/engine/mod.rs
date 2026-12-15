@@ -15,17 +15,17 @@ mod abilities;
 pub mod actions;
 pub mod ai;
 pub mod bench;
-pub mod talk;
-pub mod quick;
-pub mod report;
 mod conditions;
 mod def;
 mod effects;
 mod payment;
 mod play;
 mod priority;
+pub mod quick;
+pub mod report;
 pub(crate) mod rng;
 mod scripts;
+pub mod talk;
 mod types;
 pub mod values;
 pub mod view;
@@ -314,6 +314,7 @@ impl Game {
                     outcome: None,
                     plays_this_turn: BTreeMap::new(),
                     cost_changes: vec![],
+                    uses: BTreeMap::new(),
                 })
                 .collect(),
             zones,
@@ -343,7 +344,11 @@ impl Game {
             phase_window: None,
             leaders: vec![],
             mulligan: None,
-            handicaps: if setup.seats.iter().any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty())) {
+            handicaps: if setup
+                .seats
+                .iter()
+                .any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty()))
+            {
                 (0..players)
                     .map(|p| {
                         setup
@@ -473,7 +478,7 @@ impl Game {
                 onto,
                 payment,
                 pool_payment: None,
-                x: None,
+                ..Default::default()
             },
         )
     }
@@ -588,6 +593,28 @@ pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> 
             out.push(id);
         }
     }
+    // Cards an effect lets their controller play from another zone (such
+    // as the discard pile), in zone order.
+    for z in &s.zones {
+        if def
+            .zone(&z.zone_id)
+            .is_some_and(|d| d.role == ZoneRole::Play)
+        {
+            continue;
+        }
+        for id in &z.cards {
+            let Some(i) = s.instances.get(id) else {
+                continue;
+            };
+            if i.controller == player
+                && i.attached_to.is_none()
+                && values::playable_here(i).is_some()
+                && !out.contains(id)
+            {
+                out.push(*id);
+            }
+        }
+    }
     out
 }
 
@@ -597,6 +624,13 @@ fn clamp(r: &crate::setup::model::ResourceData, v: i64) -> i64 {
         Some(m) => v.min(m.max(r.min_value)),
         None => v,
     }
+}
+
+/// What an "instead" change did to a move.
+enum Replaced {
+    No,
+    Stays,
+    To(usize),
 }
 
 /// Applies one command to a working copy of the state and collects events.
@@ -675,6 +709,86 @@ impl Runner<'_> {
     }
 
     /// Move a card between zones, keeping instance and zone in step.
+    /// Apply the first "instead" change on the card that watches for this
+    /// move (`cardforge.replace`).
+    fn replacement(&mut self, id: InstanceId, from: usize, to: usize) -> Replaced {
+        let role = |z: usize| self.def.zone(&self.s.zones[z].zone_id).map(|d| d.role);
+        let (fr, tr) = (role(from), role(to));
+        let play = Some(ZoneRole::Play);
+        let Some(inst) = self.s.instances.get(&id) else {
+            return Replaced::No;
+        };
+        let found = inst
+            .modifiers
+            .iter()
+            .enumerate()
+            .find_map(|(k, m)| match &m.kind {
+                ModKind::Replace {
+                    when,
+                    instead,
+                    once,
+                } => {
+                    let hit = match when {
+                        ReplaceWhen::Destroyed => fr == play && tr == Some(ZoneRole::Discard),
+                        ReplaceWhen::LeavesPlay => fr == play && tr != play,
+                        ReplaceWhen::Discarded => {
+                            fr == Some(ZoneRole::Hand) && tr == Some(ZoneRole::Discard)
+                        }
+                    };
+                    hit.then(|| (k, instead.clone(), *once))
+                }
+                _ => None,
+            });
+        let Some((k, instead, once)) = found else {
+            return Replaced::No;
+        };
+        let owner = inst.owner;
+        let name = self.public_name(id);
+        match instead {
+            Some(zone) => {
+                let Some(z) = self.zone_index(&zone, Some(owner)) else {
+                    return Replaced::No;
+                };
+                if z == to {
+                    return Replaced::No;
+                }
+                if z == from {
+                    // "Instead, it stays where it is."
+                    self.note(format!("{name} stayed where it was instead."));
+                    if once {
+                        self.s.instances.get_mut(&id).map(|i| i.modifiers.remove(k));
+                    }
+                    return Replaced::Stays;
+                }
+                self.note(format!(
+                    "{name} went to {} instead.",
+                    self.def.zone_name(&zone)
+                ));
+                Replaced::To(z)
+            }
+            None => {
+                // Stays, with its damage healed, tapped (regeneration).
+                let i = self.s.instances.get_mut(&id).expect("instance exists");
+                if once {
+                    i.modifiers.remove(k);
+                }
+                let printed = self.def.cards.get(&i.card_id).map(|c| c.values.clone());
+                i.overrides.retain(|f, v| {
+                    !(v.is_number()
+                        && printed
+                            .as_ref()
+                            .and_then(|p| p.get(f))
+                            .is_some_and(|x| x.is_number()))
+                });
+                self.note(format!("{name} was saved and stays in play."));
+                if !self.s.instances[&id].tapped {
+                    self.set_card_state(id, CardStateKind::Tapped, true);
+                }
+                Replaced::Stays
+            }
+        }
+    }
+
     pub fn move_card(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause) {
         self.move_card_as(id, to, position, cause, false)
     }
@@ -692,6 +806,14 @@ impl Runner<'_> {
             return;
         };
         let from = inst.zone;
+        let mut to = to;
+        if from != to && cause != MoveCause::Play {
+            match self.replacement(id, from, to) {
+                Replaced::No => {}
+                Replaced::Stays => return,
+                Replaced::To(z) => to = z,
+            }
+        }
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
         let at = match position {
@@ -700,11 +822,21 @@ impl Runner<'_> {
             Position::Random => rng::below(&mut self.s.rng, len as u64 + 1) as usize,
         };
         self.s.zones[to].cards.insert(at, id);
+        // A card that goes to a player's own zone outside play (their hand,
+        // deck or discard) is theirs again, such as a stolen spell that
+        // was played and went to its owner's discard.
+        let keeper = self.s.zones[to].owner.filter(|_| !self.is_play_zone(to));
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
             if from != to {
-                // A card that changes zone starts fresh.
+                if let Some(o) = keeper {
+                    inst.controller = o;
+                }
+                // A card that changes zone starts fresh, as what it is.
+                if let Some(real) = inst.copied_from.take() {
+                    inst.card_id = real;
+                }
                 inst.overrides.clear();
                 inst.modifiers.clear();
                 inst.counters.clear();
@@ -785,7 +917,10 @@ impl Runner<'_> {
         let Some(r) = self.def.resource(resource) else {
             return;
         };
-        let value = clamp(&player_resource(self.def, &self.s, player, &r.data, &r.id), value);
+        let value = clamp(
+            &player_resource(self.def, &self.s, player, &r.data, &r.id),
+            value,
+        );
         let from = self.s.players[player]
             .resources
             .get(resource)
@@ -872,6 +1007,7 @@ impl Runner<'_> {
                     tapped: false,
                     face_down: false,
                     x: None,
+                    copied_from: None,
                 },
             );
             self.s.zones[zone].cards.push(id);
@@ -911,6 +1047,7 @@ impl Runner<'_> {
                         tapped: false,
                         face_down: false,
                         x: None,
+                        copied_from: None,
                     },
                 );
                 self.s.zones[zone].cards.push(id);
@@ -963,7 +1100,14 @@ impl Runner<'_> {
                 };
                 let d = player_resource(self.def, &self.s, p, &r.data, &r.id);
                 let have = self.s.players[p].resources.get(&r.id).copied().unwrap_or(0);
-                let v = clamp(&d, if o.starting.is_some() { d.starting_value } else { have });
+                let v = clamp(
+                    &d,
+                    if o.starting.is_some() {
+                        d.starting_value
+                    } else {
+                        have
+                    },
+                );
                 self.s.players[p].resources.insert(r.id.clone(), v);
                 let mut parts = vec![];
                 if o.starting.is_some() {
@@ -1004,7 +1148,11 @@ impl Runner<'_> {
                     .as_ref()
                     .map(|l| l.label.clone())
                     .unwrap_or_else(|| "Leader".into());
-                self.note(format!("Player {}'s {label} sets: {}.", p + 1, said.join("; ")));
+                self.note(format!(
+                    "Player {}'s {label} sets: {}.",
+                    p + 1,
+                    said.join("; ")
+                ));
             }
         }
     }
@@ -1057,6 +1205,7 @@ impl Runner<'_> {
             max: 1,
             key: MULLIGAN_KEY.into(),
             labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
+            see: false,
         });
         self.emit(Event::ChoiceRequested {
             player: m.player,
@@ -1208,6 +1357,7 @@ impl Runner<'_> {
         self.s.turn_draws = 0;
         for p in &mut self.s.players {
             p.plays_this_turn.clear();
+            p.uses.retain(|k, _| !k.starts_with("turn:"));
         }
         self.s.active_player = player;
         self.emit(Event::TurnStarted {
@@ -1217,10 +1367,16 @@ impl Runner<'_> {
         if let Some(h) = self.turn_handicap(player) {
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
-            let res: BTreeMap<String, i64> =
-                h.per_turn.into_iter().filter(|(r, _)| !self.generates(player, r)).collect();
-            let pools: BTreeMap<String, i64> =
-                h.per_turn_pools.into_iter().filter(|(e, _)| !self.pool_empties(e)).collect();
+            let res: BTreeMap<String, i64> = h
+                .per_turn
+                .into_iter()
+                .filter(|(r, _)| !self.generates(player, r))
+                .collect();
+            let pools: BTreeMap<String, i64> = h
+                .per_turn_pools
+                .into_iter()
+                .filter(|(e, _)| !self.pool_empties(e))
+                .collect();
             self.add_resources(player, &res);
             self.add_pools(player, &pools);
         }
@@ -1324,9 +1480,17 @@ impl Runner<'_> {
             if skip {
                 self.note("The first player does not draw on the first turn.");
             } else if self.def.rules.turn.draw_mode == DrawMode::Automatic {
-                self.draw(player, draw_per_turn(self.def, &self.s, player), MoveCause::Draw);
+                self.draw(
+                    player,
+                    draw_per_turn(self.def, &self.s, player),
+                    MoveCause::Draw,
+                );
             }
-            if let Some(n) = handicap.as_ref().map(|h| h.cards_per_turn).filter(|n| *n > 0) {
+            if let Some(n) = handicap
+                .as_ref()
+                .map(|h| h.cards_per_turn)
+                .filter(|n| *n > 0)
+            {
                 self.note(format!("Player {} draws {n} extra (handicap).", player + 1));
                 self.draw(player, n, MoveCause::Draw);
             }
@@ -1687,6 +1851,7 @@ impl Runner<'_> {
                         Some(pool_payment)
                     },
                     x: *x,
+                    ..Default::default()
                 };
                 let plan = self.plan_play(player, *instance, args)?;
                 let face_down = self.played_face_down(*instance, *face_down)?;
@@ -1900,6 +2065,11 @@ impl Runner<'_> {
                         continue;
                     };
                     if v <= c.at_or_below {
+                        let to_discard =
+                            self.def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard);
+                        if to_discard && values::protected(inst, Protection::Indestructible, None) {
+                            continue;
+                        }
                         if let Some(to) = self.zone_index(&c.move_to, Some(inst.owner)) {
                             if to != inst.zone {
                                 moves.push((*id, to));

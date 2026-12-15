@@ -53,6 +53,7 @@ impl Usage {
             "template" => "Template",
             "visualEffect" => "Visual effect",
             "aiOpponent" => "Computer opponent",
+            "cardSet" => "Set",
             _ => "Game rules",
         }
     }
@@ -88,6 +89,7 @@ pub fn kind_code(kind: SetupKind) -> &'static str {
         SetupKind::Template => "template",
         SetupKind::VisualEffect => "visualEffect",
         SetupKind::AiOpponent => "aiOpponent",
+        SetupKind::CardSet => "cardSet",
     }
 }
 
@@ -103,6 +105,7 @@ pub struct State {
     pub templates: Vec<(SetupItem, TemplateData)>,
     pub visual_effects: Vec<(SetupItem, VisualEffectData)>,
     pub ai_opponents: Vec<(SetupItem, AiOpponentData)>,
+    pub card_sets: Vec<(SetupItem, CardSetData)>,
     /// Published template versions: (template id, version, document).
     pub template_versions: Vec<(String, u32, TemplateData)>,
     pub rules: GameRules,
@@ -154,6 +157,7 @@ impl State {
             templates: parse(list_items(conn, SetupKind::Template)?, &mut problems),
             visual_effects: parse(list_items(conn, SetupKind::VisualEffect)?, &mut problems),
             ai_opponents: parse(list_items(conn, SetupKind::AiOpponent)?, &mut problems),
+            card_sets: parse(list_items(conn, SetupKind::CardSet)?, &mut problems),
             template_versions: {
                 let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
                 let rows = stmt
@@ -278,6 +282,10 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
         FieldKind::Rarity => strings(value)
             .into_iter()
             .map(|s| Target::Item(SetupKind::Rarity, s))
+            .collect(),
+        FieldKind::CardSet => strings(value)
+            .into_iter()
+            .map(|s| Target::Item(SetupKind::CardSet, s))
             .collect(),
         FieldKind::Requirements => strings(value)
             .into_iter()
@@ -510,6 +518,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
             &mut out,
         );
     }
+    for (i, d) in &s.card_sets {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref {
+                from: usage("cardSet", &i.id, &i.name, "symbol", true),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
     for (i, d) in &s.elements {
         if let Some(a) = &d.icon_asset_id {
             out.push(Ref {
@@ -533,6 +549,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
             out.push(Ref {
                 from: usage("element", &i.id, &i.name, "element interactions", false),
                 target: Target::Item(SetupKind::Element, other.clone()),
+            });
+        }
+    }
+    for (i, d) in &s.rarities {
+        if let Some(a) = &d.icon_asset_id {
+            out.push(Ref {
+                from: usage("rarity", &i.id, &i.name, "icon", true),
+                target: Target::Asset(a.clone()),
             });
         }
     }
@@ -630,6 +654,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for pack in &s.rules.packs.packs {
         let detail = format!("card pack \"{}\"", pack.name);
+        if let Some(set) = &pack.set_id {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                target: Target::Item(SetupKind::CardSet, set.clone()),
+            });
+        }
         if let Some(a) = &pack.look.image_asset_id {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), true),
@@ -917,13 +947,22 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
     let item = |k: SetupKind, id: &str| Target::Item(k, id.to_string());
     let filter = |f: &CardFilter, what: &str, out: &mut Vec<Ref>| {
         for t in &f.card_type_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::CardType, t) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::CardType, t),
+            });
         }
         for e in &f.element_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::Element, e) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::Element, e),
+            });
         }
         for k in &f.keyword_ids {
-            out.push(Ref { from: u(what), target: item(SetupKind::Keyword, k) });
+            out.push(Ref {
+                from: u(what),
+                target: item(SetupKind::Keyword, k),
+            });
         }
     };
     for g in &d.goals {
@@ -932,44 +971,75 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
             | GoalKind::KeepAbove { resource_id, .. }
             | GoalKind::KeepBelow { resource_id, .. }
             | GoalKind::Lead { resource_id, .. } => {
-                out.push(Ref { from: u("goals"), target: item(SetupKind::Resource, resource_id) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: item(SetupKind::Resource, resource_id),
+                });
             }
             GoalKind::Control { zone_id, cards, .. } => {
-                out.push(Ref { from: u("goals"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: Target::Zone(zone_id.clone()),
+                });
                 filter(cards, "goals", out);
             }
             GoalKind::ZoneAtMost { zone_id, .. } => {
-                out.push(Ref { from: u("goals"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("goals"),
+                    target: Target::Zone(zone_id.clone()),
+                });
             }
-            GoalKind::Condition { condition } => condition_refs(condition, &|x| u(&format!("goals, {x}")), out),
+            GoalKind::Condition { condition } => {
+                condition_refs(condition, &|x| u(&format!("goals, {x}")), out)
+            }
         }
     }
     for g in &d.staged {
-        out.push(Ref { from: u("staged goals"), target: item(SetupKind::Resource, &g.resource_id) });
+        out.push(Ref {
+            from: u("staged goals"),
+            target: item(SetupKind::Resource, &g.resource_id),
+        });
     }
     let h = &d.handicap;
     for r in h.start.keys().chain(h.per_turn.keys()) {
-        out.push(Ref { from: u("handicaps"), target: item(SetupKind::Resource, r) });
+        out.push(Ref {
+            from: u("handicaps"),
+            target: item(SetupKind::Resource, r),
+        });
     }
     for e in h.start_pools.keys().chain(h.per_turn_pools.keys()) {
-        out.push(Ref { from: u("handicaps"), target: item(SetupKind::Element, e) });
+        out.push(Ref {
+            from: u("handicaps"),
+            target: item(SetupKind::Element, e),
+        });
     }
     filter(&d.cards.favorite, "favorite cards", out);
     filter(&d.cards.avoid, "avoided cards", out);
     for t in &d.talk {
         match &t.when {
-            TalkTrigger::CardPlayed { cards, .. } | TalkTrigger::CardDestroyed { cards, .. } => filter(cards, "talk lines", out),
+            TalkTrigger::CardPlayed { cards, .. } | TalkTrigger::CardDestroyed { cards, .. } => {
+                filter(cards, "talk lines", out)
+            }
             TalkTrigger::CardMoved { zone_id, cards, .. } => {
-                out.push(Ref { from: u("talk lines"), target: Target::Zone(zone_id.clone()) });
+                out.push(Ref {
+                    from: u("talk lines"),
+                    target: Target::Zone(zone_id.clone()),
+                });
                 filter(cards, "talk lines", out);
             }
             TalkTrigger::StatCrosses { resource_id, .. } => {
-                out.push(Ref { from: u("talk lines"), target: item(SetupKind::Resource, resource_id) });
+                out.push(Ref {
+                    from: u("talk lines"),
+                    target: item(SetupKind::Resource, resource_id),
+                });
             }
             _ => {}
         }
     }
     if let Some(a) = &d.icon_asset_id {
-        out.push(Ref { from: u("portrait"), target: Target::Asset(a.clone()) });
+        out.push(Ref {
+            from: u("portrait"),
+            target: Target::Asset(a.clone()),
+        });
     }
 }

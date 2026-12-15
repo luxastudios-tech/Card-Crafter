@@ -973,9 +973,9 @@
     {
       "id": "cf0de008-0000-4000-8000-000000000003",
       "kind": "template",
-      "name": "Equipment frame",
+      "name": "Artifact frame",
       "data": {
-        "description": "Example template: shows the attack bonus in a badge.",
+        "description": "Example template for Artifacts: shows an Equipment's attack bonus in a badge.",
         "width": 750,
         "height": 1050,
         "cornerRadius": 36,
@@ -1487,8 +1487,9 @@
             "id": "element",
             "label": "Element",
             "kind": "element",
+            "required": false,
             "multiple": true,
-            "help": "Leave empty for a Unit with no element."
+            "help": "Leave empty for a colorless Unit, such as an artifact creature."
           },
           {
             "id": "attack",
@@ -1919,9 +1920,9 @@
     {
       "id": "cf0de006-0000-4000-8000-000000000003",
       "kind": "cardType",
-      "name": "Equipment",
+      "name": "Artifact",
       "data": {
-        "description": "Example card type: attaches to a Unit you control.",
+        "description": "Example card type: a lasting object. Artifacts with the Equipment subtype attach to a Unit you control. (Artifact creatures are Units with the Artifact supertype, so they fight like any Unit.)",
         "color": "#a16207",
         "fields": [
           {
@@ -1937,7 +1938,7 @@
             "label": "Subtypes",
             "kind": "tags",
             "required": false,
-            "help": "Shown after the type, e.g. Spirit. Effects can target cards by these tags."
+            "help": "Shown after the type, e.g. Equipment. Effects can target cards by these tags."
           },
           {
             "id": "art",
@@ -1956,9 +1957,10 @@
             "id": "attack_bonus",
             "label": "Attack bonus",
             "kind": "number",
-            "required": true,
+            "required": false,
             "min": 0,
-            "max": 99
+            "max": 99,
+            "help": "For Equipment: the Attack the Unit it is attached to gets."
           },
           {
             "id": "rarity",
@@ -2553,7 +2555,8 @@
         },
         "startZone": "command",
         "playableFromStart": true,
-        "matchElements": true
+        "matchElements": true,
+        "onlyElementCosts": true
       }
     },
     "stateChecks": [
@@ -2917,6 +2920,9 @@
             ],
             "text": "Attach to a Unit you control. It gets +Attack equal to this card's Attack bonus."
           }
+        ],
+        "subtypes": [
+          "Equipment"
         ]
       }
     },
@@ -4600,6 +4606,9 @@
               }
             ]
           }
+        ],
+        "subtypes": [
+          "Equipment"
         ]
       }
     },
@@ -4662,6 +4671,9 @@
               }
             ]
           }
+        ],
+        "subtypes": [
+          "Equipment"
         ]
       }
     },
@@ -6990,6 +7002,841 @@
         ],
         "rarity": "cf0de001-0000-4000-8000-000000000002",
         "text": "Tap: add 1 Shadow or 1 Arcane to your pool."
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000098",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Aurelia, Dawn Paladin",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 2,
+          "any": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 4,
+        "health": 5,
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "text": "Your other Knights get +1 Attack and +1 Health. At the start of your turn, gain 2 Health.",
+        "supertype": "Legendary",
+        "subtypes": [
+          "Knight"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000071",
+            "name": "Oath of Dawn",
+            "trigger": {
+              "event": "ongoing"
+            },
+            "targets": [
+              {
+                "key": "kin",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Knight",
+                  "excludeSelf": true
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "attack",
+                  "amount": 1
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "health",
+                  "amount": 1
+                }
+              }
+            ]
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000072",
+            "name": "Morning Prayer",
+            "trigger": {
+              "event": "turnStarts",
+              "whose": "self"
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000099",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Sunblade Recruit",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 2,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Swift}.",
+        "subtypes": [
+          "Knight"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000100",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Temple Healer",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 1,
+        "health": 3,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "When played: gain 3 Health.",
+        "subtypes": [
+          "Cleric"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000073",
+            "name": "Mend",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 3,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000101",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Dawnguard Sentinel",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "attack": 2,
+        "health": 5,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "{Guard}.",
+        "subtypes": [
+          "Knight"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000102",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Radiant Charge",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "Your Knights get +2 Attack this turn.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000074",
+            "name": "Radiant Charge",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "targets": [
+              {
+                "key": "allies",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Knight"
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "allies",
+                "params": {
+                  "field": "attack",
+                  "amount": 2,
+                  "duration": {
+                    "type": "endOfTurn"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000103",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Archmage Velira",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000007": 2,
+          "any": 3
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 3,
+        "health": 5,
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "text": "Your other Mages get +1 Attack. Whenever you play a Spell, draw a card.",
+        "supertype": "Legendary",
+        "subtypes": [
+          "Mage"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000075",
+            "name": "Circle of Mages",
+            "trigger": {
+              "event": "ongoing"
+            },
+            "targets": [
+              {
+                "key": "kin",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Mage",
+                  "excludeSelf": true
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "attack",
+                  "amount": 1
+                }
+              }
+            ]
+          },
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000076",
+            "name": "Endless Study",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "mine",
+                "cardTypeId": "cf0de006-0000-4000-8000-000000000002"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000104",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Apprentice Mage",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000007": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 1,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Ranged}.",
+        "subtypes": [
+          "Mage"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000105",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Mana Surge",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000007": 1
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Add 2 Arcane to your pool.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000077",
+            "name": "Mana Surge",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-pool",
+                "target": "controller",
+                "params": {
+                  "element": "cf0de003-0000-4000-8000-000000000007",
+                  "amount": 2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000106",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Runebound Sentinel",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "attack": 2,
+        "health": 4,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Guard}.",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000117",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Beacon of Hope",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000006": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000006"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Gain 4 Health and draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000078",
+            "name": "Beacon of Hope",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 4,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000118",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000002",
+      "name": "Arcane Barrage",
+      "values": {
+        "cost": {
+          "cf0de003-0000-4000-8000-000000000007": 1,
+          "any": 2
+        },
+        "element": [
+          "cf0de003-0000-4000-8000-000000000007"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Deal 2 damage to the enemy player and draw a card.",
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000079",
+            "name": "Arcane Barrage",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000107",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Forgemaster Automaton",
+      "values": {
+        "cost": {
+          "any": 5
+        },
+        "attack": 4,
+        "health": 5,
+        "rarity": "cf0de001-0000-4000-8000-000000000003",
+        "text": "Your other Constructs get +1 Attack and +1 Health.",
+        "supertype": "Legendary Artifact",
+        "subtypes": [
+          "Construct"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000080",
+            "name": "Assembly Line",
+            "trigger": {
+              "event": "ongoing"
+            },
+            "targets": [
+              {
+                "key": "kin",
+                "kind": "card",
+                "filter": {
+                  "zone": "field",
+                  "owner": "self",
+                  "tag": "Construct",
+                  "excludeSelf": true
+                },
+                "count": {
+                  "min": 0,
+                  "max": 20
+                },
+                "chooser": "all"
+              }
+            ],
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "attack",
+                  "amount": 1
+                }
+              },
+              {
+                "do": "effect",
+                "effect": "cardforge.modify-value",
+                "target": "kin",
+                "params": {
+                  "field": "health",
+                  "amount": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000108",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Clockwork Scarab",
+      "values": {
+        "cost": {
+          "any": 1
+        },
+        "attack": 1,
+        "health": 1,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "A tiny machine that never stops.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000109",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Copper Mite",
+      "values": {
+        "cost": {
+          "any": 1
+        },
+        "attack": 1,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Guard}.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000110",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Gearwing Drone",
+      "values": {
+        "cost": {
+          "any": 2
+        },
+        "attack": 1,
+        "health": 2,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000005"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Flying}.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000111",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Scrap Hound",
+      "values": {
+        "cost": {
+          "any": 2
+        },
+        "attack": 2,
+        "health": 1,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000001"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Swift}.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000112",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Cogwork Tinkerer",
+      "values": {
+        "cost": {
+          "any": 2
+        },
+        "attack": 1,
+        "health": 2,
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "When played: draw a card.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000081",
+            "name": "Tinker",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.draw",
+                "target": "controller",
+                "params": {
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000113",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Brass Sentinel",
+      "values": {
+        "cost": {
+          "any": 3
+        },
+        "attack": 1,
+        "health": 5,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000002"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Guard}.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000114",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Sparkcoil Turret",
+      "values": {
+        "cost": {
+          "any": 3
+        },
+        "attack": 2,
+        "health": 3,
+        "keywords": [
+          "cf0de004-0000-4000-8000-000000000003"
+        ],
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "{Ranged}.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000115",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Iron Golem",
+      "values": {
+        "cost": {
+          "any": 4
+        },
+        "attack": 4,
+        "health": 4,
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "Sturdy and simple.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000116",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Steam Colossus",
+      "values": {
+        "cost": {
+          "any": 6
+        },
+        "attack": 6,
+        "health": 6,
+        "rarity": "cf0de001-0000-4000-8000-000000000002",
+        "text": "When played: deal 2 damage to the enemy player.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000082",
+            "name": "Pressure Valve",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.damage",
+                "target": "opponent",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cf0de007-0000-4000-8000-000000000119",
+      "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+      "name": "Mirror Golem",
+      "values": {
+        "cost": {
+          "any": 3
+        },
+        "attack": 3,
+        "health": 2,
+        "rarity": "cf0de001-0000-4000-8000-000000000001",
+        "text": "When played: gain 2 Health.",
+        "supertype": "Artifact",
+        "subtypes": [
+          "Construct"
+        ],
+        "abilities": [
+          {
+            "abilityVersion": 1,
+            "id": "cf0de00b-0000-4000-8000-000000000083",
+            "name": "Polish",
+            "trigger": {
+              "event": "played",
+              "source": {
+                "who": "this"
+              }
+            },
+            "steps": [
+              {
+                "do": "effect",
+                "effect": "cardforge.heal",
+                "target": "controller",
+                "params": {
+                  "amount": 2,
+                  "resource": "cf0de002-0000-4000-8000-000000000002"
+                }
+              }
+            ]
+          }
+        ]
       }
     }
   ]

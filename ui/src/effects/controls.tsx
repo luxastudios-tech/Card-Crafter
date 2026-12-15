@@ -156,6 +156,23 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         disabled={disabled}
         onChange={(v) => set({ faceDown: v === "" ? undefined : v === "down" })}
       />
+      <label>
+        Only the top
+        <input
+          className="narrow"
+          type="number"
+          min={1}
+          max={100}
+          value={value.top ?? ""}
+          disabled={disabled}
+          placeholder="All"
+          aria-label="Only the top cards of the zone"
+          onChange={(e) => {
+            const n = Math.trunc(Number(e.target.value));
+            set({ top: e.target.value === "" || !n || n < 1 ? undefined : Math.min(n, 100) });
+          }}
+        />
+      </label>
       {allowSelf && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
@@ -209,8 +226,8 @@ export function forgetCardOptions() {
   cardCache = null;
 }
 
-/** Where a value comes from: a fixed value, a keyword value, a card's value, X or a count of cards. */
-type ValueMode = "fixed" | "param" | "field" | "x" | "count";
+/** Where a value comes from: a fixed value, a keyword value, a card's value, counters, X or a count of cards. */
+type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -227,6 +244,7 @@ function modeOf(v: unknown): ValueMode {
     if ("$field" in v) return "field";
     if ("$x" in v) return "x";
     if ("$count" in v) return "count";
+    if ("$counters" in v) return "counters";
   }
   return "fixed";
 }
@@ -250,6 +268,17 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         disabled={disabled}
         onChange={(k) => onChange({ $param: k })}
       />
+    );
+  } else if (mode === "counters") {
+    const o = value as { $counters: string; of?: string };
+    input = (
+      <>
+        <Pick label={`${label}: card`} value={o.of ?? "this"} options={scope.cardRefs} disabled={disabled} onChange={(of) => onChange({ ...o, of })} />
+        <label>
+          {label}: counter name
+          <input className="narrow" value={o.$counters} maxLength={40} disabled={disabled} onChange={(e) => onChange({ ...o, $counters: e.target.value })} />
+        </label>
+      </>
     );
   } else if (mode === "field") {
     const o = value as { $field: string; of?: string };
@@ -318,7 +347,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         );
         break;
       case "choice":
-        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: o }))} disabled={disabled} onChange={setStr} />;
+        input = <Pick label={label} value={str} empty={empty} options={(param.options ?? []).map((o) => ({ value: o, label: CHOICE_LABELS[`${param.key}.${o}`] ?? o }))} disabled={disabled} onChange={setStr} />;
         break;
       case "field":
         input = <Pick label={label} value={str} empty={empty} options={numberFieldOptions(snap)} disabled={disabled} onChange={setStr} />;
@@ -384,6 +413,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
               else if (m === "param") onChange({ $param: kwNumber[0]?.key ?? "" });
               else if (m === "x") onChange({ $x: "ability" });
               else if (m === "count") onChange({ $count: { owner: "self" } });
+              else if (m === "counters") onChange({ $counters: "counter", of: "this" });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
@@ -392,6 +422,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
             <option value="field">A card&apos;s value</option>
             {param.kind !== "text" && <option value="x">X</option>}
             {param.kind !== "text" && <option value="count">A number of cards</option>}
+            {param.kind !== "text" && <option value="counters">Counters on a card</option>}
           </select>
         </label>
       )}
@@ -400,6 +431,24 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
 }
 
 /** Generated form for every parameter of an effect. */
+/** Plain words for some built-in effects' choices, by "param.option". */
+const CHOICE_LABELS: Record<string, string> = {
+  "playedBy.you": "Play as yourself",
+  "playedBy.opponent": "Play as your opponent",
+  "playedBy.owner": "Play as its owner",
+  "side.owner": "its owner's",
+  "side.controller": "its controller's",
+  "side.you": "yours (taken by you)",
+  "protection.untargetable": "can't be targeted",
+  "protection.indestructible": "can't be destroyed",
+  "protection.preventDamage": "takes less damage",
+  "from.opponents": "opponents",
+  "from.anyone": "anyone",
+  "when.destroyed": "destroyed",
+  "when.leavesPlay": "leaving play",
+  "when.discarded": "discarded from the hand",
+};
+
 export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {
   const shown = effect.params.filter((p) => !skip.includes(p.key));
   if (shown.length === 0) return null;

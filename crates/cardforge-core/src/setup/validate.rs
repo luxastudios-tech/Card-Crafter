@@ -127,6 +127,7 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             let d: KeywordData = typed(v, "keyword")?;
             text(&d.description, MAX_LONG_TEXT, "the description")?;
             text(&d.reminder_text, MAX_TEXT, "reminder text")?;
+            text(&d.status_group, 40, "a status group")?;
             keyword_params(&d.parameters)?;
             if let Some(dc) = &d.deck_copies {
                 if dc.copies.is_some_and(|c| c > 99) {
@@ -162,6 +163,9 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
         SetupKind::Rarity => {
             let d: RarityData = typed(v, "rarity")?;
             color(&d.color, "rarity color")?;
+            if let Some(a) = &d.icon_asset_id {
+                uuid(a)?;
+            }
             serde_json::to_value(d)
         }
         SetupKind::Template => {
@@ -176,6 +180,18 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
                 if let Some(a) = &l.image_asset_id {
                     uuid(a)?;
                 }
+            }
+            serde_json::to_value(d)
+        }
+        SetupKind::CardSet => {
+            let d: CardSetData = typed(v, "set")?;
+            color(&d.color, "set color")?;
+            text(&d.description, MAX_LONG_TEXT, "the description")?;
+            if d.code.chars().count() > 8 {
+                return Err(bad("a set code can be at most 8 characters"));
+            }
+            if let Some(a) = &d.icon_asset_id {
+                uuid(a)?;
             }
             serde_json::to_value(d)
         }
@@ -754,7 +770,7 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
             }
             _ => Err("expects a list of up to 50 short tags".into()),
         },
-        FieldKind::Image | FieldKind::Rarity => {
+        FieldKind::Image | FieldKind::Rarity | FieldKind::CardSet => {
             if is_id(v) {
                 Ok(())
             } else {
@@ -1160,6 +1176,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         (&t.untapped, "the word for untapped"),
         (&t.face_down, "the word for face down"),
         (&t.face_up, "the word for face up"),
+        (&t.card_set, "the word for a set"),
     ] {
         if w.chars().count() > 24 {
             return Err(bad(format!("{what} can be at most 24 characters")));
@@ -1236,6 +1253,19 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
     packs(&r.packs)?;
+    if r.element_damage.len() > 20 {
+        return Err(bad("a game can have at most 20 element damage rules"));
+    }
+    for d in &r.element_damage {
+        if d.label.trim().is_empty() || d.label.chars().count() > 24 {
+            return Err(bad(
+                "an element damage rule needs a label of 1 to 24 characters",
+            ));
+        }
+        if !(0..=1000).contains(&d.amount) {
+            return Err(bad("an element damage amount must be between 0 and 1000"));
+        }
+    }
     Ok(())
 }
 
@@ -1297,6 +1327,9 @@ fn packs(p: &PackRules) -> CoreResult<()> {
             return Err(bad(format!(
                 "{what}: a pack can choose from at most {MAX_PACK_POOL} cards"
             )));
+        }
+        if let Some(s) = &pack.set_id {
+            uuid(s)?;
         }
         if pack.rarity_weights.values().any(|w| *w > 1000) {
             return Err(bad(format!("{what}: a rarity weight is 0 to 1000")));

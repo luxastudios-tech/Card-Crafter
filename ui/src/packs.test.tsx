@@ -30,6 +30,7 @@ const cards = demoCards();
 let stored: SetupSnapshot;
 
 beforeEach(() => {
+  localStorage.clear();
   Object.values(mockApi).forEach((f) => f.mockReset());
   stored = demoSnapshot();
   mockApi.getAppInfo.mockResolvedValue(info);
@@ -71,6 +72,7 @@ describe("card packs (studio)", () => {
     // Game setup shows the same switch, already on.
     go("#/setup");
     await user.click(await screen.findByRole("tab", { name: /Rules/ }));
+    await user.click(screen.getByRole("button", { name: /Deck building/ }));
     const same = await screen.findByRole("checkbox", { name: "Use card packs to unlock cards" });
     expect(same).toBeChecked();
   });

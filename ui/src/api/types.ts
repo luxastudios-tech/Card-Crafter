@@ -209,7 +209,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -237,7 +237,8 @@ export type FieldKind =
   | "requirements"
   | "elementCost"
   | "abilities"
-  | "xValue";
+  | "xValue"
+  | "cardSet";
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
@@ -437,6 +438,8 @@ export interface KeywordData {
   playFace?: PlayFace | null;
   /** Cards with this keyword may have this many copies in a deck, whatever the deck rules say. */
   deckCopies?: DeckCopies | null;
+  /** Statuses: keywords in the same group replace each other when an effect gives one. */
+  statusGroup?: string;
 }
 
 export type KeywordParamKind = "number" | "text" | "choice" | "element" | "resource" | "cardType";
@@ -472,6 +475,7 @@ export type Trigger =
   | { event: "turnEnds"; whose?: Owner }
   | { event: "phaseStarts"; phase: string; whose?: Owner }
   | { event: "valueChanged"; field: string; source?: SourceFilter }
+  | { event: "counterChanged"; name?: string; added?: boolean; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
@@ -490,6 +494,10 @@ export interface CardFilter {
   faceDown?: boolean;
   /** "Only if": each card must also meet this; "candidate" names the card, "this" the ability's card. */
   condition?: Condition;
+  /** Only the top N cards of the zone. */
+  top?: number;
+  /** Leave out cards chosen for these earlier target groups. */
+  exclude?: string[];
 }
 
 export interface TargetSpec {
@@ -500,6 +508,8 @@ export interface TargetSpec {
   count?: { min: number; max: number };
   chooser?: "controller" | "opponent" | "random" | "all";
   prompt?: string;
+  /** The chooser sees the cards offered, even in a deck or another hidden zone. */
+  see?: boolean;
 }
 
 export type Step =
@@ -550,6 +560,8 @@ export interface Ability {
   /** Tap this card once the ability has resolved. */
   tapAfter?: boolean;
   text?: string;
+  /** How often it may be used or trigger. */
+  limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
 }
 
 export type Owner = "self" | "opponent" | "any";
@@ -576,6 +588,7 @@ export type Condition =
   | { type: "turnOf"; owner: Owner }
   | { type: "phaseIs"; phase: string }
   | { type: "cardState"; subject?: string; state: "tapped" | "faceDown"; value?: boolean }
+  | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
   | { type: "placeOn"; filter: CardFilter }
@@ -588,6 +601,18 @@ export interface RequirementData {
 
 export interface RarityData {
   color: string;
+  /** Uploaded icon; rarity symbols that use it draw its silhouette in the rarity color. */
+  iconAssetId?: string | null;
+}
+
+/** A set of cards released together, with its own symbol and packs. */
+export interface CardSetData {
+  description?: string;
+  /** Short code shown when the set has no symbol. */
+  code?: string;
+  color: string;
+  /** The set symbol. */
+  iconAssetId?: string | null;
 }
 
 export type ZoneRole = "deck" | "hand" | "play" | "discard" | "other";
@@ -651,6 +676,8 @@ export interface GameTerms {
   untapped?: string;
   faceDown?: string;
   faceUp?: string;
+  /** What the game calls a set of cards. */
+  cardSet?: string;
 }
 
 export interface GameRules {
@@ -675,6 +702,15 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** What element interaction labels do to damage (weakness, resistance). */
+  elementDamage?: ElementDamage[];
+}
+
+export interface ElementDamage {
+  label: string;
+  change: "multiply" | "add" | "subtract" | "prevent";
+  /** Percent for multiply (200 doubles), amount for add and subtract. */
+  amount: number;
 }
 
 /** "unlock": one pull unlocks a card for good; "copies": each pull is one copy. */
@@ -711,6 +747,8 @@ export interface CardPack {
   /** Rarity id -> relative weight; missing rarities weigh 10. */
   rarityWeights?: Record<string, number>;
   noDuplicates?: boolean;
+  /** Draw from every card of this set instead of `cards`. */
+  setId?: string | null;
   look: PackLook;
 }
 
@@ -853,6 +891,8 @@ export interface SetupSnapshot {
   visualEffects: SetupItem<VisualEffectData>[];
   /** Computer opponents made in the AI Opponents section. */
   aiOpponents: SetupItem<AiOpponentData>[];
+  /** Sets of cards released together. */
+  cardSets: SetupItem<CardSetData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -899,6 +939,14 @@ export interface DemoUpdateCheck {
   installedVersion?: string;
   appVersion: string;
   changes: number;
+}
+
+/** What "Keep demo content" made the project's own. */
+export interface DemoPromoteReport {
+  items: number;
+  cards: number;
+  decks: number;
+  rules: boolean;
 }
 
 export interface DemoRemovalReport {
@@ -968,6 +1016,8 @@ export interface CardQuery {
   cardTypeIds?: string[];
   elementIds?: string[];
   rarityIds?: string[];
+  /** Cards in any of these sets. */
+  setIds?: string[];
   keywordIds?: string[];
   fieldFilters?: FieldFilter[];
   ids?: string[];
@@ -1023,7 +1073,7 @@ export type Paint =
 /** Most colors a fill can blend or split. */
 export const MAX_PAINT_COLORS = 5;
 
-export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost";
+export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost" | "setSymbol";
 export type Align = "start" | "center" | "end";
 
 export interface FontStyle {
@@ -1110,6 +1160,8 @@ export interface Component {
   field: string | null;
   /** Cost: repeat the symbol per point, or one symbol with the number; missing = auto. */
   costStyle?: CostStyle;
+  /** Shapes: draw the card's rarity icon (its silhouette in the fill) when the rarity has one; the shape is the fallback. */
+  rarityIcon?: boolean;
 }
 
 export interface TemplateData {
@@ -1259,7 +1311,7 @@ export interface MatchZoneView {
   cards: MatchCardView[] | null;
 }
 export type OptionView =
-  | { type: "card"; instance: number; cardId: string | null; name: string | null }
+  | { type: "card"; instance: number; cardId: string | null; name: string | null; zone?: { zone: string; owner: number | null } }
   | { type: "player"; player: number }
   | { type: "label"; index: number; label: string };
 export interface MatchChoiceView {
@@ -1317,6 +1369,8 @@ export interface MatchView {
   log: MatchLogLine[];
   /** Accepted commands so far; sent back with each command. */
   version: number;
+  /** Cards outside a hand the rules let their controller try to play (a leader in its starting zone). */
+  playableOutsideHand?: number[];
   actions?: MatchActions;
   /** How cards are drawn; `left`: what the active player may still draw themselves now. */
   draw?: { mode: DrawMode; limit: number; left: number };
@@ -1502,6 +1556,8 @@ export interface AddonConflict {
   message: string;
   choices: NameChoice[];
   default: NameChoice;
+  /** The project's item is untouched demo content; replacing it needs no confirmation. */
+  demo?: boolean;
 }
 
 export interface ChainStep {
@@ -1516,6 +1572,8 @@ export interface InstallPlan {
   report: AddonReport;
   conflicts: AddonConflict[];
   rulesConflict: boolean;
+  /** The project's rules are untouched demo rules. */
+  rulesDemo?: boolean;
   blockers: string[];
   /** Dependencies installed first from the addon library, in order. */
   chain: ChainStep[];
@@ -1555,6 +1613,8 @@ export interface InstallReport {
   effectsAdded: string[];
   effectsKept: string[];
   cardsAdded: number;
+  /** Untouched demo cards that took the addon's version. */
+  cardsReplaced?: number;
   cardsSkipped: string[];
   rules: string;
   warnings: string[];

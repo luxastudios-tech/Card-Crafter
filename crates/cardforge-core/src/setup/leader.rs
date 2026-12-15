@@ -124,7 +124,8 @@ fn check(s: &LeaderStats) -> Result<(), String> {
         return Err("leader stats: too many resources".into());
     }
     for (id, r) in &s.resources {
-        validate::uuid(id).map_err(|_| "leader stats name a resource that is not valid".to_string())?;
+        validate::uuid(id)
+            .map_err(|_| "leader stats name a resource that is not valid".to_string())?;
         for v in [r.starting, r.per_turn, r.max].into_iter().flatten() {
             if v.abs() > MAX_AMOUNT {
                 return Err("leader stats: an amount is too large".into());
@@ -169,7 +170,10 @@ fn deck_rule(d: &DeckRule) -> Result<(), String> {
         ));
     }
     if d.min.is_none() && d.max.is_none() {
-        return Err(format!("leader deck rule \"{}\" needs a minimum or a maximum", d.name));
+        return Err(format!(
+            "leader deck rule \"{}\" needs a minimum or a maximum",
+            d.name
+        ));
     }
     if let (Some(a), Some(b)) = (d.min, d.max) {
         if b < a {
@@ -185,7 +189,10 @@ fn deck_rule(d: &DeckRule) -> Result<(), String> {
         .flatten()
     {
         if id.is_empty() {
-            return Err(format!("leader deck rule \"{}\": choose what it counts", d.name));
+            return Err(format!(
+                "leader deck rule \"{}\": choose what it counts",
+                d.name
+            ));
         }
         validate::uuid(id).map_err(|_| format!("leader deck rule \"{}\" is not valid", d.name))?;
     }

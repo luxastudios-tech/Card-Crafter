@@ -25,14 +25,17 @@ pub enum SetupKind {
     Template,
     VisualEffect,
     AiOpponent,
+    /// A set of cards released together (with its own symbol and packs).
+    CardSet,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 9] = [
+    pub const ALL: [SetupKind; 10] = [
         SetupKind::Template,
         SetupKind::Rarity,
+        SetupKind::CardSet,
         SetupKind::Resource,
         SetupKind::Element,
         SetupKind::Keyword,
@@ -53,6 +56,7 @@ impl SetupKind {
             SetupKind::Template => "templates",
             SetupKind::VisualEffect => "visual_effects",
             SetupKind::AiOpponent => "ai_opponents",
+            SetupKind::CardSet => "card_sets",
         }
     }
 
@@ -68,6 +72,7 @@ impl SetupKind {
             SetupKind::Template => "template",
             SetupKind::VisualEffect => "visual effect",
             SetupKind::AiOpponent => "computer opponent",
+            SetupKind::CardSet => "set",
         }
     }
 }
@@ -193,6 +198,8 @@ pub enum FieldKind {
     /// player, or counted from the board, a resource or a pool. Number
     /// fields and cost amounts can be "X".
     XValue,
+    /// The set the card belongs to (a card set id).
+    CardSet,
 }
 
 /// Key of the generic ("any element") amount in an element cost.
@@ -370,6 +377,10 @@ pub struct KeywordData {
     /// Rats".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck_copies: Option<DeckCopies>,
+    /// Statuses: keywords in the same group replace each other when an
+    /// effect gives one ("asleep" and "confused" can't both apply).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub status_group: String,
 }
 
 /// A keyword's copy limit for decks, replacing every other copy limit for
@@ -501,6 +512,15 @@ pub enum Condition {
     PhaseIs {
         phase: String,
     },
+    /// How many named counters a card has.
+    Counters {
+        #[serde(default = "this_ref")]
+        subject: String,
+        name: String,
+        #[serde(default)]
+        comparison: Comparison,
+        count: i64,
+    },
     /// A card is tapped or face down (or, with `value: false`, is not).
     CardState {
         #[serde(default = "this_ref")]
@@ -560,6 +580,31 @@ fn trigger_ref() -> String {
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct RarityData {
     pub color: String,
+    /// An uploaded icon. Rarity symbols on cards that ask for it draw the
+    /// icon's silhouette, filled in one solid color (the rarity's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
+}
+
+// ---------------------------------------------------------------- card sets
+
+/// A set of cards the creator releases together. Cards join a set through a
+/// set field on their card type; a card pack can draw from every card of one
+/// set. What a set is called ("Set", "Expansion"…) is a game term.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardSetData {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Short code shown when the set has no symbol ("S1", "CORE").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub code: String,
+    /// `#rrggbb`: the symbol's color when it has no picture, and the set's
+    /// badge color in lists.
+    pub color: String,
+    /// The set symbol: an uploaded icon drawn on cards of the set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
 }
 
 // ---------------------------------------------------------------- game rules
@@ -594,6 +639,34 @@ pub struct GameRules {
     /// unlock cards, and build decks only from cards they have.
     #[serde(skip_serializing_if = "PackRules::is_default")]
     pub packs: PackRules,
+    /// What element interaction labels do to damage: when a card's ability
+    /// damages a card, each label between the source's elements and the
+    /// damaged card's elements changes the amount (weakness, resistance).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub element_damage: Vec<ElementDamage>,
+}
+
+/// One element interaction label's effect on damage.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ElementDamage {
+    /// The interaction label ("weak", "strong", "immune"...), any case.
+    pub label: String,
+    pub change: DamageChange,
+    /// Percent for `multiply` (200 doubles, 50 halves, rounded down), or
+    /// the amount for `add` and `subtract`.
+    #[serde(default)]
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DamageChange {
+    Multiply,
+    Add,
+    Subtract,
+    /// No damage at all.
+    Prevent,
 }
 
 /// Card packs. Off by default; a game that turns them on decides which
@@ -689,6 +762,10 @@ pub struct CardPack {
     /// A pack never holds the same card twice.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_duplicates: bool,
+    /// Draw from every card of this set (a card set id) instead of `cards`,
+    /// so cards added to the set later are in the pack too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_id: Option<String>,
     pub look: PackLook,
 }
 
@@ -705,6 +782,7 @@ impl Default for CardPack {
             cards: vec![],
             rarity_weights: BTreeMap::new(),
             no_duplicates: false,
+            set_id: None,
             look: PackLook::default(),
         }
     }
@@ -775,6 +853,9 @@ pub struct GameTerms {
     pub face_down: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub face_up: String,
+    /// What the game calls a set of cards ("Set", "Expansion", "Series").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub card_set: String,
 }
 
 impl GameTerms {
@@ -805,6 +886,10 @@ impl GameTerms {
 
     pub fn face_up(&self) -> &str {
         Self::pick(&self.face_up, "Face up")
+    }
+
+    pub fn card_set(&self) -> &str {
+        Self::pick(&self.card_set, "Set")
     }
 }
 
@@ -1348,6 +1433,7 @@ impl Default for GameRules {
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),
             packs: PackRules::default(),
+            element_damage: vec![],
         }
     }
 }
@@ -1624,6 +1710,8 @@ impl Speed {
     }
 }
 
+// The condition variant holds a whole condition tree; win rules are few.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WinCondition {
@@ -1926,6 +2014,10 @@ pub enum ComponentKind {
     Keywords,
     /// The card's cost, one entry per resource.
     Cost,
+    /// The symbol of the card's set (its icon, or its code). With a fill the
+    /// icon is drawn as a silhouette in that color (for example the card's
+    /// rarity color).
+    SetSymbol,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -2137,6 +2229,10 @@ pub struct Component {
     /// the number in it).
     #[serde(skip_serializing_if = "CostStyle::is_auto")]
     pub cost_style: CostStyle,
+    /// Shapes: when the card's rarity has an icon, draw that icon's
+    /// silhouette instead of the shape (the shape is the fallback).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rarity_icon: bool,
 }
 
 /// How a cost component draws an amount such as 3 Fire.
@@ -2191,6 +2287,7 @@ impl Default for Component {
             crop: Crop::default(),
             field: None,
             cost_style: CostStyle::Auto,
+            rarity_icon: false,
         }
     }
 }

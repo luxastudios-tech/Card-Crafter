@@ -1432,7 +1432,10 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
             "Air demo deck",
             "Shadow demo deck",
             "Dawnstorm Crusade",
-            "Veilborn Covenant"
+            "Veilborn Covenant",
+            "Light demo deck",
+            "Arcane demo deck",
+            "Artifact demo deck"
         ]
     );
     for d in &decks {
@@ -1449,9 +1452,12 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
             d.name
         );
         let leader = d.leader_id.as_ref().expect("every demo deck has a leader");
-        assert_eq!(
-            def.cards[leader].values.get("supertype"),
-            Some(&json!("Legendary")),
+        let supertype = def.cards[leader]
+            .values
+            .get("supertype")
+            .and_then(|v| v.as_str());
+        assert!(
+            supertype.is_some_and(|s| s.split(' ').any(|w| w == "Legendary")),
             "{} is led by a Legendary",
             d.name
         );
@@ -1461,6 +1467,18 @@ fn demo_decks_are_complete_and_each_is_led_by_a_legendary() {
         s.leaders = vec![Some(leader.clone()), decks[0].leader_id.clone()];
         let g = Game::new(Arc::new(def.clone()), s).unwrap();
         assert_eq!(zone(&g, "command", 0).cards.len(), 1, "{}", d.name);
+        // The leader can be played from there: each player's view says so
+        // for their own leader only.
+        let mine = zone(&g, "command", 0).cards[0];
+        let theirs = zone(&g, "command", 1).cards[0];
+        assert_eq!(
+            g.view(Viewer::Player(0)).unwrap().playable_outside_hand,
+            vec![mine]
+        );
+        assert_eq!(
+            g.view(Viewer::Player(1)).unwrap().playable_outside_hand,
+            vec![theirs]
+        );
     }
 }
 
@@ -2088,7 +2106,12 @@ fn set_leader_stats(f: &Fixture, card: &str, stats: serde_json::Value) -> Result
     values.insert("$leader".into(), stats);
     cards::save(
         &f.project,
-        cards::CardInput::values_only(Some(c.id.clone()), c.card_type_id.clone(), c.name.clone(), values),
+        cards::CardInput::values_only(
+            Some(c.id.clone()),
+            c.card_type_id.clone(),
+            c.name.clone(),
+            values,
+        ),
     )
     .map(|_| ())
     .map_err(|e| e.to_string())

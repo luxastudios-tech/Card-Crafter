@@ -12,6 +12,7 @@ export const CONTENT_LABELS: Record<string, string> = {
   templates: "Templates",
   visualEffects: "Visual effects",
   aiOpponents: "Computer opponents",
+  cardSets: "Sets",
   assets: "Images and fonts",
   effects: "Custom effects",
   cards: "Sample cards",
@@ -123,6 +124,11 @@ export function InstallSummary({ report }: { report: InstallReport }) {
       {report.cardsAdded > 0 && (
         <li>
           <strong>Sample cards:</strong> {report.cardsAdded}
+        </li>
+      )}
+      {(report.cardsReplaced ?? 0) > 0 && (
+        <li>
+          <strong>Demo cards replaced by the addon&apos;s version:</strong> {report.cardsReplaced}
         </li>
       )}
       <Line label="Cards skipped" items={report.cardsSkipped} />

@@ -46,6 +46,11 @@ pub(crate) struct PlayArgs<'a> {
     pub pool_payment: Option<&'a BTreeMap<String, i64>>,
     /// X, for cards whose X the player chooses.
     pub x: Option<i64>,
+    /// An ability plays the card: it may come from any zone and anyone's
+    /// control, at any time, ignoring plays-per-turn limits.
+    pub by_effect: bool,
+    /// With `by_effect`: skip summoning requirements and costs.
+    pub free: bool,
 }
 
 impl Runner<'_> {
@@ -61,17 +66,25 @@ impl Runner<'_> {
             .get(&id)
             .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?
             .clone();
-        if inst.controller != player {
+        if inst.controller != player && !args.by_effect {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
-        if let Some(card) = self.def.cards.get(&inst.card_id) {
+        if args.by_effect {
+            // Abilities play cards while they resolve, outside the normal timing.
+        } else if let Some(card) = self.def.cards.get(&inst.card_id) {
             self.check_timing(player, self.card_speed(card))?;
         } else {
             self.check_timing(player, Default::default())?;
         }
         let hand = self.zone_index(&self.def.hand_zone, Some(player));
-        if Some(inst.zone) != hand
+        let in_play = self.is_play_zone(inst.zone);
+        if args.by_effect && self.is_play_zone(inst.zone) {
+            return Err(EngineError::Invalid("it is already in play".into()));
+        }
+        if !args.by_effect
+            && Some(inst.zone) != hand
             && super::leader_playable_from_start(self.def, &self.s, player) != Some(id)
+            && (in_play || inst.attached_to.is_some() || values::playable_here(&inst).is_none())
         {
             return Err(EngineError::Invalid(format!(
                 "only cards in your {} can be played",
@@ -137,6 +150,7 @@ impl Runner<'_> {
             .card_types
             .get(&card.card_type_id)
             .and_then(|(_, t)| t.restrictions.max_plays_per_turn)
+            .filter(|_| !args.by_effect)
         {
             let played = self.s.players[player]
                 .plays_this_turn
@@ -187,7 +201,8 @@ impl Runner<'_> {
         };
         let mut payments = BTreeMap::new();
         let mut notes = vec![];
-        for rid in self.def.requirement_ids(card) {
+        let free = args.by_effect && args.free;
+        for rid in self.def.requirement_ids(card).into_iter().filter(|_| !free) {
             let Some((name, req)) = self.def.requirements.get(&rid) else {
                 reasons.push("one of its summoning requirements no longer exists".into());
                 continue;
@@ -210,6 +225,7 @@ impl Runner<'_> {
             planned_resources: &payments,
         };
         let elements = match self.plan_elements(&cost, &method, &input) {
+            _ if free => ElementPlan::default(),
             Ok(p) => p,
             Err(f) => {
                 reasons.push(format!("element cost: {}", f.join("; ")));
@@ -280,6 +296,14 @@ impl Runner<'_> {
                 *self.s.players[player].plays_this_turn.entry(t).or_insert(0) += 1;
             }
         }
+        // Played from another zone through an effect that says where it
+        // goes afterwards (read before the move clears its changes).
+        let playable_after = self
+            .s
+            .instances
+            .get(&id)
+            .and_then(values::playable_here)
+            .flatten();
         self.move_card_as(
             id,
             plan.zone_index,
@@ -325,7 +349,7 @@ impl Runner<'_> {
             .as_ref()
             .and_then(|c| self.def.cards.get(c))
             .and_then(|c| self.def.after_play(c));
-        if let Some(zone) = after {
+        if let Some(zone) = playable_after.or(after) {
             // Resolves after the card's "when played" abilities, which are
             // put on the stack above it.
             let entry = StackEntry {
@@ -346,6 +370,7 @@ impl Runner<'_> {
                     steps: vec![],
                     tap_after: false,
                     text: String::new(),
+                    limit: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),
@@ -357,6 +382,57 @@ impl Runner<'_> {
                 answered: false,
             };
             self.s.stack.push(entry);
+        }
+    }
+
+    /// An ability plays a card for `player` (see `cardforge.play-card`):
+    /// from any zone, taken under that player's control, and played as if
+    /// they played it, so "when played" abilities trigger for them.
+    pub(crate) fn play_by_effect(
+        &mut self,
+        player: usize,
+        id: InstanceId,
+        zone: Option<&str>,
+        pay: bool,
+    ) {
+        let args = PlayArgs {
+            zone,
+            by_effect: true,
+            free: !pay,
+            ..Default::default()
+        };
+        let name = self
+            .s
+            .instances
+            .get(&id)
+            .map(|i| self.def.card_name(&i.card_id))
+            .unwrap_or_default();
+        match self.plan_play(player, id, args) {
+            Ok(plan) => {
+                if self
+                    .s
+                    .instances
+                    .get(&id)
+                    .is_some_and(|i| i.attached_to.is_some())
+                {
+                    self.detach(id);
+                }
+                if let Some(i) = self.s.instances.get_mut(&id) {
+                    i.controller = player;
+                }
+                let face_down = matches!(
+                    values::play_face(self.def, &self.s.instances[&id]),
+                    crate::setup::model::PlayFace::Down
+                );
+                self.execute_play(player, id, plan, face_down);
+            }
+            Err(EngineError::PlayRefused(reasons)) => {
+                self.note(format!(
+                    "{name} could not be played: {}.",
+                    reasons.join("; ")
+                ));
+            }
+            Err(e) => self.note(format!("{name} could not be played: {e}.")),
         }
     }
 }

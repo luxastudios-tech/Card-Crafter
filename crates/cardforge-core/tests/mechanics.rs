@@ -1850,3 +1850,180 @@ fn keywords_can_lift_the_deck_copy_limit() {
         .to_string();
     assert!(err.contains("no number value"));
 }
+
+/// Player 0's spell: takes a random card from the opponent's hand and plays it.
+fn pickpocket(w: &World, played_by: &str) -> String {
+    w.card(
+        &w.spell,
+        &format!("Pickpocket {played_by}"),
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "steal",
+            "name": "Steal",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "loot", "filter": {"owner": "opponent", "zone": "hand"}, "chooser": "random"}],
+            "steps": [{"do": "effect", "effect": "cardforge.play-card", "params": {"playedBy": played_by}, "target": "loot"}]
+        }]}),
+    )
+}
+
+#[test]
+fn stolen_spells_are_played_as_yourself_or_your_opponent() {
+    let w = World::new();
+    let burn = w.card(
+        &w.spell,
+        "Burn",
+        json!({"cost": {&w.mana: 4}, "abilities": [{
+            "id": "burn",
+            "name": "Burn",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "params": {"resource": w.life, "amount": 3, "mode": "subtract"}, "target": "opponent"}]
+        }]}),
+    );
+    for (by, burned, player) in [("you", 1, 0), ("opponent", 0, 1)] {
+        let steal = pickpocket(&w, by);
+        let mut g = w.game(&[(&steal, 1)], &[(&burn, 1)]);
+        let b = fetch(&mut g, 1, &burn, "hand");
+        let s = fetch(&mut g, 0, &steal, "hand");
+        g.apply(0, Command::play(s, None)).unwrap();
+        assert!(g.state().stack.is_empty(), "{by}: {:?}", notes(&g));
+        assert_eq!(
+            res(&g, burned, &w.life),
+            17,
+            "{by}: the stolen spell's ability ran for its new player"
+        );
+        assert_eq!(res(&g, 1 - burned, &w.life), 20, "{by}");
+        assert_eq!(res(&g, 1, &w.mana), 10, "{by}: played for free");
+        let played_by = g.state().log.iter().find_map(|e| match &e.event {
+            Event::CardPlayed {
+                instance: Some(i),
+                player,
+                ..
+            } if *i == b => Some(*player),
+            _ => None,
+        });
+        assert_eq!(played_by, Some(player), "{by}");
+        // Afterwards it goes to its owner's discard, and is theirs again.
+        assert_eq!(zone_of(&g, b), "grave");
+        assert_eq!(g.state().zones[g.state().instances[&b].zone].owner, Some(1));
+        assert_eq!(g.state().instances[&b].controller, 1);
+    }
+}
+
+#[test]
+fn played_by_an_ability_with_costs_or_taken_into_your_hand() {
+    let w = World::new();
+    let grunt = w.card(
+        &w.unit,
+        "Grunt",
+        json!({"health": 2, "cost": {&w.mana: 12}}),
+    );
+    let rat = w.card(&w.unit, "Rat", json!({"health": 1, "cost": {&w.mana: 3}}));
+    // With "pay its costs" on, a card the player cannot afford is not played.
+    let costly = w.card(
+        &w.spell,
+        "Fair Trade",
+        json!({"abilities": [{
+            "id": "t",
+            "name": "Trade",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "loot", "filter": {"owner": "opponent", "zone": "hand"}, "chooser": "random"}],
+            "steps": [{"do": "effect", "effect": "cardforge.play-card", "params": {"payCosts": true}, "target": "loot"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&costly, 2)], &[(&grunt, 1), (&rat, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "hand");
+    let c = fetch(&mut g, 0, &costly, "hand");
+    g.apply(0, Command::play(c, None)).unwrap();
+    assert_eq!(zone_of(&g, gr), "hand");
+    assert!(
+        notes(&g)
+            .iter()
+            .any(|n| n.starts_with("Grunt could not be played")),
+        "{:?}",
+        notes(&g)
+    );
+    // An affordable one is played to the stealer's side and paid by them.
+    g.apply(
+        1,
+        Command::MoveCard {
+            instance: gr,
+            zone: "deck".into(),
+            owner: None,
+            position: Position::Top,
+        },
+    )
+    .unwrap();
+    let r = fetch(&mut g, 1, &rat, "hand");
+    let c2 = fetch(&mut g, 0, &costly, "hand");
+    g.apply(0, Command::play(c2, None)).unwrap();
+    assert_eq!(zone_of(&g, r), "field");
+    assert_eq!(g.state().zones[g.state().instances[&r].zone].owner, Some(0));
+    assert_eq!(g.state().instances[&r].controller, 0);
+    assert_eq!(res(&g, 0, &w.mana), 7);
+
+    // "Move" to your own hand: the card is yours to play later.
+    let grab = w.card(
+        &w.spell,
+        "Grab",
+        json!({"abilities": [{
+            "id": "g",
+            "name": "Grab",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "loot", "filter": {"owner": "opponent", "zone": "hand"}, "chooser": "random"}],
+            "steps": [{"do": "effect", "effect": "cardforge.move", "params": {"to": "hand", "side": "you"}, "target": "loot"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&grab, 1)], &[(&rat, 1)]);
+    let r = fetch(&mut g, 1, &rat, "hand");
+    let gb = fetch(&mut g, 0, &grab, "hand");
+    g.apply(0, Command::play(gb, None)).unwrap();
+    assert_eq!(g.state().zones[g.state().instances[&r].zone].owner, Some(0));
+    assert_eq!(g.state().instances[&r].controller, 0);
+    let mine = g.view(Viewer::Player(0)).unwrap();
+    assert!(
+        mine.actions.unwrap().play.iter().any(|p| p.instance == r),
+        "the taken card can be played"
+    );
+    g.apply(0, Command::play(r, None)).unwrap();
+    assert_eq!(zone_of(&g, r), "field");
+}
+
+#[test]
+fn choice_options_say_which_zone_a_card_is_in() {
+    let w = World::new();
+    let pick = w.card(
+        &w.spell,
+        "Peek",
+        json!({"abilities": [{
+            "id": "p",
+            "name": "Peek",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "loot", "filter": {"owner": "opponent", "zone": "hand"}}],
+            "steps": [{"do": "effect", "effect": "cardforge.play-card", "target": "loot"}]
+        }]}),
+    );
+    let rat = w.card(&w.unit, "Rat", json!({"health": 1}));
+    let mut g = w.game(&[(&pick, 1)], &[(&rat, 2)]);
+    fetch(&mut g, 1, &rat, "hand");
+    fetch(&mut g, 1, &rat, "hand");
+    let p = fetch(&mut g, 0, &pick, "hand");
+    g.apply(0, Command::play(p, None)).unwrap();
+    let v = g.view(Viewer::Player(0)).unwrap();
+    let options = v.choice.expect("a choice").options;
+    assert_eq!(options.len(), 2);
+    for o in options {
+        match o {
+            view::OptionView::Card { card_id, zone, .. } => {
+                assert_eq!(card_id, None, "the opponent's hand stays hidden");
+                assert_eq!(
+                    zone,
+                    Some(ZoneRef {
+                        zone: "hand".into(),
+                        owner: Some(1)
+                    })
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}

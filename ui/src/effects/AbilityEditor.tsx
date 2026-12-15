@@ -52,6 +52,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "turnEnds", label: "At the end of a turn" },
   { value: "phaseStarts", label: "At the start of a phase" },
   { value: "valueChanged", label: "When a card's value changes" },
+  { value: "counterChanged", label: "When counters on a card change" },
   { value: "resourceChanged", label: "When a resource changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
@@ -75,6 +76,8 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
       return { event, phase: snap.rules.phases[0]?.id ?? "", whose: "self" };
     case "valueChanged":
       return { event, field: numberFieldOptions(snap)[0]?.value ?? "", source: { who: "this" } };
+    case "counterChanged":
+      return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
     case "activated":
@@ -147,6 +150,28 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       extra = (
         <>
           <Pick label="Value" value={value.field} options={numberFieldOptions(snap)} disabled={disabled} onChange={(field) => onChange({ ...value, field })} />
+          <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
+        </>
+      );
+      break;
+    case "counterChanged":
+      extra = (
+        <>
+          <label>
+            Counter name
+            <input className="narrow" value={value.name ?? ""} maxLength={40} placeholder="Any counter" disabled={disabled} onChange={(e) => onChange({ ...value, name: e.target.value || undefined })} />
+          </label>
+          <Pick
+            label="Change"
+            value={value.added === undefined ? "" : value.added ? "added" : "removed"}
+            empty="Added or removed"
+            options={[
+              { value: "added", label: "Put on" },
+              { value: "removed", label: "Removed" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...value, added: v === "" ? undefined : v === "added" })}
+          />
           <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
         </>
       );
@@ -240,6 +265,24 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
             <>
               <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} onChange={(filter) => set(i, { ...t, filter })} />
               <OnlyIfEditor value={t} earlier={value.slice(0, i)} snap={snap} ctx={ctx} disabled={disabled} onChange={(next) => set(i, next)} />
+              {value.slice(0, i).some((x) => x.kind !== "player") && (
+                <Pick
+                  label="Leave out cards chosen for"
+                  value={t.filter?.exclude?.[0] ?? ""}
+                  empty="Nothing"
+                  options={value
+                    .slice(0, i)
+                    .filter((x) => x.kind !== "player")
+                    .map((x) => ({ value: x.key, label: `Target "${x.key}"` }))}
+                  disabled={disabled}
+                  onChange={(k) => {
+                    const filter = { ...(t.filter ?? {}) };
+                    if (k) filter.exclude = [k];
+                    else delete filter.exclude;
+                    set(i, { ...t, filter });
+                  }}
+                />
+              )}
               {t.chooser !== "all" && !ongoing && (
                 <div className="row wrap">
                   <Num label="At least" value={t.count?.min ?? 1} min={0} max={20} disabled={disabled} onChange={(min) => set(i, { ...t, count: { min, max: Math.max(min, t.count?.max ?? 1) } })} />
@@ -247,6 +290,12 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
                 </div>
               )}
             </>
+          )}
+          {t.kind !== "player" && t.chooser !== "all" && t.chooser !== "random" && !ongoing && (
+            <label className="check">
+              <input type="checkbox" checked={!!t.see} disabled={disabled} onChange={(e) => set(i, { ...t, see: e.target.checked || undefined })} />
+              The player choosing sees the cards (searching a deck, looking at the top cards)
+            </label>
           )}
           {t.chooser !== "all" && t.chooser !== "random" && !ongoing && (
             <label>
@@ -413,7 +462,9 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
                   const summonLike = step.effect === "cardforge.summon" || step.effect === "cardforge.move";
                   const hand = scope.snap.rules.zones.find((z) => z.role === "hand")?.id;
                   const key = scope.addTarget(
-                    summonLike
+                    step.effect === "cardforge.play-card"
+                      ? { kind: "card", filter: { owner: "opponent", ...(hand ? { zone: hand } : {}) }, count: { min: 1, max: 1 }, chooser: "controller" }
+                      : summonLike
                       ? { kind: "card", filter: { owner: "self", ...(hand ? { zone: hand } : {}) }, count: { min: 1, max: 1 }, chooser: "controller" }
                       : { kind: "card", filter: { owner: "opponent" }, count: { min: 1, max: 1 }, chooser: "controller" },
                   );
@@ -695,6 +746,30 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       <fieldset className="ability-block">
         <legend>When</legend>
         <TriggerEditor value={value.trigger} snap={snap} disabled={disabled} onChange={(trigger) => onChange({ ...value, trigger, cost: trigger.event === "activated" ? value.cost : undefined })} />
+        {value.trigger.event !== "ongoing" && (
+          <div className="row wrap">
+            <Pick
+              label="Use limit"
+              value={value.limit ? (value.limit.per ?? "turn") : ""}
+              empty="No limit"
+              options={[
+                { value: "turn", label: "Per turn" },
+                { value: "game", label: "Per game" },
+              ]}
+              disabled={disabled}
+              onChange={(per) => onChange({ ...value, limit: per ? { ...value.limit, per: per as "turn" | "game", count: value.limit?.count ?? 1 } : undefined })}
+            />
+            {value.limit && (
+              <>
+                <Num label="Times" value={value.limit.count ?? 1} min={1} max={99} disabled={disabled} onChange={(count) => onChange({ ...value, limit: { ...value.limit, count: Math.max(1, Math.min(99, count)) } })} />
+                <label className="check">
+                  <input type="checkbox" checked={!!value.limit.byName} disabled={disabled} onChange={(e) => onChange({ ...value, limit: { ...value.limit, byName: e.target.checked || undefined } })} />
+                  Shared by every copy of the card
+                </label>
+              </>
+            )}
+          </div>
+        )}
         {value.trigger.event === "activated" && (
           <>
             <p className="muted small">Cost to activate</p>

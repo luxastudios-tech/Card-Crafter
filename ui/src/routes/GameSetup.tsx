@@ -9,12 +9,14 @@ import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { Check, MoveButtons, moveItem } from "../setup/controls";
 import {
+  CardSetEditor,
   CardTypeEditor,
   ElementEditor,
   KeywordEditor,
   RarityEditor,
   RequirementEditor,
   ResourceEditor,
+  emptyCardSet,
   emptyCardType,
   emptyElement,
   emptyKeyword,
@@ -27,6 +29,8 @@ import { RulesEditor } from "../setup/RulesEditor";
 import { UpdateWizard } from "../addons/UpdateWizard";
 import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
 import { useApp } from "../state/AppContext";
+import { setsWord, termFor } from "../table/terms";
+import { slugify } from "../setup/format";
 
 type Tab = SetupKind | "rules";
 
@@ -40,6 +44,14 @@ interface KindConfig {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Editor: (p: EditorProps<any>) => ReactNode;
   summary: (item: SetupItem, s: SetupSnapshot) => string;
+  /** Shown under the intro. */
+  Extra?: (p: { snap: SetupSnapshot; reload: () => Promise<void>; readOnly: boolean }) => ReactNode;
+}
+
+/** A kind's config in the game's own words (what it calls a set). */
+function named(k: KindConfig, s: SetupSnapshot | null): KindConfig {
+  if (k.kind !== "cardSet" || !s) return k;
+  return { ...k, tab: setsWord(s.rules.terms), singular: termFor(s.rules.terms, "cardSet").toLowerCase() };
 }
 
 const KINDS: KindConfig[] = [
@@ -119,7 +131,58 @@ const KINDS: KindConfig[] = [
     Editor: RarityEditor,
     summary: () => "",
   },
+  {
+    kind: "cardSet",
+    tab: "Sets",
+    singular: "set",
+    intro:
+      "Groups of cards you release together, each with its own symbol. Give card types a Set field to put cards in a set, draw the symbol with a template's Set symbol, and make a card pack that draws from a set on the Card packs tab. Rename \"Set\" under Rules, Your game's words.",
+    items: (s) => s.cardSets ?? [],
+    empty: () => emptyCardSet(),
+    Editor: CardSetEditor,
+    summary: (i) => (i.data as { code?: string }).code ?? "",
+    Extra: SetFieldHelper,
+  },
 ];
+
+/** Offers to add a set field to card types that have none. */
+function SetFieldHelper({ snap, reload, readOnly }: { snap: SetupSnapshot; reload: () => Promise<void>; readOnly: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const word = termFor(snap.rules.terms, "cardSet");
+  const missing = snap.cardTypes.filter((t) => !t.data.fields.some((f) => f.kind === "cardSet"));
+  if (missing.length === 0) return null;
+  const all = missing.length === snap.cardTypes.length;
+  async function addFields() {
+    setBusy(true);
+    setError(null);
+    try {
+      for (const t of missing) {
+        const taken = new Set(t.data.fields.map((f) => f.id));
+        const base = slugify(word, "set");
+        let id = base;
+        for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+        await api.saveSetupItem("cardType", { id: t.id, name: t.name, data: { ...t.data, fields: [...t.data.fields, { id, label: word, kind: "cardSet" }] } });
+      }
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="notice notice-info small" style={{ flexDirection: "column", alignItems: "flex-start" }} data-testid="set-field-helper">
+      <span>
+        {all ? "No card type has a" : `${missing.map((t) => t.name).join(", ")} ${missing.length === 1 ? "has" : "have"} no`} {word} field yet, so {all ? "no card can" : "those cards can't"}{" "}
+        be put in a {word.toLowerCase()} yet.
+      </span>
+      <button type="button" disabled={readOnly || busy} onClick={() => void addFields()}>
+        Add a {word} field to {missing.length === 1 ? missing[0].name : `${missing.length} card types`}
+      </button>
+      {error && <span className="error">{error}</span>}
+    </div>
+  );
+}
 
 export function GameSetup() {
   const { project } = useApp();
@@ -131,6 +194,7 @@ export function GameSetup() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
+  const [confirmKeepDemo, setConfirmKeepDemo] = useState(false);
   const [importing, setImporting] = useState<{ file: string; preview: RulesetPreview } | null>(null);
   const [demoUpdate, setDemoUpdate] = useState<DemoUpdateCheck | null>(null);
   const [demoPlan, setDemoPlan] = useState<UpdatePlan | null>(null);
@@ -184,6 +248,21 @@ export function GameSetup() {
         r.added.length || r.cardsAdded
           ? `Added ${r.added.length} demo setup items and ${r.cardsAdded} demo cards. ${r.rules}`
           : "The demo content is already in this project.",
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  async function keepDemo() {
+    setConfirmKeepDemo(false);
+    setError(null);
+    try {
+      const r = await api.promoteDemoContent(true);
+      await reload();
+      void checkDemoUpdate();
+      setNotice(
+        `Kept the demo content as your own: ${r.items} setup items, ${r.cards} cards and ${r.decks} decks${r.rules ? ", and the game rules" : ""}. They are no longer marked Demo.`,
       );
     } catch (e) {
       setError(errorMessage(e));
@@ -260,6 +339,9 @@ export function GameSetup() {
                 Update demo content…
               </button>
             )}
+            <button onClick={() => setConfirmKeepDemo(true)} disabled={readOnly || !hasDemo}>
+              Keep demo content…
+            </button>
             <button onClick={() => setConfirmRemoveDemo(true)} disabled={readOnly || !hasDemo}>
               Remove demo content
             </button>
@@ -306,7 +388,7 @@ export function GameSetup() {
       )}
 
       <div className="tabs" role="tablist" aria-label="Setup sections">
-        {KINDS.map((k) => (
+        {KINDS.map((k) => named(k, snap)).map((k) => (
           <button key={k.kind} role="tab" aria-selected={tab === k.kind} className={tab === k.kind ? "active" : ""} onClick={() => setTab(k.kind)}>
             {k.tab}
             {snap && <span className="count">{k.items(snap).length}</span>}
@@ -325,7 +407,7 @@ export function GameSetup() {
       )}
       {snap &&
         KINDS.filter((k) => k.kind === tab).map((k) => (
-          <ItemTab key={`${k.kind}-${version}`} config={k} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
+          <ItemTab key={`${k.kind}-${version}`} config={named(k, snap)} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
         ))}
 
       {demoPlan && (
@@ -337,6 +419,20 @@ export function GameSetup() {
             void reload();
             void checkDemoUpdate();
           }}
+        />
+      )}
+      {confirmKeepDemo && (
+        <ConfirmDialog
+          title="Keep demo content"
+          confirmLabel="Keep it as my own"
+          message={
+            <p>
+              Every demo item, card and deck becomes ordinary content of this project, including the ones you haven&apos;t changed. They lose the Demo
+              mark, so Remove demo content will no longer remove them and demo updates in later versions of CardForge will no longer change them.
+            </p>
+          }
+          onConfirm={() => void keepDemo()}
+          onCancel={() => setConfirmKeepDemo(false)}
         />
       )}
       {confirmRemoveDemo && (
@@ -520,6 +616,7 @@ function ItemTab({ config, snap, assets, reload, readOnly }: { config: KindConfi
           </button>
         </div>
         <p className="muted small">{config.intro}</p>
+        {config.Extra && <config.Extra snap={snap} reload={reload} readOnly={readOnly} />}
         {items.length === 0 && <p className="muted">None yet. Create one, or add the demo content to see examples.</p>}
         <ul className="item-list" aria-label={`${config.tab} list`}>
           {sorted.map((it, i) => (

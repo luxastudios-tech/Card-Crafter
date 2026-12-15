@@ -126,6 +126,7 @@ pub fn run() {
             commands::save_rules,
             commands::add_demo_content,
             commands::remove_demo_content,
+            commands::promote_demo_content,
             commands::demo_update_check,
             commands::plan_demo_update,
             commands::preview_demo_update,

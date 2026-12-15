@@ -6,10 +6,12 @@ import { iconMarkup, parseMarkup, type StyledRun } from "./markup";
 import {
   MAX_PAINT_COLORS,
   type Card,
+  type CardSetData,
   type CardTypeData,
   type Component,
   type FieldDef,
   type Paint,
+  type RarityData,
   type SetupItem,
   type SetupSnapshot,
   type ShowRule,
@@ -75,6 +77,32 @@ export function elementIds(card: CardLike, snap: SetupSnapshot, fieldId?: string
   return asList(card.values[f.id]);
 }
 
+/** The set a card belongs to: from `fieldId`, or its first set field. */
+export function cardSetOf(card: CardLike, snap: SetupSnapshot, fieldId?: string | null): SetupItem<CardSetData> | undefined {
+  const ty = cardType(snap, card.cardTypeId)?.data;
+  const f = fieldId ? field(ty, fieldId) : ty?.fields.find((x) => x.kind === "cardSet");
+  if (!f || f.kind !== "cardSet") return undefined;
+  const id = asList(card.values[f.id])[0];
+  return (snap.cardSets ?? []).find((s) => s.id === id);
+}
+
+/** What a set shows when it has no symbol: its code, or its name's first letters. */
+export function setCode(set: { name: string; data: CardSetData }): string {
+  return (set.data.code?.trim() || set.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3)).toUpperCase();
+}
+
+/** The card's rarity (from its type's rarity field), if it has one. */
+export function rarityOf(card: CardLike, snap: SetupSnapshot): SetupItem<RarityData> | undefined {
+  const f = cardType(snap, card.cardTypeId)?.data.fields.find((x) => x.kind === "rarity");
+  const id = f ? card.values[f.id] : undefined;
+  return typeof id === "string" ? snap.rarities.find((r) => r.id === id) : undefined;
+}
+
+/** The icon a shape draws instead of its outline: the card's rarity icon, when the shape asks for it. */
+export function rarityIconAsset(c: Component, card: CardLike, snap: SetupSnapshot): string | null {
+  return c.kind === "shape" && c.rarityIcon ? (rarityOf(card, snap)?.data.iconAssetId ?? null) : null;
+}
+
 /** The color a paint resolves to for a card (null = nothing drawn). */
 export function resolvePaint(p: Paint | null | undefined, card: CardLike, snap: SetupSnapshot): string | null {
   if (!p) return null;
@@ -85,12 +113,8 @@ export function resolvePaint(p: Paint | null | undefined, card: CardLike, snap: 
       const first = elementIds(card, snap, p.field)[0];
       return snap.elements.find((e) => e.id === first)?.data.color ?? p.fallback;
     }
-    case "rarity": {
-      const ty = cardType(snap, card.cardTypeId)?.data;
-      const f = ty?.fields.find((x) => x.kind === "rarity");
-      const id = f ? card.values[f.id] : undefined;
-      return snap.rarities.find((r) => r.id === id)?.data.color ?? p.fallback;
-    }
+    case "rarity":
+      return rarityOf(card, snap)?.data.color ?? p.fallback;
     case "cardType":
       return cardType(snap, card.cardTypeId)?.data.color ?? p.fallback;
     case "elements":

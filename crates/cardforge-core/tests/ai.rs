@@ -3,9 +3,9 @@
 //! never sees hidden cards, and stronger levels beat weaker ones.
 
 use cardforge_core::engine::ai::{AiLevel, AiPlayer, AiProfile};
-use cardforge_core::setup::opponents::{AiOpponentData, OpponentSnapshot, ReplyThinking};
 use cardforge_core::engine::*;
 use cardforge_core::project::Project;
+use cardforge_core::setup::opponents::{AiOpponentData, OpponentSnapshot, ReplyThinking};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
 use std::sync::Arc;
@@ -58,22 +58,36 @@ fn computer(def: &GameDef, p: usize, who: Who, decks: &[Vec<String>]) -> AiPlaye
         Who::Full => {
             let mut data = AiOpponentData::default();
             data.thinking.reply = Some(ReplyThinking::Full);
-            let o = OpponentSnapshot { id: "professor".into(), name: "The Professor".into(), data };
+            let o = OpponentSnapshot {
+                id: "professor".into(),
+                name: "The Professor".into(),
+                data,
+            };
             AiPlayer::with_opponent(def, p, &o, decks)
         }
     };
-    AiPlayer { time_limit: false, ..ai }
+    AiPlayer {
+        time_limit: false,
+        ..ai
+    }
 }
 
 /// Play a match between two AI players; returns the game and the commands
 /// each side sent.
 fn play(def: Arc<GameDef>, setup: MatchSetup, levels: [Who; 2], max_commands: usize) -> Game {
-    let ais: Vec<AiPlayer> = (0..2).map(|p| computer(&def, p, levels[p], &setup.decks)).collect();
+    let ais: Vec<AiPlayer> = (0..2)
+        .map(|p| computer(&def, p, levels[p], &setup.decks))
+        .collect();
     play_with(def, setup, ais, max_commands)
 }
 
 /// Play a match between the given computer players.
-fn play_with(def: Arc<GameDef>, setup: MatchSetup, ais: Vec<AiPlayer>, max_commands: usize) -> Game {
+fn play_with(
+    def: Arc<GameDef>,
+    setup: MatchSetup,
+    ais: Vec<AiPlayer>,
+    max_commands: usize,
+) -> Game {
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
     let mut per_turn = 0;
     let mut last_turn = 0;
@@ -89,7 +103,11 @@ fn play_with(def: Arc<GameDef>, setup: MatchSetup, ais: Vec<AiPlayer>, max_comma
         let ai = ais.iter().find(|a| a.to_act(s)).expect("someone must act");
         let mv = ai.choose(&g).expect("the AI has a move");
         per_turn += 1;
-        assert!(per_turn < 150, "the AI keeps acting in one turn: {:?}", mv.command);
+        assert!(
+            per_turn < 150,
+            "the AI keeps acting in one turn: {:?}",
+            mv.command
+        );
         g.apply(ai.player, mv.command.clone())
             .unwrap_or_else(|e| panic!("AI move {:?} refused: {e}", mv.command));
     }
@@ -114,20 +132,41 @@ fn reads_goals_and_stats_from_the_rules() {
         .find(|id| {
             let card = &def.cards[*id];
             let need = def.element_cost(card, 0);
-            !need.is_empty() && need.iter().all(|(e, _)| e != "any") && !decks[0].iter().any(|o| def.elements_of(&def.cards[o]).iter().any(|x| need.iter().any(|(e, _)| e == x)))
+            !need.is_empty()
+                && need.iter().all(|(e, _)| e != "any")
+                && !decks[0].iter().any(|o| {
+                    def.elements_of(&def.cards[o])
+                        .iter()
+                        .any(|x| need.iter().any(|(e, _)| e == x))
+                })
         })
         .expect("a card of an element deck 1 has and deck 0 lacks")
         .clone();
     let mut splashed = decks.clone();
     splashed[0].push(foreign.clone());
     let p = AiProfile::study(&def, &splashed);
-    let line = p.summary.iter().find(|l| l.contains("no mana source")).expect("no-source line");
-    assert!(line.starts_with("Player 1") && line.contains(&def.cards[&foreign].name), "{line}");
+    let line = p
+        .summary
+        .iter()
+        .find(|l| l.contains("no mana source"))
+        .expect("no-source line");
+    assert!(
+        line.starts_with("Player 1") && line.contains(&def.cards[&foreign].name),
+        "{line}"
+    );
     // Rockslide (1 damage to each enemy Unit) is spotted as a sweeper.
     let all: Vec<Vec<String>> = demo::decks().iter().map(|d| d.card_ids()).collect();
     let p = AiProfile::study(&def, &all);
-    assert!(!p.summary.iter().any(|l| l.contains("no mana source")), "{:?}", p.summary);
-    let line = p.summary.iter().find(|l| l.contains("over-committing")).expect("sweeper line");
+    assert!(
+        !p.summary.iter().any(|l| l.contains("no mana source")),
+        "{:?}",
+        p.summary
+    );
+    let line = p
+        .summary
+        .iter()
+        .find(|l| l.contains("over-committing"))
+        .expect("sweeper line");
     assert!(line.contains("Rockslide"), "{line}");
 }
 
@@ -174,7 +213,10 @@ fn the_ai_does_not_use_cards_it_cannot_see() {
         .filter(|z| z.owner == Some(1) && (z.zone_id == "deck" || z.zone_id == "hand"))
         .flat_map(|z| z.cards.clone())
         .collect();
-    let mut cards: Vec<String> = hidden.iter().map(|i| s.instances[i].card_id.clone()).collect();
+    let mut cards: Vec<String> = hidden
+        .iter()
+        .map(|i| s.instances[i].card_id.clone())
+        .collect();
     cards.reverse();
     for (i, c) in hidden.iter().zip(cards) {
         s.instances.get_mut(i).unwrap().card_id = c;
@@ -215,7 +257,12 @@ fn the_ai_answers_choices_mulligans_and_response_windows() {
     rules.turn.responses.auto_pass = false;
     setup::save_rules(&f.project, &rules).unwrap();
     let g = play(f.def(), demo_setup(11, 0, 1), [Who::Normal, Who::Easy], 60);
-    let passes = g.record().commands.iter().filter(|c| c.command == Command::Pass).count();
+    let passes = g
+        .record()
+        .commands
+        .iter()
+        .filter(|c| c.command == Command::Pass)
+        .count();
     assert!(passes > 0, "response windows were answered");
     assert!(g.state().mulligan.is_none(), "mulligans were settled");
     assert!(g.state().turn >= 2);
@@ -260,7 +307,12 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
     // What else it weighed can name cards in its hand: not for players.
     assert!(v.ai_weighed.is_empty());
     // Player 1's view never shows the computer's hand.
-    let hand = v.view.zones.iter().find(|z| z.zone == "hand" && z.owner == Some(1)).unwrap();
+    let hand = v
+        .view
+        .zones
+        .iter()
+        .find(|z| z.zone == "hand" && z.owner == Some(1))
+        .unwrap();
     assert!(hand.cards.is_none());
     // Nothing happens when it is not the computer's move.
     let before = b.game().state_hash();
@@ -269,7 +321,11 @@ fn the_table_lets_a_computer_seat_play_and_resumes_it() {
     // When Player 1 ends the turn, the computer takes a moment to plan its
     // turn before its first move, longer than after a quick mana tap.
     let ended = b.apply(0, Command::EndTurn, me).unwrap();
-    assert!(ended.ai_to_act && ended.error.is_none(), "{:?}", ended.error);
+    assert!(
+        ended.ai_to_act && ended.error.is_none(),
+        "{:?}",
+        ended.error
+    );
     assert_eq!(ended.ai_pause_ms, Some(1_300));
     // Saved and resumed, the computer still plays Player 2.
     b.save_record(&f.project).unwrap();
@@ -286,7 +342,10 @@ fn the_developer_sees_what_else_the_computer_weighed() {
     use cardforge_core::engine::bench::{Bench, BenchSetup};
     use cardforge_core::extensions::Registry;
     let f = Fixture::demo();
-    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
     let decks = demo::decks();
     let setup: BenchSetup = serde_json::from_value(serde_json::json!({
         "decks": [decks[0].card_ids(), decks[1].card_ids()],
@@ -311,7 +370,10 @@ fn the_developer_sees_what_else_the_computer_weighed() {
         assert!(l.len() <= 3);
         // Each says how it compared, never better than the move it made
         // by more than the human touch allows.
-        assert!(l.iter().all(|w| w.ends_with(')') && w.contains('(')), "{l:?}");
+        assert!(
+            l.iter().all(|w| w.ends_with(')') && w.contains('(')),
+            "{l:?}"
+        );
     }
 }
 
@@ -326,7 +388,11 @@ fn it_plays_when_every_window_asks() {
     let mut s = demo_setup(5, 0, 1);
     s.always_ask = true;
     let g = play(f.def(), s, [Who::Easy, Who::Normal], 4000);
-    assert!(matches!(g.state().status, Status::Finished { .. }), "turn {}", g.state().turn);
+    assert!(
+        matches!(g.state().status, Status::Finished { .. }),
+        "turn {}",
+        g.state().turn
+    );
 }
 
 #[test]
@@ -351,7 +417,11 @@ fn it_plays_for_a_different_win_condition() {
     setup::save_rules(&f.project, &rules).unwrap();
     let def = f.def();
     let p = AiProfile::study(&def, &demo_setup(1, 0, 1).decks);
-    assert!(p.summary.iter().any(|l| l.contains("win condition")), "{:?}", p.summary);
+    assert!(
+        p.summary.iter().any(|l| l.contains("win condition")),
+        "{:?}",
+        p.summary
+    );
     let g = play(def, demo_setup(13, 0, 1), [Who::Normal, Who::Easy], 600);
     match &g.state().status {
         Status::Finished { winners, .. } => {
@@ -380,7 +450,10 @@ fn points_race(players: u32) -> (tempfile::TempDir, Arc<GameDef>, [String; 4]) {
 /// the Points resource id.
 type ExtraCard<'a> = (&'a str, &'a dyn Fn(&str) -> serde_json::Value);
 
-fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Arc<GameDef>, [String; 4], Vec<String>) {
+fn points_race_with(
+    players: u32,
+    extra: &[ExtraCard],
+) -> (tempfile::TempDir, Arc<GameDef>, [String; 4], Vec<String>) {
     use cardforge_core::setup::model::SetupKind;
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
@@ -388,7 +461,11 @@ fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Ar
     let points = setup::save_item(
         &p,
         SetupKind::Resource,
-        setup::ItemInput { id: None, name: "Points".into(), data: json!({"startingValue": 0, "minValue": 0}) },
+        setup::ItemInput {
+            id: None,
+            name: "Points".into(),
+            data: json!({"startingValue": 0, "minValue": 0}),
+        },
     )
     .unwrap();
     let rules = serde_json::from_value(json!({
@@ -434,13 +511,34 @@ fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Ar
         }
         cardforge_core::setup::cards::save(
             &p,
-            cardforge_core::setup::cards::CardInput::values_only(None, t.id.clone(), name.into(), values),
+            cardforge_core::setup::cards::CardInput::values_only(
+                None,
+                t.id.clone(),
+                name.into(),
+                values,
+            ),
         )
         .unwrap()
         .id
     };
-    let gem = card("Gem", Some(ability("a0000000-0000-4000-8000-000000000001", "controller", "add", 2)));
-    let thief = card("Thief", Some(ability("a0000000-0000-4000-8000-000000000002", "opponent", "subtract", 1)));
+    let gem = card(
+        "Gem",
+        Some(ability(
+            "a0000000-0000-4000-8000-000000000001",
+            "controller",
+            "add",
+            2,
+        )),
+    );
+    let thief = card(
+        "Thief",
+        Some(ability(
+            "a0000000-0000-4000-8000-000000000002",
+            "opponent",
+            "subtract",
+            1,
+        )),
+    );
     let dud = card("Dud", None);
     // Takes 2 Points from one opponent the player picks.
     let pickpocket = card(
@@ -463,7 +561,10 @@ fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Ar
                         "params": {"resource": points.id, "amount": 3, "mode": "subtract"}}]
         }])),
     );
-    let extra_ids: Vec<String> = extra.iter().map(|(name, abilities)| card(name, Some(abilities(&points.id)))).collect();
+    let extra_ids: Vec<String> = extra
+        .iter()
+        .map(|(name, abilities)| card(name, Some(abilities(&points.id))))
+        .collect();
     let state = State::load(&p.db().conn()).unwrap();
     let def = Arc::new(GameDef::from_state(&state).unwrap());
     drop(p);
@@ -475,9 +576,7 @@ fn points_race_with(players: u32, extra: &[ExtraCard]) -> (tempfile::TempDir, Ar
 #[test]
 fn it_judges_a_gamble_on_its_average() {
     use serde_json::json;
-    let score = |id: &str, steps: serde_json::Value| {
-        json!([{"abilityVersion": 1, "id": id, "name": "Play", "trigger": {"event": "played"}, "steps": steps}])
-    };
+    let score = |id: &str, steps: serde_json::Value| json!([{"abilityVersion": 1, "id": id, "name": "Play", "trigger": {"event": "played"}, "steps": steps}]);
     let points_step = |r: &str, amount: i64, mode: &str| {
         json!({"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
                "params": {"resource": r, "amount": amount, "mode": mode}})
@@ -489,15 +588,32 @@ fn it_judges_a_gamble_on_its_average() {
             json!([{"do": "coinFlip", "heads": [points_step(r, 2, "add")], "tails": [points_step(r, 3, "subtract")]}]),
         )
     };
-    let sure = |r: &str| score("a0000000-0000-4000-8000-000000000011", json!([points_step(r, 1, "add")]));
+    let sure = |r: &str| {
+        score(
+            "a0000000-0000-4000-8000-000000000011",
+            json!([points_step(r, 1, "add")]),
+        )
+    };
     let (_dir, def, _, ids) = points_race_with(2, &[("Gamble", &gamble), ("Sure thing", &sure)]);
     let (gamble, sure) = (ids[0].clone(), ids[1].clone());
     let p = AiProfile::study(&def, &[vec![gamble.clone()], vec![]]);
-    assert!(p.summary.iter().any(|l| l.contains("luck")), "{:?}", p.summary);
+    assert!(
+        p.summary.iter().any(|l| l.contains("luck")),
+        "{:?}",
+        p.summary
+    );
     let points = def.resources[0].id.clone();
     let (mut sure_picks, mut deals) = (0, 0);
     for seed in 0..8 {
-        let deck: Vec<String> = (0..8).map(|i| if i % 2 == 0 { gamble.clone() } else { sure.clone() }).collect();
+        let deck: Vec<String> = (0..8)
+            .map(|i| {
+                if i % 2 == 0 {
+                    gamble.clone()
+                } else {
+                    sure.clone()
+                }
+            })
+            .collect();
         let setup = MatchSetup {
             seed,
             decks: vec![deck.clone(), deck],
@@ -508,14 +624,33 @@ fn it_judges_a_gamble_on_its_average() {
             leaders: vec![],
         };
         let mut g = Game::new(def.clone(), setup.clone()).unwrap();
-        g.apply(0, Command::AdjustResource { player: 0, resource: points.clone(), amount: 3 }).unwrap();
-        let hand: Vec<String> = g.state().zones.iter().find(|z| z.zone_id == "hand" && z.owner == Some(0)).unwrap()
-            .cards.iter().map(|i| g.state().instances[i].card_id.clone()).collect();
+        g.apply(
+            0,
+            Command::AdjustResource {
+                player: 0,
+                resource: points.clone(),
+                amount: 3,
+            },
+        )
+        .unwrap();
+        let hand: Vec<String> = g
+            .state()
+            .zones
+            .iter()
+            .find(|z| z.zone_id == "hand" && z.owner == Some(0))
+            .unwrap()
+            .cards
+            .iter()
+            .map(|i| g.state().instances[i].card_id.clone())
+            .collect();
         if !(hand.contains(&gamble) && hand.contains(&sure)) {
             continue;
         }
         deals += 1;
-        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
+        let ai = AiPlayer {
+            time_limit: false,
+            ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks)
+        };
         let mv = ai.choose(&g).unwrap();
         if let Command::PlayCard { instance, .. } = mv.command {
             if g.state().instances[&instance].card_id == sure {
@@ -524,18 +659,32 @@ fn it_judges_a_gamble_on_its_average() {
         }
     }
     assert!(deals >= 4, "only {deals} deals had both cards in hand");
-    assert_eq!(sure_picks, deals, "took the sure thing in {sure_picks} of {deals} deals");
+    assert_eq!(
+        sure_picks, deals,
+        "took the sure thing in {sure_picks} of {deals} deals"
+    );
 }
 
 #[test]
 fn it_learns_a_game_unlike_the_demo() {
     let (_dir, def, [gem, thief, dud, _]) = points_race(2);
     let p = AiProfile::study(&def, &[vec![gem.clone()], vec![]]);
-    assert!(p.summary.iter().any(|l| l.contains("Reach 6 Points")), "{:?}", p.summary);
+    assert!(
+        p.summary.iter().any(|l| l.contains("Reach 6 Points")),
+        "{:?}",
+        p.summary
+    );
     // Losing your own points every turn is a drawback; taking the
     // opponent's is not.
-    let drawbacks = p.summary.iter().find(|l| l.contains("drawbacks")).expect("drawbacks line");
-    assert!(drawbacks.contains("Leech") && !drawbacks.contains("Thief"), "{drawbacks}");
+    let drawbacks = p
+        .summary
+        .iter()
+        .find(|l| l.contains("drawbacks"))
+        .expect("drawbacks line");
+    assert!(
+        drawbacks.contains("Leech") && !drawbacks.contains("Thief"),
+        "{drawbacks}"
+    );
     let mut deck = vec![];
     for _ in 0..6 {
         deck.extend([gem.clone(), thief.clone(), dud.clone()]);
@@ -561,10 +710,18 @@ fn it_learns_a_game_unlike_the_demo() {
         .iter()
         .map(|i| g.state().instances[i].card_id.clone())
         .collect();
-    let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
-    assert!(hand.contains(&gem) && hand.iter().any(|c| c != &gem), "seed deals a Gem and another card: {hand:?}");
+    let ai = AiPlayer {
+        time_limit: false,
+        ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks)
+    };
+    assert!(
+        hand.contains(&gem) && hand.iter().any(|c| c != &gem),
+        "seed deals a Gem and another card: {hand:?}"
+    );
     match ai.choose(&g).unwrap().command {
-        Command::PlayCard { instance, .. } => assert_eq!(g.state().instances[&instance].card_id, gem),
+        Command::PlayCard { instance, .. } => {
+            assert_eq!(g.state().instances[&instance].card_id, gem)
+        }
         c => panic!("expected the Gem to be played, got {c:?}"),
     }
     // A whole match ends with someone reaching 6 Points.
@@ -572,7 +729,10 @@ fn it_learns_a_game_unlike_the_demo() {
     match &g.state().status {
         Status::Finished { winners, .. } => {
             assert_eq!(winners.len(), 1);
-            assert!(g.state().players[winners[0]].resources.values().any(|&v| v >= 6));
+            assert!(g.state().players[winners[0]]
+                .resources
+                .values()
+                .any(|&v| v >= 6));
         }
         s => panic!("no winner by turn {}: {s:?}", g.state().turn),
     }
@@ -607,13 +767,22 @@ fn three_computer_players_finish_a_points_race() {
         if g.state().status != Status::Playing {
             break;
         }
-        let ai = ais.iter().find(|a| a.to_act(g.state())).expect("someone to act");
+        let ai = ais
+            .iter()
+            .find(|a| a.to_act(g.state()))
+            .expect("someone to act");
         let mv = ai.choose(&g).expect("a move");
         let before = g.state().log.len();
         g.apply(ai.player, mv.command.clone())
             .unwrap_or_else(|e| panic!("player {} {:?}: {e}", ai.player + 1, mv.command));
         if std::env::var_os("AI_TRACE").is_some() {
-            println!("T{} P{} {:?} ({})", g.state().turn, ai.player + 1, mv.command, mv.reason);
+            println!(
+                "T{} P{} {:?} ({})",
+                g.state().turn,
+                ai.player + 1,
+                mv.command,
+                mv.reason
+            );
             for l in &g.state().log[before..] {
                 let t = view::describe(&def, &l.event);
                 if !t.is_empty() {
@@ -650,9 +819,28 @@ fn it_targets_the_leading_opponent() {
     for (leader, other) in [(1usize, 2usize), (2, 1)] {
         let mut g = Game::new(def.clone(), setup.clone()).unwrap();
         let points = def.resources[0].id.clone();
-        g.apply(0, Command::AdjustResource { player: leader, resource: points.clone(), amount: 5 }).unwrap();
-        g.apply(0, Command::AdjustResource { player: other, resource: points.clone(), amount: 2 }).unwrap();
-        let ai = AiPlayer { time_limit: false, ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks) };
+        g.apply(
+            0,
+            Command::AdjustResource {
+                player: leader,
+                resource: points.clone(),
+                amount: 5,
+            },
+        )
+        .unwrap();
+        g.apply(
+            0,
+            Command::AdjustResource {
+                player: other,
+                resource: points.clone(),
+                amount: 2,
+            },
+        )
+        .unwrap();
+        let ai = AiPlayer {
+            time_limit: false,
+            ..AiPlayer::new(&def, 0, AiLevel::Normal, &setup.decks)
+        };
         for _ in 0..6 {
             if !ai.to_act(g.state()) {
                 break;
@@ -664,7 +852,12 @@ fn it_targets_the_leading_opponent() {
             g.apply(0, mv.command).unwrap();
         }
         let p = |q: usize| g.state().players[q].resources[&points];
-        assert_eq!((p(leader), p(other)), (3, 2), "took from the leader, Player {}", leader + 1);
+        assert_eq!(
+            (p(leader), p(other)),
+            (3, 2),
+            "took from the leader, Player {}",
+            leader + 1
+        );
     }
 }
 
@@ -674,9 +867,19 @@ fn profile_levels() {
     let f = Fixture::demo();
     let def = f.def();
     let which = std::env::var("AI_MATCHUP").unwrap_or("HM".into());
-    let lv = |c: char| match c { 'E' => Who::Easy, 'M' => Who::Normal, _ => Who::Full };
-    let levels = [lv(which.chars().next().unwrap()), lv(which.chars().nth(1).unwrap())];
-    let seeds: u64 = std::env::var("AI_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
+    let lv = |c: char| match c {
+        'E' => Who::Easy,
+        'M' => Who::Normal,
+        _ => Who::Full,
+    };
+    let levels = [
+        lv(which.chars().next().unwrap()),
+        lv(which.chars().nth(1).unwrap()),
+    ];
+    let seeds: u64 = std::env::var("AI_SEEDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4);
     let results: Vec<String> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..seeds).map(|seed| {
             let def = def.clone();
@@ -714,7 +917,9 @@ fn profile_levels() {
         }).collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
-    for r in results { println!("{r}"); }
+    for r in results {
+        println!("{r}");
+    }
 }
 
 #[test]
@@ -722,25 +927,56 @@ fn profile_levels() {
 fn print_match() {
     let f = Fixture::demo();
     let def = f.def();
-    let seed: u64 = std::env::var("AI_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
-    let lv = |c: char| match c { 'E' => Who::Easy, 'M' => Who::Normal, _ => Who::Full };
+    let seed: u64 = std::env::var("AI_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(6);
+    let lv = |c: char| match c {
+        'E' => Who::Easy,
+        'M' => Who::Normal,
+        _ => Who::Full,
+    };
     let m = std::env::var("AI_MATCHUP").unwrap_or("HM".into());
     let levels = [lv(m.chars().next().unwrap()), lv(m.chars().nth(1).unwrap())];
-    let setup = demo_setup(1000 + seed, (seed / 2 % 2) as usize, 1 - (seed / 2 % 2) as usize);
+    let setup = demo_setup(
+        1000 + seed,
+        (seed / 2 % 2) as usize,
+        1 - (seed / 2 % 2) as usize,
+    );
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
-    let ais: Vec<AiPlayer> = (0..2).map(|p| AiPlayer { time_limit: true, ..computer(&def, p, levels[p], &setup.decks) }).collect();
+    let ais: Vec<AiPlayer> = (0..2)
+        .map(|p| AiPlayer {
+            time_limit: true,
+            ..computer(&def, p, levels[p], &setup.decks)
+        })
+        .collect();
     for _ in 0..3000 {
-        if g.state().status != Status::Playing { break; }
+        if g.state().status != Status::Playing {
+            break;
+        }
         let ai = ais.iter().find(|a| a.to_act(g.state())).unwrap();
         let mv = ai.choose(&g).unwrap();
         let before = g.state().log.len();
         g.apply(ai.player, mv.command.clone()).unwrap();
         let s = g.state();
-        let hp: Vec<i64> = s.players.iter().map(|p| *p.resources.values().last().unwrap()).collect();
-        println!("T{} P{} {:?} [{}] hp {:?}", s.turn, ai.player + 1, levels[ai.player], mv.reason, hp);
+        let hp: Vec<i64> = s
+            .players
+            .iter()
+            .map(|p| *p.resources.values().last().unwrap())
+            .collect();
+        println!(
+            "T{} P{} {:?} [{}] hp {:?}",
+            s.turn,
+            ai.player + 1,
+            levels[ai.player],
+            mv.reason,
+            hp
+        );
         for l in &s.log[before..] {
             let t = view::describe(&def, &l.event);
-            if !t.is_empty() { println!("      {t}"); }
+            if !t.is_empty() {
+                println!("      {t}");
+            }
         }
     }
     println!("{:?}", g.state().status);
@@ -751,7 +987,10 @@ fn print_match() {
 #[test]
 #[ignore]
 fn stress_many_matches() {
-    let n: u64 = std::env::var("AI_STRESS").ok().and_then(|s| s.parse().ok()).unwrap_or(12);
+    let n: u64 = std::env::var("AI_STRESS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(12);
     let f = Fixture::demo();
     let mut rules = setup::get_rules(f.project.db()).unwrap();
     rules.setup.mulligan = Some(Default::default());
@@ -763,9 +1002,22 @@ fn stress_many_matches() {
             .map(|seed| {
                 let def = def.clone();
                 sc.spawn(move || {
-                    let levels = [[Who::Easy, Who::Easy], [Who::Normal, Who::Easy], [Who::Easy, Who::Normal]][seed as usize % 3];
-                    let g = play(def, demo_setup(5000 + seed, (seed % 2) as usize, 1 - (seed % 2) as usize), levels, 4000);
-                    (seed, g.state().turn, matches!(g.state().status, Status::Finished { .. }))
+                    let levels = [
+                        [Who::Easy, Who::Easy],
+                        [Who::Normal, Who::Easy],
+                        [Who::Easy, Who::Normal],
+                    ][seed as usize % 3];
+                    let g = play(
+                        def,
+                        demo_setup(5000 + seed, (seed % 2) as usize, 1 - (seed % 2) as usize),
+                        levels,
+                        4000,
+                    );
+                    (
+                        seed,
+                        g.state().turn,
+                        matches!(g.state().status, Status::Finished { .. }),
+                    )
                 })
             })
             .collect();
@@ -786,7 +1038,10 @@ fn hard_with_responses() {
     let mut rules = setup::get_rules(f.project.db()).unwrap();
     rules.turn.responses.enabled = std::env::var("AI_RESPONSES").as_deref() != Ok("0");
     setup::save_rules(&f.project, &rules).unwrap();
-    let seeds: u64 = std::env::var("AI_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let seeds: u64 = std::env::var("AI_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
     let mut hard = 0;
     for seed in 0..seeds {
         // Swap seats every other game so going first doesn't decide it.
@@ -796,7 +1051,12 @@ fn hard_with_responses() {
             ([Who::Normal, Who::Full], 1)
         };
         let g = play(f.def(), demo_setup(17 + seed, 0, 1), levels, 4000);
-        println!("seed {} {:?} turn {}", seed, g.state().status, g.state().turn);
+        println!(
+            "seed {} {:?} turn {}",
+            seed,
+            g.state().status,
+            g.state().turn
+        );
         if let Status::Finished { winners, .. } = &g.state().status {
             if winners == &vec![hard_seat] {
                 hard += 1;
@@ -807,11 +1067,17 @@ fn hard_with_responses() {
     println!("hard won {hard} of {seeds}");
 }
 
-fn bench_with(seats: serde_json::Value, seed: u64) -> (Fixture, cardforge_core::engine::bench::Bench) {
+fn bench_with(
+    seats: serde_json::Value,
+    seed: u64,
+) -> (Fixture, cardforge_core::engine::bench::Bench) {
     use cardforge_core::engine::bench::{Bench, BenchSetup};
     use cardforge_core::extensions::Registry;
     let f = Fixture::demo();
-    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
     let decks = demo::decks();
     let setup: BenchSetup = serde_json::from_value(serde_json::json!({
         "decks": [decks[0].card_ids(), decks[1].card_ids()],
@@ -841,7 +1107,10 @@ fn the_losing_computer_explains_why() {
         v = b.ai_step(Viewer::Developer).unwrap();
         steps += 1;
     }
-    assert!(b.game().state().status != Status::Playing, "the match ended");
+    assert!(
+        b.game().state().status != Status::Playing,
+        "the match ended"
+    );
     let r = v.ai_report.clone().expect("a report");
     assert!(r.name == "Lefty" || r.name == "Righty");
     assert!(r.how.starts_with("It lost on turn"), "{}", r.how);
@@ -859,7 +1128,10 @@ fn the_losing_computer_explains_why() {
 /// lost on purpose. Matches that are not developer matches get no report.
 #[test]
 fn a_computer_that_avoids_winning_lost_on_purpose() {
-    let (_f, mut b) = bench_with(serde_json::json!([{"name": "Ana"}, {"name": "Bot", "ai": "easy"}]), 3);
+    let (_f, mut b) = bench_with(
+        serde_json::json!([{"name": "Ana"}, {"name": "Bot", "ai": "easy"}]),
+        3,
+    );
     let v = b.apply(1, Command::Concede, Viewer::Developer).unwrap();
     let r = v.ai_report.expect("a report");
     assert_eq!(r.player, 1);
@@ -874,8 +1146,15 @@ fn a_computer_that_avoids_winning_lost_on_purpose() {
     let v = b.apply(1, Command::Concede, Viewer::Developer).unwrap();
     let r = v.ai_report.expect("a report");
     assert!(r.on_purpose);
-    assert_eq!(r.verdict, "It lost on purpose: it was set to avoid winning.");
-    assert!(r.points.iter().any(|p| p.contains("avoid winning")), "{:?}", r.points);
+    assert_eq!(
+        r.verdict,
+        "It lost on purpose: it was set to avoid winning."
+    );
+    assert!(
+        r.points.iter().any(|p| p.contains("avoid winning")),
+        "{:?}",
+        r.points
+    );
 }
 
 /// Prints the loser's report for a few matches (run by hand, release:
@@ -886,9 +1165,19 @@ fn print_loss_reports() {
     use cardforge_core::engine::bench::{Bench, BenchSetup};
     use cardforge_core::extensions::Registry;
     let f = Fixture::demo();
-    let reg = Registry { effects: vec![], conflicts: vec![] };
+    let reg = Registry {
+        effects: vec![],
+        conflicts: vec![],
+    };
     let decks = demo::decks();
-    for (seed, a, b) in [(1u64, 0usize, 1usize), (2, 0, 2), (3, 1, 2), (4, 2, 0), (5, 1, 0), (6, 0, 1)] {
+    for (seed, a, b) in [
+        (1u64, 0usize, 1usize),
+        (2, 0, 2),
+        (3, 1, 2),
+        (4, 2, 0),
+        (5, 1, 0),
+        (6, 0, 1),
+    ] {
         let setup: BenchSetup = serde_json::from_value(serde_json::json!({
             "decks": [decks[a].card_ids(), decks[b].card_ids()],
             "leaders": [decks[a].leader_id, decks[b].leader_id],

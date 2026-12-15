@@ -474,10 +474,11 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
         </select>
       );
     case "rarity":
+    case "cardSet":
       return (
         <select aria-label={name} value={typeof value === "string" ? value : ""} disabled={disabled} onChange={(e) => opt(e.target.value)}>
           <option value="">—</option>
-          {snap.rarities.map((o) => (
+          {(field.kind === "rarity" ? snap.rarities : (snap.cardSets ?? [])).map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
             </option>
