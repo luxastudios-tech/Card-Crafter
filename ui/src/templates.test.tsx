@@ -83,6 +83,10 @@ describe("card rendering rules", () => {
     expect(componentText(typeLine, byName("Healing Rain"), snap)).toBe("Spell - Spirit  ·  Water");
     const spirit = { ...byName("Healing Rain"), values: { ...byName("Healing Rain").values, supertype: "Legendary" } };
     expect(componentText(typeLine, spirit, snap)).toBe("Legendary Spell - Spirit  ·  Water");
+    // Several tags are kept apart by the template's separator (" * " unless set).
+    const twoTags = { ...spirit, values: { ...spirit.values, subtypes: ["Spirit", "Storm"] } };
+    expect(componentText(typeLine, twoTags, snap)).toBe("Legendary Spell - Spirit * Storm  ·  Water");
+    expect(componentText(typeLine, twoTags, snap, " / ")).toBe("Legendary Spell - Spirit / Storm  ·  Water");
     const gem = equip.components.find((c) => c.id === "rarity")!;
     expect(isVisible(gem, blade, snap)).toBe(true);
     expect(isVisible(gem, { ...blade, values: { ...blade.values, rarity: undefined } }, snap)).toBe(false);

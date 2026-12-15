@@ -3,7 +3,7 @@
 // export, so a card looks the same everywhere.
 import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
-import { MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
 import { gradientVector, ShapeOutline } from "./shapes";
 import {
   componentText,
@@ -74,7 +74,7 @@ export function CardSvg({ template, card, ctx, width, className, title, children
         {bg && <rect x={0} y={0} width={template.width} height={template.height} fill={bg} />}
         {template.components.map((c) =>
           showHidden || isVisible(c, card, ctx.snap) ? (
-            <ComponentView key={c.id} c={c} card={card} ctx={ctx} uid={uid} measure={measure} dim={showHidden && !isVisible(c, card, ctx.snap)} />
+            <ComponentView key={c.id} c={c} card={card} ctx={ctx} uid={uid} measure={measure} tagSeparator={template.tagSeparator ?? DEFAULT_TAG_SEPARATOR} dim={showHidden && !isVisible(c, card, ctx.snap)} />
           ) : null,
         )}
       </g>
@@ -89,10 +89,11 @@ interface ViewProps {
   ctx: RenderContext;
   uid: string;
   measure: Measure;
+  tagSeparator: string;
   dim?: boolean;
 }
 
-function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
+function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewProps) {
   const ids = { grad: `g-${uid}-${c.id}`, strokeGrad: `sg-${uid}-${c.id}`, shadow: `s-${uid}-${c.id}`, mask: `m-${uid}-${c.id}` };
   const extra = c.gradient ? (c.gradient.stops?.length ? c.gradient.stops : c.gradient.to ? [c.gradient.to] : []) : [];
   const fillColors = c.fill ? [...paintColors(c.fill, card, ctx.snap), ...extra.flatMap((p) => paintColors(p, card, ctx.snap))].slice(0, MAX_PAINT_COLORS) : [];
@@ -118,7 +119,7 @@ function ComponentView({ c, card, ctx, uid, measure, dim }: ViewProps) {
   let body: ReactNode = null;
   switch (c.kind) {
     case "text":
-      body = <TextBlock c={c} text={componentText(c, card, ctx.snap)} card={card} ctx={ctx} uid={uid} measure={measure} keywords />;
+      body = <TextBlock c={c} text={componentText(c, card, ctx.snap, tagSeparator)} card={card} ctx={ctx} uid={uid} measure={measure} keywords />;
       break;
     case "keywords":
       body = <TextBlock c={c} text={keywordNames(card, c.field, ctx.snap).join(", ")} card={card} ctx={ctx} uid={uid} measure={measure} />;

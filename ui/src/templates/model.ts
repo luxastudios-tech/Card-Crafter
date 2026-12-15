@@ -257,13 +257,14 @@ export const GENRE_FRAMES: { id: GenreFrame; label: string; help: string }[] = [
 export const isGenreFrame = (s: string): s is GenreFrame => GENRE_FRAMES.some((g) => g.id === s);
 
 /** A starting layout for a card type: frame, name, artwork, its fields. */
-export type FrameStyle = "classic" | "ornate" | "fullArt" | "minimal" | GenreFrame;
+export type FrameStyle = "classic" | "ornate" | "fullArt" | "minimal" | "token" | GenreFrame;
 
 export const FRAME_STYLES: { id: FrameStyle; label: string; help: string }[] = [
   { id: "classic", label: "Classic", help: "Element-colored frame, light panel, round stat badges" },
   { id: "ornate", label: "Ornate", help: "Gradient frame with gold trim, banner name plate, shield and heart badges" },
   { id: "fullArt", label: "Full art", help: "Artwork covers the card, text on a dark panel" },
   { id: "minimal", label: "Minimal", help: "Clean white card with thin accents" },
+  { id: "token", label: "Token", help: "For cards that effects create: big art, a TOKEN banner, short text, stats, and no cost or rarity" },
   ...GENRE_FRAMES,
 ];
 
@@ -373,6 +374,37 @@ function styledLayout(style: Exclude<FrameStyle, "classic" | GenreFrame>, ty: Se
     add({ kind: "shape", name: "Border", x: r(6), y: r(6), w: W - r(12), h: H - r(12), stroke: ELEMENT_COLORS, strokeWidth: r(12), radius: r(32) });
     if (f.rarity)
       add({ kind: "shape", name: "Rarity gem", shape: "star", x: W / 2 - r(22), y: H - r(16) - r(44), w: r(44), h: r(44), fill: { type: "rarity", fallback: "#9a9a9a" }, stroke: fixed("#ffffff"), strokeWidth: r(2), showWhen: [{ field: f.rarity.id, op: "notEmpty" }] });
+    return list;
+  }
+
+  if (style === "token") {
+    // Tokens are made by effects, never paid for or opened from packs, so the
+    // frame leaves out cost and rarity and gives the art most of the card.
+    add({ kind: "shape", name: "Frame", x: 0, y: 0, w: W, h: H, fill: ELEMENT_COLORS, gradient: { stops: [fixed("#16161a")], angle: 160, sharp: false }, radius: r(36) });
+    add({ kind: "shape", name: "Inner line", x: r(18), y: r(18), w: W - r(36), h: H - r(36), stroke: fixed("#e8e8ec"), strokeWidth: r(3), radius: r(26), opacity: 0.85 });
+    const pad = r(34);
+    const artH = Math.round(H * 0.6);
+    add({ kind: "image", name: f.art?.label ?? "Picture box", imageField: f.art?.id ?? null, x: pad, y: pad, w: W - 2 * pad, h: artH, fill: fixed("#2a2a2e"), stroke: fixed("#e8e8ec"), strokeWidth: r(4), radius: r(20), shadow: shadow(12, 5, 0.5) });
+    if (f.el) add({ kind: "elementIcons", name: "Element icons", field: f.el.id, x: pad + r(16), y: pad + r(16), w: r(300), h: r(48), font: defaultFont({ weight: 700, color: fixed("#ffffff") }), shadow: shadow(6, 2, 0.7) });
+    const bannerW = r(240);
+    add({ kind: "text", name: "Token banner", text: "Token", shape: "banner", x: W / 2 - bannerW / 2, y: pad + artH - r(30), w: bannerW, h: r(60), fill: fixed("#f4f4f6"), gradient: { stops: [fixed("#b9bcc4")], angle: 90, sharp: false }, stroke: fixed(INK), strokeWidth: r(2), shadow: shadow(8, 3, 0.5), font: defaultFont({ size: r(28), weight: 800, align: "center", valign: "center", color: fixed(INK), uppercase: true, letterSpacing: r(6), minSize: r(14) }) });
+    let y = pad + artH + r(38);
+    add({ kind: "text", name: "Name", field: "name", x: pad, y, w: W - 2 * pad, h: r(64), font: defaultFont({ family: "serif", size: r(44), weight: 700, align: "center", valign: "center", color: fixed("#ffffff"), shadow: shadow(6, 2, 0.7), minSize: r(20) }) });
+    y += r(64);
+    add({ kind: "text", name: "Type line", text: f.el ? "{type}  ·  {element}" : "{type}", x: pad, y, w: W - 2 * pad, h: r(34), font: defaultFont({ size: r(22), weight: 600, align: "center", valign: "center", color: fixed("#d6d6dc"), uppercase: true, letterSpacing: r(2.5), minSize: r(12) }) });
+    y += r(42);
+    const badge = r(92);
+    const ix = pad + (f.numbers.length ? badge + r(8) : r(12));
+    const iw = W - 2 * ix;
+    if (f.kw) {
+      add({ kind: "keywords", name: f.kw.label, field: f.kw.id, x: ix, y, w: iw, h: r(38), font: defaultFont({ size: r(26), weight: 700, italic: true, align: "center", color: fixed("#ffffff"), minSize: r(14) }) });
+      y += r(40);
+    }
+    if (f.text) add({ kind: "text", name: f.text.label, field: f.text.id, x: ix, y, w: iw, h: Math.max(r(50), H - pad - r(8) - y), font: defaultFont({ size: r(26), align: "center", color: fixed("#f0f0f3"), minSize: r(13) }) });
+    f.numbers.forEach((n, i) => {
+      const x = i === 0 ? pad : W - pad - badge;
+      add({ kind: "text", name: n.label, field: n.id, shape: "ellipse", x, y: H - pad - badge, w: badge, h: badge, fill: fixed("#f4f4f6"), gradient: { stops: [fixed("#b9bcc4")], angle: 90, sharp: false }, stroke: fixed(INK), strokeWidth: r(3), shadow: shadow(8, 3, 0.5), font: defaultFont({ size: r(42), weight: 800, align: "center", valign: "center", color: fixed(INK), minSize: r(18) }) });
+    });
     return list;
   }
 

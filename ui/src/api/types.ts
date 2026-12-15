@@ -1086,7 +1086,12 @@ export interface TemplateData {
   cornerRadius: number;
   background: Paint | null;
   components: Component[];
+  /** Text drawn between a card's tags (subtypes); missing = DEFAULT_TAG_SEPARATOR. */
+  tagSeparator?: string;
 }
+
+/** What goes between tags on a card face when the template doesn't say. */
+export const DEFAULT_TAG_SEPARATOR = " * ";
 
 export interface LayoutOverride {
   hidden?: boolean | null;

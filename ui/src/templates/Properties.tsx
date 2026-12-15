@@ -1,7 +1,7 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
@@ -635,6 +635,9 @@ export function MultiProperties({
   );
 }
 
+/** Quick picks for the tag separator. */
+const TAG_SEPARATORS = [" * ", " • ", " · ", " / ", ", "];
+
 export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateData; onChange: (d: TemplateData) => void; disabled?: boolean }) {
   const preset = SIZE_PRESETS.find((p) => p.width === doc.width && p.height === doc.height)?.id ?? "custom";
   const resize = (width: number, height: number) => {
@@ -693,6 +696,24 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
       <small className="muted">Sizes are in pixels at 300 dpi. Resizing scales the layout.</small>
       <Num label="Corner radius" value={doc.cornerRadius} min={0} max={Math.min(doc.width, doc.height) / 2} disabled={disabled} onChange={(cornerRadius) => onChange({ ...doc, cornerRadius })} />
       <PaintInput label="Background" value={doc.background} disabled={disabled} onChange={(background) => onChange({ ...doc, background })} />
+      <label>
+        Tag separator
+        <span className="row">
+          <input
+            aria-label="Tag separator"
+            value={doc.tagSeparator ?? DEFAULT_TAG_SEPARATOR}
+            maxLength={12}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...doc, tagSeparator: e.target.value })}
+          />
+          {TAG_SEPARATORS.map((s) => (
+            <button key={s} type="button" className="small" disabled={disabled} aria-pressed={(doc.tagSeparator ?? DEFAULT_TAG_SEPARATOR) === s} onClick={() => onChange({ ...doc, tagSeparator: s })}>
+              {s.trim()}
+            </button>
+          ))}
+        </span>
+      </label>
+      <small className="muted">Drawn between a card's tags, such as its subtypes. Spaces count.</small>
       <label>
         Description
         <textarea rows={2} value={doc.description} maxLength={5000} disabled={disabled} onChange={(e) => onChange({ ...doc, description: e.target.value })} />

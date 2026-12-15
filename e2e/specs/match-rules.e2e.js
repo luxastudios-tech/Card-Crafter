@@ -159,8 +159,8 @@ describe("CardForge match setup rules", () => {
     await clickChoice("button=Keep");
     await browser.waitUntil(async () => /Player 2: Keep this hand/.test(await (await $('[role="region"][aria-label="Choice"]')).getText()), { timeoutMsg: "player 2 asked" });
     await clickChoice("button=Keep");
-    // Look the panel up fresh each time: it can be removed between the lookup and the check (stale element).
-    await browser.waitUntil(async () => !(await $('[role="region"][aria-label="Choice"]').isExisting()), { timeoutMsg: "choice panel closed" });
+    // Look the region up afresh each time: it is removed while being checked, and a held handle goes stale.
+    await browser.waitUntil(async () => (await $$('[role="region"][aria-label="Choice"]')).length === 0, { timeoutMsg: "choice closed" });
 
     v = await invoke("test_match_view", { viewer: { type: "developer" } });
     assert.equal(v.ok.view.turn, 1);

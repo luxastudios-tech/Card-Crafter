@@ -15,7 +15,7 @@ import {
   type ShowRule,
   type TemplateData,
 } from "../api/types";
-import { ANY_ELEMENT } from "../api/types";
+import { ANY_ELEMENT, DEFAULT_TAG_SEPARATOR } from "../api/types";
 import { formatFieldValue } from "../setup/format";
 
 /** Everything a card drawing needs besides the card and the template. */
@@ -120,8 +120,8 @@ function rawValue(card: CardLike, key: string): unknown {
   return key === "name" ? card.name : card.values[key];
 }
 
-/** Display text of a field ("name" and "type" are built in). */
-export function fieldText(card: CardLike, key: string, snap: SetupSnapshot): string {
+/** Display text of a field ("name" and "type" are built in). Tags are joined with `tagSeparator` when given. */
+export function fieldText(card: CardLike, key: string, snap: SetupSnapshot, tagSeparator?: string): string {
   if (key === "name") return card.name;
   const ty = cardType(snap, card.cardTypeId);
   if (key === "type") return ty?.name ?? "";
@@ -129,6 +129,7 @@ export function fieldText(card: CardLike, key: string, snap: SetupSnapshot): str
   if (!f) return "";
   const v = card.values[key];
   if (f.kind === "element") return asList(v).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
+  if (f.kind === "tags" && tagSeparator != null) return asList(v).filter(Boolean).join(tagSeparator);
   return formatFieldValue(f, v, snap);
 }
 
@@ -171,11 +172,15 @@ export function isVisible(c: Component, card: CardLike, snap: SetupSnapshot): bo
   return c.showWhen.every((r) => ruleHolds(r, card, snap));
 }
 
-/** Text of a text component: the bound field's value (through `{value}`), or the static text with `{field}` placeholders. */
-export function componentText(c: Component, card: CardLike, snap: SetupSnapshot): string {
+/**
+ * Text of a text component: the bound field's value (through `{value}`), or
+ * the static text with `{field}` placeholders. Tags are joined with the
+ * template's separator.
+ */
+export function componentText(c: Component, card: CardLike, snap: SetupSnapshot, tagSeparator: string = DEFAULT_TAG_SEPARATOR): string {
   const override = card.layout?.[c.id]?.text;
   if (override != null) return override;
-  const value = c.field ? fieldText(card, c.field, snap) : "";
+  const value = c.field ? fieldText(card, c.field, snap, tagSeparator) : "";
   const pattern = c.text || (c.field ? "{value}" : "");
   if (c.field && value === "" && /^\s*[^{}]*\{value\}[^{}]*\s*$/.test(pattern)) return "";
   const token = (all: string, key: string): string => {
@@ -184,7 +189,7 @@ export function componentText(c: Component, card: CardLike, snap: SetupSnapshot)
       if (key === "element") return elementIds(card, snap).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
       return fieldText(card, key, snap);
     }
-    return cardType(snap, card.cardTypeId)?.data.fields.some((f) => f.id === key) ? fieldText(card, key, snap) : all;
+    return cardType(snap, card.cardTypeId)?.data.fields.some((f) => f.id === key) ? fieldText(card, key, snap, tagSeparator) : all;
   };
   const TOKEN = /\{([a-z][a-z0-9_]*)\}/g;
   // "[ - {subtypes}]" is shown only when every placeholder inside has a value.
