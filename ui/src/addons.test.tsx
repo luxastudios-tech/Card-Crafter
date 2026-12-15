@@ -180,6 +180,45 @@ describe("addons screen", () => {
     expect(mockApi.installAddon).toHaveBeenCalledWith("C:/addons/realms.cfaddon", expect.objectContaining({ rules: "replace", confirmed: true }));
   });
 
+  it("replaces untouched demo content by default, without asking", async () => {
+    const user = userEvent.setup();
+    await openAddons();
+    mockDialogs.pickAddon.mockResolvedValue("C:/addons/realms.cfaddon");
+    mockApi.planAddonInstall.mockResolvedValue(
+      plan({
+        conflicts: [
+          {
+            itemKey: "element.fire",
+            kind: "element",
+            name: "Fire",
+            message: "This project's demo content has a element named \"Fire\" that you haven't changed.",
+            choices: ["replace", "rename", "useExisting"],
+            default: "replace",
+            demo: true,
+          },
+        ],
+        rulesDemo: true,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Install addon…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Install Five Realms" });
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(within(dialog).getByText(/demo content you haven't changed/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "Choice for element Fire" })).toHaveValue("replace");
+    expect(within(dialog).getByRole("radio", { name: "Use the addon's rules instead" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: /sample cards/ })).toBeChecked();
+    mockApi.previewAddonInstall.mockResolvedValue({ ...result(true), cardsReplaced: 26 });
+    await user.click(within(dialog).getByRole("button", { name: "Preview" }));
+    expect(within(dialog).getByRole("list", { name: "Install preview" })).toHaveTextContent("Demo cards replaced by the addon's version: 26");
+    mockApi.installAddon.mockResolvedValue(result(false));
+    await user.click(within(dialog).getByRole("button", { name: "Install" }));
+    expect(screen.queryByRole("dialog", { name: "Replace project content?" })).not.toBeInTheDocument();
+    expect(mockApi.installAddon).toHaveBeenCalledWith(
+      "C:/addons/realms.cfaddon",
+      expect.objectContaining({ includeCards: true, rules: "replace", names: { "element.fire": "replace" }, confirmed: false }),
+    );
+  });
+
   it("shows why an addon cannot be installed and offers no way on", async () => {
     const user = userEvent.setup();
     await openAddons();

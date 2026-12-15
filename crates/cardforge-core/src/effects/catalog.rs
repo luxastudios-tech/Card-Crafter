@@ -248,6 +248,34 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.become-copy", "Become a copy", "Target cards become copies of another card (a card named by a target, or a card from the project): they have its name, values, keywords and abilities, keeping their damage, counters and state. They turn back when they change zone.", Targets::Cards, false, vec![
+            p("of", "Copy of (a target)", TargetRef),
+            p("card", "Or a card from the project", Card),
+        ]),
+        e("cardforge.copy-ability", "Copy an ability", "Puts a copy of the ability this one responds to (the one waiting under it) on the stack, controlled by you, with the same targets and choices. Needs responses to be on in the game rules.", Targets::None, false, vec![]),
+        e("cardforge.replace", "Instead", "Changes what happens to target cards when they would be destroyed (go from play to a discard zone), leave play, or be discarded from the hand: they go to another zone instead (their owner's), or, with no zone, stay in play with their damage removed and tapped. Once: used up after it happens one time.", Targets::Cards, true, vec![
+            p("when", "When it would be", Choice).def(json!("destroyed")).opts(&["destroyed", "leavesPlay", "discarded"]),
+            p("instead", "Instead go to (empty: stay in play)", Zone),
+            p("once", "Only once", Boolean).def(json!(false)),
+            duration(),
+        ]),
+        e("cardforge.playable", "Can be played from here", "Lets target cards' controller play them from the zone they are in (such as the discard pile), following the usual rules for playing cards, for a duration. In an ongoing ability that works in that zone, the card is always playable from there. Optionally, once played, the card goes to another zone after its \"when played\" abilities resolve (such as a banished zone) instead of where its card type sends it.", Targets::Cards, true, vec![
+            p("afterPlay", "Then move it to", Zone),
+            duration(),
+        ]),
+        e("cardforge.mill", "Move top cards", "Moves the top cards of a zone of target players (default: their deck) to another zone (default: their discard zone), one at a time, such as milling.", Targets::Players, false, vec![
+            p("count", "Cards", Integer).def(json!(1)).min(0),
+            p("from", "From zone (default: deck)", Zone),
+            p("to", "To zone (default: discard)", Zone),
+        ]),
+        e("cardforge.reveal", "Reveal", "Shows target cards to every player: the log names them, even cards in a hand or a deck. They stay where they are.", Targets::Cards, false, vec![]),
+        e("cardforge.protect", "Protect", "Protects target cards for a duration: they can't be targeted (chosen by a player or at random), can't be destroyed (by \"destroy\" or by state checks; sacrificing and moving still work), or take less damage. Damage protection lowers each hit by the amount (0: all of it), or as a shield prevents the next amount of damage and is then used up.", Targets::Cards, true, vec![
+            p("protection", "Protection", Choice).def(json!("untargetable")).opts(&["untargetable", "indestructible", "preventDamage"]),
+            p("from", "Against", Choice).def(json!("opponents")).opts(&["opponents", "anyone"]),
+            p("amount", "Damage prevented (0: all)", Integer).def(json!(0)).min(0),
+            p("shield", "Used up once it has prevented that much", Boolean).def(json!(false)),
+            duration(),
+        ]),
         e("cardforge.counter", "Counters", "Adds (or, with a negative amount, removes) named counters on target cards.", Targets::Cards, false, vec![
             p("name", "Counter name", Text).req(),
             p("amount", "Amount", Integer).req(),

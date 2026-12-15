@@ -413,7 +413,10 @@ pub fn play_face(def: &GameDef, inst: &CardInstance) -> crate::setup::model::Pla
 
 /// A card's printed elements and keywords (as a fresh copy in a deck has
 /// them), for filters such as an opponent's favorite cards.
-pub fn printed_traits(def: &GameDef, card: &crate::setup::model::Card) -> (Vec<String>, Vec<String>) {
+pub fn printed_traits(
+    def: &GameDef,
+    card: &crate::setup::model::Card,
+) -> (Vec<String>, Vec<String>) {
     let fresh: Option<CardInstance> = serde_json::from_value(serde_json::json!({
         "id": 0, "cardId": card.id, "owner": 0, "controller": 0, "zone": 0
     }))
@@ -422,4 +425,26 @@ pub fn printed_traits(def: &GameDef, card: &crate::setup::model::Card) -> (Vec<S
         .map(|i| keywords(def, &i).into_iter().map(|(k, _)| k).collect())
         .unwrap_or_default();
     (def.elements_of(card), keywords)
+}
+
+/// Whether `inst` has a protection of this kind that applies against
+/// `player` (`None`: against everyone, such as a state check).
+pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usize>) -> bool {
+    inst.modifiers.iter().any(|m| match &m.kind {
+        ModKind::Protect {
+            protection: p,
+            from_opponents,
+            ..
+        } if *p == protection => !*from_opponents || player.is_some_and(|pl| pl != inst.controller),
+        _ => false,
+    })
+}
+
+/// Whether an effect lets the card be played from where it is, and where it
+/// then goes once played (`None` inside: where its card type sends it).
+pub fn playable_here(inst: &CardInstance) -> Option<Option<String>> {
+    inst.modifiers.iter().find_map(|m| match &m.kind {
+        ModKind::Playable { after_play } => Some(after_play.clone()),
+        _ => None,
+    })
 }

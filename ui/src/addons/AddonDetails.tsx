@@ -126,6 +126,11 @@ export function InstallSummary({ report }: { report: InstallReport }) {
           <strong>Sample cards:</strong> {report.cardsAdded}
         </li>
       )}
+      {(report.cardsReplaced ?? 0) > 0 && (
+        <li>
+          <strong>Demo cards replaced by the addon&apos;s version:</strong> {report.cardsReplaced}
+        </li>
+      )}
       <Line label="Cards skipped" items={report.cardsSkipped} />
       {report.rules && <li>{report.rules}</li>}
       {report.warnings.map((w) => (

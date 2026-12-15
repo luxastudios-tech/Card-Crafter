@@ -830,6 +830,49 @@ fn build_api(
                 None,
             ))
         }),
+        ("mill", "cardforge.mill", |lua, a| {
+            let mut p = table_map(lua, a.get(2).unwrap_or(&LuaValue::Nil))?;
+            if let Some(c) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("count".into(), lua.from_value(c.clone())?);
+            }
+            Ok((
+                vec![parse_player(a.front().unwrap_or(&LuaValue::Nil))?],
+                p,
+                None,
+            ))
+        }),
+        ("reveal", "cardforge.reveal", |_, a| {
+            Ok((cards(a)?, Map::new(), None))
+        }),
+        ("becomeCopy", "cardforge.become-copy", |lua, a| {
+            let mut p = Map::new();
+            p.insert(
+                "card".into(),
+                lua.from_value(a.get(1).cloned().unwrap_or(LuaValue::Nil))?,
+            );
+            Ok((cards(a)?, p, None))
+        }),
+        ("replace", "cardforge.replace", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
+        ("playable", "cardforge.playable", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
+        ("protect", "cardforge.protect", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("playCard", "cardforge.play-card", |lua, a| {
             Ok((
                 cards(a)?,

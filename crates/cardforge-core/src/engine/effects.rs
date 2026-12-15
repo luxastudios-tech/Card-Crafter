@@ -197,6 +197,20 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
+                Some(o) if o.contains_key(crate::setup::ability::COUNTERS_REF) => {
+                    let name = o
+                        .get(crate::setup::ability::COUNTERS_REF)
+                        .and_then(|f| f.as_str())
+                        .unwrap_or_default();
+                    let of = o.get("of").and_then(|f| f.as_str()).unwrap_or(REF_THIS);
+                    self.resolve_ref(of, ex)
+                        .iter()
+                        .find_map(|t| match t {
+                            TargetValue::Card { instance } => self.s.instances.get(instance),
+                            TargetValue::Player { .. } => None,
+                        })
+                        .map(|i| Value::from(i.counters.get(name).copied().unwrap_or(0)))
+                }
                 Some(o) if o.contains_key(ELEMENT_REF) => {
                     let of = o
                         .get(ELEMENT_REF)
@@ -396,9 +410,19 @@ impl Runner<'_> {
                 let delta = if heal { amount.max(0) } else { -amount.max(0) };
                 let cap = heal && p.get("cap").and_then(|c| c.as_bool()).unwrap_or(true);
                 match text(p.get("field")) {
-                    Some(f) => cards
-                        .iter()
-                        .for_each(|c| self.change_base(*c, &f, delta, cap)),
+                    Some(f) => {
+                        for c in &cards {
+                            let delta = if heal {
+                                delta
+                            } else {
+                                let dealt = self.element_damage(ex.source, *c, -delta);
+                                -self.prevent_damage(*c, dealt, ex.controller)
+                            };
+                            if delta != 0 {
+                                self.change_base(*c, &f, delta, cap);
+                            }
+                        }
+                    }
                     None if !cards.is_empty() => {
                         self.note("An effect could not change a card: it names no card field.")
                     }
@@ -529,6 +553,13 @@ impl Runner<'_> {
             }
             "cardforge.destroy" => {
                 for c in cards {
+                    if self.s.instances.get(&c).is_some_and(|i| {
+                        values::protected(i, Protection::Indestructible, Some(ex.controller))
+                    }) {
+                        let name = self.public_name(c);
+                        self.note(format!("{name} can't be destroyed."));
+                        continue;
+                    }
                     if let Some(z) = self.discard_of(c) {
                         self.put(c, z, Position::Top);
                     }
@@ -652,6 +683,7 @@ impl Runner<'_> {
                                 token: true,
                                 tapped: false,
                                 face_down: false,
+                                copied_from: None,
                             },
                         );
                         self.s.zones[z].cards.push(id);
@@ -684,7 +716,15 @@ impl Runner<'_> {
                         keyword: keyword.clone(),
                     }
                 };
+                let group = self
+                    .def
+                    .keyword(&keyword)
+                    .map(|k| k.status_group.trim().to_lowercase())
+                    .filter(|g| gained && !g.is_empty());
                 for c in cards {
+                    if let Some(g) = &group {
+                        self.clear_status_group(c, g, &keyword, ex);
+                    }
                     let Some(i) = self.s.instances.get(&c) else {
                         continue;
                     };
@@ -783,6 +823,139 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.become-copy" => {
+                let model = match text(p.get("of")) {
+                    Some(r) => Self::cards(&self.resolve_ref(&r, ex))
+                        .first()
+                        .and_then(|i| self.s.instances.get(i))
+                        .map(|i| i.card_id.clone()),
+                    None => text(p.get("card")).filter(|c| self.def.cards.contains_key(c)),
+                };
+                let Some(model) = model else {
+                    self.note("A copy effect found no card to copy.");
+                    return;
+                };
+                for c in cards {
+                    let Some(i) = self.s.instances.get_mut(&c) else {
+                        continue;
+                    };
+                    if i.card_id == model {
+                        continue;
+                    }
+                    if i.copied_from.is_none() {
+                        i.copied_from = Some(i.card_id.clone());
+                    }
+                    i.card_id = model.clone();
+                    let before = self.public_name(c);
+                    let after = self.def.card_name(&model);
+                    self.note(format!("{before} became a copy of {after}."));
+                }
+            }
+            "cardforge.copy-ability" => {
+                let Some(target) = ex.responds_to else {
+                    self.note("There was nothing to copy.");
+                    return;
+                };
+                let Some(e) = self.s.stack.iter().find(|e| e.id == target).cloned() else {
+                    self.note("The ability to copy has already resolved.");
+                    return;
+                };
+                if e.after_play.is_some() {
+                    self.note("There was no ability to copy.");
+                    return;
+                }
+                let name = self.ability_name(&e);
+                let copy = StackEntry {
+                    id: self.next_entry_id(),
+                    controller: ex.controller,
+                    responds_to: None,
+                    answered: false,
+                    ..e
+                };
+                self.note(format!("{name} was copied."));
+                self.s.stack.push(copy);
+            }
+            "cardforge.replace" => {
+                let when = match text(p.get("when")).as_deref() {
+                    Some("leavesPlay") => ReplaceWhen::LeavesPlay,
+                    Some("discarded") => ReplaceWhen::Discarded,
+                    _ => ReplaceWhen::Destroyed,
+                };
+                let kind = ModKind::Replace {
+                    when,
+                    instead: text(p.get("instead")),
+                    once: ex.ongoing.is_none()
+                        && p.get("once").and_then(|v| v.as_bool()).unwrap_or(false),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
+            "cardforge.playable" => {
+                let kind = ModKind::Playable {
+                    after_play: text(p.get("afterPlay")),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
+            "cardforge.mill" => {
+                let count = int(p.get("count")).clamp(0, 100) as usize;
+                let from = text(p.get("from")).unwrap_or_else(|| self.def.deck_zone.clone());
+                for pl in players {
+                    let Some(src) = self.zone_index(&from, Some(pl)) else {
+                        continue;
+                    };
+                    let dest = match text(p.get("to")) {
+                        Some(z) => self.zone_index(&z, Some(pl)),
+                        None => self.discard_zone(pl).ok(),
+                    };
+                    let Some(dest) = dest.filter(|d| *d != src) else {
+                        continue;
+                    };
+                    for _ in 0..count {
+                        let Some(&id) = self.s.zones[src].cards.first() else {
+                            break;
+                        };
+                        self.put(id, dest, Position::Top);
+                    }
+                }
+            }
+            "cardforge.reveal" => {
+                let card_ids: Vec<String> = cards
+                    .iter()
+                    .filter_map(|c| self.s.instances.get(c).map(|i| i.card_id.clone()))
+                    .collect();
+                if card_ids.is_empty() {
+                    return;
+                }
+                self.emit(Event::CardsRevealed {
+                    player: ex.controller,
+                    cards: cards.clone(),
+                    card_ids,
+                });
+            }
+            "cardforge.protect" => {
+                let protection = match text(p.get("protection")).as_deref() {
+                    Some("indestructible") => Protection::Indestructible,
+                    Some("preventDamage") => Protection::PreventDamage,
+                    _ => Protection::Untargetable,
+                };
+                let kind = ModKind::Protect {
+                    protection,
+                    from_opponents: text(p.get("from")).as_deref() != Some("anyone"),
+                    amount: amount.max(0),
+                    // An ongoing shield would be rebuilt after every action,
+                    // so ongoing protection always works on every hit.
+                    shield: ex.ongoing.is_none()
+                        && protection == Protection::PreventDamage
+                        && amount > 0
+                        && p.get("shield").and_then(|v| v.as_bool()).unwrap_or(false),
+                };
+                for c in cards {
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
             "cardforge.counter" => {
                 let Some(name) = text(p.get("name")) else {
                     return;
@@ -815,6 +988,193 @@ impl Runner<'_> {
                     self.run_custom(other, p, targets, ex);
                 }
             }
+        }
+    }
+
+    /// Remove the other statuses of a group that effects gave a card,
+    /// before it gets `keeping`.
+    fn clear_status_group(&mut self, id: InstanceId, group: &str, keeping: &str, ex: &Exec) {
+        if ex.ongoing.is_some() {
+            return;
+        }
+        let Some(inst) = self.s.instances.get(&id) else {
+            return;
+        };
+        let in_group = |k: &str| {
+            k != keeping
+                && self
+                    .def
+                    .keyword(k)
+                    .is_some_and(|d| d.status_group.trim().to_lowercase() == group)
+        };
+        let gone: Vec<String> = inst
+            .modifiers
+            .iter()
+            .filter_map(|m| match (&m.kind, &m.origin) {
+                (ModKind::GrantKeyword { keyword, .. }, ModOrigin::Effect { .. })
+                    if in_group(keyword) =>
+                {
+                    Some(keyword.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        let i = self.s.instances.get_mut(&id).expect("instance exists");
+        i.modifiers.retain(|m| {
+            !matches!((&m.kind, &m.origin), (ModKind::GrantKeyword { keyword, .. }, ModOrigin::Effect { .. }) if gone.contains(keyword))
+        });
+        let card_id = i.card_id.clone();
+        let still: Vec<bool> = gone
+            .iter()
+            .map(|k| values::has_keyword(self.def, &self.s.instances[&id], k))
+            .collect();
+        for (k, has) in gone.into_iter().zip(still) {
+            if !has {
+                self.emit(Event::KeywordChanged {
+                    instance: Some(id),
+                    card_id: Some(card_id.clone()),
+                    keyword: k,
+                    gained: false,
+                });
+            }
+        }
+    }
+
+    /// Damage after the game's element interaction rules: each label
+    /// between the source card's elements and the damaged card's elements
+    /// applies once (multiplying first, then adding and subtracting).
+    pub(crate) fn element_damage(
+        &mut self,
+        source: Option<InstanceId>,
+        target: InstanceId,
+        amount: i64,
+    ) -> i64 {
+        let rules = &self.def.rules.element_damage;
+        if rules.is_empty() || amount <= 0 {
+            return amount;
+        }
+        let (Some(a), Some(b)) = (
+            source.and_then(|s| self.s.instances.get(&s)),
+            self.s.instances.get(&target),
+        ) else {
+            return amount;
+        };
+        let (from, to) = (values::elements(self.def, a), values::elements(self.def, b));
+        let mut labels: Vec<String> = vec![];
+        for x in &from {
+            let Some(d) = self.def.element_data.get(x) else {
+                continue;
+            };
+            for y in &to {
+                if let Some(l) = d.relations.get(y) {
+                    let l = l.to_lowercase();
+                    if !labels.contains(&l) {
+                        labels.push(l);
+                    }
+                }
+            }
+        }
+        let fits: Vec<&ElementDamage> = rules
+            .iter()
+            .filter(|r| labels.contains(&r.label.to_lowercase()))
+            .collect();
+        if fits.is_empty() {
+            return amount;
+        }
+        let mut n = amount;
+        for r in fits.iter().filter(|r| r.change == DamageChange::Multiply) {
+            n = n.saturating_mul(r.amount) / 100;
+        }
+        for r in &fits {
+            match r.change {
+                DamageChange::Add => n = n.saturating_add(r.amount),
+                DamageChange::Subtract => n = n.saturating_sub(r.amount),
+                _ => {}
+            }
+        }
+        if fits.iter().any(|r| r.change == DamageChange::Prevent) {
+            n = 0;
+        }
+        let n = n.max(0);
+        if n != amount {
+            let (sa, sb) = (self.public_name(a.id), self.public_name(target));
+            let words: Vec<String> = fits.iter().map(|r| format!("\"{}\"", r.label)).collect();
+            self.note(format!(
+                "{sa} is {} against {sb}: {amount} damage became {n}.",
+                words.join(" and ")
+            ));
+        }
+        n
+    }
+
+    /// How much of `amount` damage dealt by `by`'s effect gets through to
+    /// a card, after its damage protection. Shields are used up.
+    pub(crate) fn prevent_damage(&mut self, id: InstanceId, amount: i64, by: usize) -> i64 {
+        let Some(inst) = self.s.instances.get_mut(&id) else {
+            return amount;
+        };
+        let controller = inst.controller;
+        let mut left = amount.max(0);
+        let mut used_up = vec![];
+        for (k, m) in inst.modifiers.iter_mut().enumerate() {
+            if left == 0 {
+                break;
+            }
+            let ModKind::Protect {
+                protection: Protection::PreventDamage,
+                from_opponents,
+                amount: n,
+                shield,
+            } = &mut m.kind
+            else {
+                continue;
+            };
+            if *from_opponents && by == controller {
+                continue;
+            }
+            if *n == 0 {
+                left = 0;
+            } else if *shield {
+                let stop = (*n).min(left);
+                left -= stop;
+                *n -= stop;
+                if *n == 0 {
+                    used_up.push(k);
+                }
+            } else {
+                left = left.saturating_sub(*n);
+            }
+        }
+        for k in used_up.into_iter().rev() {
+            inst.modifiers.remove(k);
+        }
+        let stopped = amount.max(0) - left;
+        if stopped > 0 {
+            let name = self.public_name(id);
+            self.note(format!("{stopped} damage to {name} was prevented."));
+        }
+        left
+    }
+
+    /// A card's name for a log line every player reads: face-down cards
+    /// and cards in zones that are not public are not named.
+    pub(crate) fn public_name(&self, id: InstanceId) -> String {
+        let Some(i) = self.s.instances.get(&id) else {
+            return "a card".into();
+        };
+        let public = self
+            .def
+            .zone(&self.s.zones[i.zone].zone_id)
+            .is_some_and(|z| z.visibility == Visibility::Public);
+        if i.face_down {
+            "a face-down card".into()
+        } else if !public {
+            "a card".into()
+        } else {
+            self.def.card_name(&i.card_id)
         }
     }
 

@@ -71,7 +71,8 @@ pub fn loss_report(
     let mut after: Vec<Option<f64>> = Vec::with_capacity(record.commands.len() + 1);
     let note = |g: &Game, by_turn: &mut Vec<(u32, f64)>| -> Option<f64> {
         let s = g.state();
-        if s.status != Status::Playing || s.players.get(loser).is_some_and(|p| p.outcome.is_some()) {
+        if s.status != Status::Playing || s.players.get(loser).is_some_and(|p| p.outcome.is_some())
+        {
             return None;
         }
         let v = judge.assess(&def, s);
@@ -118,7 +119,10 @@ pub fn loss_report(
     let how = if winners.is_empty() {
         format!("The match ended in a draw on turn {end_turn} (round {round}): {why}.")
     } else {
-        format!("It lost on turn {end_turn} (round {round}): {}.", capitalize(&why))
+        format!(
+            "It lost on turn {end_turn} (round {round}): {}.",
+            capitalize(&why)
+        )
     };
 
     let mut points: Vec<String> = vec![];
@@ -161,7 +165,9 @@ pub fn loss_report(
     let peak = standing.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     if peak > 1.0 {
         let at = standing.iter().position(|&v| v == peak).unwrap_or(0) + 1;
-        points.push(format!("At its best it was ahead by about {peak:.1} cards (round {at})."));
+        points.push(format!(
+            "At its best it was ahead by about {peak:.1} cards (round {at})."
+        ));
     } else if never_level {
         points.push(format!(
             "It was behind from the first rounds (about {:.1} cards after round 2) and never caught up.",
@@ -175,7 +181,12 @@ pub fn loss_report(
     let mut turning: Vec<(usize, String)> = vec![];
     if let Some((r, drop)) = worst {
         let what = round_story(r);
-        turning.push((r, format!("Its worst round was round {r}, losing about {drop:.1} cards of advantage{what}.")));
+        turning.push((
+            r,
+            format!(
+                "Its worst round was round {r}, losing about {drop:.1} cards of advantage{what}."
+            ),
+        ));
     }
     if let Some(r) = behind_from {
         if !never_level && worst.is_none_or(|w| w.0 != r) {
@@ -201,19 +212,28 @@ pub fn loss_report(
         .iter()
         .filter(|m| m.player == loser && m.reason == SLIP_REASON)
         .filter_map(|m| {
-            let (b, a) = (after.get(m.index).copied().flatten()?, after.get(m.index + 1).copied().flatten()?);
+            let (b, a) = (
+                after.get(m.index).copied().flatten()?,
+                after.get(m.index + 1).copied().flatten()?,
+            );
             let r = round_of(*turn_of.get(m.index)?);
             (b - a >= 1.0).then_some((r, b - a))
         })
         .collect();
     costly.sort_by(|a, b| b.1.total_cmp(&a.1));
     // The winner's, when the computer played it too (for a fair comparison).
-    let winner_slips = winner.filter(|w| moves.iter().any(|m| m.player == *w)).map(slip_rounds);
+    let winner_slips = winner
+        .filter(|w| moves.iter().any(|m| m.player == *w))
+        .map(slip_rounds);
     let key_round = behind_from.or(worst.map(|w| w.0));
-    let key_drop = key_round.and_then(|r| (r >= 2).then(|| standing[r - 2] - standing[r - 1])).unwrap_or(0.0);
+    let key_drop = key_round
+        .and_then(|r| (r >= 2).then(|| standing[r - 2] - standing[r - 1]))
+        .unwrap_or(0.0);
     let slip_at_key = key_drop >= 2.0 && key_round.is_some_and(|r| costly.iter().any(|c| c.0 == r));
     let many_slips = slips.len() * 3 >= standing.len().max(3)
-        && winner_slips.as_ref().is_none_or(|w| slips.len() as f64 > w.len() as f64 * 1.3);
+        && winner_slips
+            .as_ref()
+            .is_none_or(|w| slips.len() as f64 > w.len() as f64 * 1.3);
     if !slips.is_empty() {
         let rounds: Vec<String> = dedup(slips.iter().map(|r| r.to_string()).collect());
         let vs = match (&winner_slips, winner) {
@@ -254,7 +274,10 @@ pub fn loss_report(
     if let Some(w) = winner {
         let (mine, theirs) = (played(loser), played(w));
         if mine + 2 < theirs {
-            points.push(format!("It played {mine} cards to {}'s {theirs}.", seat_name(w)));
+            points.push(format!(
+                "It played {mine} cards to {}'s {theirs}.",
+                seat_name(w)
+            ));
         }
     }
 
@@ -338,12 +361,22 @@ fn story(
     let mut by: Option<usize> = None;
     for e in in_turn() {
         match &e.event {
-            Event::CardPlayed { player, card_id: Some(id), face_down: false, .. } if *player != loser => {
+            Event::CardPlayed {
+                player,
+                card_id: Some(id),
+                face_down: false,
+                ..
+            } if *player != loser => {
                 by = Some(*player);
                 theirs.push(def.card_name(id));
             }
-            Event::CardMoved { card_id: Some(id), from, to, cause, .. }
-                if from.owner == Some(loser)
+            Event::CardMoved {
+                card_id: Some(id),
+                from,
+                to,
+                cause,
+                ..
+            } if from.owner == Some(loser)
                     && is_role(def, &from.zone, ZoneRole::Play)
                     && !is_role(def, &to.zone, ZoneRole::Play)
                     && !matches!(cause, MoveCause::Attached | MoveCause::Payment)
@@ -390,8 +423,17 @@ struct DrawCheck {
 /// Its draws against its deck: free (cost 0) cards, such as resource cards,
 /// drawn far more or less often than the deck holds them, and expensive
 /// draws.
-fn draw_check(def: &GameDef, log: &[LogEntry], decks: &[Vec<String>], loser: usize, upto: u32) -> DrawCheck {
-    let mut out = DrawCheck { points: vec![], verdict: None };
+fn draw_check(
+    def: &GameDef,
+    log: &[LogEntry],
+    decks: &[Vec<String>],
+    loser: usize,
+    upto: u32,
+) -> DrawCheck {
+    let mut out = DrawCheck {
+        points: vec![],
+        verdict: None,
+    };
     let Some(deck) = decks.get(loser).filter(|d| !d.is_empty()) else {
         return out;
     };
@@ -400,11 +442,12 @@ fn draw_check(def: &GameDef, log: &[LogEntry], decks: &[Vec<String>], loser: usi
         .iter()
         .filter(|e| e.turn <= upto)
         .filter_map(|e| match &e.event {
-            Event::CardMoved { card_id: Some(id), to, cause: MoveCause::Draw | MoveCause::Setup, .. }
-                if to.owner == Some(loser) && to.zone == def.hand_zone =>
-            {
-                Some(id.as_str())
-            }
+            Event::CardMoved {
+                card_id: Some(id),
+                to,
+                cause: MoveCause::Draw | MoveCause::Setup,
+                ..
+            } if to.owner == Some(loser) && to.zone == def.hand_zone => Some(id.as_str()),
             _ => None,
         })
         .collect();
@@ -428,13 +471,20 @@ fn draw_check(def: &GameDef, log: &[LogEntry], decks: &[Vec<String>], loser: usi
             expected
         );
         if gap >= 0.2 {
-            out.points.push(format!("{msg} Too many: it ran short of cards that do something."));
+            out.points.push(format!(
+                "{msg} Too many: it ran short of cards that do something."
+            ));
             out.verdict = Some("Mostly bad luck with its draws: it drew too many free cards and too few that do something.".into());
         } else if gap <= -0.2 {
-            out.points.push(format!("{msg} Too few: it could not pay for its cards."));
-            out.verdict = Some("Mostly bad luck with its draws: it drew too few free cards to pay for its others.".into());
+            out.points
+                .push(format!("{msg} Too few: it could not pay for its cards."));
+            out.verdict = Some(
+                "Mostly bad luck with its draws: it drew too few free cards to pay for its others."
+                    .into(),
+            );
         } else {
-            out.points.push(format!("{msg} Its draws were about normal."));
+            out.points
+                .push(format!("{msg} Its draws were about normal."));
         }
     }
     // Expensive draws.
@@ -448,7 +498,9 @@ fn draw_check(def: &GameDef, log: &[LogEntry], decks: &[Vec<String>], loser: usi
                 "Its draws were expensive: they cost {drawn_avg:.1} on average where its deck averages {deck_avg:.1}."
             ));
             if out.verdict.is_none() {
-                out.verdict = Some("Mostly bad luck with its draws: it drew its most expensive cards.".into());
+                out.verdict = Some(
+                    "Mostly bad luck with its draws: it drew its most expensive cards.".into(),
+                );
             }
         }
     }
@@ -473,7 +525,9 @@ fn matchup(def: &GameDef, decks: &[Vec<String>], loser: usize, winner: usize) ->
                 }
             }
         }
-        let (e, n) = counts.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))?;
+        let (e, n) = counts
+            .into_iter()
+            .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))?;
         (n * 2 >= deck.len()).then_some(e)
     };
     let (mine, theirs) = (main(loser)?, main(winner)?);
@@ -481,14 +535,23 @@ fn matchup(def: &GameDef, decks: &[Vec<String>], loser: usize, winner: usize) ->
         return None;
     }
     let says = |a: &str, b: &str| -> Option<String> {
-        def.element_data.get(a).and_then(|d| d.relations.get(b)).map(|s| s.to_lowercase())
+        def.element_data
+            .get(a)
+            .and_then(|d| d.relations.get(b))
+            .map(|s| s.to_lowercase())
     };
     let (m, t) = (def.element_name(&mine), def.element_name(&theirs));
-    let bad = says(&theirs, &mine).as_deref() == Some("strong") || says(&mine, &theirs).as_deref() == Some("weak");
-    let good = says(&mine, &theirs).as_deref() == Some("strong") || says(&theirs, &mine).as_deref() == Some("weak");
+    let bad = says(&theirs, &mine).as_deref() == Some("strong")
+        || says(&mine, &theirs).as_deref() == Some("weak");
+    let good = says(&mine, &theirs).as_deref() == Some("strong")
+        || says(&theirs, &mine).as_deref() == Some("weak");
     if bad {
         let short = format!("its {m} deck is weak against {t}.");
-        Some(Matchup { bad: true, text: format!("Its deck is mostly {m} and the winner's mostly {t}: {short}"), short })
+        Some(Matchup {
+            bad: true,
+            text: format!("Its deck is mostly {m} and the winner's mostly {t}: {short}"),
+            short,
+        })
     } else if good {
         Some(Matchup {
             bad: false,

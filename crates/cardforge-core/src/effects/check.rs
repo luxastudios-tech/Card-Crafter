@@ -92,6 +92,14 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         return Err("only activated abilities have a cost".into());
     }
     cost(&a.cost)?;
+    if let Some(l) = &a.limit {
+        if ongoing {
+            return Err("ongoing abilities always apply, so they can't have a use limit".into());
+        }
+        if l.count == 0 || l.count > 99 {
+            return Err("a use limit needs 1 to 99 uses".into());
+        }
+    }
 
     if a.targets.len() > MAX_TARGET_SPECS {
         return Err(format!(
@@ -124,6 +132,26 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
             return Err("a target prompt can be at most 200 characters".into());
         }
         filter(&t.filter)?;
+        for x in &t.filter.exclude {
+            if !earlier.contains(x.as_str()) {
+                return Err(format!(
+                    "target group \"{}\" leaves out \"{x}\", which is not an earlier target group",
+                    t.key
+                ));
+            }
+        }
+        if t.filter.top == Some(0) || t.filter.top.is_some_and(|n| n > 100) {
+            return Err(format!(
+                "target group \"{}\": \"only the top cards\" needs 1 to 100",
+                t.key
+            ));
+        }
+        if t.see && t.chooser != Chooser::Controller && t.chooser != Chooser::Opponent {
+            return Err(format!(
+                "target group \"{}\": only a player who chooses can see the cards",
+                t.key
+            ));
+        }
         if let Some(c) = &t.filter.condition {
             let scope = Scope {
                 keys: &earlier,
@@ -244,6 +272,9 @@ fn trigger(t: &Trigger) -> Result<(), String> {
             }
         }
         Trigger::ResourceChanged { resource_id, .. } => need_uuid(resource_id, "resource")?,
+        Trigger::CounterChanged { name, .. } if name.chars().count() > 40 => {
+            return Err("a counter name can be at most 40 characters".into());
+        }
         _ => {}
     }
     if let Some(s) = t.source() {
@@ -425,6 +456,14 @@ fn validate_condition(
         }
         Condition::TurnOf { .. } => {}
         Condition::CardState { subject: s, .. } => subject(s)?,
+        Condition::Counters {
+            subject: s, name, ..
+        } => {
+            subject(s)?;
+            if name.trim().is_empty() || name.chars().count() > 40 {
+                return Err("a counter name needs 1 to 40 characters".into());
+            }
+        }
         Condition::PhaseIs { phase } => {
             if !is_slug(phase) {
                 return Err(format!("\"{phase}\" is not a phase key"));
@@ -703,6 +742,23 @@ fn param_value(
                 Err(format!("\"{of}\" does not name a card here"))
             };
         }
+        if let Some(name) = o.get(crate::setup::ability::COUNTERS_REF) {
+            if kind != ParamKind::Integer {
+                return Err("only numbers can be a number of counters".into());
+            }
+            if !name
+                .as_str()
+                .is_some_and(|n| !n.trim().is_empty() && n.chars().count() <= 40)
+            {
+                return Err("\"$counters\" needs a counter name".into());
+            }
+            let of = o.get("of").and_then(|x| x.as_str()).unwrap_or(REF_THIS);
+            return if scope.subject_ok(of, in_each) {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card here"))
+            };
+        }
         if let Some(field) = o.get("$field") {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
                 return Err("only numbers and text can come from a card's value".into());
@@ -844,6 +900,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         Condition::PhaseIs { phase } => push(out, "phase condition", Target::Phase(phase.clone())),
         Condition::PlaceOn { filter } => filter_refs(filter, "place-on filter", out),
         Condition::ValueCompare { .. }
+        | Condition::Counters { .. }
         | Condition::CardState { .. }
         | Condition::TurnOf { .. }
         | Condition::ElementRelation { .. }

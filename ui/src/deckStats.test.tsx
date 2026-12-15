@@ -27,7 +27,7 @@ const cards = new Map(
     card("imp", "Unit", { cost: { [el("Fire")]: 1 }, element: [el("Fire")] }),
     card("brute", "Unit", { cost: { [el("Fire")]: 1, any: 2 }, element: [el("Fire"), el("Earth")] }),
     card("wave", "Spell", { cost: { [el("Water")]: 2 } }), // element only from its cost
-    card("relic", "Equipment", {}), // a cost field left empty: cost 0
+    card("relic", "Artifact", {}), // a cost field left empty: cost 0
     card("giant", "Unit", { cost: { any: 14 } }),
     card("land", "Land", { element: el("Fire") }), // no cost field
   ].map((c) => [c.id, c]),
@@ -60,7 +60,7 @@ describe("deck stats", () => {
     expect(s.types.map((t) => [t.name, t.copies])).toEqual([
       ["Unit", 7],
       ["Spell", 3],
-      ["Equipment", 1],
+      ["Artifact", 1],
       ["Land", 5],
     ]);
     // Only one thing costs are paid in.

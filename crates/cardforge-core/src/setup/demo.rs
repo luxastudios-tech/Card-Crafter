@@ -53,6 +53,22 @@ pub fn decks() -> Vec<DemoDeck> {
     serde_json::from_str(DEMO_DECKS_JSON).expect("demo/decks.json is valid")
 }
 
+/// Demo card names by demo card id.
+pub fn card_names() -> std::collections::HashMap<String, String> {
+    let d: serde_json::Value = serde_json::from_str(DEMO_JSON).expect("demo/demo.json is valid");
+    d["cards"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            Some((
+                c["id"].as_str()?.to_string(),
+                c["name"].as_str()?.to_string(),
+            ))
+        })
+        .collect()
+}
+
 pub fn demo_file() -> CoreResult<ruleset::RulesetFile> {
     ruleset::parse(DEMO_JSON.as_bytes(), Path::new("demo.json"))
 }
@@ -175,4 +191,50 @@ fn remove_tx(tx: &Transaction<'_>) -> CoreResult<RemovalReport> {
         &serde_json::json!({ "removed": report.removed.len(), "kept": report.kept.len() }),
     )?;
     Ok(report)
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromoteReport {
+    /// Setup items (card types, elements, templates, ...) that became the project's own.
+    pub items: usize,
+    pub cards: usize,
+    pub decks: usize,
+    pub rules: bool,
+}
+
+/// Keep the demo content: every demo item, card, deck and the demo rules
+/// become ordinary project content, edited or not. They lose the demo mark,
+/// so **Remove demo content** no longer removes them and demo updates no
+/// longer change them (the project stops tracking the built-in demo addon).
+/// Adding the demo content again later adds nothing that has the same name.
+pub fn promote(project: &Project, confirmed: bool) -> CoreResult<PromoteReport> {
+    if !confirmed {
+        return Err(CoreError::Cancelled(
+            "keeping the demo content needs confirmation".into(),
+        ));
+    }
+    project.db().with_transaction(|tx| {
+        let mut report = PromoteReport::default();
+        for kind in super::model::SetupKind::ALL {
+            report.items += tx.execute(
+                &format!("UPDATE {} SET is_demo = 0 WHERE is_demo = 1", kind.table()),
+                [],
+            )?;
+        }
+        report.cards = tx.execute("UPDATE cards SET is_demo = 0 WHERE is_demo = 1", [])?;
+        report.decks = tx.execute("UPDATE decks SET is_demo = 0 WHERE is_demo = 1", [])?;
+        report.rules = tx.execute("UPDATE game_rules SET is_demo = 0 WHERE is_demo = 1", [])? > 0;
+        tx.execute(
+            "DELETE FROM addons WHERE id = ?1",
+            [crate::addons::demo::DEMO_ADDON_ID],
+        )?;
+        Database::audit(
+            tx,
+            "demo.promote",
+            "demo",
+            &serde_json::to_value(&report).unwrap_or_default(),
+        )?;
+        Ok(report)
+    })
 }

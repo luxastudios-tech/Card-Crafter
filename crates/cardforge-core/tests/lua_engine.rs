@@ -875,7 +875,13 @@ fn the_computer_uses_a_custom_effect_card() {
     use cardforge_core::engine::ai::{AiLevel, AiPlayer};
     let w = World::new();
     w.effect("burn", burn_manifest(), BURN);
-    let spell = spell_with(&w, "Burn", "pixxel.burn", json!({"amount": 3, "life": w.life}), true);
+    let spell = spell_with(
+        &w,
+        "Burn",
+        "pixxel.burn",
+        json!({"amount": 3, "life": w.life}),
+        true,
+    );
     let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
     let mut g = w.game(&[(&spell, 2)], &[(&grunt, 2)]);
     let target = fetch(&mut g, 1, &grunt, "field");
@@ -890,7 +896,12 @@ fn the_computer_uses_a_custom_effect_card() {
         if mv.command == Command::EndTurn {
             break;
         }
-        g.apply(0, mv.command.clone()).unwrap_or_else(|e| panic!("{:?}: {e}", mv.command));
+        g.apply(0, mv.command.clone())
+            .unwrap_or_else(|e| panic!("{:?}: {e}", mv.command));
     }
-    assert_eq!(zone_of(&g, target), "grave", "the computer burned the Grunt");
+    assert_eq!(
+        zone_of(&g, target),
+        "grave",
+        "the computer burned the Grunt"
+    );
 }

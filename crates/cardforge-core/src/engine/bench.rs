@@ -54,12 +54,20 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
     for (p, id) in setup.opponents.clone().into_iter().enumerate() {
         let Some(id) = id else { continue };
         if p >= setup.decks.len() {
-            return Err(CoreError::Validation(format!("there is no player {}", p + 1)));
+            return Err(CoreError::Validation(format!(
+                "there is no player {}",
+                p + 1
+            )));
         }
         let item = get_item(&project.db().conn(), SetupKind::AiOpponent, &id)?
             .ok_or_else(|| CoreError::NotFound("that computer opponent no longer exists".into()))?;
-        let data: crate::setup::opponents::AiOpponentData = serde_json::from_value(item.data.clone())
-            .map_err(|e| CoreError::Validation(format!("computer opponent \"{}\" could not be read: {e}", item.name)))?;
+        let data: crate::setup::opponents::AiOpponentData =
+            serde_json::from_value(item.data.clone()).map_err(|e| {
+                CoreError::Validation(format!(
+                    "computer opponent \"{}\" could not be read: {e}",
+                    item.name
+                ))
+            })?;
         if let DeckChoice::Always { deck_id } = &data.deck {
             let deck = crate::decks::get(project.db(), deck_id).map_err(|_| {
                 CoreError::Validation(format!(
@@ -77,7 +85,9 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
             }
         }
         if setup.seats.len() <= p {
-            setup.seats.resize(setup.decks.len().max(p + 1), super::Seat::default());
+            setup
+                .seats
+                .resize(setup.decks.len().max(p + 1), super::Seat::default());
         }
         let seat = &mut setup.seats[p];
         if seat.name.is_empty() {
@@ -85,7 +95,11 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
         }
         seat.ai = Some(data.base.into());
         seat.handicap = (!data.handicap.is_empty()).then(|| data.handicap.clone());
-        seat.opponent = Some(OpponentSnapshot { id: item.id.clone(), name: item.name.clone(), data });
+        seat.opponent = Some(OpponentSnapshot {
+            id: item.id.clone(),
+            name: item.name.clone(),
+            data,
+        });
     }
     Ok(())
 }
@@ -350,7 +364,6 @@ pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResul
 }
 
 impl Bench {
-
     fn with_game(project: &Project, game: Game) -> Bench {
         let mut b = Bench::detached(game);
         b.project_id = project.summary().id.clone();
@@ -388,7 +401,11 @@ impl Bench {
             .seats
             .iter()
             .enumerate()
-            .filter_map(|(p, seat)| seat.opponent.as_ref().and_then(|o| super::talk::Talker::new(def, p, o, setup.seed)))
+            .filter_map(|(p, seat)| {
+                seat.opponent
+                    .as_ref()
+                    .and_then(|o| super::talk::Talker::new(def, p, o, setup.seed))
+            })
             .collect();
         self.talk.clear();
         // Command by command, as it was heard live (at most one line each).
@@ -456,7 +473,12 @@ impl Bench {
         }
         let choice_min = s.choice.as_ref().map(|c| c.min as usize);
         if let Some(min) = choice_min {
-            tries.push((Command::Choose { options: (0..min).collect() }, "first allowed answer".into()));
+            tries.push((
+                Command::Choose {
+                    options: (0..min).collect(),
+                },
+                "first allowed answer".into(),
+            ));
         }
         tries.push((Command::Pass, "passes".into()));
         tries.push((Command::EndTurn, "ends the turn".into()));
@@ -464,7 +486,13 @@ impl Bench {
         let weighed: Vec<String> = d
             .weighed
             .iter()
-            .map(|(c, v)| format!("{} ({:+.1})", describe_command(self.game.def(), self.game.state(), c), v))
+            .map(|(c, v)| {
+                format!(
+                    "{} ({:+.1})",
+                    describe_command(self.game.def(), self.game.state(), c),
+                    v
+                )
+            })
             .collect();
         for (cmd, why) in tries {
             let what = describe_command(self.game.def(), self.game.state(), &cmd);
@@ -478,7 +506,12 @@ impl Bench {
                 });
                 self.after_command();
                 let pause = pause_after(&cmd, mana, self.game.record().commands.len());
-                self.ai_pause_ms = Some(self.ai.iter().find(|a| a.player == d.player).map_or(pause, |a| a.pause(pause)));
+                self.ai_pause_ms = Some(
+                    self.ai
+                        .iter()
+                        .find(|a| a.player == d.player)
+                        .map_or(pause, |a| a.pause(pause)),
+                );
                 self.ai_note = Some(format!("Player {}: {} ({})", d.player + 1, what, why));
                 self.ai_weighed = if cmd == d.command { weighed } else { vec![] };
                 return self.view(viewer, None);
@@ -488,7 +521,10 @@ impl Bench {
         if self.game.apply(d.player, Command::Concede).is_ok() {
             self.after_command();
         }
-        self.ai_note = Some(format!("Player {} had no move it could make and conceded.", d.player + 1));
+        self.ai_note = Some(format!(
+            "Player {} had no move it could make and conceded.",
+            d.player + 1
+        ));
         self.view(viewer, None)
     }
 
@@ -530,7 +566,13 @@ impl Bench {
         let Some(ai) = self.ai.iter().find(|a| !winners.contains(&a.player)) else {
             return;
         };
-        self.report = super::report::loss_report(self.game.def_arc(), self.game.record(), ai.player, ai, &self.ai_moves);
+        self.report = super::report::loss_report(
+            self.game.def_arc(),
+            self.game.record(),
+            ai.player,
+            ai,
+            &self.ai_moves,
+        );
     }
 
     /// Forget the computer's moves after the first `n` commands.
@@ -585,10 +627,17 @@ impl Bench {
                 .collect(),
             ai_to_act: self.ai_to_act().is_some(),
             ai_note: self.ai_note.clone(),
-            ai_weighed: if viewer == Viewer::Developer { self.ai_weighed.clone() } else { vec![] },
+            ai_weighed: if viewer == Viewer::Developer {
+                self.ai_weighed.clone()
+            } else {
+                vec![]
+            },
             ai_pause_ms: self.pause_now(),
             ai_talk: self.talk[self.talk.len().saturating_sub(TALK_IN_VIEW)..].to_vec(),
-            ai_report: self.report.clone().filter(|_| self.game.state().developer_mode),
+            ai_report: self
+                .report
+                .clone()
+                .filter(|_| self.game.state().developer_mode),
             tools: None,
         })
     }
@@ -903,14 +952,20 @@ fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String
     match c {
         Command::NextPhase => "next phase".into(),
         Command::EndTurn => "end turn".into(),
-        Command::PlayCard { instance, face_down, .. } => {
+        Command::PlayCard {
+            instance,
+            face_down,
+            ..
+        } => {
             if *face_down {
                 "played a card face down".into()
             } else {
                 format!("played {}", name(instance))
             }
         }
-        Command::Activate { instance, ability, .. } => {
+        Command::Activate {
+            instance, ability, ..
+        } => {
             let ability = s
                 .instances
                 .get(instance)
@@ -954,7 +1009,6 @@ fn pause_after(c: &Command, mana: bool, n: usize) -> u32 {
     // A steady wobble of up to a quarter either way.
     let wobble = ((n as u64).wrapping_mul(2_654_435_761) % 51) as u32; // 0..=50
     base * (75 + wobble) / 100
-
 }
 
 /// A command's type name, such as `playCard`.

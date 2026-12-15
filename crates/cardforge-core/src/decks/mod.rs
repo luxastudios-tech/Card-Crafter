@@ -15,7 +15,7 @@ use crate::setup::refs::State;
 use crate::setup::validate;
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 pub const MAX_NAME: usize = 60;
@@ -341,42 +341,56 @@ pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
 // ------------------------------------------------------------------ demo decks
 
 /// Add the demo decks (flagged as demo) that the project does not have yet.
-/// Entries for demo cards the project no longer has are left out.
+/// A demo card is found by its demo id, or else by its name (a game
+/// installed from an addon has the demo's cards under new ids). Entries for
+/// demo cards the project does not have are left out.
 pub fn add_demo(project: &Project) -> CoreResult<usize> {
+    let demo_names: HashMap<String, String> = crate::setup::demo::card_names();
     project.db().with_transaction(|tx| {
+        let find = |id: &str| -> CoreResult<Option<String>> {
+            let present: i64 = tx.query_row(
+                "SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL",
+                [id],
+                |r| r.get(0),
+            )?;
+            if present > 0 {
+                return Ok(Some(id.to_string()));
+            }
+            let Some(name) = demo_names.get(id) else {
+                return Ok(None);
+            };
+            Ok(tx
+                .query_row(
+                    "SELECT id FROM cards WHERE name = ?1 COLLATE NOCASE AND deleted_at IS NULL ORDER BY is_demo DESC LIMIT 1",
+                    [name],
+                    |r| r.get(0),
+                )
+                .optional()?)
+        };
         let mut added = 0;
         for d in crate::setup::demo::decks() {
             if get_tx(tx, &d.id)?.is_some() || name_taken(tx, &d.name, None)? {
                 continue;
             }
-            let mut cards = vec![];
+            let mut cards: Vec<DeckEntry> = vec![];
             for e in d.cards {
-                let present: i64 = tx.query_row(
-                    "SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL",
-                    [&e.card_id],
-                    |r| r.get(0),
-                )?;
-                if present > 0 {
-                    cards.push(DeckEntry {
-                        card_id: e.card_id,
-                        count: e.count,
-                    });
+                if let Some(card_id) = find(&e.card_id)? {
+                    match cards.iter_mut().find(|x| x.card_id == card_id) {
+                        Some(x) => x.count += e.count,
+                        None => cards.push(DeckEntry {
+                            card_id,
+                            count: e.count,
+                        }),
+                    }
                 }
             }
             if cards.is_empty() {
                 continue;
             }
-            let mut leader_id = None;
-            if let Some(l) = d.leader_id {
-                let present: i64 = tx.query_row(
-                    "SELECT count(*) FROM cards WHERE id = ?1 AND deleted_at IS NULL",
-                    [&l],
-                    |r| r.get(0),
-                )?;
-                if present > 0 {
-                    leader_id = Some(l);
-                }
-            }
+            let leader_id = match d.leader_id {
+                Some(l) => find(&l)?,
+                None => None,
+            };
             save_tx(
                 tx,
                 &DeckInput {

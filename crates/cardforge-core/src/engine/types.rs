@@ -42,6 +42,10 @@ pub struct CardInstance {
     /// abilities do not work. Cleared when it changes zone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+    /// Set while the card is a copy of another (`cardforge.become-copy`):
+    /// the card it really is. It turns back when it changes zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_from: Option<String>,
 }
 
 /// A change an effect made to a card.
@@ -79,6 +83,66 @@ pub enum ModKind {
     RemoveKeyword {
         keyword: String,
     },
+    /// May be played from the zone it is in (`cardforge.playable`). Once
+    /// played, it moves to `after_play` after its "when played" abilities
+    /// resolve, instead of where its card type sends it.
+    #[serde(rename_all = "camelCase")]
+    Playable {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after_play: Option<String>,
+    },
+    /// "Instead" (`cardforge.replace`): when the card would make this
+    /// move, it goes to `instead` (its owner's copy), or with no zone it
+    /// stays where it is with its damage removed, tapped.
+    #[serde(rename_all = "camelCase")]
+    Replace {
+        when: ReplaceWhen,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instead: Option<String>,
+        /// Used up after it replaces one move.
+        #[serde(default)]
+        once: bool,
+    },
+    /// Protection (`cardforge.protect`).
+    #[serde(rename_all = "camelCase")]
+    Protect {
+        protection: Protection,
+        /// Only against opponents of the card's controller (for "can't be
+        /// targeted"); otherwise against everyone.
+        #[serde(default)]
+        from_opponents: bool,
+        /// Damage prevented: 0 means all of it.
+        #[serde(default)]
+        amount: i64,
+        /// Prevents the next `amount` damage, then is used up (otherwise
+        /// every time damage is dealt).
+        #[serde(default)]
+        shield: bool,
+    },
+}
+
+/// Which move a replacement watches for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplaceWhen {
+    /// From a Play zone to a Discard zone, whatever the cause.
+    Destroyed,
+    /// From a Play zone to any zone that is not a Play zone.
+    LeavesPlay,
+    /// From the hand to a Discard zone.
+    Discarded,
+}
+
+/// What a protection modifier stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Protection {
+    /// Can't be chosen as a target (chosen by a player or at random).
+    Untargetable,
+    /// Not moved to a discard zone by "destroy" or by state checks.
+    Indestructible,
+    /// Damage to it is lowered or prevented.
+    PreventDamage,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -207,6 +271,10 @@ pub struct PendingChoice {
     /// `options` is empty then, and picks are indexes into `labels`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
+    /// The chooser sees the offered cards even where they may not see the
+    /// zone (searching a deck).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub see: bool,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -248,6 +316,10 @@ pub struct PlayerState {
     /// (for card types with a plays-per-turn limit).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plays_this_turn: BTreeMap<String, u32>,
+    /// Uses of abilities with a use limit: "turn:" keys are cleared when a
+    /// turn starts, "game:" keys last the whole match.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub uses: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -732,6 +804,13 @@ pub enum Event {
         card_id: Option<String>,
         player: usize,
         to: ZoneRef,
+    },
+    /// Cards shown to every player (`cardforge.reveal`). Never hidden.
+    #[serde(rename_all = "camelCase")]
+    CardsRevealed {
+        player: usize,
+        cards: Vec<InstanceId>,
+        card_ids: Vec<String>,
     },
     #[serde(rename_all = "camelCase")]
     ChoiceRequested { player: usize, prompt: String },

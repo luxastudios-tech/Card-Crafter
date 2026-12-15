@@ -86,6 +86,7 @@ describe("CardForge leader rule", () => {
       startZone: "command",
       playableFromStart: true,
       matchElements: true,
+      onlyElementCosts: true,
       alwaysAllowedElements: ["cf0de003-0000-4000-8000-000000000003"],
     });
   });

@@ -127,6 +127,7 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             let d: KeywordData = typed(v, "keyword")?;
             text(&d.description, MAX_LONG_TEXT, "the description")?;
             text(&d.reminder_text, MAX_TEXT, "reminder text")?;
+            text(&d.status_group, 40, "a status group")?;
             keyword_params(&d.parameters)?;
             if let Some(b) = &d.behavior {
                 crate::effects::validate_abilities(
@@ -1239,6 +1240,19 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
     packs(&r.packs)?;
+    if r.element_damage.len() > 20 {
+        return Err(bad("a game can have at most 20 element damage rules"));
+    }
+    for d in &r.element_damage {
+        if d.label.trim().is_empty() || d.label.chars().count() > 24 {
+            return Err(bad(
+                "an element damage rule needs a label of 1 to 24 characters",
+            ));
+        }
+        if !(0..=1000).contains(&d.amount) {
+            return Err(bad("an element damage amount must be between 0 and 1000"));
+        }
+    }
     Ok(())
 }
 

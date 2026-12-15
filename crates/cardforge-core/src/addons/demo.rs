@@ -53,6 +53,19 @@ fn slug(s: &str) -> String {
     out.trim_end_matches('-').to_string()
 }
 
+/// Item keys come from item names, but an addon key must never change, or
+/// projects would see a renamed item as one removed and another added. Demo
+/// items renamed after release keep their first key here.
+const FIRST_KEYS: &[(&str, &str)] = &[
+    // "Equipment" became "Artifact".
+    ("cf0de006-0000-4000-8000-000000000003", "cardtype.equipment"),
+    // "Equipment frame" became "Artifact frame".
+    (
+        "cf0de008-0000-4000-8000-000000000003",
+        "template.equipment-frame",
+    ),
+];
+
 fn kind_of(code: &str) -> Option<SetupKind> {
     SetupKind::ALL.into_iter().find(|k| kind_code(*k) == code)
 }
@@ -68,12 +81,16 @@ fn content_from(demo_json: &str) -> CoreResult<(Value, Value)> {
     let mut keys: HashMap<String, String> = HashMap::new();
     for it in d["items"].as_array().into_iter().flatten() {
         let kind = it["kind"].as_str().unwrap_or_default();
-        let key = format!(
-            "{}.{}",
-            kind.to_lowercase(),
-            slug(it["name"].as_str().unwrap_or_default())
-        );
-        keys.insert(it["id"].as_str().unwrap_or_default().to_string(), key);
+        let id = it["id"].as_str().unwrap_or_default();
+        let key = match FIRST_KEYS.iter().find(|(i, _)| *i == id) {
+            Some((_, k)) => k.to_string(),
+            None => format!(
+                "{}.{}",
+                kind.to_lowercase(),
+                slug(it["name"].as_str().unwrap_or_default())
+            ),
+        };
+        keys.insert(id.to_string(), key);
     }
     let mut text = serde_json::to_string(&d).unwrap_or_default();
     for (id, key) in &keys {

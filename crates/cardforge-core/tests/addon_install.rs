@@ -320,12 +320,14 @@ fn project_rules_are_kept_by_default() {
     let pk = pkg(&Builder::game(), &d);
     let plan = install::plan(&p, &pk, &sandbox()).unwrap();
     assert!(plan.rules_conflict);
-    // Every item clashes with a demo item, which belongs to the demo addon.
+    // Every item clashes with an untouched demo item: the addon's version
+    // replaces it by default, without confirmation.
     assert_eq!(plan.conflicts.len(), 37, "{}", plan.conflicts.len());
     assert!(plan
         .conflicts
         .iter()
-        .all(|c| c.message.contains("Demo content") && !c.choices.contains(&NameChoice::Replace)));
+        .all(|c| c.demo && c.default == NameChoice::Replace));
+    assert!(plan.rules_demo);
     let r = install::install(&mut p, &pk, &sandbox(), &InstallOptions::default()).unwrap();
     assert_eq!(r.rules, "This project's game rules were kept.");
     assert_eq!(setup::get_rules(p.db()).unwrap(), before);
@@ -547,11 +549,11 @@ fn demo_content_is_the_official_demo_addon() {
     let d = tempfile::tempdir().unwrap();
     let p = project(&d, "Demo");
     let r = demo::add(&p).unwrap();
-    assert_eq!(r.cards_added, 97);
+    assert_eq!(r.cards_added, 119);
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, DEMO_ADDON_ID);
-    assert_eq!(list[0].items, 37 + 97);
+    assert_eq!(list[0].items, 37 + 119);
     // The demo keeps its ids, so the demo decks find their cards.
     assert_eq!(
         count(
@@ -595,7 +597,7 @@ fn demo_content_is_the_official_demo_addon() {
         again.added.is_empty() && again.cards_added == 0,
         "{again:?}"
     );
-    assert_eq!(install::installed(&p).unwrap()[0].items, 37 + 97);
+    assert_eq!(install::installed(&p).unwrap()[0].items, 37 + 119);
 
     // Removing it forgets the addon.
     demo::remove(&p, true).unwrap();
@@ -622,7 +624,7 @@ fn demo_items_of_older_projects_are_linked_on_open() {
     .unwrap();
     let list = install::installed(&p).unwrap();
     assert_eq!(list.len(), 1, "{list:?}");
-    assert_eq!(list[0].items, 37 + 97);
+    assert_eq!(list[0].items, 37 + 119);
     assert_eq!(p.manifest().addons[0].id, DEMO_ADDON_ID);
 }
 
