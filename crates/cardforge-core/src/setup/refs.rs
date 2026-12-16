@@ -689,6 +689,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Asset(a.to_string()),
         });
     }
+    for (what, a) in s.rules.sound.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
     for o in s.rules.front_end.opponents() {
         out.push(Ref {
             from: usage(

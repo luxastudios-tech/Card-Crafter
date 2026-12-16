@@ -18,7 +18,7 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
@@ -54,6 +54,8 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
+import { useMusic, useTableSounds } from "../audio/useGameSounds";
+import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 
 type Mode = "hotseat" | "test";
@@ -260,6 +262,8 @@ export function PlayTable({
   // Pop-ups the player sent to the side panel (by what they were showing).
   const [popupAside, setPopupAside] = useState<string | null>(null);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
+  useTableSounds(table?.view, snap, cardMap);
+  useMusic(snap?.rules.sound?.battleMusic, !!table);
 
   useEffect(() => {
     if (!autoStart || !loaded || !snap) return;
@@ -338,7 +342,7 @@ export function PlayTable({
                 reports={reports}
                 value={setup.deckIds[i]}
                 editLink={!player}
-                onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
                 secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
@@ -571,6 +575,7 @@ export function PlayTable({
           />
           Animations
         </label>
+        <SoundToggle />
         <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
           <input
             type="checkbox"

@@ -887,3 +887,15 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .hand-pick-back { background: repeating-linear-gradient(45deg, #3a4357, #3a4357 6px, #2a3142 6px, #2a3142 12px); border-radius: 6px; }
 .play-pick { align-items: stretch; min-width: 280px; }
 .play-pick fieldset { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border, #444); border-radius: 8px; padding: 6px 10px; max-height: 40vh; overflow: auto; }
+
+/* Sound and music (Rules › Sound and music, Settings) */
+.sound-rows { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(220px, 1.5fr) minmax(140px, 1fr); gap: 6px 12px; align-items: center; }
+.sound-row { display: contents; }
+.sound-row-label small { font-size: 0.8em; }
+.sound-select { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.sound-select select { flex: 1; min-width: 0; }
+.sound-volume { display: flex; flex-direction: row; gap: 6px; align-items: center; margin: 0; }
+.sound-volume input[type="range"] { flex: 1; min-width: 60px; }
+.sound-volume span { min-width: 3.2em; text-align: right; }
+.sound-setting { display: grid; margin: 0; grid-template-columns: 8em minmax(120px, 280px) 3.5em; gap: 8px; align-items: center; }
+.asset-play { font-size: 0.85rem; padding: 6px 10px; }

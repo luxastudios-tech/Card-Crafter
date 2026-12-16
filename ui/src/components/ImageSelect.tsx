@@ -25,6 +25,11 @@ export function useAssetsRefresh(setAssets: (a: Asset[]) => void) {
   }, []);
 }
 
+/** Tell every page showing assets that the list changed (after an upload). */
+export async function notifyAssetsChanged(): Promise<void> {
+  await Promise.all([...listeners].map((l) => l()));
+}
+
 /** Ask for one image file, import it as a project asset, and return its id (null if cancelled). */
 export async function uploadImageAsset(kind: AssetKind, title = "Upload image"): Promise<string | null> {
   const files = await dialogs.pickFiles(title, IMAGE_EXTENSIONS);
@@ -32,7 +37,7 @@ export async function uploadImageAsset(kind: AssetKind, title = "Upload image"):
   const [r] = await api.importAssets(files.slice(0, 1), kind, "rename", false);
   if (r.error) throw new Error(r.error.message);
   const id = r.outcome?.status === "imported" ? r.outcome.asset.id : r.outcome?.status === "duplicate" ? r.outcome.existing.id : null;
-  await Promise.all([...listeners].map((l) => l()));
+  await notifyAssetsChanged();
   return id;
 }
 

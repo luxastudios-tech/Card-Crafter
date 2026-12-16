@@ -1199,6 +1199,16 @@ pub fn save_deck(state: State<'_, AppState>, input: DeckInput) -> Cmd<Deck> {
     state.with_project(|p| decks::save(p, input))
 }
 
+/// Save a main deck and the secondary deck built together with it.
+#[tauri::command]
+pub fn save_deck_pair(
+    state: State<'_, AppState>,
+    primary: DeckInput,
+    secondary: DeckInput,
+) -> Cmd<(Deck, Deck)> {
+    state.with_project(|p| decks::save_pair(p, primary, secondary))
+}
+
 #[tauri::command]
 pub fn rename_deck(state: State<'_, AppState>, id: String, name: String) -> Cmd<Deck> {
     state.with_project(|p| decks::rename(p, &id, &name))

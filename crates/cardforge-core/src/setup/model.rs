@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub use super::ability::*;
 pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
+pub use super::sound::SoundRules;
 pub use super::visuals::*;
 
 /// The kinds of setup item that live in their own table.
@@ -670,6 +671,10 @@ pub struct GameRules {
     /// damaged card's elements changes the amount (weakness, resistance).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub element_damage: Vec<ElementDamage>,
+    /// Sound effects for match and front end events, and the menu and
+    /// battle music. Presentation only.
+    #[serde(skip_serializing_if = "SoundRules::is_default")]
+    pub sound: SoundRules,
 }
 
 /// Combat settings. Combat itself is made of abilities; these say which of
@@ -1552,6 +1557,7 @@ impl Default for GameRules {
             resource_modes: BTreeMap::new(),
             front_end: FrontEnd::default(),
             element_damage: vec![],
+            sound: SoundRules::default(),
         }
     }
 }

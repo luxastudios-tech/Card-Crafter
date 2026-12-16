@@ -144,7 +144,7 @@ fn refuse(msg: impl Into<String>) -> CoreError {
 
 fn allowed_layout() -> &'static str {
     "addon.json, README.md, LICENSE.txt, content/setup.json, content/cards.json, \
-     assets/<artwork|icons|backgrounds|fonts>/<file>, effects/<folder>/<file>, preview/<file>"
+     assets/<artwork|icons|backgrounds|fonts|sounds>/<file>, effects/<folder>/<file>, preview/<file>"
 }
 
 /// Check a zip entry name as written, before trusting any library to clean it.
@@ -211,7 +211,8 @@ fn classify(parts: &[&str]) -> Result<Slot, String> {
             "icons" => Slot::Asset(AssetKind::Icons),
             "backgrounds" => Slot::Asset(AssetKind::Backgrounds),
             "fonts" => Slot::Asset(AssetKind::Fonts),
-            _ => return Err(format!("\"{path}\": asset folders are artwork, icons, backgrounds and fonts")),
+            "sounds" => Slot::Asset(AssetKind::Sounds),
+            _ => return Err(format!("\"{path}\": asset folders are artwork, icons, backgrounds, fonts and sounds")),
         },
         ["preview", _file] => Slot::Preview,
         ["effects", folder, file] => {
@@ -390,12 +391,12 @@ fn read_from<R: Read + Seek>(
             Slot::Fixed(k) => k,
             Slot::Asset(asset_kind) => {
                 let t = detect_type(&head).ok_or_else(|| {
-                    refuse(format!("\"{path_key}\" is not a PNG, JPEG, WebP, SVG or font file (checked from its contents, not its name)"))
+                    refuse(format!("\"{path_key}\" is not a PNG, JPEG, WebP, SVG, font or sound file (checked from its contents, not its name)"))
                 })?;
-                let fits = if asset_kind == AssetKind::Fonts {
-                    t.is_font()
-                } else {
-                    t.is_image()
+                let fits = match asset_kind {
+                    AssetKind::Fonts => t.is_font(),
+                    AssetKind::Sounds => t.is_audio(),
+                    _ => t.is_image(),
                 };
                 if !fits {
                     return Err(refuse(format!(

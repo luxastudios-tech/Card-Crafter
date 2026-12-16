@@ -13,6 +13,7 @@ import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
 import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
+import { SoundEditor, soundSummary } from "./SoundEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -44,7 +45,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table"];
+  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   return (
@@ -608,6 +609,10 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
         <RulesSection id="table" title="Table" summary={summaries.table}>
           <TableEditor rules={rules} snap={snap} assets={assets} disabled={disabled} onChange={(table) => setRules((r) => { const next = { ...r, table }; if (!table) delete next.table; return next; })} />
         </RulesSection>
+
+        <RulesSection id="sound" title="Sound and music" summary={summaries.sound}>
+          <SoundEditor value={rules.sound} assets={assets} disabled={disabled} onChange={(sound) => setRules((r) => { const next = { ...r, sound }; if (!sound) delete next.sound; return next; })} />
+        </RulesSection>
       </RulesSections>
 
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
@@ -659,6 +664,7 @@ export function rulesSummaries(rules: GameRules): Record<string, string> {
     deck: deck.join(" · "),
     elementCosts: rules.elementPayment ? PAYMENT_LABELS[rules.elementPayment.method] : "spend from element pools",
     table: rules.table ? "custom look" : "default look",
+    sound: soundSummary(rules.sound),
   };
 }
 

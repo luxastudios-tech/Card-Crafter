@@ -62,6 +62,7 @@ fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
         cards,
         leader_id: None,
         kind: Default::default(),
+        secondary_id: None,
     }
 }
 
@@ -847,4 +848,53 @@ fn trashing_a_card_lists_its_decks_and_users_and_can_fix_the_decks() {
     assert!(after.cards.iter().all(|e| e.card_id != in_deck));
     assert!(after.is_demo);
     assert!(cards::trash_impact(&p, &[in_deck]).unwrap().decks.is_empty());
+}
+
+#[test]
+fn a_main_deck_and_its_secondary_deck_are_saved_and_copied_together() {
+    let (_d, p) = demo_rules_project();
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.deck.secondary = Some(SecondaryDeckRule {
+        label: "Spell book".into(),
+        zone: "command".into(),
+        ..Default::default()
+    });
+    setup::save_rules(&p, &r).unwrap();
+    let fireball = card_id(&p, "Fireball");
+    let scout = card_id(&p, "Ember Scout");
+    let mut main = input("Tim's deck", vec![entry(&scout, 3)]);
+    main.leader_id = Some(scout.clone());
+    let book = input("Tim's spell book", vec![entry(&fireball, 2)]);
+    let (a, b) = decks::save_pair(&p, main, book).unwrap();
+    assert_eq!(a.kind, decks::DeckKind::Primary);
+    assert_eq!(b.kind, decks::DeckKind::Secondary);
+    assert_eq!(a.secondary_id.as_deref(), Some(b.id.as_str()));
+    assert_eq!(b.leader_id.as_deref(), Some(scout.as_str()), "built for the main deck's leader");
+
+    // Saving the pair again updates both, keeping their ids.
+    let mut main = input("Tim's deck", vec![entry(&scout, 4)]);
+    main.id = Some(a.id.clone());
+    let mut book = input("Tim's spell book", vec![entry(&fireball, 1)]);
+    book.id = Some(b.id.clone());
+    let (a2, b2) = decks::save_pair(&p, main, book).unwrap();
+    assert_eq!((a2.id.clone(), b2.id.clone()), (a.id.clone(), b.id.clone()));
+    assert_eq!(b2.size(), 1);
+
+    // Renaming keeps the pair; a copy gets its own copy of the spell book.
+    let renamed = decks::rename(&p, &a.id, "Tim").unwrap();
+    assert_eq!(renamed.secondary_id.as_deref(), Some(b.id.as_str()));
+    let copy = decks::duplicate(&p, &a.id).unwrap();
+    let copy_book = copy.secondary_id.clone().expect("the copy is paired");
+    assert_ne!(copy_book, b.id);
+    assert_eq!(decks::get(p.db(), &copy_book).unwrap().size(), 1);
+
+    // Only a primary deck can be paired, and only with a secondary deck.
+    let mut bad = input("Wrong", vec![]);
+    bad.secondary_id = Some(a.id.clone());
+    assert!(decks::save(&p, bad).is_err());
+
+    // Deleting the spell book leaves the main deck unpaired.
+    decks::delete(&p, &b.id, true).unwrap();
+    assert_eq!(decks::get(p.db(), &a.id).unwrap().secondary_id, None);
+    assert!(decks::get(p.db(), &copy.id).unwrap().secondary_id.is_some());
 }

@@ -8,6 +8,7 @@ Assets are ordinary files under `<project>/assets/<kind>/`, registered in the `a
 | --- | --- |
 | `artwork`, `icons`, `backgrounds` | PNG, JPEG, WebP, SVG |
 | `fonts` | TTF, OTF, WOFF, WOFF2 |
+| `sounds` | MP3, OGG, WAV, FLAC (see [sound.md](sound.md)) |
 | `other` | any of the above |
 
 The type is detected from the file's first bytes, not its extension. An `.exe` renamed to `.png` is rejected. The size limit is 50 MB per file.
@@ -24,7 +25,7 @@ The user's original file is never moved or changed.
 
 ### Uploading from an image dropdown
 
-Every dropdown that picks an image (element and resource icons, card image fields, a template's fixed image, custom icon shapes) starts with **Upload image…**. It opens the file dialog, imports the chosen file through the same import as the **Assets** section of **Current project** (name clashes get a `-2` suffix; an identical file reuses the existing asset), selects it, and refreshes the asset lists on the page. Icons go into `icons`, card pictures and fixed images into `artwork`. The shared control is `ui/src/components/ImageSelect.tsx`.
+Every dropdown that picks an image (element and resource icons, card image fields, a template's fixed image, custom icon shapes) starts with **Upload image…**. It opens the file dialog, imports the chosen file through the same import as the **Assets** section of **Current project** (name clashes get a `-2` suffix; an identical file reuses the existing asset), selects it, and refreshes the asset lists on the page. Icons go into `icons`, card pictures and fixed images into `artwork`. The shared control is `ui/src/components/ImageSelect.tsx`. Sound pickers work the same way with **Upload sound…**, into `sounds` (`ui/src/components/SoundSelect.tsx`). In the asset list a sound has a ▶ button that plays it.
 
 ## Removal
 
@@ -40,6 +41,6 @@ Removal requires explicit confirmation. The file moves to `backups/trash/<stamp>
 
 ## Serving images to the UI
 
-The Tauri shell registers a `cfasset` protocol (`cfasset://localhost/<id>` on Linux, `http://cfasset.localhost/<id>` on Windows). It only resolves ids registered in the open project, and only paths inside `assets/`. Responses carry `X-Content-Type-Options: nosniff` and a `script-src 'none'` policy. SVGs are displayed through `<img>`, where scripts never run.
+The Tauri shell registers a `cfasset` protocol (`cfasset://localhost/<id>` on Linux, `http://cfasset.localhost/<id>` on Windows). It only resolves ids registered in the open project, and only paths inside `assets/`. Responses carry `X-Content-Type-Options: nosniff` and a `script-src 'none'` policy. SVGs are displayed through `<img>`, where scripts never run. Sounds play through `<audio>`; the window's content security policy allows `media-src` from the same protocol.
 
 Not in Phase 1: thumbnails cache, cropping, resizing, image editing.
