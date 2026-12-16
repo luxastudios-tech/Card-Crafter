@@ -85,6 +85,15 @@ A game can let each player bring a second deck with its own rules (Rules > Deck 
 | Card types allowed in it | Only these card types may be in a secondary deck; "those card types can only go in it" also keeps them out of primary decks. |
 | Deck rules for it | Counted rules (like the custom rules) checked only for secondary decks. The game's custom rules and leader rule apply to primary decks only; element limits and rarity copy limits apply to both. |
 
+### Building a main deck and its secondary deck together
+
+A main deck can be paired with a secondary deck (`secondaryId` on the main deck), so the two are built side by side. In the Deck Builder, a main deck shows a section named after the second deck (for example **Spell book**) with **Paired Spell book**: None, a new one, or an existing secondary deck. While one is paired, every card in the collection has a second button (**+ Spell book**) that adds it there, the section lists its cards with − and +, and it is checked live as a secondary deck built for the main deck's leader. **Save deck** saves both in one step (`decks::save_pair`, command `save_deck_pair`); the secondary deck is always saved as built for the main deck's leader.
+
+- Picking a paired main deck on the Test bench or the Play screen also picks its secondary deck (which can still be changed).
+- Duplicating a paired main deck copies its secondary deck too, so the copies can change without touching the originals. Renaming keeps the pair.
+- Deleting the secondary deck leaves its main deck unpaired.
+- Deck files, published games and CardForge Player don't carry the pairing yet: each deck travels on its own.
+
 `decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
 
 ## Demo decks
@@ -152,4 +161,4 @@ The test bench and the game table pick a saved deck for each player, and show ea
 
 ## App commands
 
-`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck` and `write_png` with the same names.
+`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `save_deck_pair` (a main deck and its paired secondary deck), `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck` and `write_png` with the same names.

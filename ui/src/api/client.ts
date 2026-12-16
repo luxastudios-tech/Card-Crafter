@@ -194,6 +194,8 @@ export const api = {
   listDecks: () => call<Deck[]>("list_decks"),
   getDeck: (id: string) => call<Deck>("get_deck", { id }),
   saveDeck: (input: DeckInput) => call<Deck>("save_deck", { input }),
+  /** Save a main deck and the secondary deck built together with it; returns both. */
+  saveDeckPair: (primary: DeckInput, secondary: DeckInput) => call<[Deck, Deck]>("save_deck_pair", { primary, secondary }),
   renameDeck: (id: string, name: string) => call<Deck>("rename_deck", { id, name }),
   duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),

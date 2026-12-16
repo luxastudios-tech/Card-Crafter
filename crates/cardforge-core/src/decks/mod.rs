@@ -67,6 +67,10 @@ pub struct Deck {
     /// rule, such as an extra deck).
     #[serde(default)]
     pub kind: DeckKind,
+    /// Primary decks: the secondary deck built together with this one (a
+    /// side deck or spell book). Picking this deck for a match picks it too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -101,6 +105,9 @@ pub struct DeckInput {
     pub leader_id: Option<String>,
     #[serde(default)]
     pub kind: DeckKind,
+    /// Primary decks: the secondary deck paired with this one.
+    #[serde(default)]
+    pub secondary_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Default)]
@@ -111,6 +118,8 @@ struct DeckData {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "DeckKind::is_primary")]
     kind: DeckKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary: Option<String>,
 }
 
 const COLUMNS: &str = "id, name, description, is_demo, data, created_at, updated_at";
@@ -126,6 +135,7 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
         cards: d.cards,
         leader_id: d.leader,
         kind: d.kind,
+        secondary_id: d.secondary,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
     })
@@ -234,12 +244,31 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
             "a deck called \"{name}\""
         )));
     }
+    let secondary = match input.secondary_id.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(sid) => {
+            if input.kind != DeckKind::Primary {
+                return Err(CoreError::Validation(
+                    "only a primary deck can be paired with a secondary deck".into(),
+                ));
+            }
+            match get_tx(tx, sid)? {
+                Some(d) if d.kind == DeckKind::Secondary => Some(sid.to_string()),
+                _ => {
+                    return Err(CoreError::Validation(
+                        "the paired deck is not a secondary deck of this project".into(),
+                    ))
+                }
+            }
+        }
+    };
     // A secondary deck's leader is the one it is built for (its stats can
     // set the secondary deck's rules); it never starts the match.
     let data = serde_json::to_string(&DeckData {
         cards,
         leader,
         kind: input.kind,
+        secondary,
     })
     .unwrap_or_default();
     let now = now_iso();
@@ -302,9 +331,42 @@ pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
                 cards: d.cards,
                 leader_id: d.leader_id,
                 kind: d.kind,
+                secondary_id: d.secondary_id,
             },
             false,
         )
+    })
+}
+
+/// Save a primary deck and the secondary deck built together with it, in
+/// one step. The secondary deck is built for the primary deck's leader, and
+/// the primary deck is paired with it.
+pub fn save_pair(
+    project: &Project,
+    primary: DeckInput,
+    secondary: DeckInput,
+) -> CoreResult<(Deck, Deck)> {
+    project.db().with_transaction(|tx| {
+        let second = save_tx(
+            tx,
+            &DeckInput {
+                kind: DeckKind::Secondary,
+                leader_id: primary.leader_id.clone(),
+                secondary_id: None,
+                ..secondary.clone()
+            },
+            false,
+        )?;
+        let first = save_tx(
+            tx,
+            &DeckInput {
+                kind: DeckKind::Primary,
+                secondary_id: Some(second.id.clone()),
+                ..primary.clone()
+            },
+            false,
+        )?;
+        Ok((first, second))
     })
 }
 
@@ -336,6 +398,31 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
     project.db().with_transaction(|tx| {
         let d = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("deck {id}")))?;
         let name = copy_name(tx, &d.name)?;
+        // A paired secondary deck is copied too, so the copies are built
+        // together without changing the original's.
+        let secondary_id = match d.secondary_id.as_deref().map(|s| get_tx(tx, s)) {
+            Some(Ok(Some(sd))) => {
+                let name = copy_name(tx, &sd.name)?;
+                Some(
+                    save_tx(
+                        tx,
+                        &DeckInput {
+                            id: None,
+                            name,
+                            description: sd.description,
+                            cards: sd.cards,
+                            leader_id: sd.leader_id,
+                            kind: sd.kind,
+                            secondary_id: None,
+                        },
+                        false,
+                    )?
+                    .id,
+                )
+            }
+            Some(Err(e)) => return Err(e),
+            _ => None,
+        };
         save_tx(
             tx,
             &DeckInput {
@@ -345,6 +432,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                 cards: d.cards,
                 leader_id: d.leader_id,
                 kind: d.kind,
+                secondary_id,
             },
             false,
         )
@@ -361,6 +449,26 @@ pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     project.db().with_transaction(|tx| {
         let d = get_tx(tx, id)?.ok_or_else(|| CoreError::NotFound(format!("deck {id}")))?;
         tx.execute("DELETE FROM decks WHERE id = ?1", [id])?;
+        // Primary decks paired with it are no longer paired.
+        let paired: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT id, data FROM decks")?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        for (other, data) in paired {
+            let Ok(mut dd) = serde_json::from_str::<DeckData>(&data) else {
+                continue;
+            };
+            if dd.secondary.as_deref() == Some(id) {
+                dd.secondary = None;
+                tx.execute(
+                    "UPDATE decks SET data = ?2 WHERE id = ?1",
+                    params![other, serde_json::to_string(&dd).unwrap_or_default()],
+                )?;
+            }
+        }
         Database::audit(
             tx,
             "deck.delete",
@@ -433,6 +541,7 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
                     cards,
                     leader_id,
                     kind: d.kind,
+                    secondary_id: None,
                 },
                 true,
             )?;
@@ -1571,6 +1680,7 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 cards: m.cards,
                 leader_id: m.leader_id,
                 kind: file.kind,
+                secondary_id: None,
             },
             false,
         )

@@ -2055,6 +2055,8 @@ export interface Deck {
   leaderId?: string | null;
   /** Primary (missing) or secondary. */
   kind?: DeckKind;
+  /** Primary decks: the secondary deck built together with this one. */
+  secondaryId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -2066,6 +2068,8 @@ export interface DeckInput {
   cards: DeckEntry[];
   leaderId?: string | null;
   kind?: DeckKind;
+  /** Primary decks: the paired secondary deck. */
+  secondaryId?: string | null;
 }
 
 export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";

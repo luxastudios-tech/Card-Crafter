@@ -112,6 +112,15 @@ function Problems({ report }: { report: DeckReport }) {
   );
 }
 
+/** Pick a player's main deck; a main deck paired with a secondary deck picks that one too. */
+export function pickDeck<T extends { deckIds: [string, string]; secondaryIds: [string, string] }>(setup: T, i: number, id: string, decks: Deck[]): T {
+  const deckIds = (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string];
+  const paired = decks.find((d) => d.id === id)?.secondaryId;
+  const pairedOk = !!paired && decks.some((d) => d.id === paired && d.kind === "secondary");
+  const secondaryIds = pairedOk ? ((i === 0 ? [paired, setup.secondaryIds[1]] : [setup.secondaryIds[0], paired]) as [string, string]) : setup.secondaryIds;
+  return { ...setup, deckIds, secondaryIds };
+}
+
 /** A player's chosen secondary deck, when the game has a secondary deck rule and the deck still exists. */
 export function secondaryOf(id: string | undefined, decks: Deck[], snap: SetupSnapshot): Deck | undefined {
   if (!snap.rules.deck.secondary || !id) return undefined;
@@ -1196,7 +1205,7 @@ export function TestBench() {
                 cards={cardMap}
                 reports={reports}
                 value={setup.deckIds[i]}
-                onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
                 secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
