@@ -1409,7 +1409,7 @@ fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) -> Result<(),
             ability: ability.into(),
             payment: vec![],
             pool_payment: Default::default(),
-            x: None,
+         x: None,
         },
     )
     .map(|_| ())
