@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { Deck, DeckInput, PackOpening, PackStatus, PlayerProfile } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, LimitedMode, LimitedView, PackOpening, PackStatus, PlayerProfile } from "../api/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -77,6 +77,12 @@ export interface MatchReward {
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
+  limitedEvent: () => call<LimitedView | null>("limited_event"),
+  limitedStart: (mode: LimitedMode) => call<LimitedView>("limited_start", { mode }),
+  limitedPick: (cardId: string) => call<LimitedView>("limited_pick", { cardId }),
+  limitedSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<LimitedView>("limited_save_deck", { cards, leaderId, auto }),
+  limitedEnd: () => call<void>("limited_end"),
+  startLimitedMatch: (rival: number, level: AiLevel, playerName: string) => call<BenchView>("start_limited_match", { rival, level, playerName }),
   info: () => call<PlayerInfo>("player_info"),
   games: () => call<InstalledGame[]>("library_games"),
   checkFile: (path: string) => call<InstallCheck>("check_game_file", { path }),

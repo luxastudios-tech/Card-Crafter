@@ -25,6 +25,8 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `leader` | The game has a leader rule and the deck has no leader, its leader was deleted, or its leader may not lead |
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
+| `locked` | Games with card packs (CardForge Player): a card the player has not unlocked, or more copies than they own |
+| `pool` | Sealed and draft: a card the player did not open or pick, or more copies than they have (see [limited.md](limited.md)) |
 
 ### Custom rules
 

@@ -589,6 +589,9 @@ pub enum ProblemKind {
     Locked,
     /// A card in the wrong one of a player's decks (primary or secondary).
     Section,
+    /// Sealed and draft: a card the player did not open or pick, or more
+    /// copies than they have.
+    Pool,
 }
 
 /// The deck's leader, for games with a leader rule.
@@ -825,7 +828,11 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
 
 /// The copy limit a card's keywords give it, if one of them sets one:
 /// `Some(None)` is no limit. With several, the most generous wins.
-pub fn keyword_copy_limit(state: &State, card: &Card, ty: Option<&CardTypeData>) -> Option<Option<u32>> {
+pub fn keyword_copy_limit(
+    state: &State,
+    card: &Card,
+    ty: Option<&CardTypeData>,
+) -> Option<Option<u32>> {
     let ty = ty?;
     if !state.keywords.iter().any(|(_, k)| k.deck_copies.is_some()) {
         return None;
@@ -931,7 +938,7 @@ fn leader_stats_for(
 }
 
 /// Check a deck against the given deck-building rules.
-fn check_with(
+pub(crate) fn check_with(
     state: &State,
     rules: &DeckRules,
     deck_cards: &[DeckEntry],
@@ -1104,11 +1111,11 @@ fn check_with(
         let limit = match keyword_copy_limit(state, f.card, f.ty) {
             // A keyword ("any number of Rats") replaces every other limit.
             Some(k) => k,
-            None => f
-                .ty
-                .and_then(|t| t.restrictions.max_copies_per_deck)
-                .or(by_rarity)
-                .or(rules.max_copies),
+            None => {
+                f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
+                    .or(by_rarity)
+                    .or(rules.max_copies)
+            }
         };
         if let Some(limit) = limit {
             if e.count > limit {

@@ -3,6 +3,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AiLevel,
+  LimitedMode,
+  LimitedTest,
   DemoUpdateCheck,
   AddonLibrary,
   PublishCheck,
@@ -203,6 +206,11 @@ export const api = {
   checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
+  testLimitedStart: (mode: LimitedMode) => call<LimitedTest>("test_limited_start", { mode, seed: null }),
+  testLimitedView: (event: unknown) => call<LimitedTest>("test_limited_view", { event }),
+  testLimitedPick: (event: unknown, cardId: string) => call<LimitedTest>("test_limited_pick", { event, cardId }),
+  testLimitedSaveDeck: (event: unknown, cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<LimitedTest>("test_limited_save_deck", { event, cards, leaderId, auto }),
+  startLimitedTestMatch: (event: unknown, rival: number, level: AiLevel, playerName: string) => call<BenchView>("start_limited_test_match", { event, rival, level, playerName }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<DeckImport>("import_deck", { file }),
   listCards: (query: { search?: string; cardTypeId?: string }) => call<Card[]>("list_cards", { query }),

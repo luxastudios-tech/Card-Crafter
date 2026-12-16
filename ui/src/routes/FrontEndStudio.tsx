@@ -891,8 +891,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs"; action: FrontAction }) {
-  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : { to: "/pack-test", name: "Pack test" };
+function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited"; action: FrontAction }) {
+  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"
       ? action.type === "play" && action.mode === "computer"
@@ -902,7 +902,9 @@ function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs"; ac
           : "the match setup"
       : page === "decks"
         ? "the player's decks"
-        : "the card packs to open";
+        : page === "limited"
+          ? "the game's sealed and draft events"
+          : "the card packs to open";
   return (
     <div className="stack">
       <p>In CardForge Player this opens {what}, in your theme.</p>

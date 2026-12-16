@@ -8,6 +8,7 @@ import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
+import { PlayerLimited } from "./PlayerLimited";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
 
@@ -225,6 +226,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
               defaultName={profile.name}
             />
           );
+        if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
         if (page === "packs")
           return (
             <PlayerPacks
@@ -237,10 +239,30 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
   );
 }
 
+/** Sealed & draft inside a designed front end: a match against a rival opens the table in place. */
+function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (playing)
+    return (
+      <div className="stack">
+        <div>
+          <button type="button" className="small" onClick={() => setPlaying(false)}>
+            ← Sealed &amp; draft
+          </button>
+        </div>
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} />
+      </div>
+    );
+  return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
+}
+
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs">("play");
-  // Games with card packs get a Packs section.
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited">("play");
+  // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
+  const [limited, setLimited] = useState(false);
+  // Remounts the table after a sealed or draft match started elsewhere.
+  const [tableKey, setTableKey] = useState(0);
   // A game with a designed front end shows it instead of these plain screens.
   const [front, setFront] = useState<FrontData | null | undefined>(undefined);
   useEffect(() => {
@@ -248,6 +270,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       try {
         const s = await api.getSetup();
         setPacks(!!s.rules.packs?.enabled);
+        setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
           const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
@@ -286,17 +309,33 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Open packs
           </button>
         )}
+        {limited && (
+          <button type="button" aria-pressed={tab === "limited"} onClick={() => setTab("limited")}>
+            Sealed &amp; draft
+          </button>
+        )}
       </div>
     </div>
   );
   return (
     <div className="stack">
       {tab === "play" ? (
-        <PlayTable key={opened.summary.id} projectId={opened.summary.id} player header={header} afterMatch={rewardText} />
+        <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} />
       ) : (
         <>
           {header}
-          {tab === "packs" ? <PlayerPacks /> : <PlayerDecks canBuild={g.deckMode === "builder"} />}
+          {tab === "packs" ? (
+            <PlayerPacks />
+          ) : tab === "limited" ? (
+            <PlayerLimited
+              onPlay={() => {
+                setTableKey((k) => k + 1);
+                setTab("play");
+              }}
+            />
+          ) : (
+            <PlayerDecks canBuild={g.deckMode === "builder"} />
+          )}
         </>
       )}
     </div>
