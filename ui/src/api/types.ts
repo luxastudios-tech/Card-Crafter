@@ -598,6 +598,8 @@ export type Condition =
       owner: Owner;
       cardTypeId: string | null;
       elementId: string | null;
+      /** Count only cards with this keyword. */
+      keywordId?: string | null;
       comparison: Comparison;
       count: number;
     }
@@ -1513,7 +1515,18 @@ export interface MatchPlayerView {
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
-  play: { instance: number; zones: string[]; face?: PlayFace; x?: XRange }[];
+  play: {
+    instance: number;
+    zones: string[];
+    face?: PlayFace;
+    x?: XRange;
+    /** It can only be played on top of one of these cards. */
+    onto?: number[];
+    /** It can only be paid by picking some of these cards (given up to pay). */
+    payWith?: number[];
+    /** It gives up materials; the player may pick them. */
+    materials?: boolean;
+  }[];
   activate: { instance: number; ability: string; x?: XRange }[];
   pass: boolean;
   nextPhase: boolean;
@@ -2356,4 +2369,25 @@ export interface TestCollection {
   /** Copies pulled, by card id. */
   cards: Record<string, number>;
   packsOpened: number;
+}
+
+/** A deck holding a card about to go to the trash. */
+export interface DeckUse {
+  deckId: string;
+  deckName: string;
+  cardId: string;
+  cardName: string;
+  copies: number;
+  leader: boolean;
+}
+/** Something else that names a card about to go to the trash. */
+export interface CardUse {
+  cardId: string;
+  cardName: string;
+  usedBy: string;
+}
+/** What trashing cards would leave pointing at nothing. */
+export interface TrashImpact {
+  decks: DeckUse[];
+  uses: CardUse[];
 }

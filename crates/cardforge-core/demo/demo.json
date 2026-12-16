@@ -210,7 +210,7 @@
       "kind": "keyword",
       "name": "Guard",
       "data": {
-        "description": "Example keyword.",
+        "description": "Example keyword. It has no behavior of its own: the Unit card type's attack abilities check for it. While a player controls a Unit with Guard, enemies can only attack their Units with Guard, not their other Units or the player.",
         "reminderText": "Enemies must attack this first.",
         "kind": "passive",
         "behavior": null
@@ -1452,7 +1452,7 @@
       "kind": "cardType",
       "name": "Unit",
       "data": {
-        "description": "Example card type: a creature that stays on the field. Its innate abilities are the demo's combat: tap to attack an enemy Unit or the enemy player, who may block with an untapped Unit. Units arrive tapped unless they have Swift. A Unit with Flying can only be attacked or blocked by Units with Flying or Ranged.",
+        "description": "Example card type: a creature that stays on the field. Its innate abilities are the demo's combat: tap to attack an enemy Unit or the enemy player, who may block with an untapped Unit. Units arrive tapped unless they have Swift. A Unit with Flying can only be attacked or blocked by Units with Flying or Ranged. While the enemy controls a Unit with Guard, only their Units with Guard can be attacked.",
         "color": "#7c5cff",
         "fields": [
           {
@@ -1580,25 +1580,50 @@
                   "owner": "opponent",
                   "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
                   "condition": {
-                    "type": "any",
+                    "type": "all",
                     "conditions": [
                       {
-                        "type": "not",
-                        "condition": {
-                          "type": "hasKeyword",
-                          "subject": "candidate",
-                          "keywordId": "cf0de004-0000-4000-8000-000000000005"
-                        }
+                        "type": "any",
+                        "conditions": [
+                          {
+                            "type": "not",
+                            "condition": {
+                              "type": "hasKeyword",
+                              "subject": "candidate",
+                              "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                            }
+                          },
+                          {
+                            "type": "hasKeyword",
+                            "subject": "this",
+                            "keywordId": "cf0de004-0000-4000-8000-000000000005"
+                          },
+                          {
+                            "type": "hasKeyword",
+                            "subject": "this",
+                            "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                          }
+                        ]
                       },
                       {
-                        "type": "hasKeyword",
-                        "subject": "this",
-                        "keywordId": "cf0de004-0000-4000-8000-000000000005"
-                      },
-                      {
-                        "type": "hasKeyword",
-                        "subject": "this",
-                        "keywordId": "cf0de004-0000-4000-8000-000000000003"
+                        "type": "any",
+                        "conditions": [
+                          {
+                            "type": "hasKeyword",
+                            "subject": "candidate",
+                            "keywordId": "cf0de004-0000-4000-8000-000000000002"
+                          },
+                          {
+                            "type": "cardCount",
+                            "zone": "field",
+                            "owner": "opponent",
+                            "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                            "elementId": null,
+                            "keywordId": "cf0de004-0000-4000-8000-000000000002",
+                            "comparison": "exactly",
+                            "count": 0
+                          }
+                        ]
                       }
                     ]
                   }
@@ -1649,7 +1674,7 @@
                 ]
               }
             ],
-            "text": "Tap: deal damage equal to this Unit's Attack to an enemy Unit (a Unit with Flying only if this Unit has Flying or Ranged); it strikes back unless this Unit has Ranged.",
+            "text": "Tap: deal damage equal to this Unit's Attack to an enemy Unit (a Unit with Flying only if this Unit has Flying or Ranged; a Unit with Guard first); it strikes back unless this Unit has Ranged.",
             "combat": "attackCard"
           },
           {
@@ -1669,6 +1694,16 @@
                 {
                   "type": "phaseIs",
                   "phase": "main"
+                },
+                {
+                  "type": "cardCount",
+                  "zone": "field",
+                  "owner": "opponent",
+                  "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
+                  "elementId": null,
+                  "keywordId": "cf0de004-0000-4000-8000-000000000002",
+                  "comparison": "exactly",
+                  "count": 0
                 }
               ]
             },
@@ -1779,7 +1814,7 @@
                 ]
               }
             ],
-            "text": "Tap: attack the enemy player. They may block with an untapped Unit (with Flying or Ranged if this Unit has Flying); otherwise they take damage equal to this Unit's Attack.",
+            "text": "Tap: attack the enemy player (not while they control a Unit with Guard). They may block with an untapped Unit (with Flying or Ranged if this Unit has Flying); otherwise they take damage equal to this Unit's Attack.",
             "combat": "attackPlayer"
           },
           {

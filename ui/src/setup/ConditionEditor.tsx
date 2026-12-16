@@ -198,6 +198,7 @@ export function ConditionEditor({
           <Pick label="Zone" value={value.zone} options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => onChange({ ...value, zone })} />
           <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={snap.cardTypes.map((t) => ({ value: t.id, label: t.name }))} disabled={disabled} onChange={(v) => onChange({ ...value, cardTypeId: v || null })} />
           <Pick label="Element" value={value.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(v) => onChange({ ...value, elementId: v || null })} />
+          <Pick label="With keyword" value={value.keywordId ?? ""} empty="Any keywords" options={keywordOptions(snap)} disabled={disabled} onChange={(v) => onChange({ ...value, keywordId: v || null })} />
           <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
           <NumberInput label="Cards" value={value.count} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, count: Math.max(0, n ?? 0) })} />
         </div>

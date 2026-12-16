@@ -289,10 +289,17 @@ impl Eval<'_> {
                 owner,
                 card_type_id,
                 element_id,
+                keyword_id,
                 comparison,
                 count,
             } => {
-                let n = self.count(zone, *owner, card_type_id.as_deref(), element_id.as_deref());
+                let n = self.count(
+                    zone,
+                    *owner,
+                    card_type_id.as_deref(),
+                    element_id.as_deref(),
+                    keyword_id.as_deref(),
+                );
                 if compare(n as i64, *comparison, *count as i64) {
                     true
                 } else {
@@ -581,6 +588,7 @@ impl Eval<'_> {
         owner: Owner,
         type_id: Option<&str>,
         element_id: Option<&str>,
+        keyword_id: Option<&str>,
     ) -> usize {
         let who = match owner {
             Owner::Mine => FilterOwner::Mine,
@@ -592,6 +600,7 @@ impl Eval<'_> {
             owner: who,
             card_type_id: type_id.map(String::from),
             element_id: element_id.map(String::from),
+            keyword_id: keyword_id.map(String::from),
             ..Default::default()
         };
         self.s
@@ -663,10 +672,14 @@ impl Eval<'_> {
                 owner,
                 card_type_id,
                 element_id,
+                keyword_id,
                 comparison,
                 count,
             } => {
                 let mut what = vec![];
+                if let Some(k) = keyword_id {
+                    what.push(self.def.keyword_name(k));
+                }
                 if let Some(e) = element_id {
                     what.push(self.def.element_name(e));
                 }

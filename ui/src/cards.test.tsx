@@ -19,6 +19,8 @@ const mockApi = vi.hoisted(() => ({
   duplicateCards: vi.fn(),
   bulkEditCards: vi.fn(),
   trashCards: vi.fn(),
+  cardTrashImpact: vi.fn(),
+  removeCardsFromDecks: vi.fn(),
   restoreCards: vi.fn(),
   deleteCardsForever: vi.fn(),
   emptyCardTrash: vi.fn(),
@@ -48,6 +50,7 @@ beforeEach(() => {
   localStorage.clear();
   mockApi.getAppInfo.mockResolvedValue(info);
   mockApi.getConfig.mockResolvedValue(config);
+  mockApi.cardTrashImpact.mockResolvedValue({ decks: [], uses: [] });
   mockApi.currentProject.mockResolvedValue(projectView);
   mockApi.listAssets.mockResolvedValue([]);
   mockApi.getSetup.mockResolvedValue(snap);
@@ -146,8 +149,33 @@ describe("card library", () => {
     await user.click(within(screen.getByRole("toolbar", { name: "Selected cards" })).getByRole("button", { name: "Move to trash" }));
     expect(mockApi.trashCards).not.toHaveBeenCalled();
     mockApi.trashCards.mockResolvedValue(1);
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Move to trash" }));
-    expect(mockApi.trashCards).toHaveBeenCalledWith([byName("Fireball").id]);
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Move to trash" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+    await waitFor(() => expect(mockApi.trashCards).toHaveBeenCalledWith([byName("Fireball").id]));
+    expect(mockApi.removeCardsFromDecks).not.toHaveBeenCalled();
+  });
+
+  it("lists decks and abilities that use a card before trashing it, and can take it out of the decks", async () => {
+    const user = userEvent.setup();
+    const id = byName("Fireball").id;
+    mockApi.cardTrashImpact.mockResolvedValue({
+      decks: [{ deckId: "d1", deckName: "Fire rush", cardId: id, cardName: "Fireball", copies: 3, leader: false }],
+      uses: [{ cardId: id, cardName: "Fireball", usedBy: 'card "Pyromancer"' }],
+    });
+    mockApi.removeCardsFromDecks.mockResolvedValue(1);
+    mockApi.trashCards.mockResolvedValue(1);
+    go("#/cards");
+    await screen.findByRole("table", { name: "Cards" });
+    await user.click(screen.getByLabelText("Select Fireball"));
+    await user.click(within(screen.getByRole("toolbar", { name: "Selected cards" })).getByRole("button", { name: "Move to trash" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Fire rush: Fireball (3 copies)")).toBeInTheDocument();
+    expect(within(dialog).getByText('Fireball: used by card "Pyromancer"')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Move to trash and remove from decks" }));
+    await waitFor(() => expect(mockApi.trashCards).toHaveBeenCalledWith([id]));
+    expect(mockApi.removeCardsFromDecks).toHaveBeenCalledWith([id]);
+    expect(await screen.findByText(/took them out of 1 deck\./)).toBeInTheDocument();
   });
 
   it("previews an import before committing it", async () => {

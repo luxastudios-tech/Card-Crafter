@@ -745,6 +745,12 @@ fn sacrifice_pays_by_level() {
     let t = fetch(&mut g, 0, &titan, "hand");
     let err = g.check_play(0, t, None).unwrap_err().to_string();
     assert!(err.contains("choose cards from your Field"), "{err}");
+    // The actions list offers the card, with the cards that may pay for it.
+    let acts = g.view(Viewer::Player(0)).unwrap().actions.unwrap();
+    let listed = acts.play.iter().find(|p| p.instance == t).expect("Titan is listed");
+    assert_eq!(listed.zones, vec!["field".to_string()]);
+    assert_eq!(listed.pay_with, { let mut v = vec![s1, k]; v.sort(); v });
+    assert!(listed.onto.is_empty());
     let err = g
         .check_play_with(0, t, None, None, &[s1])
         .unwrap_err()
@@ -834,6 +840,11 @@ fn evolution_with_attached_energy() {
 
     let e = fetch(&mut g, 0, &energy, "hand");
     g.apply(0, Command::play(e, None)).unwrap();
+    // Now it can be played on the Hatchling: the actions list says so.
+    let acts = g.view(Viewer::Player(0)).unwrap().actions.unwrap();
+    let listed = acts.play.iter().find(|p| p.instance == d).expect("Dragon is listed");
+    assert_eq!(listed.onto, vec![h]);
+    assert!(listed.pay_with.is_empty());
     assert_eq!(
         g.state().instances[&e].attached_to,
         Some(h),

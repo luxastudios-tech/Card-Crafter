@@ -120,6 +120,8 @@ pub(crate) struct ScriptCtx {
     pub cost: Vec<(String, i64)>,
     /// Cards the player chose to pay with (payment effects).
     pub payment: Vec<InstanceId>,
+    /// The stack entry the running ability responds to (`actions.negate`).
+    pub responds_to: Option<u32>,
 }
 
 /// An action a script asked for: a built-in effect on some targets.
@@ -908,6 +910,10 @@ fn build_api(
                 None,
             ))
         }),
+        ("negate", "cardforge.negate", |lua, a| {
+            // Options: { whose = "opponent" | "any", cardType = id, moveTo = zone }.
+            Ok((vec![], table_map(lua, a.front().unwrap_or(&LuaValue::Nil))?, None))
+        }),
         ("attach", "cardforge.attach", |_, a| {
             let mut onto = vec![];
             parse_targets(a.get(1).unwrap_or(&LuaValue::Nil), &mut onto, 0)?;
@@ -1037,6 +1043,7 @@ impl Runner<'_> {
             trigger_player: ex.trigger_player,
             targets: targets.to_vec(),
             groups: ex.targets.clone(),
+            responds_to: ex.responds_to,
             ..Default::default()
         };
         let seed = rng::next(&mut self.s.rng);
@@ -1156,7 +1163,7 @@ impl Runner<'_> {
                 each: None,
                 ongoing: None,
                 decisions: BTreeMap::new(),
-                responds_to: None,
+                responds_to: ctx.responds_to,
                 ability: None,
             };
             let params = self.resolve_params(a.effect, &a.params, &ex);

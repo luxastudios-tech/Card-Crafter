@@ -2448,3 +2448,43 @@ fn attack_and_block_triggers_and_restrictions() {
     assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
     assert!(activate(&mut g, 0, scout, ATTACK_UNIT).is_err());
 }
+
+#[test]
+fn demo_guard_must_be_attacked_first() {
+    const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
+    let f = Fixture::demo();
+    // Fire against Earth.
+    let mut g = demo_match(&f, 0, 1);
+    to_main(&mut g);
+    assert_eq!(g.state().active_player, 0);
+    let pebble = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    let usable = |g: &Game, ability: &str| {
+        g.view(Viewer::Player(0))
+            .unwrap()
+            .actions
+            .unwrap()
+            .activate
+            .iter()
+            .any(|a| a.instance == scout && a.ability == ability)
+    };
+    // No Guard: the Scout may attack the Golem or the player.
+    assert!(usable(&g, ATTACK_UNIT));
+    assert!(usable(&g, ATTACK_PLAYER));
+
+    // With a Guard Unit on the other side, only it can be attacked.
+    let moss = from_deck(&mut g, 1, MOSS_GOLEM, "field");
+    assert!(!usable(&g, ATTACK_PLAYER), "the player is behind the Guard");
+    assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
+    activate(&mut g, 0, scout, ATTACK_UNIT).unwrap();
+    // The Guard is the only Unit offered, so it is picked: it takes 1 damage.
+    while let Some(c) = g.state().choice.clone() {
+        assert!(
+            c.options.iter().all(|o| *o != TargetValue::Card { instance: pebble }),
+            "the Golem without Guard is not offered"
+        );
+        g.apply(c.player, Command::Choose { options: vec![0] }).unwrap();
+    }
+    assert_eq!(value(&g, moss, "health"), 2, "1 damage to the 1/3 Guard");
+    assert_eq!(value(&g, pebble, "health"), 2, "the other Golem is untouched");
+}

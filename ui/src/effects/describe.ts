@@ -209,9 +209,11 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
   const subj = (s?: string) => refText(s, ctx, refs);
   switch (c.type) {
     case "all":
-      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" and ") || "always";
+      // A nested "any" inside "all" (or the other way round) is put in
+      // parentheses so the words keep the grouping.
+      return c.conditions.map((x) => (x.type === "any" && x.conditions.length > 1 ? `(${conditionText(x, ctx, refs)})` : conditionText(x, ctx, refs))).join(" and ") || "always";
     case "any":
-      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" or ") || "never";
+      return c.conditions.map((x) => (x.type === "all" && x.conditions.length > 1 ? `(${conditionText(x, ctx, refs)})` : conditionText(x, ctx, refs))).join(" or ") || "never";
     case "not":
       return `not (${conditionText(c.condition, ctx, refs)})`;
     case "resourceCost":
@@ -221,11 +223,12 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
     case "cardCount": {
       const zone = snap.rules.zones.find((z) => z.id === c.zone);
       const noun = [c.elementId ? elementName(snap, c.elementId) : "", c.cardTypeId ? typeName(snap, c.cardTypeId) : "card"].filter(Boolean).join(" ");
+      const withKw = c.keywordId ? ` with ${keywordName(snap, c.keywordId)}` : "";
       if (zone?.role === "play" && c.comparison === "atLeast" && c.count === 1) {
         const who = c.owner === "opponent" ? "your opponent controls" : c.owner === "any" ? "anyone controls" : "you control";
-        return `${who} ${article(noun)} ${noun}`;
+        return `${who} ${article(noun)} ${noun}${withKw}`;
       }
-      return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}`;
+      return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}${withKw}`;
     }
     case "valueCompare":
       return `${possessive(subj(c.subject))} ${fieldLabel(snap, c.field)} is ${comparison(c.comparison, c.value)}`;

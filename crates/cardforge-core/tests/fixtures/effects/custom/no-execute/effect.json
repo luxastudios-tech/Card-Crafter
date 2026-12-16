@@ -1,0 +1,2 @@
+{ "manifestVersion": 1, "id": "pixxel.no-execute", "name": "No Execute", "version": "1.0.0",
+  "apiVersion": "^1.0", "entry": "main.lua", "permissions": ["game.read"] }
