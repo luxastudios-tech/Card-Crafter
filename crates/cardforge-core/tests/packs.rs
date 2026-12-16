@@ -372,6 +372,7 @@ fn copies_mode_counts_each_pull() {
                 &g.id,
                 &project,
                 DeckInput {
+                    secondary_id: None,
                     kind: Default::default(),
                     id: None,
                     name: format!("Deck {n}"),

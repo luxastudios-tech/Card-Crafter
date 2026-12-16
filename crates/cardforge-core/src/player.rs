@@ -889,6 +889,7 @@ impl Library {
                             cards,
                             leader_id,
                             kind: d.kind,
+                            secondary_id: None,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
@@ -1105,6 +1106,7 @@ impl Library {
                 cards: m.cards,
                 leader_id: m.leader_id,
                 kind: file.kind,
+                secondary_id: None,
             },
         )?;
         Ok(PlayerDeckImport {

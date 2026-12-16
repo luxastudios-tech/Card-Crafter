@@ -74,6 +74,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "card_sets",
         sql: include_str!("../../migrations/0010_card_sets.sql"),
     },
+    Migration {
+        version: 11,
+        name: "sound_assets",
+        sql: include_str!("../../migrations/0011_sound_assets.sql"),
+    },
 ];
 
 /// Latest schema version this build understands.
