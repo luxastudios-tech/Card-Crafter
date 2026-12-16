@@ -44,6 +44,7 @@ A game can turn on a leader rule (Rules > Deck building > Leader), like a comman
 | Which cards can lead | Tags it must have (all of them), card types (any of them) and rarities (any of them). Nothing set: any card. Tags come from tag fields, or from the words of a one-line text field, so a Supertype of "Legendary" counts as the tag Legendary. |
 | Starts the match in | A zone (for example a "Command zone" with the Other role, or the play area). Default: the hand. The leader is never shuffled into the deck. |
 | Can be played from there | The leader can be played from its starting zone as if from the hand, while it is there. |
+| Never leaves that zone | The leader stays in its starting zone for the whole match: effects, state checks and plays can't move it (the log says "X never leaves the Leader zone."), and it can't be played. Developer moves on the test bench still can. Needs a starting zone other than the hand, and can't be on with "can be played from there". Its triggered abilities about other cards work there when they name the zone in **Works while this card is in** (see [mechanics.md](mechanics.md#where-abilities-work)). |
 | Counts toward the deck size | Off by default (a 60-card deck plus its leader). The leader always counts as one copy of its card for copy limits, elements and custom rules. |
 | Every card must match the leader's elements | Each element of a card must be one of the leader's elements, or always allowed. A card's elements are its element fields plus the elements named in its element cost ("any" does not count). Cards with no element are always allowed. |
 | Only check cards that have an elemental cost | For games where the element cost is what matters: cards whose element cost names no element are allowed whatever their element fields say. |
@@ -84,6 +85,14 @@ A game can let each player bring a second deck with its own rules (Rules > Deck 
 | Fewest and most cards, copies of a card | The secondary deck's own size and copy limits (copies left empty: the game's usual limits). |
 | Card types allowed in it | Only these card types may be in a secondary deck; "those card types can only go in it" also keeps them out of primary decks. |
 | Deck rules for it | Counted rules (like the custom rules) checked only for secondary decks. The game's custom rules and leader rule apply to primary decks only; element limits and rarity copy limits apply to both. |
+
+### Deck rules with several kinds of cards
+
+Every counted deck rule (the game's custom rules, the second deck's rules and a leader's own rules) counts one kind of card: a card type, element, keyword, rarity or tag. **+ Or another kind of card** adds more kinds (`orFilters`, up to 10 in all), and a card then counts when it matches any of them. **Every card must be one of these** (`everyCard`) turns the rule into "only these cards": every card in the deck must match one of its kinds, the minimum and maximum are not needed, and a deck that breaks it names the cards that don't fit. For example a leader whose spell book may only hold Alteration cards, Prankster cards or Raccoons:
+
+```json
+{"name": "Tim's spells", "filter": {"elementId": "<Alteration>"}, "orFilters": [{"keywordId": "<Prankster>"}, {"tag": "Raccoon"}], "everyCard": true}
+```
 
 `decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
 

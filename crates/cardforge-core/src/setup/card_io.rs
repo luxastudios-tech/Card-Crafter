@@ -300,16 +300,17 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
             }
         }
         for d in ls.deck_rules.iter_mut().chain(&mut ls.secondary_deck_rules) {
-            let f = &mut d.filter;
-            for (slot, kind) in [
-                (&mut f.card_type_id, SetupKind::CardType),
-                (&mut f.element_id, SetupKind::Element),
-                (&mut f.keyword_id, SetupKind::Keyword),
-                (&mut f.rarity_id, SetupKind::Rarity),
-            ] {
-                if let Some(id) = slot.as_mut() {
-                    if let Some(n) = state.name_of(kind, id) {
-                        *id = n.to_string();
+            for f in d.filters_mut() {
+                for (slot, kind) in [
+                    (&mut f.card_type_id, SetupKind::CardType),
+                    (&mut f.element_id, SetupKind::Element),
+                    (&mut f.keyword_id, SetupKind::Keyword),
+                    (&mut f.rarity_id, SetupKind::Rarity),
+                ] {
+                    if let Some(id) = slot.as_mut() {
+                        if let Some(n) = state.name_of(kind, id) {
+                            *id = n.to_string();
+                        }
                     }
                 }
             }
@@ -712,19 +713,21 @@ impl Resolver<'_> {
             })
             .collect();
         let mut keep = |d: &mut DeckRule| -> bool {
-            let f = &mut d.filter;
-            for (slot, kind) in [
-                (&mut f.card_type_id, SetupKind::CardType),
-                (&mut f.element_id, SetupKind::Element),
-                (&mut f.keyword_id, SetupKind::Keyword),
-                (&mut f.rarity_id, SetupKind::Rarity),
-            ] {
-                if let Some(token) = slot.clone() {
-                    match self.resolve(kind, &token) {
-                        Some(id) => *slot = Some(id),
-                        None => {
-                            lost.push(format!("deck rule \"{}\"", d.name));
-                            return false;
+            let name = d.name.clone();
+            for f in d.filters_mut() {
+                for (slot, kind) in [
+                    (&mut f.card_type_id, SetupKind::CardType),
+                    (&mut f.element_id, SetupKind::Element),
+                    (&mut f.keyword_id, SetupKind::Keyword),
+                    (&mut f.rarity_id, SetupKind::Rarity),
+                ] {
+                    if let Some(token) = slot.clone() {
+                        match self.resolve(kind, &token) {
+                            Some(id) => *slot = Some(id),
+                            None => {
+                                lost.push(format!("deck rule \"{name}\""));
+                                return false;
+                            }
                         }
                     }
                 }

@@ -53,6 +53,12 @@ pub struct Ability {
     /// abilities).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<UseLimit>,
+    /// Triggered abilities only: the zone this card must be in for the
+    /// ability to trigger on other cards, turns, phases and resources, such
+    /// as a leader zone. None: any Play zone. Abilities about this card
+    /// itself work wherever it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub works_in: Option<String>,
 }
 
 /// "Once per turn", "twice per game", "once per turn for all copies".
@@ -93,6 +99,10 @@ pub struct SourceFilter {
     pub element_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword_id: Option<String>,
+    /// A tag in any of the card's tag fields, such as a subtype
+    /// (case-insensitive).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -23,8 +23,8 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `attacks`, `blocks`, `blocked`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
-| `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `attacks`, `blocks`, `blocked`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element, keyword or `tag` (a word in one of the card's tag fields, such as a subtype "Treasure"; case-insensitive). See [Where abilities work](#where-abilities-work) for `worksIn`. |
+| `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has a tag (`hasTag`, such as a subtype; case-insensitive), has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
 | `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `coinFlip` (`heads` or `tails` steps, decided at resolution with the match's seeded random generator and logged), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
@@ -43,7 +43,7 @@ Each ability has four blocks:
 
 | Block | What it sets |
 | --- | --- |
-| **When** | The trigger: played, enters or leaves a zone, drawn, destroyed, start or end of a turn, start of a phase, a value or resource changes, activated (with a cost and "once per turn"), or ongoing. Card triggers pick which card: this card, one of yours, one of your opponent's, or any, narrowed by type, element and keyword. |
+| **When** | The trigger: played, enters or leaves a zone, drawn, destroyed, start or end of a turn, start of a phase, a value or resource changes, activated (with a cost and "once per turn"), or ongoing. Card triggers pick which card: this card, one of yours, one of your opponent's, or any, narrowed by type, element, keyword and **tag or subtype**. Triggers that are not about this card also have **Works while this card is in** (default: any play zone). |
 | **If** | An optional condition, built with the same condition editor as summoning requirements. Conditions about a card can name this card, the card that triggered the ability, a target group, or "each" inside a for-each. |
 | **Choose** | Target groups: cards matching a filter (zone, whose, type, element, keyword, a value comparison, not this card, and **Add "only if"**) or players, with a count range and who picks (you, your opponent, random, all that match). |
 | **Do** | Steps: an effect, an if/otherwise branch, or a for-each over a target group. Each effect's settings form is generated from its parameters (numbers with limits, choices, card values, zones, resources, elements, keywords, card types, project cards, durations, card references). Numbers and text can also come from **the keyword's value** (`$param`) or **a card's value** (`$field`). |
@@ -53,6 +53,21 @@ Under the builder, a **plain-language preview** reads the ability as a sentence,
 The editor offers only what fits: ongoing abilities get built-in modifier effects and "all that match" targets, condition places get condition effects, and an effect that is missing, broken or of the wrong kind is shown with a warning instead of disappearing. The core validates every ability again when the card or keyword is saved and names the problem.
 
 The **Effects** screen lists every effect the editor offers (built-in and Lua, with their settings), effects that cannot be used and why, the custom effects this project uses with their warnings, and buttons to reload effects, accept a new version and copy an installed effect into the project.
+
+## Where abilities work
+
+A triggered ability about its own card ("when this card is played") works wherever the card is. Every other triggered ability (about other cards, turns, phases or resources) works only while its card is in a play zone, unless the ability names another zone with `worksIn` (**Works while this card is in** in the editor). That is how a leader in a Leader zone, or a card in the discard pile, reacts to the game:
+
+```json
+{
+  "trigger": {"event": "played", "source": {"who": "mine", "tag": "Treasure"}},
+  "worksIn": "command",
+  "targets": [{"key": "spell", "filter": {"zone": "spellbook", "owner": "self", "cardTypeId": "<Spell>"}, "chooser": "random"}],
+  "steps": [{"do": "may", "key": "cast", "steps": [{"do": "effect", "effect": "cardforge.play-card", "target": "spell"}]}]
+}
+```
+
+"When you play a Treasure, you may cast one spell from your spell book at random" (the spell book being a secondary deck's zone). With `worksIn` set the ability works only in that zone, not in play. Activated and ongoing abilities name their zone in the trigger instead (`zone`), so `worksIn` is refused on them.
 
 ## "Only if": comparing a target with this card
 

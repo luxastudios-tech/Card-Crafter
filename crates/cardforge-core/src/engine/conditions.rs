@@ -319,6 +319,14 @@ impl Eval<'_> {
                     self.all_subjects(subject, |i| values::has_keyword(self.def, i, keyword_id));
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
+            Condition::HasTag { subject, tag } => {
+                let ok = self.all_subjects(subject, |i| {
+                    values::tags(self.def, i)
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(tag.trim()))
+                });
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
             Condition::HasElement {
                 subject,
                 element_id,
@@ -700,6 +708,9 @@ impl Eval<'_> {
                 subj(subject),
                 self.def.keyword_name(keyword_id)
             ),
+            Condition::HasTag { subject, tag } => {
+                format!("{} to be tagged {}", subj(subject), tag.trim())
+            }
             Condition::HasElement {
                 subject,
                 element_id,

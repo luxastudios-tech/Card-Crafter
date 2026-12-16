@@ -1235,46 +1235,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         return Err(bad("a game can have at most 30 deck rules"));
     }
     for d in &r.deck.custom {
-        if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
-            return Err(bad(format!(
-                "each deck rule needs a name of 1 to {MAX_NAME} characters"
-            )));
-        }
-        if d.min.is_none() && d.max.is_none() {
-            return Err(bad(format!(
-                "deck rule \"{}\" needs a minimum or a maximum",
-                d.name
-            )));
-        }
-        if let (Some(a), Some(b)) = (d.min, d.max) {
-            if b < a {
-                return Err(bad(format!(
-                    "deck rule \"{}\": the maximum is below the minimum",
-                    d.name
-                )));
-            }
-        }
-        let f = &d.filter;
-        for id in [&f.card_type_id, &f.element_id, &f.keyword_id, &f.rarity_id]
-            .into_iter()
-            .flatten()
-        {
-            if id.is_empty() {
-                return Err(bad(format!(
-                    "deck rule \"{}\": choose what it counts",
-                    d.name
-                )));
-            }
-            uuid(id)?;
-        }
-        if let Some(t) = &f.tag {
-            if t.trim().is_empty() || t.chars().count() > 40 {
-                return Err(bad(format!(
-                    "deck rule \"{}\": a tag needs 1 to 40 characters",
-                    d.name
-                )));
-            }
-        }
+        deck_rule(d).map_err(bad)?;
     }
     if let Some(sd) = &r.deck.secondary {
         for (label, what) in [(&sd.primary_label, "primary"), (&sd.label, "secondary")] {
@@ -1318,17 +1279,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("a game can have at most 30 deck rules"));
         }
         for d in &sd.custom {
-            if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
-                return Err(bad(format!(
-                    "each deck rule needs a name of 1 to {MAX_NAME} characters"
-                )));
-            }
-            if d.min.is_none() && d.max.is_none() {
-                return Err(bad(format!(
-                    "deck rule \"{}\" needs a minimum or a maximum",
-                    d.name
-                )));
-            }
+            deck_rule(d).map_err(bad)?;
         }
     }
     if let Some(l) = &r.deck.leader {
@@ -1467,11 +1418,77 @@ fn leader_rule(l: &LeaderRule, r: &GameRules) -> CoreResult<()> {
             l.start_zone
         )));
     }
+    if l.stays {
+        let in_hand = r
+            .zones
+            .iter()
+            .any(|z| z.id == l.start_zone && z.role == ZoneRole::Hand);
+        if l.start_zone.is_empty() || in_hand {
+            return Err(bad(format!(
+                "{label}: a leader that never leaves its zone needs a starting zone other than the hand"
+            )));
+        }
+        if l.playable_from_start {
+            return Err(bad(format!(
+                "{label}: a leader that never leaves its zone can't also be played from there"
+            )));
+        }
+    }
     if l.always_allowed_elements.len() > 100 {
         return Err(bad(format!("{label}: too many always-allowed elements")));
     }
     for id in &l.always_allowed_elements {
         uuid(id)?;
+    }
+    Ok(())
+}
+
+/// Checks one counted deck rule (the game's, the secondary deck's or a
+/// leader's). Messages start with "deck rule" or "each deck rule".
+pub(crate) fn deck_rule(d: &DeckRule) -> Result<(), String> {
+    if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
+        return Err(format!(
+            "each deck rule needs a name of 1 to {MAX_NAME} characters"
+        ));
+    }
+    if !d.every_card && d.min.is_none() && d.max.is_none() {
+        return Err(format!(
+            "deck rule \"{}\" needs a minimum or a maximum",
+            d.name
+        ));
+    }
+    if let (Some(a), Some(b)) = (d.min, d.max) {
+        if b < a {
+            return Err(format!(
+                "deck rule \"{}\": the maximum is below the minimum",
+                d.name
+            ));
+        }
+    }
+    if d.or_filters.len() > 9 {
+        return Err(format!(
+            "deck rule \"{}\": at most 10 kinds of cards in one rule",
+            d.name
+        ));
+    }
+    for f in d.filters() {
+        for id in [&f.card_type_id, &f.element_id, &f.keyword_id, &f.rarity_id]
+            .into_iter()
+            .flatten()
+        {
+            if id.is_empty() {
+                return Err(format!("deck rule \"{}\": choose what it counts", d.name));
+            }
+            uuid(id).map_err(|_| format!("deck rule \"{}\" is not valid", d.name))?;
+        }
+        if let Some(t) = &f.tag {
+            if t.trim().is_empty() || t.chars().count() > 40 {
+                return Err(format!(
+                    "deck rule \"{}\": a tag needs 1 to 40 characters",
+                    d.name
+                ));
+            }
+        }
     }
     Ok(())
 }

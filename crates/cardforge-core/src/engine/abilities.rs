@@ -192,6 +192,11 @@ impl Runner<'_> {
             && f.keyword_id
                 .as_ref()
                 .is_none_or(|k| values::has_keyword(self.def, x, k))
+            && f.tag.as_ref().is_none_or(|t| {
+                values::tags(self.def, x)
+                    .iter()
+                    .any(|y| y.eq_ignore_ascii_case(t.trim()))
+            })
     }
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
@@ -213,12 +218,12 @@ impl Runner<'_> {
             // Most cards have nothing that this event sets off: skip them
             // without copying their abilities.
             if !values::any_ability(self.def, holder, |a| {
-                self.trigger_about(holder, &a.trigger, e).is_some()
+                self.trigger_about(holder, a, e).is_some()
             }) {
                 continue;
             }
             for h in values::abilities(self.def, holder) {
-                if let Some((card, player)) = self.trigger_about(holder, &h.ability.trigger, e) {
+                if let Some((card, player)) = self.trigger_about(holder, &h.ability, e) {
                     out.push((holder.id, h, card, player));
                 }
             }
@@ -231,9 +236,10 @@ impl Runner<'_> {
     fn trigger_about(
         &self,
         holder: &CardInstance,
-        t: &Trigger,
+        a: &Ability,
         e: &Event,
     ) -> Option<(Option<InstanceId>, Option<usize>)> {
+        let t = &a.trigger;
         let mut about: Option<(Option<InstanceId>, Option<usize>)> = None;
         match (t, e) {
             (
@@ -465,9 +471,10 @@ impl Runner<'_> {
         }
         let (card, player) = about?;
         // A card's abilities about itself work wherever it is; the rest
-        // only while it is in a play zone.
+        // only while it is in a play zone (or the zone the ability names,
+        // such as a leader zone).
         let about_itself = t.source().is_some_and(|s| s.who == SourceWho::This);
-        if !about_itself && !self.is_play_zone(holder.zone) {
+        if !about_itself && !self.works_in(holder, &a.works_in) {
             return None;
         }
         Some((card, player))

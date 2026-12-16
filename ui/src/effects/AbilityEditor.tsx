@@ -105,6 +105,14 @@ const WHO: Option[] = [
   { value: "any", label: "Any card" },
 ];
 
+/** Whether a trigger is about the ability's own card (those work wherever the card is). */
+function triggerAboutItself(t: Trigger): boolean {
+  const withSource = ["played", "entersZone", "leavesZone", "drawn", "destroyed", "turnedFaceUp", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
+  if (!withSource.includes(t.event)) return false;
+  const who = "source" in t ? t.source?.who : undefined;
+  return (who ?? "this") === "this";
+}
+
 function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter | undefined; onChange: (s: SourceFilter) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const v = value ?? { who: "this" };
   const set = (p: Partial<SourceFilter>) => {
@@ -114,12 +122,16 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined } : { who: w as SourceWho })} />
+      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined } : { who: w as SourceWho })} />
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
           <Pick label="Element" value={v.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => set({ elementId })} />
           <Pick label="Keyword" value={v.keywordId ?? ""} empty="Any keyword" options={keywordOptions(snap)} disabled={disabled} onChange={(keywordId) => set({ keywordId })} />
+          <label>
+            Tag or subtype
+            <input value={v.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" title="A word in one of the card's tag fields, such as a subtype (Treasure)" onChange={(e) => set({ tag: e.target.value })} />
+          </label>
         </>
       )}
     </>
@@ -804,8 +816,26 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
           value={value.trigger}
           snap={snap}
           disabled={disabled}
-          onChange={(trigger) => onChange({ ...value, trigger, cost: trigger.event === "activated" ? value.cost : undefined, combat: trigger.event === "activated" ? value.combat : undefined })}
+          onChange={(trigger) =>
+            onChange({
+              ...value,
+              trigger,
+              cost: trigger.event === "activated" ? value.cost : undefined,
+              combat: trigger.event === "activated" ? value.combat : undefined,
+              worksIn: trigger.event === "activated" || trigger.event === "ongoing" ? undefined : value.worksIn,
+            })
+          }
         />
+        {value.trigger.event !== "activated" && value.trigger.event !== "ongoing" && !triggerAboutItself(value.trigger) && (
+          <Pick
+            label="Works while this card is in"
+            value={value.worksIn ?? ""}
+            empty="Any play zone"
+            options={zoneOptions(snap)}
+            disabled={disabled}
+            onChange={(z) => onChange({ ...value, worksIn: z || undefined })}
+          />
+        )}
         {value.trigger.event !== "ongoing" && (
           <div className="row wrap">
             <Pick

@@ -361,6 +361,7 @@ fn custom_rules_count_matching_cards() {
                 },
                 min: None,
                 max: Some(3),
+                ..Default::default()
             },
             DeckRule {
                 name: "Rares".into(),
@@ -370,6 +371,7 @@ fn custom_rules_count_matching_cards() {
                 },
                 min: Some(1),
                 max: None,
+                ..Default::default()
             },
         ];
     });
@@ -406,6 +408,7 @@ fn deck_rules_are_validated() {
         filter: DeckCardFilter::default(),
         min: None,
         max: None,
+        ..Default::default()
     }];
     assert!(setup::save_rules(&p, &r).is_err());
     r.deck.custom = vec![DeckRule {
@@ -413,6 +416,7 @@ fn deck_rules_are_validated() {
         filter: DeckCardFilter::default(),
         min: Some(3),
         max: Some(1),
+        ..Default::default()
     }];
     assert!(setup::save_rules(&p, &r).is_err());
     r.deck.custom = vec![DeckRule {
@@ -423,6 +427,7 @@ fn deck_rules_are_validated() {
         },
         min: Some(1),
         max: None,
+        ..Default::default()
     }];
     assert!(setup::save_rules(&p, &r).is_err());
     r.deck.custom = vec![];

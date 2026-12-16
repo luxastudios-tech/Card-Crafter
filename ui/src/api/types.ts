@@ -462,6 +462,8 @@ export interface SourceFilter {
   cardTypeId?: string;
   elementId?: string;
   keywordId?: string;
+  /** A tag in any of the card's tag fields, such as a subtype (case-insensitive). */
+  tag?: string;
 }
 
 export type Trigger =
@@ -576,6 +578,8 @@ export interface Ability {
   text?: string;
   /** How often it may be used or trigger. */
   limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
+  /** Triggered abilities: the zone this card must be in to trigger on other cards, turns and phases (missing: any Play zone). */
+  worksIn?: string;
 }
 
 export type CombatRole = "attackCard" | "attackPlayer";
@@ -599,6 +603,7 @@ export type Condition =
     }
   | { type: "valueCompare"; subject?: string; field: string; comparison: Comparison; value: number }
   | { type: "hasKeyword"; subject?: string; keywordId: string }
+  | { type: "hasTag"; subject?: string; tag: string }
   | { type: "hasElement"; subject?: string; elementId: string }
   | { type: "inZone"; subject?: string; zone: string }
   | { type: "turnOf"; owner: Owner }
@@ -1917,6 +1922,10 @@ export interface DeckRule {
   filter: DeckCardFilter;
   min?: number | null;
   max?: number | null;
+  /** "Or": a card also counts when it matches any of these. */
+  orFilters?: DeckCardFilter[];
+  /** Every card in the deck must match (min and max are then not needed). */
+  everyCard?: boolean;
 }
 
 export interface DeckRules {
@@ -1982,6 +1991,8 @@ export interface LeaderRule {
   startZone?: string;
   /** The leader can be played from its starting zone. */
   playableFromStart?: boolean;
+  /** The leader never leaves its starting zone (needs a zone other than the hand). */
+  stays?: boolean;
   /** Every card must match the leader's elements (cards with no element are always allowed). */
   matchElements?: boolean;
   /** Only check cards whose element cost names an element. */

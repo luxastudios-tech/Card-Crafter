@@ -88,6 +88,15 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
     }
     let ongoing = matches!(a.trigger, Trigger::Ongoing { .. });
     trigger(&a.trigger)?;
+    if let Some(z) = &a.works_in {
+        if matches!(a.trigger, Trigger::Activated { .. } | Trigger::Ongoing { .. }) {
+            return Err(
+                "activated and ongoing abilities name their zone in the trigger, not in \"works in\""
+                    .into(),
+            );
+        }
+        need_zone(z)?;
+    }
     if !a.cost.is_empty() && !matches!(a.trigger, Trigger::Activated { .. }) {
         return Err("only activated abilities have a cost".into());
     }
@@ -283,6 +292,11 @@ fn trigger(t: &Trigger) -> Result<(), String> {
                 need_uuid(id, what)?;
             }
         }
+        if let Some(t) = &s.tag {
+            if t.trim().is_empty() || t.chars().count() > 40 {
+                return Err("a trigger's tag needs 1 to 40 characters".into());
+            }
+        }
     }
     Ok(())
 }
@@ -445,6 +459,12 @@ fn validate_condition(
         } => {
             subject(s)?;
             need_uuid(element_id, "element")?;
+        }
+        Condition::HasTag { subject: s, tag } => {
+            subject(s)?;
+            if tag.trim().is_empty() || tag.chars().count() > 40 {
+                return Err("a tag condition needs 1 to 40 characters".into());
+            }
         }
         Condition::InZone { subject: s, zone } => {
             subject(s)?;
@@ -945,6 +965,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
             }
         }
         Condition::ValueCompare { .. }
+        | Condition::HasTag { .. }
         | Condition::Counters { .. }
         | Condition::CardState { .. }
         | Condition::TurnOf { .. }
@@ -972,6 +993,9 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
             Target::Item(SetupKind::Resource, resource_id.clone()),
         ),
         _ => {}
+    }
+    if let Some(z) = &a.works_in {
+        push(&mut out, "zone the ability works in", Target::Zone(z.clone()));
     }
     if let Some(s) = a.trigger.source() {
         if let Some(t) = &s.card_type_id {

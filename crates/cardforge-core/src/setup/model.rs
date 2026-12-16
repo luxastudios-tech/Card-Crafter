@@ -500,6 +500,13 @@ pub enum Condition {
         subject: String,
         element_id: String,
     },
+    /// A card has a tag in one of its tag fields, such as a subtype
+    /// (case-insensitive).
+    HasTag {
+        #[serde(default = "this_ref")]
+        subject: String,
+        tag: String,
+    },
     InZone {
         #[serde(default = "this_ref")]
         subject: String,
@@ -1982,6 +1989,11 @@ pub struct LeaderRule {
     /// The leader can be played from its starting zone as if from the hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub playable_from_start: bool,
+    /// The leader never leaves its starting zone: effects, state checks
+    /// and plays can't move it (developer moves on the test bench still
+    /// can). Needs a starting zone other than the hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
     /// Every card must match the leader's elements: each element of the
     /// card (its element fields and the elements named in its element cost)
     /// must be one of the leader's, or always allowed. Cards with no element
@@ -2011,6 +2023,7 @@ impl Default for LeaderRule {
             counts_toward_size: false,
             start_zone: String::new(),
             playable_from_start: false,
+            stays: false,
             match_elements: false,
             only_element_costs: false,
             always_allowed_elements: vec![],
@@ -2048,6 +2061,26 @@ pub struct DeckRule {
     /// Most matching cards (counting copies).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
+    /// "Or": a card also counts when it matches any of these, so one rule
+    /// can count "Alteration cards, Prankster cards or Raccoon cards".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub or_filters: Vec<DeckCardFilter>,
+    /// Every card in the deck must match the rule ("only these cards");
+    /// the minimum and maximum are then not needed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub every_card: bool,
+}
+
+impl DeckRule {
+    /// The rule's filter and its "or" filters; a card counts when it
+    /// matches any of them.
+    pub fn filters(&self) -> impl Iterator<Item = &DeckCardFilter> {
+        std::iter::once(&self.filter).chain(&self.or_filters)
+    }
+
+    pub fn filters_mut(&mut self) -> impl Iterator<Item = &mut DeckCardFilter> {
+        std::iter::once(&mut self.filter).chain(&mut self.or_filters)
+    }
 }
 
 /// Which cards a deck rule counts. Unset parts match anything.
