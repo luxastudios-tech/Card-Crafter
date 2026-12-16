@@ -250,6 +250,7 @@ fn condition_win_rules() {
                 owner: Owner::Mine,
                 card_type_id: None,
                 element_id: None,
+                keyword_id: None,
                 comparison: Comparison::AtLeast,
                 count: 8,
             },

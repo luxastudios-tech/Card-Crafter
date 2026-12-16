@@ -214,7 +214,8 @@ pub const X_VALUE: &str = "X";
 
 /// Whether a card value is the dynamic value X.
 pub fn is_x(v: &serde_json::Value) -> bool {
-    v.as_str().is_some_and(|s| s.trim().eq_ignore_ascii_case(X_VALUE))
+    v.as_str()
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case(X_VALUE))
 }
 
 /// Where a card's X comes from, set in a field of the X value kind.
@@ -476,6 +477,9 @@ pub enum Condition {
         card_type_id: Option<String>,
         #[serde(default)]
         element_id: Option<String>,
+        /// Count only cards with this keyword.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keyword_id: Option<String>,
         #[serde(default)]
         comparison: Comparison,
         count: u32,
@@ -500,6 +504,13 @@ pub enum Condition {
         #[serde(default = "this_ref")]
         subject: String,
         element_id: String,
+    },
+    /// A card has a tag in one of its tag fields, such as a subtype
+    /// (case-insensitive).
+    HasTag {
+        #[serde(default = "this_ref")]
+        subject: String,
+        tag: String,
     },
     InZone {
         #[serde(default = "this_ref")]
@@ -764,6 +775,115 @@ pub struct PackRules {
     /// How players get packs to open. Off: they open packs whenever they like.
     #[serde(skip_serializing_if = "PackEarning::is_default")]
     pub earning: PackEarning,
+    /// Sealed and draft: build a deck for one event from packs opened for
+    /// it, apart from the player's collection.
+    #[serde(skip_serializing_if = "LimitedRules::is_default")]
+    pub limited: LimitedRules,
+}
+
+/// Sealed and draft events, made from the game's packs. They work whether
+/// or not packs unlock cards (`PackRules::enabled`): the cards of an event
+/// are only for that event.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LimitedRules {
+    #[serde(skip_serializing_if = "SealedRules::is_default")]
+    pub sealed: SealedRules,
+    #[serde(skip_serializing_if = "DraftRules::is_default")]
+    pub draft: DraftRules,
+    /// The deck a player builds from what they opened or picked.
+    #[serde(skip_serializing_if = "LimitedDeckRules::is_default")]
+    pub deck: LimitedDeckRules,
+}
+
+impl LimitedRules {
+    pub fn is_default(&self) -> bool {
+        *self == LimitedRules::default()
+    }
+
+    pub fn any_enabled(&self) -> bool {
+        self.sealed.enabled || self.draft.enabled
+    }
+}
+
+/// Sealed: open these packs and build a deck from what came out.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SealedRules {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<PackCount>,
+}
+
+impl SealedRules {
+    pub fn is_default(&self) -> bool {
+        *self == SealedRules::default()
+    }
+}
+
+/// So many packs of one kind.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PackCount {
+    pub pack_id: String,
+    pub count: u32,
+}
+
+/// Draft: every seat opens a pack, takes one card and passes the rest on,
+/// until the packs are empty; then the next round's packs are opened and
+/// passed the other way. The player sits at seat 1, computer drafters at
+/// the others.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DraftRules {
+    pub enabled: bool,
+    /// Drafters at the table, the player included (2 to 8).
+    pub seats: u32,
+    /// The pack each seat opens in each round, by pack id (1 to 6 rounds).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rounds: Vec<String>,
+}
+
+impl Default for DraftRules {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            seats: 8,
+            rounds: vec![],
+        }
+    }
+}
+
+impl DraftRules {
+    pub fn is_default(&self) -> bool {
+        *self == DraftRules::default()
+    }
+}
+
+/// Deck building for sealed and draft.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LimitedDeckRules {
+    /// Fewest cards; `None`: the game's deck rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_cards: Option<u32>,
+    /// Most cards; `None`: no limit (the cards opened are the limit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_cards: Option<u32>,
+    /// Cards every limited deck may add as many of as it likes, without
+    /// opening them (basic lands, for example), by card id.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub free_cards: Vec<String>,
+    /// Keep the game's copy limits too. Off (the default): a deck may use
+    /// every copy it opened or picked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_copy_limits: bool,
+}
+
+impl LimitedDeckRules {
+    pub fn is_default(&self) -> bool {
+        *self == LimitedDeckRules::default()
+    }
 }
 
 /// Players earn packs by playing instead of opening them freely. Earned
@@ -1988,6 +2108,11 @@ pub struct LeaderRule {
     /// The leader can be played from its starting zone as if from the hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub playable_from_start: bool,
+    /// The leader never leaves its starting zone: effects, state checks
+    /// and plays can't move it (developer moves on the test bench still
+    /// can). Needs a starting zone other than the hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
     /// Every card must match the leader's elements: each element of the
     /// card (its element fields and the elements named in its element cost)
     /// must be one of the leader's, or always allowed. Cards with no element
@@ -2017,6 +2142,7 @@ impl Default for LeaderRule {
             counts_toward_size: false,
             start_zone: String::new(),
             playable_from_start: false,
+            stays: false,
             match_elements: false,
             only_element_costs: false,
             always_allowed_elements: vec![],
@@ -2054,6 +2180,26 @@ pub struct DeckRule {
     /// Most matching cards (counting copies).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
+    /// "Or": a card also counts when it matches any of these, so one rule
+    /// can count "Alteration cards, Prankster cards or Raccoon cards".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub or_filters: Vec<DeckCardFilter>,
+    /// Every card in the deck must match the rule ("only these cards");
+    /// the minimum and maximum are then not needed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub every_card: bool,
+}
+
+impl DeckRule {
+    /// The rule's filter and its "or" filters; a card counts when it
+    /// matches any of them.
+    pub fn filters(&self) -> impl Iterator<Item = &DeckCardFilter> {
+        std::iter::once(&self.filter).chain(&self.or_filters)
+    }
+
+    pub fn filters_mut(&mut self) -> impl Iterator<Item = &mut DeckCardFilter> {
+        std::iter::once(&mut self.filter).chain(&mut self.or_filters)
+    }
 }
 
 /// Which cards a deck rule counts. Unset parts match anything.

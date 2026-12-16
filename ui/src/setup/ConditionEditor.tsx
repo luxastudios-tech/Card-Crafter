@@ -31,6 +31,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   cardCount: "Count cards in a zone",
   valueCompare: "Compare a card's value",
   hasKeyword: "A card has a keyword",
+  hasTag: "A card has a tag or subtype",
   hasElement: "A card has an element",
   inZone: "A card is in a zone",
   turnOf: "Whose turn it is",
@@ -49,7 +50,7 @@ const MODE_TYPES: Record<"requirement" | "ability" | "match", CondType[]> = {
   /** Game rules checked for each player (win conditions): no card, nothing paid. */
   match: ["all", "any", "not", "resourceAtLeast", "cardCount", "turnOf", "phaseIs", "poolAtLeast", "custom"],
   requirement: ["all", "any", "not", "resourceCost", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "turnOf", "phaseIs", "poolAtLeast", "placeOn", "materials", "custom"],
-  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasElement", "inZone", "cardState", "counters", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
+  ability: ["all", "any", "not", "resourceAtLeast", "cardCount", "valueCompare", "hasKeyword", "hasTag", "hasElement", "inZone", "cardState", "counters", "turnOf", "phaseIs", "poolAtLeast", "elementRelation", "custom"],
 };
 
 export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition {
@@ -72,6 +73,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, field, comparison: "atLeast", value: 1 };
     case "hasKeyword":
       return { type, keywordId: snap.keywords[0]?.id ?? "" };
+    case "hasTag":
+      return { type, subject: "trigger", tag: "" };
     case "hasElement":
       return { type, elementId: snap.elements[0]?.id ?? "" };
     case "inZone":
@@ -195,6 +198,7 @@ export function ConditionEditor({
           <Pick label="Zone" value={value.zone} options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => onChange({ ...value, zone })} />
           <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={snap.cardTypes.map((t) => ({ value: t.id, label: t.name }))} disabled={disabled} onChange={(v) => onChange({ ...value, cardTypeId: v || null })} />
           <Pick label="Element" value={value.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(v) => onChange({ ...value, elementId: v || null })} />
+          <Pick label="With keyword" value={value.keywordId ?? ""} empty="Any keywords" options={keywordOptions(snap)} disabled={disabled} onChange={(v) => onChange({ ...value, keywordId: v || null })} />
           <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
           <NumberInput label="Cards" value={value.count} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, count: Math.max(0, n ?? 0) })} />
         </div>
@@ -215,6 +219,17 @@ export function ConditionEditor({
         <div className="row wrap">
           {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
           <Pick label="Keyword" value={value.keywordId} options={keywordOptions(snap)} disabled={disabled} onChange={(keywordId) => onChange({ ...value, keywordId })} />
+        </div>
+      );
+      break;
+    case "hasTag":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <label>
+            Tag
+            <input value={value.tag} maxLength={40} disabled={disabled} placeholder="e.g. Treasure" onChange={(e) => onChange({ ...value, tag: e.target.value })} />
+          </label>
         </div>
       );
       break;

@@ -906,3 +906,53 @@ fn the_computer_uses_a_custom_effect_card() {
         "the computer burned the Grunt"
     );
 }
+
+#[test]
+fn scripts_can_negate_the_ability_they_respond_to() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.turn.responses.enabled = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let instant = item(
+        &w.p,
+        SetupKind::CardType,
+        "Instant",
+        json!({"fields": fields(), "restrictions": {"playZones": ["field"]}, "afterPlay": "grave", "speed": "response"}),
+    );
+    w.effect(
+        "hush",
+        json!({"id": "pixxel.hush", "permissions": ["game.modify"]}),
+        r#"return { execute = function(params, ctx)
+             cardforge.actions.negate({ moveTo = "grave" })
+           end }"#,
+    );
+    let zap = w.card(
+        &w.spell,
+        "Zap",
+        json!({"abilities": [{
+            "id": "zap", "name": "Zap",
+            "trigger": {"event": "played"},
+            "targets": [{"key": "victim", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.damage", "params": {"amount": 3, "field": "health"}, "target": "victim"}]
+        }]}),
+    );
+    let hush = w.card(
+        &instant,
+        "Hush",
+        json!({"abilities": [{
+            "id": "hush", "name": "Hush",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "pixxel.hush", "params": {}}]
+        }]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&zap, 1)], &[(&grunt, 1), (&hush, 1)]);
+    let target = fetch(&mut g, 1, &grunt, "field");
+    let h = fetch(&mut g, 1, &hush, "hand");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    g.apply(1, Command::play(h, None)).unwrap();
+    assert!(g.state().stack.is_empty());
+    assert_eq!(zone_of(&g, target), "field", "Zap was negated");
+    assert_eq!(zone_of(&g, z), "grave");
+}

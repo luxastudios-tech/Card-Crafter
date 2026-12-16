@@ -47,6 +47,9 @@ The pack picture is an asset reference (it blocks deleting the asset and is
 copied into published games); rarity weights are soft references. Card ids
 that no longer exist are ignored.
 
+Sealed and draft events are made from the same packs; see
+[limited.md](limited.md).
+
 ## Collection modes
 
 | Mode | Pulling a card | Deck limit |

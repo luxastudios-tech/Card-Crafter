@@ -359,6 +359,12 @@ impl AiProfile {
             .collect()
     }
 
+    /// A card's base worth as the computer sees it (its cost and its
+    /// abilities); 1 for a card it knows nothing about.
+    pub fn card_worth(&self, card_id: &str) -> f64 {
+        self.card_base.get(card_id).copied().unwrap_or(1.0)
+    }
+
     /// Read the rules and the decks in the match.
     pub fn study(def: &GameDef, decks: &[Vec<String>]) -> AiProfile {
         let mut summary = vec![];
@@ -548,7 +554,11 @@ impl AiProfile {
                 }
                 cost += c;
             }
-            cost += def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>();
+            cost += def
+                .element_cost(card, 0)
+                .iter()
+                .map(|(_, n)| n)
+                .sum::<i64>();
             let abilities = abilities_worth(def, id);
             if abilities < -0.2 {
                 drawbacks.push(card.name.clone());
@@ -1051,7 +1061,11 @@ pub(crate) fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64
         .iter()
         .map(|r| def.cost_of(card, &r.id, 0))
         .sum::<i64>()
-        + def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>()
+        + def
+            .element_cost(card, 0)
+            .iter()
+            .map(|(_, n)| n)
+            .sum::<i64>()
 }
 
 /// Find damage to a player's resource whose amount is a card stat
@@ -1624,7 +1638,9 @@ impl<'a> Thinker<'a> {
         }
         for inst in s.instances.values().filter(|i| i.controller == p) {
             for h in values::usable_abilities(self.def, inst) {
-                if matches!(h.ability.trigger, Trigger::Activated { .. }) && first(inst, &h.ability.id) {
+                if matches!(h.ability.trigger, Trigger::Activated { .. })
+                    && first(inst, &h.ability.id)
+                {
                     let cmd = Command::Activate {
                         instance: inst.id,
                         ability: h.ability.id.clone(),
@@ -1670,38 +1686,14 @@ impl<'a> Thinker<'a> {
         s: &MatchState,
         card: &crate::setup::model::Card,
     ) -> Vec<Vec<InstanceId>> {
+        let (mut pool, total) = super::actions::sacrifice_pool(self.def, s, self.me, card);
+        pool.sort_by(|a, b| {
+            self.card_value(&s.instances[a])
+                .total_cmp(&self.card_value(&s.instances[b]))
+                .then(a.cmp(b))
+        });
         let mut out = vec![vec![]];
-        let cost = self.def.element_cost(card, 0);
-        let total: i64 = cost.iter().map(|(_, n)| n).sum();
-        if total <= 0 {
-            return out;
-        }
-        let crate::setup::ability::ElementPayment::Sacrifice { from_zone, .. } =
-            self.def.element_payment(card)
-        else {
-            return out;
-        };
-        let wanted: HashSet<&str> = cost.iter().map(|(e, _)| e.as_str()).collect();
-        let any = wanted.contains(super::payment::ANY);
-        let mut pool: Vec<(&CardInstance, f64)> = s
-            .instances
-            .values()
-            .filter(|i| i.controller == self.me && s.zones[i.zone].zone_id == from_zone)
-            .filter(|i| {
-                any || values::elements(self.def, i)
-                    .iter()
-                    .any(|e| wanted.contains(e.as_str()))
-            })
-            .map(|i| (i, self.card_value(i)))
-            .collect();
-        pool.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.id.cmp(&b.0.id)));
-        let n = pool.len().min(total as usize);
-        for k in 1..=n.min(4) {
-            out.push(pool.iter().take(k).map(|(i, _)| i.id).collect());
-        }
-        if n > 4 {
-            out.push(pool.iter().take(n).map(|(i, _)| i.id).collect());
-        }
+        out.extend(super::actions::payment_sets(&pool, total));
         out
     }
 
@@ -1712,25 +1704,9 @@ impl<'a> Thinker<'a> {
         s: &MatchState,
         card: &crate::setup::model::Card,
     ) -> Vec<Option<InstanceId>> {
-        let mut out = vec![None];
-        let places_on = self.def.requirement_ids(card).iter().any(|id| {
-            self.def
-                .requirements
-                .get(id)
-                .and_then(|(_, r)| serde_json::to_string(r).ok())
-                .is_some_and(|t| t.contains("\"placeOn\""))
-        });
-        if !places_on {
-            return out;
-        }
-        for i in s.instances.values() {
-            let role = self.def.zone(&s.zones[i.zone].zone_id).map(|z| z.role);
-            if i.controller == self.me && role == Some(ZoneRole::Play) && !i.face_down {
-                out.push(Some(i.id));
-            }
-        }
-        out.truncate(9);
-        out
+        std::iter::once(None)
+            .chain(super::actions::onto_cards(self.def, s, self.me, card, 8).into_iter().map(Some))
+            .collect()
     }
 
     /// Simulate every candidate; keep those the engine accepts.
@@ -3112,6 +3088,7 @@ impl<'a> Thinker<'a> {
                 owner,
                 card_type_id,
                 element_id,
+                keyword_id,
                 comparison: Comparison::AtLeast,
                 count,
             } => {
@@ -3136,6 +3113,11 @@ impl<'a> Thinker<'a> {
                         element_id
                             .as_ref()
                             .is_none_or(|e| values::elements(self.def, i).contains(e))
+                    })
+                    .filter(|i| {
+                        keyword_id
+                            .as_ref()
+                            .is_none_or(|k| values::has_keyword(self.def, i, k))
                     })
                     .count();
                 n as f64 / (*count).max(1) as f64

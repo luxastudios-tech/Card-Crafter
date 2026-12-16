@@ -53,7 +53,7 @@ Pick one field and an action: **set** a value, **clear** it, or for list fields 
 
 ## Trash
 
-- **Move to trash** hides a card from the library, search and usage counts. Trashed cards cannot be edited.
+- **Move to trash** hides a card from the library, search and usage counts. Trashed cards cannot be edited. Before cards go, CardForge lists the decks that hold them (with **Move to trash and remove from decks**, or keep the decks as they are) and anything else that names them, such as another card's ability that creates one as a token or a leader's starting cards (`cards::trash_impact`, `decks::remove_cards`).
 - The **Trash** screen restores cards, deletes selected cards permanently, or empties the trash. Permanent deletion always asks first, only works on cards already in the trash, and is written to the project's audit log.
 - A card in the trash still counts as using the setup items it names, so they cannot be deleted from under it; usage lists mark such cards "in trash".
 

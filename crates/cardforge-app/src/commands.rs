@@ -23,6 +23,7 @@ use cardforge_core::config::{AppConfig, ConfigNotice, GuideSettings, Theme};
 use cardforge_core::decks::{self, Deck, DeckImport, DeckInput, DeckReport};
 use cardforge_core::extensions::deps::{self, EffectReport};
 use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::limited;
 use cardforge_core::packs;
 use cardforge_core::project::{
     self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport,
@@ -636,6 +637,110 @@ fn with_table<T>(
             )),
         }
     })
+}
+
+/// Sealed and draft test: an event and what the player sees of it. The
+/// screen keeps the event; nothing is saved to the project.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitedTest {
+    event: limited::LimitedEvent,
+    view: limited::LimitedView,
+}
+
+fn limited_test(
+    state: &State<'_, AppState>,
+    event: Option<limited::LimitedEvent>,
+    f: impl FnOnce(
+        &setup::refs::State,
+        Option<limited::LimitedEvent>,
+    ) -> CoreResult<limited::LimitedEvent>,
+) -> Cmd<LimitedTest> {
+    state.with_project(|p| {
+        let s = setup::refs::State::load(&p.db().conn())?;
+        let event = event.map(|mut e| {
+            limited::tidy(&s, &mut e);
+            e
+        });
+        let event = f(&s, event)?;
+        let view = limited::view(&s, &event);
+        Ok(LimitedTest { event, view })
+    })
+}
+
+/// Sealed and draft test: start an event as a player of the published game would.
+#[tauri::command]
+pub fn test_limited_start(
+    state: State<'_, AppState>,
+    mode: limited::LimitedMode,
+    seed: Option<u64>,
+) -> Cmd<LimitedTest> {
+    limited_test(&state, None, |s, _| {
+        limited::start(s, mode, seed.unwrap_or_else(packs::random_seed))
+    })
+}
+
+/// Sealed and draft test: the event as it stands (after edits to the project).
+#[tauri::command]
+pub fn test_limited_view(
+    state: State<'_, AppState>,
+    event: limited::LimitedEvent,
+) -> Cmd<LimitedTest> {
+    limited_test(&state, Some(event), |_, e| Ok(e.unwrap()))
+}
+
+/// Sealed and draft test: take a card from the pack in front of the player.
+#[tauri::command]
+pub fn test_limited_pick(
+    state: State<'_, AppState>,
+    event: limited::LimitedEvent,
+    card_id: String,
+) -> Cmd<LimitedTest> {
+    limited_test(&state, Some(event), |s, e| {
+        let mut e = e.unwrap();
+        limited::pick(s, &mut e, &card_id)?;
+        Ok(e)
+    })
+}
+
+/// Sealed and draft test: keep the deck being built; `auto`: build one.
+#[tauri::command]
+pub fn test_limited_save_deck(
+    state: State<'_, AppState>,
+    event: limited::LimitedEvent,
+    cards: Vec<decks::DeckEntry>,
+    leader_id: Option<String>,
+    auto: bool,
+) -> Cmd<LimitedTest> {
+    limited_test(&state, Some(event), |s, e| {
+        let mut e = e.unwrap();
+        let (cards, leader_id) = if auto && e.ready() {
+            limited::auto_deck(s, &e.pool)
+        } else {
+            (cards, leader_id)
+        };
+        limited::set_deck(s, &mut e, cards, leader_id)?;
+        Ok(e)
+    })
+}
+
+/// Sealed and draft test: play the event's deck against a rival at the
+/// table (a normal match, as in the published game).
+#[tauri::command]
+pub fn start_limited_test_match(
+    state: State<'_, AppState>,
+    event: limited::LimitedEvent,
+    rival: usize,
+    level: cardforge_core::engine::ai::AiLevel,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_project(|p| {
+        let s = setup::refs::State::load(&p.db().conn())?;
+        let mut e = event;
+        limited::tidy(&s, &mut e);
+        limited::match_setup(&s, &e, rival, level, &player_name)
+    })?;
+    start_table_match(state, setup, Viewer::Player(0))
 }
 
 /// Start a match on the game table: a hotseat match (`developer: false`)
@@ -1329,6 +1434,18 @@ pub fn bulk_edit_cards(
 #[tauri::command]
 pub fn trash_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
     state.with_project(|p| cards::trash(p, &ids))
+}
+
+/// Decks and other content that use these cards, checked before trashing.
+#[tauri::command]
+pub fn card_trash_impact(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<cards::TrashImpact> {
+    state.with_project(|p| cards::trash_impact(p, &ids))
+}
+
+/// Take cards out of every deck (offered when they go to the trash).
+#[tauri::command]
+pub fn remove_cards_from_decks(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
+    state.with_project(|p| cards::remove_from_decks(p, &ids))
 }
 
 #[tauri::command]

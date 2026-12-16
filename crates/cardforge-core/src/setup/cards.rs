@@ -1244,6 +1244,106 @@ pub fn empty_trash(project: &Project, confirmed: bool) -> CoreResult<usize> {
     delete_forever(project, &ids, confirmed)
 }
 
+/// A deck that holds a card about to go to the trash.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckUse {
+    pub deck_id: String,
+    pub deck_name: String,
+    pub card_id: String,
+    pub card_name: String,
+    /// Copies in the deck (0 when it is only the deck's leader).
+    pub copies: u32,
+    /// The card is the deck's leader.
+    pub leader: bool,
+}
+
+/// Something else that names a card about to go to the trash: another
+/// card's abilities or values (a token it creates, a leader's starting
+/// cards), a setup item, or the game rules.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardUse {
+    pub card_id: String,
+    pub card_name: String,
+    /// Who names it, for people: `card "Summoner"`, `keyword "Swarm"`, `the game rules`.
+    pub used_by: String,
+}
+
+/// What trashing these cards would leave pointing at nothing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashImpact {
+    pub decks: Vec<DeckUse>,
+    pub uses: Vec<CardUse>,
+}
+
+/// Decks and other content that use the cards, checked before they go to
+/// the trash. Card ids are UUIDs, so any stored value holding one names
+/// that card (ability parameters, starting cards, showcases, sets).
+pub fn trash_impact(project: &Project, ids: &[String]) -> CoreResult<TrashImpact> {
+    let wanted: HashSet<&str> = ids.iter().map(|s| s.as_str()).collect();
+    let conn = project.db().conn();
+    let all = load_all(&conn)?;
+    let name_of = |id: &str| {
+        all.iter()
+            .find(|c| c.id == id)
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| "an unknown card".into())
+    };
+    let mut out = TrashImpact::default();
+    drop(conn);
+    for d in crate::decks::list(project.db())? {
+        for id in ids {
+            let copies: u32 = d.cards.iter().filter(|e| &e.card_id == id).map(|e| e.count).sum();
+            let leader = d.leader_id.as_deref() == Some(id.as_str());
+            if copies > 0 || leader {
+                out.decks.push(DeckUse {
+                    deck_id: d.id.clone(),
+                    deck_name: d.name.clone(),
+                    card_id: id.clone(),
+                    card_name: name_of(id),
+                    copies,
+                    leader,
+                });
+            }
+        }
+    }
+    let mut note = |text: &str, used_by: String| {
+        for id in ids {
+            if text.contains(id.as_str()) {
+                out.uses.push(CardUse {
+                    card_id: id.clone(),
+                    card_name: name_of(id),
+                    used_by: used_by.clone(),
+                });
+            }
+        }
+    };
+    // Other cards that stay (cards in the trash and the cards going there
+    // do not count).
+    for c in all.iter().filter(|c| c.deleted_at.is_none() && !wanted.contains(c.id.as_str())) {
+        note(&Value::Object(c.values.clone()).to_string(), format!("card \"{}\"", c.name));
+    }
+    let conn = project.db().conn();
+    for kind in SetupKind::ALL {
+        for item in super::list_items(&conn, kind)? {
+            note(&item.data.to_string(), format!("{} \"{}\"", kind.label(), item.name));
+        }
+    }
+    if let Some(rules) = super::load_rules_row(&conn)? {
+        note(&serde_json::to_string(&rules).unwrap_or_default(), "the game rules".into());
+    }
+    Ok(out)
+}
+
+/// Take cards out of every deck (as entries and as the leader), for cards
+/// going to the trash. Returns how many decks changed. Demo decks stay demo
+/// decks.
+pub fn remove_from_decks(project: &Project, ids: &[String]) -> CoreResult<usize> {
+    crate::decks::remove_cards(project, ids)
+}
+
 /// Single-card delete used by older callers: moves the card to the trash.
 pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     if !confirmed {

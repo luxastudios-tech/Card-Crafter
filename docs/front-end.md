@@ -62,6 +62,7 @@ never do something CardForge Player does not know:
 | Play a match | The match setup. "The computer" preselects the built-in Normal opponent or a creator-made one (and its deck); "a second player" preselects hotseat |
 | Decks | The player's decks |
 | Open packs | The game's card packs (hidden in games without packs) |
+| Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
 | Quit the game | Closes CardForge Player |
 

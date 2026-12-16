@@ -335,6 +335,7 @@ Arguments:
 | `extraTurn(player, count)` | The player takes extra turns after this one. | Extra turn |
 | `restrict(cards, { what = "attack" })` | The cards can't attack (or, with `what = "block"`, can't block). | Can't attack or block |
 | `extraPhase(phaseId, count)` | After this phase, the turn has extra copies of a phase. | Extra phase |
+| `negate({ whose = "any", moveTo = "discard" })` | Cancel the ability this one responds to (only when it responds to something; by default only an opponent's). | Negate |
 
 Ids for resources, elements, keywords, card types and project cards are the ids from your game setup. The easiest way to get one into a script is a `string` parameter that the card creator fills in, or reading it from a card (`card.cardTypeId`).
 

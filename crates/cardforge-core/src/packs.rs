@@ -92,6 +92,12 @@ pub fn open(state: &State, pack_id: &str, seed: u64) -> CoreResult<Vec<String>> 
         .iter()
         .find(|p| p.id == pack_id)
         .ok_or_else(|| CoreError::NotFound(format!("card pack {pack_id}")))?;
+    pull(state, pack, seed)
+}
+
+/// Pull one pack of this kind, whether or not the game unlocks cards with
+/// packs (sealed and draft use it too).
+pub fn pull(state: &State, pack: &CardPack, seed: u64) -> CoreResult<Vec<String>> {
     let mut pool = odds(state, pack);
     pool.retain(|(_, w)| *w > 0);
     if pool.is_empty() {

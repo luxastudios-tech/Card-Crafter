@@ -237,9 +237,9 @@ impl Runner<'_> {
     }
 
     /// Whether `player` has any card or ability they could use in response
-    /// now. Tried on a copy of the match, so nothing changes. Cards that
-    /// need chosen payment cards are not tried with every choice, so this
-    /// can miss them (turn auto-pass off for such games).
+    /// now. Tried on a copy of the match, so nothing changes. Cards paid by
+    /// giving up cards, or placed on a card, are tried with the likely picks
+    /// (the cheapest payment sets and up to twelve cards to go on).
     pub(crate) fn can_respond(&self, player: usize) -> bool {
         {
             for id in self.playable_sources(player) {
@@ -257,6 +257,27 @@ impl Runner<'_> {
                 let mut probe = Runner::new(self.def, self.s.trial_copy());
                 if probe.plan_play(player, id, PlayArgs::default()).is_ok() {
                     return true;
+                }
+                // Cards paid by giving up picked cards, or placed on a card:
+                // try the likely picks too.
+                let ontos = super::actions::onto_cards(self.def, &self.s, player, card, super::actions::MAX_ONTO);
+                let (pool, total) = super::actions::sacrifice_pool(self.def, &self.s, player, card);
+                let pays = super::actions::payment_sets(&pool, total);
+                let onto_choices: Vec<Option<InstanceId>> =
+                    std::iter::once(None).chain(ontos.into_iter().map(Some)).collect();
+                let pay_choices: Vec<&[InstanceId]> =
+                    std::iter::once(&[][..]).chain(pays.iter().map(|p| p.as_slice())).collect();
+                for onto in &onto_choices {
+                    for pay in &pay_choices {
+                        if onto.is_none() && pay.is_empty() {
+                            continue;
+                        }
+                        let mut probe = Runner::new(self.def, self.s.trial_copy());
+                        let args = PlayArgs { onto: *onto, payment: pay, ..Default::default() };
+                        if probe.plan_play(player, id, args).is_ok() {
+                            return true;
+                        }
+                    }
                 }
             }
         }

@@ -191,10 +191,11 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
                             .errors
                             .push("entry file is not UTF-8 text (bytecode is not allowed)".into()),
                         Ok(src) => {
-                            if let Err(e) =
-                                sandbox.check_syntax(&format!("{}/{}", m.id, m.entry), &src)
-                            {
+                            let chunk = format!("{}/{}", m.id, m.entry);
+                            if let Err(e) = sandbox.check_syntax(&chunk, &src) {
                                 d.errors.push(e.to_string());
+                            } else if let Some(e) = missing_functions(sandbox, &chunk, &src, m.kind) {
+                                d.errors.push(e);
                             }
                         }
                     },
@@ -213,6 +214,31 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
     };
     d.manifest = Some(m);
     d
+}
+
+/// Run the script's top level once, with an API table that only holds the
+/// API version, and check it returns the functions its kind needs
+/// (`execute`; `check`; `check` and `pay`). Only a missing function or a
+/// script that returns no table is reported: a top level that fails because
+/// it calls the API is left for the real run to report.
+fn missing_functions(
+    sandbox: &Sandbox,
+    chunk: &str,
+    src: &str,
+    kind: manifest::EffectKind,
+) -> Option<String> {
+    use crate::scripting::ScriptError;
+    let functions: &[&str] = match kind {
+        manifest::EffectKind::Action => &["execute"],
+        manifest::EffectKind::Condition => &["check"],
+        manifest::EffectKind::Payment => &["check", "pay"],
+    };
+    let api = sandbox.lua().create_table().ok()?;
+    api.raw_set("apiVersion", crate::scripting::API_VERSION).ok()?;
+    match sandbox.load_module(chunk, src, api, functions) {
+        Err(e @ (ScriptError::InvalidEffect { .. } | ScriptError::Syntax { .. })) => Some(e.to_string()),
+        _ => None,
+    }
 }
 
 /// Pick one active copy per id: highest-priority source, then highest version.

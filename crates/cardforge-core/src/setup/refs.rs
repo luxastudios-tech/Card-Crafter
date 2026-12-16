@@ -789,14 +789,13 @@ pub fn collect(s: &State) -> Vec<Ref> {
         });
     }
     for d in &s.rules.deck.custom {
-        let f = &d.filter;
         let detail = format!("deck rule \"{}\"", d.name);
-        for (id, kind) in [
+        for (id, kind) in d.filters().flat_map(|f| [
             (&f.card_type_id, SetupKind::CardType),
             (&f.element_id, SetupKind::Element),
             (&f.keyword_id, SetupKind::Keyword),
             (&f.rarity_id, SetupKind::Rarity),
-        ] {
+        ]) {
             if let Some(id) = id {
                 out.push(Ref {
                     from: usage("rules", "rules", "Game rules", detail.clone(), true),
@@ -814,13 +813,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
         for d in &sd.custom {
-            let f = &d.filter;
-            for (id, kind) in [
+            for (id, kind) in d.filters().flat_map(|f| [
                 (&f.card_type_id, SetupKind::CardType),
                 (&f.element_id, SetupKind::Element),
                 (&f.keyword_id, SetupKind::Keyword),
                 (&f.rarity_id, SetupKind::Rarity),
-            ] {
+            ]) {
                 if let Some(id) = id {
                     out.push(Ref {
                         from: usage("rules", "rules", "Game rules", detail.clone(), true),

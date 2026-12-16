@@ -63,8 +63,9 @@ JSON Schema for editors: [`schemas/effect-manifest.schema.json`](../schemas/effe
 
 1. `effect.json` exists and parses.
 2. Field rules above.
-3. Entry file exists, is small enough, is text, and **compiles** in the Lua sandbox. It is not run.
-4. `apiVersion` matches the app's scripting API.
+3. Entry file exists, is small enough, is text, and **compiles** in the Lua sandbox.
+4. Its top level is run once in the sandbox, with a `cardforge` table that holds only `apiVersion`, and must return a table with the functions its kind needs: `execute` (action), `check` (condition), or `check` and `pay` (payment). A top level that fails because it calls the API is not reported here; keep API calls inside the functions.
+5. `apiVersion` matches the app's scripting API.
 
 | Status | Meaning |
 | --- | --- |

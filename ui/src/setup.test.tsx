@@ -539,6 +539,45 @@ describe("game setup", () => {
     expect(deck.custom).toEqual([{ name: "Spells", filter: { cardTypeId: "cf0de006-0000-4000-8000-000000000002" }, min: null, max: 3 }]);
   });
 
+  it("makes a deck rule that every card must match, with several kinds of cards", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    await user.click(screen.getByRole("button", { name: "Add deck rule" }));
+    const rule = screen.getByTestId("deck-rule");
+    await user.type(within(rule).getByLabelText("Name"), "Thief cards");
+    await user.selectOptions(within(rule).getByLabelText("Counts cards by"), "elementId");
+    await user.selectOptions(within(rule).getByLabelText("Element"), "Fire");
+    await user.click(within(rule).getByRole("button", { name: "+ Or another kind of card" }));
+    const or = within(rule).getByTestId("deck-rule-or");
+    await user.selectOptions(within(or).getByLabelText("or by"), "tag");
+    await user.type(within(or).getByLabelText("Tag"), "Raccoon");
+    await user.click(within(rule).getByRole("checkbox", { name: "Every card must be one of these" }));
+    expect(within(rule).queryByLabelText("At most")).not.toBeInTheDocument();
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(mockApi.saveRules.mock.calls[0][0].deck.custom).toEqual([
+      { name: "Thief cards", filter: { elementId: "cf0de003-0000-4000-8000-000000000001" }, min: null, max: null, orFilters: [{ tag: "Raccoon" }], everyCard: true },
+    ]);
+  });
+
+  it("keeps a leader in its zone with \"Never leaves that zone\"", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: "Rules" }));
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
+    const box = await screen.findByTestId("leader-rule");
+    await user.click(within(box).getByRole("checkbox", { name: "Never leaves that zone" }));
+    expect(within(box).queryByRole("checkbox", { name: "Can be played from there" })).not.toBeInTheDocument();
+    expect(box).toHaveTextContent("Works while this card is in");
+    mockApi.saveRules.mockResolvedValue(undefined);
+    await user.click(screen.getByRole("button", { name: "Save rules" }));
+    const leader = mockApi.saveRules.mock.calls[0][0].deck.leader;
+    expect(leader.stays).toBe(true);
+    expect(leader.playableFromStart).toBeUndefined();
+  });
+
   it("sets a leader rule with eligibility, element matching and exceptions", async () => {
     const user = userEvent.setup();
     await openSetup();

@@ -146,11 +146,11 @@ export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Re
   }
 }
 
-function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; keywordId?: string } | undefined, ctx: DescribeContext): string {
+function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; keywordId?: string; tag?: string } | undefined, ctx: DescribeContext): string {
   const who = s?.who ?? "this";
   if (who === "this") return "this card";
   const noun = s?.cardTypeId ? typeName(ctx.snap, s.cardTypeId) : "card";
-  const bits = [s?.elementId ? elementName(ctx.snap, s.elementId) : "", noun].filter(Boolean).join(" ");
+  const bits = [s?.elementId ? elementName(ctx.snap, s.elementId) : "", s?.tag?.trim() ?? "", noun].filter(Boolean).join(" ");
   const kw = s?.keywordId ? ` with ${keywordName(ctx.snap, s.keywordId)}` : "";
   if (who === "mine") return `one of your ${bits}s${kw}`;
   if (who === "opponents") return `an enemy ${bits}${kw}`;
@@ -209,9 +209,11 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
   const subj = (s?: string) => refText(s, ctx, refs);
   switch (c.type) {
     case "all":
-      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" and ") || "always";
+      // A nested "any" inside "all" (or the other way round) is put in
+      // parentheses so the words keep the grouping.
+      return c.conditions.map((x) => (x.type === "any" && x.conditions.length > 1 ? `(${conditionText(x, ctx, refs)})` : conditionText(x, ctx, refs))).join(" and ") || "always";
     case "any":
-      return c.conditions.map((x) => conditionText(x, ctx, refs)).join(" or ") || "never";
+      return c.conditions.map((x) => (x.type === "all" && x.conditions.length > 1 ? `(${conditionText(x, ctx, refs)})` : conditionText(x, ctx, refs))).join(" or ") || "never";
     case "not":
       return `not (${conditionText(c.condition, ctx, refs)})`;
     case "resourceCost":
@@ -221,16 +223,19 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
     case "cardCount": {
       const zone = snap.rules.zones.find((z) => z.id === c.zone);
       const noun = [c.elementId ? elementName(snap, c.elementId) : "", c.cardTypeId ? typeName(snap, c.cardTypeId) : "card"].filter(Boolean).join(" ");
+      const withKw = c.keywordId ? ` with ${keywordName(snap, c.keywordId)}` : "";
       if (zone?.role === "play" && c.comparison === "atLeast" && c.count === 1) {
         const who = c.owner === "opponent" ? "your opponent controls" : c.owner === "any" ? "anyone controls" : "you control";
-        return `${who} ${article(noun)} ${noun}`;
+        return `${who} ${article(noun)} ${noun}${withKw}`;
       }
-      return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}`;
+      return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}${withKw}`;
     }
     case "valueCompare":
       return `${possessive(subj(c.subject))} ${fieldLabel(snap, c.field)} is ${comparison(c.comparison, c.value)}`;
     case "hasKeyword":
       return `${subj(c.subject)} has ${keywordName(snap, c.keywordId)}`;
+    case "hasTag":
+      return `${subj(c.subject)} is tagged ${c.tag.trim() || "…"}`;
     case "hasElement":
       return `${subj(c.subject)} is ${elementName(snap, c.elementId)}`;
     case "inZone":
@@ -495,7 +500,8 @@ function limitText(l: Ability["limit"]): string {
 export function describeAbility(a: Ability, ctx: DescribeContext): string {
   const refs: Record<string, string> = {};
   for (const t of a.targets ?? []) refs[t.key] = targetText(t, ctx);
-  const head = triggerText(a.trigger, ctx) + (a.trigger.event === "activated" ? costText(a, ctx) : "") + limitText(a.limit);
+  const where = a.worksIn && a.trigger.event !== "activated" && a.trigger.event !== "ongoing" ? ` while this card is in the ${zoneName(ctx.snap, a.worksIn)}` : "";
+  const head = triggerText(a.trigger, ctx) + where + (a.trigger.event === "activated" ? costText(a, ctx) : "") + limitText(a.limit);
   const cond = a.condition ? `, if ${conditionText(a.condition, ctx, refs)}` : "";
   const body = stepsText(a.steps, ctx, refs) + (a.tapAfter ? ", then tap this card" : "");
   return `${head}${cond}: ${body}.`;

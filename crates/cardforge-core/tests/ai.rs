@@ -409,6 +409,7 @@ fn it_plays_for_a_different_win_condition() {
             owner: Owner::Mine,
             card_type_id: None,
             element_id: None,
+            keyword_id: None,
             comparison: Comparison::AtLeast,
             count: 5,
         },

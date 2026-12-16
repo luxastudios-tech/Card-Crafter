@@ -479,6 +479,55 @@ pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     })
 }
 
+/// Take cards out of every deck, as entries and as the leader (used when
+/// the cards go to the trash). Returns how many decks changed. A demo deck
+/// stays a demo deck: only missing cards are taken out.
+pub fn remove_cards(project: &Project, ids: &[String]) -> CoreResult<usize> {
+    project.db().with_transaction(|tx| {
+        let all: Vec<Deck> = {
+            let mut stmt = tx.prepare(&format!("SELECT {COLUMNS} FROM decks"))?;
+            let rows = stmt
+                .query_map([], row_to_deck)?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let mut changed = 0;
+        for d in all {
+            let cards: Vec<DeckEntry> = d
+                .cards
+                .iter()
+                .filter(|e| !ids.contains(&e.card_id))
+                .cloned()
+                .collect();
+            let leader_id = d.leader_id.clone().filter(|l| !ids.contains(l));
+            if cards.len() == d.cards.len() && leader_id == d.leader_id {
+                continue;
+            }
+            save_tx(
+                tx,
+                &DeckInput {
+                    id: Some(d.id.clone()),
+                    name: d.name.clone(),
+                    description: d.description.clone(),
+                    cards,
+                    leader_id,
+                    kind: d.kind,
+                    secondary_id: d.secondary_id.clone(),
+                },
+                d.is_demo,
+            )?;
+            Database::audit(
+                tx,
+                "deck.remove_cards",
+                &format!("decks:{}", d.id),
+                &serde_json::json!({ "cards": ids }),
+            )?;
+            changed += 1;
+        }
+        Ok(changed)
+    })
+}
+
 // ------------------------------------------------------------------ demo decks
 
 /// Add the demo decks (flagged as demo) that the project does not have yet.
@@ -589,6 +638,9 @@ pub enum ProblemKind {
     Locked,
     /// A card in the wrong one of a player's decks (primary or secondary).
     Section,
+    /// Sealed and draft: a card the player did not open or pick, or more
+    /// copies than they have.
+    Pool,
 }
 
 /// The deck's leader, for games with a leader rule.
@@ -825,7 +877,11 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
 
 /// The copy limit a card's keywords give it, if one of them sets one:
 /// `Some(None)` is no limit. With several, the most generous wins.
-pub fn keyword_copy_limit(state: &State, card: &Card, ty: Option<&CardTypeData>) -> Option<Option<u32>> {
+pub fn keyword_copy_limit(
+    state: &State,
+    card: &Card,
+    ty: Option<&CardTypeData>,
+) -> Option<Option<u32>> {
     let ty = ty?;
     if !state.keywords.iter().any(|(_, k)| k.deck_copies.is_some()) {
         return None;
@@ -931,7 +987,7 @@ fn leader_stats_for(
 }
 
 /// Check a deck against the given deck-building rules.
-fn check_with(
+pub(crate) fn check_with(
     state: &State,
     rules: &DeckRules,
     deck_cards: &[DeckEntry],
@@ -1104,11 +1160,11 @@ fn check_with(
         let limit = match keyword_copy_limit(state, f.card, f.ty) {
             // A keyword ("any number of Rats") replaces every other limit.
             Some(k) => k,
-            None => f
-                .ty
-                .and_then(|t| t.restrictions.max_copies_per_deck)
-                .or(by_rarity)
-                .or(rules.max_copies),
+            None => {
+                f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
+                    .or(by_rarity)
+                    .or(rules.max_copies)
+            }
         };
         if let Some(limit) = limit {
             if e.count > limit {
@@ -1186,13 +1242,39 @@ fn check_with(
         .unwrap_or_default();
     let mut counts = vec![];
     for r in rules.custom.iter().chain(&leader_rules) {
-        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> =
-            live.iter().filter(|(_, f)| matches(f, &r.filter)).collect();
+        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> = live
+            .iter()
+            .filter(|(_, f)| r.filters().any(|x| matches(f, x)))
+            .collect();
         let n: u32 = hits.iter().map(|(e, _)| e.count).sum();
+        if r.every_card {
+            let misses: Vec<&(&DeckEntry, CardFacts<'_>)> = live
+                .iter()
+                .filter(|(_, f)| !r.filters().any(|x| matches(f, x)))
+                .collect();
+            if !misses.is_empty() {
+                let names: Vec<&str> = misses.iter().map(|(_, f)| f.card.name.as_str()).collect();
+                problems.push(DeckProblem {
+                    kind: ProblemKind::Rule,
+                    message: format!(
+                        "{}: every card must be one of these; not {}",
+                        r.name,
+                        names.join(", ")
+                    ),
+                    card_ids: misses.iter().map(|(e, _)| e.card_id.clone()).collect(),
+                });
+            }
+        }
+        // "Every card" shows as needing all of the deck's cards.
+        let all: u32 = live.iter().map(|(e, _)| e.count).sum();
         counts.push(RuleCount {
             name: r.name.clone(),
             count: n,
-            min: r.min,
+            min: if r.every_card {
+                Some(r.min.unwrap_or(0).max(all))
+            } else {
+                r.min
+            },
             max: r.max,
         });
         if let Some(min) = r.min {

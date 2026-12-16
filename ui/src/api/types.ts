@@ -462,6 +462,8 @@ export interface SourceFilter {
   cardTypeId?: string;
   elementId?: string;
   keywordId?: string;
+  /** A tag in any of the card's tag fields, such as a subtype (case-insensitive). */
+  tag?: string;
 }
 
 export type Trigger =
@@ -576,6 +578,8 @@ export interface Ability {
   text?: string;
   /** How often it may be used or trigger. */
   limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
+  /** Triggered abilities: the zone this card must be in to trigger on other cards, turns and phases (missing: any Play zone). */
+  worksIn?: string;
 }
 
 export type CombatRole = "attackCard" | "attackPlayer";
@@ -594,11 +598,14 @@ export type Condition =
       owner: Owner;
       cardTypeId: string | null;
       elementId: string | null;
+      /** Count only cards with this keyword. */
+      keywordId?: string | null;
       comparison: Comparison;
       count: number;
     }
   | { type: "valueCompare"; subject?: string; field: string; comparison: Comparison; value: number }
   | { type: "hasKeyword"; subject?: string; keywordId: string }
+  | { type: "hasTag"; subject?: string; tag: string }
   | { type: "hasElement"; subject?: string; elementId: string }
   | { type: "inZone"; subject?: string; zone: string }
   | { type: "turnOf"; owner: Owner }
@@ -788,6 +795,7 @@ export type FrontAction =
   | { type: "play"; mode?: PlayMode; opponent?: string }
   | { type: "decks" }
   | { type: "packs" }
+  | { type: "limited" }
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
@@ -913,6 +921,61 @@ export interface PackRules {
   packs?: CardPack[];
   /** Players earn packs by playing instead of opening them freely. */
   earning?: PackEarning;
+  /** Sealed and draft events made from the packs. */
+  limited?: LimitedRules;
+}
+
+/** Sealed and draft (`rules.packs.limited`). Work whether or not packs unlock cards. */
+export interface LimitedRules {
+  sealed?: { enabled: boolean; packs?: PackCount[] };
+  /** `seats`: drafters at the table, the player included (2 to 8). `rounds`: a pack id per round. */
+  draft?: { enabled: boolean; seats: number; rounds?: string[] };
+  deck?: LimitedDeckRules;
+}
+
+export interface PackCount {
+  packId: string;
+  count: number;
+}
+
+export interface LimitedDeckRules {
+  /** Missing: the game's deck size. */
+  minCards?: number;
+  maxCards?: number;
+  /** Cards any event deck may add freely (basic lands, for example). */
+  freeCards?: string[];
+  /** Keep the game's copy limits too (off: a deck may use every copy it has). */
+  keepCopyLimits?: boolean;
+}
+
+export type LimitedMode = "sealed" | "draft";
+
+/** A sealed or draft event as the player sees it. */
+export interface LimitedView {
+  mode: LimitedMode;
+  pool: string[];
+  draft?: {
+    round: number;
+    rounds: number;
+    pick: number;
+    packId: string | null;
+    pack: string[];
+    passLeft: boolean;
+    done: boolean;
+  };
+  ready: boolean;
+  deck: DeckEntry[];
+  leaderId: string | null;
+  freeCards: string[];
+  rivals: { index: number; name: string; cards: number; elements: string[] }[];
+  report: DeckReport;
+  startedAt: string;
+}
+
+/** The studio's test event: kept by the screen, sent back with each command. */
+export interface LimitedTest {
+  event: unknown;
+  view: LimitedView;
 }
 
 export interface PackEarning {
@@ -1456,7 +1519,18 @@ export interface MatchPlayerView {
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
-  play: { instance: number; zones: string[]; face?: PlayFace; x?: XRange }[];
+  play: {
+    instance: number;
+    zones: string[];
+    face?: PlayFace;
+    x?: XRange;
+    /** It can only be played on top of one of these cards. */
+    onto?: number[];
+    /** It can only be paid by picking some of these cards (given up to pay). */
+    payWith?: number[];
+    /** It gives up materials; the player may pick them. */
+    materials?: boolean;
+  }[];
   activate: { instance: number; ability: string; x?: XRange }[];
   pass: boolean;
   nextPhase: boolean;
@@ -1940,6 +2014,10 @@ export interface DeckRule {
   filter: DeckCardFilter;
   min?: number | null;
   max?: number | null;
+  /** "Or": a card also counts when it matches any of these. */
+  orFilters?: DeckCardFilter[];
+  /** Every card in the deck must match (min and max are then not needed). */
+  everyCard?: boolean;
 }
 
 export interface DeckRules {
@@ -2005,6 +2083,8 @@ export interface LeaderRule {
   startZone?: string;
   /** The leader can be played from its starting zone. */
   playableFromStart?: boolean;
+  /** The leader never leaves its starting zone (needs a zone other than the hand). */
+  stays?: boolean;
   /** Every card must match the leader's elements (cards with no element are always allowed). */
   matchElements?: boolean;
   /** Only check cards whose element cost names an element. */
@@ -2076,7 +2156,7 @@ export interface DeckInput {
   secondaryId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
 
 export interface LeaderReport {
   label: string;
@@ -2485,4 +2565,24 @@ export interface RecipeItem {
 export interface RecipeImport {
   recipe: Recipe;
   missing: string[];
+}
+/** A deck holding a card about to go to the trash. */
+export interface DeckUse {
+  deckId: string;
+  deckName: string;
+  cardId: string;
+  cardName: string;
+  copies: number;
+  leader: boolean;
+}
+/** Something else that names a card about to go to the trash. */
+export interface CardUse {
+  cardId: string;
+  cardName: string;
+  usedBy: string;
+}
+/** What trashing cards would leave pointing at nothing. */
+export interface TrashImpact {
+  decks: DeckUse[];
+  uses: CardUse[];
 }

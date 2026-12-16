@@ -19,7 +19,8 @@ import type {
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
-import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
+import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
+import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
@@ -146,6 +147,8 @@ export function PlayTable({
   const [selected, setSelected] = useState<number | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [dragging, setDragging] = useState<number | null>(null);
+  // A dropped card that needs picks (a card to go on, payment, materials).
+  const [playAsk, setPlayAsk] = useState<PlayAsk | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -465,6 +468,7 @@ export function PlayTable({
     act,
     dragging,
     setDragging,
+    askPlay: setPlayAsk,
     onSelect: (c) => {
       if (view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance)) {
         const next = new Set(picked);
@@ -519,6 +523,7 @@ export function PlayTable({
   return (
     <div className={`game-table${layout?.theme?.buttonAssetId ? " button-images" : ""}`} style={themeStyle(layout)}>
       <TableFontFace layout={layout} />
+      {playAsk && playAsk.instance && view.actions?.play.some((p) => p.instance === playAsk.instance) && <PlayPick ask={playAsk} view={view} act={act} onClose={() => setPlayAsk(null)} />}
       <div className="table-bar" role="toolbar" aria-label="Turn">
         {view.mulligan !== undefined ? (
           <>

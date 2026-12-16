@@ -5,7 +5,7 @@ import type { Asset, ButtonStyle, Card, FrontAction, FrontEnd, MenuItem, PlayMod
 import { ImageSelect } from "../components/ImageSelect";
 import { ColorInput } from "../setup/controls";
 import { NumberField } from "../routes/TableDesigner";
-import { ACTION_LABELS } from "./model";
+import { ACTION_LABELS, actionAvailable } from "./model";
 
 /** An empty color field means "not set". */
 export const col = (v: string) => (v ? v : undefined);
@@ -27,7 +27,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           }}
         >
           {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
-            .filter((t) => t !== "packs" || snap.rules.packs?.enabled || value.type === "packs")
+            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && (t !== "limited" || actionAvailable({ type: "limited" }, snap.rules) || value.type === "limited"))
             .map((t) => (
               <option key={t} value={t}>
                 {ACTION_LABELS[t]}
@@ -73,6 +73,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
         </>
       )}
       {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
+      {value.type === "limited" && !actionAvailable(value, snap.rules) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
     </div>
   );
 }

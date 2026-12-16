@@ -67,6 +67,20 @@ export interface TableCtx extends Ctx {
   /** Card being dragged from a hand. */
   dragging: number | null;
   setDragging: (i: number | null) => void;
+  /** A dropped card needs picks first (a card to go on, payment cards or
+   * materials): the table asks for them. Missing: the match picks. */
+  askPlay?: (ask: PlayAsk) => void;
+}
+
+/** A card dropped on a zone that needs picks before it is played. */
+export interface PlayAsk {
+  instance: number;
+  zone: string;
+  controller: number;
+  x: number | null;
+  onto: number[];
+  payWith: number[];
+  materials: boolean;
 }
 
 export function CardBack({ layout, label }: { layout: TableLayout | undefined; label?: string }) {
@@ -312,8 +326,16 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
       if (!d.droppable || !d.dragged) return;
       // A card whose X its player picks is dragged in with the most X they
       // can pay; the card details panel lets them pick another X.
-      const x = c.view.actions?.play.find((p) => p.instance === instance)?.x?.max ?? null;
-      c.act({ type: "playCard", instance, zone: zoneRef.current.zone, payment: [], ...(x !== null ? { x } : {}) }, d.dragged.controller);
+      const entry = c.view.actions?.play.find((p) => p.instance === instance);
+      const x = entry?.x?.max ?? null;
+      const zone = zoneRef.current.zone;
+      // Cards that go on another card, are paid by giving up picked cards,
+      // or give up materials ask for those picks before they are played.
+      if (entry && c.askPlay && (entry.onto?.length || entry.payWith?.length || entry.materials)) {
+        c.askPlay({ instance, zone, controller: d.dragged.controller, x, onto: entry.onto ?? [], payWith: entry.payWith ?? [], materials: !!entry.materials });
+        return;
+      }
+      c.act({ type: "playCard", instance, zone, payment: [], ...(x !== null ? { x } : {}) }, d.dragged.controller);
     };
     el.addEventListener(CARD_DROP, onDrop);
     return () => el.removeEventListener(CARD_DROP, onDrop);
