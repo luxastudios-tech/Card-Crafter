@@ -39,7 +39,8 @@ fn new_database_gets_latest_schema() {
             "0008_visual_effects".to_string(),
             "0009_ai_opponents".to_string(),
             "0010_card_sets".to_string(),
-            "0011_sound_assets".to_string()
+            "0011_sound_assets".to_string(),
+            "0012_card_generator".to_string()
         ]
     );
     assert!(
@@ -245,7 +246,13 @@ fn sound_assets_migration_keeps_existing_assets() {
             .is_err());
     }
     let (db, report) = Database::open(&path, &backups).unwrap();
-    assert_eq!(report.applied, vec!["0011_sound_assets".to_string()]);
+    assert_eq!(
+        report.applied,
+        vec![
+            "0011_sound_assets".to_string(),
+            "0012_card_generator".to_string()
+        ]
+    );
     let conn = db.conn();
     let path_of: String = conn
         .query_row(

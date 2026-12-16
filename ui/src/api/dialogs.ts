@@ -36,6 +36,13 @@ export const dialogs = {
   async saveDeckFile(defaultName: string): Promise<string | null> {
     return save({ title: "Export deck", defaultPath: defaultName, filters: [{ name: "CardForge deck", extensions: ["cfdeck"] }] });
   },
+  async pickRecipe(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Import recipe", filters: [{ name: "CardForge recipe", extensions: ["cfrecipe", "json"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  async saveRecipe(defaultName: string): Promise<string | null> {
+    return save({ title: "Export recipe", defaultPath: defaultName, filters: [{ name: "CardForge recipe", extensions: ["cfrecipe"] }] });
+  },
   async pickRuleset(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
     return typeof r === "string" ? r : null;

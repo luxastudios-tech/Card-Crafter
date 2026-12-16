@@ -1294,6 +1294,10 @@ export interface CardQuery {
   ids?: string[];
   sort?: { by: string; descending: boolean };
   trashed?: boolean;
+  /** Only generated cards still waiting for a hand-made ability. */
+  needsAbility?: boolean;
+  /** Only cards of this generated batch. */
+  generatedBatch?: string | null;
   offset?: number;
   limit?: number;
 }
@@ -2371,6 +2375,197 @@ export interface TestCollection {
   packsOpened: number;
 }
 
+// ------------------------------------------------------------ card generator
+
+export interface GenWeighted {
+  id: string;
+  weight: number;
+  /** Rarities: extra power as a fraction (0.1 = 10%). */
+  bonus?: number;
+}
+export interface GenRange {
+  min: number;
+  max: number;
+}
+export interface GenKeywordRule {
+  keywordId: string;
+  weight: number;
+  points: number;
+  pointsPerValue: number;
+  value: GenRange;
+  cardTypeIds: string[];
+  elementIds: string[];
+}
+export interface GenCostRule {
+  min: number;
+  max: number;
+  shape: "flat" | "low" | "middle" | "high" | "custom" | string;
+  weights: Record<string, number>;
+  ownElementShare: number;
+  resourceId: string | null;
+}
+export type GenStatRole = "strength" | "drawback" | "fixed";
+export interface GenStatRule {
+  field: string;
+  min: number;
+  max: number;
+  role: GenStatRole;
+  points: number;
+  fixed: number;
+}
+export interface GenStatLean {
+  elementId: string;
+  field: string;
+  weight: number;
+}
+export interface GenPowerRule {
+  slider: number;
+  applyTo: "stats" | "cost" | "both" | string;
+  base: number;
+  perCost: number;
+  calibrate: boolean;
+  variety: "low" | "medium" | "high" | string;
+  hybridBonus: number;
+}
+export type GenPattern = "damage" | "heal" | "draw" | "discard" | "buff" | "gain" | "destroy" | "sacrificeDraw" | "sacrificeCost" | "deathDamage" | "custom";
+export interface GenAbilityRule {
+  pattern: GenPattern | string;
+  weight: number;
+  amount: GenRange;
+  target: string;
+  cardTypeIds: string[];
+  points: number;
+  ability?: Ability | null;
+  text?: string;
+  label?: string;
+}
+export interface GenAbilityTargets {
+  playZoneId: string | null;
+  cardTypeId: string | null;
+  damageField: string | null;
+  buffField: string | null;
+  playerResourceId: string | null;
+  gainResourceId: string | null;
+}
+export interface GenTagValue {
+  value: string;
+  elementIds: string[];
+}
+export interface GenWordList {
+  key: string;
+  words: string[];
+}
+export interface Recipe {
+  name: string;
+  count: number;
+  cardTypes: GenWeighted[];
+  elements: GenWeighted[];
+  colorlessShare: number;
+  hybridShare: number;
+  maxElements: number;
+  hybridSets: string[][];
+  keywords: GenKeywordRule[];
+  keywordsPerCard: GenRange;
+  cost: GenCostRule;
+  stats: GenStatRule[];
+  statLeans: GenStatLean[];
+  power: GenPowerRule;
+  rarities: GenWeighted[];
+  abilities: GenAbilityRule[];
+  abilitiesPerCard: GenRange;
+  abilityTargets: GenAbilityTargets;
+  customAbilityShare: number;
+  customAbilityPoints: number;
+  tags: { field: string; values: GenTagValue[] };
+  setId: string | null;
+  names: { mode: "words" | "numbered" | string; first: GenWordList[]; last: GenWordList[] };
+}
+export interface GenSlot {
+  cardTypeId: string;
+  rarityId: string | null;
+  cost: number;
+  elementIds: string[];
+  needsAbility: boolean;
+}
+export interface GenPointLine {
+  label: string;
+  points: number;
+}
+export interface GeneratedCard {
+  slot: GenSlot;
+  cardTypeId: string;
+  name: string;
+  values: Record<string, unknown>;
+  budget: number;
+  spent: number;
+  points: GenPointLine[];
+  reserved: number;
+  flag: "over" | "under" | null;
+  problems: string[];
+}
+export interface GenCalibration {
+  cardTypeId: string;
+  cards: number;
+  base: number;
+  perCost: number;
+  used: boolean;
+}
+export interface GenSummary {
+  byCost: Record<string, number>;
+  byElement: Record<string, number>;
+  byRarity: Record<string, number>;
+  byType: Record<string, number>;
+  hybrids: number;
+  averageBudget: number;
+  flagged: number;
+  withProblems: number;
+  needsAbility: number;
+}
+export interface GenPreview {
+  seed: number;
+  cards: GeneratedCard[];
+  summary: GenSummary;
+  calibration: GenCalibration[];
+  warnings: string[];
+}
+export interface GenCreateReport {
+  batchId: string;
+  created: number;
+  skipped: string[];
+  cardIds: string[];
+}
+export interface GenBatch {
+  batchId: string;
+  recipe: string;
+  createdAt: string;
+  seed: number;
+  cards: number;
+  edited: number;
+}
+export interface GeneratedNotes {
+  batchId: string;
+  recipe: string;
+  seed: number;
+  createdAt: string;
+  budget: number;
+  spent: number;
+  points: GenPointLine[];
+  needsAbility: boolean;
+  reserved: number;
+  abilities: number;
+  fingerprint: string;
+}
+export interface RecipeItem {
+  id: string;
+  name: string;
+  recipe: Recipe;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface RecipeImport {
+  recipe: Recipe;
+  missing: string[];
+}
 /** A deck holding a card about to go to the trash. */
 export interface DeckUse {
   deckId: string;

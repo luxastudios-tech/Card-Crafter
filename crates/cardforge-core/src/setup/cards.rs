@@ -117,6 +117,11 @@ pub struct CardQuery {
     pub sort: SortSpec,
     /// List the trash instead of the library.
     pub trashed: bool,
+    /// Only cards the generator tagged for a hand-made ability that have
+    /// not had one added yet.
+    pub needs_ability: bool,
+    /// Only cards of this generated batch.
+    pub generated_batch: Option<String>,
     pub offset: usize,
     pub limit: Option<usize>,
 }
@@ -202,7 +207,13 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{} {}", super::card_io::amount_text(n), name(SetupKind::Resource, k)))
+                    .map(|(k, n)| {
+                        format!(
+                            "{} {}",
+                            super::card_io::amount_text(n),
+                            name(SetupKind::Resource, k)
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -211,7 +222,13 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{} {}", super::card_io::amount_text(n), element_cost_name(s, k)))
+                    .map(|(k, n)| {
+                        format!(
+                            "{} {}",
+                            super::card_io::amount_text(n),
+                            element_cost_name(s, k)
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -425,6 +442,17 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
                 .all(|f| matches_filter(c, type_of(c), f, &state))
         })
         .collect();
+    if q.needs_ability || q.generated_batch.is_some() {
+        let notes = super::generator::all_notes(&conn)?;
+        cards.retain(|c| {
+            let Some(n) = notes.get(&c.id) else {
+                return false;
+            };
+            (!q.needs_ability
+                || super::generator::still_needs_ability(c, state.card_type(&c.card_type_id), n))
+                && q.generated_batch.as_ref().is_none_or(|b| &n.batch_id == b)
+        });
+    }
 
     sort_cards(&mut cards, &q.sort, &state);
     let total = cards.len();

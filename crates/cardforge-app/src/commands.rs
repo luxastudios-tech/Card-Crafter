@@ -1505,6 +1505,116 @@ pub fn import_cards(
     state.with_project(|p| setup::card_io::import(p, &file, options))
 }
 
+// ------------------------------------------------------------ card generator
+
+#[tauri::command]
+pub fn generator_default_recipe(state: State<'_, AppState>) -> Cmd<setup::generator::Recipe> {
+    state.with_project(|p| setup::generator::default_recipe(p.db()))
+}
+
+#[tauri::command]
+pub fn generator_preview(
+    state: State<'_, AppState>,
+    recipe: setup::generator::Recipe,
+    seed: Option<u64>,
+) -> Cmd<setup::generator::Preview> {
+    state.with_project(|p| setup::generator::preview(p.db(), &recipe, seed))
+}
+
+#[tauri::command]
+pub fn generator_reroll(
+    state: State<'_, AppState>,
+    recipe: setup::generator::Recipe,
+    slot: setup::generator::Slot,
+    seed: u64,
+    taken: Vec<String>,
+) -> Cmd<setup::generator::GeneratedCard> {
+    state.with_project(|p| setup::generator::reroll(p.db(), &recipe, &slot, seed, &taken))
+}
+
+#[tauri::command]
+pub fn generator_create(
+    state: State<'_, AppState>,
+    recipe_name: String,
+    seed: u64,
+    cards: Vec<setup::generator::GeneratedCard>,
+) -> Cmd<setup::generator::CreateReport> {
+    state.with_project(|p| setup::generator::create(p, &recipe_name, seed, &cards))
+}
+
+#[tauri::command]
+pub fn generator_batches(state: State<'_, AppState>) -> Cmd<Vec<setup::generator::BatchInfo>> {
+    state.with_project(|p| setup::generator::batches(p.db()))
+}
+
+#[tauri::command]
+pub fn generator_undo_batch(
+    state: State<'_, AppState>,
+    batch_id: String,
+    include_edited: bool,
+) -> Cmd<usize> {
+    state.with_project(|p| setup::generator::undo_batch(p, &batch_id, include_edited))
+}
+
+#[tauri::command]
+pub fn generator_card_notes(
+    state: State<'_, AppState>,
+    id: String,
+) -> Cmd<Option<setup::generator::GeneratedNotes>> {
+    state.with_project(|p| setup::generator::notes(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn generator_clear_needs_ability(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
+    state.with_project(|p| setup::generator::clear_needs_ability(p, &ids))
+}
+
+#[tauri::command]
+pub fn generator_recipes(state: State<'_, AppState>) -> Cmd<Vec<setup::generator::RecipeItem>> {
+    state.with_project(|p| setup::generator::list_recipes(p.db()))
+}
+
+#[tauri::command]
+pub fn generator_save_recipe(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    recipe: setup::generator::Recipe,
+) -> Cmd<setup::generator::RecipeItem> {
+    state.with_project(|p| setup::generator::save_recipe(p, id, &recipe))
+}
+
+#[tauri::command]
+pub fn generator_delete_recipe(state: State<'_, AppState>, id: String) -> Cmd<()> {
+    state.with_project(|p| setup::generator::delete_recipe(p, &id))
+}
+
+#[tauri::command]
+pub fn generator_export_recipe(
+    state: State<'_, AppState>,
+    recipe: setup::generator::Recipe,
+    dest_file: PathBuf,
+) -> Cmd<()> {
+    state.with_project(|p| {
+        let text = setup::generator::export_recipe(p.db(), &recipe)?;
+        cardforge_core::fsutil::atomic_write(&dest_file, text.as_bytes())
+    })
+}
+
+#[tauri::command]
+pub fn generator_import_recipe(
+    state: State<'_, AppState>,
+    file: PathBuf,
+) -> Cmd<setup::generator::RecipeImport> {
+    state.with_project(|p| {
+        let meta = std::fs::metadata(&file).map_err(|e| CoreError::io(&file, e))?;
+        if meta.len() > 5_000_000 {
+            return Err(CoreError::Validation("this recipe file is too large".into()));
+        }
+        let text = std::fs::read_to_string(&file).map_err(|e| CoreError::io(&file, e))?;
+        setup::generator::import_recipe(p.db(), &text)
+    })
+}
+
 // ---------------------------------------------------------------- templates
 
 #[tauri::command]

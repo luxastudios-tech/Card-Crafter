@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
 import { CARD_LEADER_KEY, CARD_VISUALS_KEY, type LeaderStats } from "../api/types";
 import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
@@ -471,6 +471,7 @@ export function CardEditor() {
             </table>
           </fieldset>
         )}
+        {card && <GeneratorNotes cardId={card.id} disabled={readOnly} />}
               </>
             )}
             {tab === "effects" && (
@@ -521,5 +522,58 @@ export function CardEditor() {
         <TrashCardsDialog ids={trashIds} title={`Move "${card?.name}" to the trash?`} onCancel={() => setConfirmTrash(false)} onDone={() => navigate("/cards")} />
       )}
     </>
+  );
+}
+
+/** What the card generator noted on a card it made. Tucked away: only shown
+ * on this tab, folded, and never on the card itself. */
+function GeneratorNotes({ cardId, disabled }: { cardId: string; disabled: boolean }) {
+  const [notes, setNotes] = useState<GeneratedNotes | null>(null);
+  useEffect(() => {
+    let stale = false;
+    Promise.resolve()
+      .then(() => api.generatorCardNotes(cardId))
+      .then(
+      (n) => !stale && setNotes(n),
+      () => !stale && setNotes(null),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [cardId]);
+  if (!notes) return null;
+  return (
+    <details className="generator-notes">
+      <summary>
+        Generator notes{notes.needsAbility && <span className="badge">Needs ability</span>}
+      </summary>
+      <div className="small stack">
+        <p className="muted">
+          Made by the card generator from "{notes.recipe || "Generated"}" (seed {notes.seed}) on {new Date(notes.createdAt).toLocaleString()}, with {notes.budget} power points.
+        </p>
+        {notes.points.length > 0 && (
+          <ul>
+            {notes.points.map((p, i) => (
+              <li key={i}>
+                {p.label}: {p.points}
+              </li>
+            ))}
+          </ul>
+        )}
+        {notes.needsAbility && (
+          <p>
+            This card was tagged for a hand-made ability, with {notes.reserved} points kept for it. The tag goes away once the card has an ability of its own.{" "}
+            <button
+              type="button"
+              className="link"
+              disabled={disabled}
+              onClick={() => api.generatorClearNeedsAbility([cardId]).then(() => setNotes({ ...notes, needsAbility: false }))}
+            >
+              Clear the tag
+            </button>
+          </p>
+        )}
+      </div>
+    </details>
   );
 }

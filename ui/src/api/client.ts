@@ -3,6 +3,15 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  GenBatch,
+  GenCreateReport,
+  GeneratedCard,
+  GeneratedNotes,
+  GenPreview,
+  GenSlot,
+  Recipe,
+  RecipeImport,
+  RecipeItem,
   AiLevel,
   LimitedMode,
   LimitedTest,
@@ -230,6 +239,20 @@ export const api = {
   exportCards: (query: CardQuery, format: CardFileFormat, destFile: string) => call<number>("export_cards", { query, format, destFile }),
   importCards: (file: string, options: CardImportOptions, confirmed: boolean) =>
     call<CardImportReport>("import_cards", { file, options, confirmed }),
+
+  generatorDefaultRecipe: () => call<Recipe>("generator_default_recipe"),
+  generatorPreview: (recipe: Recipe, seed: number | null) => call<GenPreview>("generator_preview", { recipe, seed }),
+  generatorReroll: (recipe: Recipe, slot: GenSlot, seed: number, taken: string[]) => call<GeneratedCard>("generator_reroll", { recipe, slot, seed, taken }),
+  generatorCreate: (recipeName: string, seed: number, cards: GeneratedCard[]) => call<GenCreateReport>("generator_create", { recipeName, seed, cards }),
+  generatorBatches: () => call<GenBatch[]>("generator_batches"),
+  generatorUndoBatch: (batchId: string, includeEdited: boolean) => call<number>("generator_undo_batch", { batchId, includeEdited }),
+  generatorCardNotes: (id: string) => call<GeneratedNotes | null>("generator_card_notes", { id }),
+  generatorClearNeedsAbility: (ids: string[]) => call<number>("generator_clear_needs_ability", { ids }),
+  generatorRecipes: () => call<RecipeItem[]>("generator_recipes"),
+  generatorSaveRecipe: (id: string | null, recipe: Recipe) => call<RecipeItem>("generator_save_recipe", { id, recipe }),
+  generatorDeleteRecipe: (id: string) => call<void>("generator_delete_recipe", { id }),
+  generatorExportRecipe: (recipe: Recipe, destFile: string) => call<void>("generator_export_recipe", { recipe, destFile }),
+  generatorImportRecipe: (file: string) => call<RecipeImport>("generator_import_recipe", { file }),
 
   publishTemplate: (id: string, note: string) => call<number>("publish_template", { id, note }),
   templateVersions: (id: string) => call<VersionSummary[]>("template_versions", { id }),
