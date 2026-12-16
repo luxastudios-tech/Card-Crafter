@@ -16,6 +16,7 @@ const mockApi = vi.hoisted(() => ({
   checkDeck: vi.fn(),
   checkDeckCards: vi.fn(),
   saveDeck: vi.fn(),
+  saveDeckPair: vi.fn(),
   duplicateDeck: vi.fn(),
   deleteDeck: vi.fn(),
   exportDeck: vi.fn(),
@@ -114,6 +115,39 @@ describe("deck builder", () => {
     await user.click(within(deck).getByRole("button", { name: "Save deck" }));
     await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
     expect(mockApi.saveDeck.mock.lastCall![0]).toMatchObject({ name: "Extras", kind: "secondary", leaderId: null });
+  });
+
+  it("builds a spell book together with the main deck and saves both", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    snap.rules.deck.secondary = { primaryLabel: "Main deck", label: "Spell book", zone: "leader", shuffle: false, required: false, minSize: 0, maxSize: 3 };
+    mockApi.getSetup.mockResolvedValue(snap);
+    go("#/decks/new");
+    const deck = await screen.findByLabelText("Deck");
+    const section = within(deck).getByLabelText("Spell book built with this deck");
+    await user.type(within(deck).getByLabelText("Deck name"), "Tim");
+    await user.selectOptions(within(section).getByLabelText("Paired Spell book"), "__new");
+    expect(within(section).getByLabelText("Spell book name")).toHaveValue("Tim Spell book");
+    const collection = screen.getByLabelText("Collection");
+    await user.type(within(collection).getByLabelText("Search cards"), "fireball");
+    await user.click(within(collection).getByRole("button", { name: "Add Fireball to the Spell book" }));
+    await user.click(within(collection).getByRole("button", { name: "Add Fireball to the Spell book" }));
+    await user.click(within(collection).getByRole("button", { name: "Add Fireball" }));
+    expect(within(section).getByLabelText("Fireball copies in the Spell book")).toHaveTextContent("2");
+    expect(within(deck).getByLabelText("Fireball copies")).toHaveTextContent("1");
+    await waitFor(() => expect(mockApi.checkDeckCards).toHaveBeenCalledWith([{ cardId: byName("Fireball").id, count: 2 }], null, "secondary"));
+
+    const main: Deck = { id: "d-tim", name: "Tim", description: "", isDemo: false, cards: [{ cardId: byName("Fireball").id, count: 1 }], secondaryId: "d-book", createdAt: "", updatedAt: "" };
+    const book: Deck = { id: "d-book", name: "Tim Spell book", description: "", isDemo: false, kind: "secondary", cards: [{ cardId: byName("Fireball").id, count: 2 }], createdAt: "", updatedAt: "" };
+    mockApi.saveDeckPair.mockResolvedValue([main, book]);
+    mockApi.listDecks.mockResolvedValue([...decks, main, book]);
+    await user.click(within(deck).getByRole("button", { name: "Save deck" }));
+    await waitFor(() => expect(mockApi.saveDeckPair).toHaveBeenCalled());
+    const [a, b] = mockApi.saveDeckPair.mock.lastCall!;
+    expect(a).toMatchObject({ id: null, name: "Tim", cards: [{ cardId: byName("Fireball").id, count: 1 }] });
+    expect(b).toEqual({ id: null, name: "Tim Spell book", description: "", cards: [{ cardId: byName("Fireball").id, count: 2 }], kind: "secondary" });
+    expect(mockApi.saveDeck).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Saved “Tim” and its Spell book “Tim Spell book”/)).toBeInTheDocument();
   });
 
   it("picks a leader when the game has a leader rule and checks the deck with it", async () => {
@@ -248,5 +282,20 @@ describe("deck builder", () => {
     await user.click(btn);
     expect(await screen.findByText("Added 5 demo decks.")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "Air demo deck" })).toBeInTheDocument();
+  });
+});
+
+describe("picking a paired deck for a match", () => {
+  it("picks the main deck's spell book too", async () => {
+    const { pickDeck } = await import("./routes/TestBench");
+    const main: Deck = { id: "m", name: "Tim", description: "", isDemo: false, cards: [], secondaryId: "b", createdAt: "", updatedAt: "" };
+    const book: Deck = { id: "b", name: "Book", description: "", isDemo: false, cards: [], kind: "secondary", createdAt: "", updatedAt: "" };
+    const plain: Deck = { ...main, id: "p", secondaryId: null };
+    const setup = { deckIds: ["", ""] as [string, string], secondaryIds: ["", "x"] as [string, string] };
+    expect(pickDeck(setup, 1, "m", [main, book, plain])).toEqual({ deckIds: ["", "m"], secondaryIds: ["", "b"] });
+    // A deck that isn't paired leaves the choice alone.
+    expect(pickDeck(setup, 1, "p", [main, book, plain])).toEqual({ deckIds: ["", "p"], secondaryIds: ["", "x"] });
+    // A paired deck whose spell book is gone does too.
+    expect(pickDeck(setup, 0, "m", [main, plain]).secondaryIds).toEqual(["", "x"]);
   });
 });

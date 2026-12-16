@@ -18,7 +18,7 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
@@ -335,7 +335,7 @@ export function PlayTable({
                 reports={reports}
                 value={setup.deckIds[i]}
                 editLink={!player}
-                onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
                 secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}

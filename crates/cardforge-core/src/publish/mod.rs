@@ -673,6 +673,7 @@ pub fn install_game(
                     cards: entries,
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
                     kind: d.kind,
+                    secondary_id: None,
                 },
             )?;
             deck_ids.push(deck.id);

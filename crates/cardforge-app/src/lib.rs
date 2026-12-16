@@ -137,6 +137,7 @@ pub fn run() {
             commands::list_decks,
             commands::get_deck,
             commands::save_deck,
+            commands::save_deck_pair,
             commands::rename_deck,
             commands::duplicate_deck,
             commands::delete_deck,

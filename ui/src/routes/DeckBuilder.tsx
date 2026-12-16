@@ -23,6 +23,20 @@ interface Draft {
 const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary" };
 const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary" });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The secondary deck built together with the open main deck. */
+interface PairDraft {
+  id: string | null;
+  name: string;
+  description: string;
+  cards: DeckEntry[];
+}
+const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards });
+/** The open deck's paired secondary deck, as saved. */
+const savedPairOf = (d: Deck | undefined, decks: Deck[]): PairDraft | null => {
+  const s = d?.secondaryId ? decks.find((x) => x.id === d.secondaryId && x.kind === "secondary") : undefined;
+  return s ? toPair(s) : null;
+};
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
 function fieldText(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
@@ -90,6 +104,9 @@ export function DeckBuilder() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [report, setReport] = useState<DeckReport | null>(null);
+  const [pair, setPair] = useState<PairDraft | null>(null);
+  const [savedPair, setSavedPair] = useState<PairDraft | null>(null);
+  const [pairReport, setPairReport] = useState<DeckReport | null>(null);
   const [search, setSearch] = useState("");
   const [typeId, setTypeId] = useState("");
   const [elementId, setElementId] = useState("");
@@ -132,6 +149,8 @@ export function DeckBuilder() {
     if (routeId === "new") {
       setDraft(NEW_DRAFT);
       setSaved(null);
+      setPair(null);
+      setSavedPair(null);
       return;
     }
     const d = decks.find((x) => x.id === routeId);
@@ -139,10 +158,14 @@ export function DeckBuilder() {
       if (saved?.id !== d.id) {
         setDraft(toDraft(d));
         setSaved(toDraft(d));
+        setPair(savedPairOf(d, decks));
+        setSavedPair(savedPairOf(d, decks));
       }
     } else if (!routeId) {
       setDraft(null);
       setSaved(null);
+      setPair(null);
+      setSavedPair(null);
     }
   }, [routeId, decks, loaded]);
 
@@ -160,13 +183,29 @@ export function DeckBuilder() {
     return () => clearTimeout(t);
   }, [draft?.cards, draft?.leaderId, draft?.kind]);
 
+  // Check the paired secondary deck, built for the main deck's leader.
+  useEffect(() => {
+    if (!pair) {
+      setPairReport(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      api
+        .checkDeckCards(pair.cards, draft?.leaderId ?? null, "secondary")
+        .then(setPairReport)
+        .catch((e) => setError(errorMessage(e)));
+    }, 150);
+    return () => clearTimeout(t);
+  }, [pair?.cards, draft?.leaderId]);
+
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
-  const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 || draft.leaderId !== null : !sameDraft(draft, saved));
+  const pairDirty = JSON.stringify(pair) !== JSON.stringify(savedPair);
+  const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 || draft.leaderId !== null || pair !== null : !sameDraft(draft, saved) || pairDirty);
   const secondaryRule = snap.rules.deck.secondary;
   const isSecondary = !!secondaryRule && draft?.kind === "secondary";
   const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
@@ -178,6 +217,7 @@ export function DeckBuilder() {
     setNotice(null);
     setError(null);
     setSaved(null);
+    setSavedPair(null);
   };
   const open = (id: string) =>
     guard(() => {
@@ -202,6 +242,18 @@ export function DeckBuilder() {
     }
     setDraft({ ...draft, cards: next });
   };
+  const pairCountOf = (id: string) => pair?.cards.find((e) => e.cardId === id)?.count ?? 0;
+  const setPairCount = (id: string, n: number) => {
+    if (!pair) return;
+    const next = pair.cards.filter((e) => e.cardId !== id);
+    if (n > 0) {
+      const at = pair.cards.findIndex((e) => e.cardId === id);
+      const entry = { cardId: id, count: Math.min(99, n) };
+      if (at >= 0) next.splice(at, 0, entry);
+      else next.push(entry);
+    }
+    setPair({ ...pair, cards: next });
+  };
 
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -218,11 +270,23 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const d = await api.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
+      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) };
+      const usePair = !!pair && draft.kind !== "secondary" && !!secondaryRule;
+      let d: Deck;
+      if (usePair && pair) {
+        const [main, second] = await api.saveDeckPair(input, { id: pair.id, name: pair.name, description: pair.description, cards: pair.cards, kind: "secondary" });
+        d = main;
+        setPair(toPair(second));
+        setSavedPair(toPair(second));
+      } else {
+        d = await api.saveDeck(secondaryRule && draft.kind !== "secondary" ? { ...input, secondaryId: null } : input);
+        setPair(null);
+        setSavedPair(null);
+      }
       setSaved(toDraft(d));
       setDraft(toDraft(d));
       await refreshDecks();
-      setNotice(<>Saved “{d.name}”.</>);
+      setNotice(usePair && pair ? <>Saved “{d.name}” and its {kindLabel("secondary")} “{pair.name}”.</> : <>Saved “{d.name}”.</>);
       navigate(`/decks/${d.id}`, { replace: true });
     });
   const duplicate = () =>
@@ -417,6 +481,12 @@ export function DeckBuilder() {
                       <button type="button" aria-label={`Add ${c.name}`} onClick={() => setCount(c.id, n + 1)}>
                         +
                       </button>
+                      {pair && (
+                        <button type="button" className="small" aria-label={`Add ${c.name} to the ${kindLabel("secondary")}`} title={`Add to the ${kindLabel("secondary")} built with this deck`} onClick={() => setPairCount(c.id, pairCountOf(c.id) + 1)}>
+                          + {kindLabel("secondary")}
+                          {pairCountOf(c.id) > 0 && ` (${pairCountOf(c.id)})`}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -441,14 +511,20 @@ export function DeckBuilder() {
               {secondaryRule && (
                 <label>
                   Deck kind
-                  <select value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as DeckKind })} title="A secondary deck is brought alongside a primary deck and follows its own rules (Game rules, Deck building)">
+                  <select
+                    value={draft.kind}
+                    onChange={(e) => {
+                      const kind = e.target.value as DeckKind;
+                      if (kind === "secondary") setPair(null);
+                      setDraft({ ...draft, kind });
+                    }} title="A secondary deck is brought alongside a primary deck and follows its own rules (Game rules, Deck building)">
                     <option value="primary">{kindLabel("primary")}</option>
                     <option value="secondary">{kindLabel("secondary")}</option>
                   </select>
                 </label>
               )}
               <div className="row wrap">
-                <button type="button" className="primary" onClick={() => void save()} disabled={busy || !dirty || !draft.name.trim()}>
+                <button type="button" className="primary" onClick={() => void save()} disabled={busy || !dirty || !draft.name.trim() || (!!pair && !pair.name.trim())}>
                   Save deck
                 </button>
                 {draft.id && (
@@ -528,6 +604,20 @@ export function DeckBuilder() {
                     </ul>
                   )}
                 </div>
+              )}
+
+              {secondaryRule && !isSecondary && (
+                <PairSection
+                  label={kindLabel("secondary")}
+                  mainName={draft.name}
+                  pair={pair}
+                  decks={decks}
+                  report={pairReport}
+                  cardById={cardById}
+                  onPreview={setPreview}
+                  onChange={setPair}
+                  onCount={setPairCount}
+                />
               )}
 
               <DeckStatsPanel entries={draft.cards} cards={cardById} snap={snap} />
@@ -617,6 +707,109 @@ export function DeckBuilder() {
             setNotice(m);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+/** The secondary deck (a side deck or spell book) built together with a main deck. */
+function PairSection({
+  label,
+  mainName,
+  pair,
+  decks,
+  report,
+  cardById,
+  onPreview,
+  onChange,
+  onCount,
+}: {
+  label: string;
+  mainName: string;
+  pair: PairDraft | null;
+  decks: Deck[];
+  report: DeckReport | null;
+  cardById: Map<string, Card>;
+  onPreview: (id: string) => void;
+  onChange: (p: PairDraft | null) => void;
+  onCount: (id: string, n: number) => void;
+}) {
+  const choices = decks.filter((d) => d.kind === "secondary");
+  const value = pair ? (pair.id ?? "__new") : "";
+  return (
+    <div className="deck-pair stack" aria-label={`${label} built with this deck`}>
+      <h4>{label}</h4>
+      <p className="muted small">Build a {label} together with this deck. Picking this deck for a match picks its {label} too.</p>
+      <label>
+        Paired {label}
+        <select
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (!v) onChange(null);
+            else if (v === "__new") onChange({ id: null, name: `${mainName.trim() || "Deck"} ${label}`.slice(0, 60), description: "", cards: [] });
+            else {
+              const d = choices.find((x) => x.id === v);
+              if (d) onChange(toPair(d));
+            }
+          }}
+        >
+          <option value="">None</option>
+          <option value="__new">New {label}</option>
+          {choices.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {pair && (
+        <>
+          <label>
+            {label} name
+            <input value={pair.name} maxLength={60} onChange={(e) => onChange({ ...pair, name: e.target.value })} />
+          </label>
+          {report && (
+            <p className="small">
+              <strong>{report.size} cards</strong> <span className="muted">({report.maxSize !== null ? `${report.minSize}–${report.maxSize}` : `at least ${report.minSize}`} allowed)</span> <DeckBadge report={report} />
+            </p>
+          )}
+          {report && report.problems.length > 0 && (
+            <ul className="plain-list small deck-problems">
+              {report.problems.map((p, i) => (
+                <li key={i} className="danger-text">
+                  {p.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          {pair.cards.length === 0 && <p className="muted small">Add cards with “+ {label}” in the collection.</p>}
+          <ul className="deck-cards">
+            {pair.cards.map((e) => {
+              const c = cardById.get(e.cardId);
+              return (
+                <li key={e.cardId} className="row">
+                  {c ? (
+                    <button type="button" className="link grow" onClick={() => onPreview(c.id)}>
+                      {c.name}
+                    </button>
+                  ) : (
+                    <span className="grow muted">A deleted card</span>
+                  )}
+                  <button type="button" aria-label={`Remove one ${c?.name ?? "card"} from the ${label}`} onClick={() => onCount(e.cardId, e.count - 1)}>
+                    −
+                  </button>
+                  <span className="bench-count" aria-label={`${c?.name ?? "card"} copies in the ${label}`}>
+                    {e.count}
+                  </span>
+                  <button type="button" aria-label={`Add one ${c?.name ?? "card"} to the ${label}`} onClick={() => onCount(e.cardId, e.count + 1)}>
+                    +
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </div>
   );
