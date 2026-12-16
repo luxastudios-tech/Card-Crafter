@@ -693,6 +693,40 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                 }
             }
         }
+        Event::Attacked {
+            attacker,
+            card_id,
+            controller,
+            target,
+            target_card_id,
+            target_player,
+        } => {
+            let a = visible(def, s, *attacker, viewer);
+            let t = target.is_none_or(|id| visible(def, s, id, viewer));
+            Event::Attacked {
+                attacker: *attacker,
+                card_id: if a { card_id.clone() } else { None },
+                controller: *controller,
+                target: *target,
+                target_card_id: if t { target_card_id.clone() } else { None },
+                target_player: *target_player,
+            }
+        }
+        Event::Blocked {
+            attacker,
+            attacker_card_id,
+            blocker,
+            blocker_card_id,
+        } => {
+            let a = visible(def, s, *attacker, viewer);
+            let b = visible(def, s, *blocker, viewer);
+            Event::Blocked {
+                attacker: *attacker,
+                attacker_card_id: if a { attacker_card_id.clone() } else { None },
+                blocker: *blocker,
+                blocker_card_id: if b { blocker_card_id.clone() } else { None },
+            }
+        }
         Event::Damaged {
             source,
             source_card_id,
@@ -1018,6 +1052,28 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 None => format!("{whom} was dealt {amount} damage."),
             }
         }
+        Event::Attacked {
+            card_id,
+            target_card_id,
+            target_player,
+            ..
+        } => {
+            let at = match (target_player, target_card_id) {
+                (Some(p), _) => format!(" {}", player(*p)),
+                (None, Some(_)) => format!(" {}", card(target_card_id)),
+                (None, None) => String::new(),
+            };
+            format!("{} attacks{at}.", card(card_id))
+        }
+        Event::Blocked {
+            attacker_card_id,
+            blocker_card_id,
+            ..
+        } => format!(
+            "{} blocks {}.",
+            card(blocker_card_id),
+            card(attacker_card_id)
+        ),
         Event::CounterChanged {
             card_id,
             name,

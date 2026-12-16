@@ -23,7 +23,7 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `attacks`, `blocks`, `blocked`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element or keyword. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
@@ -124,6 +124,16 @@ Combat is made of ordinary abilities, so a game decides what an attack does. Two
 
 The demo's Unit type marks "Attack a Unit", "Attack the player" and its blocker target this way.
 
+**Attack and block triggers.** When an attack ability (one with a Combat setting) goes on the stack, after its targets are chosen, the log says "Ember Scout attacks." (with the attacked card or player when the ability targets one) and then "Pebble Golem blocks Ember Scout." for each card chosen in a blocker target. Abilities they trigger go on the stack above the attack, so they resolve first.
+
+- **Trigger** `attacks`: a card (this card by default, or yours, an opponent's, any) attacks. `trigger` is the attacked card, when the attack targets a card.
+- **Trigger** `blocks`: a card is chosen to block. `trigger` is the attacking card.
+- **Trigger** `blocked`: a card's attack is blocked, once for each blocker. `trigger` is the blocking card.
+
+A blocker target with a "Up to" above 1 lets several cards block one attack; each is a separate `blocked` and `blocks` event, and the ability's steps decide how the damage is shared.
+
+**Can't attack, can't block.** `cardforge.restrict` (`what`: `attack` or `block`, with a duration, or always in an ongoing ability) stops target cards from using their attack abilities (they are not offered and cannot be used) or from being offered in blocker targets. A keyword such as "Defender" is a keyword whose behavior is an ongoing `restrict` on this card.
+
 ## Tapped and face-down cards
 
 Every card in a match can be **tapped** (turned sideways, such as after attacking or using an ability) and **face down**. Both are cleared when the card changes zone.
@@ -139,7 +149,7 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 
 ## Built-in effects
 
-Thirty-four official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -161,6 +171,7 @@ Thirty-four official effects, each described by the same kind of manifest a cust
 | `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
+| `cardforge.restrict` | Target cards can't attack or can't block, for a duration (see [Attacks and blockers](#attacks-and-blockers)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 | `cardforge.extra-turn` | Target players take an extra turn (or `count` turns) after this one. Extra turns are taken in the order they were given, before turns pass on as usual; a player who has left the match is skipped |

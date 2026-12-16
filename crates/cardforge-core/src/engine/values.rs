@@ -297,6 +297,10 @@ pub fn usable_abilities(def: &GameDef, inst: &CardInstance) -> Vec<HeldAbility> 
     let mut out = held_usable_abilities(def, inst);
     // Attacks the game rules turn off cannot be used.
     out.retain(|h| def.combat_allows(&h.ability));
+    // A card that can't attack can't use its attack abilities.
+    if restricted(inst, Restriction::Attack) {
+        out.retain(|h| h.ability.combat.is_none());
+    }
     out
 }
 
@@ -445,6 +449,13 @@ pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usi
         } if *p == protection => !*from_opponents || player.is_some_and(|pl| pl != inst.controller),
         _ => false,
     })
+}
+
+/// Whether a "can't attack" or "can't block" effect is on the card.
+pub fn restricted(inst: &CardInstance, what: Restriction) -> bool {
+    inst.modifiers
+        .iter()
+        .any(|m| matches!(&m.kind, ModKind::Restrict { what: w } if *w == what))
 }
 
 /// Whether an effect lets the card be played from where it is, and where it

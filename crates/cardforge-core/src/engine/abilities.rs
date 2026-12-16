@@ -414,6 +414,46 @@ impl Runner<'_> {
                 }
             }
             (
+                Trigger::Attacks { source },
+                Event::Attacked {
+                    attacker,
+                    target,
+                    target_player,
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *attacker) {
+                    let who = target_player.or_else(|| {
+                        target
+                            .and_then(|i| self.s.instances.get(&i))
+                            .map(|x| x.controller)
+                    });
+                    about = Some((*target, who));
+                }
+            }
+            (
+                Trigger::Blocks { source },
+                Event::Blocked {
+                    attacker, blocker, ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *blocker) {
+                    let who = self.s.instances.get(attacker).map(|x| x.controller);
+                    about = Some((Some(*attacker), who));
+                }
+            }
+            (
+                Trigger::Blocked { source },
+                Event::Blocked {
+                    attacker, blocker, ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *attacker) {
+                    let who = self.s.instances.get(blocker).map(|x| x.controller);
+                    about = Some((Some(*blocker), who));
+                }
+            }
+            (
                 Trigger::ResourceChanged { resource_id, whose },
                 Event::ResourceChanged {
                     player, resource, ..
@@ -555,6 +595,9 @@ impl Runner<'_> {
             // Blocking is turned off: nothing may block.
             return vec![];
         }
+        // Cards that can't block are never offered as blockers.
+        let may_block =
+            |i: &CardInstance| !spec.block || !values::restricted(i, Restriction::Block);
         let eval = Eval {
             def: self.def,
             s: &self.s,
@@ -572,7 +615,7 @@ impl Runner<'_> {
                 .s
                 .instances
                 .values()
-                .filter(|i| eval.matches(i, &spec.filter))
+                .filter(|i| may_block(i) && eval.matches(i, &spec.filter))
                 // "All that match" is not targeting, so protection from
                 // being targeted does not stop it.
                 .filter(|i| {
@@ -759,7 +802,58 @@ impl Runner<'_> {
             });
         }
         e.responds_to = self.respond_target();
+        let attack = e.ability.combat.is_some().then(|| self.attack_events(&e));
         self.s.stack.push(e);
+        for ev in attack.into_iter().flatten() {
+            self.emit(ev);
+        }
+    }
+
+    /// "Attacks" and "blocked" events for an attack ability going on the
+    /// stack: the first target that is not a blocker is what it attacks.
+    fn attack_events(&self, e: &StackEntry) -> Vec<Event> {
+        let Some(attacker) = e.source.and_then(|s| self.s.instances.get(&s)) else {
+            return vec![];
+        };
+        let mut target = None;
+        let mut target_player = None;
+        let mut blockers = vec![];
+        for spec in &e.ability.targets {
+            for t in e.targets.get(&spec.key).into_iter().flatten() {
+                match (spec.block, t) {
+                    (true, TargetValue::Card { instance }) => blockers.push(*instance),
+                    (false, TargetValue::Card { instance })
+                        if target.is_none() && target_player.is_none() =>
+                    {
+                        target = Some(*instance)
+                    }
+                    (false, TargetValue::Player { player })
+                        if target.is_none() && target_player.is_none() =>
+                    {
+                        target_player = Some(*player)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let card_of = |id: InstanceId| self.s.instances.get(&id).map(|i| i.card_id.clone());
+        let mut out = vec![Event::Attacked {
+            attacker: attacker.id,
+            card_id: Some(attacker.card_id.clone()),
+            controller: e.controller,
+            target,
+            target_card_id: target.and_then(card_of),
+            target_player,
+        }];
+        for b in blockers {
+            out.push(Event::Blocked {
+                attacker: attacker.id,
+                attacker_card_id: Some(attacker.card_id.clone()),
+                blocker: b,
+                blocker_card_id: card_of(b),
+            });
+        }
+        out
     }
 
     fn ask_decision(

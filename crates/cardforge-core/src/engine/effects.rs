@@ -1120,6 +1120,15 @@ impl Runner<'_> {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
             }
+            "cardforge.restrict" => {
+                let what = match text(p.get("what")).as_deref() {
+                    Some("block") => Restriction::Block,
+                    _ => Restriction::Attack,
+                };
+                for c in cards {
+                    self.add_modifier(c, ModKind::Restrict { what }, p, ex);
+                }
+            }
             "cardforge.counter" => {
                 let Some(name) = text(p.get("name")) else {
                     return;

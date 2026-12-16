@@ -181,6 +181,12 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} deals damage${t.to === "cards" ? " to a card" : t.to === "players" ? " to a player" : ""}`;
     case "damaged":
       return `When ${sourceText(t.source, ctx)} is dealt damage`;
+    case "attacks":
+      return `When ${sourceText(t.source, ctx)} attacks`;
+    case "blocks":
+      return `When ${sourceText(t.source, ctx)} blocks`;
+    case "blocked":
+      return `When ${sourceText(t.source, ctx)} is blocked`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "activated":
@@ -427,6 +433,8 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       } else what = `${t} can't be targeted${from}`;
       return `${what}${dur}`;
     }
+    case "cardforge.restrict":
+      return `${t} can't ${p.what === "block" ? "block" : "attack"}${dur}`;
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;

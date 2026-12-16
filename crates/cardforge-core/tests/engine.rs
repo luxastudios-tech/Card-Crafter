@@ -2340,3 +2340,110 @@ fn combat_rules_allow_attacks_and_blocking() {
     let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
     assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
 }
+
+#[test]
+fn attack_and_block_triggers_and_restrictions() {
+    use cardforge_core::setup::ability::Ability;
+    const PEBBLE_GOLEM: &str = "cf0de007-0000-4000-8000-000000000020";
+    let f = Fixture::demo();
+    let ability = |v: serde_json::Value| -> Ability { serde_json::from_value(v).unwrap() };
+    let count = |name: &str, event: &str| {
+        ability(json!({
+            "abilityVersion": 1, "id": format!("t-{name}"), "name": name,
+            "trigger": {"event": event, "source": {"who": "this"}},
+            "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": name, "amount": 1}, "target": "this"}]
+        }))
+    };
+    let mut def = (*f.def()).clone();
+    def.card_abilities
+        .entry(EMBER_SCOUT.into())
+        .or_default()
+        .extend([count("attacked", "attacks"), count("wasBlocked", "blocked")]);
+    def.card_abilities
+        .entry(PEBBLE_GOLEM.into())
+        .or_default()
+        .push(count("blocking", "blocks"));
+    let def = Arc::new(def);
+    let start = |def: &Arc<GameDef>| {
+        let decks = demo::decks();
+        let mut s = setup(decks[5].card_ids(), decks[1].card_ids(), true);
+        s.leaders = vec![decks[5].leader_id.clone(), decks[1].leader_id.clone()];
+        let mut g = Game::new(def.clone(), s).unwrap();
+        to_main(&mut g);
+        g
+    };
+    let counter = |g: &Game, id: InstanceId, name: &str| {
+        g.state().instances[&id]
+            .counters
+            .get(name)
+            .copied()
+            .unwrap_or(0)
+    };
+
+    // Attacking and being blocked trigger on the attacker, blocking on the
+    // blocker; the triggers resolve before the attack does.
+    let mut g = start(&def);
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    let golem = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+    g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!(counter(&g, golem, "blocking"), 1);
+    let log: Vec<String> = g
+        .view(Viewer::Player(1))
+        .unwrap()
+        .log
+        .iter()
+        .map(|l| l.text.clone())
+        .collect();
+    let at = |line: &str| {
+        log.iter()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("{line}: {log:?}"))
+    };
+    at("Ember Scout attacks.");
+    at("Pebble Golem blocks Ember Scout.");
+    // The Scout's counters went on before the blocked attack destroyed it.
+    let resolved = at("Attack the player resolved.");
+    assert!(at("Ember Scout's attacked counters went from 0 to 1.") < resolved);
+    assert!(at("Ember Scout's wasBlocked counters went from 0 to 1.") < resolved);
+    assert_eq!(zone_of(&g, scout), "discard");
+
+    // An unblocked attack only triggers "attacks".
+    let mut g = start(&def);
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+    assert_eq!(counter(&g, scout, "attacked"), 1);
+    assert_eq!(counter(&g, scout, "wasBlocked"), 0);
+
+    // "Can't block": the Golem is not offered as a blocker.
+    let restrict = |what: &str| {
+        ability(json!({
+            "abilityVersion": 1, "id": format!("r-{what}"), "name": format!("Can't {what}"),
+            "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.restrict", "params": {"what": what}, "target": "this"}]
+        }))
+    };
+    let mut d = (*def).clone();
+    d.card_abilities
+        .entry(PEBBLE_GOLEM.into())
+        .or_default()
+        .push(restrict("block"));
+    let mut g = start(&Arc::new(d));
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+    let health = res(&g, 1, HEALTH);
+    activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+    assert!(g.state().choice.is_none(), "no one may block");
+    assert_eq!(res(&g, 1, HEALTH), health - 1);
+
+    // "Can't attack": the Scout's attacks can't be used.
+    let mut d = (*def).clone();
+    d.card_abilities
+        .entry(EMBER_SCOUT.into())
+        .or_default()
+        .push(restrict("attack"));
+    let mut g = start(&Arc::new(d));
+    let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+    assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
+    assert!(activate(&mut g, 0, scout, ATTACK_UNIT).is_err());
+}
