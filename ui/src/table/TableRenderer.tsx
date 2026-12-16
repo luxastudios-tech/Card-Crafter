@@ -9,6 +9,7 @@ import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
+import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
 // ------------------------------------------------------------ layout rules
@@ -173,8 +174,11 @@ function useCardDrag(instance: number, enabled: boolean, setDragging: (i: number
 
 function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; ctx: TableCtx; draggable: boolean; role?: string; slotStyle?: CSSProperties }) {
   const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
-  const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
+  const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
+  const printed = sides?.face;
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  // A flipped card whose creator chose "the game's card back until enlarged".
+  const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
   const hz = ctx.hoverZoom;
   const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
@@ -203,11 +207,12 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           if (!drag.justDragged.current) ctx.onSelect(c);
         }}
       >
-        {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
-        {(c.faceDown && !c.hidden) || c.token || c.leader || Object.keys(c.counters).length > 0 ? (
+        {(c.faceDown && !c.hidden) || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
+            {c.flipped && <span className="badge">flipped</span>}
             {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
             {c.token && <span className="badge">token</span>}
             {Object.entries(c.counters).map(([k, n]) => (
@@ -223,7 +228,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         </div>
       )}
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
+      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
     </li>
   );
 }

@@ -331,6 +331,7 @@ Arguments:
 | `counter(cards, name, amount)` | Add (negative: remove) named counters. | Counters |
 | `tap(cards, mode)` | `"tap"` or `"untap"`. | Tap or untap |
 | `turnFace(cards, side)` | `"down"` or `"up"`. | Turn face down or up |
+| `flip(cards, side)` | `"other"` (default), `"back"` or `"front"`. | Flip double-sided cards |
 | `goToPhase(phaseId)` | Once everything waiting has resolved, move to a later phase this turn. With no phase, end the turn. | Go to a phase |
 | `extraTurn(player, count)` | The player takes extra turns after this one. | Extra turn |
 | `restrict(cards, { what = "attack" })` | The cards can't attack (or, with `what = "block"`, can't block). | Can't attack or block |

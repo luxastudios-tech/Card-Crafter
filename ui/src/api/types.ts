@@ -298,6 +298,8 @@ export interface CardTypeData {
     maxPlaysPerTurn?: number | null;
   };
   templateId?: string | null;
+  /** Template the back sides of these cards use unless a card picks one. */
+  backTemplateId?: string | null;
   /** How element costs of these cards are paid; missing = the rules' default. */
   elementPayment?: ElementPayment;
   /** Zone a played card moves to after its "when played" abilities resolve. */
@@ -473,6 +475,7 @@ export type Trigger =
   | { event: "drawn"; source?: SourceFilter }
   | { event: "destroyed"; source?: SourceFilter }
   | { event: "turnedFaceUp"; source?: SourceFilter }
+  | { event: "flipped"; source?: SourceFilter; toBack?: boolean }
   | { event: "turnStarts"; whose?: Owner }
   | { event: "turnEnds"; whose?: Owner }
   | { event: "phaseStarts"; phase: string; whose?: Owner }
@@ -504,6 +507,8 @@ export interface CardFilter {
   excludeSelf?: boolean;
   tapped?: boolean;
   faceDown?: boolean;
+  /** Only cards showing their back side (true) or their front (false). */
+  flipped?: boolean;
   /** "Only if": each card must also meet this; "candidate" names the card, "this" the ability's card. */
   condition?: Condition;
   /** Only the top N cards of the zone. */
@@ -610,7 +615,7 @@ export type Condition =
   | { type: "inZone"; subject?: string; zone: string }
   | { type: "turnOf"; owner: Owner }
   | { type: "phaseIs"; phase: string }
-  | { type: "cardState"; subject?: string; state: "tapped" | "faceDown"; value?: boolean }
+  | { type: "cardState"; subject?: string; state: "tapped" | "faceDown" | "flipped"; value?: boolean }
   | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
@@ -1582,6 +1587,10 @@ export interface MatchCardView {
   hidden: boolean;
   /** The card is its owner's leader (games with a leader rule). */
   leader?: boolean;
+  /** Showing its back side; cardId is then `<card id>#back`. */
+  flipped?: boolean;
+  /** The card has an other side it can flip to or from. */
+  canFlip?: boolean;
   /** How it would be played (card type and keywords); missing for hidden cards. */
   playFace?: PlayFace;
   /** The card's X, once it was played with one. */
@@ -1788,7 +1797,7 @@ export type MatchCommand =
   | { type: "adjustResource"; player: number; resource: string; amount: number }
   | { type: "adjustPool"; player: number; element: string; amount: number }
   | { type: "setValue"; instance: number; field: string; value: unknown }
-  | { type: "setCardState"; instance: number; state: "tapped" | "faceDown"; value: boolean };
+  | { type: "setCardState"; instance: number; state: "tapped" | "faceDown" | "flipped"; value: boolean };
 
 // ---- Addons (.cfaddon packages) ----
 
@@ -2123,6 +2132,31 @@ export interface LeaderStats {
 }
 
 export const CARD_LEADER_KEY = "$leader";
+
+/** A card's back side (double-sided cards), stored in its values under CARD_BACK_KEY. */
+export interface CardBackSide {
+  /** false keeps the back's work stored while the card is single-sided; missing = on. */
+  enabled?: boolean;
+  /** info: more information (display only). face: its other side, played when flipped. */
+  mode?: "info" | "face";
+  /** Card type of an other side; missing = the front's. */
+  cardTypeId?: string | null;
+  /** Name on the back; empty uses the front's. */
+  name?: string;
+  /** Own template; missing = the card type's default back template, then the type's template. */
+  templateId?: string | null;
+  templateVersion?: number | null;
+  layout?: Record<string, LayoutOverride>;
+  values?: Record<string, unknown>;
+  /** What small cards show where the back side faces the viewer. */
+  smallView?: "backSide" | "cardBack";
+  /** A flipped card stays flipped when it changes zone (other side only). */
+  staysFlipped?: boolean;
+}
+
+export const CARD_BACK_KEY = "$back";
+/** Suffix of a back side's id as a card of its own (a flipped card in a match). */
+export const BACK_ID_SUFFIX = "#back";
 
 export interface DeckEntry {
   cardId: string;

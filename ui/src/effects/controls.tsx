@@ -158,6 +158,17 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         disabled={disabled}
         onChange={(v) => set({ faceDown: v === "" ? undefined : v === "down" })}
       />
+      <Pick
+        label="Side"
+        value={value.flipped === undefined ? "" : value.flipped ? "back" : "front"}
+        empty="Either side"
+        options={[
+          { value: "front", label: "Front up" },
+          { value: "back", label: "Back side up (flipped)" },
+        ]}
+        disabled={disabled}
+        onChange={(v) => set({ flipped: v === "" ? undefined : v === "back" })}
+      />
       <label>
         Only the top
         <input

@@ -4,6 +4,7 @@
 // `data-instance` attribute and players by `data-player`. Positions from
 // the previous screen are remembered, so a card that just left (destroyed,
 // or a spell moved to the discard pile) still plays from where it was.
+import { frontId } from "../render/back";
 import { useLayoutEffect, useRef } from "react";
 import type { Card, MatchLogLine, MatchView, SetupSnapshot, VisualSlot } from "../api/types";
 import { vfxOverlay } from "./components";
@@ -47,7 +48,7 @@ type Ev = NonNullable<MatchLogLine["event"]> & Record<string, unknown>;
 /** Turn new log entries into the visual effects to play, in order. Pure, for tests. */
 export function planVisuals(lines: MatchLogLine[], view: MatchView, snap: SetupSnapshot, cards: Map<string, Card>): Planned[] {
   const role = (zone: string) => view.zones.find((z) => z.zone === zone)?.role;
-  const card = (id: unknown): CardRef | null => (typeof id === "string" && id ? cards.get(id) ?? null : null);
+  const card = (id: unknown): CardRef | null => (typeof id === "string" && id ? cards.get(id) ?? cards.get(frontId(id) ?? "") ?? null : null);
   const out: Planned[] = [];
   // Abilities whose own visual already played (once per resolution).
   let group: { key: string; handled: boolean } | null = null;

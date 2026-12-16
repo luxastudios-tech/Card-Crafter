@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_LEADER_KEY, CARD_VISUALS_KEY, type LeaderStats } from "../api/types";
+import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VISUALS_KEY, type CardBackSide, type LeaderStats } from "../api/types";
+import { BackSideSection, backProblems } from "../cards/BackSideSection";
+import { backDefaultTemplate, backOf, backSideCard } from "../render/back";
 import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
@@ -45,8 +47,8 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(values)) {
     if (isEmpty(v)) continue;
-    // Visual effects and leader stats belong to the card, whatever its type.
-    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY) {
+    // Visual effects, leader stats and the back side belong to the card, whatever its type.
+    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY || k === CARD_BACK_KEY) {
       kept[k] = v;
       continue;
     }
@@ -102,6 +104,8 @@ export function CardEditor() {
   const [unlockedDefault, setUnlockedDefault] = useState(true);
   /** The "own stats as a leader" checkbox (kept while its numbers are blank). */
   const [leaderOn, setLeaderOn] = useState(false);
+  /** Which side the preview shows. */
+  const [side, setSide] = useState<"front" | "back">("front");
   const tabParam = search.get("tab") as CardTab | null;
   const [tab, setTab] = useState<CardTab>(TABS.some((t) => t.id === tabParam) ? tabParam! : "overview");
 
@@ -140,6 +144,7 @@ export function CardEditor() {
         }
         setDropped([]);
         setTouched(false);
+        setSide("front");
       } catch (e) {
         setError(errorMessage(e));
       }
@@ -156,8 +161,10 @@ export function CardEditor() {
       const p = fieldProblem(f, values[f.id]);
       if (p) out[f.id] = p;
     });
+    const b = backOf(values);
+    if (b && snap) for (const [k, p] of Object.entries(backProblems(b, typeId, snap))) out[`back:${k}`] = p;
     return out;
-  }, [type, values]);
+  }, [type, values, typeId, snap]);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!snap) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
@@ -188,6 +195,25 @@ export function CardEditor() {
   const leaderRule = snap.rules.deck.leader;
   const leaderStatsShown = !!leaderRule?.leaderStats;
   const leaderStats = values[CARD_LEADER_KEY] as LeaderStats | undefined;
+
+  // The back side (double-sided cards): stored in the values under $back.
+  const storedBack = values[CARD_BACK_KEY] as CardBackSide | undefined;
+  const back = backOf(values);
+  const setBack = (patch: Partial<CardBackSide>) => {
+    setValues({ ...values, [CARD_BACK_KEY]: { ...(storedBack ?? { mode: "info", values: {} }), ...patch } });
+    setTouched(true);
+  };
+  const toggleBack = (on: boolean) => {
+    if (on) setBack({ enabled: undefined });
+    else {
+      if (storedBack) setBack({ enabled: false });
+      setSide("front");
+    }
+  };
+  const showBack = side === "back" && !!back;
+  const draftCard: Card = { ...(card ?? { id: "", isDemo: false, parked: {}, deletedAt: null, createdAt: "", updatedAt: "", templateId: null, templateVersion: null, layout: {} }), cardTypeId: typeId, name, values };
+  const backDraft = back ? backSideCard(draftCard, snap) : null;
+  const savedBack = card && back ? backSideCard(card, snap) : null;
 
   /** Card packs: keep the rules' locked-card list in step with the checkbox. */
   async function saveUnlocked(cardId: string) {
@@ -288,6 +314,7 @@ export function CardEditor() {
     ...(innate.length ? ([["Innate keywords", `${innate.join(", ")} (from ${type?.name})`]] as [string, string][]) : []),
     ["Visual effects", visualCount ? `${visualCount} set on this card` : `${type?.name ?? "Card type"} defaults`],
     ...(leaderStatsShown ? ([[`${leaderRule?.label.trim() || "Leader"} stats`, leaderOn ? "On (see Card configuration)" : "Off"]] as [string, string][]) : []),
+    ["Back side", back ? `${back.name?.trim() || name || "Unnamed"} (${back.mode === "face" ? "other side" : "more information"})` : "None"],
   ];
   const nameAndType = (
     <div className="grid-2">
@@ -307,17 +334,58 @@ export function CardEditor() {
       </label>
     </div>
   );
-  const previewProps = {
-    snap,
-    draft: { name, cardTypeId: typeId, values },
-    card,
-    templateChoice,
-    onTemplateChoice: (t: string | null) => (setTemplateChoice(t), setTouched(true)),
-    layout,
-    onLayout: (l: Record<string, LayoutOverride>) => (setLayout(l), setTouched(true)),
-    readOnly,
-    onUpdated: () => setReload((n) => n + 1),
-  };
+  const sideSwitch = (
+    <div className="stack tight back-side-switch">
+      <label className="check">
+        <input type="checkbox" checked={!!back} disabled={readOnly} onChange={(e) => toggleBack(e.target.checked)} />
+        This card has a back side
+      </label>
+      {back && (
+        <div className="segmented" role="group" aria-label="Side shown">
+          <button type="button" aria-pressed={side === "front"} className={side === "front" ? "active" : ""} onClick={() => setSide("front")}>
+            Front
+          </button>
+          <button type="button" aria-pressed={side === "back"} className={side === "back" ? "active" : ""} onClick={() => setSide("back")}>
+            Back
+          </button>
+        </div>
+      )}
+      {back && tab !== "config" && (
+        <button type="button" className="link small" onClick={() => setTab("config")}>
+          Fill in the back side in Card configuration
+        </button>
+      )}
+    </div>
+  );
+  const previewProps =
+    showBack && backDraft
+      ? {
+          snap,
+          draft: { name: backDraft.name, cardTypeId: backDraft.cardTypeId, values: backDraft.values },
+          card: savedBack,
+          templateChoice: back!.templateId ?? null,
+          onTemplateChoice: (t: string | null) => setBack({ templateId: t ?? undefined }),
+          layout: back!.layout ?? {},
+          onLayout: (l: Record<string, LayoutOverride>) => setBack({ layout: l }),
+          readOnly,
+          onUpdated: () => setReload((n) => n + 1),
+          defaultTemplateId: backDefaultTemplate(back!, typeId, snap),
+          defaultLabel: "Back default",
+          side: "back" as const,
+          footer: sideSwitch,
+        }
+      : {
+          snap,
+          draft: { name, cardTypeId: typeId, values },
+          card,
+          templateChoice,
+          onTemplateChoice: (t: string | null) => (setTemplateChoice(t), setTouched(true)),
+          layout,
+          onLayout: (l: Record<string, LayoutOverride>) => (setLayout(l), setTouched(true)),
+          readOnly,
+          onUpdated: () => setReload((n) => n + 1),
+          footer: sideSwitch,
+        };
 
   return (
     <>
@@ -427,6 +495,9 @@ export function CardEditor() {
         <div className="field-grid">
           {type?.data.fields.map((f) => fieldBox(f, true))}
         </div>
+        {back && (
+          <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
+        )}
         {leaderStatsShown && (
           <LeaderStatsSection
             snap={snap}

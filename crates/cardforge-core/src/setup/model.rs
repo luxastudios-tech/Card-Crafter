@@ -113,6 +113,10 @@ pub struct CardTypeData {
     /// Template new cards of this type are drawn with, unless a card picks
     /// another one.
     pub template_id: Option<String>,
+    /// Template the back sides of these cards are drawn with, unless a card
+    /// picks another one (double-sided cards).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back_template_id: Option<String>,
     /// How element costs of these cards are paid; `None` uses the rules' default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub element_payment: Option<ElementPayment>,
@@ -436,6 +440,8 @@ pub enum Comparison {
 pub enum CardStateKind {
     Tapped,
     FaceDown,
+    /// Showing its back side (double-sided cards with an other side).
+    Flipped,
 }
 
 fn yes() -> bool {

@@ -2,6 +2,7 @@
 //! changes), duplicate, bulk edit, trash and restore, and the library query
 //! (full-text search, filters, sorting, paging).
 
+use super::back::{BackMode, CARD_BACK_KEY};
 use super::leader::CARD_LEADER_KEY;
 use super::model::*;
 use super::refs::{self, State};
@@ -600,11 +601,24 @@ pub fn check_values(
     input: &Map<String, Value>,
     apply_defaults: bool,
 ) -> Result<Map<String, Value>, Vec<String>> {
+    check_values_opts(state, ty, input, apply_defaults, true)
+}
+
+/// [`check_values`], optionally without requiring required fields (the
+/// back side of a "more information" back shows the front's values).
+fn check_values_opts(
+    state: &State,
+    ty: &CardTypeData,
+    input: &Map<String, Value>,
+    apply_defaults: bool,
+    require: bool,
+) -> Result<Map<String, Value>, Vec<String>> {
     let mut values = Map::new();
     let mut problems = vec![];
     for key in input.keys() {
         if key != CARD_VISUALS_KEY
             && key != CARD_LEADER_KEY
+            && key != CARD_BACK_KEY
             && !ty.fields.iter().any(|f| &f.id == key)
         {
             problems.push(format!("\"{key}\" is not a field of this card type"));
@@ -652,6 +666,14 @@ pub fn check_values(
             Err(e) => problems.push(e),
         }
     }
+    if let Some(v) = input.get(CARD_BACK_KEY).filter(|v| !v.is_null()) {
+        match check_back(state, ty, v) {
+            Ok(b) => {
+                values.insert(CARD_BACK_KEY.into(), b);
+            }
+            Err(mut p) => problems.append(&mut p),
+        }
+    }
     for f in &ty.fields {
         let mut v = input.get(&f.id).cloned().filter(|v| !v.is_null());
         if v.is_none() && apply_defaults {
@@ -672,12 +694,84 @@ pub fn check_values(
                 }
                 values.insert(f.id.clone(), v);
             }
-            None if f.required => problems.push(format!("{} is required", f.label)),
+            None if f.required && require => problems.push(format!("{} is required", f.label)),
             None => {}
         }
     }
     if problems.is_empty() {
         Ok(values)
+    } else {
+        Err(problems)
+    }
+}
+
+/// Pin the back side to the latest published version of its template when
+/// the template changes (or the back is new), like the front.
+fn pin_back_template(
+    tx: &Transaction<'_>,
+    state: &State,
+    card_type_id: &str,
+    existing: Option<&Card>,
+    values: &mut Map<String, Value>,
+) -> CoreResult<()> {
+    let Some(mut b) = values
+        .get(CARD_BACK_KEY)
+        .and_then(|v| serde_json::from_value::<super::back::CardBack>(v.clone()).ok())
+    else {
+        return Ok(());
+    };
+    let lookup = |id: &str| state.card_type(id).cloned();
+    let effective = super::back::effective_template(&b, card_type_id, lookup);
+    let before = existing.and_then(|c| {
+        let ob = c
+            .values
+            .get(CARD_BACK_KEY)
+            .and_then(|v| serde_json::from_value::<super::back::CardBack>(v.clone()).ok())?;
+        super::back::effective_template(&ob, &c.card_type_id, lookup)
+            .map(|t| (t, ob.template_version))
+    });
+    b.template_version = match (&effective, before) {
+        (None, _) => None,
+        (Some(t), Some((bt, _))) if &bt == t && b.template_version.is_some() => b.template_version,
+        (Some(t), Some((bt, Some(v)))) if &bt == t => Some(v),
+        (Some(t), _) => super::templates::latest_version(tx, t)?,
+    };
+    values.insert(CARD_BACK_KEY.into(), serde_json::to_value(b).unwrap_or_default());
+    Ok(())
+}
+
+/// Check a back side against the front's card type `front` (and its own
+/// card type for an other side). Returns the cleaned back side.
+fn check_back(state: &State, front: &CardTypeData, v: &Value) -> Result<Value, Vec<String>> {
+    let mut b = super::back::parse(v).map_err(|e| vec![e])?;
+    let mut problems = vec![];
+    let back_ty = match (b.mode, &b.card_type_id) {
+        (BackMode::Face, Some(t)) => match state.card_type(t) {
+            Some(ty) => ty,
+            None => return Err(vec!["back side: choose a card type that exists".into()]),
+        },
+        _ => front,
+    };
+    if let Some(t) = &b.template_id {
+        if !state.exists(SetupKind::Template, t) {
+            problems.push("back side: choose a template that exists".into());
+        }
+    }
+    match check_layout(&b.layout) {
+        Ok(l) => b.layout = l,
+        Err(CoreError::Validation(e)) => problems.push(format!("back side: {e}")),
+        Err(e) => problems.push(format!("back side: {e}")),
+    }
+    // Values for fields the back's type does not have (after the front's
+    // type changed) are dropped rather than blocking the save.
+    b.values.retain(|k, _| back_ty.fields.iter().any(|f| &f.id == k));
+    let require = b.mode == BackMode::Face;
+    match check_values_opts(state, back_ty, &b.values, false, require) {
+        Ok(vals) => b.values = vals,
+        Err(p) => problems.extend(p.into_iter().map(|e| format!("Back side: {e}"))),
+    }
+    if problems.is_empty() {
+        Ok(serde_json::to_value(b).unwrap_or_default())
     } else {
         Err(problems)
     }
@@ -867,7 +961,11 @@ fn save_inner(
         for (k, v) in &old.values {
             let carried = values.get(k).is_some_and(|nv| nv == v);
             // Visual effect settings belong to the card, not to a field.
-            if carried || k == CARD_VISUALS_KEY || k == CARD_LEADER_KEY || is_empty_value(Some(v)) {
+            if carried
+                || k == CARD_VISUALS_KEY
+                || k == CARD_LEADER_KEY
+                || k == CARD_BACK_KEY
+                || is_empty_value(Some(v)) {
                 continue;
             }
             let label = old_ty
@@ -923,6 +1021,8 @@ fn save_inner(
         }
         (Some(t), _) => super::templates::latest_version(tx, t)?,
     };
+    let mut values = values;
+    pin_back_template(tx, state, &input.card_type_id, existing.as_ref(), &mut values)?;
     let layout = match &input.layout {
         Some(l) => check_layout(l)?,
         None => existing

@@ -57,6 +57,10 @@ A game without phases has one unnamed phase called "Turn".
 
 **Words for card states.** `rules.terms` (`tapped`, `untapped`, `faceDown`, `faceUp`, each up to 24 characters) are the game's own names for the states. The log then says "Fireball is now Exhausted." instead of "Fireball was tapped.", the view carries `terms`, and the test bench and table use the words on card badges. Empty words keep the defaults.
 
+## Double-sided cards
+
+`GameDef` adds the back side of every card whose back is an other side as a card of its own (`<id>#back`, built by `setup::back::back_card`), and `stays_flipped` lists the cards whose back side stays flipped on zone changes. Flipping (`CardStateKind::Flipped`, through `cardforge.flip` or `SetCardState`) swaps the instance's `card_id` between the two and emits `CardStateChanged { state: flipped, value: to_back }` with the side it flipped from. Moving zones turns it front up after `copied_from` is restored. The views give hidden cards no back data, and the table never draws a back side in a hidden zone. No rule changed for existing games, so `ENGINE_RULES_VERSION` stays as it was. See [mechanics.md](mechanics.md#flipping-double-sided-cards).
+
 ## Responding
 
 With **Rules > Responding** on (`turn.responses.enabled`), players can answer each other's actions. Off is the default, and then nothing below happens: the stack resolves on its own, exactly as before. Code: `engine/priority.rs`; tests: `tests/responses.rs`.

@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { api, assetUrl, errorMessage } from "../api/client";
 import { CardFace } from "../render/CardFace";
+import { backOf, backSideCard } from "../render/back";
 import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, GenBatch, SetupItem, SetupSnapshot } from "../api/types";
 import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/modals";
 import { Notice, PageHeader } from "../components/ui";
@@ -60,6 +61,8 @@ export function Cards() {
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<View>(() => (localStorage.getItem("cards-view") as View) || "list");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** Grid tiles turned over to show their back side. */
+  const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | null>(null);
@@ -359,12 +362,14 @@ export function Cards() {
                 const imageField = t?.data.fields.find((f) => f.kind === "image");
                 const image = imageField ? (c.values[imageField.id] as string | undefined) : undefined;
                 const hasImage = !!image && assets.some((a) => a.id === image);
+                const back = flippedTiles.has(c.id) ? backSideCard(c, snap) : null;
+                const twoSided = !!backOf(c.values);
                 return (
                   <li key={c.id} className={`card-tile${selected.has(c.id) ? " selected" : ""}`}>
                     <input type="checkbox" className="tile-check" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
                     <button className="tile-body" onClick={() => navigate(`/cards/${c.id}`)}>
                       <CardFace
-                        card={c}
+                        card={back ?? c}
                         snap={snap}
                         className="tile-face"
                         fallback={
@@ -380,6 +385,23 @@ export function Cards() {
                       </small>
                       <small>{fieldValue(c, "cost", t, snap)}</small>
                     </button>
+                    {twoSided && (
+                      <button
+                        type="button"
+                        className="tile-flip badge"
+                        aria-pressed={!!back}
+                        aria-label={back ? `Show the front of ${c.name}` : `Show the back side of ${c.name}`}
+                        title="This card has a back side: turn it over"
+                        onClick={() => setFlippedTiles((s) => {
+                          const next = new Set(s);
+                          if (next.has(c.id)) next.delete(c.id);
+                          else next.add(c.id);
+                          return next;
+                        })}
+                      >
+                        {back ? "Back" : "2 sides"}
+                      </button>
+                    )}
                   </li>
                 );
               })}

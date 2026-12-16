@@ -40,6 +40,9 @@ pub struct GameDef {
     /// Card id -> what the card sets for its player while it leads a deck.
     /// Empty unless the leader rule lets leaders set player stats.
     pub leader_stats: HashMap<String, crate::setup::leader::LeaderStats>,
+    /// Front card ids of double-sided cards whose back side stays flipped
+    /// when the card changes zone.
+    pub stays_flipped: std::collections::HashSet<String>,
 }
 
 impl GameDef {
@@ -74,8 +77,27 @@ impl GameDef {
             .iter()
             .map(|(i, d)| (i.id.clone(), (i.name.clone(), d.clone())))
             .collect();
-        let mut card_abilities = HashMap::new();
+        // Every card, plus the back side of each card whose back is an other
+        // side, as a card of its own (`<id>#back`) that a flipped card is.
+        let mut all_cards: Vec<Card> = vec![];
+        let mut stays_flipped = std::collections::HashSet::new();
         for c in s.cards.iter().filter(|c| c.deleted_at.is_none()) {
+            all_cards.push(c.clone());
+            let face = crate::setup::back::of_values(&c.values)
+                .filter(|b| b.mode == crate::setup::back::BackMode::Face);
+            if let Some(b) = face {
+                if let Some(back) =
+                    crate::setup::back::back_card(c, |id| s.card_type(id).cloned())
+                {
+                    if b.stays_flipped {
+                        stays_flipped.insert(c.id.clone());
+                    }
+                    all_cards.push(back);
+                }
+            }
+        }
+        let mut card_abilities = HashMap::new();
+        for c in &all_cards {
             let Some((_, t)) = card_types.get(&c.card_type_id) else {
                 continue;
             };
@@ -117,12 +139,8 @@ impl GameDef {
             card_abilities,
             scripts: HashMap::new(),
             card_types,
-            cards: s
-                .cards
-                .iter()
-                .filter(|c| c.deleted_at.is_none())
-                .map(|c| (c.id.clone(), c.clone()))
-                .collect(),
+            cards: all_cards.into_iter().map(|c| (c.id.clone(), c)).collect(),
+            stays_flipped,
             resources: s
                 .resources
                 .iter()
@@ -242,6 +260,11 @@ impl GameDef {
         self.zone(id)
             .map(|z| z.name.clone())
             .unwrap_or_else(|| id.to_string())
+    }
+
+    /// Whether the card `front_id`'s back side stays flipped on zone changes.
+    pub fn stays_flipped(&self, front_id: &str) -> bool {
+        self.stays_flipped.contains(front_id)
     }
 
     pub fn card_name(&self, id: &str) -> String {

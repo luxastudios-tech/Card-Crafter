@@ -25,6 +25,21 @@ Save, Save and add another, and Duplicate stay at the side on every tab.
 - **Save and add another** keeps the type and opens a fresh form.
 - **Duplicate** makes a copy named "Name (copy)", then "(copy 2)" and so on.
 
+### Back sides (double-sided cards)
+
+Any card can have a **back side**: a second face with its own template and its own values. It is off by default; tick **This card has a back side** under the card preview to turn it on. A **Front | Back** switch then turns the preview over, and every preview control (template, version update, Adjust this card, Save as PNG) works on the side shown. The back is filled in under **Back side** in Card configuration:
+
+- **The back side is**: **More information about this card** (default) or **Its other side**.
+  - *More information* is for long rules text, leaders' rules and reference text. It uses the front's card type, empty fields show the front's value, and it never changes how the card plays. Abilities, summoning requirements and X are not offered on it.
+  - *Its other side* is a card of its own that the card becomes when an effect flips it (see [mechanics.md](mechanics.md#flipping-double-sided-cards)): its own name, values, keywords and abilities, optionally its own **card type** (a Unit that flips into a Land). Picking it copies the front's values as a starting point. Its required fields are required. **Stays flipped when it moves to another zone** keeps it flipped when it changes zone.
+- **Name on the back**: empty uses the front's name.
+- **On small cards, show**: **The back side** (default) or **The game's card back until enlarged**: small cards whose back side faces up (a flipped card on the table) then draw the game-wide card back image, and pointing at the card shows both sides.
+- **Template**: picked in the preview's Template dropdown while the Back side is shown. **Back default** is the card type's **Default back template** (Game setup), else the template a card of the back's type uses.
+
+Unticking the box keeps the back's work (`enabled: false`), so ticking it again brings it back. The Overview tab names the back side, and the library grid marks two-sided cards with a **2 sides** badge that turns the tile over.
+
+The game-wide **Card back** (Rules > Table) is a different thing: the image drawn for cards a player may not see.
+
 ### Changing a card's type
 
 Values are never lost when a card changes type:
@@ -36,6 +51,7 @@ Values are never lost when a card changes type:
 - A card holds at most 200 parked values.
 - The card's visual effect settings (Effects tab) always stay with the card.
 - The card's leader stats (games whose leader rule lets leaders set player stats; see [decks.md](decks.md#leader-stats)) always stay with the card.
+- The back side always stays with the card. Values of a "more information" back for fields the new type does not have are dropped when the card is saved.
 
 ## The card library
 
@@ -73,11 +89,11 @@ Pick one field and an action: **set** a value, **clear** it, or for list fields 
 }
 ```
 
-Cards also carry `templateId` (null when following the type default) and `layout` (per-card adjustments). A template missing in the target project falls back to the type default with a warning. The `names` table lets another project match references by name when the ids differ (for example cards shared between two games built from the same rule set).
+Cards also carry `templateId` (null when following the type default) and `layout` (per-card adjustments). A back side travels in `values` under `$back`; its card type, template and values are matched by name like the front's, and anything the target project lacks is left out with a warning. A template missing in the target project falls back to the type default with a warning. The `names` table lets another project match references by name when the ids differ (for example cards shared between two games built from the same rule set).
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader` and `$back` (JSON) when a card has them. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Importing
 
@@ -90,4 +106,4 @@ References are matched by id, then by name (case-insensitive) through the file's
 
 ## Where the data is
 
-`cards` table in the project database: `data` holds field values, `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).
+`cards` table in the project database: `data` holds field values (and the reserved keys `$visuals`, `$leader` and `$back`, the back side: `mode`, `cardTypeId`, `name`, `templateId`, `templateVersion`, `layout`, `values`, `smallView`, `staysFlipped`, `enabled`; code in `setup/back.rs`), `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).

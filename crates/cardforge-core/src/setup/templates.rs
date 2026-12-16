@@ -136,23 +136,53 @@ pub fn get_version(db: &Database, template_id: &str, version: u32) -> CoreResult
     .ok_or_else(|| CoreError::NotFound(format!("version {version} of template {template_id}")))
 }
 
-/// Card id -> the version of `template_id` it is drawn with, for every card
-/// outside the trash whose template is `template_id`.
+/// One drawn side of a card outside the trash: the front (id = card id) or
+/// the back side (id = `<card id>#back`, name ending "(back)").
+struct Side {
+    id: String,
+    name: String,
+    template: Option<String>,
+    version: Option<u32>,
+    layout_keys: Vec<String>,
+}
+
+fn sides(state: &State) -> Vec<Side> {
+    let mut out = vec![];
+    for c in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
+        out.push(Side {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            template: cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()),
+            version: c.template_version,
+            layout_keys: c.layout.keys().cloned().collect(),
+        });
+        if let Some(b) = super::back::of_values(&c.values) {
+            out.push(Side {
+                id: super::back::back_id(&c.id),
+                name: format!("{} (back)", c.name),
+                template: super::back::effective_template(&b, &c.card_type_id, |id| {
+                    state.card_type(id).cloned()
+                }),
+                version: b.template_version,
+                layout_keys: b.layout.keys().cloned().collect(),
+            });
+        }
+    }
+    out
+}
+
+/// Side id -> the version of `template_id` it is drawn with, for every card
+/// side outside the trash whose template is `template_id`.
 fn pinned_versions(
     state: &State,
     conn: &Connection,
     template_id: &str,
 ) -> CoreResult<HashMap<String, u32>> {
     let latest = latest_version(conn, template_id)?.unwrap_or(0);
-    Ok(state
-        .cards
-        .iter()
-        .filter(|c| c.deleted_at.is_none())
-        .filter(|c| {
-            cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()).as_deref()
-                == Some(template_id)
-        })
-        .map(|c| (c.id.clone(), c.template_version.unwrap_or(latest)))
+    Ok(sides(state)
+        .into_iter()
+        .filter(|s| s.template.as_deref() == Some(template_id))
+        .map(|s| (s.id, s.version.unwrap_or(latest)))
         .collect())
 }
 
@@ -202,11 +232,8 @@ pub(crate) fn versions_in_use(
             wanted.insert((item.id.clone(), v));
         }
     }
-    for c in state.cards.iter().filter(|c| c.deleted_at.is_none()) {
-        if let (Some(t), Some(v)) = (
-            cards::effective_template(state, &c.card_type_id, c.template_id.as_deref()),
-            c.template_version,
-        ) {
+    for s in sides(state) {
+        if let (Some(t), Some(v)) = (s.template, s.version) {
             wanted.insert((t, v));
         }
     }
@@ -283,7 +310,7 @@ fn preview_inner(
         cards: vec![],
         up_to_date: 0,
     };
-    for c in state.cards.iter().filter(|c| pins.contains_key(&c.id)) {
+    for c in sides(state).into_iter().filter(|s| pins.contains_key(&s.id)) {
         let from = pins[&c.id];
         if from == version {
             out.up_to_date += 1;
@@ -294,10 +321,9 @@ fn preview_inner(
             name: c.name.clone(),
             from_version: from,
             unused_adjustments: c
-                .layout
-                .keys()
+                .layout_keys
+                .into_iter()
                 .filter(|k| !ids.contains(k.as_str()))
-                .cloned()
                 .collect(),
         });
     }
@@ -330,10 +356,31 @@ pub fn apply_version(
         };
         let now = now_iso();
         for id in &ids {
-            tx.execute(
-                "UPDATE cards SET template_version = ?2, updated_at = ?3 WHERE id = ?1",
-                params![id, version as i64, now],
-            )?;
+            match super::back::front_of(id) {
+                // A back side's pin lives in the card's `$back` value.
+                Some(front) => {
+                    let Some(c) = state.cards.iter().find(|c| c.id == front) else {
+                        continue;
+                    };
+                    let mut values = c.values.clone();
+                    if let Some(b) = values
+                        .get_mut(super::back::CARD_BACK_KEY)
+                        .and_then(|v| v.as_object_mut())
+                    {
+                        b.insert("templateVersion".into(), serde_json::json!(version));
+                    }
+                    tx.execute(
+                        "UPDATE cards SET data = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![front, serde_json::Value::Object(values).to_string(), now],
+                    )?;
+                }
+                None => {
+                    tx.execute(
+                        "UPDATE cards SET template_version = ?2, updated_at = ?3 WHERE id = ?1",
+                        params![id, version as i64, now],
+                    )?;
+                }
+            }
         }
         Database::audit(
             tx,

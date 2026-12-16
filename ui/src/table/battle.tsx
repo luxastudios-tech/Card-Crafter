@@ -120,22 +120,44 @@ export function zoomPlacement(card: Rect, w: number, h: number, view: { width: n
   return { left: clampX(card.left - gap - w), top: cy };
 }
 
-/** The enlarged card, drawn above everything with the same card renderer. */
-export function ZoomPreview({ rect, card, snap, size, name }: { rect: Rect; card: Card; snap: SetupSnapshot; size: number; name: string }) {
+/**
+ * The enlarged card, drawn above everything with the same card renderer. A
+ * double-sided card shows both sides, the side that is up first (`other` is
+ * the side facing down), so anyone who can see the card can plan around it.
+ */
+export function ZoomPreview({ rect, card, other, snap, size, name }: { rect: Rect; card: Card; other?: Card | null; snap: SetupSnapshot; size: number; name: string }) {
   if (typeof document === "undefined") return null;
   const t = templateForCard(card, snap)?.data;
   const aspect = t && t.width > 0 && t.height > 0 ? t.width / t.height : 5 / 7;
   const view = { width: window.innerWidth || 1280, height: window.innerHeight || 800 };
+  const faces = other ? 2 : 1;
+  const gap = other ? 8 : 0;
   let h = (Math.min(95, Math.max(20, size)) / 100) * view.height;
   let w = h * aspect;
-  if (w > view.width - 16) {
-    w = view.width - 16;
+  if (w * faces + gap > view.width - 16) {
+    w = (view.width - 16 - gap) / faces;
     h = w / aspect;
   }
-  const at = zoomPlacement(rect, w, h, view);
+  const at = zoomPlacement(rect, w * faces + gap, h, view);
   return createPortal(
-    <div className="table-zoom" role="img" aria-label={`Enlarged ${name}`} style={{ left: at.left, top: at.top, width: w, height: h }}>
-      <CardFace card={card} snap={snap} fallback={<span className="table-card-text">{name}</span>} />
+    <div
+      className={`table-zoom${other ? " two-sided" : ""}`}
+      role="img"
+      aria-label={other ? `Enlarged ${name}, both sides` : `Enlarged ${name}`}
+      style={{ left: at.left, top: at.top, width: w * faces + gap, height: h }}
+    >
+      {other ? (
+        <>
+          <div className="table-zoom-side" style={{ width: w, height: h }}>
+            <CardFace card={card} snap={snap} fallback={<span className="table-card-text">{name}</span>} />
+          </div>
+          <div className="table-zoom-side other" style={{ width: w, height: h }} aria-label={`Other side: ${other.name}`}>
+            <CardFace card={other} snap={snap} fallback={<span className="table-card-text">{other.name}</span>} />
+          </div>
+        </>
+      ) : (
+        <CardFace card={card} snap={snap} fallback={<span className="table-card-text">{name}</span>} />
+      )}
     </div>,
     document.body,
   );

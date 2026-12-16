@@ -442,6 +442,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Item(SetupKind::Template, t.clone()),
             });
         }
+        if let Some(t) = &d.back_template_id {
+            out.push(Ref {
+                from: usage("cardType", &i.id, &i.name, "default back template", true),
+                target: Target::Item(SetupKind::Template, t.clone()),
+            });
+        }
         // A type's own abilities naming the type itself (Units attacking
         // Units) do not stop it from being deleted.
         let mut own = vec![];
@@ -897,43 +903,53 @@ pub fn collect(s: &State) -> Vec<Ref> {
             }
         }
         if let Some(t) = s.card_type(&c.card_type_id) {
-            for f in &t.fields {
-                if let Some(v) = c.values.get(&f.id) {
-                    for target in field_value_targets(f, v) {
-                        out.push(Ref {
-                            from: usage(
-                                "card",
-                                &c.id,
-                                &c.name,
-                                format!("field {}{trash}", f.label),
-                                true,
-                            ),
-                            target,
-                        });
-                    }
-                    if f.kind == FieldKind::Abilities {
-                        if let Ok(list) = serde_json::from_value::<Vec<Ability>>(v.clone()) {
-                            let label = f.label.clone();
-                            abilities_refs(
-                                &list,
-                                &|detail| {
-                                    usage(
-                                        "card",
-                                        &c.id,
-                                        &c.name,
-                                        format!("{label}: {detail}{trash}"),
-                                        true,
-                                    )
-                                },
-                                &mut out,
-                            );
-                        }
-                    }
-                }
+            card_value_refs(t, &c.values, &|d| usage("card", &c.id, &c.name, format!("{d}{trash}"), true), &mut out);
+        }
+        if let Some(b) = super::back::of_values(&c.values) {
+            let back_usage = |d: String| usage("card", &c.id, &c.name, format!("back side {d}{trash}"), true);
+            if let Some(t) = &b.card_type_id {
+                out.push(Ref {
+                    from: back_usage("card type".into()),
+                    target: Target::Item(SetupKind::CardType, t.clone()),
+                });
+            }
+            if let Some(t) = &b.template_id {
+                out.push(Ref {
+                    from: back_usage("template".into()),
+                    target: Target::Item(SetupKind::Template, t.clone()),
+                });
+            }
+            if let Some(t) = s.card_type(b.type_id(&c.card_type_id)) {
+                card_value_refs(t, &b.values, &back_usage, &mut out);
             }
         }
     }
     out
+}
+
+/// References from a card's field values (of card type `t`).
+fn card_value_refs(
+    t: &CardTypeData,
+    values: &serde_json::Map<String, serde_json::Value>,
+    from: &dyn Fn(String) -> Usage,
+    out: &mut Vec<Ref>,
+) {
+    for f in &t.fields {
+        if let Some(v) = values.get(&f.id) {
+            for target in field_value_targets(f, v) {
+                out.push(Ref {
+                    from: from(format!("field {}", f.label)),
+                    target,
+                });
+            }
+            if f.kind == FieldKind::Abilities {
+                if let Ok(list) = serde_json::from_value::<Vec<Ability>>(v.clone()) {
+                    let label = f.label.clone();
+                    abilities_refs(&list, &|detail| from(format!("{label}: {detail}")), out);
+                }
+            }
+        }
+    }
 }
 
 /// Every usage of `target`, one entry per (source, detail).

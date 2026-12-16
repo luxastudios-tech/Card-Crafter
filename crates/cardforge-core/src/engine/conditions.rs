@@ -139,6 +139,8 @@ impl Eval<'_> {
             })
             && f.tapped.is_none_or(|t| inst.tapped == t)
             && f.face_down.is_none_or(|d| inst.face_down == d)
+            && f.flipped
+                .is_none_or(|d| crate::setup::back::front_of(&inst.card_id).is_some() == d)
             && f.top.is_none_or(|n| {
                 zone.cards
                     .iter()
@@ -761,6 +763,8 @@ impl Eval<'_> {
                     (CardStateKind::Tapped, false) => "untapped",
                     (CardStateKind::FaceDown, true) => "face down",
                     (CardStateKind::FaceDown, false) => "face up",
+                    (CardStateKind::Flipped, true) => "showing its back side",
+                    (CardStateKind::Flipped, false) => "showing its front",
                 };
                 format!("{} to be {word}", subj(subject))
             }
@@ -798,5 +802,6 @@ pub(crate) fn card_state(i: &CardInstance, state: CardStateKind) -> bool {
     match state {
         CardStateKind::Tapped => i.tapped,
         CardStateKind::FaceDown => i.face_down,
+        CardStateKind::Flipped => crate::setup::back::front_of(&i.card_id).is_some(),
     }
 }

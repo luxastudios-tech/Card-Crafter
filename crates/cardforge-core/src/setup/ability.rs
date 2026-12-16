@@ -168,6 +168,14 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A double-sided card flips (by default: this card), to either side or
+    /// only to its back side (`toBack: true`) or its front (`false`).
+    Flipped {
+        #[serde(default)]
+        source: SourceFilter,
+        #[serde(default, rename = "toBack", skip_serializing_if = "Option::is_none")]
+        to_back: Option<bool>,
+    },
     TurnStarts {
         #[serde(default)]
         whose: Owner,
@@ -266,6 +274,7 @@ impl Trigger {
             | Trigger::Drawn { source }
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
+            | Trigger::Flipped { source, .. }
             | Trigger::ValueChanged { source, .. }
             | Trigger::CounterChanged { source, .. }
             | Trigger::DealsDamage { source, .. }
@@ -350,6 +359,9 @@ pub struct CardFilter {
     /// Only face-down (true) or face-up (false) cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub face_down: Option<bool>,
+    /// Only cards showing their back side (true) or their front (false).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flipped: Option<bool>,
     /// "Only if": a condition each matching card must also meet. Inside it,
     /// `candidate` names the card being considered, and `this` the
     /// ability's card, so a filter can compare the two (an attacker without
