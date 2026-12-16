@@ -690,8 +690,10 @@ function tidyLeader(l: LeaderRule): LeaderRule {
   else delete out.eligible;
   if (!out.startZone) delete out.startZone;
   if (!out.startZone) delete out.playableFromStart;
+  if (!out.startZone) delete out.stays;
+  if (out.stays) delete out.playableFromStart;
   if (!out.alwaysAllowedElements?.length) delete out.alwaysAllowedElements;
-  for (const k of ["countsTowardSize", "playableFromStart", "matchElements", "onlyElementCosts", "leaderStats"] as const) if (!out[k]) delete out[k];
+  for (const k of ["countsTowardSize", "playableFromStart", "stays", "matchElements", "onlyElementCosts", "leaderStats"] as const) if (!out[k]) delete out[k];
   if (!out.matchElements) {
     delete out.onlyElementCosts;
     delete out.alwaysAllowedElements;
@@ -745,9 +747,11 @@ function LeaderEditor({ rules, snap, disabled, onChange }: { rules: GameRules; s
             </label>
           </div>
           <div className="row wrap">
-            {!!l.startZone && <Check label={`Can be played from there`} checked={!!l.playableFromStart} disabled={disabled} onChange={(v) => set({ playableFromStart: v })} />}
+            {!!l.startZone && !l.stays && <Check label={`Can be played from there`} checked={!!l.playableFromStart} disabled={disabled} onChange={(v) => set({ playableFromStart: v })} />}
+            {!!l.startZone && <Check label={`Never leaves that zone`} checked={!!l.stays} disabled={disabled} onChange={(v) => set({ stays: v, playableFromStart: v ? false : l.playableFromStart })} />}
             <Check label="Counts toward the deck size" checked={!!l.countsTowardSize} disabled={disabled} onChange={(v) => set({ countsTowardSize: v })} />
           </div>
+          {l.stays && <p className="muted small indent">Effects can't move the {label} out of it, and it can't be played. Its triggered abilities about other cards work there when they say “Works while this card is in” that zone.</p>}
           <Check label={`Leaders can set player stats`} checked={!!l.leaderStats} disabled={disabled} onChange={(v) => set({ leaderStats: v })} />
           <p className="muted small indent">
             {l.leaderStats
@@ -808,52 +812,59 @@ const FILTER_KINDS: { key: keyof DeckCardFilter; label: string }[] = [
  * leader card's own deck rules. */
 export function DeckRuleList({ rules: custom, snap, disabled, onChange }: { rules: DeckRule[]; snap: SetupSnapshot; disabled?: boolean; onChange: (r: DeckRule[]) => void }) {
   const setRule = (i: number, r: DeckRule) => onChange(custom.map((x, j) => (j === i ? r : x)));
-  const options = (key: keyof DeckCardFilter) =>
-    key === "cardTypeId" ? snap.cardTypes : key === "elementId" ? snap.elements : key === "keywordId" ? snap.keywords : key === "rarityId" ? snap.rarities : [];
   return (
     <>
       {custom.map((r, i) => {
-        const kind = FILTER_KINDS.find((k) => r.filter[k.key] !== undefined && r.filter[k.key] !== null)?.key ?? "cardTypeId";
-        const value = r.filter[kind] ?? "";
+        const ors = r.orFilters ?? [];
+        const setOrs = (list: DeckCardFilter[]) => {
+          const next: DeckRule = { ...r, orFilters: list };
+          if (!list.length) delete next.orFilters;
+          setRule(i, next);
+        };
         return (
-          <div className="row wrap" key={i} data-testid="deck-rule">
-            <label>
-              Name
-              <input value={r.name} maxLength={60} disabled={disabled} placeholder="e.g. Spells" onChange={(e) => setRule(i, { ...r, name: e.target.value })} />
-            </label>
-            <label>
-              Counts cards by
-              <select value={kind} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { [e.target.value]: "" } })}>
-                {FILTER_KINDS.map((k) => (
-                  <option key={k.key} value={k.key}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {kind === "tag" ? (
+          <div className="stack deck-rule" key={i} data-testid="deck-rule">
+            <div className="row wrap">
               <label>
-                Tag
-                <input value={value} maxLength={40} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { tag: e.target.value } })} />
+                Name
+                <input value={r.name} maxLength={60} disabled={disabled} placeholder="e.g. Spells" onChange={(e) => setRule(i, { ...r, name: e.target.value })} />
               </label>
-            ) : (
-              <label>
-                {FILTER_KINDS.find((k) => k.key === kind)?.label}
-                <select value={value} disabled={disabled} onChange={(e) => setRule(i, { ...r, filter: { [kind]: e.target.value } })}>
-                  <option value="">Choose…</option>
-                  {options(kind).map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <NumberInput label="At least" value={r.min ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, min: v })} />
-            <NumberInput label="At most" value={r.max ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, max: v })} />
-            <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(custom.filter((_, j) => j !== i))}>
-              Remove
-            </button>
+              <FilterPick label="Counts cards by" filter={r.filter} snap={snap} disabled={disabled} onChange={(filter) => setRule(i, { ...r, filter })} />
+              {!r.everyCard && (
+                <>
+                  <NumberInput label="At least" value={r.min ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, min: v })} />
+                  <NumberInput label="At most" value={r.max ?? null} allowEmpty min={0} disabled={disabled} onChange={(v) => setRule(i, { ...r, max: v })} />
+                </>
+              )}
+              <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(custom.filter((_, j) => j !== i))}>
+                Remove
+              </button>
+            </div>
+            {ors.map((f, k) => (
+              <div className="row wrap indent" key={k} data-testid="deck-rule-or">
+                <FilterPick label="or by" filter={f} snap={snap} disabled={disabled} onChange={(nf) => setOrs(ors.map((x, j) => (j === k ? nf : x)))} />
+                <button type="button" className="link danger-text" disabled={disabled} onClick={() => setOrs(ors.filter((_, j) => j !== k))}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="row wrap indent">
+              <button type="button" className="link" disabled={disabled || ors.length >= 9} onClick={() => setOrs([...ors, { cardTypeId: "" }])}>
+                + Or another kind of card
+              </button>
+              <Check
+                label="Every card must be one of these"
+                checked={!!r.everyCard}
+                disabled={disabled}
+                onChange={(on) => {
+                  const next: DeckRule = { ...r, everyCard: on || undefined };
+                  if (on) {
+                    next.min = null;
+                    next.max = null;
+                  }
+                  setRule(i, next);
+                }}
+              />
+            </div>
           </div>
         );
       })}
@@ -866,6 +877,46 @@ export function DeckRuleList({ rules: custom, snap, disabled, onChange }: { rule
           Add deck rule
         </button>
       </div>
+    </>
+  );
+}
+
+/** One kind of card a deck rule counts: a card type, element, keyword, rarity or tag. */
+function FilterPick({ label, filter, snap, disabled, onChange }: { label: string; filter: DeckCardFilter; snap: SetupSnapshot; disabled?: boolean; onChange: (f: DeckCardFilter) => void }) {
+  const options = (key: keyof DeckCardFilter) =>
+    key === "cardTypeId" ? snap.cardTypes : key === "elementId" ? snap.elements : key === "keywordId" ? snap.keywords : key === "rarityId" ? snap.rarities : [];
+  const kind = FILTER_KINDS.find((k) => filter[k.key] !== undefined && filter[k.key] !== null)?.key ?? "cardTypeId";
+  const value = filter[kind] ?? "";
+  return (
+    <>
+      <label>
+        {label}
+        <select value={kind} disabled={disabled} onChange={(e) => onChange({ [e.target.value]: "" })}>
+          {FILTER_KINDS.map((k) => (
+            <option key={k.key} value={k.key}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kind === "tag" ? (
+        <label>
+          Tag
+          <input value={value} maxLength={40} disabled={disabled} onChange={(e) => onChange({ tag: e.target.value })} />
+        </label>
+      ) : (
+        <label>
+          {FILTER_KINDS.find((k) => k.key === kind)?.label}
+          <select value={value} disabled={disabled} onChange={(e) => onChange({ [kind]: e.target.value })}>
+            <option value="">Choose…</option>
+            {options(kind).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </>
   );
 }

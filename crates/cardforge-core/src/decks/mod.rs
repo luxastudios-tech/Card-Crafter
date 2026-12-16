@@ -1186,13 +1186,39 @@ fn check_with(
         .unwrap_or_default();
     let mut counts = vec![];
     for r in rules.custom.iter().chain(&leader_rules) {
-        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> =
-            live.iter().filter(|(_, f)| matches(f, &r.filter)).collect();
+        let hits: Vec<&(&DeckEntry, CardFacts<'_>)> = live
+            .iter()
+            .filter(|(_, f)| r.filters().any(|x| matches(f, x)))
+            .collect();
         let n: u32 = hits.iter().map(|(e, _)| e.count).sum();
+        if r.every_card {
+            let misses: Vec<&(&DeckEntry, CardFacts<'_>)> = live
+                .iter()
+                .filter(|(_, f)| !r.filters().any(|x| matches(f, x)))
+                .collect();
+            if !misses.is_empty() {
+                let names: Vec<&str> = misses.iter().map(|(_, f)| f.card.name.as_str()).collect();
+                problems.push(DeckProblem {
+                    kind: ProblemKind::Rule,
+                    message: format!(
+                        "{}: every card must be one of these; not {}",
+                        r.name,
+                        names.join(", ")
+                    ),
+                    card_ids: misses.iter().map(|(e, _)| e.card_id.clone()).collect(),
+                });
+            }
+        }
+        // "Every card" shows as needing all of the deck's cards.
+        let all: u32 = live.iter().map(|(e, _)| e.count).sum();
         counts.push(RuleCount {
             name: r.name.clone(),
             count: n,
-            min: r.min,
+            min: if r.every_card {
+                Some(r.min.unwrap_or(0).max(all))
+            } else {
+                r.min
+            },
             max: r.max,
         });
         if let Some(min) = r.min {

@@ -122,6 +122,21 @@ describe("ability builder", () => {
     expect(value[0].text).toBe("When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit.");
   });
 
+  it("watches for tagged cards and works from a chosen zone, such as a leader zone", async () => {
+    const user = userEvent.setup();
+    let value: Ability[] = [];
+    render(<Harness initial={[]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: "Add ability" }));
+    // About this card: works wherever it is, so no zone to pick.
+    expect(screen.queryByLabelText("Works while this card is in")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Which card"), "mine");
+    await user.type(screen.getByLabelText("Tag or subtype"), "Treasure");
+    await user.selectOptions(screen.getByLabelText("Works while this card is in"), "command");
+    expect(value[0].trigger).toEqual({ event: "played", source: { who: "mine", tag: "Treasure" } });
+    expect(value[0].worksIn).toBe("command");
+    expect(screen.getByLabelText("Ability preview")).toHaveTextContent("When one of your Treasure cards is played while this card is in the Leader zone");
+  });
+
   it("shows a summary when closed and warns about effects that are not installed", async () => {
     const user = userEvent.setup();
     const missing: Ability = { id: "m1", trigger: { event: "played", source: { who: "this" } }, steps: [{ do: "effect", effect: "pixxel.gone", params: {} }] };

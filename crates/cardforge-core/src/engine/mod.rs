@@ -602,6 +602,22 @@ pub(crate) fn leader_zone(def: &GameDef) -> String {
         .unwrap_or_else(|| def.hand_zone.clone())
 }
 
+/// Whether `id` is a leader that may not leave the zone it is in: the
+/// leader rule says leaders never leave their starting zone, and it is
+/// there.
+pub(crate) fn leader_locked(def: &GameDef, s: &MatchState, id: InstanceId) -> bool {
+    if !def.rules.deck.leader.as_ref().is_some_and(|l| l.stays) {
+        return false;
+    }
+    if !s.leaders.contains(&Some(id)) {
+        return false;
+    }
+    let zone = leader_zone(def);
+    s.instances
+        .get(&id)
+        .is_some_and(|i| s.zones[i.zone].zone_id == zone)
+}
+
 /// The player's leader, when it is in its starting zone and the leader rule
 /// lets it be played from there.
 pub(crate) fn leader_playable_from_start(
@@ -688,6 +704,7 @@ pub(crate) fn playable_sources(def: &GameDef, s: &MatchState, player: usize) -> 
             if i.controller == player
                 && i.attached_to.is_none()
                 && values::playable_here(i).is_some()
+                && !leader_locked(def, s, *id)
                 && !out.contains(id)
             {
                 out.push(*id);
@@ -892,6 +909,17 @@ impl Runner<'_> {
         };
         let from = inst.zone;
         let mut to = to;
+        if from != to
+            && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
+            && leader_locked(self.def, &self.s, id)
+        {
+            let name = self.public_name(id);
+            self.note(format!(
+                "{name} never leaves the {}.",
+                self.def.zone_name(&self.s.zones[from].zone_id)
+            ));
+            return;
+        }
         if from != to && cause != MoveCause::Play {
             match self.replacement(id, from, to) {
                 Replaced::No => {}

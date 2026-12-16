@@ -74,6 +74,13 @@ impl Runner<'_> {
         if inst.controller != player && !args.by_effect {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
+        if super::leader_locked(self.def, &self.s, id) {
+            return Err(EngineError::Invalid(format!(
+                "{} never leaves the {}",
+                self.def.card_name(&inst.card_id),
+                self.def.zone_name(&self.s.zones[inst.zone].zone_id)
+            )));
+        }
         if args.by_effect {
             // Abilities play cards while they resolve, outside the normal timing.
         } else if let Some(card) = self.def.cards.get(&inst.card_id) {
@@ -421,6 +428,7 @@ impl Runner<'_> {
                     combat: None,
                     text: String::new(),
                     limit: None,
+                    works_in: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),

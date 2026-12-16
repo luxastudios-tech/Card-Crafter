@@ -21,7 +21,6 @@ const MAX_RESOURCES: usize = 50;
 const MAX_STARTING_CARDS: usize = 60;
 const MAX_STARTING_COPIES: u32 = 40;
 const MAX_DECK_RULES: usize = 30;
-const MAX_NAME: usize = 60;
 const MAX_AMOUNT: i64 = 1_000_000_000;
 
 /// What a leader card sets for its player.
@@ -114,8 +113,10 @@ impl LeaderStats {
         }
         for d in self.deck_rules.iter().chain(&self.secondary_deck_rules) {
             let detail = format!("leader deck rule \"{}\"", d.name);
-            for (id, kind) in filter_ids(&d.filter) {
-                out.push((kind, id.to_string(), detail.clone()));
+            for f in d.filters() {
+                for (id, kind) in filter_ids(f) {
+                    out.push((kind, id.to_string(), detail.clone()));
+                }
             }
         }
         out
@@ -218,47 +219,7 @@ fn check(s: &LeaderStats) -> Result<(), String> {
 }
 
 fn deck_rule(d: &DeckRule) -> Result<(), String> {
-    if d.name.trim().is_empty() || d.name.chars().count() > MAX_NAME {
-        return Err(format!(
-            "each leader deck rule needs a name of 1 to {MAX_NAME} characters"
-        ));
-    }
-    if d.min.is_none() && d.max.is_none() {
-        return Err(format!(
-            "leader deck rule \"{}\" needs a minimum or a maximum",
-            d.name
-        ));
-    }
-    if let (Some(a), Some(b)) = (d.min, d.max) {
-        if b < a {
-            return Err(format!(
-                "leader deck rule \"{}\": the maximum is below the minimum",
-                d.name
-            ));
-        }
-    }
-    let f = &d.filter;
-    for id in [&f.card_type_id, &f.element_id, &f.keyword_id, &f.rarity_id]
-        .into_iter()
-        .flatten()
-    {
-        if id.is_empty() {
-            return Err(format!(
-                "leader deck rule \"{}\": choose what it counts",
-                d.name
-            ));
-        }
-        validate::uuid(id).map_err(|_| format!("leader deck rule \"{}\" is not valid", d.name))?;
-    }
-    if let Some(t) = &f.tag {
-        if t.trim().is_empty() || t.chars().count() > 40 {
-            return Err(format!(
-                "leader deck rule \"{}\": a tag needs 1 to 40 characters",
-                d.name
-            ));
-        }
-    }
-    Ok(())
+    validate::deck_rule(d).map_err(|e| e.replacen("deck rule", "leader deck rule", 1))
 }
 
 /// A card's leader stats, when it has any (unchecked read for engine and
