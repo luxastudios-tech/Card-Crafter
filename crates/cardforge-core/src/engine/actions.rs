@@ -121,7 +121,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
                     .filter(|r| r.source == crate::setup::model::XSource::Choose)
                     .map(|r| {
                         let lo = r.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
-                        let hi = r.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+                        let hi = r
+                            .max
+                            .unwrap_or(crate::setup::model::MAX_X)
+                            .clamp(lo, crate::setup::model::MAX_X);
                         let zone = zones[0].clone();
                         let max = largest_x(lo, hi, |v| {
                             let mut c = Command::play(id, Some(zone.clone()));
@@ -162,7 +165,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             if works(def, s, player, &cmd) {
                 let x = h.ability.cost.x.as_ref().map(|xc| {
                     let lo = xc.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
-                    let hi = xc.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+                    let hi = xc
+                        .max
+                        .unwrap_or(crate::setup::model::MAX_X)
+                        .clamp(lo, crate::setup::model::MAX_X);
                     let max = largest_x(lo, hi, |v| {
                         let c = Command::Activate {
                             instance: inst.id,
@@ -191,7 +197,12 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
 /// For a play or an ability use with an X the player picks: the command
 /// with the largest X that works now (the computer opponent pays as much
 /// as it can). Other commands come back unchanged.
-pub(crate) fn with_most_x(def: &GameDef, s: &MatchState, player: usize, mut cmd: Command) -> Command {
+pub(crate) fn with_most_x(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+    mut cmd: Command,
+) -> Command {
     use crate::setup::model::{XSource, MAX_X};
     let range = match &cmd {
         Command::PlayCard { instance, .. } => s

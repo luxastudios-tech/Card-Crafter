@@ -202,7 +202,13 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{} {}", super::card_io::amount_text(n), name(SetupKind::Resource, k)))
+                    .map(|(k, n)| {
+                        format!(
+                            "{} {}",
+                            super::card_io::amount_text(n),
+                            name(SetupKind::Resource, k)
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -211,7 +217,13 @@ fn display(field: &FieldDef, v: &Value, s: &State) -> String {
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{} {}", super::card_io::amount_text(n), element_cost_name(s, k)))
+                    .map(|(k, n)| {
+                        format!(
+                            "{} {}",
+                            super::card_io::amount_text(n),
+                            element_cost_name(s, k)
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             })

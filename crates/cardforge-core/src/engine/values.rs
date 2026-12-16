@@ -369,7 +369,12 @@ pub fn resource_cost_in(def: &GameDef, s: &MatchState, inst: &CardInstance, reso
     resource_cost_with(def, inst, resource, &player_changes(def, s, inst))
 }
 
-fn resource_cost_with(def: &GameDef, inst: &CardInstance, resource: &str, extra: &[ModKind]) -> i64 {
+fn resource_cost_with(
+    def: &GameDef,
+    inst: &CardInstance,
+    resource: &str,
+    extra: &[ModKind],
+) -> i64 {
     let Some(card) = def.cards.get(&inst.card_id) else {
         return 0;
     };
@@ -457,7 +462,10 @@ pub(crate) fn player_changes(def: &GameDef, s: &MatchState, inst: &CardInstance)
     if p.cost_changes.is_empty() {
         return vec![];
     }
-    let ty = def.cards.get(&inst.card_id).map(|c| c.card_type_id.as_str());
+    let ty = def
+        .cards
+        .get(&inst.card_id)
+        .map(|c| c.card_type_id.as_str());
     p.cost_changes
         .iter()
         .filter(|c| c.card_type.as_deref().is_none_or(|t| Some(t) == ty))

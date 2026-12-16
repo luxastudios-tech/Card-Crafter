@@ -194,7 +194,7 @@ fn activate(id: InstanceId, ability: &str) -> Command {
         ability: ability.into(),
         payment: vec![],
         pool_payment: BTreeMap::new(),
-     x: None,
+        x: None,
     }
 }
 

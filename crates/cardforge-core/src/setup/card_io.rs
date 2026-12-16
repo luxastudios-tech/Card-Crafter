@@ -805,9 +805,7 @@ impl Resolver<'_> {
         }
         Ok(Some(match field.kind {
             FieldKind::Text | FieldKind::LongText => Value::String(cell.to_string()),
-            FieldKind::Number if cell.trim().eq_ignore_ascii_case(X_VALUE) => {
-                Value::from(X_VALUE)
-            }
+            FieldKind::Number if cell.trim().eq_ignore_ascii_case(X_VALUE) => Value::from(X_VALUE),
             FieldKind::Number => {
                 let n: f64 = cell
                     .replace(',', ".")
@@ -860,10 +858,9 @@ impl Resolver<'_> {
                 for part in parts(&[';', ',']) {
                     let (num, rest): (String, String) = {
                         let tokens: Vec<&str> = part.split_whitespace().collect();
-                        match tokens
-                            .iter()
-                            .position(|t| t.parse::<i64>().is_ok() || t.eq_ignore_ascii_case(X_VALUE))
-                        {
+                        match tokens.iter().position(|t| {
+                            t.parse::<i64>().is_ok() || t.eq_ignore_ascii_case(X_VALUE)
+                        }) {
                             Some(i) => (
                                 tokens[i].to_string(),
                                 tokens
@@ -1313,5 +1310,7 @@ fn import_tx(
 
 /// A cost amount as text: a number, or X.
 pub(crate) fn amount_text(n: &Value) -> String {
-    n.as_str().map(String::from).unwrap_or_else(|| n.to_string())
+    n.as_str()
+        .map(String::from)
+        .unwrap_or_else(|| n.to_string())
 }

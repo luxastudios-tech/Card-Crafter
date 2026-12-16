@@ -359,6 +359,12 @@ impl AiProfile {
             .collect()
     }
 
+    /// A card's base worth as the computer sees it (its cost and its
+    /// abilities); 1 for a card it knows nothing about.
+    pub fn card_worth(&self, card_id: &str) -> f64 {
+        self.card_base.get(card_id).copied().unwrap_or(1.0)
+    }
+
     /// Read the rules and the decks in the match.
     pub fn study(def: &GameDef, decks: &[Vec<String>]) -> AiProfile {
         let mut summary = vec![];
@@ -548,7 +554,11 @@ impl AiProfile {
                 }
                 cost += c;
             }
-            cost += def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>();
+            cost += def
+                .element_cost(card, 0)
+                .iter()
+                .map(|(_, n)| n)
+                .sum::<i64>();
             let abilities = abilities_worth(def, id);
             if abilities < -0.2 {
                 drawbacks.push(card.name.clone());
@@ -1051,7 +1061,11 @@ pub(crate) fn total_cost(def: &GameDef, card: &crate::setup::model::Card) -> i64
         .iter()
         .map(|r| def.cost_of(card, &r.id, 0))
         .sum::<i64>()
-        + def.element_cost(card, 0).iter().map(|(_, n)| n).sum::<i64>()
+        + def
+            .element_cost(card, 0)
+            .iter()
+            .map(|(_, n)| n)
+            .sum::<i64>()
 }
 
 /// Find damage to a player's resource whose amount is a card stat
@@ -1624,7 +1638,9 @@ impl<'a> Thinker<'a> {
         }
         for inst in s.instances.values().filter(|i| i.controller == p) {
             for h in values::usable_abilities(self.def, inst) {
-                if matches!(h.ability.trigger, Trigger::Activated { .. }) && first(inst, &h.ability.id) {
+                if matches!(h.ability.trigger, Trigger::Activated { .. })
+                    && first(inst, &h.ability.id)
+                {
                     let cmd = Command::Activate {
                         instance: inst.id,
                         ability: h.ability.id.clone(),

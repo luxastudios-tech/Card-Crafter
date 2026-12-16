@@ -769,6 +769,7 @@ export type FrontAction =
   | { type: "play"; mode?: PlayMode; opponent?: string }
   | { type: "decks" }
   | { type: "packs" }
+  | { type: "limited" }
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
@@ -894,6 +895,61 @@ export interface PackRules {
   packs?: CardPack[];
   /** Players earn packs by playing instead of opening them freely. */
   earning?: PackEarning;
+  /** Sealed and draft events made from the packs. */
+  limited?: LimitedRules;
+}
+
+/** Sealed and draft (`rules.packs.limited`). Work whether or not packs unlock cards. */
+export interface LimitedRules {
+  sealed?: { enabled: boolean; packs?: PackCount[] };
+  /** `seats`: drafters at the table, the player included (2 to 8). `rounds`: a pack id per round. */
+  draft?: { enabled: boolean; seats: number; rounds?: string[] };
+  deck?: LimitedDeckRules;
+}
+
+export interface PackCount {
+  packId: string;
+  count: number;
+}
+
+export interface LimitedDeckRules {
+  /** Missing: the game's deck size. */
+  minCards?: number;
+  maxCards?: number;
+  /** Cards any event deck may add freely (basic lands, for example). */
+  freeCards?: string[];
+  /** Keep the game's copy limits too (off: a deck may use every copy it has). */
+  keepCopyLimits?: boolean;
+}
+
+export type LimitedMode = "sealed" | "draft";
+
+/** A sealed or draft event as the player sees it. */
+export interface LimitedView {
+  mode: LimitedMode;
+  pool: string[];
+  draft?: {
+    round: number;
+    rounds: number;
+    pick: number;
+    packId: string | null;
+    pack: string[];
+    passLeft: boolean;
+    done: boolean;
+  };
+  ready: boolean;
+  deck: DeckEntry[];
+  leaderId: string | null;
+  freeCards: string[];
+  rivals: { index: number; name: string; cards: number; elements: string[] }[];
+  report: DeckReport;
+  startedAt: string;
+}
+
+/** The studio's test event: kept by the screen, sent back with each command. */
+export interface LimitedTest {
+  event: unknown;
+  view: LimitedView;
 }
 
 export interface PackEarning {
@@ -2049,7 +2105,7 @@ export interface DeckInput {
   kind?: DeckKind;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section";
+export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
 
 export interface LeaderReport {
   label: string;

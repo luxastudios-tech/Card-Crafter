@@ -213,7 +213,8 @@ pub const X_VALUE: &str = "X";
 
 /// Whether a card value is the dynamic value X.
 pub fn is_x(v: &serde_json::Value) -> bool {
-    v.as_str().is_some_and(|s| s.trim().eq_ignore_ascii_case(X_VALUE))
+    v.as_str()
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case(X_VALUE))
 }
 
 /// Where a card's X comes from, set in a field of the X value kind.
@@ -759,6 +760,115 @@ pub struct PackRules {
     /// How players get packs to open. Off: they open packs whenever they like.
     #[serde(skip_serializing_if = "PackEarning::is_default")]
     pub earning: PackEarning,
+    /// Sealed and draft: build a deck for one event from packs opened for
+    /// it, apart from the player's collection.
+    #[serde(skip_serializing_if = "LimitedRules::is_default")]
+    pub limited: LimitedRules,
+}
+
+/// Sealed and draft events, made from the game's packs. They work whether
+/// or not packs unlock cards (`PackRules::enabled`): the cards of an event
+/// are only for that event.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LimitedRules {
+    #[serde(skip_serializing_if = "SealedRules::is_default")]
+    pub sealed: SealedRules,
+    #[serde(skip_serializing_if = "DraftRules::is_default")]
+    pub draft: DraftRules,
+    /// The deck a player builds from what they opened or picked.
+    #[serde(skip_serializing_if = "LimitedDeckRules::is_default")]
+    pub deck: LimitedDeckRules,
+}
+
+impl LimitedRules {
+    pub fn is_default(&self) -> bool {
+        *self == LimitedRules::default()
+    }
+
+    pub fn any_enabled(&self) -> bool {
+        self.sealed.enabled || self.draft.enabled
+    }
+}
+
+/// Sealed: open these packs and build a deck from what came out.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SealedRules {
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<PackCount>,
+}
+
+impl SealedRules {
+    pub fn is_default(&self) -> bool {
+        *self == SealedRules::default()
+    }
+}
+
+/// So many packs of one kind.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PackCount {
+    pub pack_id: String,
+    pub count: u32,
+}
+
+/// Draft: every seat opens a pack, takes one card and passes the rest on,
+/// until the packs are empty; then the next round's packs are opened and
+/// passed the other way. The player sits at seat 1, computer drafters at
+/// the others.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DraftRules {
+    pub enabled: bool,
+    /// Drafters at the table, the player included (2 to 8).
+    pub seats: u32,
+    /// The pack each seat opens in each round, by pack id (1 to 6 rounds).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rounds: Vec<String>,
+}
+
+impl Default for DraftRules {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            seats: 8,
+            rounds: vec![],
+        }
+    }
+}
+
+impl DraftRules {
+    pub fn is_default(&self) -> bool {
+        *self == DraftRules::default()
+    }
+}
+
+/// Deck building for sealed and draft.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct LimitedDeckRules {
+    /// Fewest cards; `None`: the game's deck rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_cards: Option<u32>,
+    /// Most cards; `None`: no limit (the cards opened are the limit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_cards: Option<u32>,
+    /// Cards every limited deck may add as many of as it likes, without
+    /// opening them (basic lands, for example), by card id.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub free_cards: Vec<String>,
+    /// Keep the game's copy limits too. Off (the default): a deck may use
+    /// every copy it opened or picked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_copy_limits: bool,
+}
+
+impl LimitedDeckRules {
+    pub fn is_default(&self) -> bool {
+        *self == LimitedDeckRules::default()
+    }
 }
 
 /// Players earn packs by playing instead of opening them freely. Earned

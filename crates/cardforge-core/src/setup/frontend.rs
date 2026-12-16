@@ -410,6 +410,8 @@ pub enum Action {
     },
     Decks,
     Packs,
+    /// Sealed and draft events (games that have them).
+    Limited,
     Collection,
     Profile,
     Settings,

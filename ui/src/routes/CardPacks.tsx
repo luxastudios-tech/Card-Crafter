@@ -9,6 +9,7 @@ import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
+import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
 import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateOpen } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
@@ -28,6 +29,8 @@ function tidy(p: PackRules): PackRules {
   if (p.packs?.length) out.packs = p.packs;
   const e = p.earning;
   if (e && (e.enabled || e.startingPacks || e.perWin || e.perLoss || e.minTurns)) out.earning = e;
+  const limited = tidyLimited(p.limited);
+  if (limited) out.limited = limited;
   return out;
 }
 
@@ -475,6 +478,13 @@ export function CardPacks() {
         )}
       </div>
 
+      <LimitedSettings value={draft.limited ?? {}} onChange={(limited) => setDraft({ ...draft, limited })} packs={packs} cards={cards} snap={snap} disabled={readOnly} />
+      {(saved.limited?.sealed?.enabled || saved.limited?.draft?.enabled) && !dirty && (
+        <p className="small">
+          <Link to="/limited-test">Try sealed and draft as a player</Link>
+        </p>
+      )}
+
       <Section title="Unlocked by default">
         <p className="small muted">
           Ticked cards are in every player's collection from the start. Unticked cards have to be pulled from a pack. You can also set this on each card in the card editor.
@@ -565,7 +575,7 @@ export function CardPacks() {
           danger
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
-            setPacks(packs.filter((p) => p.id !== deleting.id));
+            setDraft({ ...draft, packs: packs.filter((p) => p.id !== deleting.id), limited: withoutPack(draft.limited, deleting.id) });
             setDeleting(null);
           }}
         />

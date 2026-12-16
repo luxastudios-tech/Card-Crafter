@@ -134,10 +134,9 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
                     return Err(bad("a deck can hold at most 99 copies of a card"));
                 }
                 if let Some(key) = &dc.param {
-                    let ok = d
-                        .parameters
-                        .iter()
-                        .any(|p| p.key == *key && p.kind == crate::setup::ability::KeywordParamKind::Number);
+                    let ok = d.parameters.iter().any(|p| {
+                        p.key == *key && p.kind == crate::setup::ability::KeywordParamKind::Number
+                    });
                     if !ok {
                         return Err(bad(format!(
                             "copies in a deck: the keyword has no number value \"{key}\""
@@ -836,8 +835,8 @@ pub fn check_field_value(f: &FieldDef, v: &Value) -> Result<(), String> {
             _ => Err("expects whole amounts from 0 to 99 (or X) per element".into()),
         },
         FieldKind::XValue => {
-            let rule: XRule =
-                serde_json::from_value(v.clone()).map_err(|e| format!("has an invalid X rule: {e}"))?;
+            let rule: XRule = serde_json::from_value(v.clone())
+                .map_err(|e| format!("has an invalid X rule: {e}"))?;
             check_x_rule(&rule)
         }
     }
@@ -1440,6 +1439,75 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if l.special_rarities.len() > 100 {
             return Err(bad(format!("{what}: too many special rarities")));
         }
+    }
+    limited(&p.limited, &ids)
+}
+
+/// Most packs a sealed pool opens, and most rounds of a draft.
+pub const MAX_SEALED_PACKS: u32 = 30;
+pub const MAX_DRAFT_ROUNDS: usize = 6;
+pub const MAX_DRAFT_SEATS: u32 = 8;
+
+fn limited(l: &LimitedRules, pack_ids: &HashSet<&str>) -> CoreResult<()> {
+    let known = |id: &str, what: &str| {
+        if pack_ids.contains(id) {
+            Ok(())
+        } else {
+            Err(bad(format!(
+                "{what} uses a card pack that is not in the game"
+            )))
+        }
+    };
+    let s = &l.sealed;
+    if s.packs.len() > MAX_PACKS {
+        return Err(bad("sealed: too many kinds of pack"));
+    }
+    let mut total = 0u32;
+    for pc in &s.packs {
+        known(&pc.pack_id, "sealed")?;
+        if !(1..=MAX_SEALED_PACKS).contains(&pc.count) {
+            return Err(bad(format!(
+                "sealed: open 1 to {MAX_SEALED_PACKS} packs of a kind"
+            )));
+        }
+        total += pc.count;
+    }
+    if total > MAX_SEALED_PACKS {
+        return Err(bad(format!(
+            "sealed: a player opens at most {MAX_SEALED_PACKS} packs"
+        )));
+    }
+    if s.enabled && total == 0 {
+        return Err(bad("sealed: choose the packs a player opens"));
+    }
+    let d = &l.draft;
+    if !(2..=MAX_DRAFT_SEATS).contains(&d.seats) {
+        return Err(bad(format!(
+            "draft: 2 to {MAX_DRAFT_SEATS} drafters, the player included"
+        )));
+    }
+    if d.rounds.len() > MAX_DRAFT_ROUNDS {
+        return Err(bad(format!("draft: at most {MAX_DRAFT_ROUNDS} rounds")));
+    }
+    for r in &d.rounds {
+        known(r, "draft")?;
+    }
+    if d.enabled && d.rounds.is_empty() {
+        return Err(bad("draft: choose the pack for each round"));
+    }
+    let k = &l.deck;
+    if k.min_cards.is_some_and(|n| n > 500) || k.max_cards.is_some_and(|n| n == 0 || n > 500) {
+        return Err(bad("sealed and draft decks: sizes are 1 to 500 cards"));
+    }
+    if let (Some(a), Some(b)) = (k.min_cards, k.max_cards) {
+        if a > b {
+            return Err(bad(
+                "sealed and draft decks: the fewest cards is more than the most",
+            ));
+        }
+    }
+    if k.free_cards.len() > 200 {
+        return Err(bad("sealed and draft decks: at most 200 free cards"));
     }
     Ok(())
 }

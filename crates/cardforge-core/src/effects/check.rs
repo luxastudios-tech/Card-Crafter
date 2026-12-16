@@ -1015,10 +1015,18 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
     }
     if let Some(x) = &a.cost.x {
         if let Some(r) = &x.resource_id {
-            push(&mut out, "X cost", Target::Item(SetupKind::Resource, r.clone()));
+            push(
+                &mut out,
+                "X cost",
+                Target::Item(SetupKind::Resource, r.clone()),
+            );
         }
         if let Some(e) = x.element_id.as_ref().filter(|e| *e != ANY_ELEMENT) {
-            push(&mut out, "X cost", Target::Item(SetupKind::Element, e.clone()));
+            push(
+                &mut out,
+                "X cost",
+                Target::Item(SetupKind::Element, e.clone()),
+            );
         }
     }
     for t in &a.targets {

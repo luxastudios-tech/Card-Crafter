@@ -24,6 +24,7 @@ use crate::addons::install;
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
+use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
 use crate::packs;
 pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
 use crate::project::{OpenOptions, Project};
@@ -312,6 +313,13 @@ impl Library {
         Ok(self
             .root
             .join("decks")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn limited_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("limited")
             .join(format!("{}.json", folder_name(id)?)))
     }
 
@@ -802,6 +810,118 @@ impl Library {
             packs: opened,
             status: self.pack_status(game_id, project)?,
         })
+    }
+
+    // ------------------------------------------------------ sealed and draft
+
+    /// The player's current sealed or draft event, by card id.
+    fn load_event(&self, game_id: &str, project: &Project) -> CoreResult<Option<LimitedEvent>> {
+        let p = self.limited_file(game_id)?;
+        if !p.exists() {
+            return Ok(None);
+        }
+        let mut ev: LimitedEvent = read_json(&p)?;
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        limited::rekey(&mut ev, &by_key);
+        Ok(Some(ev))
+    }
+
+    fn store_event(&self, game_id: &str, project: &Project, ev: &LimitedEvent) -> CoreResult<()> {
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut stored = ev.clone();
+        limited::rekey(&mut stored, &by_id);
+        write_json_atomic(&self.limited_file(game_id)?, &stored)
+    }
+
+    fn event_or_refuse(&self, game_id: &str, project: &Project) -> CoreResult<LimitedEvent> {
+        self.load_event(game_id, project)?
+            .ok_or_else(|| refuse("start a sealed or draft event first"))
+    }
+
+    /// The current event as the player sees it, if there is one.
+    pub fn limited_event(
+        &self,
+        game_id: &str,
+        project: &Project,
+    ) -> CoreResult<Option<LimitedView>> {
+        let state = State::load(&project.db().conn())?;
+        Ok(self
+            .load_event(game_id, project)?
+            .map(|ev| limited::view(&state, &ev)))
+    }
+
+    /// Start a new event (it replaces the current one).
+    pub fn limited_start(
+        &self,
+        game_id: &str,
+        project: &Project,
+        mode: LimitedMode,
+    ) -> CoreResult<LimitedView> {
+        let state = State::load(&project.db().conn())?;
+        let ev = limited::start(&state, mode, packs::random_seed())?;
+        self.store_event(game_id, project, &ev)?;
+        Ok(limited::view(&state, &ev))
+    }
+
+    /// Take a card from the pack in front of the player (a draft).
+    pub fn limited_pick(
+        &self,
+        game_id: &str,
+        project: &Project,
+        card_id: &str,
+    ) -> CoreResult<LimitedView> {
+        let state = State::load(&project.db().conn())?;
+        let mut ev = self.event_or_refuse(game_id, project)?;
+        limited::pick(&state, &mut ev, card_id)?;
+        self.store_event(game_id, project, &ev)?;
+        Ok(limited::view(&state, &ev))
+    }
+
+    /// Keep the deck the player is building; `auto`: build one for them.
+    pub fn limited_save_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        cards: Vec<DeckEntry>,
+        leader_id: Option<String>,
+        auto: bool,
+    ) -> CoreResult<LimitedView> {
+        let state = State::load(&project.db().conn())?;
+        let mut ev = self.event_or_refuse(game_id, project)?;
+        let (cards, leader_id) = if auto {
+            if !ev.ready() {
+                return Err(refuse("finish the draft before building a deck"));
+            }
+            limited::auto_deck(&state, &ev.pool)
+        } else {
+            (cards, leader_id)
+        };
+        limited::set_deck(&state, &mut ev, cards, leader_id)?;
+        self.store_event(game_id, project, &ev)?;
+        Ok(limited::view(&state, &ev))
+    }
+
+    /// End the current event; its cards are gone with it.
+    pub fn limited_end(&self, game_id: &str) -> CoreResult<()> {
+        let p = self.limited_file(game_id)?;
+        if p.exists() {
+            std::fs::remove_file(&p).at(&p)?;
+        }
+        Ok(())
+    }
+
+    /// A match of the event's deck against one of its rivals.
+    pub fn limited_match_setup(
+        &self,
+        game_id: &str,
+        project: &Project,
+        rival: usize,
+        level: crate::engine::ai::AiLevel,
+        player_name: &str,
+    ) -> CoreResult<crate::engine::bench::BenchSetup> {
+        let state = State::load(&project.db().conn())?;
+        let ev = self.event_or_refuse(game_id, project)?;
+        limited::match_setup(&state, &ev, rival, level, player_name)
     }
 
     /// Refuse decks that use cards the player has not unlocked (games with

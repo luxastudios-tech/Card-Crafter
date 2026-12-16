@@ -47,7 +47,7 @@ CardForge knows nothing about any particular card game. It does not assume mana,
 
 You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. CardForge refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
 
-The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Game Studio**, **Publish**.
+The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Sealed & draft test**, **Game Studio**, **Publish**.
 
 **Getting started guide.** The first time you open CardForge, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
 
@@ -587,6 +587,28 @@ that earns packs, the Packs screen shows how many packs the player has to
 open, and the end of each match says what it earned. Player 1's result counts:
 in a hotseat match, that is whoever sits as Player 1. CardForge's own Deck
 Builder and test bench always use every card.
+
+### Sealed and draft
+
+Under **Card packs**, **Sealed and draft**, a game can offer events where a
+player builds a deck only from packs opened for it:
+
+- **Sealed**: choose the packs a player opens (up to 30). Three computer rivals
+  open the same packs.
+- **Draft**: choose how many drafters sit at the table (2 to 8, the player
+  included) and the pack for each round. Each drafter opens the round's pack,
+  takes one card and passes the rest, left then right, until the packs are
+  empty. The computer drafters favor rarer, stronger cards and settle into
+  two elements.
+- **Decks**: the fewest and most cards, **free cards** (like basic lands)
+  that any event deck can add freely, and whether the game's copy limits
+  still apply.
+
+Packs do not have to unlock cards for this: event cards never join a player's
+collection. The **Sealed & draft test** tab runs events the way a player
+will (Build it for me fills a deck automatically), and a Play button next to
+each rival starts a match in Game Studio. In the published game, **Sealed &
+draft** sits next to Play and Decks. More detail: [limited.md](limited.md).
 
 ### Sharing decks
 

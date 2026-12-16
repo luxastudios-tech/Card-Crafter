@@ -3,10 +3,12 @@
 //! CardForge's, so the shared table and deck screens work unchanged.
 
 use crate::state::{OpenGame, PlayerState};
-use cardforge_core::decks::{DeckInput, DeckReport};
+use cardforge_core::decks::{DeckEntry, DeckInput, DeckReport};
+use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
     PlayerDeckImport, PlayerProfile,
@@ -261,6 +263,67 @@ pub fn open_pack(
             .library
             .open_packs(game, p, &pack_id, count.unwrap_or(1))
     })
+}
+
+// ------------------------------------------------------- sealed and draft
+
+#[tauri::command]
+pub fn limited_event(state: State<'_, PlayerState>) -> Cmd<Option<LimitedView>> {
+    state.with_game(|game, p| state.library.limited_event(game, p))
+}
+
+#[tauri::command]
+pub fn limited_start(state: State<'_, PlayerState>, mode: LimitedMode) -> Cmd<LimitedView> {
+    state.with_game(|game, p| state.library.limited_start(game, p, mode))
+}
+
+#[tauri::command]
+pub fn limited_pick(state: State<'_, PlayerState>, card_id: String) -> Cmd<LimitedView> {
+    state.with_game(|game, p| state.library.limited_pick(game, p, &card_id))
+}
+
+#[tauri::command]
+pub fn limited_save_deck(
+    state: State<'_, PlayerState>,
+    cards: Vec<DeckEntry>,
+    leader_id: Option<String>,
+    auto: bool,
+) -> Cmd<LimitedView> {
+    state.with_game(|game, p| {
+        state
+            .library
+            .limited_save_deck(game, p, cards, leader_id, auto)
+    })
+}
+
+#[tauri::command]
+pub fn limited_end(state: State<'_, PlayerState>) -> Cmd<()> {
+    state.with_game(|game, _| state.library.limited_end(game))
+}
+
+/// Play the event's deck against one of its rivals. The decks come from the
+/// stored event, so the screen cannot bring other cards.
+#[tauri::command]
+pub fn start_limited_match(
+    state: State<'_, PlayerState>,
+    rival: usize,
+    level: AiLevel,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_game(|game, p| {
+        state
+            .library
+            .limited_match_setup(game, p, rival, level, &player_name)
+    })?;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(0), None)?;
+    *state.table() = Some(table);
+    Ok(view)
 }
 
 // ---------------------------------------------------------------- profile

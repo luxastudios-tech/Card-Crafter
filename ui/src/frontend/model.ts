@@ -12,6 +12,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   play: "Play a match",
   decks: "Decks",
   packs: "Open packs",
+  limited: "Sealed and draft",
   collection: "Collection",
   profile: "Profile",
   settings: "Settings",
@@ -40,6 +41,7 @@ export function describeAction(a: FrontAction, front: FrontEnd | undefined): str
 /** Whether a game can run an action at all (packs need card packs). */
 export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
   if (a.type === "packs") return !!rules.packs?.enabled;
+  if (a.type === "limited") return !!(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled);
   if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;
   return true;
 }
@@ -117,6 +119,7 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     item("Play", { type: "screen", screenId: "play" }),
     item("Decks", { type: "decks" }),
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
+    ...(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled ? [item("Sealed & draft", { type: "limited" })] : []),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),
     item("Quit", { type: "quit" }),
