@@ -821,3 +821,30 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
     )
     .is_err());
 }
+
+#[test]
+fn trashing_a_card_lists_its_decks_and_users_and_can_fix_the_decks() {
+    let (_d, p) = demo_project();
+    decks::add_demo(&p).unwrap();
+    let fire = decks::get(p.db(), FIRE_DECK).unwrap();
+    let in_deck = fire.cards[0].card_id.clone();
+    let impact = cards::trash_impact(&p, std::slice::from_ref(&in_deck)).unwrap();
+    assert!(
+        impact.decks.iter().any(|u| u.deck_id == FIRE_DECK && u.copies == fire.cards[0].count),
+        "{impact:?}"
+    );
+    // A token another card's ability creates is named by that card.
+    let skeleton = card_id(&p, "Skeleton");
+    let impact = cards::trash_impact(&p, std::slice::from_ref(&skeleton)).unwrap();
+    assert!(
+        impact.uses.iter().any(|u| u.used_by == "card \"Bone Caller\""),
+        "{impact:?}"
+    );
+    // Taking the card out of the decks keeps them demo decks.
+    let changed = decks::remove_cards(&p, std::slice::from_ref(&in_deck)).unwrap();
+    assert!(changed >= 1);
+    let after = decks::get(p.db(), FIRE_DECK).unwrap();
+    assert!(after.cards.iter().all(|e| e.card_id != in_deck));
+    assert!(after.is_demo);
+    assert!(cards::trash_impact(&p, &[in_deck]).unwrap().decks.is_empty());
+}

@@ -153,6 +153,8 @@ pub fn run() {
             commands::duplicate_cards,
             commands::bulk_edit_cards,
             commands::trash_cards,
+            commands::card_trash_impact,
+            commands::remove_cards_from_decks,
             commands::restore_cards,
             commands::delete_cards_forever,
             commands::empty_card_trash,

@@ -1321,6 +1321,18 @@ pub fn trash_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
     state.with_project(|p| cards::trash(p, &ids))
 }
 
+/// Decks and other content that use these cards, checked before trashing.
+#[tauri::command]
+pub fn card_trash_impact(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<cards::TrashImpact> {
+    state.with_project(|p| cards::trash_impact(p, &ids))
+}
+
+/// Take cards out of every deck (offered when they go to the trash).
+#[tauri::command]
+pub fn remove_cards_from_decks(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
+    state.with_project(|p| cards::remove_from_decks(p, &ids))
+}
+
 #[tauri::command]
 pub fn restore_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
     state.with_project(|p| cards::restore(p, &ids))

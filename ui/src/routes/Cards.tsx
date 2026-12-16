@@ -1,11 +1,12 @@
 // Card library: browse, search, filter, sort and select the project's cards.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import { CardFace } from "../render/CardFace";
 import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, SetupItem, SetupSnapshot } from "../api/types";
 import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/modals";
-import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { termFor } from "../table/terms";
@@ -130,20 +131,15 @@ export function Cards() {
     }
   }
 
-  async function trashSelected() {
+  function trashed(n: number, decksFixed: number) {
     setModal(null);
-    try {
-      const n = await api.trashCards(selectedIds);
-      setNotice(
-        <>
-          Moved {n} cards to the trash. <Link to="/cards/trash">Open the trash</Link> to restore them.
-        </>,
-      );
-      setSelected(new Set());
-      refresh();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    setNotice(
+      <>
+        Moved {n} cards to the trash{decksFixed ? ` and took them out of ${decksFixed} ${decksFixed === 1 ? "deck" : "decks"}` : ""}. <Link to="/cards/trash">Open the trash</Link> to restore them.
+      </>,
+    );
+    setSelected(new Set());
+    refresh();
   }
 
   return (
@@ -416,13 +412,7 @@ export function Cards() {
         />
       )}
       {modal === "trash" && (
-        <ConfirmDialog
-          title={`Move ${selected.size} cards to the trash?`}
-          confirmLabel="Move to trash"
-          message={<p>You can restore them from the trash later.</p>}
-          onConfirm={() => void trashSelected()}
-          onCancel={() => setModal(null)}
-        />
+        <TrashCardsDialog ids={selectedIds} title={`Move ${selected.size} cards to the trash?`} onCancel={() => setModal(null)} onDone={trashed} />
       )}
     </>
   );

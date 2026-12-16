@@ -371,6 +371,54 @@ pub fn delete(project: &Project, id: &str, confirmed: bool) -> CoreResult<()> {
     })
 }
 
+/// Take cards out of every deck, as entries and as the leader (used when
+/// the cards go to the trash). Returns how many decks changed. A demo deck
+/// stays a demo deck: only missing cards are taken out.
+pub fn remove_cards(project: &Project, ids: &[String]) -> CoreResult<usize> {
+    project.db().with_transaction(|tx| {
+        let all: Vec<Deck> = {
+            let mut stmt = tx.prepare(&format!("SELECT {COLUMNS} FROM decks"))?;
+            let rows = stmt
+                .query_map([], row_to_deck)?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let mut changed = 0;
+        for d in all {
+            let cards: Vec<DeckEntry> = d
+                .cards
+                .iter()
+                .filter(|e| !ids.contains(&e.card_id))
+                .cloned()
+                .collect();
+            let leader_id = d.leader_id.clone().filter(|l| !ids.contains(l));
+            if cards.len() == d.cards.len() && leader_id == d.leader_id {
+                continue;
+            }
+            save_tx(
+                tx,
+                &DeckInput {
+                    id: Some(d.id.clone()),
+                    name: d.name.clone(),
+                    description: d.description.clone(),
+                    cards,
+                    leader_id,
+                    kind: d.kind,
+                },
+                d.is_demo,
+            )?;
+            Database::audit(
+                tx,
+                "deck.remove_cards",
+                &format!("decks:{}", d.id),
+                &serde_json::json!({ "cards": ids }),
+            )?;
+            changed += 1;
+        }
+        Ok(changed)
+    })
+}
+
 // ------------------------------------------------------------------ demo decks
 
 /// Add the demo decks (flagged as demo) that the project does not have yet.

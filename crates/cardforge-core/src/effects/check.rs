@@ -415,12 +415,13 @@ fn validate_condition(
             zone,
             card_type_id,
             element_id,
+            keyword_id,
             ..
         } => {
             if zone.is_empty() {
                 return Err("a card count condition needs a zone".into());
             }
-            for id in [card_type_id, element_id].into_iter().flatten() {
+            for id in [card_type_id, element_id, keyword_id].into_iter().flatten() {
                 need_uuid(id, "filter")?;
             }
         }
@@ -905,9 +906,17 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
             zone,
             card_type_id,
             element_id,
+            keyword_id,
             ..
         } => {
             push(out, "card count zone", Target::Zone(zone.clone()));
+            if let Some(k) = keyword_id {
+                push(
+                    out,
+                    "card count keyword filter",
+                    Target::Item(SetupKind::Keyword, k.clone()),
+                );
+            }
             if let Some(t) = card_type_id {
                 push(
                     out,

@@ -407,7 +407,7 @@ describe("only if on target groups", () => {
 
   it("reads the demo's Flying rule in the preview", () => {
     const attack = (snap.cardTypes.find((t) => t.name === "Unit")!.data as { abilities: Ability[] }).abilities.find((a) => a.name === "Attack a Unit")!;
-    expect(describeAbility(attack, ctx)).toContain("one enemy Unit (only if not (it has Flying) or this card has Flying or this card has Ranged)");
+    expect(describeAbility(attack, ctx)).toContain("one enemy Unit (only if (not (it has Flying) or this card has Flying or this card has Ranged) and (it has Guard or your opponent's Field has exactly 0 Units with Guard))");
   });
 
   it("adds an only-if condition about the card being chosen", async () => {

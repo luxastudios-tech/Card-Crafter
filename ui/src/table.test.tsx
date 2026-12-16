@@ -285,6 +285,34 @@ describe("game table match", () => {
     await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "playCard", instance: 2, zone: "field", payment: [] }, { type: "player", player: 0 }, 0));
   });
 
+  it("asks for the card to go on and the cards to pay with before playing a dropped card", async () => {
+    const user = userEvent.setup();
+    const v = seen(0);
+    const view = { ...v, actions: { ...v.actions!, play: [{ instance: 2, zones: ["field"], onto: [3], payWith: [1], materials: false }] } };
+    mockApi.tableMatchView.mockResolvedValue(bench(view));
+    mockApi.tableMatchCommand.mockResolvedValue(bench(view));
+    go();
+    await takeDevice(user);
+    const card = await screen.findByRole("button", { name: "Ember Scout (#2)" });
+    const field = screen.getByLabelText("Field of Player 1");
+    let under: Element = card;
+    document.elementFromPoint = () => under;
+    fireEvent.pointerDown(card, { pointerId: 4, pointerType: "touch", clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 60, clientY: 80 });
+    await waitFor(() => expect(field).toHaveClass("droppable"));
+    under = field;
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 100, clientY: 200 });
+    fireEvent.pointerUp(window, { pointerId: 4, clientX: 100, clientY: 200 });
+    const dialog = await screen.findByRole("dialog", { name: "Play Ember Scout" });
+    expect(mockApi.tableMatchCommand).not.toHaveBeenCalled();
+    // The only card it can go on is picked already; payment still has to be picked.
+    const play = within(dialog).getByRole("button", { name: "Play" });
+    expect(play).toBeDisabled();
+    await user.click(within(dialog).getByLabelText("Pay with Fireball (#1)"));
+    await user.click(play);
+    await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "playCard", instance: 2, zone: "field", onto: 3, payment: [1] }, { type: "player", player: 0 }, 0));
+  });
+
   it("cancels a drag with Escape or when dropped outside a zone", async () => {
     mockApi.tableMatchView.mockResolvedValue(bench(seen(0)));
     go();

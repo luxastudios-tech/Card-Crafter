@@ -8,7 +8,8 @@ import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
-import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { Notice, PageHeader } from "../components/ui";
+import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
@@ -93,6 +94,7 @@ export function CardEditor() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const trashIds = useMemo(() => (card ? [card.id] : []), [card]);
   const [templateChoice, setTemplateChoice] = useState<string | null>(null);
   const [layout, setLayout] = useState<Record<string, LayoutOverride>>({});
   const [reload, setReload] = useState(0);
@@ -247,15 +249,6 @@ export function CardEditor() {
     }
   }
 
-  async function trash() {
-    setConfirmTrash(false);
-    try {
-      await api.trashCards([card!.id]);
-      navigate("/cards");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
 
   const putBack = (key: string, field: FieldDef) => {
     setValues({ ...values, [field.id]: parked[key].value });
@@ -525,13 +518,7 @@ export function CardEditor() {
         </div>
       </form>
       {confirmTrash && (
-        <ConfirmDialog
-          title={`Move "${card?.name}" to the trash?`}
-          confirmLabel="Move to trash"
-          message={<p>You can restore it from the trash later.</p>}
-          onConfirm={() => void trash()}
-          onCancel={() => setConfirmTrash(false)}
-        />
+        <TrashCardsDialog ids={trashIds} title={`Move "${card?.name}" to the trash?`} onCancel={() => setConfirmTrash(false)} onDone={() => navigate("/cards")} />
       )}
     </>
   );

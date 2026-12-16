@@ -64,6 +64,7 @@ fn broken_effects_are_listed_with_reasons() {
         ("reserved-ns", "reserved"),
         ("traversal", "relative path inside"),
         ("no-manifest", "not found"),
+        ("no-execute", "no execute function"),
     ];
     for (folder, expected) in cases {
         let e = by_folder(&r, folder);

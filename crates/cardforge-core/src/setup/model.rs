@@ -475,6 +475,9 @@ pub enum Condition {
         card_type_id: Option<String>,
         #[serde(default)]
         element_id: Option<String>,
+        /// Count only cards with this keyword.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keyword_id: Option<String>,
         #[serde(default)]
         comparison: Comparison,
         count: u32,
