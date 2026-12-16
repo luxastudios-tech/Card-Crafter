@@ -1504,7 +1504,7 @@
             "label": "Health",
             "kind": "number",
             "required": true,
-            "min": 1,
+            "min": 0,
             "max": 99
           },
           {

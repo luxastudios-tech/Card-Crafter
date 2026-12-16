@@ -311,6 +311,44 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
+                Some(o) if o.contains_key(X_REF) => {
+                    let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);
+                    let paid = ex.decisions.get(X_DECISION).map(|n| *n as i64);
+                    let card_x = |name: &str| {
+                        self.resolve_ref(name, ex).iter().find_map(|t| match t {
+                            TargetValue::Card { instance } => {
+                                self.s.instances.get(instance).map(|i| i.x.unwrap_or(0))
+                            }
+                            TargetValue::Player { .. } => None,
+                        })
+                    };
+                    let v = if of == X_ABILITY {
+                        paid.or_else(|| card_x(REF_THIS))
+                    } else {
+                        card_x(of)
+                    };
+                    Some(Value::from(v.unwrap_or(0)))
+                }
+                Some(o) if o.contains_key(COUNT_REF) => {
+                    let filter = count_filter(v).unwrap_or_default();
+                    let eval = super::conditions::Eval {
+                        def: self.def,
+                        s: &self.s,
+                        ctx: super::conditions::Ctx {
+                            controller: ex.controller,
+                            this: ex.source,
+                            ..Default::default()
+                        },
+                        lua: None,
+                    };
+                    let n = self
+                        .s
+                        .instances
+                        .values()
+                        .filter(|i| eval.matches(i, &filter))
+                        .count();
+                    Some(Value::from(n as i64))
+                }
                 Some(o) if o.contains_key(crate::setup::ability::COUNTERS_REF) => {
                     let name = o
                         .get(crate::setup::ability::COUNTERS_REF)
@@ -388,7 +426,21 @@ impl Runner<'_> {
     }
 
     fn add_modifier(&mut self, id: InstanceId, kind: ModKind, p: &Map<String, Value>, ex: &Exec) {
-        let (until, origin, mid) = match &ex.ongoing {
+        let (until, origin, mid) = self.lasting(p, ex);
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.modifiers.push(Modifier {
+                id: mid,
+                kind,
+                until,
+                origin,
+            });
+        }
+    }
+
+    /// How long a lasting change made now lasts, where it comes from, and
+    /// its id (0 for ongoing changes, which are rebuilt every time).
+    fn lasting(&mut self, p: &Map<String, Value>, ex: &Exec) -> (Until, ModOrigin, u64) {
+        match &ex.ongoing {
             Some(ability) => (
                 Until::Permanent,
                 ModOrigin::Ongoing {
@@ -408,14 +460,6 @@ impl Runner<'_> {
                     self.next_modifier_id(),
                 )
             }
-        };
-        if let Some(i) = self.s.instances.get_mut(&id) {
-            i.modifiers.push(Modifier {
-                id: mid,
-                kind,
-                until,
-                origin,
-            });
         }
     }
 
@@ -610,6 +654,23 @@ impl Runner<'_> {
                 for c in cards {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
+                if !players.is_empty() {
+                    let uses = p.get("uses").map(|u| int(Some(u))).unwrap_or(1);
+                    let (until, origin, id) = self.lasting(p, ex);
+                    for pl in players {
+                        let change = PlayerCostChange {
+                            id,
+                            resource: text(p.get("resource")),
+                            element: text(p.get("element")),
+                            amount: signed,
+                            card_type: text(p.get("cardType")),
+                            uses: (uses > 0 && ex.ongoing.is_none()).then_some(uses.min(99) as u32),
+                            until: until.clone(),
+                            origin: origin.clone(),
+                        };
+                        self.s.players[pl].cost_changes.push(change);
+                    }
+                }
             }
             "cardforge.draw" => {
                 let count = int(p.get("count")).clamp(0, 100) as u32;
@@ -803,6 +864,7 @@ impl Runner<'_> {
                                 token: true,
                                 tapped: false,
                                 face_down: false,
+                                x: None,
                                 copied_from: None,
                             },
                         );

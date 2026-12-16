@@ -237,10 +237,39 @@ export type FieldKind =
   | "requirements"
   | "elementCost"
   | "abilities"
+  | "xValue"
   | "cardSet";
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
+/** A cost change for every element of a cost. */
+export const ALL_ELEMENTS = "all";
+/** The value of a number field or cost amount that stands for the card's X. */
+export const X_VALUE = "X";
+export const isX = (v: unknown): boolean => typeof v === "string" && v.trim().toUpperCase() === X_VALUE;
+
+export type XSource = "choose" | "count" | "resource" | "pool";
+/** How a card's X is worked out when it is played (a field of the X value kind). */
+export interface XRule {
+  source?: XSource;
+  min?: number | null;
+  max?: number | null;
+  filter?: CardFilter | null;
+  resourceId?: string | null;
+  elementId?: string | null;
+}
+/** "Pay X" in an activated ability's cost. */
+export interface XCost {
+  resourceId?: string | null;
+  elementId?: string | null;
+  min?: number | null;
+  max?: number | null;
+}
+/** A keyword's copy limit for decks: copies (none: no limit), or a number value of the keyword. */
+export interface DeckCopies {
+  copies?: number | null;
+  param?: string | null;
+}
 
 export interface FieldDef {
   id: string;
@@ -407,6 +436,8 @@ export interface KeywordData {
   behavior: Ability[] | null;
   /** Cards with this keyword are played this way, whatever their card type says. */
   playFace?: PlayFace | null;
+  /** Cards with this keyword may have this many copies in a deck, whatever the deck rules say. */
+  deckCopies?: DeckCopies | null;
   /** Statuses: keywords in the same group replace each other when an effect gives one. */
   statusGroup?: string;
 }
@@ -513,6 +544,8 @@ export interface AbilityCost {
   elements?: Record<string, number>;
   /** Tap the ability's card. */
   tap?: boolean;
+  /** Pay X: the player picks X when using the ability. */
+  x?: XCost | null;
 }
 
 export interface StepOption {
@@ -1400,8 +1433,8 @@ export interface MatchPlayerView {
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
-  play: { instance: number; zones: string[]; face?: PlayFace }[];
-  activate: { instance: number; ability: string }[];
+  play: { instance: number; zones: string[]; face?: PlayFace; x?: XRange }[];
+  activate: { instance: number; ability: string; x?: XRange }[];
   pass: boolean;
   nextPhase: boolean;
   endTurn: boolean;
@@ -1417,6 +1450,11 @@ export interface MatchKeywordView {
   name: string;
   values: Record<string, unknown>;
 }
+/** The X values a player can pick (and pay for) now. */
+export interface XRange {
+  min: number;
+  max: number;
+}
 export interface ActivatedView {
   id: string;
   name: string;
@@ -1424,6 +1462,8 @@ export interface ActivatedView {
   usedThisTurn: boolean;
   speed: Speed;
   fromFaceDown: boolean;
+  /** "Pay X": the player picks X when using it. */
+  xCost?: XCost;
 }
 export interface MatchCardView {
   instance: number;
@@ -1447,6 +1487,8 @@ export interface MatchCardView {
   leader?: boolean;
   /** How it would be played (card type and keywords); missing for hidden cards. */
   playFace?: PlayFace;
+  /** The card's X, once it was played with one. */
+  x?: number;
 }
 export interface MatchZoneView {
   zone: string;
@@ -1638,8 +1680,8 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[] }
-  | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number> }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
+  | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }
   | { type: "discard"; instance: number }
   | { type: "concede" }

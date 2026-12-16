@@ -46,6 +46,45 @@ pub struct CardInstance {
     /// the card it really is. It turns back when it changes zone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copied_from: Option<String>,
+    /// The card's X, fixed when it was played (chosen or counted). Number
+    /// fields and cost amounts printed as X use it. Cleared when it
+    /// changes zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<i64>,
+}
+
+/// A change to what a player's next cards cost ("the next card you play
+/// costs 2 less Earth").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerCostChange {
+    pub id: u64,
+    /// Positive makes cards cost more, negative less. Neither resource nor
+    /// element set: every resource cost. Element "all": every element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<String>,
+    pub amount: i64,
+    /// Only cards of this type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_type: Option<String>,
+    /// Cards it still applies to; `None`: every card until it ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses: Option<u32>,
+    pub until: Until,
+    pub origin: ModOrigin,
+}
+
+impl PlayerCostChange {
+    /// The same change as a card modifier, to work out a card's cost.
+    pub fn as_mod(&self) -> ModKind {
+        ModKind::Cost {
+            resource: self.resource.clone(),
+            element: self.element.clone(),
+            amount: self.amount,
+        }
+    }
 }
 
 /// A change an effect made to a card.
@@ -330,6 +369,9 @@ pub struct PlayerState {
     /// (for card types with a plays-per-turn limit).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plays_this_turn: BTreeMap<String, u32>,
+    /// Changes to what this player's next cards cost.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_changes: Vec<PlayerCostChange>,
     /// Uses of abilities with a use limit: "turn:" keys are cleared when a
     /// turn starts, "game:" keys last the whole match.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -576,6 +618,9 @@ pub enum Command {
         /// Put it into play face down.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// X, for a card whose X the player chooses (default: the smallest).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<i64>,
         /// Cards given up as materials (summoning requirements that use
         /// materials); empty: the first matching cards.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -590,6 +635,9 @@ pub enum Command {
         payment: Vec<InstanceId>,
         #[serde(default)]
         pool_payment: BTreeMap<String, i64>,
+        /// X, for an ability with an X cost (default: the smallest).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<i64>,
     },
     /// Pass: do not respond (responses on).
     Pass,
@@ -673,6 +721,7 @@ impl Command {
             payment: vec![],
             pool_payment: BTreeMap::new(),
             face_down: false,
+            x: None,
             materials: vec![],
         }
     }

@@ -16,6 +16,7 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   requirements: "Summoning requirements",
   elementCost: "Element cost",
   abilities: "Abilities",
+  xValue: "X value",
   cardSet: "Set",
 };
 
@@ -68,11 +69,15 @@ export function formatFieldValue(field: FieldDef, value: unknown, snap: SetupSna
     case "cardSet":
       return nameOf(snap.cardSets, value);
     case "cost":
-      return Object.entries(value as Record<string, number>)
+      return Object.entries(value as Record<string, number | string>)
         .map(([rid, n]) => `${n} ${nameOf(snap.resources, rid)}`)
         .join(", ");
+    case "xValue": {
+      const r = value as { source?: string };
+      return { count: "X: counted", resource: "X: a resource", pool: "X: an element pool" }[r.source ?? ""] ?? "X: chosen";
+    }
     case "elementCost":
-      return Object.entries(value as Record<string, number>)
+      return Object.entries(value as Record<string, number | string>)
         .map(([eid, n]) => `${n} ${eid === "any" ? "Any" : nameOf(snap.elements, eid)}`)
         .join(", ");
     case "tags":

@@ -315,20 +315,23 @@ impl GameDef {
     }
 
     /// The card's cost in one resource, summed over its cost fields.
-    pub fn cost_of(&self, card: &Card, resource_id: &str) -> i64 {
+    /// What the card costs in one resource, summed over its cost fields;
+    /// an amount of X counts as `x`.
+    pub fn cost_of(&self, card: &Card, resource_id: &str, x: i64) -> i64 {
         self.fields_of(card, FieldKind::Cost)
             .filter_map(|v| v.get(resource_id))
-            .filter_map(number)
+            .filter_map(|v| amount(v, x))
             .sum()
     }
 
-    /// Element cost (element id or "any" -> amount), summed over fields.
-    pub fn element_cost(&self, card: &Card) -> Vec<(String, i64)> {
+    /// Element cost (element id or "any" -> amount), summed over fields; an
+    /// amount of X counts as `x`.
+    pub fn element_cost(&self, card: &Card, x: i64) -> Vec<(String, i64)> {
         let mut out: Vec<(String, i64)> = vec![];
         for v in self.fields_of(card, FieldKind::ElementCost) {
             if let Some(m) = v.as_object() {
                 for (k, a) in m {
-                    let a = number(a).unwrap_or(0);
+                    let a = amount(a, x).unwrap_or(0);
                     if a == 0 {
                         continue;
                     }
@@ -340,6 +343,23 @@ impl GameDef {
             }
         }
         out
+    }
+
+    /// How the card's X is worked out: its first X value field.
+    pub fn x_rule(&self, card: &Card) -> Option<XRule> {
+        self.fields_of(card, FieldKind::XValue)
+            .find_map(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// Whether the card uses X: an X rule, or X in a number field or cost.
+    pub fn uses_x(&self, card: &Card) -> bool {
+        if self.x_rule(card).is_some() || self.fields_of(card, FieldKind::Number).any(is_x) {
+            return true;
+        }
+        self.fields_of(card, FieldKind::Cost)
+            .chain(self.fields_of(card, FieldKind::ElementCost))
+            .filter_map(|v| v.as_object())
+            .any(|o| o.values().any(is_x))
     }
 
     /// The card's elements in order.
@@ -388,6 +408,15 @@ impl GameDef {
             .filter(|z| z.role == ZoneRole::Play)
             .map(|z| z.id.clone())
             .collect()
+    }
+}
+
+/// A cost amount: a number, or X (as `x`).
+pub(crate) fn amount(v: &Value, x: i64) -> Option<i64> {
+    if is_x(v) {
+        Some(x)
+    } else {
+        number(v)
     }
 }
 

@@ -17,7 +17,7 @@ import {
   type ShowRule,
   type TemplateData,
 } from "../api/types";
-import { ANY_ELEMENT, DEFAULT_TAG_SEPARATOR } from "../api/types";
+import { ANY_ELEMENT, DEFAULT_TAG_SEPARATOR, isX } from "../api/types";
 import { formatFieldValue } from "../setup/format";
 
 /** Everything a card drawing needs besides the card and the template. */
@@ -154,6 +154,7 @@ export function fieldText(card: CardLike, key: string, snap: SetupSnapshot, tagS
   const v = card.values[key];
   if (f.kind === "element") return asList(v).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
   if (f.kind === "tags" && tagSeparator != null) return asList(v).filter(Boolean).join(tagSeparator);
+  if (f.kind === "number" && isX(v)) return X_GLYPH;
   return formatFieldValue(f, v, snap);
 }
 
@@ -262,6 +263,11 @@ export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
   return out.length ? out : [{ text: "" }];
 }
 
+/** The circled X drawn for a dynamic value. */
+export const X_ICON: InlineIcon = { assetId: null, color: "#c9c3b6", label: "X" };
+/** How a value of X reads in card text: a circled X. */
+export const X_GLYPH = "\u24CD";
+
 /** What an inline [icon=…] draws: a picture, or (an element or resource without one) a colored dot with its first letter. */
 export interface InlineIcon {
   assetId: string | null;
@@ -278,6 +284,8 @@ export function inlineIcon(value: string, snap: SetupSnapshot): InlineIcon | nul
   const icons = snap.icons ?? [];
   const file = icons.find((i) => i.id.toLowerCase() === v) ?? icons.find((i) => i.fileName.toLowerCase() === v);
   if (file) return { assetId: file.id, color: "#9a968e", label: file.fileName };
+  // [icon=X] is the built-in dynamic value symbol: an X in a circle.
+  if (v === "x" && !snap.elements.some((e) => e.name.toLowerCase() === v) && !snap.resources.some((r) => r.name.toLowerCase() === v)) return X_ICON;
   const named = snap.elements.find((e) => e.name.toLowerCase() === v) ?? snap.resources.find((r) => r.name.toLowerCase() === v);
   if (named) return { assetId: named.data.iconAssetId, color: named.data.color, label: named.name };
   return null;
@@ -312,7 +320,8 @@ export function scanKeywords(text: string, snap: SetupSnapshot): { found: string
 /** One entry of a cost component. */
 export interface CostEntry {
   key: string;
-  amount: number;
+  /** A number, or "X". */
+  amount: number | string;
   color: string;
   iconAssetId: string | null;
   label: string;
@@ -323,7 +332,7 @@ export function costEntries(card: CardLike, fieldId: string | null, snap: SetupS
   const ty = cardType(snap, card.cardTypeId)?.data;
   const f = fieldId ? field(ty, fieldId) : ty?.fields.find((x) => x.kind === "elementCost" || x.kind === "cost");
   if (!f || (f.kind !== "cost" && f.kind !== "elementCost")) return [];
-  const v = (card.values[f.id] as Record<string, number> | undefined) ?? {};
+  const v = (card.values[f.id] as Record<string, number | string> | undefined) ?? {};
   const out: CostEntry[] = [];
   if (f.kind === "elementCost") {
     if (v[ANY_ELEMENT]) out.push({ key: ANY_ELEMENT, amount: v[ANY_ELEMENT], color: "#9a968e", iconAssetId: null, label: "Any" });

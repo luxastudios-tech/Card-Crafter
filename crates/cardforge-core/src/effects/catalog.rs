@@ -170,11 +170,13 @@ fn build() -> Vec<EffectInfo> {
             p("value", "Value", Integer).req(),
             duration(),
         ]),
-        e("cardforge.modify-cost", "Change a cost", "Makes target cards cost less or more to play: one resource, one element, or (when neither is set) every resource cost.", Targets::Cards, true, vec![
+        e("cardforge.modify-cost", "Change a cost", "Makes target cards cost less or more to play: one resource, one element, every element (\"all\"), or (when neither is set) every resource cost. Aimed at players, it changes what the next cards they play cost (\"the next card you play costs 2 less Earth\"): Cards sets how many cards it is used up by (0: every card until the duration ends), and Card type limits it to one type.", Targets::CardsOrPlayers, true, vec![
             p("amount", "Amount", Integer).req().min(0),
             p("mode", "Cheaper or more expensive", Choice).def(json!("reduce")).opts(&["reduce", "increase"]),
             p("resource", "Resource", Resource),
-            p("element", "Element", Element),
+            p("element", "Element", Element).opts(&["all"]),
+            p("cardType", "Only cards of this type (for players)", CardType),
+            p("uses", "Cards it applies to (for players; 0: all)", Integer).def(json!(1)).min(0),
             duration(),
         ]),
         e("cardforge.draw", "Draw cards", "Target players draw cards.", Targets::Players, false, vec![

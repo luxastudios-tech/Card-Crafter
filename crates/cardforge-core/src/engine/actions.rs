@@ -36,6 +36,17 @@ pub struct PlayableCard {
     pub zones: Vec<String>,
     /// Face up, face down, or the player's choice.
     pub face: crate::setup::model::PlayFace,
+    /// The player picks X: the values that can be paid now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<XRange>,
+}
+
+/// The smallest and largest X a player can pick (and pay for) now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct XRange {
+    pub min: i64,
+    pub max: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -43,9 +54,27 @@ pub struct PlayableCard {
 pub struct UsableAbility {
     pub instance: InstanceId,
     pub ability: String,
+    /// The ability has an X cost: the values that can be paid now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<XRange>,
 }
 
-fn works(def: &GameDef, s: &MatchState, player: usize, command: &Command) -> bool {
+/// The largest X from `lo` to `hi` for which `try_x` works (costs grow with
+/// X, so a binary search finds it). `try_x(lo)` must already work.
+pub(crate) fn largest_x(lo: i64, hi: i64, try_x: impl Fn(i64) -> bool) -> i64 {
+    let (mut ok, mut bad) = (lo, hi + 1);
+    while bad - ok > 1 {
+        let mid = ok + (bad - ok) / 2;
+        if try_x(mid) {
+            ok = mid;
+        } else {
+            bad = mid;
+        }
+    }
+    ok
+}
+
+pub(crate) fn works(def: &GameDef, s: &MatchState, player: usize, command: &Command) -> bool {
     let mut r = Runner::new(def, s.trial_copy());
     r.command(player, command).is_ok()
 }
@@ -86,10 +115,28 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
                 .filter(|z| works(def, s, player, &Command::play(id, Some(z.clone()))))
                 .collect();
             if !zones.is_empty() {
+                let x = def
+                    .uses_x(card)
+                    .then(|| def.x_rule(card).unwrap_or_default())
+                    .filter(|r| r.source == crate::setup::model::XSource::Choose)
+                    .map(|r| {
+                        let lo = r.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
+                        let hi = r.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+                        let zone = zones[0].clone();
+                        let max = largest_x(lo, hi, |v| {
+                            let mut c = Command::play(id, Some(zone.clone()));
+                            if let Command::PlayCard { x, .. } = &mut c {
+                                *x = Some(v);
+                            }
+                            works(def, s, player, &c)
+                        });
+                        XRange { min: lo, max }
+                    });
                 out.play.push(PlayableCard {
                     instance: id,
                     zones,
                     face: values::play_face(def, &s.instances[&id]),
+                    x,
                 });
             }
         }
@@ -110,11 +157,28 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
                 ability: h.ability.id.clone(),
                 payment: vec![],
                 pool_payment: Default::default(),
+                x: None,
             };
             if works(def, s, player, &cmd) {
+                let x = h.ability.cost.x.as_ref().map(|xc| {
+                    let lo = xc.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
+                    let hi = xc.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+                    let max = largest_x(lo, hi, |v| {
+                        let c = Command::Activate {
+                            instance: inst.id,
+                            ability: h.ability.id.clone(),
+                            payment: vec![],
+                            pool_payment: Default::default(),
+                            x: Some(v),
+                        };
+                        works(def, s, player, &c)
+                    });
+                    XRange { min: lo, max }
+                });
                 out.activate.push(UsableAbility {
                     instance: inst.id,
                     ability: h.ability.id.clone(),
+                    x,
                 });
             }
         }
@@ -122,4 +186,51 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
     out.activate
         .sort_by(|a, b| (a.instance, &a.ability).cmp(&(b.instance, &b.ability)));
     out
+}
+
+/// For a play or an ability use with an X the player picks: the command
+/// with the largest X that works now (the computer opponent pays as much
+/// as it can). Other commands come back unchanged.
+pub(crate) fn with_most_x(def: &GameDef, s: &MatchState, player: usize, mut cmd: Command) -> Command {
+    use crate::setup::model::{XSource, MAX_X};
+    let range = match &cmd {
+        Command::PlayCard { instance, .. } => s
+            .instances
+            .get(instance)
+            .and_then(|i| def.cards.get(&i.card_id))
+            .filter(|c| def.uses_x(c))
+            .map(|c| def.x_rule(c).unwrap_or_default())
+            .filter(|r| r.source == XSource::Choose)
+            .map(|r| (r.min, r.max)),
+        Command::Activate {
+            instance, ability, ..
+        } => s.instances.get(instance).and_then(|i| {
+            values::usable_abilities(def, i)
+                .into_iter()
+                .find(|h| h.ability.id == *ability)
+                .and_then(|h| h.ability.cost.x.map(|x| (x.min, x.max)))
+        }),
+        _ => None,
+    };
+    let Some((min, max)) = range else {
+        return cmd;
+    };
+    let lo = min.unwrap_or(0).clamp(0, MAX_X);
+    let hi = max.unwrap_or(MAX_X).clamp(lo, MAX_X);
+    let set = |c: &mut Command, v: i64| match c {
+        Command::PlayCard { x, .. } | Command::Activate { x, .. } => *x = Some(v),
+        _ => {}
+    };
+    let mut probe = cmd.clone();
+    set(&mut probe, lo);
+    if !works(def, s, player, &probe) {
+        return cmd;
+    }
+    let best = largest_x(lo, hi, |v| {
+        let mut c = cmd.clone();
+        set(&mut c, v);
+        works(def, s, player, &c)
+    });
+    set(&mut cmd, best);
+    cmd
 }

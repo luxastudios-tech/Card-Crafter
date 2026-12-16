@@ -195,12 +195,67 @@ pub enum FieldKind {
     ElementCost,
     /// The card's abilities (effects as structured data).
     Abilities,
+    /// How the card's X is worked out when it is played: chosen by the
+    /// player, or counted from the board, a resource or a pool. Number
+    /// fields and cost amounts can be "X".
+    XValue,
     /// The set the card belongs to (a card set id).
     CardSet,
 }
 
 /// Key of the generic ("any element") amount in an element cost.
 pub const ANY_ELEMENT: &str = "any";
+/// A cost change that applies to every element of a cost.
+pub const ALL_ELEMENTS: &str = "all";
+/// The value written in a number field or cost amount that stands for the
+/// card's X.
+pub const X_VALUE: &str = "X";
+
+/// Whether a card value is the dynamic value X.
+pub fn is_x(v: &serde_json::Value) -> bool {
+    v.as_str().is_some_and(|s| s.trim().eq_ignore_ascii_case(X_VALUE))
+}
+
+/// Where a card's X comes from, set in a field of the X value kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum XSource {
+    /// The player picks X when playing the card (bounded by what they can pay).
+    #[default]
+    Choose,
+    /// The number of cards matching a filter when the card is played.
+    Count,
+    /// How much of a resource the player has when the card is played.
+    Resource,
+    /// How much is in one of the player's element pools.
+    Pool,
+}
+
+/// How a card's X is worked out. X is fixed once the card is played and
+/// stays with the card until it changes zone.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct XRule {
+    pub source: XSource,
+    /// Smallest X (choose). Default 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<i64>,
+    /// Largest X (every source). Default: no limit beyond what can be paid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<i64>,
+    /// Count: which cards, relative to the player of the card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter: Option<crate::setup::ability::CardFilter>,
+    /// Resource: whose amount is used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_id: Option<String>,
+    /// Pool: which element.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+}
+
+/// Most X can ever be.
+pub const MAX_X: i64 = 99;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -318,10 +373,30 @@ pub struct KeywordData {
     /// type says (for example "Hidden: played face down").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub play_face: Option<PlayFace>,
+    /// Cards with this keyword may have more (or fewer) copies in a deck
+    /// than the deck rules allow, such as "a deck can have any number of
+    /// Rats".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_copies: Option<DeckCopies>,
     /// Statuses: keywords in the same group replace each other when an
     /// effect gives one ("asleep" and "confused" can't both apply).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub status_group: String,
+}
+
+/// A keyword's copy limit for decks, replacing every other copy limit for
+/// the cards that have it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DeckCopies {
+    /// Copies allowed; `None` = no limit (up to the 99 copies any deck can
+    /// hold).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copies: Option<u32>,
+    /// A number parameter of the keyword that gives the limit per card
+    /// (`{Swarm 20}`); when the card gives no value, `copies` is used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub param: Option<String>,
 }
 
 // -------------------------------------------------------------- requirements

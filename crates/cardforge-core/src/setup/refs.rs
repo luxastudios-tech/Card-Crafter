@@ -308,6 +308,24 @@ pub fn field_value_targets(field: &FieldDef, value: &serde_json::Value) -> Vec<T
                     .collect()
             })
             .unwrap_or_default(),
+        FieldKind::XValue => {
+            let Ok(rule) = serde_json::from_value::<XRule>(value.clone()) else {
+                return vec![];
+            };
+            let mut out = vec![];
+            if let Some(f) = &rule.filter {
+                let mut found = vec![];
+                crate::effects::filter_refs(f, "X", &mut found);
+                out.extend(found.into_iter().map(|r| r.target));
+            }
+            if let Some(r) = rule.resource_id {
+                out.push(Target::Item(SetupKind::Resource, r));
+            }
+            if let Some(e) = rule.element_id {
+                out.push(Target::Item(SetupKind::Element, e));
+            }
+            out
+        }
         _ => vec![],
     }
 }

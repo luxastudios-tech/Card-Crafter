@@ -310,7 +310,10 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
       const c = latest.current;
       const d = dropCheck(c, zoneRef.current, instance);
       if (!d.droppable || !d.dragged) return;
-      c.act({ type: "playCard", instance, zone: zoneRef.current.zone, payment: [] }, d.dragged.controller);
+      // A card whose X its player picks is dragged in with the most X they
+      // can pay; the card details panel lets them pick another X.
+      const x = c.view.actions?.play.find((p) => p.instance === instance)?.x?.max ?? null;
+      c.act({ type: "playCard", instance, zone: zoneRef.current.zone, payment: [], ...(x !== null ? { x } : {}) }, d.dragged.controller);
     };
     el.addEventListener(CARD_DROP, onDrop);
     return () => el.removeEventListener(CARD_DROP, onDrop);

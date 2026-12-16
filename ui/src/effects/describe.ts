@@ -25,7 +25,7 @@ export function fieldLabel(snap: SetupSnapshot, key: string): string {
 
 export const zoneName = (snap: SetupSnapshot, id: string | null | undefined) => snap.rules.zones.find((z) => z.id === id)?.name ?? (id || "a zone");
 const resourceName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.resources, String(id ?? ""), "a resource");
-const elementName = (snap: SetupSnapshot, id: unknown) => (id === ANY_ELEMENT ? "any element" : nameOf(snap.elements, String(id ?? ""), "an element"));
+const elementName = (snap: SetupSnapshot, id: unknown) => (id === ANY_ELEMENT ? "any element" : id === "all" ? "of every element" : nameOf(snap.elements, String(id ?? ""), "an element"));
 const keywordName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.keywords, String(id ?? ""), "a keyword");
 const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
 const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;
@@ -56,6 +56,14 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
     if (typeof o.$field === "string") {
       const of = typeof o.of === "string" ? o.of : "this";
       return `${possessive(refText(of, ctx, refs))} ${fieldLabel(ctx.snap, o.$field)}`;
+    }
+    if (typeof o.$x === "string") return o.$x === "ability" || o.$x === "this" ? "X" : `${possessive(refText(o.$x, ctx, refs))} X`;
+    if (o.$count && typeof o.$count === "object") {
+      const f = o.$count as CardFilter;
+      const noun = f.cardTypeId ? typeName(ctx.snap, f.cardTypeId) : "card";
+      const text = filterText(f, ctx, { min: 0, max: 0 }, "all", refs).replace(/^each /, "");
+      const i = text.indexOf(noun);
+      return `the number of ${i < 0 ? text : `${text.slice(0, i)}${noun}s${text.slice(i + noun.length)}`}`;
     }
     if (typeof o.$counters === "string") {
       const of = typeof o.of === "string" ? o.of : "this";
@@ -318,7 +326,14 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `set ${possessive(t)} ${fieldLabel(snap, String(p.field ?? ""))} to ${v("value")}${dur}`;
     case "cardforge.modify-cost": {
       const what = p.resource ? resourceName(snap, p.resource) : p.element ? elementName(snap, p.element) : "";
-      return `${t} cost${t === "this card" || /^one /.test(t) ? "s" : ""} ${v("amount")}${what ? " " + what : ""} ${p.mode === "increase" ? "more" : "less"}${dur}`;
+      const amount = `${v("amount")}${what ? " " + what : ""} ${p.mode === "increase" ? "more" : "less"}`;
+      if (/^(you|your opponent|each opponent|players?|the player)/.test(t) || /player/.test(t)) {
+        const uses = p.uses === undefined ? 1 : Number(p.uses);
+        const which = p.cardType ? `${typeName(snap, String(p.cardType))} card` : "card";
+        const cards = uses === 0 ? `${which}s ${possessive(t)} play` : uses === 1 ? `the next ${which} ${t} play` : `the next ${uses} ${which}s ${t} play`;
+        return `${cards} cost${uses === 1 ? "s" : ""} ${amount}${dur}`;
+      }
+      return `${t} cost${t === "this card" || /^one /.test(t) ? "s" : ""} ${amount}${dur}`;
     }
     case "cardforge.draw": {
       const n = Number(p.count ?? 1);

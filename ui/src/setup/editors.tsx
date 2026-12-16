@@ -344,6 +344,60 @@ function KeywordParamsEditor({ value, onChange, disabled }: { value: KeywordPara
   );
 }
 
+/** A keyword that lets cards have more (or fewer) copies in a deck than the deck rules allow. */
+function DeckCopiesEditor({ data, onChange, disabled }: { data: KeywordData; onChange: (d: KeywordData) => void; disabled?: boolean }) {
+  const dc = data.deckCopies ?? null;
+  const numbers = (data.parameters ?? []).filter((p) => p.kind === "number");
+  const mode = !dc ? "rules" : dc.param ? "param" : dc.copies == null ? "any" : "fixed";
+  const set = (next: KeywordData["deckCopies"]) => onChange({ ...data, deckCopies: next ?? undefined });
+  return (
+    <fieldset className="ability-block">
+      <legend>Copies in a deck</legend>
+      <div className="row wrap">
+        <label>
+          Cards with this keyword can be in a deck
+          <select
+            aria-label="Copies in a deck"
+            value={mode}
+            disabled={disabled}
+            onChange={(e) => {
+              const m = e.target.value;
+              if (m === "rules") set(null);
+              else if (m === "any") set({});
+              else if (m === "fixed") set({ copies: 20 });
+              else set({ param: numbers[0]?.key });
+            }}
+          >
+            <option value="rules">As often as the deck rules allow</option>
+            <option value="any">Any number of times (up to 99)</option>
+            <option value="fixed">A set number of times</option>
+            {numbers.length > 0 && <option value="param">As many times as the card&apos;s value says</option>}
+          </select>
+        </label>
+        {mode === "fixed" && (
+          <label>
+            Copies
+            <input type="number" className="narrow" min={0} max={99} aria-label="Copies allowed" value={dc?.copies ?? ""} disabled={disabled} onChange={(e) => set({ copies: Math.max(0, Math.min(99, Math.round(Number(e.target.value) || 0))) })} />
+          </label>
+        )}
+        {mode === "param" && (
+          <label>
+            Value
+            <select aria-label="Copies come from the value" value={dc?.param ?? ""} disabled={disabled} onChange={(e) => set({ ...dc, param: e.target.value })}>
+              {numbers.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.label || p.key}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {mode !== "rules" && <p className="muted small">This replaces every other copy limit (the game&apos;s, the card type&apos;s and the rarity&apos;s) for cards that have the keyword, for example {"{Swarm 20}"} lets a Rat be in a deck 20 times.</p>}
+    </fieldset>
+  );
+}
+
 export function KeywordEditor({ data, onChange, snap, disabled }: EditorProps<KeywordData>) {
   const params = data.parameters ?? [];
   return (
@@ -379,6 +433,7 @@ export function KeywordEditor({ data, onChange, snap, disabled }: EditorProps<Ke
         <legend>Values per card</legend>
         <KeywordParamsEditor value={params} disabled={disabled} onChange={(p) => onChange({ ...data, parameters: p.length ? p : undefined })} />
       </fieldset>
+      <DeckCopiesEditor data={data} onChange={onChange} disabled={disabled} />
       <fieldset className="ability-block">
         <legend>Behavior</legend>
         <p className="muted small">What the keyword does on every card that has it, in the keywords field or written as {"{Keyword}"} in card text. Without a behavior, it is a label only.</p>
@@ -584,7 +639,9 @@ function FieldRow({
         </div>
       )}
       {field.kind === "longText" && <p className="muted small">Players can write keywords in this text as {"{Keyword name}"}; they are shown in bold on the card and count as the card's keywords. The Formatting bar above the text adds bold, italics, underline, strikethrough, fonts and colors.</p>}
-      {field.kind === "elementCost" && <p className="muted small">An amount per element (plus "Any"), drawn with each element's icon by the template's cost component.</p>}
+      {field.kind === "elementCost" && <p className="muted small">An amount per element (plus "Any"), drawn with each element's icon by the template's cost component. An amount can be X.</p>}
+      {field.kind === "number" && <p className="muted small">A card can set this to X (drawn as a circled X): it is worked out when the card is played, by the card&apos;s X value field.</p>}
+      {field.kind === "xValue" && <p className="muted small">How each card works out its X when it is played: the player chooses it (up to what they can pay), or it counts cards, a resource or an element pool. Number fields and costs set to X use it, and abilities can read it.</p>}
     </div>
   );
 }

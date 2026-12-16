@@ -5,8 +5,9 @@ import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 import { FormatToolbar, formatShortcut } from "../components/FormatToolbar";
-import type { Asset, FieldDef, SetupSnapshot } from "../api/types";
-import { ANY_ELEMENT } from "../api/types";
+import type { Asset, CardFilter, FieldDef, SetupSnapshot, XRule, XSource } from "../api/types";
+import { ANY_ELEMENT, X_VALUE, isX } from "../api/types";
+import { CardFilterEditor } from "../effects/controls";
 import { scanKeywords, unknownIcons } from "../render/resolve";
 import type { Ability, KeywordEntry, KeywordParam } from "../api/types";
 import { AbilityListEditor } from "../effects/AbilityEditor";
@@ -214,6 +215,126 @@ function OrderedElements({ value, onChange, snap, label, disabled }: { value: un
   );
 }
 
+/** A number that can also be X (worked out when the card is played). */
+export function XAmountInput({ label, value, onChange, min, max, disabled, dropZero }: { label: string; value: unknown; onChange: (v: unknown) => void; min?: number; max?: number; disabled?: boolean; dropZero?: boolean }) {
+  const x = isX(value);
+  return (
+    <span className="x-amount">
+      {x ? (
+        <span className="x-badge" role="img" aria-label={`${label} is X`} title="X: worked out when the card is played">
+          X
+        </span>
+      ) : (
+        <input
+          type="number"
+          className="narrow"
+          min={min}
+          max={max}
+          step={1}
+          aria-label={label}
+          value={typeof value === "number" ? value : ""}
+          disabled={disabled}
+          onChange={(e) => {
+            if (e.target.value === "" || (dropZero && Number(e.target.value) === 0)) return onChange(undefined);
+            let n = Math.round(Number(e.target.value));
+            if (min !== undefined) n = Math.max(min, n);
+            if (max !== undefined) n = Math.min(max, n);
+            onChange(n);
+          }}
+        />
+      )}
+      <button
+        type="button"
+        className={`x-toggle${x ? " on" : ""}`}
+        aria-pressed={x}
+        aria-label={`${label}: use X`}
+        title={x ? "Use a fixed number instead" : "Use X: the amount is worked out when the card is played"}
+        disabled={disabled}
+        onClick={() => onChange(x ? undefined : X_VALUE)}
+      >
+        X
+      </button>
+    </span>
+  );
+}
+
+const X_SOURCES: { value: XSource; label: string }[] = [
+  { value: "choose", label: "The player chooses X when playing it" },
+  { value: "count", label: "Count cards when it is played" },
+  { value: "resource", label: "The player's amount of a resource" },
+  { value: "pool", label: "The player's element pool" },
+];
+
+/** How a card's X is worked out. */
+export function XRuleInput({ value, onChange, snap, label, disabled }: { value: unknown; onChange: (v: unknown) => void; snap: SetupSnapshot; label: string; disabled?: boolean }) {
+  const rule: XRule = value && typeof value === "object" ? (value as XRule) : {};
+  const set = (patch: Partial<XRule>) => {
+    const next: XRule = { ...rule, ...patch };
+    for (const k of Object.keys(next) as (keyof XRule)[]) if (next[k] === undefined || next[k] === null || next[k] === "") delete next[k];
+    onChange(next);
+  };
+  const source = rule.source ?? "choose";
+  const num = (v: string) => (v === "" ? undefined : Math.max(0, Math.min(99, Math.round(Number(v)))));
+  return (
+    <div className="stack tight" role="group" aria-label={label}>
+      <div className="row wrap">
+        <label>
+          X is
+          <select aria-label={`${label}: where X comes from`} value={source} disabled={disabled} onChange={(e) => set({ source: e.target.value as XSource, filter: undefined, resourceId: undefined, elementId: undefined })}>
+            {X_SOURCES.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {source === "choose" && (
+          <label>
+            Smallest
+            <input type="number" className="narrow" min={0} max={99} aria-label={`${label}: smallest X`} value={rule.min ?? ""} placeholder="0" disabled={disabled} onChange={(e) => set({ min: num(e.target.value) })} />
+          </label>
+        )}
+        <label>
+          Largest
+          <input type="number" className="narrow" min={0} max={99} aria-label={`${label}: largest X`} value={rule.max ?? ""} placeholder="No limit" disabled={disabled} onChange={(e) => set({ max: num(e.target.value) })} />
+        </label>
+        {source === "resource" && (
+          <label>
+            Resource
+            <select aria-label={`${label}: resource`} value={rule.resourceId ?? ""} disabled={disabled} onChange={(e) => set({ resourceId: e.target.value || undefined })}>
+              <option value="">Choose…</option>
+              {snap.resources.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {source === "pool" && (
+          <label>
+            Element
+            <select aria-label={`${label}: element`} value={rule.elementId ?? ""} disabled={disabled} onChange={(e) => set({ elementId: e.target.value || undefined })}>
+              <option value="">Choose…</option>
+              {snap.elements.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {source === "count" && <CardFilterEditor value={(rule.filter ?? {}) as CardFilter} snap={snap} disabled={disabled} allowSelf={false} onChange={(filter) => set({ filter })} />}
+      <small className="muted">
+        {source === "choose"
+          ? "When the card is played its player picks X, up to what they can pay. Number fields and costs set to X use it; the card's text says what X is."
+          : "X is worked out once, when the card is played, and stays with the card while it is in play."}
+      </small>
+    </div>
+  );
+}
+
 /** Character count with the field's recommended and maximum length. */
 function LengthHint({ field, value }: { field: FieldDef; value: string }) {
   const n = [...value].length;
@@ -290,18 +411,26 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
       );
     }
     case "number":
+      if (isX(value)) return <XAmountInput label={name} value={value} disabled={disabled} onChange={onChange} />;
       return (
-        <input
-          aria-label={name}
-          type="number"
-          className="narrow"
-          min={field.min ?? undefined}
-          max={field.max ?? undefined}
-          value={typeof value === "number" ? value : ""}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-        />
+        <span className="x-amount">
+          <input
+            aria-label={name}
+            type="number"
+            className="narrow"
+            min={field.min ?? undefined}
+            max={field.max ?? undefined}
+            value={typeof value === "number" ? value : ""}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+          />
+          <button type="button" className="x-toggle" aria-pressed={false} aria-label={`${name}: use X`} title="Use X: the value is worked out when the card is played" disabled={disabled} onClick={() => onChange(X_VALUE)}>
+            X
+          </button>
+        </span>
       );
+    case "xValue":
+      return <XRuleInput label={name} value={value} snap={snap} disabled={disabled} onChange={onChange} />;
     case "boolean":
       return (
         <label className="check">
@@ -361,25 +490,22 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
     case "requirements":
       return <CheckList label={name} disabled={disabled} items={snap.requirements} value={value} onChange={(v) => onChange(v)} />;
     case "cost": {
-      const cost = (value && typeof value === "object" ? value : {}) as Record<string, number>;
+      const cost = (value && typeof value === "object" ? value : {}) as Record<string, number | string>;
       if (snap.resources.length === 0) return <span className="muted small">No resources defined in Game setup.</span>;
       return (
         <div className="row wrap" role="group" aria-label={name}>
           {snap.resources.map((r) => (
             <label key={r.id}>
               {r.name}
-              <input
-                type="number"
-                className="narrow"
+              <XAmountInput
+                label={`${name} ${r.name}`}
                 min={0}
-                step={1}
-                aria-label={`${name} ${r.name}`}
-                value={cost[r.id] ?? ""}
+                value={cost[r.id]}
                 disabled={disabled}
-                onChange={(e) => {
+                onChange={(v) => {
                   const next = { ...cost };
-                  if (e.target.value === "") delete next[r.id];
-                  else next[r.id] = Math.max(0, Math.round(Number(e.target.value)));
+                  if (v === undefined) delete next[r.id];
+                  else next[r.id] = v as number | string;
                   onChange(Object.keys(next).length ? next : undefined);
                 }}
               />
@@ -391,7 +517,7 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
     case "abilities":
       return <AbilityListEditor label={name} value={Array.isArray(value) ? (value as Ability[]) : []} snap={snap} disabled={disabled} onChange={(list) => onChange(list.length ? list : undefined)} />;
     case "elementCost": {
-      const cost = (value && typeof value === "object" ? value : {}) as Record<string, number>;
+      const cost = (value && typeof value === "object" ? value : {}) as Record<string, number | string>;
       const entries = [{ id: ANY_ELEMENT, name: "Any", color: "#9a968e" }, ...snap.elements.map((e) => ({ id: e.id, name: e.name, color: e.data.color }))];
       return (
         <div className="row wrap" role="group" aria-label={name}>
@@ -399,19 +525,17 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
             <label key={e.id} className="cost-input">
               <span className="swatch" style={{ background: e.color }} aria-hidden />
               {e.name}
-              <input
-                type="number"
-                className="narrow"
+              <XAmountInput
+                label={`${name} ${e.name}`}
                 min={0}
                 max={99}
-                step={1}
-                aria-label={`${name} ${e.name}`}
-                value={cost[e.id] ?? ""}
+                dropZero
+                value={cost[e.id]}
                 disabled={disabled}
-                onChange={(ev) => {
+                onChange={(v) => {
                   const next = { ...cost };
-                  if (ev.target.value === "" || Number(ev.target.value) === 0) delete next[e.id];
-                  else next[e.id] = Math.min(99, Math.max(0, Math.round(Number(ev.target.value))));
+                  if (v === undefined) delete next[e.id];
+                  else next[e.id] = v as number | string;
                   onChange(Object.keys(next).length ? next : undefined);
                 }}
               />

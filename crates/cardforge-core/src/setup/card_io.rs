@@ -213,7 +213,7 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{n} {}", name(SetupKind::Resource, k)))
+                    .map(|(k, n)| format!("{} {}", amount_text(n), name(SetupKind::Resource, k)))
                     .collect::<Vec<_>>()
                     .join("; ")
             })
@@ -222,7 +222,7 @@ fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, St
             .as_object()
             .map(|o| {
                 o.iter()
-                    .map(|(k, n)| format!("{n} {}", cards::element_cost_name(s, k)))
+                    .map(|(k, n)| format!("{} {}", amount_text(n), cards::element_cost_name(s, k)))
                     .collect::<Vec<_>>()
                     .join("; ")
             })
@@ -805,6 +805,9 @@ impl Resolver<'_> {
         }
         Ok(Some(match field.kind {
             FieldKind::Text | FieldKind::LongText => Value::String(cell.to_string()),
+            FieldKind::Number if cell.trim().eq_ignore_ascii_case(X_VALUE) => {
+                Value::from(X_VALUE)
+            }
             FieldKind::Number => {
                 let n: f64 = cell
                     .replace(',', ".")
@@ -857,7 +860,10 @@ impl Resolver<'_> {
                 for part in parts(&[';', ',']) {
                     let (num, rest): (String, String) = {
                         let tokens: Vec<&str> = part.split_whitespace().collect();
-                        match tokens.iter().position(|t| t.parse::<i64>().is_ok()) {
+                        match tokens
+                            .iter()
+                            .position(|t| t.parse::<i64>().is_ok() || t.eq_ignore_ascii_case(X_VALUE))
+                        {
                             Some(i) => (
                                 tokens[i].to_string(),
                                 tokens
@@ -871,7 +877,11 @@ impl Resolver<'_> {
                             None => return Err(format!("cost \"{part}\" needs a whole number")),
                         }
                     };
-                    let amount: i64 = num.parse().unwrap_or(0);
+                    let amount: Value = if num.eq_ignore_ascii_case(X_VALUE) {
+                        Value::from(X_VALUE)
+                    } else {
+                        Value::from(num.parse::<i64>().unwrap_or(0))
+                    };
                     let id = if elemental {
                         if rest.is_empty() || rest.eq_ignore_ascii_case(ANY_ELEMENT) {
                             ANY_ELEMENT.to_string()
@@ -884,19 +894,21 @@ impl Resolver<'_> {
                             resources[0].0.to_string()
                         } else {
                             return Err(format!(
-                                "cost \"{part}\" must name a resource, e.g. \"{amount} Energy\""
+                                "cost \"{part}\" must name a resource, e.g. \"{num} Energy\""
                             ));
                         }
                     } else {
                         self.resolve(SetupKind::Resource, &rest)
                             .ok_or_else(|| format!("no resource named \"{rest}\""))?
                     };
-                    out.insert(id, Value::from(amount));
+                    out.insert(id, amount);
                 }
                 Value::Object(out)
             }
             FieldKind::Abilities => serde_json::from_str::<Value>(cell)
                 .map_err(|e| format!("abilities must be written as JSON: {e}"))?,
+            FieldKind::XValue => serde_json::from_str::<Value>(cell)
+                .map_err(|e| format!("an X rule must be written as JSON: {e}"))?,
             _ => unreachable!("reference kinds handled above"),
         }))
     }
@@ -1297,4 +1309,9 @@ fn import_tx(
         &serde_json::json!({ "added": report.added, "replaced": report.replaced, "problems": report.problems.len(), "commit": opts.commit }),
     )?;
     Ok(report)
+}
+
+/// A cost amount as text: a number, or X.
+pub(crate) fn amount_text(n: &Value) -> String {
+    n.as_str().map(String::from).unwrap_or_else(|| n.to_string())
 }

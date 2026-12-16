@@ -18,7 +18,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | --- | --- |
 | `missingCard` | The deck names a card that was deleted or is in the trash |
 | `tooFew` / `tooMany` | Fewer cards than the minimum, or more than the maximum |
-| `copies` | Too many copies of one card. The limit is the card type's "copies per deck", else the lowest limit of the card's rarities, else the game's "copies of a card" |
+| `copies` | Too many copies of one card. The limit is set by a keyword of the card with **Copies in a deck** (see below), else the card type's "copies per deck", else the lowest limit of the card's rarities, else the game's "copies of a card" |
 | `element` | A card has an element that is not in the allowed list (an empty list allows every element) |
 | `elementCount` | The deck mixes more elements than "most elements in one deck" |
 | `rule` | A custom rule's count is below its minimum or above its maximum |
@@ -27,6 +27,8 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
 
 ### Custom rules
+
+**Keywords that change the copy limit.** A keyword can set **Copies in a deck** (`deckCopies` on the keyword): any number (up to the 99 any deck can hold), a set number, or the number the card gives as one of the keyword's values. For example a keyword "Swarm" with a number value "Copies" (default 20) and "Copies in a deck: as many times as the card's value says" lets `{Swarm 20}` written on a Rat put 20 Rats in a deck, whatever the game's limit. The keyword counts in a keywords field, written in the card's text, or as an innate keyword of its card type, and it replaces every other copy limit for that card; with several such keywords the most generous wins.
 
 A custom rule has a name, a filter and a minimum, a maximum or both. The filter picks cards by one of: card type, element, keyword (set on the card or written in its text), rarity, or tag (in a Tags field, ignoring case). For example "Spells: card type Spell, at most 3", or "Champions: tag Champion, at least 1". Copies count: two copies of a Spell count as 2.
 

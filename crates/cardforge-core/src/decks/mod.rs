@@ -585,7 +585,7 @@ fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
             if let Some(obj) = card.values.get(&f.id).and_then(|v| v.as_object()) {
                 for (k, v) in obj {
                     if k != ANY_ELEMENT
-                        && v.as_f64().is_some_and(|n| n > 0.0)
+                        && (is_x(v) || v.as_f64().is_some_and(|n| n > 0.0))
                         && !cost_elements.contains(k)
                     {
                         cost_elements.push(k.clone());
@@ -712,6 +712,78 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
             needs.join(" and ")
         ))
     }
+}
+
+/// The copy limit a card's keywords give it, if one of them sets one:
+/// `Some(None)` is no limit. With several, the most generous wins.
+pub fn keyword_copy_limit(state: &State, card: &Card, ty: Option<&CardTypeData>) -> Option<Option<u32>> {
+    let ty = ty?;
+    if !state.keywords.iter().any(|(_, k)| k.deck_copies.is_some()) {
+        return None;
+    }
+    // Keyword id -> its values on this card (fields, then text, then innate).
+    let mut entries: Vec<(String, serde_json::Map<String, serde_json::Value>)> = vec![];
+    for f in ty.fields.iter().filter(|f| f.kind == FieldKind::Keywords) {
+        if let Some(v) = card.values.get(&f.id) {
+            entries.extend(keyword_entries(v));
+        }
+    }
+    for f in ty
+        .fields
+        .iter()
+        .filter(|f| matches!(f.kind, FieldKind::Text | FieldKind::LongText))
+    {
+        let Some(text) = card.values.get(&f.id).and_then(|v| v.as_str()) else {
+            continue;
+        };
+        for token in crate::setup::cards::braced_tokens(text) {
+            let Some((i, rest)) = crate::engine::match_keyword_token(
+                token,
+                state.keywords.iter().map(|(k, _)| k.name.as_str()),
+            ) else {
+                continue;
+            };
+            let (item, kw) = &state.keywords[i];
+            let mut values = serde_json::Map::new();
+            for (p, word) in kw.parameters.iter().zip(rest.split_whitespace()) {
+                if let Ok(n) = word.parse::<i64>() {
+                    values.insert(p.key.clone(), n.into());
+                }
+            }
+            entries.push((item.id.clone(), values));
+        }
+    }
+    for v in &ty.keywords {
+        entries.extend(keyword_entries(v));
+    }
+    let mut best: Option<Option<u32>> = None;
+    for (id, values) in entries {
+        let Some((_, kw)) = state.keywords.iter().find(|(k, _)| k.id == id) else {
+            continue;
+        };
+        let Some(dc) = &kw.deck_copies else {
+            continue;
+        };
+        let from_param = dc.param.as_ref().and_then(|key| {
+            values
+                .get(key)
+                .or_else(|| {
+                    kw.parameters
+                        .iter()
+                        .find(|p| p.key == *key)
+                        .and_then(|p| p.default.as_ref())
+                })
+                .and_then(|v| v.as_i64())
+                .map(|n| n.clamp(0, MAX_COUNT as i64) as u32)
+        });
+        let limit = from_param.or(dc.copies);
+        best = Some(match (best, limit) {
+            (None, l) => l,
+            (Some(None), _) | (_, None) => None,
+            (Some(Some(a)), Some(b)) => Some(a.max(b)),
+        });
+    }
+    best
 }
 
 /// Check a deck's cards (and its leader, for games with a leader rule)
@@ -920,10 +992,15 @@ fn check_with(
             .iter()
             .filter_map(|r| rules.max_copies_by_rarity.get(r).copied())
             .min();
-        let limit =
-            f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
+        let limit = match keyword_copy_limit(state, f.card, f.ty) {
+            // A keyword ("any number of Rats") replaces every other limit.
+            Some(k) => k,
+            None => f
+                .ty
+                .and_then(|t| t.restrictions.max_copies_per_deck)
                 .or(by_rarity)
-                .or(rules.max_copies);
+                .or(rules.max_copies),
+        };
         if let Some(limit) = limit {
             if e.count > limit {
                 problems.push(DeckProblem {

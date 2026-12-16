@@ -83,6 +83,28 @@ A keyword can declare **parameters**: number, text, choice, element, resource or
 
 So "Cheaper" can be an ongoing ability in the hand that lowers the card's Mana cost by `amount`: one card with `{Cheaper 1}` costs 1 less, another with `{Cheaper 2}` costs 2 less.
 
+## X values
+
+X is a value worked out when a card is played, for "pay X", "deal X damage" and "a Unit with X Attack and X Health".
+
+- **Where X can go:** any number field (Attack, Health) and any amount of a cost or element cost can be `"X"`. Before the card is played, numbers read 0 and the card shows a circled X; once it is played, its X is fixed (`CardInstance.x`) and its X fields read as that number until it changes zone. `[icon=X]` in card text draws the circled X.
+- **How X is worked out:** a field of the **X value** kind on the card (`{"source": "choose" | "count" | "resource" | "pool", "min", "max", "filter", "resourceId", "elementId"}`):
+  - *choose* (default, also when the card has no X value field): the player picks X when playing (`PlayCard { x }`), from `min` (default 0) to `max` (default 99) and no more than they can pay. The actions list gives the range that can be paid now (`play[].x = {min, max}`); the table's card panel has an X box, and a card dragged onto the table uses the most X it can pay. The computer opponent pays the most X it can.
+  - *count*: the number of cards matching a filter (whose: relative to the player) when it is played, such as "X is the number of Fire cards in your discard pile".
+  - *resource* / *pool*: the player's amount of a resource or of an element pool.
+- **Costs with X:** X is added to the cost before summoning requirements and the element cost are checked, so "X Fire" or "X Energy" is paid like any other amount, and cost changes apply after it.
+- **Abilities read X:** a number setting can be `{"$x": "this"}` (or another card name: that card's X), or `{"$x": "ability"}` (the X paid for this ability, else its card's X). In the editor: **From: X**.
+- **Pay X for an activated ability:** `cost.x = {"resourceId" | "elementId", "min", "max"}` adds X of a resource or an element (or "any") to the ability's cost; the player picks X when using it (`Activate { x }`) and the steps read it as `{"$x": "ability"}`. The actions list gives the range (`activate[].x`).
+- **Counting cards:** a number setting can also be `{"$count": <card filter>}`, the number of matching cards (whose: relative to the ability's controller) when the step runs. In the editor: **From: A number of cards**. Ongoing abilities recount after every action.
+
+## Changing costs
+
+`cardforge.modify-cost` makes cards cost less or more: one resource, one element, **all elements** (`"element": "all"`, every element of the cost, "Any" included) or, with neither, every resource cost. Its amount can be a counted value, so "for each Pirate you control, this card costs 1 less Water" is an ongoing ability in the hand with amount `{"$count": {"owner": "self", "tag": "Pirate"}}`.
+
+Aimed at **players** instead of cards, it changes what their next cards cost (`PlayerState.costChanges`): "the next card you play costs 2 less Earth". **Cards it applies to** (`uses`, default 1; 0 for every card until the duration ends) counts down each time it lowers or raises a played card's cost, and **Only cards of this type** limits it to one card type. Durations work as for card changes.
+
+A cost field also reads as a number: the card's whole cost (resources and elements, with its cost changes), so filters, "a card's value" and value conditions can compare and use a card's cost.
+
 ## Decisions: "you may" and "choose one"
 
 Two steps let a player decide what an ability does. Both are answered while the ability is being prepared, after its targets are chosen and before it goes on the stack, the same moment targets are chosen.
@@ -155,7 +177,7 @@ Thirty-five official effects, each described by the same kind of manifest a cust
 | --- | --- |
 | `cardforge.damage`, `cardforge.heal` | Lower or raise a card's number field (healing stops at the printed value unless `cap` is off) or a player's resource |
 | `cardforge.modify-value`, `cardforge.set-value` | Add to or set a card's number for a duration |
-| `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, or every resource cost |
+| `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, every element, or every resource cost; aimed at players, their next cards (see [Changing costs](#changing-costs)) |
 | `cardforge.draw`, `cardforge.discard` | Players draw; cards are discarded, or players discard at random |
 | `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` | Move cards to a zone (top, bottom or random; owner's, controller's or yours: a card put into your zone, such as your hand, is yours to play), to the discard zone, or sacrifice your own |
 | `cardforge.attach`, `cardforge.detach` | Attach cards to another card (they move with it) or take them off |

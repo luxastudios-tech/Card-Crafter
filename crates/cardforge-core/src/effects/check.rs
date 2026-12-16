@@ -774,6 +774,28 @@ fn param_value(
                 Err(format!("\"{of}\" does not name a card here"))
             };
         }
+        if let Some(of) = o.get(crate::setup::ability::X_REF) {
+            if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
+                return Err("only numbers can be X".into());
+            }
+            let of = of.as_str().unwrap_or_default();
+            return if of == crate::setup::ability::X_ABILITY || scope.subject_ok(of, in_each) {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card here"))
+            };
+        }
+        if let Some(f) = o.get(crate::setup::ability::COUNT_REF) {
+            if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
+                return Err("only numbers can count cards".into());
+            }
+            let f: CardFilter = serde_json::from_value(f.clone())
+                .map_err(|e| format!("has an invalid card count: {e}"))?;
+            if f.condition.is_some() {
+                return Err("a card count cannot have an \"only if\" condition".into());
+            }
+            return Ok(());
+        }
         if let Some(field) = o.get("$field") {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
                 return Err("only numbers and text can come from a card's value".into());
@@ -802,7 +824,9 @@ fn param_value(
         ParamKind::Resource | ParamKind::Keyword | ParamKind::Card | ParamKind::CardType => {
             v.as_str().is_some_and(is_uuid)
         }
-        ParamKind::Element => v.as_str().is_some_and(|s| s == ANY_ELEMENT || is_uuid(s)),
+        ParamKind::Element => v
+            .as_str()
+            .is_some_and(|s| s == ANY_ELEMENT || is_uuid(s) || options.contains(&s)),
         ParamKind::Duration => serde_json::from_value::<Duration>(v.clone()).is_ok(),
         ParamKind::KeywordValues => v
             .as_object()
@@ -834,7 +858,7 @@ fn push(out: &mut Vec<AbilityRef>, detail: &str, target: Target) {
     });
 }
 
-fn filter_refs(f: &CardFilter, what: &str, out: &mut Vec<AbilityRef>) {
+pub(crate) fn filter_refs(f: &CardFilter, what: &str, out: &mut Vec<AbilityRef>) {
     if let Some(z) = &f.zone {
         push(out, &format!("{what} zone"), Target::Zone(z.clone()));
     }
@@ -989,6 +1013,14 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
             Target::Item(SetupKind::Element, e.clone()),
         );
     }
+    if let Some(x) = &a.cost.x {
+        if let Some(r) = &x.resource_id {
+            push(&mut out, "X cost", Target::Item(SetupKind::Resource, r.clone()));
+        }
+        if let Some(e) = x.element_id.as_ref().filter(|e| *e != ANY_ELEMENT) {
+            push(&mut out, "X cost", Target::Item(SetupKind::Element, e.clone()));
+        }
+    }
     for t in &a.targets {
         filter_refs(&t.filter, "target", &mut out);
     }
@@ -1000,6 +1032,12 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
     for s in list {
         match s {
             Step::Effect { effect, params, .. } => {
+                // Counted amounts name zones, types, elements and keywords.
+                for v in params.values() {
+                    if let Some(f) = crate::setup::ability::count_filter(v) {
+                        filter_refs(&f, "counted amount", out);
+                    }
+                }
                 let Some(info) = builtin(effect) else {
                     continue;
                 };
@@ -1012,7 +1050,7 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                         ParamKind::Zone => Target::Zone(id.to_string()),
                         ParamKind::Phase => Target::Phase(id.to_string()),
                         ParamKind::Resource => Target::Item(SetupKind::Resource, id.to_string()),
-                        ParamKind::Element if id != ANY_ELEMENT => {
+                        ParamKind::Element if id != ANY_ELEMENT && id != ALL_ELEMENTS => {
                             Target::Item(SetupKind::Element, id.to_string())
                         }
                         ParamKind::Keyword => Target::Item(SetupKind::Keyword, id.to_string()),

@@ -278,12 +278,33 @@ pub struct AbilityCost {
     /// Tap the ability's card (it must be untapped).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tap: bool,
+    /// Pay X more of a resource or an element: the player picks X when
+    /// using the ability, and its steps read it as `{"$x": "ability"}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<XCost>,
 }
 
 impl AbilityCost {
     pub fn is_empty(&self) -> bool {
-        self.resources.is_empty() && self.elements.is_empty() && !self.tap
+        self.resources.is_empty() && self.elements.is_empty() && !self.tap && self.x.is_none()
     }
+}
+
+/// "Pay X": an amount the player picks when using an ability, paid in one
+/// resource or one element (or "any" element).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct XCost {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element_id: Option<String>,
+    /// Smallest X (default 0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<i64>,
+    /// Largest X (default: what the player can pay, at most 99).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<i64>,
 }
 
 /// Which cards a filter matches. Unset parts match anything.
@@ -563,6 +584,25 @@ pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) ->
         }
     }
     None
+}
+
+/// Parameter value meaning "X": `{"$x": "ability"}` is the X paid for the
+/// ability (or, when it has none, its card's X); `{"$x": "this"}` (or
+/// another card name) is that card's X, fixed when it was played.
+pub const X_REF: &str = "$x";
+/// Parameter value counting cards: `{"$count": <card filter>}`, relative to
+/// the ability's controller ("for each Pirate you control").
+pub const COUNT_REF: &str = "$count";
+/// What `{"$x": ...}` names when it means the ability's own X.
+pub const X_ABILITY: &str = "ability";
+/// The decision key under which the X paid for an ability is kept.
+pub const X_DECISION: &str = "$x";
+
+/// The card filter of a `{"$count": ...}` value.
+pub fn count_filter(v: &Value) -> Option<CardFilter> {
+    v.as_object()?
+        .get(COUNT_REF)
+        .and_then(|f| serde_json::from_value(f.clone()).ok())
 }
 
 /// Parameter value meaning "one of this card's elements":

@@ -751,6 +751,7 @@ fn use_limits_per_turn_per_game_and_by_name() {
                 ability: "ping".into(),
                 payment: vec![],
                 pool_payment: Default::default(),
+                x: None,
             },
         )
     };
@@ -1092,6 +1093,7 @@ fn material_summons_give_up_chosen_cards() {
         pool_payment: Default::default(),
         face_down: false,
         materials: m,
+        x: None,
     };
     let err = g.apply(0, pick(vec![a, b, c])).unwrap_err().to_string();
     assert!(err.contains("not needed"), "{err}");

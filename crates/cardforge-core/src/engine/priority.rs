@@ -273,7 +273,7 @@ impl Runner<'_> {
                 }
                 let mut probe = Runner::new(self.def, self.s.trial_copy());
                 if probe
-                    .activate(player, inst.id, &h.ability.id, &[], &BTreeMap::new())
+                    .activate(player, inst.id, &h.ability.id, &[], &BTreeMap::new(), None)
                     .is_ok()
                 {
                     return true;
