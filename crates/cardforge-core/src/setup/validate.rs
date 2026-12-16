@@ -1350,6 +1350,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
     packs(&r.packs)?;
+    super::sound::validate(&r.sound).map_err(bad)?;
     if r.element_damage.len() > 20 {
         return Err(bad("a game can have at most 20 element damage rules"));
     }

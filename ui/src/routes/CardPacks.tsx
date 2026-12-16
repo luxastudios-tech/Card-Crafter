@@ -1,6 +1,7 @@
 // The Card packs screen: turn packs on, decide which cards every player
 // starts with, and design each pack (contents, odds and outside look).
 // Packs are part of the game rules, so they are published with the game.
+import { playEvent } from "../audio/player";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
@@ -554,6 +555,7 @@ export function CardPacks() {
           <h2>{trying.name}</h2>
           <p className="muted small">A preview: nothing is unlocked. Players open packs in the published game.</p>
           <PackOpener
+            onTear={() => playEvent(snap.rules.sound, "packOpen")}
             key={tryKey}
             pack={trying}
             count={tryCount}

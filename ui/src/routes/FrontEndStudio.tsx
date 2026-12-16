@@ -814,6 +814,7 @@ export function FrontEndStudio() {
               }}
               ownership={ownership}
               renderBuiltIn={(page, action) => <BuiltInStandIn page={page} action={action} />}
+              music={false}
               onQuit={() => setStatus({ kind: "success", text: "Quit closes CardForge Player. The preview stays open." })}
             />
           </div>

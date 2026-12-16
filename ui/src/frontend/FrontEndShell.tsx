@@ -9,6 +9,8 @@ import { Notice } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { animationsEnabled, setAnimationsEnabled } from "../vfx/useTableVisuals";
 import { hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { GameSoundContext, useMusic } from "../audio/useGameSounds";
+import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 import { CollectionView } from "./CollectionView";
 import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
@@ -42,6 +44,8 @@ export interface ShellProps {
   onQuit?: () => void;
   /** Drawn in the top left corner over every page (the Player's way back to its library). */
   corner?: ReactNode;
+  /** Play the game's menu music (default true; off in the Front End tab's preview). */
+  music?: boolean;
 }
 
 export function FrontEndShell(props: ShellProps) {
@@ -51,6 +55,7 @@ export function FrontEndShell(props: ShellProps) {
   const [profile, setProfile] = useState<PlayerProfile | null>(props.profile);
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const page = stack[stack.length - 1];
+  useMusic(snap.rules.sound?.menuMusic, props.music !== false);
 
   const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   const go = (p: Page) => setStack((s) => [...s.slice(-30), p]);
@@ -99,7 +104,7 @@ export function FrontEndShell(props: ShellProps) {
           }}
         />
       );
-    else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} />;
+    else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
     else inner = props.renderBuiltIn(page.page, page.action, back);
     body = (
       <div className="front-page">
@@ -113,10 +118,12 @@ export function FrontEndShell(props: ShellProps) {
     );
   }
   return (
-    <FrontRoot front={front} className="front-shell">
-      {props.corner && <div className="front-shell-corner">{props.corner}</div>}
-      {body}
-    </FrontRoot>
+    <GameSoundContext.Provider value={snap.rules.sound ?? null}>
+      <FrontRoot front={front} className="front-shell">
+        {props.corner && <div className="front-shell-corner">{props.corner}</div>}
+        {body}
+      </FrontRoot>
+    </GameSoundContext.Provider>
   );
 }
 
@@ -248,16 +255,17 @@ export function ProfileEditor({
 
 // ------------------------------------------------------------ settings
 
-export function SettingsView({ front, gameKey }: { front: FrontEnd; gameKey: string }) {
+export function SettingsView({ front, gameKey, hasSound = false }: { front: FrontEnd; gameKey: string; hasSound?: boolean }) {
   const o = front.settings ?? {};
   const [anim, setAnim] = useState(animationsEnabled);
   const [zoom, setZoom] = useState(hoverZoomEnabled);
   const [look, setLook] = useState(() => chosenTableLook(gameKey) ?? "");
   const looks = front.tableLooks ?? [];
-  const any = o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
+  const any = hasSound || o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
   return (
     <div className="stack" aria-label="Settings">
       {!any && <p className="muted">This game has no settings to change.</p>}
+      {hasSound && <SoundSettingsPanel />}
       {o.animations !== false && (
         <label className="check">
           <input

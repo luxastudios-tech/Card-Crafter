@@ -145,6 +145,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
             &g.id,
             &project,
             DeckInput {
+                secondary_id: None,
                 kind: Default::default(),
                 id: None,
                 name: "My deck".into(),
@@ -162,6 +163,7 @@ fn players_decks_survive_an_update_and_premade_decks_are_read_only() {
             &g.id,
             &project,
             DeckInput {
+                secondary_id: None,
                 kind: Default::default(),
                 id: Some(premade.id.clone()),
                 name: "Changed".into(),
@@ -274,6 +276,7 @@ fn only_the_same_publisher_can_update() {
             &g.id,
             &project,
             DeckInput {
+                secondary_id: None,
                 kind: Default::default(),
                 id: None,
                 name: "Mine".into(),
@@ -439,6 +442,7 @@ fn a_players_deck_keeps_its_leader_across_an_update() {
             &g.id,
             &project,
             DeckInput {
+                secondary_id: None,
                 kind: Default::default(),
                 id: None,
                 name: "Mine".into(),

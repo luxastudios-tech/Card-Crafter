@@ -296,3 +296,43 @@ fn setup_snapshot_lists_imported_icons_by_file_name() {
     assert_eq!(snap.icons[0].id, icon.id);
     assert_eq!(snap.icons[0].file_name, "tap.png");
 }
+
+#[test]
+fn sounds_are_their_own_kind_and_rules_refer_to_them() {
+    use cardforge_core::setup::{self, sound::SoundEvent};
+    let d = tempfile::tempdir().unwrap();
+    let wav = write(
+        d.path(),
+        "Hit.wav",
+        b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0",
+    );
+    let img = write(d.path(), "i.png", PNG_1X1);
+    let p = Project::create(&d.path().join("projects"), "Sounds", "").unwrap();
+    assert!(p.root().join("assets/sounds").is_dir());
+    assert!(assets::import(&p, &wav, AssetKind::Artwork, ImportOptions::default()).is_err());
+    assert!(assets::import(&p, &img, AssetKind::Sounds, ImportOptions::default()).is_err());
+    let a =
+        imported(assets::import(&p, &wav, AssetKind::Sounds, ImportOptions::default()).unwrap());
+    assert_eq!(a.relative_path, "assets/sounds/Hit.wav");
+    assert_eq!(a.mime, "audio/wav");
+    assert_eq!(a.kind, AssetKind::Sounds);
+
+    // The rules name the sound; a missing sound is refused like any asset.
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.sound.events.insert(
+        SoundEvent::Damage,
+        setup::sound::SoundCue {
+            asset_id: a.id.clone(),
+            volume: 60,
+        },
+    );
+    rules.sound.battle_music = Some(setup::sound::SoundCue {
+        asset_id: "nope".into(),
+        volume: 100,
+    });
+    assert!(setup::save_rules(&p, &rules).is_err());
+    rules.sound.battle_music = None;
+    setup::save_rules(&p, &rules).unwrap();
+    let back = setup::get_rules(p.db()).unwrap();
+    assert_eq!(back.sound.events[&SoundEvent::Damage].volume, 60);
+}

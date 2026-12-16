@@ -21,7 +21,7 @@ content/
   cards.json          optional sample cards
   decks.json          reserved for the Deck Builder; refused for now
 assets/
-  artwork/ icons/ backgrounds/ fonts/   one level of files each
+  artwork/ icons/ backgrounds/ fonts/ sounds/   one level of files each
 effects/
   <folder>/effect.json + .lua files     one folder per Lua effect
 preview/              optional cover image and screenshots
@@ -125,7 +125,7 @@ The report includes a plain summary of what the scripts may do, built from their
    - names with `..`, absolute paths, drive letters, backslashes, control characters or hidden parts (starting with `.`) are refused, and so are symbolic links and two names that differ only in case (they would collide on Windows);
    - every file must be in the layout above;
    - limits are enforced on the bytes actually read, not on the sizes the zip claims: 10,000 files, 2 GB in total, 50 MB per file (the same limit as importing an asset), 20 MB per text file, and files over 1 MB may not expand more than 100 times (zip bombs);
-   - images and fonts are recognised from their first bytes, like any asset import, so an executable renamed to `.png` is refused, and a font must be in `assets/fonts`;
+   - images and fonts are recognised from their first bytes, like any asset import, so an executable renamed to `.png` is refused, a font must be in `assets/fonts` and a sound in `assets/sounds`;
    - JSON, Lua, Markdown and text files must be UTF-8; only these are kept in memory. Assets stay in the zip and are read again, and their hash checked again, when installed;
    - every file must match its hash in `addon.json`, and every listed file must exist.
 2. **Manifest** rules (above).
@@ -230,7 +230,7 @@ In the app: **Addons → Export as addon…**. Any project can export; there is 
 
 1. **Describe it.** Id (`author.addon-name`), name, version, kind (game or pack), author, description, license and tags. A first export suggests `me.<project name>`. After the first export the id is fixed for the project, so people who installed the addon can update it later.
 2. **Choose what goes in.** Items by kind, the game rules, and sample cards. Everything a chosen item needs is added automatically, found with `setup::refs::collect` (the same references the delete checks use), and the screen says what needs it ("needed by card type Unit (default template)"). Soft links are not followed: an element interaction with an element that is not exported, or a rarity copy limit for a rarity that is not exported, is left out of the file. Zones and phases a pack uses become the zones and phases the target game must have.
-3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/` (a file from the project's Other folder goes under `fonts/` or `artwork/` by its type). Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with CardForge are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
+3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/` (a file from the project's Other folder goes under `fonts/`, `sounds/` or `artwork/` by its type). Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with CardForge are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
 4. **Other addons.** Items that came from another installed addon are not copied: that addon becomes a dependency with the range `^<installed version>`, and references point at its items (`addon:key`). The author can choose to copy them instead. Demo items are always copied.
    Cards that included data names (the token a "create a token" ability makes) come too, and are listed as needed by that card or item. Card params are not references in `setup::refs`, so they are found by their ids.
 5. **Check.** The package is built in memory, read back with the normal reader, and checked like any downloaded addon, including the install into an empty in-memory project. Nothing is written unless it passes.

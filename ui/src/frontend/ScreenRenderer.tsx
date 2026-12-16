@@ -13,6 +13,8 @@ import { inlineIcon } from "../render/resolve";
 import { boxStyle } from "../table/TableRenderer";
 import { CollectionView } from "./CollectionView";
 import { actionAvailable } from "./model";
+import { useGameSound } from "../audio/useGameSounds";
+import { playEvent } from "../audio/player";
 
 /** What a screen needs from the program showing it. */
 export interface FrontHost {
@@ -121,8 +123,18 @@ export function FormattedText({ text, snap }: { text: string; snap: SetupSnapsho
 /** A themed button; images replace the color when set. */
 export function FrontButton({ label, style, onClick, disabled, className }: { label: string; style?: ButtonStyle; onClick?: () => void; disabled?: boolean; className?: string }) {
   const image = !!style?.imageAssetId;
+  const sound = useGameSound();
   return (
-    <button type="button" className={`front-button${image ? " has-image" : ""}${className ? ` ${className}` : ""}`} style={buttonVars(style) as CSSProperties} onClick={onClick} disabled={disabled}>
+    <button
+      type="button"
+      className={`front-button${image ? " has-image" : ""}${className ? ` ${className}` : ""}`}
+      style={buttonVars(style) as CSSProperties}
+      onClick={() => {
+        playEvent(sound, "button");
+        onClick?.();
+      }}
+      disabled={disabled}
+    >
       <span>{label}</span>
     </button>
   );

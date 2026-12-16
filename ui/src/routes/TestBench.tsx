@@ -38,6 +38,8 @@ import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
+import { useMusic, useTableSounds } from "../audio/useGameSounds";
+import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 
 interface SavedSetup {
@@ -108,6 +110,15 @@ function Problems({ report }: { report: DeckReport }) {
       {report.problems.length > 5 && <li className="muted">…and {report.problems.length - 5} more</li>}
     </ul>
   );
+}
+
+/** Pick a player's main deck; a main deck paired with a secondary deck picks that one too. */
+export function pickDeck<T extends { deckIds: [string, string]; secondaryIds: [string, string] }>(setup: T, i: number, id: string, decks: Deck[]): T {
+  const deckIds = (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string];
+  const paired = decks.find((d) => d.id === id)?.secondaryId;
+  const pairedOk = !!paired && decks.some((d) => d.id === paired && d.kind === "secondary");
+  const secondaryIds = pairedOk ? ((i === 0 ? [paired, setup.secondaryIds[1]] : [setup.secondaryIds[0], paired]) as [string, string]) : setup.secondaryIds;
+  return { ...setup, deckIds, secondaryIds };
 }
 
 /** A player's chosen secondary deck, when the game has a secondary deck rule and the deck still exists. */
@@ -1022,6 +1033,8 @@ export function TestBench() {
   const [animations, setAnimations] = useState(animationsEnabled);
   const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
   useTableVisuals(benchRef, bench?.view, snap, cardMap, animations);
+  useTableSounds(bench?.view, snap, cardMap);
+  useMusic(snap?.rules.sound?.battleMusic, !!bench);
   // Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes while a match runs,
   // unless the focus is in a text box.
   const keys = useRef<{ undo: () => void; redo: () => void } | null>(null);
@@ -1192,7 +1205,7 @@ export function TestBench() {
                 cards={cardMap}
                 reports={reports}
                 value={setup.deckIds[i]}
-                onChange={(id) => saveSetup({ ...setup, deckIds: (i === 0 ? [id, setup.deckIds[1]] : [setup.deckIds[0], id]) as [string, string] })}
+                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
                 secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
               />
             ))}
@@ -1350,6 +1363,7 @@ export function TestBench() {
           />
           Animations
         </label>
+        <SoundToggle />
         {bench.ai && bench.ai.length > 0 && (
           <label className="check" title="Stop the computer players from moving, to look at the board or act for them">
             <input type="checkbox" checked={aiPaused} onChange={(e) => setAiPaused(e.target.checked)} />
