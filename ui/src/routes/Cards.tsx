@@ -1,9 +1,9 @@
 // Card library: browse, search, filter, sort and select the project's cards.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import { CardFace } from "../render/CardFace";
-import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, SetupItem, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardQuery, CardTypeData, FieldDef, FilterOp, GenBatch, SetupItem, SetupSnapshot } from "../api/types";
 import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/modals";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
@@ -47,6 +47,10 @@ export function Cards() {
   const [rarityId, setRarityId] = useState("");
   const [setId, setSetId] = useState("");
   const [keywordId, setKeywordId] = useState("");
+  const [params] = useSearchParams();
+  const [batchId, setBatchId] = useState(() => params.get("batch") ?? "");
+  const [needsAbility, setNeedsAbility] = useState(false);
+  const [batches, setBatches] = useState<GenBatch[]>([]);
   const [filterField, setFilterField] = useState("");
   const [filterOp, setFilterOp] = useState<FilterOp>("atLeast");
   const [filterValue, setFilterValue] = useState("");
@@ -69,6 +73,8 @@ export function Cards() {
     if (rarityId) q.rarityIds = [rarityId];
     if (setId) q.setIds = [setId];
     if (keywordId) q.keywordIds = [keywordId];
+    if (batchId) q.generatedBatch = batchId;
+    if (needsAbility) q.needsAbility = true;
     if (filterField) {
       const needsValue = filterOp !== "isEmpty" && filterOp !== "notEmpty";
       if (!needsValue || filterValue.trim()) {
@@ -77,12 +83,15 @@ export function Cards() {
       }
     }
     return q;
-  }, [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, filterField, filterOp, filterValue, sortBy, descending, offset]);
+  }, [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, batchId, needsAbility, filterField, filterOp, filterValue, sortBy, descending, offset]);
 
   const loadSetup = useCallback(async () => {
     const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
     setSnap(s);
     setAssets(a);
+    Promise.resolve()
+      .then(() => api.generatorBatches())
+      .then((b) => setBatches(b ?? []), () => setBatches([]));
   }, []);
 
   useEffect(() => {
@@ -102,7 +111,7 @@ export function Cards() {
   }, [project, query, version]);
 
   // Any change to the filters goes back to the first page.
-  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, filterField, filterOp, filterValue, sortBy, descending]);
+  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, batchId, needsAbility, filterField, filterOp, filterValue, sortBy, descending]);
 
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
@@ -117,7 +126,7 @@ export function Cards() {
     setSelected(next);
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
-  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || query.fieldFilters);
+  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || batchId || needsAbility || query.fieldFilters);
 
   async function duplicateSelected() {
     try {
@@ -154,6 +163,9 @@ export function Cards() {
         actions={
           <>
             <NewCardButton snap={snap} disabled={readOnly} onPick={(t) => navigate(`/cards/new?type=${t}`)} />
+            <Link className="button-link" to="/cards/generate" aria-disabled={readOnly || !snap?.cardTypes.length}>
+              Generate cards…
+            </Link>
             <button onClick={() => setModal("import")} disabled={readOnly || !snap?.cardTypes.length}>
               Import…
             </button>
@@ -190,6 +202,21 @@ export function Cards() {
             <Select label={termFor(snap.rules.terms, "cardSet")} value={setId} onChange={setSetId} items={snap.cardSets} all={`Any ${termFor(snap.rules.terms, "cardSet").toLowerCase()}`} />
           )}
           <Select label="Keyword" value={keywordId} onChange={setKeywordId} items={snap?.keywords} all="Any keyword" />
+          {(batches.length > 0 || batchId) && (
+            <Select
+              label="Generated batch"
+              value={batchId}
+              onChange={setBatchId}
+              items={batches.map((b) => ({ id: b.batchId, name: `${b.recipe || "Generated"} (${new Date(b.createdAt).toLocaleDateString()}, ${b.cards})` }))}
+              all="Any card"
+            />
+          )}
+          {(batches.length > 0 || needsAbility) && (
+            <label className="checkbox" title="Generated cards tagged for a hand-made ability that don't have one yet">
+              <input type="checkbox" checked={needsAbility} onChange={(e) => setNeedsAbility(e.target.checked)} />
+              Needs ability
+            </label>
+          )}
         </div>
         <div className="row wrap">
           <label>

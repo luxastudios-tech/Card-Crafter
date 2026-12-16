@@ -897,3 +897,24 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .sound-volume span { min-width: 3.2em; text-align: right; }
 .sound-setting { display: grid; margin: 0; grid-template-columns: 8em minmax(120px, 280px) 3.5em; gap: 8px; align-items: center; }
 .asset-play { font-size: 0.85rem; padding: 6px 10px; }
+
+/* Card generator */
+.generator { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(360px, 1.2fr); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .generator { grid-template-columns: 1fr; } }
+.generator-recipe .stack { margin-top: 12px; }
+.generator-recipe table input.narrow { width: 5em; }
+.generator-grid { margin-top: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.generator-grid .tile-body { display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+.generator-grid .row { padding: 0 6px 6px; gap: 8px; }
+.generator-summary { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; }
+.generator-summary div { display: flex; gap: 6px; }
+.generator-summary dt { font-weight: 600; }
+.generator-summary dd { margin: 0; }
+.multi-pick { display: inline-block; margin-right: 8px; }
+.multi-pick summary { cursor: pointer; font-size: 0.85rem; }
+.multi-pick > div { padding: 4px 8px; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.inline-range { display: inline-flex; align-items: center; gap: 4px; border: none; padding: 0; margin: 0; }
+.inline-range legend { float: left; margin-right: 6px; font-size: 0.85rem; }
+.points-list { margin: 0 6px 6px; padding-left: 18px; }
+.word-list { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 8px; }
+.generator-notes summary { cursor: pointer; }

@@ -48,6 +48,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Database | [docs/database.md](docs/database.md) |
 | Game setup (card types, elements, resources, keywords, requirements, rules, demo content, rule sets) | [docs/game-setup.md](docs/game-setup.md) |
 | Cards (editor, library, search, bulk edit, trash, JSON and CSV import and export) | [docs/cards.md](docs/cards.md) |
+| Card generator (recipes, power slider, rarity spread, generated notes, batches) | [docs/card-generator.md](docs/card-generator.md) |
 | Templates (designer, components, colors, versions and updates, per-card adjustments, PNG export) | [docs/templates.md](docs/templates.md) |
 | Visual effects (animations when cards are played, act or are destroyed) | [docs/visual-effects.md](docs/visual-effects.md) |
 | Sound effects and music | [docs/sound.md](docs/sound.md) |
