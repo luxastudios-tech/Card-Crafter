@@ -50,6 +50,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Cards (editor, library, search, bulk edit, trash, JSON and CSV import and export) | [docs/cards.md](docs/cards.md) |
 | Templates (designer, components, colors, versions and updates, per-card adjustments, PNG export) | [docs/templates.md](docs/templates.md) |
 | Visual effects (animations when cards are played, act or are destroyed) | [docs/visual-effects.md](docs/visual-effects.md) |
+| Sound effects and music | [docs/sound.md](docs/sound.md) |
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |

@@ -53,6 +53,8 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
+import { useMusic, useTableSounds } from "../audio/useGameSounds";
+import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 
 type Mode = "hotseat" | "test";
@@ -257,6 +259,8 @@ export function PlayTable({
   // Pop-ups the player sent to the side panel (by what they were showing).
   const [popupAside, setPopupAside] = useState<string | null>(null);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
+  useTableSounds(table?.view, snap, cardMap);
+  useMusic(snap?.rules.sound?.battleMusic, !!table);
 
   useEffect(() => {
     if (!autoStart || !loaded || !snap) return;
@@ -566,6 +570,7 @@ export function PlayTable({
           />
           Animations
         </label>
+        <SoundToggle />
         <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
           <input
             type="checkbox"

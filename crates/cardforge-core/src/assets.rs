@@ -25,6 +25,8 @@ pub enum AssetKind {
     Icons,
     Backgrounds,
     Fonts,
+    /// Sound effects and music.
+    Sounds,
     Other,
 }
 
@@ -35,6 +37,7 @@ impl AssetKind {
             AssetKind::Icons => "icons",
             AssetKind::Backgrounds => "backgrounds",
             AssetKind::Fonts => "fonts",
+            AssetKind::Sounds => "sounds",
             AssetKind::Other => "other",
         }
     }
@@ -45,6 +48,7 @@ impl AssetKind {
             "icons" => AssetKind::Icons,
             "backgrounds" => AssetKind::Backgrounds,
             "fonts" => AssetKind::Fonts,
+            "sounds" => AssetKind::Sounds,
             "other" => AssetKind::Other,
             _ => return Err(CoreError::Validation(format!("unknown asset kind \"{s}\""))),
         })
@@ -53,6 +57,7 @@ impl AssetKind {
     fn accepts(self, t: FileType) -> bool {
         match self {
             AssetKind::Fonts => t.is_font(),
+            AssetKind::Sounds => t.is_audio(),
             AssetKind::Artwork | AssetKind::Icons | AssetKind::Backgrounds => t.is_image(),
             AssetKind::Other => true,
         }
@@ -71,6 +76,10 @@ pub enum FileType {
     Otf,
     Woff,
     Woff2,
+    Mp3,
+    Ogg,
+    Wav,
+    Flac,
 }
 
 impl FileType {
@@ -84,6 +93,10 @@ impl FileType {
             FileType::Otf => "font/otf",
             FileType::Woff => "font/woff",
             FileType::Woff2 => "font/woff2",
+            FileType::Mp3 => "audio/mpeg",
+            FileType::Ogg => "audio/ogg",
+            FileType::Wav => "audio/wav",
+            FileType::Flac => "audio/flac",
         }
     }
 
@@ -97,6 +110,10 @@ impl FileType {
             FileType::Otf => "otf",
             FileType::Woff => "woff",
             FileType::Woff2 => "woff2",
+            FileType::Mp3 => "mp3",
+            FileType::Ogg => "ogg",
+            FileType::Wav => "wav",
+            FileType::Flac => "flac",
         }
     }
 
@@ -113,6 +130,13 @@ impl FileType {
             FileType::Ttf | FileType::Otf | FileType::Woff | FileType::Woff2
         )
     }
+
+    pub fn is_audio(self) -> bool {
+        matches!(
+            self,
+            FileType::Mp3 | FileType::Ogg | FileType::Wav | FileType::Flac
+        )
+    }
 }
 
 /// Detect a file's type from its first bytes.
@@ -125,6 +149,20 @@ pub fn detect_type(head: &[u8]) -> Option<FileType> {
     }
     if head.len() >= 12 && &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP" {
         return Some(FileType::Webp);
+    }
+    if head.len() >= 12 && &head[0..4] == b"RIFF" && &head[8..12] == b"WAVE" {
+        return Some(FileType::Wav);
+    }
+    if head.starts_with(b"OggS") {
+        return Some(FileType::Ogg);
+    }
+    if head.starts_with(b"fLaC") {
+        return Some(FileType::Flac);
+    }
+    // MP3: an ID3 tag, or straight into an MPEG audio layer III frame
+    // (11 sync bits, then layer bits 01). JPEG (FF D8) was checked above.
+    if head.starts_with(b"ID3") || (head.len() >= 2 && head[0] == 0xFF && head[1] & 0xE6 == 0xE2) {
+        return Some(FileType::Mp3);
     }
     if head.starts_with(b"wOF2") {
         return Some(FileType::Woff2);
@@ -591,6 +629,14 @@ mod tests {
         assert_eq!(detect_type(b"OTTO\0\0"), Some(FileType::Otf));
         assert_eq!(detect_type(&[0, 1, 0, 0, 0]), Some(FileType::Ttf));
         assert_eq!(detect_type(b"wOF2...."), Some(FileType::Woff2));
+        assert_eq!(detect_type(b"ID3\x04\0\0"), Some(FileType::Mp3));
+        assert_eq!(detect_type(&[0xFF, 0xFB, 0x90, 0x64]), Some(FileType::Mp3));
+        assert_eq!(detect_type(b"OggS\0\x02"), Some(FileType::Ogg));
+        assert_eq!(detect_type(b"RIFF\0\0\0\0WAVEfmt "), Some(FileType::Wav));
+        assert_eq!(detect_type(b"fLaC\0\0\0\x22"), Some(FileType::Flac));
+        assert!(AssetKind::Sounds.accepts(FileType::Ogg));
+        assert!(!AssetKind::Sounds.accepts(FileType::Png));
+        assert!(!AssetKind::Artwork.accepts(FileType::Mp3));
         assert_eq!(detect_type(b"MZ\x90\0"), None); // a Windows .exe renamed to .png
         assert_eq!(detect_type(b"hello world"), None);
     }

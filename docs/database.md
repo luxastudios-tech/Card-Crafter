@@ -130,6 +130,10 @@ card_sets(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, up
 
 The same shape as the other setup tables; `data` is `setup::model::CardSetData`. See [card-sets.md](card-sets.md). Full DDL: [`0010_card_sets.sql`](../crates/cardforge-core/migrations/0010_card_sets.sql).
 
+## Schema version 11 (sound assets)
+
+The `assets` table is rebuilt with `'sounds'` added to its `kind` CHECK (SQLite can't change a CHECK in place). Columns, rows and indexes are the same. See [sound.md](sound.md). Full DDL: [`0011_sound_assets.sql`](../crates/cardforge-core/migrations/0011_sound_assets.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

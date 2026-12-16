@@ -198,8 +198,11 @@ fn file_outside_the_layout_is_refused() {
     b.set("effects/echo/helper.js", b"x".to_vec());
     refused(&b, "only hold effect.json and .lua");
     let mut b = Builder::game();
-    b.set("assets/sounds/x.png", PNG.to_vec());
+    b.set("assets/videos/x.png", PNG.to_vec());
     refused(&b, "asset folders are");
+    let mut b = Builder::game();
+    b.set("assets/sounds/x.png", PNG.to_vec());
+    refused(&b, "does not belong in assets/sounds");
 }
 
 #[test]

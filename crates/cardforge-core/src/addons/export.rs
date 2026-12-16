@@ -874,6 +874,7 @@ fn build(
         // Packages have no "other" folder: such a file goes with its type.
         let kind = match kind.as_str() {
             "other" if mime.starts_with("font/") => "fonts".to_string(),
+            "other" if mime.starts_with("audio/") => "sounds".to_string(),
             "other" => "artwork".to_string(),
             _ => kind,
         };

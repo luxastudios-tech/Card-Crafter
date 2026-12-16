@@ -98,8 +98,8 @@ export interface ValidationReport {
   findings: Finding[];
 }
 
-export type AssetKind = "artwork" | "icons" | "backgrounds" | "fonts" | "other";
-export const ASSET_KINDS: AssetKind[] = ["artwork", "icons", "backgrounds", "fonts", "other"];
+export type AssetKind = "artwork" | "icons" | "backgrounds" | "fonts" | "sounds" | "other";
+export const ASSET_KINDS: AssetKind[] = ["artwork", "icons", "backgrounds", "fonts", "sounds", "other"];
 
 export interface Asset {
   id: string;
@@ -728,6 +728,25 @@ export interface GameRules {
   frontEnd?: FrontEnd;
   /** What element interaction labels do to damage (weakness, resistance). */
   elementDamage?: ElementDamage[];
+  /** Sound effects for events, and menu and battle music. Missing: silent. */
+  sound?: SoundRules;
+}
+
+// ------------------------------------------------------------ sound
+
+/** Something that can play a sound: engine events in a match, and front end moments. */
+export type SoundEvent = "matchStart" | "turnStart" | "draw" | "play" | "ability" | "attack" | "block" | "damage" | "destroyed" | "discard" | "shuffle" | "token" | "win" | "lose" | "packOpen" | "button";
+
+/** A sound asset and how loud it plays, 0 to 100 (missing: 100). */
+export interface SoundCue {
+  assetId: string;
+  volume?: number;
+}
+
+export interface SoundRules {
+  events?: Partial<Record<SoundEvent, SoundCue>>;
+  menuMusic?: SoundCue;
+  battleMusic?: SoundCue;
 }
 
 // ------------------------------------------------------------ front end

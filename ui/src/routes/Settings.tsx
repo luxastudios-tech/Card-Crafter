@@ -6,6 +6,7 @@ import type { EffectRegistry, RevealTarget, SettingsPatch, Theme } from "../api/
 import { Notice, PageHeader, Section } from "../components/ui";
 import { useApp } from "../state/AppContext";
 import { GuideSettingsSection } from "../guide/GuideInvite";
+import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 
 export function Settings() {
   const { config, info, setConfig } = useApp();
@@ -85,6 +86,11 @@ export function Settings() {
             <option value="dark">Dark</option>
           </select>
         </label>
+      </Section>
+
+      <Section title="Sound">
+        <p className="muted small">How loud games' sounds and music play on the test bench and in Game Studio. Saved on this computer. A game chooses its sounds under Game setup › Rules › Sound and music.</p>
+        <SoundSettingsPanel />
       </Section>
 
       <Section title="Backups">
