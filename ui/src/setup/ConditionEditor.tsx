@@ -264,11 +264,13 @@ export function ConditionEditor({
               { value: "tapped:no", label: "Untapped" },
               { value: "faceDown:yes", label: "Face down" },
               { value: "faceDown:no", label: "Face up" },
+              { value: "flipped:yes", label: "Showing its back side" },
+              { value: "flipped:no", label: "Showing its front" },
             ]}
             disabled={disabled}
             onChange={(v) => {
               const [state, yes] = v.split(":");
-              onChange({ ...value, state: state as "tapped" | "faceDown", value: yes === "yes" ? undefined : false });
+              onChange({ ...value, state: state as "tapped" | "faceDown" | "flipped", value: yes === "yes" ? undefined : false });
             }}
           />
         </div>

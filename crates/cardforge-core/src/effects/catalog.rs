@@ -250,6 +250,9 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.turn-face", "Turn face down or up", "Turns target cards face down (only their controller sees them, and their abilities stop working) or face up.", Targets::Cards, false, vec![
             p("side", "Side", Choice).def(json!("down")).opts(&["down", "up"]),
         ]),
+        e("cardforge.flip", "Flip a card", "Turns double-sided target cards over: to their other side, to their back side or to their front. While flipped, a card is its back side (name, values, keywords and abilities), keeping its damage, counters and state. Cards whose back side is only more information, and single-sided cards, are left as they are.", Targets::Cards, false, vec![
+            p("side", "To", Choice).def(json!("other")).opts(&["other", "back", "front"]),
+        ]),
         e("cardforge.become-copy", "Become a copy", "Target cards become copies of another card (a card named by a target, or a card from the project): they have its name, values, keywords and abilities, keeping their damage, counters and state. They turn back when they change zone.", Targets::Cards, false, vec![
             p("of", "Copy of (a target)", TargetRef),
             p("card", "Or a card from the project", Card),

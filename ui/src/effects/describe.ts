@@ -109,6 +109,7 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.field) s += ` with ${comparison(f.field.comparison, f.field.value)} ${fieldLabel(snap, f.field.field)}`;
   if (f?.tapped !== undefined) s = s.replace(/^(\S+ )/, `$1${f.tapped ? "tapped" : "untapped"} `);
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
+  if (f?.flipped !== undefined) s += f.flipped ? " showing its back side" : " showing its front";
   if (f?.excludeSelf) s += " other than this card";
   if (f?.top) s += ` among the top ${f.top === 1 ? "card" : `${f.top} cards`}`;
   if (f?.exclude?.length) s += ` not chosen for ${f.exclude.map((k) => `"${k}"`).join(" or ")}`;
@@ -172,6 +173,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} is destroyed`;
     case "turnedFaceUp":
       return `When ${sourceText(t.source, ctx)} is turned face up`;
+    case "flipped":
+      return `When ${sourceText(t.source, ctx)} flips${t.toBack === true ? " to its back side" : t.toBack === false ? " to its front" : ""}`;
     case "turnStarts":
       return `At the start of ${t.whose === "any" ? "each" : whose(t.whose)} turn`;
     case "turnEnds":
@@ -247,7 +250,18 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
     case "counters":
       return `${subj(c.subject)} has ${comparison(c.comparison, c.count)} ${c.name} counters`;
     case "cardState": {
-      const word = c.state === "tapped" ? (c.value === false ? "untapped" : "tapped") : c.value === false ? "face up" : "face down";
+      const word =
+        c.state === "tapped"
+          ? c.value === false
+            ? "untapped"
+            : "tapped"
+          : c.state === "flipped"
+            ? c.value === false
+              ? "showing its front"
+              : "showing its back side"
+            : c.value === false
+              ? "face up"
+              : "face down";
       return `${subj(c.subject)} is ${word}`;
     }
     case "poolAtLeast":
@@ -395,6 +409,8 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       return `${p.mode === "untap" ? "untap" : "tap"} ${t}`;
     case "cardforge.turn-face":
       return `turn ${t} face ${p.side === "up" ? "up" : "down"}`;
+    case "cardforge.flip":
+      return p.side === "back" ? `flip ${t} to ${/^(this card|it$)/.test(t) ? "its" : "their"} back side` : p.side === "front" ? `flip ${t} to ${/^(this card|it$)/.test(t) ? "its" : "their"} front` : `flip ${t} over`;
     case "cardforge.extra-turn": {
       const n = Number(p.count ?? 1);
       const what = n === 1 ? "an extra turn" : `${n} extra turns`;

@@ -10,6 +10,7 @@ Templates are data like every other setup item: a template never contains game r
 - A new card uses its type's default. In the card editor the **Template** dropdown can switch a single card to any other template at any time; "Card type default" goes back to following the type.
 - Changing a type's default moves every card that follows the default to the new template. Cards that picked a template of their own keep it.
 - A card with no template (its type has no default and it picked none) shows a plain text preview.
+- **Back sides** (see [cards.md](cards.md#back-sides-double-sided-cards)) pick their own template the same way: the card's own choice for the back, else the card type's **Default back template**, else the template a card of the back's type uses. A back side is pinned to its own version, counts as a use of its template, and appears as its own row, "Name (back)", in **Review update**; applying an update to it changes only the back's pin (stored in `$back.templateVersion`).
 
 ## The designer
 

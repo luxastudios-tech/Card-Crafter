@@ -950,6 +950,12 @@ impl Runner<'_> {
                 if let Some(real) = inst.copied_from.take() {
                     inst.card_id = real;
                 }
+                // ...and front up, unless its back side stays flipped.
+                if let Some(front) = crate::setup::back::front_of(&inst.card_id) {
+                    if !self.def.stays_flipped(front) {
+                        inst.card_id = front.to_string();
+                    }
+                }
                 inst.overrides.clear();
                 inst.modifiers.clear();
                 inst.counters.clear();
@@ -999,12 +1005,17 @@ impl Runner<'_> {
         value: bool,
     ) {
         use crate::setup::model::CardStateKind;
+        if state == CardStateKind::Flipped {
+            self.flip(id, value);
+            return;
+        }
         let Some(i) = self.s.instances.get_mut(&id) else {
             return;
         };
         let slot = match state {
             CardStateKind::Tapped => &mut i.tapped,
             CardStateKind::FaceDown => &mut i.face_down,
+            CardStateKind::Flipped => return,
         };
         if *slot == value {
             return;
@@ -1016,6 +1027,37 @@ impl Runner<'_> {
             card_id,
             state,
             value,
+        });
+    }
+
+    /// Turn a double-sided card to its back side (`to_back`) or its front.
+    /// Only cards whose back side is an other side can flip; anything else
+    /// is left as it is. Everything that happened to the card stays.
+    pub(crate) fn flip(&mut self, id: InstanceId, to_back: bool) {
+        use crate::setup::back;
+        let Some(i) = self.s.instances.get(&id) else {
+            return;
+        };
+        let from = i.card_id.clone();
+        let next = match (to_back, back::front_of(&from)) {
+            (true, None) => {
+                let b = back::back_id(&from);
+                if !self.def.cards.contains_key(&b) {
+                    return;
+                }
+                b
+            }
+            (false, Some(front)) if self.def.cards.contains_key(front) => front.to_string(),
+            _ => return,
+        };
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.card_id = next;
+        }
+        self.emit(Event::CardStateChanged {
+            instance: Some(id),
+            card_id: Some(from),
+            state: crate::setup::model::CardStateKind::Flipped,
+            value: to_back,
         });
     }
 

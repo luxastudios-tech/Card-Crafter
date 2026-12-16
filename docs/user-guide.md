@@ -432,6 +432,16 @@ In the editor you can also:
 - **Duplicate** the card;
 - use the **Effects** tab to choose this card's animations.
 
+### Back sides (double-sided cards)
+
+Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:
+
+- **More information about this card**: extra text for long effects or a leader's rules. It never changes how the card plays, and empty fields show the front's values.
+- **Its other side**: a different card the card turns into when an effect flips it, such as "Pay 2 Water: Water Elemental becomes Typhoon Elemental". Give the card an activated ability with that cost and the **Flip a card** step. While flipped, the card uses the back's name, stats, keywords and abilities, keeping its damage and counters. Cards are always played front up and turn front up again when they change zone (unless you tick **Stays flipped when it moves**).
+- **On small cards, show**: the back side, or the game's card back until the card is enlarged.
+
+The back side uses its own template: pick it in the Designer tab while **Back** is shown, or set a **Default back template** on the card type. When a player points at a double-sided card in a match, both sides are shown enlarged, so everyone who can see the card can plan around its back. A leader's back-side elements count as the leader's elements for deck building.
+
 ### Visual effects
 
 **Game setup → Visual effects** holds the animations: a fireball that flies to its target, a heal that glows, a shatter when a unit dies. Start from a preset and change the layers, colors, glyph, size and timing; **Preview** plays it. Card types pick the defaults (played, destroyed, per action), and each card's **Effects** tab can change them, change their color, size or speed, or turn one off. The **Animations** checkbox on the test bench and in Game Studio turns them all off. Details: [visual-effects.md](visual-effects.md).

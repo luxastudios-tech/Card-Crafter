@@ -818,6 +818,13 @@ fn build_api(
             }
             Ok((cards(a)?, p, None))
         }),
+        ("flip", "cardforge.flip", |lua, a| {
+            let mut p = Map::new();
+            if let Some(v) = a.get(1).filter(|v| !v.is_nil()) {
+                p.insert("side".into(), lua.from_value(v.clone())?);
+            }
+            Ok((cards(a)?, p, None))
+        }),
         ("goToPhase", "cardforge.go-to-phase", |lua, a| {
             let mut p = Map::new();
             if let Some(v) = a.front().filter(|v| !v.is_nil()) {

@@ -1039,6 +1039,9 @@ fn effects_worth(
                         "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
                             0.3
                         }
+                        "flip" => {
+                            0.3
+                        }
                         "shuffle" => 0.0,
                         // Custom (Lua) effects: something useful, worth unknown.
                         _ => 0.5,

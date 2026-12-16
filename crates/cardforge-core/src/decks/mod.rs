@@ -1053,7 +1053,14 @@ pub(crate) fn check_with(
                                 card_ids: vec![l.to_string()],
                             });
                         }
-                        let own = f.identity();
+                        let mut own = f.identity();
+                        // A double-sided leader has the elements of both
+                        // sides (a Water leader whose back is Fire is both).
+                        if let Some(back) = crate::setup::back::back_card(c, |id| {
+                            state.card_type(id).cloned()
+                        }) {
+                            own.extend(facts(state, &back).identity());
+                        }
                         if rule.match_elements {
                             let mut allowed = own.clone();
                             allowed.extend(rule.always_allowed_elements.iter().cloned());

@@ -412,6 +412,11 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 /* A card enlarged while the pointer rests on it. */
 .table-zoom { position: fixed; z-index: 900; pointer-events: none; filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.6)); animation: table-zoom-in 0.12s ease-out; }
 .table-zoom > svg, .table-zoom > * { width: 100%; height: 100%; }
+.card-tile .tile-flip { position: absolute; top: 6px; right: 6px; z-index: 2; cursor: pointer; border: 1px solid var(--border); }
+.back-side-switch { margin-top: 6px; }
+.table-zoom.two-sided { display: flex; gap: 8px; }
+.table-zoom.two-sided > .table-zoom-side { flex: none; }
+.table-zoom-side > svg, .table-zoom-side > * { width: 100%; height: 100%; }
 @keyframes table-zoom-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .table-zoom { animation: none; } }
 /* Element icons on a card on the table. */

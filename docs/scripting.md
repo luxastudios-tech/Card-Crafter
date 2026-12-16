@@ -81,6 +81,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `extraTurn(player, count)` | `cardforge.extra-turn` |
 | `extraPhase(phase, count)` | `cardforge.extra-phase` |
 | `tap(cards, "tap" or "untap")`, `turnFace(cards, "down" or "up")` | `cardforge.tap`, `cardforge.turn-face` |
+| `flip(cards, "other", "back" or "front")` | `cardforge.flip` |
 | `mill(player, count, options)` (options `from`, `to`), `reveal(cards)` | `cardforge.mill`, `cardforge.reveal` |
 | `playable(cards, options)` (options `afterPlay`, `duration`) | `cardforge.playable` |
 | `replace(cards, options)` (options `when`, `instead`, `once`, `duration`) | `cardforge.replace` |

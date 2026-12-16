@@ -1,5 +1,6 @@
 // Match sounds: which sounds new match log entries play, and the hooks that
 // play them and the battle or menu music.
+import { frontId } from "../render/back";
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { Card, MatchLogLine, MatchView, SetupSnapshot, SoundCue, SoundEvent, SoundRules } from "../api/types";
 import { claimMusic, playCue } from "./player";
@@ -57,7 +58,7 @@ export function planSounds(lines: MatchLogLine[], view: MatchView, snap: SetupSn
         else if (e.cause === "discard") add("discard");
         else if (role(from.zone) === "play" && role(to.zone) !== "play" && e.cause !== "attached") {
           // A one-time card (a spell) moving away after it was played is not destroyed.
-          const c = typeof e.cardId === "string" ? cards?.get(e.cardId) : undefined;
+          const c = typeof e.cardId === "string" ? cards?.get(e.cardId) ?? cards?.get(frontId(e.cardId) ?? "") : undefined;
           const ty = c ? snap.cardTypes.find((t) => t.id === c.cardTypeId) : undefined;
           if (!(ty?.data.afterPlay && ty.data.afterPlay === to.zone && e.cause === "effect")) add("destroyed");
         }

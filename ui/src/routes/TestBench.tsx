@@ -41,6 +41,7 @@ import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } 
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
+import { matchSides } from "../render/back";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -258,7 +259,9 @@ export function cardName(c: MatchCardView): string {
 }
 
 export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: string }) {
-  const printed = c.hidden ? undefined : ctx.cards.get(c.cardId);
+  const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
+  const printed = sides?.face;
+  const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
@@ -280,6 +283,8 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
       >
         {c.hidden ? (
           <span className="bench-card-text bench-card-back">Face down</span>
+        ) : backArt ? (
+          <span className="bench-card-text bench-card-back">Back side</span>
         ) : face ? (
           <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{name}</span>} />
         ) : (
@@ -288,6 +293,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         <span className="bench-card-caption small">
           {name}
           {c.leader && <span className="badge good">{leaderLabel(ctx.snap)}</span>}
+          {c.flipped && <span className="badge">flipped</span>}
           {c.tapped && <span className="badge">{termLower(ctx.view.terms, "tapped")}</span>}
           {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
           {c.controller !== c.owner && <span className="badge">P{c.controller + 1}</span>}
@@ -300,7 +306,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
           {c.token && <span className="badge">token</span>}
         </span>
       </button>
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
+      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
     </li>
   );
 }
@@ -365,7 +371,7 @@ function hasMaterials(c: Condition | undefined): boolean {
 export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
-  const printed = ctx.cards.get(c.cardId);
+  const printed = matchSides(c.cardId, ctx.cards, snap).face;
   const ty = snap.cardTypes.find((t) => t.id === c.cardTypeId);
   const playZones = snap.rules.zones.filter((z) => (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones.includes(z.id) : z.role === "play"));
   const [playZone, setPlayZone] = useState("");
@@ -618,6 +624,11 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               <button type="button" onClick={() => act({ type: "setCardState", instance: c.instance, state: "faceDown", value: !c.faceDown })}>
                 {c.faceDown ? "Turn face up" : "Turn face down"}
               </button>
+              {c.canFlip && (
+                <button type="button" onClick={() => act({ type: "setCardState", instance: c.instance, state: "flipped", value: !c.flipped })}>
+                  {c.flipped ? "Flip to the front" : "Flip to the back side"}
+                </button>
+              )}
             </div>
             <div className="row wrap">
               <label>

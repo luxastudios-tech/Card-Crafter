@@ -12,6 +12,7 @@
 //! cards are only replaced when the caller chose that.
 
 use super::cards::{self, CardInput, CardQuery};
+use super::back::CARD_BACK_KEY;
 use super::leader::{LeaderStats, CARD_LEADER_KEY};
 use super::model::*;
 use super::refs::State;
@@ -317,6 +318,71 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         serde_json::to_string(&ls).unwrap_or_default()
     };
+    // Back sides: one JSON column, card type and template by name.
+    let with_back = list.iter().any(|c| c.values.contains_key(CARD_BACK_KEY));
+    let back_cell = |c: &Card| -> String {
+        let Some(mut b) = c
+            .values
+            .get(CARD_BACK_KEY)
+            .and_then(|v| serde_json::from_value::<super::back::CardBack>(v.clone()).ok())
+        else {
+            return String::new();
+        };
+        for (slot, kind) in [
+            (&mut b.card_type_id, SetupKind::CardType),
+            (&mut b.template_id, SetupKind::Template),
+        ] {
+            if let Some(id) = slot.as_mut() {
+                if let Some(n) = state.name_of(kind, id) {
+                    *id = n.to_string();
+                }
+            }
+        }
+        // Values that name setup items are written by name, so another
+        // project matches them (CSV files carry no name table).
+        if let Some(t) = state.card_type(b.type_id(&c.card_type_id)) {
+            for f in &t.fields {
+                let Some(v) = b.values.get_mut(&f.id) else {
+                    continue;
+                };
+                let name = |kind: SetupKind, id: &str| -> String {
+                    state.name_of(kind, id).unwrap_or(id).to_string()
+                };
+                match (Resolver::kind_of(f), f.kind) {
+                    (Some(kind), _) => {
+                        let one = |x: &mut Value| match x {
+                            Value::String(id) => *id = name(kind, id),
+                            Value::Object(o) => {
+                                if let Some(Value::String(id)) = o.get_mut("id") {
+                                    *id = name(kind, id);
+                                }
+                            }
+                            _ => {}
+                        };
+                        match v {
+                            Value::Array(a) => a.iter_mut().for_each(one),
+                            other => one(other),
+                        }
+                    }
+                    (None, FieldKind::Cost | FieldKind::ElementCost) => {
+                        let kind = if f.kind == FieldKind::Cost {
+                            SetupKind::Resource
+                        } else {
+                            SetupKind::Element
+                        };
+                        if let Value::Object(o) = v {
+                            *o = std::mem::take(o)
+                                .into_iter()
+                                .map(|(k, n)| (name(kind, &k), n))
+                                .collect();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        serde_json::to_string(&b).unwrap_or_default()
+    };
     let mut w = csv::Writer::from_writer(vec![]);
     let csv_err = |e: csv::Error| CoreError::Other(format!("could not write CSV: {e}"));
     let mut header = vec!["id".to_string(), "name".into(), "type".into()];
@@ -326,6 +392,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
     }
     if with_leader {
         header.push(CARD_LEADER_KEY.into());
+    }
+    if with_back {
+        header.push(CARD_BACK_KEY.into());
     }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
@@ -353,6 +422,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         if with_leader {
             row.push(leader_cell(c));
+        }
+        if with_back {
+            row.push(back_cell(c));
         }
         w.write_record(&row).map_err(csv_err)?;
     }
@@ -681,6 +753,50 @@ impl Resolver<'_> {
     /// Leader stats in this project's terms: resources and deck rule
     /// filters by id. Resources and rules naming things the project does
     /// not have are dropped; what was dropped is returned.
+    /// Translate a back side's card type, template and values into this
+    /// project's ids. Things this project lacks are left out and named.
+    fn remap_back(&self, v: &Value, front_type_id: &str) -> (Value, Vec<String>) {
+        let Ok(mut b) = serde_json::from_value::<super::back::CardBack>(v.clone()) else {
+            return (v.clone(), vec![]);
+        };
+        let mut lost = vec![];
+        let named = |kind: SetupKind, token: &str| -> String {
+            self.file_table(kind)
+                .get(token)
+                .cloned()
+                .unwrap_or_else(|| token.to_string())
+        };
+        if let Some(t) = b.card_type_id.take() {
+            match self.resolve(SetupKind::CardType, &t) {
+                Some(id) => b.card_type_id = Some(id),
+                None => lost.push(format!("card type {}", named(SetupKind::CardType, &t))),
+            }
+        }
+        if let Some(t) = b.template_id.take() {
+            match self.resolve(SetupKind::Template, &t) {
+                Some(id) => b.template_id = Some(id),
+                None => lost.push(format!("template {}", named(SetupKind::Template, &t))),
+            }
+            // Pinned again to this project's latest version on save.
+            b.template_version = None;
+        }
+        let ty = self.state.card_type(b.type_id(front_type_id));
+        let mut values = Map::new();
+        for (k, v) in std::mem::take(&mut b.values) {
+            match ty.and_then(|t| t.fields.iter().find(|f| f.id == k)) {
+                Some(f) => match self.remap_json(f, &v) {
+                    Ok(v) => {
+                        values.insert(k, v);
+                    }
+                    Err(e) => lost.push(format!("{}: {e}", f.label)),
+                },
+                None => lost.push(format!("field \"{k}\"")),
+            }
+        }
+        b.values = values;
+        (serde_json::to_value(b).unwrap_or_default(), lost)
+    }
+
     fn remap_leader(&self, v: &Value) -> (Value, Vec<String>) {
         let Ok(mut ls) = serde_json::from_value::<LeaderStats>(v.clone()) else {
             return (v.clone(), vec![]);
@@ -1128,6 +1244,18 @@ fn import_tx(
                     values.insert(k.clone(), v);
                     continue;
                 }
+                if k == CARD_BACK_KEY {
+                    let (v, lost) = resolver.remap_back(v, &type_id);
+                    if !lost.is_empty() {
+                        report.warnings.push(format!(
+                            "\"{}\": parts of the back side not in this project were left out: {}",
+                            inc.name,
+                            lost.join(", ")
+                        ));
+                    }
+                    values.insert(k.clone(), v);
+                    continue;
+                }
                 if k == CARD_LEADER_KEY {
                     let (v, lost) = resolver.remap_leader(v);
                     if !lost.is_empty() {
@@ -1169,6 +1297,26 @@ fn import_tx(
                             values.insert(CARD_VISUALS_KEY.into(), v);
                         }
                         Err(e) => errors.push(format!("visual effects: {e}")),
+                    }
+                    continue;
+                }
+                if header == CARD_BACK_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            let (v, lost) = resolver.remap_back(&v, &type_id);
+                            if !lost.is_empty() {
+                                report.warnings.push(format!(
+                                    "\"{}\": parts of the back side not in this project were left out: {}",
+                                    inc.name,
+                                    lost.join(", ")
+                                ));
+                            }
+                            values.insert(CARD_BACK_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("back side: {e}")),
                     }
                     continue;
                 }

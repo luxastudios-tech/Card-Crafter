@@ -1005,6 +1005,29 @@ impl Runner<'_> {
                     }
                 }
             }
+            "cardforge.flip" => {
+                let side = text(p.get("side"));
+                for c in cards {
+                    let Some(i) = self.s.instances.get(&c) else {
+                        continue;
+                    };
+                    let flipped = crate::setup::back::front_of(&i.card_id).is_some();
+                    let to_back = match side.as_deref() {
+                        Some("back") => true,
+                        Some("front") => false,
+                        _ => !flipped,
+                    };
+                    if to_back == flipped {
+                        continue;
+                    }
+                    let before = i.card_id.clone();
+                    self.flip(c, to_back);
+                    if self.s.instances.get(&c).is_some_and(|i| i.card_id == before) {
+                        let name = self.public_name(c);
+                        self.note(format!("{name} has no other side to flip to."));
+                    }
+                }
+            }
             "cardforge.become-copy" => {
                 let model = match text(p.get("of")) {
                     Some(r) => Self::cards(&self.resolve_ref(&r, ex))

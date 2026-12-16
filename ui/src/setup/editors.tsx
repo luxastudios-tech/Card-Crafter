@@ -664,8 +664,19 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
             ))}
           </select>
         </label>
+        <label>
+          Default back template
+          <select aria-label="Default back template" value={data.backTemplateId ?? ""} disabled={disabled} onChange={(e) => onChange({ ...data, backTemplateId: e.target.value || null })}>
+            <option value="">Same as the front</option>
+            {snap.templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-      <p className="muted small">New cards of this type are drawn with the default template. Each card can pick another one in the card editor.</p>
+      <p className="muted small">New cards of this type are drawn with the default template. Each card can pick another one in the card editor. Cards with a back side draw it with the default back template unless they pick one.</p>
       <Description value={data.description} onChange={(description) => onChange({ ...data, description })} disabled={disabled} />
       <fieldset>
         <legend>Fields</legend>

@@ -23,7 +23,7 @@ This is the example from the project instructions: when this card is played, if 
 
 | Part | What it does |
 | --- | --- |
-| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `attacks`, `blocks`, `blocked`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element, keyword or `tag` (a word in one of the card's tag fields, such as a subtype "Treasure"; case-insensitive). See [Where abilities work](#where-abilities-work) for `worksIn`. |
+| `trigger` | Activated abilities also have a **speed** (`normal`, or `response` for "quick effects" usable in response) and `fromFaceDown` (a trap: usable while face down, which turns the card face up); see [Responding](engine.md#responding). When it happens: `played`, `entersZone`, `leavesZone`, `drawn`, `destroyed` (Play zone to Discard zone), `turnedFaceUp`, `flipped` (a double-sided card flips), `turnStarts`, `turnEnds`, `phaseStarts`, `valueChanged`, `counterChanged`, `dealsDamage`, `damaged`, `attacks`, `blocks`, `blocked`, `resourceChanged`, `activated` (a player uses it, optionally once per turn, with a cost) or `ongoing` (always applies while the card is in a zone). Card events take a `source` filter: this card (default), my cards, opponents' cards or any card, optionally by type, element, keyword or `tag` (a word in one of the card's tag fields, such as a subtype "Treasure"; case-insensitive). See [Where abilities work](#where-abilities-work) for `worksIn`. |
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has a tag (`hasTag`, such as a subtype; case-insensitive), has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
@@ -184,9 +184,20 @@ Every card in a match can be **tapped** (turned sideways, such as after attackin
 - A card can be **played face down** (`PlayCard { faceDown: true }`). The engine hides a face-down card's identity from every player except its controller: their view shows a card with only its number, state and counters (`hidden: true`), and log lines, stack entries and choices do not name it. Scripts see the same. The developer view sees everything.
 - A face-down card's abilities do not work (they do not trigger, apply or appear as activated) until it is turned face up; turning it face up sets off `turnedFaceUp` abilities, including its own.
 
+## Flipping double-sided cards
+
+A card whose back side is **Its other side** (see [cards.md](cards.md#back-sides-double-sided-cards)) can flip in a match. While flipped it *is* its back side: the match builds the back as a card of its own, `<card id>#back`, and the flipped instance's `cardId` names it, so its name, card type, values, keywords and abilities all come from the back. Damage, counters, modifiers, tapped, attachments and controller stay, exactly as with Become a copy.
+
+- **Flip a card** (`cardforge.flip`, `side`: `other` (default), `back` or `front`) flips target cards. Cards without an other side ("more information" backs and single-sided cards) are left as they are, with a note. "Pay 2 Water: flip this card" is an activated ability with that cost and this step.
+- The **When a double-sided card flips** trigger (`flipped`, optional `toBack: true | false`, the usual `source` filter) fires once the new side is up, so the new side's own "when this flips" abilities run.
+- Target filters have `flipped` (front up or back side up), and the "card state" condition has `flipped`.
+- Cards are always played front up and leaders start the match front up. A card that changes zone turns front up again, unless its back side has **Stays flipped when it moves**.
+- A copy of a flipped card copies the side that is up. A face-down card that flips stays face down and hidden.
+- The log says "Water Elemental flipped to its back side, Typhoon Elemental." The test bench's developer tools have **Flip to the back side / to the front** for any double-sided card. `CardView` carries `flipped` and `canFlip` for visible cards only.
+
 ## Built-in effects
 
-Thirty-five official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
+Thirty-six official effects, each described by the same kind of manifest a custom effect has (id, name, description, version, parameters, targets). Ids are stable (`cardforge.*`), so a later release can add more without breaking cards.
 
 | Effect | Does |
 | --- | --- |
@@ -204,6 +215,7 @@ Thirty-five official effects, each described by the same kind of manifest a cust
 | `cardforge.shuffle`, `cardforge.counter` | Shuffle a zone; add or remove named counters on cards |
 | `cardforge.tap`, `cardforge.turn-face` | Tap or untap cards; turn cards face down or face up |
 | `cardforge.negate` | Cancel the ability this one responds to (needs responding on, see [engine.md](engine.md#responding)): only an opponent's or anyone's, optionally only from one card type, optionally moving its card to a zone |
+| `cardforge.flip` | Flip double-sided cards to their other side, to their back side or to their front (see [Flipping](#flipping-double-sided-cards)) |
 | `cardforge.become-copy`, `cardforge.copy-ability` | Make cards copies of another card until they change zone; copy the ability this one responds to (see [Copying](#copying)) |
 | `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |

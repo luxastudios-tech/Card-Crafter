@@ -769,3 +769,41 @@ fn print_sheets_record_their_resolution() {
     // A truncated file is refused.
     assert!(cardforge_core::images::with_dpi(&out[..out.len() - 3], 300).is_err());
 }
+
+#[test]
+fn back_sides_are_pinned_and_updated_like_fronts() {
+    let d = Demo::new();
+    let tpl = d.item(SetupKind::Template, "Spell frame");
+    let before = d.info("Spell frame").card_count;
+    let scout = d.card("Ember Scout");
+    let mut values = scout.values.clone();
+    values.insert(
+        "$back".into(),
+        json!({"templateId": tpl.id, "values": {"rules": "The rest of the story."}}),
+    );
+    let scout = d.edit(&scout, |i| i.values = values);
+    let back = cardforge_core::setup::back::of_values(&scout.values).unwrap();
+    assert_eq!(back.template_version, Some(1), "pinned to the latest version");
+    assert_eq!(d.info("Spell frame").card_count, before + 1, "counted with the fronts");
+
+    // A new version reaches the back side only when applied.
+    let mut data = tpl.data.clone();
+    data["components"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|c| c["id"] != "rarity");
+    d.save_template(&tpl, data);
+    assert_eq!(templates::publish(&d.p, &tpl.id, "").unwrap(), 2);
+    let preview = templates::update_preview(d.p.db(), &tpl.id, 2).unwrap();
+    let back_id = format!("{}#back", scout.id);
+    let row = preview.cards.iter().find(|c| c.card_id == back_id).unwrap();
+    assert_eq!(row.name, "Ember Scout (back)");
+    templates::apply_version(&d.p, &tpl.id, 2, Some(std::slice::from_ref(&back_id))).unwrap();
+    let scout = d.card("Ember Scout");
+    let back = cardforge_core::setup::back::of_values(&scout.values).unwrap();
+    assert_eq!(back.template_version, Some(2));
+    assert_eq!(scout.template_version, Some(1), "the front stays where it was");
+    // The template can't be deleted while the back side uses it.
+    let other = d.item(SetupKind::Template, "Spell frame");
+    assert!(setup::delete_item(&d.p, SetupKind::Template, &other.id, true).is_err());
+}

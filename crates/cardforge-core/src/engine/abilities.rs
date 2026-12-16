@@ -337,6 +337,19 @@ impl Runner<'_> {
                     about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
                 }
             }
+            (
+                Trigger::Flipped { source, to_back },
+                Event::CardStateChanged {
+                    instance: Some(i),
+                    state: CardStateKind::Flipped,
+                    value,
+                    ..
+                },
+            ) => {
+                if to_back.is_none_or(|b| b == *value) && self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
             (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. })
             | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
                 if self.whose(holder, *whose, *player) {

@@ -49,6 +49,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "drawn", label: "When a card is drawn" },
   { value: "destroyed", label: "When a card is destroyed" },
   { value: "turnedFaceUp", label: "When a card is turned face up" },
+  { value: "flipped", label: "When a double-sided card flips" },
   { value: "turnStarts", label: "At the start of a turn" },
   { value: "turnEnds", label: "At the end of a turn" },
   { value: "phaseStarts", label: "At the start of a phase" },
@@ -71,6 +72,7 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "drawn":
     case "destroyed":
     case "turnedFaceUp":
+    case "flipped":
       return { event, source: { who: "this" } };
     case "entersZone":
     case "leavesZone":
@@ -107,7 +109,7 @@ const WHO: Option[] = [
 
 /** Whether a trigger is about the ability's own card (those work wherever the card is). */
 function triggerAboutItself(t: Trigger): boolean {
-  const withSource = ["played", "entersZone", "leavesZone", "drawn", "destroyed", "turnedFaceUp", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
+  const withSource = ["played", "entersZone", "leavesZone", "drawn", "destroyed", "turnedFaceUp", "flipped", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
   if (!withSource.includes(t.event)) return false;
   const who = "source" in t ? t.source?.who : undefined;
   return (who ?? "this") === "this";
@@ -147,6 +149,24 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
     case "destroyed":
     case "turnedFaceUp":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
+      break;
+    case "flipped":
+      extra = (
+        <>
+          <Pick
+            label="Flips to"
+            value={value.toBack === true ? "back" : value.toBack === false ? "front" : ""}
+            empty="Either side"
+            options={[
+              { value: "back", label: "Its back side" },
+              { value: "front", label: "Its front" },
+            ]}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...value, toBack: v === "back" ? true : v === "front" ? false : undefined })}
+          />
+          <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />
+        </>
+      );
       break;
     case "entersZone":
     case "leavesZone":

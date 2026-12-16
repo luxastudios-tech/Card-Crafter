@@ -212,6 +212,13 @@ pub struct CardView {
     /// The card is its owner's leader (games with a leader rule).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub leader: bool,
+    /// Showing its back side: `cardId` is then the back side's id
+    /// (`<card id>#back`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flipped: bool,
+    /// The card has an other side it can flip to (or from).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub can_flip: bool,
     /// How it would be played: face up, face down or the player's choice
     /// (card type and keywords). Empty for hidden cards.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -528,6 +535,8 @@ fn hidden_view(i: &CardInstance) -> CardView {
         face_down: true,
         hidden: true,
         leader: false,
+        flipped: false,
+        can_flip: false,
         play_face: None,
         x: None,
     }
@@ -604,6 +613,9 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         face_down: i.face_down,
         hidden: false,
         leader: false,
+        flipped: crate::setup::back::front_of(&i.card_id).is_some(),
+        can_flip: crate::setup::back::front_of(&i.card_id).is_some()
+            || def.cards.contains_key(&crate::setup::back::back_id(&i.card_id)),
         play_face: Some(super::values::play_face(def, i)),
         x: i.x,
     }
@@ -934,6 +946,20 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         }
         Event::CardStateChanged {
             card_id,
+            state: CardStateKind::Flipped,
+            value,
+            ..
+        } => {
+            // `card_id` is the side it flipped from.
+            let other = card_id.as_deref().map(|c| match crate::setup::back::front_of(c) {
+                Some(front) => front.to_string(),
+                None => crate::setup::back::back_id(c),
+            });
+            let side = if *value { "its back side" } else { "its front" };
+            format!("{} flipped to {side}, {}.", card(card_id), card(&other))
+        }
+        Event::CardStateChanged {
+            card_id,
             state,
             value,
             ..
@@ -944,6 +970,7 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 (CardStateKind::Tapped, false) => (&t.untapped, "was untapped"),
                 (CardStateKind::FaceDown, true) => (&t.face_down, "was turned face down"),
                 (CardStateKind::FaceDown, false) => (&t.face_up, "was turned face up"),
+                (CardStateKind::Flipped, _) => unreachable!("described above"),
             };
             if custom.trim().is_empty() {
                 format!("{} {word}.", card(card_id))

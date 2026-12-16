@@ -1,6 +1,6 @@
 // Card editor side panel: live preview with the card's template, the
 // template picker, version updates, per-card adjustments and image export.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, LayoutOverride, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
@@ -30,19 +30,28 @@ interface Props {
   mode?: "simple" | "designer" | "full";
   /** Simple mode: open the Designer tab. */
   onOpenDesigner?: () => void;
+  /** The template used when none is picked; missing = the card type's default. */
+  defaultTemplateId?: string | null;
+  /** Name of the "no choice" entry of the template picker. */
+  defaultLabel?: string;
+  /** Which side is shown, for labels ("front" when missing). */
+  side?: "front" | "back";
+  /** Shown under the card in every mode (the back side switch). */
+  footer?: ReactNode;
 }
 
-export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated, mode = "full", onOpenDesigner }: Props) {
+export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated, mode = "full", onOpenDesigner, defaultTemplateId, defaultLabel, side = "front", footer }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const ty = cardType(snap, draft.cardTypeId);
-  const typeDefault = ty?.data.templateId ?? null;
+  const typeDefault = defaultTemplateId !== undefined ? defaultTemplateId : ty?.data.templateId ?? null;
   // Same template as saved: keep the pinned version. Otherwise the latest.
   const savedEffective = card ? card.templateId ?? cardType(snap, card.cardTypeId)?.data.templateId ?? null : null;
   const effective = templateChoice ?? typeDefault;
   const pinned = card && savedEffective === effective ? card.templateVersion : null;
-  const t = templateForCard({ cardTypeId: draft.cardTypeId, templateId: templateChoice, templateVersion: pinned }, snap);
+  const t = effective ? templateForCard({ cardTypeId: draft.cardTypeId, templateId: effective, templateVersion: pinned }, snap) : null;
+  const sideLabel = side === "back" ? "Back side" : null;
   const info = t ? snap.templateInfo.find((i) => i.id === t.templateId) : undefined;
   const outdated = !!(t && info && card && savedEffective === effective && t.version < info.latestVersion);
   const preview: CardLike = { ...draft, layout };
@@ -66,7 +75,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
     setError(null);
     setMessage(null);
     try {
-      const out = await exportCardPng(t.data, preview, snap, `${draft.name || "card"}.png`);
+      const out = await exportCardPng(t.data, preview, snap, `${draft.name || "card"}${side === "back" ? " (back)" : ""}.png`);
       if (out) setMessage(`Saved ${out}.`);
     } catch (e) {
       setError(errorMessage(e));
@@ -163,6 +172,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
             <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
             <div className="row wrap small">
               <span className="muted">
+                {sideLabel && `${sideLabel}: `}
                 {snap.templates.find((x) => x.id === t.templateId)?.name}, version {t.version}
               </span>
               <span className="spacer" />
@@ -183,6 +193,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
             )}
           </p>
         )}
+        {footer}
       </aside>
     );
   }
@@ -193,7 +204,8 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
         Template
         <select aria-label="Template" value={templateChoice ?? ""} disabled={readOnly} onChange={(e) => onTemplateChoice(e.target.value || null)}>
           <option value="">
-            Card type default{typeDefault ? ` (${snap.templates.find((x) => x.id === typeDefault)?.name ?? "missing"})` : " (none)"}
+            {defaultLabel ?? "Card type default"}
+            {typeDefault ? ` (${snap.templates.find((x) => x.id === typeDefault)?.name ?? "missing"})` : " (none)"}
           </option>
           {snap.templates.map((x) => (
             <option key={x.id} value={x.id}>
@@ -207,6 +219,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
           <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
           <div className="row wrap small">
             <span className="muted">
+              {sideLabel && `${sideLabel}: `}
               {snap.templates.find((x) => x.id === t.templateId)?.name}, version {t.version}
             </span>
             {outdated && (
@@ -234,9 +247,10 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
         </>
       ) : (
         <p className="muted small">
-          No template. Pick one above, or set a default template for {ty?.name ?? "this card type"} in Game setup. Templates are made in <a href="#/templates">Templates</a>.
+          No template. Pick one above, or set a default {side === "back" ? "back template" : "template"} for {ty?.name ?? "this card type"} in Game setup. Templates are made in <a href="#/templates">Templates</a>.
         </p>
       )}
+      {footer}
       {message && <Notice kind="success">{message}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
     </aside>
