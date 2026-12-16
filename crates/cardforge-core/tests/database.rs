@@ -38,7 +38,8 @@ fn new_database_gets_latest_schema() {
             "0007_addon_exports".to_string(),
             "0008_visual_effects".to_string(),
             "0009_ai_opponents".to_string(),
-            "0010_card_sets".to_string()
+            "0010_card_sets".to_string(),
+            "0011_sound_assets".to_string()
         ]
     );
     assert!(
@@ -218,4 +219,62 @@ fn garbage_file_is_not_a_database() {
     let p = d.path().join("game.db");
     std::fs::write(&p, vec![0x42u8; 8192]).unwrap();
     assert!(Database::open(&p, d.path()).is_err());
+}
+
+#[test]
+fn sound_assets_migration_keeps_existing_assets() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("game.db");
+    let backups = d.path().join("backups");
+    {
+        let (db, _) = Database::open_with(&path, &backups, &db::MIGRATIONS[..10]).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO assets(id, kind, relative_path, original_filename, sha256, size_bytes, mime, imported_at, updated_at)
+                 VALUES ('a1', 'artwork', 'assets/artwork/a.png', 'a.png', 'h', 5, 'image/png', 't', 't')",
+                [],
+            )
+            .unwrap();
+        assert!(db
+            .conn()
+            .execute(
+                "INSERT INTO assets(id, kind, relative_path, original_filename, sha256, size_bytes, mime, imported_at, updated_at)
+                 VALUES ('s0', 'sounds', 'assets/sounds/x.ogg', 'x.ogg', 'h', 5, 'audio/ogg', 't', 't')",
+                [],
+            )
+            .is_err());
+    }
+    let (db, report) = Database::open(&path, &backups).unwrap();
+    assert_eq!(report.applied, vec!["0011_sound_assets".to_string()]);
+    let conn = db.conn();
+    let path_of: String = conn
+        .query_row(
+            "SELECT relative_path FROM assets WHERE id = 'a1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(path_of, "assets/artwork/a.png");
+    conn.execute(
+        "INSERT INTO assets(id, kind, relative_path, original_filename, sha256, size_bytes, mime, imported_at, updated_at)
+         VALUES ('s1', 'sounds', 'assets/sounds/x.ogg', 'x.ogg', 'h', 5, 'audio/ogg', 't', 't')",
+        [],
+    )
+    .unwrap();
+    // The unique path and the indexes came back with the table.
+    assert!(conn
+        .execute(
+            "INSERT INTO assets(id, kind, relative_path, original_filename, sha256, size_bytes, mime, imported_at, updated_at)
+             VALUES ('s2', 'sounds', 'assets/sounds/x.ogg', 'x.ogg', 'h', 5, 'audio/ogg', 't', 't')",
+            [],
+        )
+        .is_err());
+    let indexes: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'assets' AND name IN ('assets_sha256', 'assets_kind')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(indexes, 2);
 }

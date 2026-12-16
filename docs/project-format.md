@@ -8,7 +8,7 @@ A project is a folder. The folder name is only a label: the project's identity i
   project.json.bak      previous manifest, written on every save
   database/game.db      this project's own SQLite database (+ -wal/-shm while open)
   assets/
-    artwork/ icons/ backgrounds/ fonts/ other/
+    artwork/ icons/ backgrounds/ fonts/ sounds/ other/
   templates/            reserved for Phase 3
   effects/              custom effects bundled with this project (travel with it)
   scripts/              reserved for project-level Lua

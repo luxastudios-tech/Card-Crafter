@@ -38,6 +38,8 @@ import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
+import { useMusic, useTableSounds } from "../audio/useGameSounds";
+import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 
 interface SavedSetup {
@@ -1022,6 +1024,8 @@ export function TestBench() {
   const [animations, setAnimations] = useState(animationsEnabled);
   const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
   useTableVisuals(benchRef, bench?.view, snap, cardMap, animations);
+  useTableSounds(bench?.view, snap, cardMap);
+  useMusic(snap?.rules.sound?.battleMusic, !!bench);
   // Ctrl+Z undoes and Ctrl+Y (or Ctrl+Shift+Z) redoes while a match runs,
   // unless the focus is in a text box.
   const keys = useRef<{ undo: () => void; redo: () => void } | null>(null);
@@ -1350,6 +1354,7 @@ export function TestBench() {
           />
           Animations
         </label>
+        <SoundToggle />
         {bench.ai && bench.ai.length > 0 && (
           <label className="check" title="Stop the computer players from moving, to look at the board or act for them">
             <input type="checkbox" checked={aiPaused} onChange={(e) => setAiPaused(e.target.checked)} />

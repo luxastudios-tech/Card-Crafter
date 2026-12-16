@@ -2,6 +2,7 @@
 // player's collection (which cards are unlocked, and how many copies).
 // CardForge Player shows it with the player's real collection; the studio's
 // pack test shows it with a pretend one, so both look and work the same.
+import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";
 import { assetUrl } from "../api/client";
 import type { Card, CardPack, PackOpening, PackStatus, SetupSnapshot } from "../api/types";
@@ -155,6 +156,7 @@ export function PacksScreen({ snap, cards, status, openPacks, collectionTitle = 
             {opening.count > 1 ? ` × ${opening.count}` : ""}
           </h2>
           <PackOpener
+            onTear={() => playEvent(snap.rules.sound, "packOpen")}
             key={round}
             pack={opening.pack}
             count={opening.count}

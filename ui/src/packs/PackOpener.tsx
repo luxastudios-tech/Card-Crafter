@@ -43,7 +43,10 @@ export function PackOpener({
   onDone,
   onAgain,
   againLabel = "Open more",
+  onTear,
 }: {
+  /** Called once when the pack is torn open (its sound). */
+  onTear?: () => void;
   pack: CardPack;
   imageUrl?: string | null;
   /** Packs opened together (1 to 5). */
@@ -105,6 +108,7 @@ export function PackOpener({
     if (stage === "opening" || stage === "reveal") return;
     setError(null);
     setProgress(1);
+    onTear?.();
     pending.current = open();
     setStage("opening");
   }

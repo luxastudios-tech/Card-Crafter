@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
+import { SOUND_EXTENSIONS } from "../components/SoundSelect";
+import { previewCue } from "../audio/player";
 import { dialogs } from "../api/dialogs";
 import { ASSET_KINDS, type Asset, type AssetKind, type BackupEntry, type ScanReport } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader, Section, formatBytes, formatDate } from "../components/ui";
@@ -153,7 +155,7 @@ function AssetsPanel() {
     setError(null);
     setResults([]);
     try {
-      const files = await dialogs.pickFiles("Import assets", kind === "fonts" ? FONT_EXT : kind === "other" ? [...IMAGE_EXT, ...FONT_EXT] : IMAGE_EXT);
+      const files = await dialogs.pickFiles("Import assets", kind === "fonts" ? FONT_EXT : kind === "sounds" ? SOUND_EXTENSIONS : kind === "other" ? [...IMAGE_EXT, ...FONT_EXT, ...SOUND_EXTENSIONS] : IMAGE_EXT);
       if (files.length === 0) return;
       const out = await api.importAssets(files, kind, onConflict, false);
       setResults(
@@ -264,7 +266,15 @@ function AssetsPanel() {
           {assets.map((a) => (
             <li key={a.id} className="asset-card">
               <div className="asset-thumb">
-                {a.mime.startsWith("image/") ? <img src={assetUrl(a.id)} alt={a.originalFilename} loading="lazy" /> : <span className="muted">{a.mime.replace("font/", "").toUpperCase()}</span>}
+                {a.mime.startsWith("image/") ? (
+                  <img src={assetUrl(a.id)} alt={a.originalFilename} loading="lazy" />
+                ) : a.mime.startsWith("audio/") ? (
+                  <button type="button" className="asset-play" aria-label={`Play ${a.originalFilename}`} title="Play" onClick={() => previewCue({ assetId: a.id })}>
+                    ▶ {a.mime.replace("audio/", "").replace("mpeg", "mp3").toUpperCase()}
+                  </button>
+                ) : (
+                  <span className="muted">{a.mime.replace("font/", "").toUpperCase()}</span>
+                )}
               </div>
               <div className="small" title={a.relativePath}>
                 <strong>{a.relativePath.split("/").pop()}</strong>

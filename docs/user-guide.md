@@ -436,6 +436,8 @@ In the editor you can also:
 
 **Game setup → Visual effects** holds the animations: a fireball that flies to its target, a heal that glows, a shatter when a unit dies. Start from a preset and change the layers, colors, glyph, size and timing; **Preview** plays it. Card types pick the defaults (played, destroyed, per action), and each card's **Effects** tab can change them, change their color, size or speed, or turn one off. The **Animations** checkbox on the test bench and in Game Studio turns them all off. Details: [visual-effects.md](visual-effects.md).
 
+**Game setup → Rules → Sound and music** picks a sound for match and front end events (a card played, an attack, damage, cards drawn, a pack opened, a button pressed and more) and the menu and battle music, each with its own volume. **Upload sound…** in any picker imports an MP3, OGG, WAV or FLAC file. Players set their own volumes under **Settings → Sound** (or the game's Settings screen in CardForge Player), and the **Sound** checkbox on the table bar turns sound off. Details: [sound.md](sound.md).
+
 ### The library
 
 - **List** and **grid** views. The grid shows every card drawn with its template.
