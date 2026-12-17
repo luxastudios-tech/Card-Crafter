@@ -324,6 +324,8 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .deck-cards li.has-problem { border-left: 3px solid var(--bad); padding-left: 6px; }
 .deck-cards button.link { text-align: left; }
 .deck-preview { display: flex; justify-content: center; }
+.card-sides { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.card-sides figure { margin: 0; flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .deck-report { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .deck-report p { margin: 0 0 4px; }
 .deck-leader { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }

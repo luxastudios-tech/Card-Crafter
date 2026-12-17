@@ -6,7 +6,7 @@ import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, SetupIt
 import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
-import { CardFace } from "../render/CardFace";
+import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } from "../cards/CardHover";
 import { formatFieldValue } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { DeckStatsPanel } from "./DeckStats";
@@ -107,10 +107,9 @@ export function DeckBuilder() {
   const [pair, setPair] = useState<PairDraft | null>(null);
   const [savedPair, setSavedPair] = useState<PairDraft | null>(null);
   const [pairReport, setPairReport] = useState<DeckReport | null>(null);
-  const [search, setSearch] = useState("");
-  const [typeId, setTypeId] = useState("");
-  const [elementId, setElementId] = useState("");
-  const [fitsLeader, setFitsLeader] = useState(false);
+  // Kept for the project between visits, so the search does not need typing again.
+  const [filters, setFilters, clearFilters] = useStoredFilters(project ? `deck-filters:${project.summary.id}` : null, { search: "", typeId: "", elementId: "", fitsLeader: false });
+  const { search, typeId, elementId, fitsLeader } = filters;
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
@@ -119,6 +118,7 @@ export function DeckBuilder() {
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const zoom = useCardHover(snap);
 
   const refreshDecks = useCallback(async () => {
     const list = await api.listDecks();
@@ -431,8 +431,8 @@ export function DeckBuilder() {
             <section className="panel deck-collection" aria-label="Collection">
               <h3>Collection</h3>
               <div className="row wrap">
-                <input type="search" placeholder="Search cards" aria-label="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
-                <select aria-label="Card type filter" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+                <input type="search" placeholder="Search cards" aria-label="Search cards" value={search} onChange={(e) => setFilters({ search: e.target.value })} />
+                <select aria-label="Card type filter" value={typeId} onChange={(e) => setFilters({ typeId: e.target.value })}>
                   <option value="">All card types</option>
                   {snap.cardTypes.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -441,7 +441,7 @@ export function DeckBuilder() {
                   ))}
                 </select>
                 {snap.elements.length > 0 && (
-                  <select aria-label="Element filter" value={elementId} onChange={(e) => setElementId(e.target.value)}>
+                  <select aria-label="Element filter" value={elementId} onChange={(e) => setFilters({ elementId: e.target.value })}>
                     <option value="">All elements</option>
                     {snap.elements.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -452,9 +452,14 @@ export function DeckBuilder() {
                 )}
                 {canFilterLeader && (
                   <label className="check">
-                    <input type="checkbox" checked={fitsLeader} onChange={(e) => setFitsLeader(e.target.checked)} />
+                    <input type="checkbox" checked={fitsLeader} onChange={(e) => setFilters({ fitsLeader: e.target.checked })} />
                     Only cards that fit the {leaderLabel}
                   </label>
+                )}
+                {(search || typeId || elementId || fitsLeader) && (
+                  <button type="button" className="link small" onClick={clearFilters} title="Filters are kept for this project until cleared">
+                    Clear filters
+                  </button>
                 )}
               </div>
               <ul className="deck-cards">
@@ -462,7 +467,7 @@ export function DeckBuilder() {
                   const t = typeOf.get(c.cardTypeId);
                   const n = countOf(c.id);
                   return (
-                    <li key={c.id} className="row">
+                    <li key={c.id} className="row" {...zoom.hover(c)}>
                       <button type="button" className="link grow" onClick={() => setPreview(c.id)} title="Show the card">
                         {c.name}
                       </button>
@@ -494,7 +499,7 @@ export function DeckBuilder() {
               </ul>
               {previewCard && (
                 <div className="deck-preview" aria-label="Card preview">
-                  <CardFace card={previewCard} snap={snap} width={220} />
+                  <CardSides card={previewCard} snap={snap} width={220} />
                 </div>
               )}
             </section>
@@ -551,7 +556,7 @@ export function DeckBuilder() {
                   <h4>{isSecondary ? `Built for a ${leaderLabel} (optional)` : leaderLabel}</h4>
                   {isSecondary && <p className="muted small">Its {leaderLabel} stats can set this deck&apos;s size, card types and rules. Players use it with a main deck led by the same card.</p>}
                   {draft.leaderId ? (
-                    <div className="row">
+                    <div className="row" {...zoom.hover(leaderCard)}>
                       {leaderCard ? (
                         <button type="button" className="link grow" onClick={() => setPreview(leaderCard.id)}>
                           {leaderCard.name}
@@ -615,6 +620,7 @@ export function DeckBuilder() {
                   report={pairReport}
                   cardById={cardById}
                   onPreview={setPreview}
+                  hover={zoom.hover}
                   onChange={setPair}
                   onCount={setPairCount}
                 />
@@ -632,7 +638,7 @@ export function DeckBuilder() {
                     {g.entries.map((e) => {
                       const c = cardById.get(e.cardId)!;
                       return (
-                        <li key={e.cardId} className={`row${problemCards.has(e.cardId) ? " has-problem" : ""}`}>
+                        <li key={e.cardId} className={`row${problemCards.has(e.cardId) ? " has-problem" : ""}`} {...zoom.hover(c)}>
                           <button type="button" className="link grow" onClick={() => setPreview(c.id)}>
                             {c.name}
                           </button>
@@ -670,6 +676,7 @@ export function DeckBuilder() {
           </>
         )}
       </div>
+      {zoom.overlay}
       {discard && (
         <ConfirmDialog
           title="Unsaved changes"
@@ -721,6 +728,7 @@ function PairSection({
   report,
   cardById,
   onPreview,
+  hover,
   onChange,
   onCount,
 }: {
@@ -731,6 +739,7 @@ function PairSection({
   report: DeckReport | null;
   cardById: Map<string, Card>;
   onPreview: (id: string) => void;
+  hover: (card: Card | undefined) => CardHoverHandlers;
   onChange: (p: PairDraft | null) => void;
   onCount: (id: string, n: number) => void;
 }) {
@@ -788,7 +797,7 @@ function PairSection({
             {pair.cards.map((e) => {
               const c = cardById.get(e.cardId);
               return (
-                <li key={e.cardId} className="row">
+                <li key={e.cardId} className="row" {...hover(c)}>
                   {c ? (
                     <button type="button" className="link grow" onClick={() => onPreview(c.id)}>
                       {c.name}

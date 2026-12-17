@@ -6,7 +6,8 @@ import { dialogs } from "../api/dialogs";
 import type { Card, DeckEntry, DeckKind, DeckReport, SetupSnapshot } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
-import { CardFace } from "../render/CardFace";
+import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
+import { elementIds } from "../render/resolve";
 import { DeckBadge } from "../routes/DeckBuilder";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
@@ -23,14 +24,15 @@ interface Draft {
 
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
-export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
+export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps the card search for this game between visits. */ gameId?: string }) {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<PlayerDeck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters, clearFilters] = useStoredFilters(gameId ? `player-deck-filters:${gameId}` : null, { search: "", typeId: "", elementId: "" });
+  const { search, typeId, elementId } = filters;
   const [preview, setPreview] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<PlayerDeck | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +41,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   const [busy, setBusy] = useState(false);
   /** Games with card packs: what the player has unlocked. */
   const [owned, setOwned] = useState<PackStatus | null>(null);
+  const zoom = useCardHover(snap);
 
   const load = useCallback(async () => {
     try {
@@ -72,8 +75,14 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   }, [owned]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return cards.filter((c) => (!q || c.name.toLowerCase().includes(q)) && allowedOf(c.id) > 0);
-  }, [cards, search, allowedOf]);
+    return cards.filter(
+      (c) =>
+        (!q || c.name.toLowerCase().includes(q)) &&
+        (!typeId || c.cardTypeId === typeId) &&
+        (!elementId || !snap || elementIds(c, snap).includes(elementId)) &&
+        allowedOf(c.id) > 0,
+    );
+  }, [cards, search, typeId, elementId, snap, allowedOf]);
   const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0).length : 0;
 
   if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -148,14 +157,14 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
   const deckList = (d: { cards: DeckEntry[]; leaderId?: string | null }) => (
     <ul className="deck-cards">
       {snap.rules.deck.leader && d.leaderId && (
-        <li>
+        <li {...zoom.hover(byId.get(d.leaderId))}>
           <button type="button" className="link" onClick={() => setPreview(d.leaderId!)}>
             {snap.rules.deck.leader.label || "Leader"}: {byId.get(d.leaderId)?.name ?? "Unknown card"}
           </button>
         </li>
       )}
       {d.cards.map((e) => (
-        <li key={e.cardId}>
+        <li key={e.cardId} {...zoom.hover(byId.get(e.cardId))}>
           <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
             {e.count} × {byId.get(e.cardId)?.name ?? "Unknown card"}
           </button>
@@ -209,7 +218,34 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
         </div>
         <div className="grid-2">
           <Section title={owned ? "Your cards" : "All cards"}>
-            <input type="search" aria-label="Search cards" placeholder="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="row wrap">
+              <input type="search" aria-label="Search cards" placeholder="Search cards" value={search} onChange={(e) => setFilters({ search: e.target.value })} />
+              {snap.cardTypes.length > 1 && (
+                <select aria-label="Card type filter" value={typeId} onChange={(e) => setFilters({ typeId: e.target.value })}>
+                  <option value="">All card types</option>
+                  {snap.cardTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {snap.elements.length > 0 && (
+                <select aria-label="Element filter" value={elementId} onChange={(e) => setFilters({ elementId: e.target.value })}>
+                  <option value="">All elements</option>
+                  {snap.elements.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(search || typeId || elementId) && (
+                <button type="button" className="link small" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
             {lockedCount > 0 && (
               <p className="small muted">
                 {lockedCount} locked card{lockedCount === 1 ? " is" : "s are"} not shown. Open packs to unlock more.
@@ -217,7 +253,7 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
             )}
             <ul className="deck-cards" style={{ maxHeight: 480, overflowY: "auto" }}>
               {shown.map((c) => (
-                <li key={c.id} className="row">
+                <li key={c.id} className="row" {...zoom.hover(c)}>
                   <button type="button" className="link" onClick={() => setPreview(c.id)}>
                     {c.name}
                   </button>
@@ -240,8 +276,9 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
               ))}
             </ul>
           </Section>
-          <Section title="Card">{preview && byId.get(preview) ? <CardFace card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it.</p>}</Section>
+          <Section title="Card">{preview && byId.get(preview) ? <CardSides card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it, or rest the pointer on it.</p>}</Section>
         </div>
+        {zoom.overlay}
       </div>
     );
   }
@@ -325,13 +362,14 @@ export function PlayerDecks({ canBuild }: { canBuild: boolean }) {
                 </ul>
               )}
               {deckList(current)}
-              {preview && byId.get(preview) && <CardFace card={byId.get(preview)!} snap={snap} width={220} />}
+              {preview && byId.get(preview) && <CardSides card={byId.get(preview)!} snap={snap} width={220} />}
             </>
           ) : (
             <p className="muted">Pick a deck to see its cards.</p>
           )}
         </Section>
       </div>
+      {zoom.overlay}
       {printing && (
         <PrintSheetDialog
           deckName={printing.name}

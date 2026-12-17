@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerDeck } from "./player/api";
@@ -76,5 +76,28 @@ describe("player deck files", () => {
     await user.click(screen.getByRole("button", { name: "Print sheets" }));
     const dialog = screen.getByRole("dialog", { name: "Print sheets" });
     expect(within(dialog).getByLabelText("Print summary")).toHaveTextContent("3 cards on 1 sheet.");
+  });
+});
+
+describe("player deck builder", () => {
+  it("keeps the card search for the game and enlarges a card on hover", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    render(<PlayerDecks canBuild gameId="game-1" />);
+    await user.click(await screen.findByRole("button", { name: "New deck" }));
+    await user.type(screen.getByLabelText("Search cards"), "scout");
+    expect(screen.queryByRole("button", { name: "Fireball" })).toBeNull();
+    await user.hover(screen.getByRole("button", { name: "Ember Scout" }));
+    expect(await screen.findByRole("img", { name: "Enlarged Ember Scout" }, { timeout: 2000 })).toBeInTheDocument();
+    cleanup();
+    render(<PlayerDecks canBuild gameId="game-1" />);
+    await user.click(await screen.findByRole("button", { name: "New deck" }));
+    expect(screen.getByLabelText("Search cards")).toHaveValue("scout");
+    expect(screen.queryByRole("button", { name: "Fireball" })).toBeNull();
+    // Another game has its own search.
+    cleanup();
+    render(<PlayerDecks canBuild gameId="game-2" />);
+    await user.click(await screen.findByRole("button", { name: "New deck" }));
+    expect(screen.getByLabelText("Search cards")).toHaveValue("");
   });
 });

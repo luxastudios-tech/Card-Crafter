@@ -1,3 +1,4 @@
+import { CARD_BACK_KEY } from "./api/types";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -231,5 +232,15 @@ describe("the shared screen", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "End event" }));
     await waitFor(() => expect(b.end).toHaveBeenCalled());
     await waitFor(() => expect(onView).toHaveBeenLastCalledWith(null));
+  });
+
+  it("enlarges a pool card on hover, with its back side", async () => {
+    const two = cards.map((c) => (c.name === "Fireball" ? { ...c, values: { ...c.values, [CARD_BACK_KEY]: { mode: "info", name: "Fireball lore", values: {} } } } : c));
+    const user = userEvent.setup();
+    render(<LimitedScreen snap={snapWithLimited()} cards={two} view={view({ pool: [id("Fireball")] })} backend={backend()} onView={vi.fn()} />);
+    await user.hover(screen.getByRole("button", { name: "Add Fireball" }));
+    expect(await screen.findByRole("img", { name: "Enlarged Fireball, both sides" }, { timeout: 2000 })).toBeInTheDocument();
+    await user.unhover(screen.getByRole("button", { name: "Add Fireball" }));
+    expect(screen.queryByRole("img", { name: /^Enlarged/ })).toBeNull();
   });
 });
