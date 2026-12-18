@@ -155,7 +155,8 @@ In CardForge Player, any deck (premade or the player's own) can be exported, and
 
 **Deck Builder** in the navigation lists the project's decks with their size and whether they follow the rules. Picking one opens it next to the collection:
 
-- **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card.
+- **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card, and its back side beside it when it is double-sided. The search and filters are kept for the project on this device until "Clear filters".
+- **Enlarge on hover:** resting the pointer on a card in the collection or the deck enlarges it, both sides for a double-sided card, with the game's own enlarge-on-hover delay and size (Table look) and the viewer's "Enlarge on hover" switch from the game table. CardForge Player's deck builder (search, card type and element filters, kept per game) and the sealed and draft deck screen do the same.
 - **Leader** (games with a leader rule): ★ next to a card in the collection makes it the deck's leader; the leader box shows it, its elements and which elements cards may use. "Only cards that fit the leader" filters the collection.
 - **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
 - **Deck stats** (below the check box), updated as the deck changes:

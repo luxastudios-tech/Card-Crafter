@@ -107,12 +107,21 @@ export function useHoverZoom(zoom: HoverZoom | undefined, eligible: boolean) {
   };
 }
 
-/** Where the enlarged card goes: above the card, else below, else beside it; always inside the window. */
-export function zoomPlacement(card: Rect, w: number, h: number, view: { width: number; height: number }, gap = 12): { left: number; top: number } {
+/**
+ * Where the enlarged card goes: above the card, else below, else beside it;
+ * always inside the window. `prefer: "side"` (rows of a list) tries beside
+ * it first, right then left, so the rows above and below stay in view.
+ */
+export function zoomPlacement(card: Rect, w: number, h: number, view: { width: number; height: number }, gap = 12, prefer: "above" | "side" = "above"): { left: number; top: number } {
   const m = 8;
   const clampX = (x: number) => Math.min(Math.max(m, x), Math.max(m, view.width - w - m));
   const clampY = (y: number) => Math.min(Math.max(m, y), Math.max(m, view.height - h - m));
   const cx = card.left + card.width / 2;
+  if (prefer === "side") {
+    const cy = clampY(card.top + card.height / 2 - h / 2);
+    if (card.left + card.width + gap + w <= view.width - m) return { left: card.left + card.width + gap, top: cy };
+    if (card.left - gap - w >= m) return { left: card.left - gap - w, top: cy };
+  }
   if (card.top - gap - h >= m) return { left: clampX(cx - w / 2), top: card.top - gap - h };
   if (card.top + card.height + gap + h <= view.height - m) return { left: clampX(cx - w / 2), top: card.top + card.height + gap };
   const cy = clampY(card.top + card.height / 2 - h / 2);
@@ -125,7 +134,7 @@ export function zoomPlacement(card: Rect, w: number, h: number, view: { width: n
  * double-sided card shows both sides, the side that is up first (`other` is
  * the side facing down), so anyone who can see the card can plan around it.
  */
-export function ZoomPreview({ rect, card, other, snap, size, name }: { rect: Rect; card: Card; other?: Card | null; snap: SetupSnapshot; size: number; name: string }) {
+export function ZoomPreview({ rect, card, other, snap, size, name, prefer }: { rect: Rect; card: Card; other?: Card | null; snap: SetupSnapshot; size: number; name: string; prefer?: "above" | "side" }) {
   if (typeof document === "undefined") return null;
   const t = templateForCard(card, snap)?.data;
   const aspect = t && t.width > 0 && t.height > 0 ? t.width / t.height : 5 / 7;
@@ -138,7 +147,7 @@ export function ZoomPreview({ rect, card, other, snap, size, name }: { rect: Rec
     w = (view.width - 16 - gap) / faces;
     h = w / aspect;
   }
-  const at = zoomPlacement(rect, w * faces + gap, h, view);
+  const at = zoomPlacement(rect, w * faces + gap, h, view, 12, prefer);
   return createPortal(
     <div
       className={`table-zoom${other ? " two-sided" : ""}`}

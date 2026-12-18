@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import demoDecks from "../../crates/cardforge-core/demo/decks.json";
-import type { Deck, DeckEntry, DeckInput, DeckReport } from "./api/types";
+import { CARD_BACK_KEY, type Deck, type DeckEntry, type DeckInput, type DeckReport } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -43,6 +43,8 @@ const report = (entries: DeckEntry[]): DeckReport => {
 };
 
 beforeEach(() => {
+  // Collection filters are kept per project between visits; each test starts with none.
+  localStorage.clear();
   Object.values(mockApi).forEach((f) => f.mockReset());
   Object.values(mockDialogs).forEach((f) => f.mockReset());
   mockApi.getAppInfo.mockResolvedValue(info);
@@ -181,6 +183,44 @@ describe("deck builder", () => {
     await user.click(within(deck).getByRole("button", { name: "Save deck" }));
     await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
     expect(mockApi.saveDeck.mock.lastCall![0].leaderId).toBe(pyra.id);
+  });
+
+  it("keeps the collection filters for the project when the deck builder is opened again", async () => {
+    const user = userEvent.setup();
+    go("#/decks/new");
+    let collection = await screen.findByLabelText("Collection");
+    await user.type(within(collection).getByLabelText("Search cards"), "fire");
+    await user.selectOptions(within(collection).getByLabelText("Card type filter"), "Spell");
+    cleanup();
+    go("#/decks/new");
+    collection = await screen.findByLabelText("Collection");
+    expect(within(collection).getByLabelText("Search cards")).toHaveValue("fire");
+    expect(within(collection).getByRole("option", { name: "Spell" })).toHaveProperty("selected", true);
+    expect(within(collection).getByRole("button", { name: "Add Fireball" })).toBeInTheDocument();
+    expect(within(collection).queryByRole("button", { name: "Add Ember Scout" })).toBeNull();
+    await user.click(within(collection).getByRole("button", { name: "Clear filters" }));
+    expect(within(collection).getByLabelText("Search cards")).toHaveValue("");
+    expect(within(collection).getByRole("button", { name: "Add Ember Scout" })).toBeInTheDocument();
+  });
+
+  it("enlarges a card while the pointer rests on it, with its back side, and previews both sides", async () => {
+    const user = userEvent.setup();
+    const two = cards.map((c) => (c.name === "Fireball" ? { ...c, values: { ...c.values, [CARD_BACK_KEY]: { mode: "info", name: "Fireball lore", values: {} } } } : c));
+    mockApi.listCards.mockResolvedValue(two);
+    go("#/decks/new");
+    const collection = await screen.findByLabelText("Collection");
+    await user.hover(within(collection).getByRole("button", { name: "Ember Scout" }));
+    expect(await screen.findByRole("img", { name: "Enlarged Ember Scout" }, { timeout: 2000 })).toBeInTheDocument();
+    await user.hover(within(collection).getByRole("button", { name: "Fireball" }));
+    expect(await screen.findByRole("img", { name: "Enlarged Fireball, both sides" }, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Enlarged Ember Scout" })).toBeNull();
+    await user.unhover(within(collection).getByRole("button", { name: "Fireball" }));
+    await user.hover(screen.getByLabelText("Deck name"));
+    await waitFor(() => expect(screen.queryByRole("img", { name: /^Enlarged/ })).toBeNull());
+    await user.click(within(collection).getByRole("button", { name: "Fireball" }));
+    const preview = within(collection).getByLabelText("Card preview");
+    expect(within(preview).getByLabelText("Fireball, both sides")).toBeInTheDocument();
+    expect(within(preview).getByLabelText("Back side: Fireball lore")).toBeInTheDocument();
   });
 
   it("filters the collection by card type", async () => {

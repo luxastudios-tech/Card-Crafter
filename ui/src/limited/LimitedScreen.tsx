@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import type { AiLevel, Card, DeckEntry, LimitedMode, LimitedView, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
+import { CardSides, useCardHover } from "../cards/CardHover";
 import { CardFace } from "../render/CardFace";
 import { packRules } from "../packs/model";
 
@@ -63,6 +64,7 @@ export function LimitedScreen({ snap, cards, view, backend, onView }: LimitedScr
   const [ending, setEnding] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [level, setLevel] = useState<AiLevel>("normal");
+  const zoom = useCardHover(snap);
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const summary = limitedSummary(snap);
   const elementName = (id: string) => snap.elements.find((e) => e.id === id)?.name ?? id;
@@ -90,18 +92,23 @@ export function LimitedScreen({ snap, cards, view, backend, onView }: LimitedScr
     const c = byId.get(id);
     if (!c) return null;
     return (
-      <button type="button" className="link" style={{ width: "100%" }} aria-label={`${label} ${c.name}${extra ?? ""}`} disabled={busy} onClick={onClick}>
+      <button type="button" className="link" style={{ width: "100%" }} aria-label={`${label} ${c.name}${extra ?? ""}`} disabled={busy} onClick={onClick} {...zoom.hover(c)}>
         <CardFace card={c} snap={snap} width="100%" />
       </button>
     );
   };
-  const previewOverlay = preview && byId.get(preview) && (
-    <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
-      <CardFace card={byId.get(preview)!} snap={snap} width={300} />
-      <button type="button" onClick={() => setPreview(null)}>
-        Close
-      </button>
-    </div>
+  const previewOverlay = (
+    <>
+      {zoom.overlay}
+      {preview && byId.get(preview) && (
+        <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
+          <CardSides card={byId.get(preview)!} snap={snap} width={300} />
+          <button type="button" onClick={() => setPreview(null)}>
+            Close
+          </button>
+        </div>
+      )}
+    </>
   );
 
   // ----------------------------------------------------- no event yet
@@ -270,7 +277,7 @@ export function LimitedScreen({ snap, cards, view, backend, onView }: LimitedScr
               const n = left(id);
               return (
                 <li key={id} className="collection-cell">
-                  {n > 0 ? cardButton(id, "Add", () => change(id, 1)) : <div className="locked">{byId.get(id) && <CardFace card={byId.get(id)!} snap={snap} width="100%" className="locked" />}</div>}
+                  {n > 0 ? cardButton(id, "Add", () => change(id, 1)) : <div className="locked" {...zoom.hover(byId.get(id))}>{byId.get(id) && <CardFace card={byId.get(id)!} snap={snap} width="100%" className="locked" />}</div>}
                   <span className={`badge ${n > 0 ? "good" : ""}`}>× {n}</span>
                 </li>
               );
@@ -297,7 +304,7 @@ export function LimitedScreen({ snap, cards, view, backend, onView }: LimitedScr
           ) : (
             <ul className="pack-card-list" aria-label="Your deck">
               {deckRows.map((e) => (
-                <li key={e.cardId} className="row">
+                <li key={e.cardId} className="row" {...zoom.hover(byId.get(e.cardId))}>
                   <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
                     {byId.get(e.cardId)?.name ?? "Missing card"}
                   </button>

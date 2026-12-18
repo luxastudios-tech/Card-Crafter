@@ -233,7 +233,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
               onChange={(s) => setOwnership(s.cards)}
             />
           );
-        return <PlayerDecks canBuild={g.deckMode === "builder"} />;
+        return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
       }}
     />
   );
@@ -334,7 +334,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
               }}
             />
           ) : (
-            <PlayerDecks canBuild={g.deckMode === "builder"} />
+            <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />
           )}
         </>
       )}
