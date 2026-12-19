@@ -734,7 +734,8 @@ fn facts<'a>(state: &'a State, card: &'a Card) -> CardFacts<'a> {
                 kws,
                 refs_of_kind(card, t, FieldKind::Tags)
                     .into_iter()
-                    .map(String::from)
+                    .chain(refs_of_kind(card, t, FieldKind::Choice))
+                    .map(|x| x.trim().to_string())
                     .collect(),
             )
         }

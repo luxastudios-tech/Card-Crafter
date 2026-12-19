@@ -43,7 +43,9 @@ fn fields() -> Value {
         {"id": "element", "label": "Magic", "kind": "element"},
         {"id": "kw", "label": "Keywords", "kind": "keywords"},
         {"id": "abilities", "label": "Abilities", "kind": "abilities"},
-        {"id": "subtypes", "label": "Subtypes", "kind": "tags"}
+        {"id": "subtypes", "label": "Subtypes", "kind": "tags"},
+        {"id": "supertype", "label": "Supertype", "kind": "text", "maxLength": 40},
+        {"id": "kind", "label": "Kind", "kind": "choice", "options": ["Treasure", "Junk"]}
     ])
 }
 
@@ -488,4 +490,57 @@ fn has_tag_conditions_check_the_triggering_card() {
         .copied()
         .unwrap_or(0);
     assert_eq!(seen, 1, "only the Treasure counted");
+}
+
+/// A tag counts wherever the card shows it: a tags field, a choice field or
+/// a word of a one-line text field such as the Supertype.
+#[test]
+fn tag_filters_match_supertype_and_choice_fields() {
+    let w = World::new();
+    let watcher = w.card(
+        &w.unit,
+        "Watcher",
+        json!({"abilities": [{
+            "id": "watch",
+            "trigger": {"event": "played", "source": {"who": "any", "tag": "Treasure "}},
+            "condition": {"type": "hasTag", "subject": "trigger", "tag": "treasure"},
+            "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "seen", "amount": 1}, "target": "this"}]
+        }]}),
+    );
+    let both = w.card(
+        &w.unit,
+        "Gilded idol",
+        json!({"supertype": "Treasure", "subtypes": ["Treasure"]}),
+    );
+    let sup = w.card(&w.unit, "Old crown", json!({"supertype": "Legendary Treasure"}));
+    let choice = w.card(&w.unit, "Chest", json!({"kind": "Treasure"}));
+    let junk = w.card(&w.unit, "Bent nail", json!({"supertype": "Treasured", "kind": "Junk"}));
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![],
+            seed: 5,
+            decks: vec![
+                vec![watcher.clone(), both.clone(), sup.clone(), choice.clone(), junk.clone()],
+                vec![junk.clone()],
+            ],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![None, None],
+        },
+    )
+    .unwrap();
+    let wa = fetch(&mut g, 0, &watcher, "field");
+    for card in [&junk, &both, &sup, &choice] {
+        let c = fetch(&mut g, 0, card, "hand");
+        g.apply(0, Command::play(c, None)).unwrap();
+    }
+    let seen = g.state().instances[&wa]
+        .counters
+        .get("seen")
+        .copied()
+        .unwrap_or(0);
+    assert_eq!(seen, 3, "every Treasure counted, the junk did not");
 }

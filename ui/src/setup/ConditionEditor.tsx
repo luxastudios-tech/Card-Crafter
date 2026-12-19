@@ -103,6 +103,15 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
 
 const THIS: Option[] = [{ value: "this", label: "This card" }];
 
+/** Point a new condition at a card this editor offers: "a card has a tag"
+ * starts on the triggering card, which a summoning requirement has none of,
+ * so there it checks this card instead (it would never be true otherwise). */
+function withSubject(c: Condition, subjects: Option[]): Condition {
+  if (!("subject" in c) || typeof c.subject !== "string") return c;
+  if (subjects.some((o) => o.value === c.subject)) return c;
+  return { ...c, subject: subjects[0]?.value ?? "this" } as Condition;
+}
+
 export function ConditionEditor({
   value,
   onChange,
@@ -390,7 +399,7 @@ export function ConditionEditor({
       <div className="row wrap">
         <label>
           Condition
-          <select value={value.type} disabled={disabled} onChange={(e) => onChange(defaultCondition(e.target.value as CondType, snap))}>
+          <select value={value.type} disabled={disabled} onChange={(e) => onChange(withSubject(defaultCondition(e.target.value as CondType, snap), subjects))}>
             {!known && <option value={value.type}>{TYPE_LABELS[value.type] ?? value.type} (not used here)</option>}
             {offered.map((t) => (
               <option key={t} value={t}>
