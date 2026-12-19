@@ -340,7 +340,10 @@ impl Runner<'_> {
         if any > 0 && fails.is_empty() {
             if input.pool_split.is_empty() {
                 let mut left = any;
-                for (e, _) in &self.def.elements {
+                // Colorless points first: they can pay nothing else.
+                for (e, _) in std::iter::once(&(ANY.to_string(), String::new()))
+                    .chain(self.def.elements.iter())
+                {
                     let take = pool(e, plan).max(0).min(left);
                     if take > 0 {
                         *plan.pools.entry(e.clone()).or_insert(0) += take;
@@ -359,14 +362,14 @@ impl Runner<'_> {
                     fails.push(format!("the chosen pool payment adds up to {total}, but {any} from any element is needed"));
                 }
                 for (e, n) in input.pool_split {
-                    if *n < 0 || !self.def.elements.iter().any(|(id, _)| id == e) {
+                    if *n < 0 || !self.def.is_pool(e) {
                         fails.push(format!(
                             "the pool payment names an element that is not part of this game ({e})"
                         ));
                     } else if pool(e, plan) < *n {
                         fails.push(format!(
                             "needs {n} in the {} pool (has {})",
-                            self.def.element_name(e),
+                            self.def.pool_name(e),
                             pool(e, plan).max(0)
                         ));
                     } else {
@@ -389,7 +392,8 @@ impl Runner<'_> {
     /// an element"). Abilities with conditions, targets or other costs are
     /// left for the player to use by hand.
     fn pool_sources(&self, input: &PayInput<'_>) -> Vec<PoolSource> {
-        let elements: Vec<&String> = self.def.elements.iter().map(|(id, _)| id).collect();
+        let pools = self.def.pools();
+        let elements: Vec<&String> = pools.iter().map(|(id, _)| id).collect();
         let mut out = vec![];
         for i in self.s.instances.values() {
             if i.controller != input.player
@@ -451,7 +455,13 @@ impl Runner<'_> {
                         }
                         Some(o) if o.contains_key(ELEMENT_REF) => {
                             if o.get(ELEMENT_REF).and_then(|x| x.as_str()) == Some(REF_THIS) {
-                                Some(Value::from(values::elements(self.def, i)))
+                                // A card with no element makes colorless points.
+                                let els = values::elements(self.def, i);
+                                Some(if els.is_empty() {
+                                    Value::from(ANY)
+                                } else {
+                                    Value::from(els)
+                                })
                             } else {
                                 None
                             }
@@ -547,7 +557,7 @@ impl Runner<'_> {
         if any > 0 {
             let spare = |made: &BTreeMap<String, i64>| -> i64 {
                 self.def
-                    .elements
+                    .pools()
                     .iter()
                     .map(|(e, _)| {
                         let n = specific.get(e).copied().unwrap_or(0);
@@ -555,7 +565,10 @@ impl Runner<'_> {
                     })
                     .sum()
             };
-            for k in 0..sources.len() {
+            // Colorless sources first: they can pay nothing else.
+            let mut order: Vec<usize> = (0..sources.len()).collect();
+            order.sort_by_key(|k| sources[*k].elements[0] != ANY);
+            for k in order {
                 if spare(&made) >= any {
                     break;
                 }
@@ -715,7 +728,7 @@ impl Runner<'_> {
             self.note(format!(
                 "{name} was tapped automatically for {} {}.",
                 t.amount,
-                self.def.element_name(&t.element)
+                self.def.pool_name(&t.element)
             ));
         }
         for (e, n) in &plan.pools {

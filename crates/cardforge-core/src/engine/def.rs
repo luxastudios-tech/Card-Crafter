@@ -86,8 +86,7 @@ impl GameDef {
             let face = crate::setup::back::of_values(&c.values)
                 .filter(|b| b.mode == crate::setup::back::BackMode::Face);
             if let Some(b) = face {
-                if let Some(back) =
-                    crate::setup::back::back_card(c, |id| s.card_type(id).cloned())
+                if let Some(back) = crate::setup::back::back_card(c, |id| s.card_type(id).cloned())
                 {
                     if b.stays_flipped {
                         stays_flipped.insert(c.id.clone());
@@ -247,6 +246,44 @@ impl GameDef {
             .find(|(i, _)| i == id)
             .map(|(_, n)| n.clone())
             .unwrap_or_else(|| "an unknown element".into())
+    }
+
+    /// The player's pools, (key, name) in display order: one per element,
+    /// then the colorless pool (key "any"), which pays only the "any
+    /// element" part of costs. Games without elements have no pools.
+    pub fn pools(&self) -> Vec<(String, String)> {
+        let mut out = self.elements.clone();
+        if !out.is_empty() {
+            out.push((
+                ANY_ELEMENT.to_string(),
+                self.rules.terms.colorless().to_string(),
+            ));
+        }
+        out
+    }
+
+    /// Whether `id` names one of the player's pools.
+    pub fn is_pool(&self, id: &str) -> bool {
+        (id == ANY_ELEMENT && !self.elements.is_empty())
+            || self.elements.iter().any(|(i, _)| i == id)
+    }
+
+    /// The name of a pool: an element's name, or the game's word for colorless.
+    pub fn pool_name(&self, id: &str) -> String {
+        if id == ANY_ELEMENT {
+            self.rules.terms.colorless().to_string()
+        } else {
+            self.element_name(id)
+        }
+    }
+
+    /// How a pool fills and empties.
+    pub fn pool_settings(&self, id: &str) -> Option<&PoolSettings> {
+        if id == ANY_ELEMENT {
+            Some(&self.rules.colorless_pool)
+        } else {
+            self.element_data.get(id).map(|d| &d.pool)
+        }
     }
 
     pub fn type_name(&self, id: &str) -> String {

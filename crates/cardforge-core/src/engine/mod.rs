@@ -349,14 +349,10 @@ impl Game {
                         .map(|r| (r.id.clone(), clamp(&r.data, r.data.starting_value)))
                         .collect(),
                     pools: def
-                        .elements
+                        .pools()
                         .iter()
                         .map(|(id, _)| {
-                            let p = def
-                                .element_data
-                                .get(id)
-                                .map(|d| d.pool.clone())
-                                .unwrap_or_default();
+                            let p = def.pool_settings(id).cloned().unwrap_or_default();
                             let start = p.starting.max(0);
                             (id.clone(), p.max.map_or(start, |m| start.min(m.max(0))))
                         })
@@ -1097,7 +1093,7 @@ impl Runner<'_> {
 
     fn set_pool(&mut self, player: usize, element: &str, value: i64) {
         let mut value = value.max(0);
-        if let Some(m) = self.def.element_data.get(element).and_then(|d| d.pool.max) {
+        if let Some(m) = self.def.pool_settings(element).and_then(|d| d.max) {
             value = value.min(m.max(0));
         }
         let from = self.s.players[player]
@@ -1541,9 +1537,8 @@ impl Runner<'_> {
     /// Whether an element pool empties during the turn.
     fn pool_empties(&self, element: &str) -> bool {
         self.def
-            .element_data
-            .get(element)
-            .is_some_and(|d| !d.pool.empty_at_phase.is_empty())
+            .pool_settings(element)
+            .is_some_and(|d| !d.empty_at_phase.is_empty())
     }
 
     fn start_turn(&mut self, player: usize) {
@@ -1635,14 +1630,14 @@ impl Runner<'_> {
 
         let empty: Vec<String> = self
             .def
-            .elements
-            .iter()
+            .pools()
+            .into_iter()
             .filter(|(id, _)| {
-                self.def.element_data.get(id).is_some_and(|d| {
-                    !d.pool.empty_at_phase.is_empty() && d.pool.empty_at_phase == phase
-                })
+                self.def
+                    .pool_settings(id)
+                    .is_some_and(|d| !d.empty_at_phase.is_empty() && d.empty_at_phase == phase)
             })
-            .map(|(id, _)| id.clone())
+            .map(|(id, _)| id)
             .collect();
         let handicap = self.turn_handicap(player);
         for e in empty {
@@ -2193,7 +2188,7 @@ impl Runner<'_> {
                 amount,
             } => {
                 self.check_player(*p)?;
-                if !self.def.elements.iter().any(|(id, _)| id == element) {
+                if !self.def.is_pool(element) {
                     return Err(EngineError::Invalid(format!(
                         "element {element} is not part of this game"
                     )));

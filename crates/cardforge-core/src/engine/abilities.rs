@@ -818,7 +818,7 @@ impl Runner<'_> {
                 e.decisions.insert(key, 0);
                 continue;
             }
-            let labels = list.iter().map(|x| self.def.element_name(x)).collect();
+            let labels = list.iter().map(|x| self.def.pool_name(x)).collect();
             let prompt = format!("{}: choose an element", self.ability_name(&e));
             let player = e.controller;
             self.ask_decision(e, player, prompt, key, labels);

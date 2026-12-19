@@ -194,7 +194,7 @@ fn activate(id: InstanceId, ability: &str) -> Command {
         ability: ability.into(),
         payment: vec![],
         pool_payment: BTreeMap::new(),
-     x: None,
+        x: None,
     }
 }
 
@@ -502,6 +502,168 @@ fn auto_tap_is_off_by_default_and_skips_lands_with_other_costs() {
     );
 }
 
+#[test]
+fn a_colorless_land_fills_the_colorless_pool_which_pays_only_any() {
+    let w = World::new();
+    let wastes = w.card(&w.land, "Wastes", json!({}));
+    let imp = w.card(&w.unit, "Imp", json!({"cost": {(w.fire.clone()): 1}}));
+    let golem = w.card(&w.unit, "Golem", json!({"cost": {"any": 1}}));
+    let mut g = w.game(&[(&wastes, 2), (&imp, 1), (&golem, 1)]);
+    let l = fetch(&mut g, 0, &wastes, "lands");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    let c = fetch(&mut g, 0, &golem, "hand");
+
+    g.apply(0, activate(l, "mana")).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 1, "no element: colorless");
+    assert!(g.state().choice.is_none(), "nothing to choose");
+    // The view names it.
+    let view = g.view(Viewer::Developer).unwrap();
+    let names: Vec<&str> = view.players[0]
+        .pools
+        .iter()
+        .map(|a| a.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["Fire", "Water", "Colorless"]);
+
+    // Colorless cannot pay Fire, but pays "any".
+    let err = g.apply(0, Command::play(i, None)).unwrap_err().to_string();
+    assert!(err.contains("element cost"), "{err}");
+    g.apply(0, Command::play(c, None)).unwrap();
+    assert_eq!(zone_of(&g, c), "field");
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 0);
+}
+
+#[test]
+fn effects_change_the_colorless_pool_and_it_follows_its_rules() {
+    let w = World::new();
+    let mut rules = State::load(&w.p.db().conn()).unwrap().rules;
+    rules.colorless_pool = PoolSettings {
+        starting: 1,
+        max: Some(3),
+        empty_at_phase: "end".into(),
+    };
+    rules.terms.colorless = "Neutral".into();
+    setup::save_rules(&w.p, &rules).unwrap();
+    let crystal = w.card(
+        &w.unit,
+        "Crystal",
+        json!({"abilities": [{
+            "id": "grow", "name": "Grow", "trigger": {"event": "activated"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-pool", "target": "controller",
+                       "params": {"element": "any", "amount": 5}}]
+        }]}),
+    );
+    let ogre = w.card(
+        &w.unit,
+        "Ogre",
+        json!({"cost": {(w.fire.clone()): 1, "any": 2}}),
+    );
+    let mut g = w.game(&[(&crystal, 1), (&ogre, 1)]);
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 1, "starting amount");
+    let c = fetch(&mut g, 0, &crystal, "field");
+    let o = fetch(&mut g, 0, &ogre, "hand");
+    g.apply(0, activate(c, "grow")).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 3, "capped at its maximum");
+    let log = serde_json::to_string(&g.view(Viewer::Developer).unwrap()).unwrap();
+    assert!(log.contains("Neutral pool went from 1 to 3"), "{log}");
+
+    // Developer tools adjust it too; the generic part spends colorless first.
+    g.apply(
+        0,
+        Command::AdjustPool {
+            player: 0,
+            element: w.fire.clone(),
+            amount: 2,
+        },
+    )
+    .unwrap();
+    g.apply(0, Command::play(o, None)).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 1);
+    assert_eq!(pool(&g, 0, &w.fire), 1, "Fire kept for what only it pays");
+
+    g.apply(
+        0,
+        Command::AdjustPool {
+            player: 0,
+            element: ANY_ELEMENT.into(),
+            amount: 1,
+        },
+    )
+    .unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 2);
+    // It empties at its phase.
+    g.apply(0, Command::NextPhase).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 0);
+}
+
+#[test]
+fn a_chosen_pool_payment_can_use_colorless() {
+    let w = World::new();
+    let ogre = w.card(&w.unit, "Ogre", json!({"cost": {"any": 2}}));
+    let mut g = w.game(&[(&ogre, 1)]);
+    let o = fetch(&mut g, 0, &ogre, "hand");
+    for (e, n) in [
+        (ANY_ELEMENT.to_string(), 1),
+        (w.fire.clone(), 1),
+        (w.water.clone(), 1),
+    ] {
+        g.apply(
+            0,
+            Command::AdjustPool {
+                player: 0,
+                element: e,
+                amount: n,
+            },
+        )
+        .unwrap();
+    }
+    let split = BTreeMap::from([(ANY_ELEMENT.to_string(), 1), (w.water.clone(), 1)]);
+    let mut cmd = Command::play(o, None);
+    if let Command::PlayCard { pool_payment, .. } = &mut cmd {
+        *pool_payment = split;
+    }
+    g.apply(0, cmd).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 0);
+    assert_eq!(pool(&g, 0, &w.water), 0);
+    assert_eq!(pool(&g, 0, &w.fire), 1);
+}
+
+#[test]
+fn auto_tap_uses_colorless_lands_for_any_first() {
+    let w = World::new();
+    auto_tap(&w);
+    let mountain = w.card(&w.land, "Mountain", json!({"element": [w.fire]}));
+    let wastes = w.card(&w.land, "Wastes", json!({}));
+    let imp = w.card(
+        &w.unit,
+        "Imp",
+        json!({"cost": {(w.fire.clone()): 1, "any": 1}}),
+    );
+    let mut g = w.game(&[(&mountain, 2), (&wastes, 1), (&imp, 1)]);
+    let m1 = fetch(&mut g, 0, &mountain, "lands");
+    let m2 = fetch(&mut g, 0, &mountain, "lands");
+    let x = fetch(&mut g, 0, &wastes, "lands");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    g.apply(0, Command::play(i, None)).unwrap();
+    assert!(
+        g.state().instances[&x].tapped,
+        "the colorless land paid \"any\""
+    );
+    assert_eq!(
+        [m1, m2]
+            .iter()
+            .filter(|m| g.state().instances[m].tapped)
+            .count(),
+        1,
+        "one Mountain is kept"
+    );
+    let log = serde_json::to_string(&g.view(Viewer::Developer).unwrap()).unwrap();
+    assert!(
+        log.contains("was tapped automatically for 1 Colorless"),
+        "{log}"
+    );
+}
+
 /// A Unit whose ability taps it to add 1 of an element picked from `list`,
 /// whatever the card's own element is.
 fn prism(w: &World, name: &str, list: Value) -> Result<String, String> {
@@ -556,6 +718,16 @@ fn an_ability_offers_a_choice_of_listed_elements() {
     g.apply(0, activate(c, "shine")).unwrap();
     assert!(g.state().choice.is_none());
     assert_eq!(pool(&g, 0, &w.fire), 1);
+
+    // The colorless pool can be one of the choices.
+    let shard = prism(&w, "Shard", json!([w.water, ANY_ELEMENT])).unwrap();
+    let mut g = w.game(&[(&shard, 1)]);
+    let c = fetch(&mut g, 0, &shard, "field");
+    g.apply(0, activate(c, "shine")).unwrap();
+    let choice = g.state().choice.clone().expect("asked for an element");
+    assert_eq!(choice.labels, vec!["Water".to_string(), "Colorless".to_string()]);
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 1);
 }
 
 #[test]

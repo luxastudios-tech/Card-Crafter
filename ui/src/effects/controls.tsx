@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
-import { ALL_ELEMENTS, ANY_ELEMENT } from "../api/types";
+import { ALL_ELEMENTS, ANY_ELEMENT, colorlessName } from "../api/types";
 import { SOURCE_LABELS } from "./library";
 
 export interface Option {
@@ -52,6 +52,8 @@ export const zoneOptions = (snap: SetupSnapshot): Option[] => snap.rules.zones.m
 export const phaseOptions = (snap: SetupSnapshot): Option[] => snap.rules.phases.map((p) => ({ value: p.id, label: p.name }));
 export const resourceOptions = (snap: SetupSnapshot) => items(snap.resources);
 export const elementOptions = (snap: SetupSnapshot, any = false): Option[] => [...(any ? [{ value: ANY_ELEMENT, label: "Any element" }] : []), ...items(snap.elements)];
+/** The player's pools: one per element, then the colorless pool. */
+export const poolOptions = (snap: SetupSnapshot): Option[] => [...items(snap.elements), { value: ANY_ELEMENT, label: `${colorlessName(snap)} (no element)` }];
 export const keywordOptions = (snap: SetupSnapshot) => items(snap.keywords);
 export const cardTypeOptions = (snap: SetupSnapshot) => items(snap.cardTypes);
 
@@ -295,7 +297,7 @@ export const CHOOSE_ELEMENT = "$chooseElement";
 const SELECT_ELEMENT = "@@select";
 
 /** One generated form input for an effect parameter. */
-export function ParamInput({ param, value, onChange, scope, disabled }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean }) {
+export function ParamInput({ param, value, onChange, scope, disabled, pool = false }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean; /** Its element names a pool: "any" is the colorless pool. */ pool?: boolean }) {
   const { snap } = scope;
   const label = param.label + (param.required ? "" : " (optional)");
   const empty = param.required ? undefined : param.default !== undefined ? "Default" : "None";
@@ -412,7 +414,12 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
         // stored as {"$chooseElement": ["<element id>", ...]}.
         const ref = value && typeof value === "object" && "$element" in value ? String((value as { $element: string }).$element) : null;
         const chosen = value && typeof value === "object" && CHOOSE_ELEMENT in value ? ((value as Record<string, unknown>)[CHOOSE_ELEMENT] as unknown[]).filter((x): x is string => typeof x === "string") : null;
-        const fromCards = scope.cardRefs.map((r) => ({ value: `@${r.value}`, label: r.value === "this" ? "This card's element (its player picks when it has several)" : `The element of: ${r.label}` }));
+        const fromCards = scope.cardRefs.map((r) => ({
+          value: `@${r.value}`,
+          label: r.value === "this" ? `This card's element (its player picks when it has several${pool ? `; ${colorlessName(snap)} when it has none` : ""})` : `The element of: ${r.label}`,
+        }));
+        // Elements to tick: in a pool setting, the colorless pool too.
+        const tickable = [...snap.elements.map((x) => ({ id: x.id, name: x.name })), ...(pool ? [{ id: ANY_ELEMENT, name: colorlessName(snap) }] : [])];
         input = (
           <>
             <Pick
@@ -423,14 +430,14 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
                 ...fromCards,
                 { value: SELECT_ELEMENT, label: "Select element (the player picks from a list)" },
                 ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []),
-                ...elementOptions(snap, true),
+                ...(pool ? poolOptions(snap) : elementOptions(snap, true)),
               ]}
               disabled={disabled}
               onChange={(v) => (v === SELECT_ELEMENT ? onChange({ [CHOOSE_ELEMENT]: [] }) : v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
             />
             {chosen !== null && (
               <span className="row wrap" role="group" aria-label={`${param.label}: elements to choose from`}>
-                {snap.elements.map((el) => (
+                {tickable.map((el) => (
                   <label key={el.id} className="row">
                     <input
                       type="checkbox"
@@ -439,7 +446,7 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
                       onChange={(e) => {
                         const next = new Set(e.target.checked ? [...chosen, el.id] : chosen.filter((x) => x !== el.id));
                         // Keep the game's element order.
-                        onChange({ [CHOOSE_ELEMENT]: snap.elements.map((x) => x.id).filter((id) => next.has(id)) });
+                        onChange({ [CHOOSE_ELEMENT]: tickable.map((x) => x.id).filter((id) => next.has(id)) });
                       }}
                     />
                     {el.name}
@@ -536,6 +543,7 @@ export function ParamForm({ effect, params, onChange, scope, disabled, skip = []
           value={params[p.key]}
           scope={scope}
           disabled={disabled}
+          pool={effect.id === "cardforge.modify-pool"}
           onChange={(v) => {
             const next = { ...params };
             if (v === undefined) delete next[p.key];

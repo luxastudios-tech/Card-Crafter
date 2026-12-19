@@ -403,6 +403,23 @@ describe("coin flips, tapped and face-down cards", () => {
     expect(value[0].tapAfter).toBe(true);
   });
 
+  it("lets a pool effect change the colorless pool", async () => {
+    const user = userEvent.setup();
+    const crystal: Ability = {
+      id: "c",
+      trigger: { event: "activated" },
+      steps: [{ do: "effect", effect: "cardforge.modify-pool", target: "controller", params: { element: "any", amount: 2 } }],
+    };
+    expect(describeAbility(crystal, ctx)).toBe("Activate: you gain 2 Colorless in your pool.");
+    let value: Ability[] = [];
+    render(<Harness initial={[{ ...crystal, steps: [{ do: "effect", effect: "cardforge.modify-pool", target: "controller", params: { element: snap.elements[0].id, amount: 2 } }] }]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const element = screen.getByLabelText("Element");
+    expect(within(element).queryByRole("option", { name: "Any element" })).toBeNull();
+    await user.selectOptions(element, "Colorless (no element)");
+    expect((value[0].steps[0] as { params: Record<string, unknown> }).params.element).toBe("any");
+  });
+
   it("offers \"Select element\" with a checkbox per element", async () => {
     const user = userEvent.setup();
     const id = (n: string) => snap.elements.find((e) => e.name === n)!.id;

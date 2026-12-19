@@ -2,7 +2,7 @@
 // card text: "When this card is played, if your opponent controls a Unit:
 // deal 3 damage to one enemy Unit."
 import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
-import { ANY_ELEMENT } from "../api/types";
+import { ANY_ELEMENT, colorlessName } from "../api/types";
 
 export interface DescribeContext {
   snap: SetupSnapshot;
@@ -27,7 +27,7 @@ export const zoneName = (snap: SetupSnapshot, id: string | null | undefined) => 
 const resourceName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.resources, String(id ?? ""), "a resource");
 /** "Fire, Water or Earth (your pick)" for an element picked from a list. */
 function chosenElements(snap: SetupSnapshot, list: unknown): string {
-  const names = (Array.isArray(list) ? list : []).map((id) => nameOf(snap.elements, String(id), "an element"));
+  const names = (Array.isArray(list) ? list : []).map((id) => (id === ANY_ELEMENT ? colorlessName(snap) : nameOf(snap.elements, String(id), "an element")));
   if (names.length === 0) return "an element (none ticked)";
   if (names.length === 1) return names[0];
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]} (your pick)`;
@@ -273,7 +273,7 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return `${subj(c.subject)} is ${word}`;
     }
     case "poolAtLeast":
-      return `you have at least ${c.amount} ${elementName(snap, c.elementId)} in your pool`;
+      return `you have at least ${c.amount} ${c.elementId === ANY_ELEMENT ? colorlessName(snap) : elementName(snap, c.elementId)} in your pool`;
     case "elementRelation":
       return `${subj(c.from)} is "${c.label}" against ${c.to ? subj(c.to) : "the target"}`;
     case "placeOn":
@@ -404,7 +404,9 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
               const of = String((p.element as { $element: string }).$element);
               return of === "this" ? "of this card's element" : `of ${possessive(refText(of, ctx, refs))} element`;
             })()
-          : elementName(snap, p.element);
+          : s.effect === "cardforge.modify-pool" && p.element === ANY_ELEMENT
+            ? colorlessName(snap)
+            : elementName(snap, p.element);
       const what = s.effect === "cardforge.modify-pool" ? `${el} in their pool` : resourceName(snap, p.resource);
       const amount = v("amount");
       if (p.mode === "set") return `set ${possessive(t)} ${what} to ${amount}`;

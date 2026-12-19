@@ -89,7 +89,10 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
     let ongoing = matches!(a.trigger, Trigger::Ongoing { .. });
     trigger(&a.trigger)?;
     if let Some(z) = &a.works_in {
-        if matches!(a.trigger, Trigger::Activated { .. } | Trigger::Ongoing { .. }) {
+        if matches!(
+            a.trigger,
+            Trigger::Activated { .. } | Trigger::Ongoing { .. }
+        ) {
             return Err(
                 "activated and ongoing abilities name their zone in the trigger, not in \"works in\""
                     .into(),
@@ -486,7 +489,11 @@ fn validate_condition(
                 return Err(format!("\"{phase}\" is not a phase key"));
             }
         }
-        Condition::PoolAtLeast { element_id, .. } => need_uuid(element_id, "element")?,
+        Condition::PoolAtLeast { element_id, .. } => {
+            if element_id != ANY_ELEMENT {
+                need_uuid(element_id, "element")?
+            }
+        }
         Condition::ElementRelation {
             from, to, label, ..
         } => {
@@ -789,7 +796,7 @@ fn param_value(
             let all_ids = list.as_array().is_some_and(|a| a.len() == ids.len());
             return if !all_ids || ids.is_empty() || ids.len() > 50 {
                 Err("pick at least one element to choose from".into())
-            } else if ids.iter().any(|s| !is_uuid(s)) {
+            } else if ids.iter().any(|s| *s != ANY_ELEMENT && !is_uuid(s)) {
                 Err("the elements to choose from must be elements of the game".into())
             } else {
                 Ok(())
@@ -974,6 +981,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
             "keyword condition",
             Target::Item(SetupKind::Keyword, keyword_id.clone()),
         ),
+        Condition::PoolAtLeast { element_id, .. } if element_id == ANY_ELEMENT => {}
         Condition::HasElement { element_id, .. } | Condition::PoolAtLeast { element_id, .. } => {
             push(
                 out,
@@ -1021,7 +1029,11 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
         _ => {}
     }
     if let Some(z) = &a.works_in {
-        push(&mut out, "zone the ability works in", Target::Zone(z.clone()));
+        push(
+            &mut out,
+            "zone the ability works in",
+            Target::Zone(z.clone()),
+        );
     }
     if let Some(s) = a.trigger.source() {
         if let Some(t) = &s.card_type_id {
@@ -1065,10 +1077,18 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
     }
     if let Some(x) = &a.cost.x {
         if let Some(r) = &x.resource_id {
-            push(&mut out, "X cost", Target::Item(SetupKind::Resource, r.clone()));
+            push(
+                &mut out,
+                "X cost",
+                Target::Item(SetupKind::Resource, r.clone()),
+            );
         }
         if let Some(e) = x.element_id.as_ref().filter(|e| *e != ANY_ELEMENT) {
-            push(&mut out, "X cost", Target::Item(SetupKind::Element, e.clone()));
+            push(
+                &mut out,
+                "X cost",
+                Target::Item(SetupKind::Element, e.clone()),
+            );
         }
     }
     for t in &a.targets {
@@ -1097,7 +1117,7 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                         .get(p.key)
                         .and_then(crate::setup::ability::element_choice)
                     {
-                        for id in list {
+                        for id in list.into_iter().filter(|id| id != ANY_ELEMENT) {
                             push(out, &detail, Target::Item(SetupKind::Element, id));
                         }
                         continue;
