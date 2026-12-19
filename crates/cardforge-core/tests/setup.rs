@@ -1009,3 +1009,52 @@ fn battle_screen_settings_round_trip_are_validated_and_cleaned_up() {
     assert!(t.zones["deck"].draw_effect.is_none());
     assert_eq!(t.zones["deck"].draw_motion, DrawMotion::Flip);
 }
+
+#[test]
+fn tag_settings_are_saved_and_validated() {
+    let (_d, p) = new_project();
+    let mut r = basic_rules();
+    r.tags = vec![
+        TagInfo {
+            name: "Treasure".into(),
+            color: Some("#d4af37".into()),
+            description: String::new(),
+        },
+        TagInfo {
+            name: "Raccoon".into(),
+            color: None,
+            description: "Side deck only".into(),
+        },
+    ];
+    setup::save_rules(&p, &r).unwrap();
+    let snap = setup::snapshot(p.db()).unwrap();
+    assert_eq!(snap.rules.tags, r.tags);
+    let json = serde_json::to_value(&snap.rules).unwrap();
+    assert_eq!(
+        json["tags"][1],
+        json!({"name": "Raccoon", "description": "Side deck only"})
+    );
+
+    let mut bad = r.clone();
+    bad.tags[0].color = Some("gold".into());
+    assert!(setup::save_rules(&p, &bad).is_err());
+    let mut twice = r.clone();
+    twice.tags[1].name = "treasure".into();
+    assert!(setup::save_rules(&p, &twice).is_err());
+    let mut unnamed = r.clone();
+    unnamed.tags[1].name = "  ".into();
+    assert!(setup::save_rules(&p, &unnamed).is_err());
+
+    // Rules without tag settings don't write the key.
+    let plain = serde_json::to_value(basic_rules()).unwrap();
+    assert!(plain.get("tags").is_none());
+    // Templates can use the tag color.
+    let paint: Paint =
+        serde_json::from_value(json!({"type": "tags", "fallback": "#888888"})).unwrap();
+    assert_eq!(
+        paint,
+        Paint::Tags {
+            fallback: "#888888".into()
+        }
+    );
+}

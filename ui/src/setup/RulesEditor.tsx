@@ -1,5 +1,5 @@
 // Editor for the project's game rules document.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { colorlessName } from "../api/types";
 import type { Asset, DeckCardFilter, PoolSettings, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
@@ -15,6 +15,7 @@ import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
 import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
 import { SoundEditor, soundSummary } from "./SoundEditor";
+import { KnownTagsList } from "./TagsEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -889,6 +890,7 @@ function FilterPick({ label, filter, snap, disabled, onChange }: { label: string
     key === "cardTypeId" ? snap.cardTypes : key === "elementId" ? snap.elements : key === "keywordId" ? snap.keywords : key === "rarityId" ? snap.rarities : [];
   const kind = FILTER_KINDS.find((k) => filter[k.key] !== undefined && filter[k.key] !== null)?.key ?? "cardTypeId";
   const value = filter[kind] ?? "";
+  const tagListId = `known-tags-${useId()}`;
   return (
     <>
       <label>
@@ -904,7 +906,8 @@ function FilterPick({ label, filter, snap, disabled, onChange }: { label: string
       {kind === "tag" ? (
         <label>
           Tag
-          <input value={value} maxLength={40} disabled={disabled} onChange={(e) => onChange({ tag: e.target.value })} />
+          <input value={value} maxLength={40} disabled={disabled} list={tagListId} placeholder="e.g. Raccoon" onChange={(e) => onChange({ tag: e.target.value })} />
+          <KnownTagsList id={tagListId} snap={snap} />
         </label>
       ) : (
         <label>

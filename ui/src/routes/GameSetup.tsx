@@ -26,13 +26,14 @@ import {
   type EditorProps,
 } from "../setup/editors";
 import { RulesEditor } from "../setup/RulesEditor";
+import { TagsEditor } from "../setup/TagsEditor";
 import { UpdateWizard } from "../addons/UpdateWizard";
 import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
 import { useApp } from "../state/AppContext";
 import { setsWord, termFor } from "../table/terms";
 import { slugify } from "../setup/format";
 
-type Tab = SetupKind | "rules";
+type Tab = SetupKind | "tags" | "rules";
 
 interface KindConfig {
   kind: SetupKind;
@@ -394,12 +395,16 @@ export function GameSetup() {
             {snap && <span className="count">{k.items(snap).length}</span>}
           </button>
         ))}
+        <button role="tab" aria-selected={tab === "tags"} className={tab === "tags" ? "active" : ""} onClick={() => setTab("tags")}>
+          Tags
+        </button>
         <button role="tab" aria-selected={tab === "rules"} className={tab === "rules" ? "active" : ""} onClick={() => setTab("rules")}>
           Rules
         </button>
       </div>
 
       {!snap && !error && <p className="muted">Loading…</p>}
+      {snap && tab === "tags" && <TagsEditor key={version} snap={snap} onSaved={reload} disabled={readOnly} />}
       {snap && tab === "rules" && (
         <section className="panel" role="tabpanel" aria-label="Rules">
           <RulesEditor key={version} snap={snap} assets={assets} onSaved={reload} disabled={readOnly} />

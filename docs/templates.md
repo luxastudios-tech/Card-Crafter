@@ -68,9 +68,10 @@ Every color (backgrounds, fills, outlines, text) has a **source**:
 - **Element color**: the color of the card's **first** element. A multi-element card uses the first element in its list; the card editor marks it "first".
 - **All element colors**: every element of the card in order, up to 5, so a Water and Earth card shows blue and green and a single-element card shows one plain color. It adjusts to each card automatically. Shadows use the first color.
 - **Rarity color** and **Card type color**: the color set for the card's rarity or type.
+- **Tag color**: the color of the card's first tag (in its tag fields, in order) that has a color under Game setup, Tags. Good for tokens: Treasure gold, Fish blue. Cards whose tags have no color use the fallback.
 - **None** (where it makes sense).
 
-Element, rarity and type colors have a fallback color for cards that have no value.
+Element, rarity, type and tag colors have a fallback color for cards that have no value.
 
 **Several colors in one fill:** under **Colors**, **Add a color** turns the fill into a gradient, and more colors can be added up to 5 in all. With **All element colors**, the card's element colors come first and any added colors follow them (still 5 at most). **Direction** is top to bottom by default (or left to right, diagonal, or any angle), and **Split into bands** gives even, hard-edged stripes instead of a blend. Borders, text colors and the card background can use **All element colors** too.
 

@@ -223,7 +223,9 @@ fn paint(p: &Paint, what: &str) -> CoreResult<()> {
             }
             color(fallback, what)
         }
-        Paint::Rarity { fallback } | Paint::CardType { fallback } => color(fallback, what),
+        Paint::Rarity { fallback } | Paint::CardType { fallback } | Paint::Tags { fallback } => {
+            color(fallback, what)
+        }
     }
 }
 
@@ -1326,6 +1328,35 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         if !(0..=1000).contains(&d.amount) {
             return Err(bad("an element damage amount must be between 0 and 1000"));
         }
+    }
+    tags(&r.tags)
+}
+
+/// Most tags a game can keep settings for, and the longest tag name.
+pub const MAX_TAGS: usize = 500;
+const MAX_TAG_NAME: usize = 40;
+
+fn tags(list: &[TagInfo]) -> CoreResult<()> {
+    if list.len() > MAX_TAGS {
+        return Err(bad(format!(
+            "a game can keep settings for at most {MAX_TAGS} tags"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for t in list {
+        let name = t.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_TAG_NAME {
+            return Err(bad(format!(
+                "a tag needs a name of 1 to {MAX_TAG_NAME} characters"
+            )));
+        }
+        if !seen.insert(name.to_lowercase()) {
+            return Err(bad(format!("the tag \"{name}\" is listed twice")));
+        }
+        if let Some(c) = &t.color {
+            color(c, &format!("the color of tag \"{name}\""))?;
+        }
+        text(&t.description, MAX_TEXT, "a tag description")?;
     }
     Ok(())
 }

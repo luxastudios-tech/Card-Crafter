@@ -694,6 +694,26 @@ pub struct GameRules {
     /// battle music. Presentation only.
     #[serde(skip_serializing_if = "SoundRules::is_default")]
     pub sound: SoundRules,
+    /// Settings for tags the cards use (an optional color, a note). Tags
+    /// themselves are free words in cards' tag fields; a tag without an
+    /// entry here simply has no color. Presentation only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TagInfo>,
+}
+
+/// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
+/// fields by name, ignoring case.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TagInfo {
+    pub name: String,
+    /// `#rrggbb`: the color a template's "Tag color" takes for cards with
+    /// this tag. Missing: the tag has no color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// What the tag means, for the creator.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 /// Combat settings. Combat itself is made of abilities; these say which of
@@ -1698,6 +1718,7 @@ impl Default for GameRules {
             front_end: FrontEnd::default(),
             element_damage: vec![],
             sound: SoundRules::default(),
+            tags: vec![],
         }
     }
 }
@@ -2350,6 +2371,10 @@ pub enum Paint {
         fallback: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<String>,
+    },
+    /// The color of the card's first tag that has one (game rules, Tags).
+    Tags {
+        fallback: String,
     },
 }
 

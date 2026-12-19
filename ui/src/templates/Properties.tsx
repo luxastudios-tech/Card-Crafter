@@ -28,7 +28,7 @@ function Num({ label, value, onChange, min, max, step, disabled }: { label: stri
   );
 }
 
-/** A color: none, fixed, or taken from the card (element, rarity, card type). */
+/** A color: none, fixed, or taken from the card (element, rarity, card type, tag). */
 export function PaintInput({ label, value, onChange, allowNone = true, multi = true, disabled }: { label: string; value: Paint | null | undefined; onChange: (p: Paint | null) => void; allowNone?: boolean; multi?: boolean; disabled?: boolean }) {
   const type = value?.type ?? "none";
   const color = value ? (value.type === "fixed" ? value.color : value.fallback) : "#888888";
@@ -36,7 +36,7 @@ export function PaintInput({ label, value, onChange, allowNone = true, multi = t
     const col = HEX.test(c) ? c : "#888888";
     if (t === "none") onChange(null);
     else if (t === "fixed") onChange({ type: "fixed", color: col });
-    else onChange({ type: t as "element" | "elements" | "rarity" | "cardType", fallback: col });
+    else onChange({ type: t as "element" | "elements" | "rarity" | "cardType" | "tags", fallback: col });
   };
   return (
     <fieldset className="paint-input">
@@ -49,10 +49,12 @@ export function PaintInput({ label, value, onChange, allowNone = true, multi = t
           {multi && <option value="elements">All element colors</option>}
           <option value="rarity">Rarity color</option>
           <option value="cardType">Card type color</option>
+          <option value="tags">Tag color</option>
         </select>
         {type !== "none" && <ColorInput label={type === "fixed" ? "Color" : "If the card has none"} value={color} disabled={disabled} onChange={(c) => set(type, c)} />}
       </div>
       {type === "element" && <small className="muted">Uses the card's first element.</small>}
+      {type === "tags" && <small className="muted">Uses the color of the card's first tag that has one (Game setup, Tags).</small>}
       {type === "elements" && <small className="muted">Each of the card's elements in order (up to 5), so a two-element card shows both colors. One element gives a plain color.</small>}
     </fieldset>
   );
