@@ -2049,3 +2049,62 @@ fn choice_options_say_which_zone_a_card_is_in() {
         }
     }
 }
+
+
+#[test]
+fn tokens_set_off_their_own_played_and_enters_zone_abilities() {
+    let w = World::new();
+    let treasure = w.card(
+        &w.unit,
+        "Treasure",
+        json!({"abilities": [
+            {"id": "tapped", "trigger": {"event": "played"},
+             "steps": [{"do": "effect", "effect": "cardforge.tap", "params": {"mode": "tap"}}]}
+        ]}),
+    );
+    let maker = w.card(
+        &w.unit,
+        "Maker",
+        json!({"abilities": [
+            {"id": "make", "trigger": {"event": "activated"},
+             "steps": [{"do": "effect", "effect": "cardforge.create-token", "params": {"card": treasure}}]},
+            {"id": "watch", "trigger": {"event": "entersZone", "zone": "field", "source": {"who": "mine"}},
+             "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "seen", "amount": 1}}]},
+            {"id": "plays", "trigger": {"event": "played", "source": {"who": "mine"}},
+             "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "plays", "amount": 1}}]}
+        ]}),
+    );
+    let mut g = w.game(&[(&maker, 1)], &[(&maker, 1)]);
+    let m = fetch(&mut g, 0, &maker, "field");
+    let before = counter(&g, m, "seen");
+    g.apply(
+        0,
+        Command::Activate {
+            instance: m,
+            ability: "make".into(),
+            payment: vec![],
+            pool_payment: BTreeMap::new(),
+            x: None,
+        },
+    )
+    .unwrap();
+    let token = *zone(&g, "field", 0)
+        .cards
+        .iter()
+        .find(|i| g.state().instances[i].token)
+        .expect("token on the field");
+    assert!(
+        g.state().instances[&token].tapped,
+        "the token's own \"when played\" ability tapped it"
+    );
+    assert_eq!(
+        counter(&g, m, "seen"),
+        before + 1,
+        "entering the field was seen"
+    );
+    assert_eq!(
+        counter(&g, m, "plays"),
+        0,
+        "making a token is not playing a card"
+    );
+}

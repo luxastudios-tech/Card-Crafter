@@ -252,6 +252,38 @@ impl Runner<'_> {
                     about = Some((Some(*i), Some(*player)));
                 }
             }
+            // A token is made straight into its zone: it is not moved there
+            // or played from a hand, but it does enter play. Its own "when
+            // played" abilities go off (so "enters tapped" works on tokens),
+            // and so does anything watching for cards entering that zone.
+            // Other cards' "when a card is played" do not: making a token
+            // is not playing a card.
+            (
+                Trigger::Played { source },
+                Event::TokenCreated {
+                    instance: Some(i),
+                    player,
+                    ..
+                },
+            ) => {
+                if source.who == SourceWho::This && self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), Some(*player)));
+                }
+            }
+            (
+                Trigger::EntersZone { zone, source },
+                Event::TokenCreated {
+                    instance: Some(i),
+                    to,
+                    ..
+                },
+            ) => {
+                if zone.as_ref().is_none_or(|z| *z == to.zone)
+                    && self.source_matches(holder, source, *i)
+                {
+                    about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
             (
                 Trigger::EntersZone { zone, source },
                 Event::CardMoved {
