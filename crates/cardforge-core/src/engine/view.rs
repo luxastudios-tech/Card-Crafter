@@ -330,7 +330,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             .map(|p| PlayerView {
                 index: p.index,
                 resources: named(&p.resources, resource_names.clone()),
-                pools: named(&p.pools, def.elements.clone()),
+                pools: named(&p.pools, def.pools()),
                 outcome: p.outcome.clone(),
                 name: None,
             })
@@ -615,7 +615,9 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         leader: false,
         flipped: crate::setup::back::front_of(&i.card_id).is_some(),
         can_flip: crate::setup::back::front_of(&i.card_id).is_some()
-            || def.cards.contains_key(&crate::setup::back::back_id(&i.card_id)),
+            || def
+                .cards
+                .contains_key(&crate::setup::back::back_id(&i.card_id)),
         play_face: Some(super::values::play_face(def, i)),
         x: i.x,
     }
@@ -951,10 +953,12 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             ..
         } => {
             // `card_id` is the side it flipped from.
-            let other = card_id.as_deref().map(|c| match crate::setup::back::front_of(c) {
-                Some(front) => front.to_string(),
-                None => crate::setup::back::back_id(c),
-            });
+            let other = card_id
+                .as_deref()
+                .map(|c| match crate::setup::back::front_of(c) {
+                    Some(front) => front.to_string(),
+                    None => crate::setup::back::back_id(c),
+                });
             let side = if *value { "its back side" } else { "its front" };
             format!("{} flipped to {side}, {}.", card(card_id), card(&other))
         }
@@ -999,7 +1003,7 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             format!(
                 "{}'s {} pool went from {from} to {to}.",
                 player(*p),
-                def.element_name(element)
+                def.pool_name(element)
             )
         }
         Event::ValueChanged {

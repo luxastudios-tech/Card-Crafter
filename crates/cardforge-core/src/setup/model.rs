@@ -654,6 +654,11 @@ pub struct GameRules {
     /// Default way element costs are paid; card types can override it.
     #[serde(skip_serializing_if = "is_pool")]
     pub element_payment: ElementPayment,
+    /// Each player's colorless pool: points of no element, which pay only
+    /// the "any element" part of element costs. Effects fill it with
+    /// "Change an element pool" and the element "any".
+    #[serde(skip_serializing_if = "is_default_pool")]
+    pub colorless_pool: PoolSettings,
     /// How the game table shows the zones, and the card back.
     #[serde(skip_serializing_if = "TableLayout::is_default")]
     pub table: TableLayout,
@@ -1057,6 +1062,9 @@ pub struct GameTerms {
     /// What the game calls a set of cards ("Set", "Expansion", "Series").
     #[serde(skip_serializing_if = "String::is_empty")]
     pub card_set: String,
+    /// What the game calls points of no element ("Colorless", "Neutral").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub colorless: String,
 }
 
 impl GameTerms {
@@ -1091,6 +1099,10 @@ impl GameTerms {
 
     pub fn card_set(&self) -> &str {
         Self::pick(&self.card_set, "Set")
+    }
+
+    pub fn colorless(&self) -> &str {
+        Self::pick(&self.colorless, "Colorless")
     }
 }
 
@@ -1646,6 +1658,10 @@ fn is_pool(p: &ElementPayment) -> bool {
     *p == ElementPayment::default()
 }
 
+fn is_default_pool(p: &PoolSettings) -> bool {
+    *p == PoolSettings::default()
+}
+
 /// A rule the engine applies continuously to cards in play zones: when a
 /// card's number field is at or below a value, the card moves to a zone.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1672,6 +1688,7 @@ impl Default for GameRules {
             deck: DeckRules::default(),
             state_checks: vec![],
             element_payment: ElementPayment::default(),
+            colorless_pool: PoolSettings::default(),
             table: TableLayout::default(),
             face_down: FaceDownRules::default(),
             terms: GameTerms::default(),

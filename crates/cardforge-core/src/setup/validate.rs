@@ -1219,6 +1219,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         (&t.face_down, "the word for face down"),
         (&t.face_up, "the word for face up"),
         (&t.card_set, "the word for a set"),
+        (&t.colorless, "the word for colorless"),
     ] {
         if w.chars().count() > 24 {
             return Err(bad(format!("{what} can be at most 24 characters")));
@@ -1285,6 +1286,17 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         leader_rule(l, r)?;
     }
     element_payment(&r.element_payment, "default element payment")?;
+    let cp = &r.colorless_pool;
+    if cp.starting < 0 || cp.max.is_some_and(|m| m < cp.starting) {
+        return Err(bad(
+            "the colorless pool starts at 0 or more, and its maximum is not below the start",
+        ));
+    }
+    if !cp.empty_at_phase.is_empty() && !is_slug(&cp.empty_at_phase) {
+        return Err(bad(
+            "the colorless pool's emptying phase is not a phase key",
+        ));
+    }
     if r.state_checks.len() > 20 {
         return Err(bad("a game can have at most 20 state checks"));
     }

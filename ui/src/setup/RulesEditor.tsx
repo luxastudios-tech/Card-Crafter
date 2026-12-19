@@ -1,7 +1,8 @@
 // Editor for the project's game rules document.
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { Asset, DeckCardFilter, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import { colorlessName } from "../api/types";
+import type { Asset, DeckCardFilter, PoolSettings, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
@@ -603,6 +604,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           <RulesSection id="elementCosts" title="Element costs" summary={summaries.elementCosts}>
             <p className="muted small">The default way element costs (a cost field with an amount per element) are paid. Each card type can choose its own way instead.</p>
             <PaymentEditor value={rules.elementPayment} snap={snap} disabled={disabled} onChange={(elementPayment) => set({ elementPayment })} />
+            <ColorlessPoolEditor rules={rules} snap={snap} disabled={disabled} onChange={(colorlessPool) => setRules((r) => { const next = { ...r, colorlessPool }; if (!colorlessPool) delete next.colorlessPool; return next; })} />
           </RulesSection>
         )}
 
@@ -963,5 +965,39 @@ function DeckLimits({ rules, snap, disabled, onChange }: { rules: GameRules; sna
         <SecondaryDeckEditor rules={rules} snap={snap} disabled={disabled} onChange={(secondary) => change({ secondary })} />
       </fieldset>
     </>
+  );
+}
+
+/** Each player's colorless pool: points of no element, which pay only the "any element" part of costs. */
+function ColorlessPoolEditor({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (p: PoolSettings | undefined) => void }) {
+  const pool: PoolSettings = rules.colorlessPool ?? { starting: 0, max: null };
+  const name = colorlessName({ rules });
+  const set = (patch: Partial<PoolSettings>) => {
+    const next: PoolSettings = { ...pool, ...patch };
+    if (!next.emptyAtPhase) delete next.emptyAtPhase;
+    onChange(next.starting === 0 && next.max == null && !next.emptyAtPhase ? undefined : next);
+  };
+  return (
+    <fieldset data-testid="colorless-pool">
+      <legend>{name} pool</legend>
+      <p className="muted small">
+        Points of no element. They pay only the &quot;any element&quot; part of a cost, and are spent before the element pools. Abilities fill it with the &quot;Change an element pool&quot; effect and the element {name}; a card with no element that adds &quot;this card&apos;s element&quot; (such as a colorless land) adds {name} too. Rename it under Your game&apos;s words.
+      </p>
+      <div className="row wrap">
+        <NumberInput label="Starting amount" value={pool.starting} min={0} disabled={disabled} onChange={(v) => set({ starting: v ?? 0 })} />
+        <NumberInput label="Maximum (blank = none)" value={pool.max} allowEmpty min={0} disabled={disabled} onChange={(max) => set({ max })} />
+        <label>
+          Empties
+          <select aria-label={`${name} pool empties`} value={pool.emptyAtPhase ?? ""} disabled={disabled} onChange={(e) => set({ emptyAtPhase: e.target.value || undefined })}>
+            <option value="">Never</option>
+            {snap.rules.phases.map((p) => (
+              <option key={p.id} value={p.id}>
+                At the start of {p.name} (active player)
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </fieldset>
   );
 }

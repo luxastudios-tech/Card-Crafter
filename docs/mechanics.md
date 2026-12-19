@@ -365,6 +365,8 @@ The turn passes only after "end of turn" abilities resolved. If an ability in th
 
 Every player has a pool per element. An element's settings say how much the pool starts with, its maximum, and a phase at which the active player's pool empties (for "use it this turn" systems). Effects fill and drain pools (`cardforge.modify-pool`): a land that adds 1 Fire when played, a spell that adds Water, a sacrifice that fuels the pool.
 
+**Colorless pool.** In a game with elements, every player also has a **colorless pool** (key `any`, shown as "Colorless", or the game's own word under Rules > Your game's words, `terms.colorless`). It holds points of no element, which pay only the "any element" part of a cost; when that part is paid automatically, colorless points are spent first, then the element pools in display order, and a chosen split (`poolPayment`) may name `any`. Effects fill it with `cardforge.modify-pool` and the element `any` (the effect editor shows "Colorless (no element)"), and "this card's element" on a card with no element means colorless for that effect, so a colorless land with the usual "tap for this card's element" ability makes colorless points. "Tap automatically" taps colorless sources first for "any element". Its starting amount, maximum and emptying phase are set in Rules > Element costs (`rules.colorlessPool`). The "pool has at least" condition and the developer − and + buttons work on it too.
+
 An element can instead be **backed by a resource**: its cost is paid with that resource (the original "resource-backed" idea).
 
 How an element cost is paid is set per card type, with a default for the whole game in the rules:
