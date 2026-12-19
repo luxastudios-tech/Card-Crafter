@@ -152,6 +152,8 @@ A card type can have abilities of its own (`abilities` on the card type, edited 
 
 **One of this card's elements.** An element setting can be `{"$element": "this"}` (or another card name: `trigger`, a target key). It becomes that card's element when the ability resolves. When the card has several elements, its controller picks one before the ability goes on the stack (the choice is stored as the decision `$element:<card name>`). A land is a card type with the innate ability "Tap: change an element pool, add 1 of this card's element to you".
 
+**Select element.** An element setting can instead offer a list: `{"$chooseElement": ["<element id>", ...]}`. In the ability editor, pick **Select element** in the element list and tick a checkbox for each element to offer. The list does not depend on the card's own elements, so a Light card can say "add 1 Fire, Water or Earth". The controller picks one before the ability goes on the stack (no question when only one element is ticked); every setting in the ability that offers the same list uses the same pick (the decision `$chooseElement:<ids>`). Tapping automatically to pay a cost counts such a card as able to make any of its listed elements. At least one element must be ticked, and deleting a listed element shows up in its "where used".
+
 ## Attacks and blockers
 
 Combat is made of ordinary abilities, so a game decides what an attack does. Two markers let the game rules switch attacks and blocking on or off without editing every ability:

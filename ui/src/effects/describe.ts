@@ -25,7 +25,15 @@ export function fieldLabel(snap: SetupSnapshot, key: string): string {
 
 export const zoneName = (snap: SetupSnapshot, id: string | null | undefined) => snap.rules.zones.find((z) => z.id === id)?.name ?? (id || "a zone");
 const resourceName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.resources, String(id ?? ""), "a resource");
-const elementName = (snap: SetupSnapshot, id: unknown) => (id === ANY_ELEMENT ? "any element" : id === "all" ? "of every element" : nameOf(snap.elements, String(id ?? ""), "an element"));
+/** "Fire, Water or Earth (your pick)" for an element picked from a list. */
+function chosenElements(snap: SetupSnapshot, list: unknown): string {
+  const names = (Array.isArray(list) ? list : []).map((id) => nameOf(snap.elements, String(id), "an element"));
+  if (names.length === 0) return "an element (none ticked)";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]} (your pick)`;
+}
+const elementName = (snap: SetupSnapshot, id: unknown): string =>
+  id && typeof id === "object" && "$chooseElement" in id ? chosenElements(snap, (id as { $chooseElement: unknown }).$chooseElement) : id === ANY_ELEMENT ? "any element" : id === "all" ? "of every element" : nameOf(snap.elements, String(id ?? ""), "an element");
 const keywordName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.keywords, String(id ?? ""), "a keyword");
 const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
 const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;

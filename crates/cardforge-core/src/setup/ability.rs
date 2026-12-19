@@ -638,51 +638,92 @@ pub fn element_decision_key(of: &str) -> String {
     format!("{ELEMENT_REF}:{of}")
 }
 
-/// The card names used with `$element` anywhere in the steps, in order,
-/// without repeats.
-pub fn element_refs(list: &[Step]) -> Vec<String> {
-    fn walk(list: &[Step], out: &mut Vec<String>) {
-        for s in list {
-            match s {
-                Step::Effect { params, .. } => {
-                    for v in params.values() {
-                        if let Some(r) = v
-                            .as_object()
-                            .and_then(|o| o.get(ELEMENT_REF))
-                            .and_then(|r| r.as_str())
-                        {
-                            if !out.iter().any(|x| x == r) {
-                                out.push(r.to_string());
-                            }
-                        }
-                    }
-                }
-                Step::If {
-                    then, otherwise, ..
-                }
-                | Step::May {
-                    steps: then,
-                    otherwise,
-                    ..
-                } => {
-                    walk(then, out);
-                    walk(otherwise, out);
-                }
-                Step::ForEach { steps, .. } => walk(steps, out),
-                Step::CoinFlip { heads, tails } => {
-                    walk(heads, out);
-                    walk(tails, out);
-                }
-                Step::ChooseOne { options, .. } => {
-                    for o in options {
-                        walk(&o.steps, out);
-                    }
+/// Parameter value meaning "an element the controller picks from a list":
+/// `{"$chooseElement": ["<element id>", ...]}`. The list does not depend on
+/// the card's own elements, so a Light card can offer Fire, Water or Earth.
+/// The controller picks before the ability goes on the stack (no question
+/// when the list has one element).
+pub const ELEMENT_CHOICE_REF: &str = "$chooseElement";
+
+/// The elements of a `{"$chooseElement": [...]}` value, in order, without
+/// repeats.
+pub fn element_choice(v: &Value) -> Option<Vec<String>> {
+    let list = v.as_object()?.get(ELEMENT_CHOICE_REF)?.as_array()?;
+    let mut out: Vec<String> = vec![];
+    for e in list {
+        let e = e.as_str()?;
+        if !out.iter().any(|x| x == e) {
+            out.push(e.to_string());
+        }
+    }
+    Some(out)
+}
+
+/// The decision key under which the element picked from a list is kept.
+/// Every setting offering the same list shares one pick.
+pub fn element_choice_key(list: &[String]) -> String {
+    format!("{ELEMENT_CHOICE_REF}:{}", list.join(","))
+}
+
+/// Every effect setting anywhere in the steps, in order.
+fn walk_params<'a>(list: &'a [Step], f: &mut impl FnMut(&'a Value)) {
+    for s in list {
+        match s {
+            Step::Effect { params, .. } => params.values().for_each(&mut *f),
+            Step::If {
+                then, otherwise, ..
+            }
+            | Step::May {
+                steps: then,
+                otherwise,
+                ..
+            } => {
+                walk_params(then, f);
+                walk_params(otherwise, f);
+            }
+            Step::ForEach { steps, .. } => walk_params(steps, f),
+            Step::CoinFlip { heads, tails } => {
+                walk_params(heads, f);
+                walk_params(tails, f);
+            }
+            Step::ChooseOne { options, .. } => {
+                for o in options {
+                    walk_params(&o.steps, f);
                 }
             }
         }
     }
-    let mut out = vec![];
-    walk(list, &mut out);
+}
+
+/// The card names used with `$element` anywhere in the steps, in order,
+/// without repeats.
+pub fn element_refs(list: &[Step]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    walk_params(list, &mut |v| {
+        if let Some(r) = v
+            .as_object()
+            .and_then(|o| o.get(ELEMENT_REF))
+            .and_then(|r| r.as_str())
+        {
+            if !out.iter().any(|x| x == r) {
+                out.push(r.to_string());
+            }
+        }
+    });
+    out
+}
+
+/// The element lists offered with `$chooseElement` anywhere in the steps,
+/// in order, without repeats.
+pub fn element_choices(list: &[Step]) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = vec![];
+    walk_params(list, &mut |v| {
+        if let Some(l) = element_choice(v) {
+            if !out.contains(&l) {
+                out.push(l);
+            }
+        }
+    });
     out
 }
 

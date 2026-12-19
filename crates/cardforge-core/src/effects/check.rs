@@ -778,6 +778,23 @@ fn param_value(
                 Err(format!("\"{of}\" does not name a card here"))
             };
         }
+        if let Some(list) = o.get(crate::setup::ability::ELEMENT_CHOICE_REF) {
+            if kind != ParamKind::Element {
+                return Err("only an element can be \"an element the player picks\"".into());
+            }
+            let ids: Vec<&str> = list
+                .as_array()
+                .map(|a| a.iter().filter_map(|x| x.as_str()).collect())
+                .unwrap_or_default();
+            let all_ids = list.as_array().is_some_and(|a| a.len() == ids.len());
+            return if !all_ids || ids.is_empty() || ids.len() > 50 {
+                Err("pick at least one element to choose from".into())
+            } else if ids.iter().any(|s| !is_uuid(s)) {
+                Err("the elements to choose from must be elements of the game".into())
+            } else {
+                Ok(())
+            };
+        }
         if let Some(name) = o.get(crate::setup::ability::COUNTERS_REF) {
             if kind != ParamKind::Integer {
                 return Err("only numbers can be a number of counters".into());
@@ -1075,10 +1092,19 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                     continue;
                 };
                 for p in &info.params {
+                    let detail = format!("{}: {}", info.name, p.label);
+                    if let Some(list) = params
+                        .get(p.key)
+                        .and_then(crate::setup::ability::element_choice)
+                    {
+                        for id in list {
+                            push(out, &detail, Target::Item(SetupKind::Element, id));
+                        }
+                        continue;
+                    }
                     let Some(id) = params.get(p.key).and_then(|v| v.as_str()) else {
                         continue;
                     };
-                    let detail = format!("{}: {}", info.name, p.label);
                     let target = match p.kind {
                         ParamKind::Zone => Target::Zone(id.to_string()),
                         ParamKind::Phase => Target::Phase(id.to_string()),
