@@ -129,9 +129,7 @@ impl Eval<'_> {
                 .as_ref()
                 .is_none_or(|k| values::has_keyword(self.def, inst, k))
             && f.tag.as_ref().is_none_or(|t| {
-                values::tags(self.def, inst)
-                    .iter()
-                    .any(|x| x.eq_ignore_ascii_case(t))
+                values::has_tag(self.def, inst, t)
             })
             && f.field.as_ref().is_none_or(|ft| {
                 values::number_value(self.def, inst, &ft.field)
@@ -330,9 +328,7 @@ impl Eval<'_> {
             }
             Condition::HasTag { subject, tag } => {
                 let ok = self.all_subjects(subject, |i| {
-                    values::tags(self.def, i)
-                        .iter()
-                        .any(|x| x.eq_ignore_ascii_case(tag.trim()))
+                    values::has_tag(self.def, i, tag.trim())
                 });
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }

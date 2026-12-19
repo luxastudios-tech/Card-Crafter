@@ -193,9 +193,7 @@ impl Runner<'_> {
                 .as_ref()
                 .is_none_or(|k| values::has_keyword(self.def, x, k))
             && f.tag.as_ref().is_none_or(|t| {
-                values::tags(self.def, x)
-                    .iter()
-                    .any(|y| y.eq_ignore_ascii_case(t.trim()))
+                values::has_tag(self.def, x, t.trim())
             })
     }
 

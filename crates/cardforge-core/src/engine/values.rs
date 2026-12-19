@@ -465,14 +465,40 @@ pub(crate) fn player_changes(def: &GameDef, s: &MatchState, inst: &CardInstance)
         .collect()
 }
 
-/// Tags in any of the card's tag fields.
+/// The card's tags: entries of its tag and choice fields, plus the words of
+/// its one-line text fields (so a Supertype of "Legendary Treasure" counts
+/// as the tags Legendary and Treasure, and as the whole phrase). This
+/// matches what the deck builder treats as tags. Trimmed; compare them
+/// case-insensitively.
 pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
     let Some(card) = def.cards.get(&inst.card_id) else {
         return vec![];
     };
-    def.fields_of(card, FieldKind::Tags)
+    let mut out: Vec<String> = def
+        .fields_of(card, FieldKind::Tags)
+        .chain(def.fields_of(card, FieldKind::Choice))
         .flat_map(super::def::strings)
-        .collect()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect();
+    for v in def.fields_of(card, FieldKind::Text).filter_map(|v| v.as_str()) {
+        out.extend(
+            v.split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|w| !w.is_empty())
+                .map(String::from),
+        );
+        let whole = v.trim();
+        if !whole.is_empty() {
+            out.push(whole.to_string());
+        }
+    }
+    out
+}
+
+/// Whether the card has this tag (see [`tags`]), case-insensitively.
+pub fn has_tag(def: &GameDef, inst: &CardInstance, tag: &str) -> bool {
+    let tag = tag.trim();
+    !tag.is_empty() && tags(def, inst).iter().any(|x| x.eq_ignore_ascii_case(tag))
 }
 
 /// How this card is put into play: its keywords (also granted ones) first,
