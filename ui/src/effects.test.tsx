@@ -420,6 +420,35 @@ describe("coin flips, tapped and face-down cards", () => {
     expect((value[0].steps[0] as { params: Record<string, unknown> }).params.element).toBe("any");
   });
 
+  it("offers \"Select element\" with a checkbox per element", async () => {
+    const user = userEvent.setup();
+    const id = (n: string) => snap.elements.find((e) => e.name === n)!.id;
+    const prism: Ability = {
+      id: "p",
+      trigger: { event: "activated" },
+      cost: { tap: true },
+      steps: [{ do: "effect", effect: "cardforge.modify-pool", target: "controller", params: { element: id("Fire"), amount: 1 } }],
+    };
+    let value: Ability[] = [];
+    render(<Harness initial={[prism]} onValue={(v) => (value = v)} />);
+    await user.click(screen.getByRole("button", { name: /Ability 1/ }));
+    const element = () => (value[0].steps[0] as { params: Record<string, unknown> }).params.element;
+    await user.selectOptions(screen.getByLabelText("Element"), "Select element (the player picks from a list)");
+    expect(element()).toEqual({ $chooseElement: [] });
+    const group = screen.getByRole("group", { name: "Element: elements to choose from" });
+    expect(within(group).getByText("Tick at least one element.")).toBeInTheDocument();
+    // Ticked in any order, kept in the game's element order.
+    await user.click(within(group).getByRole("checkbox", { name: "Earth" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Fire" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Water" }));
+    expect(element()).toEqual({ $chooseElement: [id("Fire"), id("Water"), id("Earth")] });
+    await user.click(within(group).getByRole("checkbox", { name: "Water" }));
+    expect(element()).toEqual({ $chooseElement: [id("Fire"), id("Earth")] });
+    expect(describeAbility(value[0], ctx)).toBe("Activate (tap this card): you gain 1 Fire or Earth (your pick) in your pool.");
+    const three = { ...prism, steps: [{ ...prism.steps[0], params: { element: { $chooseElement: [id("Fire"), id("Water"), id("Earth")] }, amount: 1 } }] } as Ability;
+    expect(describeAbility(three, ctx)).toBe("Activate (tap this card): you gain 1 Fire, Water or Earth (your pick) in your pool.");
+  });
+
   it("adds a coin flip and a tap cost in the editor", async () => {
     const user = userEvent.setup();
     let value: Ability[] = [];

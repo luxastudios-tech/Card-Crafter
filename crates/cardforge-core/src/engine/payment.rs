@@ -450,6 +450,9 @@ impl Runner<'_> {
                             .and_then(|p| p.as_str())
                             .and_then(|p| h.params.get(p))
                             .cloned(),
+                        Some(o) if o.contains_key(crate::setup::ability::ELEMENT_CHOICE_REF) => {
+                            crate::setup::ability::element_choice(v).map(Value::from)
+                        }
                         Some(o) if o.contains_key(ELEMENT_REF) => {
                             if o.get(ELEMENT_REF).and_then(|x| x.as_str()) == Some(REF_THIS) {
                                 // A card with no element makes colorless points.

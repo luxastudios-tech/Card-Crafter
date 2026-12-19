@@ -808,6 +808,22 @@ impl Runner<'_> {
             self.ask_decision(e, player, prompt, key, labels);
             return;
         }
+        // And for "an element the player picks from a list", which one.
+        for list in crate::setup::ability::element_choices(&e.ability.steps) {
+            let key = crate::setup::ability::element_choice_key(&list);
+            if e.decisions.contains_key(&key) {
+                continue;
+            }
+            if list.len() < 2 {
+                e.decisions.insert(key, 0);
+                continue;
+            }
+            let labels = list.iter().map(|x| self.def.pool_name(x)).collect();
+            let prompt = format!("{}: choose an element", self.ability_name(&e));
+            let player = e.controller;
+            self.ask_decision(e, player, prompt, key, labels);
+            return;
+        }
         if !matches!(e.ability.trigger, Trigger::Activated { .. }) {
             let card_id = e
                 .source

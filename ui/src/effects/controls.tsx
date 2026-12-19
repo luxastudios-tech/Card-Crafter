@@ -292,6 +292,10 @@ function modeOf(v: unknown): ValueMode {
   return "fixed";
 }
 
+/** An element setting the player picks from a list of ticked elements. */
+export const CHOOSE_ELEMENT = "$chooseElement";
+const SELECT_ELEMENT = "@@select";
+
 /** One generated form input for an effect parameter. */
 export function ParamInput({ param, value, onChange, scope, disabled, pool = false }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean; /** Its element names a pool: "any" is the colorless pool. */ pool?: boolean }) {
   const { snap } = scope;
@@ -406,20 +410,52 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
         break;
       case "element": {
         // "One of a card's elements" is stored as {"$element": "<card>"}.
+        // "Select element" (the player picks one of the ticked elements) is
+        // stored as {"$chooseElement": ["<element id>", ...]}.
         const ref = value && typeof value === "object" && "$element" in value ? String((value as { $element: string }).$element) : null;
+        const chosen = value && typeof value === "object" && CHOOSE_ELEMENT in value ? ((value as Record<string, unknown>)[CHOOSE_ELEMENT] as unknown[]).filter((x): x is string => typeof x === "string") : null;
         const fromCards = scope.cardRefs.map((r) => ({
           value: `@${r.value}`,
           label: r.value === "this" ? `This card's element (its player picks when it has several${pool ? `; ${colorlessName(snap)} when it has none` : ""})` : `The element of: ${r.label}`,
         }));
+        // Elements to tick: in a pool setting, the colorless pool too.
+        const tickable = [...snap.elements.map((x) => ({ id: x.id, name: x.name })), ...(pool ? [{ id: ANY_ELEMENT, name: colorlessName(snap) }] : [])];
         input = (
-          <Pick
-            label={label}
-            value={ref !== null ? `@${ref}` : str}
-            empty={empty}
-            options={[...fromCards, ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []), ...(pool ? poolOptions(snap) : elementOptions(snap, true))]}
-            disabled={disabled}
-            onChange={(v) => (v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
-          />
+          <>
+            <Pick
+              label={label}
+              value={chosen !== null ? SELECT_ELEMENT : ref !== null ? `@${ref}` : str}
+              empty={empty}
+              options={[
+                ...fromCards,
+                { value: SELECT_ELEMENT, label: "Select element (the player picks from a list)" },
+                ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []),
+                ...(pool ? poolOptions(snap) : elementOptions(snap, true)),
+              ]}
+              disabled={disabled}
+              onChange={(v) => (v === SELECT_ELEMENT ? onChange({ [CHOOSE_ELEMENT]: [] }) : v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
+            />
+            {chosen !== null && (
+              <span className="row wrap" role="group" aria-label={`${param.label}: elements to choose from`}>
+                {tickable.map((el) => (
+                  <label key={el.id} className="row">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(el.id)}
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const next = new Set(e.target.checked ? [...chosen, el.id] : chosen.filter((x) => x !== el.id));
+                        // Keep the game's element order.
+                        onChange({ [CHOOSE_ELEMENT]: tickable.map((x) => x.id).filter((id) => next.has(id)) });
+                      }}
+                    />
+                    {el.name}
+                  </label>
+                ))}
+                {chosen.length === 0 && <span className="muted small">Tick at least one element.</span>}
+              </span>
+            )}
+          </>
         );
         break;
       }

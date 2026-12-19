@@ -363,6 +363,16 @@ impl Runner<'_> {
                         })
                         .map(|i| Value::from(i.counters.get(name).copied().unwrap_or(0)))
                 }
+                Some(o) if o.contains_key(crate::setup::ability::ELEMENT_CHOICE_REF) => {
+                    crate::setup::ability::element_choice(v).and_then(|list| {
+                        let pick = ex
+                            .decisions
+                            .get(&crate::setup::ability::element_choice_key(&list))
+                            .copied()
+                            .unwrap_or(0);
+                        list.get(pick).or(list.first()).cloned().map(Value::from)
+                    })
+                }
                 Some(o) if o.contains_key(ELEMENT_REF) => {
                     let of = o
                         .get(ELEMENT_REF)

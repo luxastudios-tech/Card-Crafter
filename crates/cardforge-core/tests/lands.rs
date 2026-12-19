@@ -663,3 +663,88 @@ fn auto_tap_uses_colorless_lands_for_any_first() {
         "{log}"
     );
 }
+
+/// A Unit whose ability taps it to add 1 of an element picked from `list`,
+/// whatever the card's own element is.
+fn prism(w: &World, name: &str, list: Value) -> Result<String, String> {
+    cards::save(
+        &w.p,
+        CardInput::values_only(
+            None,
+            w.unit.clone(),
+            name.into(),
+            json!({"abilities": [{
+                "id": "shine", "name": "Shine", "trigger": {"event": "activated"},
+                "cost": {"tap": true},
+                "steps": [{"do": "effect", "effect": "cardforge.modify-pool", "target": "controller",
+                           "params": {"element": {"$chooseElement": list}, "amount": 1}}]
+            }]})
+            .as_object()
+            .cloned()
+            .unwrap(),
+        ),
+    )
+    .map(|c| c.id)
+    .map_err(|e| e.to_string())
+}
+
+#[test]
+fn an_ability_offers_a_choice_of_listed_elements() {
+    let w = World::new();
+    let earth = item(
+        &w.p,
+        SetupKind::Element,
+        "Earth",
+        json!({"color": "#885500", "pool": {"starting": 0, "max": null}}),
+    );
+    let p = prism(&w, "Prism", json!([w.fire, w.water, earth])).unwrap();
+    let mut g = w.game(&[(&p, 1)]);
+    let c = fetch(&mut g, 0, &p, "field");
+    g.apply(0, activate(c, "shine")).unwrap();
+    let choice = g.state().choice.clone().expect("asked for an element");
+    assert_eq!(
+        choice.labels,
+        vec!["Fire".to_string(), "Water".to_string(), "Earth".to_string()]
+    );
+    g.apply(0, Command::Choose { options: vec![2] }).unwrap();
+    assert_eq!(pool(&g, 0, &earth), 1);
+    assert_eq!(pool(&g, 0, &w.fire), 0);
+    assert_eq!(pool(&g, 0, &w.water), 0);
+
+    // A list of one element does not ask.
+    let single = prism(&w, "Ember", json!([w.fire])).unwrap();
+    let mut g = w.game(&[(&single, 1)]);
+    let c = fetch(&mut g, 0, &single, "field");
+    g.apply(0, activate(c, "shine")).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(pool(&g, 0, &w.fire), 1);
+
+    // The colorless pool can be one of the choices.
+    let shard = prism(&w, "Shard", json!([w.water, ANY_ELEMENT])).unwrap();
+    let mut g = w.game(&[(&shard, 1)]);
+    let c = fetch(&mut g, 0, &shard, "field");
+    g.apply(0, activate(c, "shine")).unwrap();
+    let choice = g.state().choice.clone().expect("asked for an element");
+    assert_eq!(choice.labels, vec!["Water".to_string(), "Colorless".to_string()]);
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!(pool(&g, 0, ANY_ELEMENT), 1);
+}
+
+#[test]
+fn listed_elements_are_validated_and_tapped_automatically() {
+    let w = World::new();
+    let err = prism(&w, "Empty", json!([])).unwrap_err();
+    assert!(err.contains("pick at least one element"), "{err}");
+    let err = prism(&w, "Odd", json!(["not-an-element"])).unwrap_err();
+    assert!(err.contains("elements of the game"), "{err}");
+
+    auto_tap(&w);
+    let p = prism(&w, "Prism", json!([w.fire, w.water])).unwrap();
+    let imp = w.card(&w.unit, "Imp", json!({"cost": {(w.water.clone()): 1}}));
+    let mut g = w.game(&[(&p, 1), (&imp, 1)]);
+    let c = fetch(&mut g, 0, &p, "field");
+    let i = fetch(&mut g, 0, &imp, "hand");
+    g.apply(0, Command::play(i, None)).unwrap();
+    assert_eq!(zone_of(&g, i), "field");
+    assert!(g.state().instances[&c].tapped, "the Prism paid the Water");
+}
