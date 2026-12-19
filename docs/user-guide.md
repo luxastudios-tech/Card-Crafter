@@ -109,7 +109,7 @@ Each element has:
 - a **name**, **description** and **color** (templates can paint a card in its element's color);
 - an **icon** (upload a PNG with a transparent background, or an SVG);
 - **interactions** with other elements: a label per other element, such as "strong", "weak" or "immune", or any word you choose up to 24 characters. Labels do nothing by themselves. Abilities can test them ("if Fire is *strong* against that card, deal 1 more damage").
-- an optional **element pool** setup: a starting amount, a maximum, and a phase when the active player's pool empties. Pools are how a game pays element costs, like mana from lands. If your game pays an element with a resource instead, choose that resource under **Pay with**.
+- an optional **element pool** setup: a starting amount, a maximum, and a phase when the active player's pool empties. Pools are how a game pays element costs, like mana from lands. If your game pays an element with a resource instead, choose that resource under **Pay with**. Players also have a **Colorless** pool for points of no element, which pay only the "any element" part of a cost; set it up under **Rules > Element costs**, and fill it with "Change an element pool" and the element **Colorless (no element)**.
 
 Cards can have one element or several. When a card has several, the **first** one decides its main color in templates.
 

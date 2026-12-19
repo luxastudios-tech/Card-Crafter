@@ -242,6 +242,8 @@ export type FieldKind =
 
 /** Key of the generic ("any element") amount in an element cost. */
 export const ANY_ELEMENT = "any";
+/** The game's word for points of no element, which fill the colorless pool (key "any"). */
+export const colorlessName = (snap: { rules: { terms?: GameTerms } }) => snap.rules.terms?.colorless?.trim() || "Colorless";
 /** A cost change for every element of a cost. */
 export const ALL_ELEMENTS = "all";
 /** The value of a number field or cost amount that stands for the card's X. */
@@ -708,6 +710,8 @@ export interface GameTerms {
   faceUp?: string;
   /** What the game calls a set of cards. */
   cardSet?: string;
+  /** What the game calls points of no element ("Colorless"). */
+  colorless?: string;
 }
 
 export interface GameRules {
@@ -724,6 +728,8 @@ export interface GameRules {
   stateChecks?: StateCheck[];
   /** Default way element costs are paid; missing means element pools. */
   elementPayment?: ElementPayment;
+  /** Each player's colorless pool (points of no element, which pay only "any element"); missing means it starts empty and never empties. */
+  colorlessPool?: PoolSettings;
   /** How the game table shows zones, the card back and the table's look. */
   table?: TableLayout;
   /** Face-down cards: allowed at all (default true), and whether players may reveal their own (default true). */

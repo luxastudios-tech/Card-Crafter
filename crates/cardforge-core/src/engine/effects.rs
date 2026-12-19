@@ -380,7 +380,14 @@ impl Runner<'_> {
                             TargetValue::Player { .. } => None,
                         })
                         .map(|i| values::elements(self.def, i))
-                        .and_then(|els| els.get(pick).or(els.first()).cloned())
+                        .and_then(|els| match els.get(pick).or(els.first()) {
+                            Some(e) => Some(e.clone()),
+                            // A card with no element fills the colorless pool.
+                            None if effect == "cardforge.modify-pool" => {
+                                Some(ANY_ELEMENT.to_string())
+                            }
+                            None => None,
+                        })
                         .map(Value::from)
                 }
                 _ => Some(v.clone()),
@@ -1022,7 +1029,12 @@ impl Runner<'_> {
                     }
                     let before = i.card_id.clone();
                     self.flip(c, to_back);
-                    if self.s.instances.get(&c).is_some_and(|i| i.card_id == before) {
+                    if self
+                        .s
+                        .instances
+                        .get(&c)
+                        .is_some_and(|i| i.card_id == before)
+                    {
                         let name = self.public_name(c);
                         self.note(format!("{name} has no other side to flip to."));
                     }

@@ -758,6 +758,18 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Item(SetupKind::Resource, id.clone()),
         });
     }
+    if !s.rules.colorless_pool.empty_at_phase.is_empty() {
+        out.push(Ref {
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                "colorless pool empties in phase",
+                true,
+            ),
+            target: Target::Phase(s.rules.colorless_pool.empty_at_phase.clone()),
+        });
+    }
     if !s.rules.turn.draw_phase.is_empty() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "draw phase", true),
@@ -796,12 +808,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for d in &s.rules.deck.custom {
         let detail = format!("deck rule \"{}\"", d.name);
-        for (id, kind) in d.filters().flat_map(|f| [
-            (&f.card_type_id, SetupKind::CardType),
-            (&f.element_id, SetupKind::Element),
-            (&f.keyword_id, SetupKind::Keyword),
-            (&f.rarity_id, SetupKind::Rarity),
-        ]) {
+        for (id, kind) in d.filters().flat_map(|f| {
+            [
+                (&f.card_type_id, SetupKind::CardType),
+                (&f.element_id, SetupKind::Element),
+                (&f.keyword_id, SetupKind::Keyword),
+                (&f.rarity_id, SetupKind::Rarity),
+            ]
+        }) {
             if let Some(id) = id {
                 out.push(Ref {
                     from: usage("rules", "rules", "Game rules", detail.clone(), true),
@@ -819,12 +833,14 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
         for d in &sd.custom {
-            for (id, kind) in d.filters().flat_map(|f| [
-                (&f.card_type_id, SetupKind::CardType),
-                (&f.element_id, SetupKind::Element),
-                (&f.keyword_id, SetupKind::Keyword),
-                (&f.rarity_id, SetupKind::Rarity),
-            ]) {
+            for (id, kind) in d.filters().flat_map(|f| {
+                [
+                    (&f.card_type_id, SetupKind::CardType),
+                    (&f.element_id, SetupKind::Element),
+                    (&f.keyword_id, SetupKind::Keyword),
+                    (&f.rarity_id, SetupKind::Rarity),
+                ]
+            }) {
                 if let Some(id) = id {
                     out.push(Ref {
                         from: usage("rules", "rules", "Game rules", detail.clone(), true),
@@ -903,10 +919,23 @@ pub fn collect(s: &State) -> Vec<Ref> {
             }
         }
         if let Some(t) = s.card_type(&c.card_type_id) {
-            card_value_refs(t, &c.values, &|d| usage("card", &c.id, &c.name, format!("{d}{trash}"), true), &mut out);
+            card_value_refs(
+                t,
+                &c.values,
+                &|d| usage("card", &c.id, &c.name, format!("{d}{trash}"), true),
+                &mut out,
+            );
         }
         if let Some(b) = super::back::of_values(&c.values) {
-            let back_usage = |d: String| usage("card", &c.id, &c.name, format!("back side {d}{trash}"), true);
+            let back_usage = |d: String| {
+                usage(
+                    "card",
+                    &c.id,
+                    &c.name,
+                    format!("back side {d}{trash}"),
+                    true,
+                )
+            };
             if let Some(t) = &b.card_type_id {
                 out.push(Ref {
                     from: back_usage("card type".into()),

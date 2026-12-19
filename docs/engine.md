@@ -19,7 +19,7 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 
 - **Card instances.** Each copy of a card in a match is an instance with its own number. Instances keep the card's printed values, in-match changes (`overrides`, such as damage), changes from effects (`modifiers`, each with a duration), counters, the card it is attached to, and owner and controller. A card that changes zone starts fresh.
 - **Zones** come from the rules: one per player, or one shared zone. Index 0 is the top of a zone.
-- **Resources** start at their starting value and are kept between their minimum and maximum. **Element pools** exist for every element and start at the element's starting amount (default 0); see [mechanics.md](mechanics.md).
+- **Resources** start at their starting value and are kept between their minimum and maximum. **Element pools** exist for every element and start at the element's starting amount (default 0), plus a colorless pool (key `any`) set in the rules; see [mechanics.md](mechanics.md).
 - **Determinism.** Every shuffle and random choice uses the match's seeded generator, stored in the state. The same game definition, setup and commands always produce the same state; `state_hash()` (SHA-256 of the state) proves it in tests.
 - **Atomic commands.** A command runs on a copy of the state. If anything fails, nothing changes and the command is not recorded.
 
