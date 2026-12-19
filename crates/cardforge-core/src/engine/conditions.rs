@@ -396,7 +396,7 @@ impl Eval<'_> {
                         fails,
                         format!(
                             "needs at least {amount} in the {} pool (has {have})",
-                            self.def.element_name(element_id)
+                            self.def.pool_name(element_id)
                         ),
                     )
             }
@@ -770,7 +770,7 @@ impl Eval<'_> {
             }
             Condition::PoolAtLeast { element_id, amount } => format!(
                 "at least {amount} in the {} pool",
-                self.def.element_name(element_id)
+                self.def.pool_name(element_id)
             ),
             Condition::ElementRelation {
                 from, to, label, ..

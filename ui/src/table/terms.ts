@@ -2,7 +2,7 @@
 // table and the test bench.
 import type { GameTerms } from "../api/types";
 
-const DEFAULTS: Required<GameTerms> = { tapped: "Tapped", untapped: "Untapped", faceDown: "Face down", faceUp: "Face up", cardSet: "Set" };
+const DEFAULTS: Required<GameTerms> = { tapped: "Tapped", untapped: "Untapped", faceDown: "Face down", faceUp: "Face up", cardSet: "Set", colorless: "Colorless" };
 
 /** The word a game uses for a card state. */
 export function termFor(terms: GameTerms | undefined, key: keyof GameTerms): string {

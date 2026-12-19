@@ -1039,9 +1039,7 @@ fn effects_worth(
                         "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
                             0.3
                         }
-                        "flip" => {
-                            0.3
-                        }
+                        "flip" => 0.3,
                         "shuffle" => 0.0,
                         // Custom (Lua) effects: something useful, worth unknown.
                         _ => 0.5,
@@ -1708,7 +1706,11 @@ impl<'a> Thinker<'a> {
         card: &crate::setup::model::Card,
     ) -> Vec<Option<InstanceId>> {
         std::iter::once(None)
-            .chain(super::actions::onto_cards(self.def, s, self.me, card, 8).into_iter().map(Some))
+            .chain(
+                super::actions::onto_cards(self.def, s, self.me, card, 8)
+                    .into_iter()
+                    .map(Some),
+            )
             .collect()
     }
 
@@ -3758,7 +3760,7 @@ pub fn handicap_words(def: &GameDef, h: &crate::setup::opponents::Handicap) -> O
             pools
                 .iter()
                 .filter(|(_, n)| **n != 0)
-                .map(|(e, n)| format!("{n:+} {} in the pool", def.element_name(e))),
+                .map(|(e, n)| format!("{n:+} {} in the pool", def.pool_name(e))),
         );
         if cards > 0 {
             v.push(format!(

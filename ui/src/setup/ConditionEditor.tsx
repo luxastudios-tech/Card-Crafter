@@ -8,6 +8,7 @@ import {
   EffectPicker,
   effectProblem,
   elementOptions,
+  poolOptions,
   keywordOptions,
   numberFieldOptions,
   OWNER_OPTIONS,
@@ -295,7 +296,7 @@ export function ConditionEditor({
     case "poolAtLeast":
       body = (
         <div className="row wrap">
-          <Pick label="Element" value={value.elementId} options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => onChange({ ...value, elementId })} />
+          <Pick label="Pool" value={value.elementId} options={poolOptions(snap)} disabled={disabled} onChange={(elementId) => onChange({ ...value, elementId })} />
           <NumberInput label="At least" value={value.amount} min={0} disabled={disabled} onChange={(n) => onChange({ ...value, amount: n ?? 0 })} />
         </div>
       );

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
-import { ALL_ELEMENTS, ANY_ELEMENT } from "../api/types";
+import { ALL_ELEMENTS, ANY_ELEMENT, colorlessName } from "../api/types";
 import { SOURCE_LABELS } from "./library";
 
 export interface Option {
@@ -52,6 +52,8 @@ export const zoneOptions = (snap: SetupSnapshot): Option[] => snap.rules.zones.m
 export const phaseOptions = (snap: SetupSnapshot): Option[] => snap.rules.phases.map((p) => ({ value: p.id, label: p.name }));
 export const resourceOptions = (snap: SetupSnapshot) => items(snap.resources);
 export const elementOptions = (snap: SetupSnapshot, any = false): Option[] => [...(any ? [{ value: ANY_ELEMENT, label: "Any element" }] : []), ...items(snap.elements)];
+/** The player's pools: one per element, then the colorless pool. */
+export const poolOptions = (snap: SetupSnapshot): Option[] => [...items(snap.elements), { value: ANY_ELEMENT, label: `${colorlessName(snap)} (no element)` }];
 export const keywordOptions = (snap: SetupSnapshot) => items(snap.keywords);
 export const cardTypeOptions = (snap: SetupSnapshot) => items(snap.cardTypes);
 
@@ -291,7 +293,7 @@ function modeOf(v: unknown): ValueMode {
 }
 
 /** One generated form input for an effect parameter. */
-export function ParamInput({ param, value, onChange, scope, disabled }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean }) {
+export function ParamInput({ param, value, onChange, scope, disabled, pool = false }: { param: LibraryParam; value: unknown; onChange: (v: unknown) => void; scope: ParamScope; disabled?: boolean; /** Its element names a pool: "any" is the colorless pool. */ pool?: boolean }) {
   const { snap } = scope;
   const label = param.label + (param.required ? "" : " (optional)");
   const empty = param.required ? undefined : param.default !== undefined ? "Default" : "None";
@@ -405,13 +407,16 @@ export function ParamInput({ param, value, onChange, scope, disabled }: { param:
       case "element": {
         // "One of a card's elements" is stored as {"$element": "<card>"}.
         const ref = value && typeof value === "object" && "$element" in value ? String((value as { $element: string }).$element) : null;
-        const fromCards = scope.cardRefs.map((r) => ({ value: `@${r.value}`, label: r.value === "this" ? "This card's element (its player picks when it has several)" : `The element of: ${r.label}` }));
+        const fromCards = scope.cardRefs.map((r) => ({
+          value: `@${r.value}`,
+          label: r.value === "this" ? `This card's element (its player picks when it has several${pool ? `; ${colorlessName(snap)} when it has none` : ""})` : `The element of: ${r.label}`,
+        }));
         input = (
           <Pick
             label={label}
             value={ref !== null ? `@${ref}` : str}
             empty={empty}
-            options={[...fromCards, ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []), ...elementOptions(snap, true)]}
+            options={[...fromCards, ...((param.options ?? []).includes(ALL_ELEMENTS) ? [{ value: ALL_ELEMENTS, label: "All elements" }] : []), ...(pool ? poolOptions(snap) : elementOptions(snap, true))]}
             disabled={disabled}
             onChange={(v) => (v.startsWith("@") ? onChange({ $element: v.slice(1) }) : setStr(v))}
           />
@@ -502,6 +507,7 @@ export function ParamForm({ effect, params, onChange, scope, disabled, skip = []
           value={params[p.key]}
           scope={scope}
           disabled={disabled}
+          pool={effect.id === "cardforge.modify-pool"}
           onChange={(v) => {
             const next = { ...params };
             if (v === undefined) delete next[p.key];
