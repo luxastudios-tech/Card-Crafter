@@ -748,6 +748,17 @@ export interface GameRules {
   elementDamage?: ElementDamage[];
   /** Sound effects for events, and menu and battle music. Missing: silent. */
   sound?: SoundRules;
+  /** Settings for tags the cards use (color, note), matched by name ignoring case. Missing: no tag has any. */
+  tags?: TagInfo[];
+}
+
+/** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
+export interface TagInfo {
+  name: string;
+  /** `#rrggbb`: what a template's "Tag color" uses for cards with this tag. Missing: no color. */
+  color?: string;
+  /** What the tag means, for the creator. */
+  description?: string;
 }
 
 // ------------------------------------------------------------ sound
@@ -1354,7 +1365,8 @@ export type Paint =
   | { type: "element"; fallback: string; field?: string | null }
   | { type: "rarity"; fallback: string }
   | { type: "cardType"; fallback: string }
-  | { type: "elements"; fallback: string; field?: string | null };
+  | { type: "elements"; fallback: string; field?: string | null }
+  | { type: "tags"; fallback: string };
 
 /** Most colors a fill can blend or split. */
 export const MAX_PAINT_COLORS = 5;

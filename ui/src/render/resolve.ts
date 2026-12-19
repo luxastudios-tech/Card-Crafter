@@ -19,6 +19,7 @@ import {
 } from "../api/types";
 import { ANY_ELEMENT, DEFAULT_TAG_SEPARATOR, isX } from "../api/types";
 import { formatFieldValue } from "../setup/format";
+import { cardTagColor } from "../setup/tags";
 
 /** Everything a card drawing needs besides the card and the template. */
 export interface RenderContext {
@@ -119,6 +120,8 @@ export function resolvePaint(p: Paint | null | undefined, card: CardLike, snap: 
       return cardType(snap, card.cardTypeId)?.data.color ?? p.fallback;
     case "elements":
       return paintColors(p, card, snap)[0];
+    case "tags":
+      return cardTagColor(card, snap) ?? p.fallback;
   }
 }
 
