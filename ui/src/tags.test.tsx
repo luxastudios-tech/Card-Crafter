@@ -47,6 +47,8 @@ describe("tag helpers", () => {
   it("reads a card's tags and counts tags in use, ignoring case", () => {
     const { snap, cards } = tagged();
     expect(cardTags(cards[0], snap)).toEqual(["Fish", "Treasure"]);
+    const withChoice = { ...snap, cardTypes: snap.cardTypes.map((t) => ({ ...t, data: { ...t.data, fields: [...t.data.fields, { id: "tribe", label: "Tribe", kind: "choice" as const, options: ["Beast"] }] } })) };
+    expect(cardTags({ ...cards[0], values: { ...cards[0].values, tribe: "Beast" } }, withChoice)).toEqual(["Fish", "Treasure", "Beast"]);
     const uses = tagsInUse(cards, snap);
     expect(uses.map((u) => [u.name, u.cards])).toEqual([
       ["Fish", 1],

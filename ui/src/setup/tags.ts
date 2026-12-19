@@ -1,4 +1,4 @@
-// Card tags: free words in cards' tag fields ("Treasure", "Fish", "Raccoon").
+// Card tags: free words in cards' tag fields (and choice fields' values) ("Treasure", "Fish", "Raccoon").
 // The game's rules can keep settings for a tag (an optional color and a
 // note), matched by name ignoring case. Pure functions, no React.
 import type { GameRules, SetupSnapshot, TagInfo } from "../api/types";
@@ -10,13 +10,13 @@ interface TaggedCard {
 
 const key = (name: string) => name.trim().toLowerCase();
 
-/** Every tag in the card's tag fields, in field order, without repeats. */
+/** Every tag of the card, in field order, without repeats: tag-list fields and choice (dropdown) fields, as the engine counts them. */
 export function cardTags(card: TaggedCard, snap: Pick<SetupSnapshot, "cardTypes">): string[] {
   const ty = snap.cardTypes.find((t) => t.id === card.cardTypeId)?.data;
   const out: string[] = [];
   const seen = new Set<string>();
   for (const f of ty?.fields ?? []) {
-    if (f.kind !== "tags") continue;
+    if (f.kind !== "tags" && f.kind !== "choice") continue;
     const v = card.values[f.id];
     const list = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
     for (const t of list) {
