@@ -390,6 +390,18 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
                 paint(p, &what)?;
             }
         }
+        if let Some(g) = &c.grow {
+            number(g.min, 0.0, limit, &format!("{what}: lowest height"))?;
+            number(
+                g.max,
+                g.min.max(1.0),
+                limit,
+                &format!("{what}: highest height"),
+            )?;
+            if g.others.len() > MAX_COMPONENTS {
+                return Err(bad(format!("{what}: too many components make room")));
+            }
+        }
         if c.show_when.len() > 10 {
             return Err(bad(format!("{what}: at most 10 show rules")));
         }

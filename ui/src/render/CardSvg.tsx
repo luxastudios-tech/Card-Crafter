@@ -25,7 +25,7 @@ import {
   type CardLike,
   type RenderContext,
 } from "./resolve";
-import { layoutInBox } from "./componentLayout";
+import { layoutInBox, selfArrange } from "./componentLayout";
 import { ICON_GAP, ICON_SIZE, type Line, type Measure, measureText } from "./textLayout";
 
 export interface CardSvgProps {
@@ -48,12 +48,15 @@ export interface CardSvgProps {
   onDoubleClick?: (e: React.MouseEvent<SVGSVGElement>) => void;
   /** A foil shine over the card (the copy a player owns). */
   foil?: FoilKind | null;
+  /** Leave growing boxes at the size they were drawn (designer). */
+  asDesigned?: boolean;
 }
 
-export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick, foil }: CardSvgProps) {
+export function CardSvg({ template: designed, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick, foil, asDesigned }: CardSvgProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
-  useEffect(() => ensureFonts(fontAssets(template, card)), [template, card]);
+  const template = asDesigned ? designed : selfArrange(designed, card, ctx.snap, measure);
+  useEffect(() => ensureFonts(fontAssets(designed, card)), [designed, card]);
   const bgColors = paintColors(template.background, card, ctx.snap);
   const bg = bgColors.length > 1 ? `url(#bg-${uid})` : (bgColors[0] ?? null);
   return (

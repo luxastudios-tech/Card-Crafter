@@ -2904,6 +2904,60 @@ pub struct Component {
     /// Symbols: how the number is drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbols: Option<SymbolStyle>,
+    /// Text and keywords: the box takes the height of its text, and other
+    /// components make room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grow: Option<Grow>,
+}
+
+/// How a text box follows the height of its text.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Grow {
+    pub direction: GrowDirection,
+    /// The box is never lower or higher than this.
+    pub min: f64,
+    pub max: f64,
+    /// What the other components do. Ids that are gone are ignored.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<GrowOther>,
+}
+
+impl Default for Grow {
+    fn default() -> Self {
+        Self {
+            direction: GrowDirection::Down,
+            min: 0.0,
+            max: 4000.0,
+            others: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GrowDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrowOther {
+    pub id: String,
+    pub how: GrowHow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GrowHow {
+    /// Moves out of the way.
+    Move,
+    /// Gives up the room: its near edge moves, its far edge stays.
+    Shrink,
+    /// Its far edge follows, such as a panel behind the text.
+    Stretch,
 }
 
 /// How a cost component draws an amount such as 3 Fire.
@@ -2960,6 +3014,7 @@ impl Default for Component {
             cost_style: CostStyle::Auto,
             rarity_icon: false,
             symbols: None,
+            grow: None,
         }
     }
 }

@@ -48,3 +48,7 @@
 .touch-up-slider input { width: 100%; }
 .touch-up-swatch { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 4px; }
 @media (max-width: 860px) { .touch-up { grid-template-columns: 1fr; } }
+
+.grow-others { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.grow-others .grow { min-width: 0; overflow-wrap: anywhere; }
+.grow-others select { max-width: 60%; }

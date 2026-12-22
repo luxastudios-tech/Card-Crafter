@@ -477,3 +477,30 @@ fn a_touched_up_picture_is_a_new_file_that_remembers_the_original() {
     assert!(assets::save_edited(&p, &art.id, "x.png", "not base64!", json!({})).is_err());
     assert!(assets::save_edited(&p, &art.id, "x.png", &b64(b"hello"), json!({})).is_err());
 }
+
+#[test]
+fn growing_boxes_are_checked() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Grow", "").unwrap();
+    let save = |grow: Value| {
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T {grow}").chars().take(50).collect(),
+                data: json!({ "components": [{ "id": "rules", "grow": grow }] }),
+            },
+        )
+    };
+    let saved = save(json!({ "direction": "up", "min": 40, "max": 300,
+        "others": [{ "id": "art", "how": "shrink" }, { "id": "gone", "how": "move" }] }))
+    .unwrap();
+    assert_eq!(
+        saved.data["components"][0]["grow"]["others"][0]["how"],
+        "shrink"
+    );
+    assert!(save(json!({ "min": 300, "max": 40 })).is_err());
+    assert!(save(json!({ "min": -1 })).is_err());
+    assert!(save(json!({ "others": [{ "id": "art", "how": "explode" }] })).is_err());
+}

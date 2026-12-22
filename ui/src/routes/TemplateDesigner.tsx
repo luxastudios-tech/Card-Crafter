@@ -15,6 +15,8 @@ import { ComponentProperties, MultiProperties, TemplateProperties } from "../tem
 import { UpdateDialog } from "../templates/UpdateDialog";
 import { SaveFrameDialog } from "../templates/FrameLibrary";
 import { WorstCaseNote } from "../templates/WorstCaseNote";
+import { selfArrange } from "../render/componentLayout";
+import { renameInGrow } from "../templates/GrowInputs";
 import { worstCaseCard } from "../templates/worstCase";
 import { useApp } from "../state/AppContext";
 
@@ -132,6 +134,9 @@ export function TemplateDesigner() {
     return real ?? sampleCard(snap, previewType);
   }, [snap, cards, previewId, previewType, worst, allCards, id]);
 
+  const [grown, setGrown] = useState(false);
+  const grows = !!doc?.components.some((c) => c.grow);
+
   /** Apply a change as one undo step. */
   const commit = useCallback(
     (next: TemplateData, from?: TemplateData) => {
@@ -145,7 +150,7 @@ export function TemplateDesigner() {
   );
   const updateComponent = (c: Component, prevId = c.id) => {
     if (!doc) return;
-    commit({ ...doc, components: doc.components.map((x) => (x.id === prevId ? c : x)) });
+    commit({ ...doc, components: renameInGrow(doc.components.map((x) => (x.id === prevId ? c : x)), prevId, c.id) });
     if (prevId !== c.id) setSelectedId(c.id);
   };
   const undo = useCallback(() => {
@@ -524,6 +529,12 @@ export function TemplateDesigner() {
               <input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} />
               Outlines
             </label>
+            {grows && (
+              <label className="check" title="Show the boxes as they grow for the preview card. Untick to move and resize them.">
+                <input type="checkbox" checked={grown} onChange={(e) => setGrown(e.target.checked)} />
+                As on this card
+              </label>
+            )}
             <span className="spacer" />
             <button type="button" disabled={!selection.length} onClick={() => copy(selection)} title="Copy the selected layers (Ctrl+C)">
               Copy
@@ -535,7 +546,8 @@ export function TemplateDesigner() {
           {worst && allCards && <WorstCaseNote doc={doc} card={previewCard} snap={snap} onPick={setSelectedId} />}
           <div className="canvas-scroll">
             <DesignerCanvas
-              doc={doc}
+              doc={grows && grown ? selfArrange(doc, previewCard, snap) : doc}
+              fixed={grows && grown}
               card={previewCard}
               ctx={screenCtx(snap)}
               selection={selection}
@@ -570,6 +582,7 @@ export function TemplateDesigner() {
               fields={fields}
               keywords={snap.keywords.map((k) => k.name)}
               assets={assets}
+              onShowGrown={() => setGrown(true)}
               disabled={readOnly}
               onChange={(c) => updateComponent(c, selected.id)}
               onRemove={() => remove([selected.id])}

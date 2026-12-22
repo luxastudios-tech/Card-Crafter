@@ -1551,7 +1551,20 @@ export interface Component {
   rarityIcon?: boolean;
   /** Symbols: how the number is repeated; missing = defaults. */
   symbols?: SymbolStyle;
+  /** Text and keywords: the box takes the height of its text, and others make room. */
+  grow?: Grow;
 }
+
+/** How a text box follows the height of its text. */
+export interface Grow {
+  direction: "down" | "up";
+  /** The box is never lower or higher than this. */
+  min: number;
+  max: number;
+  others?: { id: string; how: GrowHow }[];
+}
+/** Move out of the way; give up the room; or follow with the far edge (a panel behind the text). */
+export type GrowHow = "move" | "shrink" | "stretch";
 
 /** How a number is drawn as repeated symbols. */
 export interface SymbolStyle {

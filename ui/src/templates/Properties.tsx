@@ -7,6 +7,7 @@ import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
 import { SIZE_PRESETS, type FieldOption } from "./model";
+import { GrowInputs } from "./GrowInputs";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -337,6 +338,7 @@ export function ComponentProperties({
   assets,
   disabled,
   keywords = [],
+  onShowGrown,
 }: {
   c: Component;
   doc: TemplateData;
@@ -348,6 +350,8 @@ export function ComponentProperties({
   disabled?: boolean;
   /** Keyword names, suggested after "{" in text. */
   keywords?: string[];
+  /** Show the preview card with its boxes grown. */
+  onShowGrown?: () => void;
 }) {
   const set = (p: Partial<Component>) => onChange({ ...c, ...p });
   const braceSuggestions = textSuggestions(fields, !!c.field, keywords);
@@ -516,6 +520,8 @@ export function ComponentProperties({
           <Check label="Hidden" checked={c.hidden} disabled={disabled} onChange={(hidden) => set({ hidden })} />
         </div>
       </fieldset>
+
+      {(c.kind === "text" || c.kind === "keywords") && <GrowInputs c={c} doc={doc} disabled={disabled} onChange={(grow) => set({ grow })} onShow={onShowGrown} />}
 
       {c.kind === "setSymbol" && (
         <fieldset>
