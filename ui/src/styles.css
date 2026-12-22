@@ -138,6 +138,8 @@ body { margin: 0; }
 h1 { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: -0.01em; margin: 0 0 4px; }
 h2 { font-family: var(--font-display); font-weight: 600; font-size: 18px; margin: 0; }
 h3, h4 { font-weight: 600; }
+.panel > h3, .panel > h4 { margin: 0; font-size: 16px; }
+:root { accent-color: var(--accent); }
 p { margin: 0; }
 code, .mono { font-family: Consolas, "Cascadia Mono", monospace; }
 .small { font-size: 12px; }
@@ -320,7 +322,7 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
 .template-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .template-tile { display: flex; flex-direction: column; gap: 8px; }
 .template-tile .tile-body { padding: 0; }
-.empty-state { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.empty-state { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 28px 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--accent-faint); }
 .designer .page-header { margin-bottom: 8px; }
 .designer-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
 .designer-left, .designer-right { max-height: calc(100vh - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
