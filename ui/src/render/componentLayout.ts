@@ -3,6 +3,7 @@
 import type { Component, SetupSnapshot, TemplateData } from "../api/types";
 import { DEFAULT_TAG_SEPARATOR } from "../api/types";
 import { componentText, fontFamily, isVisible, keywordNames, keywordSegments, type CardLike } from "./resolve";
+import { applyStyle } from "./gameStyle";
 import { layoutText, measureText, type Measure, type TextLayout } from "./textLayout";
 
 /** Lay out `text` in the component's box, with the card's own text size when it has one. */
@@ -40,11 +41,13 @@ export function grownHeight(c: Component, card: CardLike, snap: SetupSnapshot, t
 }
 
 /**
- * The template with every growing text box as high as this card's text, and
+ * The template as it is drawn: its style colors and fonts filled in, and
+ * every growing text box as high as this card's text, and
  * the components beside it moved, shrunk or stretched to make room. Templates
- * without growing boxes come back as they are.
+ * that use neither come back as they are.
  */
-export function selfArrange(t: TemplateData, card: CardLike, snap: SetupSnapshot, measure: Measure = measureText): TemplateData {
+export function selfArrange(doc: TemplateData, card: CardLike, snap: SetupSnapshot, measure: Measure = measureText): TemplateData {
+  const t = applyStyle(doc, snap.rules?.style);
   const boxes = t.components.filter((c) => c.grow && (c.kind === "text" || c.kind === "keywords"));
   if (!boxes.length) return t;
   const separator = t.tagSeparator ?? DEFAULT_TAG_SEPARATOR;

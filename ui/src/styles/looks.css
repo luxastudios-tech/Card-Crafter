@@ -52,3 +52,9 @@
 .grow-others { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .grow-others .grow { min-width: 0; overflow-wrap: anywhere; }
 .grow-others select { max-width: 60%; }
+
+.style-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.style-list .grow { min-width: 90px; }
+.style-chip { width: 34px; height: 34px; padding: 0; border: 2px solid var(--border); border-radius: 6px; }
+.style-pick { max-width: 130px; }
+.style-pick.unset { color: var(--muted); }

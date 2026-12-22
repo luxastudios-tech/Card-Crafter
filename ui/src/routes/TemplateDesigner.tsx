@@ -1,5 +1,6 @@
 // The visual template designer: component toolbar and layers on the left,
 // the card canvas in the middle, properties on the right.
+import { StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
@@ -395,6 +396,7 @@ export function TemplateDesigner() {
   const leave = () => (dirty ? setConfirmLeave(true) : navigate("/templates"));
 
   return (
+    <StyleContext.Provider value={snap.rules.style}>
     <div className="designer">
       <PageHeader
         title={name || "Template"}
@@ -713,5 +715,6 @@ export function TemplateDesigner() {
         />
       )}
     </div>
+    </StyleContext.Provider>
   );
 }

@@ -703,6 +703,47 @@ pub struct GameRules {
     /// zone they went to, as cards).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tokens_vanish: bool,
+    /// The game's named colors and fonts. Presentation only.
+    #[serde(skip_serializing_if = "StylePalette::is_default")]
+    pub style: StylePalette,
+}
+
+/// Colors and fonts named once for the whole game. Templates, the table and
+/// the front end point at a color with `#rrggbb@id` (the color before the `@`
+/// is used where the palette has no such id) and at a font with `namedFont`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct StylePalette {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<NamedColor>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<NamedFont>,
+}
+
+impl StylePalette {
+    pub fn is_default(&self) -> bool {
+        self.colors.is_empty() && self.fonts.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NamedColor {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NamedFont {
+    pub id: String,
+    pub name: String,
+    /// A font asset; missing: the built-in `family`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_id: Option<String>,
+    /// "sans", "serif" or "mono".
+    pub family: String,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1685,6 +1726,9 @@ pub struct TableTheme {
     /// travels with the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_asset_id: Option<String>,
+    /// A font of the game's style, used instead of the two above.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
     /// The turn bar (phase, whose turn, the end turn button) behind its text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_color: Option<String>,
@@ -1919,6 +1963,7 @@ impl Default for GameRules {
             sound: SoundRules::default(),
             tags: vec![],
             tokens_vanish: false,
+            style: StylePalette::default(),
         }
     }
 }
@@ -2777,6 +2822,10 @@ pub struct FontStyle {
     pub asset_id: Option<String>,
     /// Built-in family: "sans", "serif" or "mono".
     pub family: String,
+    /// A font of the game's style, used instead of `asset_id` and `family`
+    /// while the style has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
     pub size: f64,
     pub weight: u16,
     pub italic: bool,
@@ -2801,6 +2850,7 @@ impl Default for FontStyle {
         Self {
             asset_id: None,
             family: "sans".into(),
+            named_font: None,
             size: 40.0,
             weight: 400,
             italic: false,

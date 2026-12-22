@@ -1,5 +1,6 @@
 // Small form controls used by the setup editors.
-import type { Asset } from "../api/types";
+import { colorLink, linkedColor, PLAIN, plainColor, useGameStyle } from "../render/gameStyle";
+import type { Asset, NamedFont } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 
 export function NumberInput({
@@ -40,15 +41,41 @@ export function NumberInput({
   );
 }
 
-export function ColorInput({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+/** A color. Inside a `StyleContext` it can also follow one of the game's style colors. */
+export function ColorInput({ label, name = label, value, onChange, disabled }: { label: string; /** For screen readers, when no label is shown. */ name?: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const style = useGameStyle();
+  const colors = style?.colors ?? [];
+  const linked = linkedColor(value);
+  const follows = colors.some((c) => c.id === linked) ? linked : null;
+  const plain = plainColor(value, style);
   return (
     <label>
       {label}
       <span className="row">
-        <span className="color-swatch" style={{ background: /^#[0-9a-f]{6}$/i.test(value) ? value : "transparent" }}>
-          <input type="color" aria-label={`${label} picker`} value={/^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
+        <span className="color-swatch" style={{ background: PLAIN.test(plain) ? plain : "transparent" }}>
+          <input type="color" aria-label={`${name} picker`} value={PLAIN.test(plain) ? plain : "#000000"} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
         </span>
-        <input className="narrow mono" value={value} onChange={(e) => onChange(e.target.value)} maxLength={7} disabled={disabled} />
+        {!follows && <input className="narrow mono" aria-label={label ? undefined : `${name} color`} value={plain} onChange={(e) => onChange(e.target.value)} maxLength={7} disabled={disabled} />}
+        {colors.length > 0 && (
+          <select
+            className={follows ? "style-pick" : "style-pick unset"}
+            aria-label={`${name} from the style`}
+            title="Follow a color of the game's style"
+            value={follows ?? ""}
+            disabled={disabled}
+            onChange={(e) => {
+              const c = colors.find((x) => x.id === e.target.value);
+              onChange(c ? colorLink(c.id, c.color) : plain);
+            }}
+          >
+            <option value="">Own color</option>
+            {colors.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
       </span>
     </label>
   );
@@ -91,4 +118,18 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   const [x] = copy.splice(from, 1);
   copy.splice(to, 0, x);
   return copy;
+}
+
+/** The game's style fonts, for a font dropdown whose other values are asset ids. */
+export function StyleFontOptions({ fonts }: { fonts: NamedFont[] }) {
+  if (!fonts.length) return null;
+  return (
+    <optgroup label="Game style">
+      {fonts.map((f) => (
+        <option key={f.id} value={`style:${f.id}`}>
+          {f.name}
+        </option>
+      ))}
+    </optgroup>
+  );
 }

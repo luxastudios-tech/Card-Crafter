@@ -700,6 +700,20 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    for f in &s.rules.style.fonts {
+        if let Some(a) = &f.asset_id {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("style font \"{}\"", f.name),
+                    true,
+                ),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
     for (what, a) in s.rules.table.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),

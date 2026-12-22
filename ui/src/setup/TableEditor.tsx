@@ -5,7 +5,8 @@ import type { Asset, BackgroundFit, GameRules, SetupSnapshot, TableArea, TableLa
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
 import { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
-import { ColorInput } from "./controls";
+import { applyStyle, StyleContext } from "../render/gameStyle";
+import { ColorInput, StyleFontOptions } from "./controls";
 import { cleanTable } from "../table/designModel";
 import { BattleSettings, SpreadField, ZoneDrawSettings } from "./BattleEditor";
 
@@ -21,6 +22,8 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   // Font files travel with the game; import them under Game files > Assets.
   const fonts = assets.filter((a) => a.kind === "fonts" || a.mime.startsWith("font/"));
+  const styleFonts = rules.style?.fonts ?? [];
+  const styleFont = styleFonts.find((f) => f.id === theme.namedFont);
   const set = (patch: Partial<TableLayout>) => onChange(cleanTable({ ...table, ...patch }));
   const setTheme = (patch: Partial<TableTheme>) => set({ theme: { ...theme, ...patch } });
   const setZone = (id: string, patch: Partial<ZoneLayout>) => set({ zones: { ...(table.zones ?? {}), [id]: { ...(table.zones?.[id] ?? {}), ...patch } } });
@@ -33,6 +36,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
   );
 
   return (
+    <StyleContext.Provider value={rules.style}>
     <div className="stack">
       <p className="muted small">How the table looks when the game is played. Everything is optional: leave a field empty to use Homebrew's own look.</p>
       <div className="row wrap">
@@ -96,8 +100,17 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
             </label>
             <label>
               Font file
-              <select aria-label="Table font file" value={theme.fontAssetId ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontAssetId: e.target.value || undefined })}>
+              <select
+                aria-label="Table font file"
+                value={styleFont ? `style:${styleFont.id}` : (theme.fontAssetId ?? "")}
+                disabled={disabled}
+                onChange={(e) => {
+                  const s = styleFonts.find((x) => `style:${x.id}` === e.target.value);
+                  setTheme(s ? { namedFont: s.id, fontAssetId: s.assetId } : { namedFont: undefined, fontAssetId: e.target.value || undefined });
+                }}
+              >
                 <option value="">None (use the font name)</option>
+                <StyleFontOptions fonts={styleFonts} />
                 {fonts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.originalFilename}
@@ -107,7 +120,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
             </label>
           </div>
         </div>
-        {!inDesigner && <div className="table-preview game-table" style={themeStyle(table)} aria-label="Table preview">
+        {!inDesigner && <div className="table-preview game-table" style={themeStyle(applyStyle(table, rules.style))} aria-label="Table preview">
           <div className="table-side far">
             <div className="table-mat">
               <div className="table-main">
@@ -185,5 +198,6 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
       )}
       <BattleSettings table={table} snap={snap} assets={assets} disabled={disabled} set={set} />
     </div>
+    </StyleContext.Provider>
   );
 }

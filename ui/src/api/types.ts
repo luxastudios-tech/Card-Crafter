@@ -767,6 +767,24 @@ export interface GameRules {
   tags?: TagInfo[];
   /** Tokens cease to exist when they leave play. */
   tokensVanish?: boolean;
+  /** The game's named colors and fonts. Missing: none. */
+  style?: StylePalette;
+}
+
+/**
+ * Colors and fonts named once. A color setting of a template, the table or
+ * the front end follows one when it reads `#rrggbb@id`, and a font when
+ * `namedFont` holds its id.
+ */
+export interface StylePalette {
+  colors?: { id: string; name: string; color: string }[];
+  fonts?: NamedFont[];
+}
+export interface NamedFont {
+  id: string;
+  name: string;
+  assetId?: string;
+  family: "sans" | "serif" | "mono";
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -821,7 +839,10 @@ export interface FrontTheme {
   panelBorderColor?: string;
   fontFamily?: string;
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   headingFontAssetId?: string;
+  namedHeadingFont?: string;
   logoAssetId?: string;
   button?: ButtonStyle;
 }
@@ -1215,6 +1236,8 @@ export interface TableTheme {
   fontFamily?: string;
   /** A font file from the project's assets, used before `fontFamily`. */
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   /** The turn bar behind its text. */
   barColor?: string;
   /** Buttons on the table (Next phase, End turn, Pass). */
@@ -1466,6 +1489,8 @@ export type Align = "start" | "center" | "end";
 export interface FontStyle {
   assetId: string | null;
   family: "sans" | "serif" | "mono";
+  /** A font of the game's style, used instead of the two above. */
+  namedFont?: string;
   size: number;
   weight: number;
   italic: boolean;

@@ -7,10 +7,10 @@ import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
 import { SIZE_PRESETS, type FieldOption } from "./model";
+import { isColor, linkMatching, useGameStyle } from "../render/gameStyle";
 import { GrowInputs } from "./GrowInputs";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 
-const HEX = /^#[0-9a-f]{6}$/i;
 
 function Num({ label, value, onChange, min, max, step, disabled }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; disabled?: boolean }) {
   return (
@@ -34,7 +34,7 @@ export function PaintInput({ label, value, onChange, allowNone = true, multi = t
   const type = value?.type ?? "none";
   const color = value ? (value.type === "fixed" ? value.color : value.fallback) : "#888888";
   const set = (t: string, c = color) => {
-    const col = HEX.test(c) ? c : "#888888";
+    const col = isColor(c) ? c : "#888888";
     if (t === "none") onChange(null);
     else if (t === "fixed") onChange({ type: "fixed", color: col });
     else onChange({ type: t as "element" | "elements" | "rarity" | "cardType" | "tags", fallback: col });
@@ -144,6 +144,8 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
   const f = c.font;
   const font = (p: Partial<Component["font"]>) => set({ font: { ...f, ...p } });
   const fonts = assets.filter((a) => a.mime.startsWith("font/"));
+  const styleFonts = useGameStyle()?.fonts ?? [];
+  const named = styleFonts.find((s) => s.id === f.namedFont);
   return (
     <fieldset>
       <legend>Text</legend>
@@ -152,10 +154,25 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
           Font
           <select
             aria-label="Font"
-            value={f.assetId ?? `builtin:${f.family}`}
+            value={named ? `style:${named.id}` : (f.assetId ?? `builtin:${f.family}`)}
             disabled={disabled}
-            onChange={(e) => (e.target.value.startsWith("builtin:") ? font({ assetId: null, family: e.target.value.slice(8) as "sans" }) : font({ assetId: e.target.value }))}
+            onChange={(e) => {
+              const v = e.target.value;
+              const s = v.startsWith("style:") ? styleFonts.find((x) => x.id === v.slice(6)) : undefined;
+              if (s) font({ namedFont: s.id, assetId: s.assetId ?? null, family: s.family });
+              else if (v.startsWith("builtin:")) font({ namedFont: undefined, assetId: null, family: v.slice(8) as "sans" });
+              else font({ namedFont: undefined, assetId: v });
+            }}
           >
+            {styleFonts.length > 0 && (
+              <optgroup label="Game style">
+                {styleFonts.map((s) => (
+                  <option key={s.id} value={`style:${s.id}`}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             <option value="builtin:sans">Sans serif</option>
             <option value="builtin:serif">Serif</option>
             <option value="builtin:mono">Monospace</option>
@@ -698,6 +715,7 @@ export function MultiProperties({
 const TAG_SEPARATORS = [" * ", " • ", " · ", " / ", ", "];
 
 export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateData; onChange: (d: TemplateData) => void; disabled?: boolean }) {
+  const matching = linkMatching(doc, useGameStyle());
   const preset = SIZE_PRESETS.find((p) => p.width === doc.width && p.height === doc.height)?.id ?? "custom";
   const resize = (width: number, height: number) => {
     // Keep components in proportion when the card size changes.
@@ -718,6 +736,7 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
         radius: Math.round(c.radius * s),
         strokeWidth: Math.round(c.strokeWidth * s * 10) / 10,
         padding: Math.round(c.padding * s),
+        ...(c.grow ? { grow: { ...c.grow, min: Math.round(c.grow.min * sy), max: Math.max(1, Math.round(c.grow.max * sy)) } } : {}),
         font: { ...c.font, size: Math.max(1, Math.round(c.font.size * s)), minSize: Math.max(1, Math.round(c.font.minSize * s)) },
       })),
     });
@@ -726,6 +745,11 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
     <div className="stack props">
       <strong>Card</strong>
       <p className="muted small">Select a layer to edit it, or add components from the left.</p>
+      {matching.count > 0 && (
+        <button type="button" disabled={disabled} title="They look the same now, and change with the game's style from then on" onClick={() => onChange(matching.out)}>
+          Connect {matching.count} matching color{matching.count === 1 ? "" : "s"} to the style
+        </button>
+      )}
       <label>
         Size
         <select

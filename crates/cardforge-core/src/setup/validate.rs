@@ -52,6 +52,55 @@ fn color(c: &str, what: &str) -> CoreResult<()> {
     }
 }
 
+/// A color, or one of the game's style: `#rrggbb@id`.
+fn style_color(c: &str, what: &str) -> CoreResult<()> {
+    match c.split_once('@') {
+        Some((own, id)) if is_slug(id) => color(own, what),
+        Some(_) => Err(bad(format!(
+            "{what}: \"{c}\" is not a color of the game's style"
+        ))),
+        None => color(c, what),
+    }
+}
+
+fn style(s: &StylePalette) -> CoreResult<()> {
+    if s.colors.len() > MAX_STYLE_COLORS || s.fonts.len() > MAX_STYLE_FONTS {
+        return Err(bad(format!(
+            "the style can have at most {MAX_STYLE_COLORS} colors and {MAX_STYLE_FONTS} fonts"
+        )));
+    }
+    let mut seen = HashSet::new();
+    let mut entry = |id: &str, name: &str, kind: &str| {
+        if !is_slug(id) || !seen.insert(format!("{kind} {id}")) {
+            return Err(bad(format!("the style's {kind} \"{name}\" has no key of its own")));
+        }
+        if name.trim().is_empty() {
+            return Err(bad(format!("a {kind} of the style needs a name")));
+        }
+        text(name, MAX_NAME, &format!("a {kind} name"))
+    };
+    for c in &s.colors {
+        entry(&c.id, &c.name, "color")?;
+        color(&c.color, &format!("the color \"{}\"", c.name))?;
+    }
+    for f in &s.fonts {
+        entry(&f.id, &f.name, "font")?;
+        if let Some(a) = &f.asset_id {
+            uuid(a)?;
+        }
+        if !matches!(f.family.as_str(), "sans" | "serif" | "mono") {
+            return Err(bad(format!(
+                "the font \"{}\": the built-in font must be sans, serif or mono",
+                f.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+const MAX_STYLE_COLORS: usize = 60;
+const MAX_STYLE_FONTS: usize = 20;
+
 fn text(s: &str, max: usize, what: &str) -> CoreResult<()> {
     if s.chars().count() > max {
         Err(bad(format!("{what} can be at most {max} characters")))
@@ -214,17 +263,17 @@ const MIN_CANVAS: u32 = 100;
 
 fn paint(p: &Paint, what: &str) -> CoreResult<()> {
     match p {
-        Paint::Fixed { color: c } => color(c, what),
+        Paint::Fixed { color: c } => style_color(c, what),
         Paint::Element { fallback, field } | Paint::Elements { fallback, field } => {
             if let Some(f) = field {
                 if !is_slug(f) {
                     return Err(bad(format!("{what}: \"{f}\" is not a field key")));
                 }
             }
-            color(fallback, what)
+            style_color(fallback, what)
         }
         Paint::Rarity { fallback } | Paint::CardType { fallback } | Paint::Tags { fallback } => {
-            color(fallback, what)
+            style_color(fallback, what)
         }
     }
 }
@@ -372,6 +421,9 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
             .flatten()
         {
             uuid(a)?;
+        }
+        if f.named_font.as_deref().is_some_and(|id| !is_slug(id)) {
+            return Err(bad(format!("{what}: not a font of the game's style")));
         }
         for k in [&c.image_field, &c.field].into_iter().flatten() {
             if !is_slug(k) {
@@ -913,7 +965,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
             text(l, MAX_NAME, &format!("{what} label"))?;
         }
         for c in [&z.frame.fill, &z.frame.border].into_iter().flatten() {
-            color(c, &format!("{what} frame color"))?;
+            style_color(c, &format!("{what} frame color"))?;
         }
         if let Some(rad) = z.frame.radius {
             if !(rad.is_finite() && (0.0..=200.0).contains(&rad)) {
@@ -962,7 +1014,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
             return Err(bad("an amount's look names no resource or element"));
         }
         if let Some(c) = &a.color {
-            color(c, "amount color")?;
+            style_color(c, "amount color")?;
         }
         if let Some(m) = a.max {
             if !(1..=1000).contains(&m) {
@@ -1009,7 +1061,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                     return Err(bad(format!("{what}: text size must be 0.5 to 50")));
                 }
                 if let Some(c) = c {
-                    color(c, &format!("{what} color"))?;
+                    style_color(c, &format!("{what} color"))?;
                 }
             }
             LayerKind::Shape {
@@ -1019,7 +1071,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                 ..
             } => {
                 for c in [fill, border].into_iter().flatten() {
-                    color(c, &format!("{what} color"))?;
+                    style_color(c, &format!("{what} color"))?;
                 }
                 if !(radius.is_finite() && (0.0..=50.0).contains(radius)) {
                     return Err(bad(format!("{what}: corner rounding must be 0 to 50")));
@@ -1040,7 +1092,7 @@ fn table_look(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
 }
 
 fn front_end(r: &GameRules) -> CoreResult<()> {
-    let color_check = |c: &str, what: &str| color(c, what).map_err(|e| e.to_string());
+    let color_check = |c: &str, what: &str| style_color(c, what).map_err(|e| e.to_string());
     let table_check = |t: &TableLayout, what: &str| {
         table_look(t, r).map_err(|e| match e {
             CoreError::Validation(m) => format!("{what}: {m}"),
@@ -1065,8 +1117,11 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
         (&t.hand_color, "hand backdrop color"),
     ] {
         if let Some(c) = c {
-            color(c, what)?;
+            style_color(c, what)?;
         }
+    }
+    if t.named_font.as_deref().is_some_and(|id| !is_slug(id)) {
+        return Err(bad("the table font is not a font of the game's style"));
     }
     if let Some(f) = &t.font_family {
         text(f, 60, "table font")?;
@@ -1358,6 +1413,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("an element damage amount must be between 0 and 1000"));
         }
     }
+    style(&r.style)?;
     tags(&r.tags)
 }
 
