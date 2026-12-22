@@ -120,7 +120,13 @@ impl Eval<'_> {
                 .zone(&zone.zone_id)
                 .is_some_and(|z| z.role == ZoneRole::Play),
         };
-        if !in_zone || !self.player_matches(inst.controller, f.owner) {
+        let theirs = if inst.common {
+            // A market's cards are neither yours nor an opponent's.
+            f.owner == FilterOwner::Any
+        } else {
+            self.player_matches(inst.controller, f.owner)
+        };
+        if !in_zone || !theirs {
             return false;
         }
         let Some(card) = self.def.cards.get(&inst.card_id) else {

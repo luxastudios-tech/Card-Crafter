@@ -20,7 +20,10 @@ export function innerSteps(s: Step): Step[][] {
     case "repeat":
     case "later":
       return [s.steps];
+    case "bid":
+      return [s.then, s.else ?? []];
     case "chooseOne":
+    case "vote":
       return s.options.map((o) => o.steps);
     case "randomTable":
       return s.rows.map((r) => r.steps);
@@ -36,12 +39,12 @@ const unique = (list: string[]) => [...new Set(list.filter(Boolean))];
 
 /** Every decision key in a list of steps. */
 export function decisionKeys(steps: Step[]): string[] {
-  return allSteps(steps).flatMap((s) => (s.do === "may" || s.do === "chooseOne" ? [s.key] : []));
+  return allSteps(steps).flatMap((s) => (s.do === "may" || s.do === "chooseOne" || s.do === "bid" || s.do === "vote" ? [s.key] : []));
 }
 
-/** Names of the numbers the steps make: dice, tables and counted repeats. */
+/** Names of the numbers the steps make: dice, tables, counted repeats, bids and votes. */
 export function resultKeys(steps: Step[]): string[] {
-  return unique(allSteps(steps).flatMap((s) => (s.do === "rollDice" || s.do === "randomTable" || s.do === "repeat" ? [s.key ?? ""] : [])));
+  return unique(allSteps(steps).flatMap((s) => (s.do === "rollDice" || s.do === "randomTable" || s.do === "repeat" || s.do === "bid" || s.do === "vote" ? [s.key ?? ""] : [])));
 }
 
 /** Names of what the abilities make their card remember. */

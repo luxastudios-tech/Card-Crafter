@@ -182,6 +182,7 @@ impl Runner<'_> {
                     Some(0) => {}
                     None if self.resolving && ex.ongoing.is_none() => {
                         self.pause = Some(Paused {
+                            secret: false,
                             key: k,
                             player: ex.controller,
                             prompt: self.each_prompt("Do it again?".into(), ex),
@@ -247,6 +248,7 @@ impl Runner<'_> {
                 .map(|(k, v)| (k.clone(), *v))
                 .collect(),
             results: self.results.clone(),
+            secrets: BTreeMap::new(),
             responds_to: None,
             answered: false,
             after_play: None,
@@ -347,7 +349,7 @@ impl Runner<'_> {
 
     /// Let a player pick one of the options while the ability resolves.
     /// `None` when the ability stopped to ask, or there is nothing to pick.
-    fn pick_option(
+    pub(crate) fn pick_option(
         &mut self,
         key: String,
         chooser: Chooser,
@@ -375,6 +377,7 @@ impl Runner<'_> {
                     player,
                     prompt: self.each_prompt(prompt.to_string(), ex),
                     labels,
+                    secret: false,
                 });
                 None
             }

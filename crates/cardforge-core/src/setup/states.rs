@@ -116,12 +116,9 @@ impl MatchStateDef {
     /// Every list of abilities, with where it is in words.
     pub fn ability_lists(&self) -> impl Iterator<Item = (String, &Vec<Ability>)> {
         std::iter::once((format!("state \"{}\"", self.name), &self.abilities)).chain(
-            self.values.iter().map(|v| {
-                (
-                    format!("state \"{}\", {}", self.name, v.name),
-                    &v.abilities,
-                )
-            }),
+            self.values
+                .iter()
+                .map(|v| (format!("state \"{}\", {}", self.name, v.name), &v.abilities)),
         )
     }
 }

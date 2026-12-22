@@ -1236,9 +1236,7 @@ fn install_tx(
         .into_iter()
         .filter(|r| {
             touched.iter().any(|(k, id)| r.from.is(*k, id))
-                || (rules_written
-                    && (r.from.source_kind == "rules"
-                        || r.target.in_rules()))
+                || (rules_written && (r.from.source_kind == "rules" || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {

@@ -303,6 +303,8 @@ pub struct AiProfile {
     power_fields: HashSet<String>,
     /// Value of each card from its costs and abilities, before stats.
     card_base: HashMap<String, f64>,
+    /// Cards sold in markets: what having one adds.
+    market_worth: HashMap<String, f64>,
     /// Average worth of a card in the decks (for cards it cannot see).
     average_card: f64,
     /// Card stats that damage a goal resource directly (an attack on the
@@ -760,6 +762,7 @@ impl AiProfile {
             goals,
             life_fields,
             power_fields,
+            market_worth: super::markets::worth(def, &resource_weight),
             card_base,
             face_fields,
             mana_abilities,
@@ -1076,6 +1079,15 @@ fn effects_worth(
                     .sum::<f64>()
                     / all.max(1.0);
             }
+            if let (Some("vote"), Some(options)) =
+                (step, m.get("options").and_then(|r| r.as_array()))
+            {
+                return options
+                    .iter()
+                    .map(|o| effects_worth(o, params, sides))
+                    .sum::<f64>()
+                    / options.len().max(1) as f64;
+            }
             for (k, x) in m {
                 if k != "params" {
                     w += effects_worth(x, params, sides);
@@ -1091,6 +1103,8 @@ fn effects_worth(
                 }
                 // A bird in the hand.
                 Some("later") => w * 0.7,
+                // It may be somebody else who wins, and it costs the bid.
+                Some("bid") => w * 0.4,
                 _ => w,
             }
         }
@@ -1449,7 +1463,12 @@ impl<'a> Thinker<'a> {
                 if opts.is_empty() {
                     break;
                 }
-                let pick = if c.player == self.me {
+                let pick = if c.secret && c.player != self.me {
+                    // They answer without knowing what this player did, and
+                    // this player cannot know what they answer.
+                    let i = rng::below(&mut self.rng, opts.len() as u64) as usize;
+                    opts[i].clone()
+                } else if c.player == self.me {
                     if depth == 0 || self.out_of_budget() {
                         opts[0].clone()
                     } else {
@@ -1580,6 +1599,16 @@ impl<'a> Thinker<'a> {
         // rest makes every simulated step much cheaper.
         b.log = b.log.split_off(b.scanned.min(b.log.len()));
         b.scanned = 0;
+        // What another player answered in secret is not known either: any
+        // answer is as likely as the next.
+        for e in &mut b.stack {
+            for (k, (p, options)) in &e.secrets {
+                if *p != self.me {
+                    let guess = rng::below(&mut self.rng, (*options).max(1) as u64);
+                    e.decisions.insert(k.clone(), guess as usize);
+                }
+            }
+        }
         let keep: HashSet<InstanceId> = s
             .choice
             .iter()
@@ -1603,7 +1632,13 @@ impl<'a> Thinker<'a> {
             {
                 continue;
             }
-            groups.entry(inst.owner).or_default().push(*id);
+            // A market's cards only stand for others of the same deck.
+            let whose = if inst.common {
+                s.players.len() + inst.zone
+            } else {
+                inst.owner
+            };
+            groups.entry(whose).or_default().push(*id);
         }
         for ids in groups.values() {
             let mut cards: Vec<String> =
@@ -1700,6 +1735,11 @@ impl<'a> Thinker<'a> {
         }
         if s.priority.is_some() {
             return out;
+        }
+        for id in super::markets::for_sale(self.def, s) {
+            if s.instances.get(&id).is_some_and(|i| first(i, "buy")) {
+                out.push(Command::Buy { instance: id });
+            }
         }
         if super::manual_draws_left(self.def, s) > 0 {
             out.push(Command::DrawCard);
@@ -2471,18 +2511,36 @@ impl<'a> Thinker<'a> {
                 weighed: vec![],
             };
         }
-        let s = self.belief(real);
         let depth = if self.set.depth > 1 { 2 } else { 0 };
+        // With secret answers in play, one guess at them says little: the
+        // average over several is what counts.
+        let guesses = if c.secret || real.stack.iter().any(|e| !e.secrets.is_empty()) {
+            SECRET_GUESSES
+        } else {
+            1
+        };
+        let worlds: Vec<MatchState> = (0..guesses).map(|_| self.belief(real)).collect();
         let mut scored: Vec<(Vec<usize>, f64)> = vec![];
         for o in &opts {
             if self.out_of_budget() && !scored.is_empty() {
                 break;
             }
-            let Some(n) = self.step(&s, self.me, &Command::Choose { options: o.clone() }) else {
+            let (mut sum, mut seen) = (0.0, 0);
+            for s in &worlds {
+                if seen > 0 && self.out_of_budget() {
+                    break;
+                }
+                let Some(n) = self.step(s, self.me, &Command::Choose { options: o.clone() }) else {
+                    continue;
+                };
+                let n = self.settle(n, depth);
+                sum += self.eval(&n);
+                seen += 1;
+            }
+            if seen == 0 {
                 continue;
-            };
-            let n = self.settle(n, depth);
-            let mut v = self.eval(&n);
+            }
+            let mut v = sum / seen as f64;
             if self.set.noise > 0.0 {
                 v += (self.random() - 0.5) * 2.0 * self.set.noise;
             }
@@ -3097,6 +3155,13 @@ impl<'a> Thinker<'a> {
                 _ => {}
             }
         }
+        // Cards bought from a market make the deck better, wherever they
+        // are now; the price says how much.
+        if !self.prof.market_worth.is_empty() {
+            for i in s.instances.values().filter(|i| i.owner == q && !i.common) {
+                stuff += self.prof.market_worth.get(&i.card_id).unwrap_or(&0.0);
+            }
+        }
         for (r, n) in &p.resources {
             if let Some(w) = self.prof.resource_weight.get(r) {
                 stuff += w * *n as f64;
@@ -3306,8 +3371,16 @@ fn count_zone(s: &MatchState, zone: &str, q: usize) -> usize {
         .sum()
 }
 
+/// How many guesses at secret answers the computer weighs.
+const SECRET_GUESSES: usize = 6;
+
+/// Most single options of a choice the computer tries.
+const SINGLE_OPTIONS: usize = 24;
+
 /// Answers worth trying for a choice: nothing (when allowed), each single
-/// option, and the first options up to the most allowed.
+/// option (spread over them when there are very many, such as the numbers of
+/// a bid), and the first options up to the most allowed.
+
 fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
     let n = if c.labels.is_empty() {
         c.options.len()
@@ -3324,7 +3397,12 @@ fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
         out.push(vec![]);
     }
     if min <= 1 && max >= 1 {
-        out.extend((0..n).take(24).map(|i| vec![i]));
+        if c.labels.len() > SINGLE_OPTIONS {
+            let last = SINGLE_OPTIONS - 1;
+            out.extend((0..=last).map(|i| vec![i * (n - 1) / last]));
+        } else {
+            out.extend((0..n).take(SINGLE_OPTIONS).map(|i| vec![i]));
+        }
     }
     if max >= 2 {
         // Pairs of the first options, then the first `k` for larger counts.

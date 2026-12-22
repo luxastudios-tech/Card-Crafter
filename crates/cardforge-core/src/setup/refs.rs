@@ -242,9 +242,11 @@ impl State {
             Target::Zone(z) => self.rules.zones.iter().any(|x| &x.id == z),
             Target::Phase(p) => self.rules.phases.iter().any(|x| &x.id == p),
             Target::Asset(a) => self.assets.contains(a),
-            Target::State(id, value) => self.rules.states.iter().any(|s| {
-                &s.id == id && value.as_ref().is_none_or(|v| s.position(v).is_some())
-            }),
+            Target::State(id, value) => self
+                .rules
+                .states
+                .iter()
+                .any(|s| &s.id == id && value.as_ref().is_none_or(|v| s.position(v).is_some())),
         }
     }
 
@@ -258,7 +260,9 @@ impl State {
                 format!("match state \"{id}\" is not defined in the game rules")
             }
             Target::State(id, Some(v)) => {
-                format!("match state \"{id}\" with the value \"{v}\" is not defined in the game rules")
+                format!(
+                    "match state \"{id}\" with the value \"{v}\" is not defined in the game rules"
+                )
             }
         }
     }
@@ -699,6 +703,32 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 },
                 &mut out,
             );
+        }
+    }
+    for m in &s.rules.markets {
+        let mut push = |detail: &str, target: Target| {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("market \"{}\", {detail}", m.name),
+                    true,
+                ),
+                target,
+            })
+        };
+        push("cards for sale", Target::Zone(m.row.clone()));
+        push("common deck", Target::Zone(m.deck.clone()));
+        if !m.to.is_empty() {
+            push("where bought cards go", Target::Zone(m.to.clone()));
+        }
+        push(
+            "price",
+            Target::Item(SetupKind::Resource, m.resource.clone()),
+        );
+        for p in &m.phases {
+            push("phase", Target::Phase(p.clone()));
         }
     }
     for pack in &s.rules.packs.packs {

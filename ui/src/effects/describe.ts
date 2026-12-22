@@ -3,6 +3,7 @@
 // deal 3 damage to one enemy Unit."
 import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, MemoryTest, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
 import { ANY_ELEMENT, colorlessName } from "../api/types";
+import { contestText } from "./contests";
 import { moreStepText } from "./describeSteps";
 import { stateConditionText, stateName, stateTriggerText } from "./states";
 import { keyWords } from "./stepKinds";
@@ -358,6 +359,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     const opts = s.options.map((o) => `"${o.label}": ${stepsText(o.steps, ctx, refs, defaultTarget)}`);
     return `${who} — ${opts.join("; or ")}`;
   }
+  if (s.do === "bid" || s.do === "vote") return contestText(s, ctx, refs, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
   if (s.do !== "effect") return moreStepText(s, ctx, refs, (steps) => stepsText(steps, ctx, refs, defaultTarget));
   const info = ctx.library.find((e) => e.id === s.effect);
   const p = s.params ?? {};

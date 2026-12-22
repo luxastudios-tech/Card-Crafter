@@ -262,6 +262,9 @@ pub struct CardView {
     /// (`<card id>#back`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flipped: bool,
+    /// The card is for sale: what it costs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<super::markets::PriceView>,
     /// The card has an other side it can flip to (or from).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub can_flip: bool,
@@ -399,6 +402,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             hidden_view(i)
                         } else {
                             let mut v = card_view(def, i);
+                            v.price = super::markets::price(def, s, i);
                             v.leader = s.leaders.contains(&Some(i.id));
                             v.memory = i
                                 .memory
@@ -639,6 +643,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         face_down: true,
         hidden: true,
         leader: false,
+        price: None,
         flipped: false,
         can_flip: false,
         play_face: None,
@@ -718,6 +723,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         face_down: i.face_down,
         hidden: false,
         leader: false,
+        price: None,
         flipped: crate::setup::back::front_of(&i.card_id).is_some(),
         can_flip: crate::setup::back::front_of(&i.card_id).is_some()
             || def
@@ -788,6 +794,14 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                     face_down: *face_down,
                 }
             }
+        }
+        Event::CardBought { instance, .. } => {
+            // Everybody saw it lie in the row, but not where it is now.
+            let mut out = e.clone();
+            if let Event::CardBought { instance: id, .. } = &mut out {
+                *id = instance.filter(|i| visible(def, s, *i, viewer));
+            }
+            out
         }
         Event::CardStateChanged { instance, .. } => {
             if instance.is_none_or(|id| visible(def, s, id, viewer)) {
@@ -1307,6 +1321,18 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 format!("{name} is now {to_text}.")
             }
         }
+        Event::CardBought {
+            card_id,
+            player: p,
+            resource,
+            amount,
+            ..
+        } => format!(
+            "{} bought {} for {amount} {}.",
+            player(*p),
+            card(card_id),
+            def.resource_name(resource)
+        ),
         Event::TableDrawn { label, .. } => format!("The random table gave \"{label}\"."),
         Event::ChoiceRequested { player: p, prompt } => {
             format!("{} must choose: {prompt}", player(*p))

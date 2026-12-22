@@ -165,6 +165,11 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A player buys a card from a market.
+    Bought {
+        #[serde(default)]
+        source: SourceFilter,
+    },
     /// Moves from a Play zone to a Discard zone.
     Destroyed {
         #[serde(default)]
@@ -288,6 +293,7 @@ impl Trigger {
             | Trigger::EntersZone { source, .. }
             | Trigger::LeavesZone { source, .. }
             | Trigger::Drawn { source }
+            | Trigger::Bought { source }
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
             | Trigger::Flipped { source, .. }
@@ -630,6 +636,84 @@ pub enum Step {
     Remember { key: String, what: RememberWhat },
     /// Change a match-wide state.
     SetState { state: String, change: StateChange },
+    /// Players bid a resource while the ability resolves; the highest bid
+    /// wins and is paid. `then` runs when somebody wins, and may name the
+    /// winner as the target `<key>` and the other bidders as
+    /// `<key>_others`; `else` runs when nobody does. The winning bid is the
+    /// number `{"$result": "<key>"}`.
+    #[serde(rename_all = "camelCase")]
+    Bid {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        resource: String,
+        /// Who may bid, relative to the ability's controller.
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        /// Everyone bids once without seeing the others' bids. Otherwise
+        /// they raise or pass in turn until one is left.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
+        /// The smallest bid that counts.
+        #[serde(default = "value_one")]
+        min: Value,
+        /// Everyone pays their highest bid, not only the winner.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all_pay: bool,
+        #[serde(default, skip_serializing_if = "TieBreak::is_random")]
+        tie: TieBreak,
+        #[serde(default)]
+        then: Vec<Step>,
+        #[serde(default, rename = "else", skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Step>,
+    },
+    /// Players each vote for an option while the ability resolves, and the
+    /// steps of the one with most votes run. They may name the players who
+    /// voted for it as the target `<key>`, and the number of votes it got
+    /// is `{"$result": "<key>"}`.
+    Vote {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
+        /// Nobody: no option wins.
+        #[serde(default, skip_serializing_if = "TieBreak::is_random")]
+        tie: TieBreak,
+        options: Vec<StepOption>,
+    },
+}
+
+/// Who wins when the highest bids or the most votes are equal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TieBreak {
+    /// One of them, at random.
+    #[default]
+    Random,
+    /// Bids: the ability's controller, or else the bidder next in turn
+    /// order after them. Votes: the controller decides.
+    Controller,
+    Nobody,
+}
+
+impl TieBreak {
+    pub fn is_random(&self) -> bool {
+        *self == TieBreak::Random
+    }
+}
+
+/// Added to a bid's name for the bidders who did not win.
+pub const OTHERS_SUFFIX: &str = "_others";
+
+fn anyone() -> Owner {
+    Owner::Any
+}
+
+fn is_anyone(o: &Owner) -> bool {
+    *o == Owner::Any
 }
 
 /// How a step changes a match-wide state.
@@ -796,6 +880,10 @@ impl Step {
             | Step::Later { steps, .. } => vec![steps],
             Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
             Step::RandomTable { rows, .. } => rows.iter().map(|r| r.steps.as_slice()).collect(),
+            Step::Bid {
+                then, otherwise, ..
+            } => vec![then, otherwise],
+            Step::Vote { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
         }
     }
 
@@ -808,6 +896,7 @@ impl Step {
                 count, sides, plus, ..
             } => [count, sides].into_iter().chain(plus).collect(),
             Step::Repeat { times, .. } => times.iter().collect(),
+            Step::Bid { min, .. } => vec![min],
             Step::Remember {
                 what: RememberWhat::Value { value },
                 ..
@@ -828,7 +917,9 @@ pub fn result_keys(list: &[Step]) -> Vec<String> {
     for s in list {
         if let Step::RollDice { key, .. }
         | Step::RandomTable { key, .. }
-        | Step::Repeat { key, .. } = s
+        | Step::Repeat { key, .. }
+        | Step::Bid { key, .. }
+        | Step::Vote { key, .. } = s
         {
             if !key.is_empty() && !out.contains(key) {
                 out.push(key.clone());

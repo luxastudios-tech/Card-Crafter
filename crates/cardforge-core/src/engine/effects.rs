@@ -49,6 +49,8 @@ pub(crate) struct Paused {
     pub player: usize,
     pub prompt: String,
     pub labels: Vec<String>,
+    /// The other players must not learn the answer yet.
+    pub secret: bool,
 }
 
 impl Exec {
@@ -191,6 +193,7 @@ impl Runner<'_> {
                             prompt.clone()
                         };
                         self.pause = Some(Paused {
+                            secret: false,
                             key: k,
                             player: ex.controller,
                             prompt: self.each_prompt(prompt, ex),
@@ -229,6 +232,7 @@ impl Runner<'_> {
                                 prompt.clone()
                             };
                             self.pause = Some(Paused {
+                                secret: false,
                                 key: k,
                                 player,
                                 prompt: self.each_prompt(prompt, ex),
@@ -253,6 +257,8 @@ impl Runner<'_> {
                 Step::Later { when, steps } => self.do_later(when, steps, ex),
                 Step::Remember { key, what } => self.remember(key, what, ex),
                 Step::SetState { state, change } => self.state_step(state, change, ex),
+                Step::Bid { .. } => self.bid(step, ex),
+                Step::Vote { .. } => self.vote(step, ex),
             }
         }
     }
@@ -588,8 +594,9 @@ impl Runner<'_> {
     }
 
     fn discard_of(&self, id: InstanceId) -> Option<usize> {
-        let owner = self.s.instances.get(&id)?.owner;
-        self.discard_zone(owner).ok()
+        // A market's card that nobody bought has nobody's discard to go to.
+        let inst = self.s.instances.get(&id).filter(|i| !i.common)?;
+        self.discard_zone(inst.owner).ok()
     }
 
     /// While an ability resolves: when several "instead" changes fit the
@@ -617,6 +624,7 @@ impl Runner<'_> {
                 let player = self.s.instances[&id].controller;
                 let name = self.public_name(id);
                 self.pause = Some(Paused {
+                    secret: false,
                     key,
                     player,
                     prompt: format!(
@@ -890,6 +898,7 @@ impl Runner<'_> {
                                     })
                                     .collect();
                                 self.pause = Some(Paused {
+                                    secret: false,
                                     key,
                                     player: ex.controller,
                                     prompt: format!(
@@ -919,6 +928,7 @@ impl Runner<'_> {
                         // The ability's controller: takes the card for them,
                         // such as from an opponent's hand into theirs.
                         Some("you") => ex.controller,
+                        _ if i.common => ex.controller,
                         _ => i.owner,
                     };
                     if let Some(z) = self.zone_for(text(p.get("to")).as_deref(), side) {
@@ -957,7 +967,7 @@ impl Runner<'_> {
                     let Some(i) = self.s.instances.get(&c) else {
                         continue;
                     };
-                    if i.controller != ex.controller {
+                    if i.controller != ex.controller || i.common {
                         continue;
                     }
                     let owner = i.owner;
@@ -1284,6 +1294,7 @@ impl Runner<'_> {
                     responds_to: None,
                     answered: false,
                     results: BTreeMap::new(),
+                    secrets: BTreeMap::new(),
                     ..e
                 };
                 self.note(format!("{name} was copied."));

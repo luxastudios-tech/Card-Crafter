@@ -22,6 +22,7 @@ pub mod frontend;
 pub mod generator;
 pub mod leader;
 pub mod linked;
+pub mod markets;
 pub mod model;
 pub mod opponents;
 pub mod refs;

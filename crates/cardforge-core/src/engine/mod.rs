@@ -16,8 +16,10 @@ pub mod actions;
 pub mod ai;
 pub mod bench;
 mod conditions;
+mod contests;
 mod def;
 mod effects;
+pub(crate) mod markets;
 mod payment;
 mod play;
 mod priority;
@@ -761,6 +763,8 @@ pub(crate) struct Runner<'a> {
     /// Dice, table rows and coins of the ability resolving now, in words,
     /// told to a player who is asked something while it resolves.
     pub(crate) luck: Vec<String>,
+    /// Secret answers the resolving ability has shown to everybody.
+    pub(crate) revealed: std::collections::BTreeSet<String>,
     /// How much more "repeat" steps may do in the ability resolving now.
     pub(crate) repeat_budget: u32,
     /// The ability resolving now, when it has steps to do later.
@@ -781,6 +785,7 @@ impl<'a> Runner<'a> {
             last_excess: 0,
             results: BTreeMap::new(),
             luck: vec![],
+            revealed: Default::default(),
             repeat_budget: 0,
             scheduling: None,
         }
@@ -913,6 +918,7 @@ impl Runner<'_> {
             key: format!("{REPLACE_PREFIX}{id}:{from}:{to}"),
             labels,
             see: false,
+            secret: false,
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1216,9 +1222,23 @@ impl Runner<'_> {
             .filter(|_| cause != MoveCause::Attached || !self.is_play_zone(to));
         let leaves_play = self.is_play_zone(from) && !self.is_play_zone(to);
         let arrives_in_play = !self.is_play_zone(from) && self.is_play_zone(to);
+        // Cards of a market belong to nobody until they come to a player.
+        let market = markets::is_market_zone(self.def, &self.s.zones[to].zone_id);
+        let taker = self.s.zones[to]
+            .owner
+            .or(self.is_play_zone(to).then_some(self.s.active_player));
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
+            if market {
+                inst.common = true;
+                (inst.owner, inst.controller) = (0, 0);
+            } else if inst.common {
+                if let Some(p) = taker {
+                    inst.common = false;
+                    (inst.owner, inst.controller) = (p, p);
+                }
+            }
             if from != to {
                 if let Some(o) = keeper {
                     inst.controller = o;
@@ -1488,6 +1508,7 @@ impl Runner<'_> {
                 }
             }
         }
+        self.open_markets();
         let players = self.s.players.len();
         self.s.first_player = match setup.first_player {
             Some(f) => f,
@@ -1658,6 +1679,7 @@ impl Runner<'_> {
             key: MULLIGAN_KEY.into(),
             labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
             see: false,
+            secret: false,
         });
         self.emit(Event::ChoiceRequested {
             player: m.player,
@@ -1768,6 +1790,7 @@ impl Runner<'_> {
             key: MULLIGAN_KEY.into(),
             labels,
             see: false,
+            secret: false,
         });
         self.emit(Event::ChoiceRequested { player: p, prompt });
     }
@@ -1923,6 +1946,7 @@ impl Runner<'_> {
             turn: self.s.turn,
         });
         self.advance_states(before);
+        self.turn_markets();
         if let Some(h) = self.turn_handicap(player) {
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
@@ -2509,6 +2533,7 @@ impl Runner<'_> {
                 self.s.priority = None;
                 Ok(())
             }
+            Command::Buy { instance } => self.buy(player, *instance),
             Command::Choose { options } => self.choose(player, options),
             Command::TimeOut => self.time_out(player),
             Command::Discard { instance } => {

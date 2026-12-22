@@ -448,6 +448,7 @@ impl Runner<'_> {
                 responds_to: None,
                 answered: false,
                 results: BTreeMap::new(),
+                secrets: BTreeMap::new(),
             };
             self.s.stack.push(entry);
         }

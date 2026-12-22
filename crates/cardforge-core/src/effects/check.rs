@@ -873,6 +873,62 @@ fn steps(
                     _ => {}
                 }
             }
+            Step::Bid {
+                key,
+                prompt,
+                resource,
+                min,
+                then,
+                otherwise,
+                ..
+            } => {
+                contest_name(key, prompt, scope, seen)?;
+                need_uuid(resource, "the resource to bid")?;
+                step_number("the smallest bid", min, 1..=1_000, scope, in_each)?;
+                if then.is_empty() && otherwise.is_empty() {
+                    return Err("\"bid\" needs at least one step".into());
+                }
+                let others = format!("{key}{OTHERS_SUFFIX}");
+                let mut keys = scope.keys.clone();
+                keys.insert(key);
+                keys.insert(&others);
+                let won = Scope {
+                    keys: &keys,
+                    ..*scope
+                };
+                steps(then, &won, nested, depth + 1, count, seen)?;
+                steps(otherwise, &won, nested, depth + 1, count, seen)?;
+            }
+            Step::Vote {
+                key,
+                prompt,
+                options,
+                ..
+            } => {
+                contest_name(key, prompt, scope, seen)?;
+                if options.len() < 2 || options.len() > MAX_OPTIONS {
+                    return Err(format!("a vote needs 2 to {MAX_OPTIONS} options"));
+                }
+                let mut keys = scope.keys.clone();
+                keys.insert(key);
+                let won = Scope {
+                    keys: &keys,
+                    ..*scope
+                };
+                let mut labels = HashSet::new();
+                for o in options {
+                    let label = o.label.trim();
+                    if label.is_empty() || label.chars().count() > MAX_LABEL {
+                        return Err(format!(
+                            "each option of a vote needs a name of 1 to {MAX_LABEL} characters"
+                        ));
+                    }
+                    if !labels.insert(label.to_lowercase()) {
+                        return Err(format!("two options of a vote are called \"{label}\""));
+                    }
+                    steps(&o.steps, &won, nested, depth + 1, count, seen)?;
+                }
+            }
             Step::Remember { key, what } => {
                 if scope.ongoing {
                     return Err("ongoing abilities cannot remember things".into());
@@ -884,6 +940,28 @@ fn steps(
                 remember_what(what, scope, in_each).map_err(|e| format!("\"remember\": {e}"))?;
             }
         }
+    }
+    Ok(())
+}
+
+/// The name of a bid or a vote: a decision, a result and a target group.
+fn contest_name(
+    key: &str,
+    prompt: &str,
+    scope: &Scope<'_>,
+    seen: &mut HashSet<String>,
+) -> Result<(), String> {
+    if scope.ongoing {
+        return Err("ongoing abilities cannot ask players to bid or vote".into());
+    }
+    decision(key, prompt, scope, seen)?;
+    if scope
+        .keys
+        .contains(format!("{key}{OTHERS_SUFFIX}").as_str())
+    {
+        return Err(format!(
+            "a target group cannot be called \"{key}{OTHERS_SUFFIX}\": it names the players who lost the bid"
+        ));
     }
     Ok(())
 }
@@ -1558,6 +1636,11 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                     Target::State(state.clone(), value),
                 );
             }
+            Step::Bid { resource, .. } => push(
+                out,
+                "resource to bid",
+                Target::Item(SetupKind::Resource, resource.clone()),
+            ),
             Step::Later { when, .. } => {
                 if let Some(p) = &when.phase {
                     push(out, "later phase", Target::Phase(p.clone()));

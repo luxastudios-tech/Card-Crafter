@@ -66,6 +66,10 @@ pub struct CardInstance {
     /// Started the match in its owner's secondary deck.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_secondary: bool,
+    /// A card of a market that nobody has bought yet: it belongs to nobody
+    /// (`owner` and `controller` mean nothing).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub common: bool,
     /// What the card remembers, by name ("remember" steps). Kept when it
     /// leaves play, so "when this leaves play" can still use it, and
     /// cleared when it comes into play again.
@@ -96,6 +100,7 @@ impl CardInstance {
             replace_pick: None,
             left_play: false,
             from_secondary: false,
+            common: false,
             memory: BTreeMap::new(),
         }
     }
@@ -425,6 +430,10 @@ pub struct StackEntry {
     /// Steps done later: numbers the ability that scheduled them had made.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub results: BTreeMap<String, i64>,
+    /// Answers in `decisions` that only the player who gave them knows: the
+    /// player, and how many answers there were to pick from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, (usize, usize)>,
 }
 
 /// With responses on: the player who may respond now, and who has passed
@@ -466,6 +475,9 @@ pub struct PendingChoice {
     /// zone (searching a deck).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub see: bool,
+    /// The other players do not learn the answer yet (a secret bid).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -804,6 +816,11 @@ pub enum Command {
     Reveal {
         instance: InstanceId,
     },
+    /// Buy a card that is for sale in a market.
+    #[serde(rename_all = "camelCase")]
+    Buy {
+        instance: InstanceId,
+    },
     /// Answer the pending choice with indexes into its options.
     #[serde(rename_all = "camelCase")]
     Choose {
@@ -1058,6 +1075,16 @@ pub enum Event {
         card_id: Option<String>,
         keyword: String,
         gained: bool,
+    },
+    /// A player bought a card from a market.
+    #[serde(rename_all = "camelCase")]
+    CardBought {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        player: usize,
+        market: String,
+        resource: String,
+        amount: i64,
     },
     /// A card was tapped or untapped, or turned face down or up.
     #[serde(rename_all = "camelCase")]

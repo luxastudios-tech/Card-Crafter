@@ -99,7 +99,10 @@ fn states_change_and_their_abilities_work_for_everyone() {
     let view = g.view(Viewer::Player(1)).unwrap();
     assert_eq!(view.states[0].text, "Rain");
     assert_eq!(view.states[0].color.as_deref(), Some("#3366ff"));
-    assert_eq!(view.states[0].description, "Hits everyone.\nEveryone is wet.");
+    assert_eq!(
+        view.states[0].description,
+        "Hits everyone.\nEveryone is wet."
+    );
     assert_eq!(view.states[1].text, "1");
     assert!(view.log.iter().any(|l| l.text == "Weather is now Rain."));
 
@@ -129,11 +132,23 @@ fn states_change_and_their_abilities_work_for_everyone() {
     for _ in 0..5 {
         activate(&mut g, 0, a, "any");
     }
-    g.apply(0, Command::SetState { state: "threat".into(), value: -4 })
-        .unwrap();
+    g.apply(
+        0,
+        Command::SetState {
+            state: "threat".into(),
+            value: -4,
+        },
+    )
+    .unwrap();
     assert_eq!(at(&g, "threat"), 0);
     assert!(g
-        .apply(0, Command::SetState { state: "nope".into(), value: 1 })
+        .apply(
+            0,
+            Command::SetState {
+                state: "nope".into(),
+                value: 1
+            }
+        )
         .is_err());
     check_replay(&g);
 }
@@ -170,7 +185,10 @@ fn games_without_states_do_not_change() {
     let g = w.game(&[(&c, 3)], &[(&c, 3)]);
     let rules = serde_json::to_value(&g.def().rules).unwrap();
     assert!(rules.get("states").is_none());
-    assert!(serde_json::to_value(g.state()).unwrap().get("states").is_none());
+    assert!(serde_json::to_value(g.state())
+        .unwrap()
+        .get("states")
+        .is_none());
     let view = serde_json::to_value(g.view(Viewer::Player(0)).unwrap()).unwrap();
     assert!(view.get("states").is_none());
 }
@@ -204,16 +222,22 @@ fn states_are_checked_and_protected() {
             "pick a trigger",
         ),
         (
-            ability(json!({"id": "x", "trigger": {"event": "played"}, "steps": [counts("a", json!(1))]})),
+            ability(
+                json!({"id": "x", "trigger": {"event": "played"}, "steps": [counts("a", json!(1))]}),
+            ),
             "about any card",
         ),
         (
-            ability(json!({"id": "x", "trigger": {"event": "turnStarts"}, "steps": [counts("a", json!(1))]})),
+            ability(
+                json!({"id": "x", "trigger": {"event": "turnStarts"}, "steps": [counts("a", json!(1))]}),
+            ),
             "not a card",
         ),
         (
-            ability(json!({"id": "x", "trigger": {"event": "turnStarts"}, "steps": [
-                {"do": "setState", "state": "gone", "change": {"kind": "next"}}]})),
+            ability(
+                json!({"id": "x", "trigger": {"event": "turnStarts"}, "steps": [
+                {"do": "setState", "state": "gone", "change": {"kind": "next"}}]}),
+            ),
             "gone",
         ),
     ] {

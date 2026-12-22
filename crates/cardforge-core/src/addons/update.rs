@@ -1570,9 +1570,7 @@ fn update_tx(
         .into_iter()
         .filter(|r| {
             touched.contains(&r.from.source_id)
-                || (rules_written
-                    && (r.from.source_kind == "rules"
-                        || r.target.in_rules()))
+                || (rules_written && (r.from.source_kind == "rules" || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {
@@ -2113,10 +2111,9 @@ fn remove_attempt(
                 report.kept.push("the game rules: you changed them".into());
             } else {
                 let state = State::load(tx)?;
-                let needed = refs::collect(&state).into_iter().any(|r| {
-                    r.from.source_kind != "rules"
-                        && r.target.in_rules()
-                });
+                let needed = refs::collect(&state)
+                    .into_iter()
+                    .any(|r| r.from.source_kind != "rules" && r.target.in_rules());
                 if needed {
                     report.kept.push(
                         "the game rules: items you kept still use their zones or phases".into(),

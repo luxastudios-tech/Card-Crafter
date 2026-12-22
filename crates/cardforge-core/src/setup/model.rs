@@ -747,6 +747,9 @@ pub struct GameRules {
     /// Match-wide states, such as the weather or a threat level.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<MatchStateDef>,
+    /// Rows of cards for sale that refill from a common deck.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markets: Vec<super::markets::MarketDef>,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1965,6 +1968,7 @@ impl Default for GameRules {
             tokens_vanish: false,
             shared_abilities: vec![],
             states: vec![],
+            markets: vec![],
         }
     }
 }

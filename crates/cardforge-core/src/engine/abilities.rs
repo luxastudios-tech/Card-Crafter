@@ -12,9 +12,9 @@
 use super::conditions::{matches_memory, Ctx, Eval};
 use super::effects::Exec;
 use super::payment::PayInput;
+use super::states::is_stand_in;
 use super::types::*;
 use super::values::{self, HeldAbility};
-use super::states::is_stand_in;
 use super::{rng, Runner};
 use crate::setup::model::*;
 use std::collections::BTreeMap;
@@ -40,6 +40,7 @@ fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
             // Steps done later ask when they are done.
             Step::Later { .. } => return false,
             Step::Remember { what, .. } => (what.is_picked(), true),
+            Step::Bid { .. } | Step::Vote { .. } => (true, true),
             _ => (false, true),
         };
         asks || s
@@ -128,6 +129,7 @@ impl Runner<'_> {
             self.expire_while_source();
             self.sync_control();
             self.state_checks();
+            self.refill_markets();
             self.collect_triggers();
             self.remove_vanished_tokens();
             self.win_conditions();
@@ -215,6 +217,8 @@ impl Runner<'_> {
             return false;
         };
         let who = match f.who {
+            // It belongs to nobody yet.
+            SourceWho::Mine | SourceWho::Opponents if x.common => false,
             // For a state, "you" is the player the event is about.
             _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
@@ -378,6 +382,18 @@ impl Runner<'_> {
                     && self.source_matches(holder, source, *i)
                 {
                     about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
+                Trigger::Bought { source },
+                Event::CardBought {
+                    instance: Some(i),
+                    player,
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), Some(*player)));
                 }
             }
             (
@@ -706,6 +722,7 @@ impl Runner<'_> {
                     responds_to: None,
                     answered: false,
                     results: BTreeMap::new(),
+                    secrets: BTreeMap::new(),
                 });
             }
         }
@@ -852,6 +869,7 @@ impl Runner<'_> {
                         key: spec.key.clone(),
                         labels: vec![],
                         see: spec.see,
+                        secret: false,
                     });
                     self.s.building = Some(e);
                     self.emit(Event::ChoiceRequested { player, prompt });
@@ -1058,6 +1076,7 @@ impl Runner<'_> {
             key,
             labels,
             see: false,
+            secret: false,
         });
         self.s.building = Some(e);
         self.emit(Event::ChoiceRequested { player, prompt });
@@ -1213,6 +1232,7 @@ impl Runner<'_> {
             key: super::ORDER_KEY.into(),
             labels,
             see: false,
+            secret: false,
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1267,11 +1287,16 @@ impl Runner<'_> {
             let keep = c.key == super::MULLIGAN_KEY
                 && self.s.mulligan.as_ref().is_some_and(|m| m.bottom_left == 0);
             // These options name cards the other players may not see.
-            let secret = c.key == super::MULLIGAN_KEY
+            let secret = c.secret
+                || c.key == super::MULLIGAN_KEY
                 || c.key
                     .strip_prefix(super::RESOLVE_PREFIX)
                     .is_some_and(|k| k.starts_with("order:"));
-            let i = if keep {
+            let no_bid = c
+                .key
+                .strip_prefix(super::RESOLVE_PREFIX)
+                .is_some_and(|k| k.starts_with(super::contests::BID_KEY));
+            let i = if keep || no_bid {
                 0
             } else if may {
                 1
@@ -1280,7 +1305,7 @@ impl Runner<'_> {
             };
             let what = if keep {
                 "kept their hand".to_string()
-            } else if may {
+            } else if may || no_bid {
                 "skipped it".to_string()
             } else if secret {
                 "a random choice was made".to_string()
@@ -1352,6 +1377,10 @@ impl Runner<'_> {
             if let Some(k) = c.key.strip_prefix(super::RESOLVE_PREFIX) {
                 if let Some(top) = self.s.stack.last_mut() {
                     top.decisions.insert(k.to_string(), *i);
+                    if c.secret {
+                        top.secrets
+                            .insert(k.to_string(), (c.player, c.labels.len()));
+                    }
                 }
                 return Ok(());
             }
@@ -1510,6 +1539,7 @@ impl Runner<'_> {
         self.last_excess = 0;
         self.results = e.results.clone();
         self.luck.clear();
+        self.revealed.clear();
         self.repeat_budget = super::steps::REPEAT_BUDGET;
         self.scheduling = schedules(&steps).then(|| e.clone());
         self.exec_steps(&steps, &ex);
@@ -1520,6 +1550,8 @@ impl Runner<'_> {
             self.events.truncate(events);
             let name = self.ability_name(&e);
             e.answered = true;
+            // Shown on the way here, so everybody knows them now.
+            e.secrets.retain(|k, _| !self.revealed.contains(k));
             self.s.stack.push(e);
             let mut prompt = format!("{name}: {}", p.prompt);
             if let Some(so_far) = self.luck_so_far() {
@@ -1534,6 +1566,7 @@ impl Runner<'_> {
                 key: format!("{}{}", super::RESOLVE_PREFIX, p.key),
                 labels: p.labels,
                 see: false,
+                secret: p.secret,
             });
             self.emit(Event::ChoiceRequested {
                 player: p.player,
@@ -1581,7 +1614,7 @@ impl Runner<'_> {
             .get(&id)
             .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?
             .clone();
-        if inst.controller != player {
+        if inst.controller != player || inst.common {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
         let held = values::usable_abilities(self.def, &inst)
@@ -1725,6 +1758,7 @@ impl Runner<'_> {
             responds_to: None,
             answered: false,
             results: BTreeMap::new(),
+            secrets: BTreeMap::new(),
         };
         for spec in &h.ability.targets {
             if spec.chooser != Chooser::All
@@ -1906,6 +1940,7 @@ impl Runner<'_> {
                 responds_to: None,
                 answered: false,
                 results: BTreeMap::new(),
+                secrets: BTreeMap::new(),
             };
             for spec in &h.ability.targets {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));

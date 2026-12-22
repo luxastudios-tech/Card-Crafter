@@ -558,7 +558,11 @@ export type Step =
   | { do: "repeat"; key?: string; times?: unknown; until?: Condition; checkFirst?: boolean; ask?: boolean; max?: number; steps: Step[] }
   | { do: "later"; when: LaterMoment; steps: Step[] }
   | { do: "remember"; key: string; what: RememberWhat }
-  | { do: "setState"; state: string; change: StateChange };
+  | { do: "setState"; state: string; change: StateChange }
+  /** The steps inside can name the winner (`key`) and the other bidders (`key_others`); {"$result": key} is the winning bid. */
+  | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
+  /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
+  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] };
 
 /** How a step changes a match-wide state. */
 export type StateChange = { kind: "value"; value: string } | { kind: "next" } | { kind: "random" } | { kind: "number"; value: unknown } | { kind: "add"; amount: unknown };
