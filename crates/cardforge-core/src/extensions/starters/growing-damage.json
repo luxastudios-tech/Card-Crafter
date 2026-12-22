@@ -1,0 +1,1 @@
+{"name": "Growing damage", "description": "Deals damage, plus one for each card in your hand.", "kind": "action", "parameters": [{"key": "amount", "type": "integer", "label": "Damage", "required": true, "default": 1, "min": 0, "max": 99}], "targeting": {"kind": "card", "count": {"min": 1, "max": 99}}, "permissions": ["game.read", "game.modify"]}

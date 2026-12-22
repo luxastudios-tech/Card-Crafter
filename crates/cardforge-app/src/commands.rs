@@ -400,7 +400,7 @@ pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<Proje
     backup::import_project(&archive, &dir, &ids)
 }
 
-fn registry(state: &AppState) -> Cmd<Registry> {
+pub(crate) fn registry(state: &AppState) -> Cmd<Registry> {
     let mut sources = vec![(EffectSource::Official, state.paths.official_effects.clone())];
     if let Some(p) = state.project().as_ref() {
         sources.push((EffectSource::Project, p.root().join("effects")));

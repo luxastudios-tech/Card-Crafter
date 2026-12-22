@@ -30,6 +30,7 @@ mod scripts;
 pub(crate) mod states;
 mod steps;
 pub mod talk;
+pub mod tryout;
 mod types;
 pub mod values;
 pub mod view;

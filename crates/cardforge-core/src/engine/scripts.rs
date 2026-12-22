@@ -82,9 +82,39 @@ impl Script {
 #[derive(Default)]
 pub(crate) struct LuaHost {
     cell: OnceCell<Result<Sandbox, String>>,
+    /// Set by test runs: keeps what the latest run logged and asked for,
+    /// also when it failed.
+    trace: Option<RefCell<Option<Rc<Session>>>>,
+}
+
+/// What a traced run did before it ended (or failed).
+#[derive(Debug, Default)]
+pub(crate) struct Trace {
+    pub logs: Vec<String>,
+    pub actions: Vec<QueuedAction>,
+    pub instructions: u64,
 }
 
 impl LuaHost {
+    pub(crate) fn traced() -> LuaHost {
+        LuaHost {
+            trace: Some(RefCell::default()),
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn trace(&self) -> Trace {
+        let Some(s) = self.trace.as_ref().and_then(|t| t.borrow_mut().take()) else {
+            return Trace::default();
+        };
+        let out = Trace {
+            logs: s.logs.borrow().clone(),
+            actions: s.actions.borrow().clone(),
+            instructions: self.get().map(|sb| sb.instructions_used()).unwrap_or(0),
+        };
+        out
+    }
+
     fn get(&self) -> Result<&Sandbox, String> {
         self.cell
             .get_or_init(|| Sandbox::new(Limits::deterministic()).map_err(|e| e.to_string()))
@@ -312,6 +342,9 @@ pub(crate) fn run(
         logs: RefCell::new(vec![]),
         rng: Cell::new(seed),
     });
+    if let Some(t) = &host.trace {
+        *t.borrow_mut() = Some(session.clone());
+    }
     let api = build_api(sb, session.clone(), can_read, can_modify)
         .map_err(|e| format!("could not prepare the script: {e}"))?;
     let chunk = format!("{}/{}", script.id, script.entry);
@@ -1120,7 +1153,7 @@ impl Runner<'_> {
     /// Apply what a successful script asked for: log lines, kept values and
     /// actions. A card a script names must be one it was given or one its
     /// controller can see; otherwise that action is skipped.
-    fn apply_outcome(&mut self, script: &Script, out: Outcome, ctx: &ScriptCtx) {
+    pub(crate) fn apply_outcome(&mut self, script: &Script, out: Outcome, ctx: &ScriptCtx) {
         for line in &out.logs {
             self.note(format!("{}: {line}", script.name));
         }

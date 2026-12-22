@@ -3380,7 +3380,6 @@ const SINGLE_OPTIONS: usize = 24;
 /// Answers worth trying for a choice: nothing (when allowed), each single
 /// option (spread over them when there are very many, such as the numbers of
 /// a bid), and the first options up to the most allowed.
-
 fn option_sets(c: &PendingChoice) -> Vec<Vec<usize>> {
     let n = if c.labels.is_empty() {
         c.options.len()

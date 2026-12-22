@@ -1,10 +1,20 @@
 //! Tauri commands for shared abilities and the other rules tools.
 
+use crate::commands::registry;
 use crate::state::AppState;
+use cardforge_core::engine::tryout::{self, ScriptProblem, ScriptTrial, TryScript};
+use cardforge_core::engine::{GameDef, Script};
+use cardforge_core::extensions::authoring::{self, EffectDraft, Places, SaveEffect};
+use cardforge_core::extensions::starters::{self, Starter};
+use cardforge_core::extensions::{EffectManifest, EffectSource};
+use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::linked::{self, SharedChange, SharedUse};
 use cardforge_core::setup::model::Ability;
+use cardforge_core::setup::refs::State as SetupState;
 use cardforge_core::CoreError;
+use serde_json::Value;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use tauri::State;
 
 type Cmd<T> = Result<T, CoreError>;
@@ -24,4 +34,100 @@ pub fn delete_shared_ability(state: State<'_, AppState>, id: String) -> Cmd<Shar
 #[tauri::command]
 pub fn shared_ability_uses(state: State<'_, AppState>) -> Cmd<HashMap<String, Vec<SharedUse>>> {
     state.with_project(|p| linked::uses(p))
+}
+
+// -------------------------------------------------------------- Lua editor
+
+fn places(state: &AppState) -> Places {
+    Places {
+        custom: state.config().custom_effects_directory.clone(),
+        project: state.project().as_ref().map(|p| p.root().join("effects")),
+    }
+}
+
+fn definition(state: &AppState) -> Cmd<GameDef> {
+    let reg = registry(state)?;
+    state.with_project(|p| {
+        let setup = SetupState::load(&p.db().conn())?;
+        GameDef::from_state(&setup)
+            .map(|d| d.with_scripts(&reg))
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    })
+}
+
+/// Effects to start from, with this project's fields and resources in them.
+#[tauri::command]
+pub fn effect_starters(state: State<'_, AppState>) -> Cmd<Vec<Starter>> {
+    Ok(starters::starters(definition(&state).ok().as_ref()))
+}
+
+#[tauri::command]
+pub fn open_effect(state: State<'_, AppState>, folder: PathBuf) -> Cmd<EffectDraft> {
+    let sandbox = Sandbox::new(Limits::default())?;
+    authoring::open(&places(&state), &registry(&state)?, &folder, &sandbox)
+}
+
+/// An earlier version's details and code. Changes nothing.
+#[tauri::command]
+pub fn read_earlier_effect(
+    state: State<'_, AppState>,
+    folder: PathBuf,
+    id: String,
+) -> Cmd<(Value, String)> {
+    authoring::read_earlier(&places(&state), &folder, &id)
+}
+
+/// Check unsaved work.
+#[tauri::command]
+pub fn check_effect(manifest: Value, code: String) -> Cmd<Vec<ScriptProblem>> {
+    let sandbox = Sandbox::new(Limits::default())?;
+    Ok(authoring::check(
+        &manifest,
+        &code,
+        EffectSource::Custom,
+        &sandbox,
+    ))
+}
+
+#[tauri::command]
+pub fn save_effect(state: State<'_, AppState>, effect: SaveEffect) -> Cmd<EffectDraft> {
+    let places = places(&state);
+    let in_project = effect.in_project
+        || effect
+            .folder
+            .as_ref()
+            .is_some_and(|f| f.parent().map(PathBuf::from) == places.project);
+    if in_project {
+        state.with_project(|p| {
+            if p.is_read_only() {
+                return Err(CoreError::Validation(
+                    "this project is open for reading only".into(),
+                ));
+            }
+            Ok(())
+        })?;
+    }
+    let sandbox = Sandbox::new(Limits::default())?;
+    let folder = authoring::save(&places, &registry(&state)?, &effect, &sandbox)?;
+    authoring::open(&places, &registry(&state)?, &folder, &sandbox)
+}
+
+/// Run unsaved work on a pretend board made from the project's cards.
+#[tauri::command]
+pub async fn try_effect(
+    state: State<'_, AppState>,
+    manifest: Value,
+    code: String,
+    ask: TryScript,
+) -> Cmd<ScriptTrial> {
+    let m: EffectManifest = serde_json::from_value(manifest)
+        .map_err(|e| CoreError::Validation(format!("details: {e}")))?;
+    let def = definition(&state)?;
+    // Up to ten runs of a slow script: off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        tryout::try_script(def, Script::from_manifest(&m, code), &ask)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    })
+    .await
+    .map_err(|e| CoreError::Other(e.to_string()))?
 }

@@ -3,6 +3,7 @@
 mod contests;
 mod library;
 mod linked;
+mod lua_editor;
 mod markets;
 mod states;
 mod steps;

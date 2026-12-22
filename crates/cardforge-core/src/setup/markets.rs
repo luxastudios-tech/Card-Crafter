@@ -82,21 +82,16 @@ impl Place {
 }
 
 /// What a card for sale costs.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Price {
     /// The cost printed on the card, in the market's resource.
+    #[default]
     Cost,
     /// One of the card's numbers. Cards without it cost nothing.
     Field { field: String },
     /// The same for every card.
     Fixed { amount: i64 },
-}
-
-impl Default for Price {
-    fn default() -> Self {
-        Price::Cost
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
