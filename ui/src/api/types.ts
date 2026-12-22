@@ -5,7 +5,7 @@ export interface CoreError {
   message: string;
 }
 
-export type Theme = "system" | "light" | "dark";
+export type Theme = "system" | "light" | "dark" | "homebrew";
 
 export interface RecentProject {
   id: string;

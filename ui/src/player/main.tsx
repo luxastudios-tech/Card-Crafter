@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "../api/client";
+import "../fonts";
 import "../styles.css";
 import { PlayerApp } from "./PlayerApp";
 

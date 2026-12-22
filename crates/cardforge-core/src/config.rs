@@ -48,6 +48,8 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    /// Earthy plant colours: sage paper, forest green and wheat gold.
+    Homebrew,
 }
 
 /// Where the user is with the getting started guide.
