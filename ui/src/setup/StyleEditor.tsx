@@ -16,7 +16,7 @@ export function StyleEditor({ snap, assets, onSaved, disabled }: { snap: SetupSn
   const [colors, setColors] = useState(saved?.colors ?? []);
   const [fonts, setFonts] = useState(saved?.fonts ?? []);
   const [link, setLink] = useState(true);
-  const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const files = assets.filter((a) => a.mime.startsWith("font/"));
   const look = useMemo(() => [snap.templates.map((t) => t.data), snap.rules.table, snap.rules.frontEnd], [snap]);
   const used = useMemo(() => styleUses(look), [look]);
@@ -46,9 +46,8 @@ export function StyleEditor({ snap, assets, onSaved, disabled }: { snap: SetupSn
       if (frontEnd) rules.frontEnd = frontEnd;
       await api.saveRules(rules);
       await onSaved();
-      setStatus({ kind: "success", text: "Style saved. Everything that uses it has changed." });
     } catch (e) {
-      setStatus({ kind: "error", text: errorMessage(e) });
+      setStatus(errorMessage(e));
     }
   }
 
@@ -59,8 +58,8 @@ export function StyleEditor({ snap, assets, onSaved, disabled }: { snap: SetupSn
         Name your game&apos;s colors and fonts once. The template designer, the table designer and the front end offer them next to every color and font, and whatever uses one changes with it.
       </p>
       {status && (
-        <Notice kind={status.kind} onDismiss={() => setStatus(null)}>
-          {status.text}
+        <Notice kind="error" onDismiss={() => setStatus(null)}>
+          {status}
         </Notice>
       )}
       <h3>Colors</h3>

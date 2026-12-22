@@ -222,7 +222,10 @@ describe("Homebrew card looks and printing", () => {
     await (await $("button=Style")).click();
     await (await $("button=Add a color")).click();
     const color = await $('ul[aria-label="Style colors"] input[aria-label="Color 1 color"]');
-    await color.setValue("#2e8b57");
+    await color.click();
+    await browser.keys(["Control", "a"]);
+    await browser.keys("#2e8b57");
+    assert.equal(await color.getValue(), "#2e8b57");
     await snap("looks-style");
     await (await $("button=Save style")).click();
     await (await $("div*=Style saved")).waitForDisplayed();
@@ -264,7 +267,7 @@ describe("Homebrew card looks and printing", () => {
     await (await $("button=Import artwork…")).click();
     let d = await $('[role="dialog"][aria-label="Import artwork"]');
     await (await d.$("button=Choose folder…")).click();
-    await (await d.$("span=holiday.png")).waitForDisplayed();
+    await (await d.$('//span[text()="holiday.png"]')).waitForDisplayed();
     await browser.waitUntil(async () => (await d.$$("li .credits-thumb img")).length >= 3, { timeoutMsg: "the pictures' previews" });
     await snap("looks-artwork");
     await (await d.$("button=Apply to 2 cards")).click();
@@ -282,6 +285,7 @@ describe("Homebrew card looks and printing", () => {
     await turn.waitForEnabled();
     await turn.click();
     await (await d.$("select")).selectByVisibleText("Square");
+    await browser.waitUntil(async () => (await (await d.$("select")).getValue()) === "square", { timeoutMsg: "the square shape" });
     await snap("looks-touch-up");
     await (await d.$("button=Save")).click();
     await (await $("li*=1 card uses it now")).waitForDisplayed({ timeout: 30000 });
@@ -293,8 +297,12 @@ describe("Homebrew card looks and printing", () => {
     await heading("Cards");
     await answerFolder(out);
     await (await $("button=Export…")).click();
+    // A click sent while the window is still being laid out misses the button.
+    await (await $('[role="dialog"][aria-label="Export cards"]')).waitForDisplayed();
+    await browser.pause(500);
     await (await $("button=save a card gallery")).click();
     d = await $('[role="dialog"][aria-label="Card gallery"]');
+    await d.waitForDisplayed();
     await browser.waitUntil(async () => /^\d+ cards/.test(await (await d.$('[aria-label="Gallery summary"]')).getText()), { timeoutMsg: "the cards" });
     await snap("looks-gallery");
     await (await d.$("button=Save gallery…")).click();

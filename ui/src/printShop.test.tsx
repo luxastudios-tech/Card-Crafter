@@ -5,7 +5,7 @@ import type { Card } from "./api/types";
 import { PrintSheetDialog } from "./components/PrintSheetDialog";
 import { fromDataUrl, toBase64, writePdf } from "./render/pdf";
 import { deckPrintList } from "./render/printSheet";
-import { backFor, behind, cutMarks, DEFAULT_SHOP, layoutShop, sheetPages, type ShopOptions } from "./render/printShop";
+import { backFor, behind, cutMarks, DEFAULT_SHOP, layoutShop, sheetPages, squareCorners, type ShopOptions } from "./render/printShop";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 
 const snap = demoSnapshot();
@@ -86,6 +86,31 @@ describe("the PDF writer", () => {
   it("turns bytes to base64 and back", () => {
     const b = Uint8Array.from({ length: 100_001 }, (_, i) => i % 256);
     expect(fromDataUrl(`data:x;base64,${toBase64(b)}`)).toEqual(b);
+  });
+});
+
+describe("corners a rounded frame leaves see-through", () => {
+  const picture = (see: (x: number, y: number) => boolean) => {
+    const data = new Uint8ClampedArray(12 * 12 * 4);
+    for (let i = 0; i < 144; i++) data.set(see(i % 12, Math.floor(i / 12)) ? [0, 0, 0, 0] : [10, i, 30, 255], i * 4);
+    return { data, width: 12, height: 12 };
+  };
+  const at = (p: { data: Uint8ClampedArray }, x: number, y: number) => [...p.data.slice((y * 12 + x) * 4, (y * 12 + x) * 4 + 4)];
+
+  it("continues the frame into all four", () => {
+    const p = picture((x, y) => Math.min(x, 11 - x) + Math.min(y, 11 - y) < 2);
+    expect(squareCorners(p)).toBe(true);
+    expect(at(p, 0, 0)).toEqual([10, 2, 30, 255]);
+    expect(at(p, 11, 0)).toEqual([10, 9, 30, 255]);
+    expect(at(p, 0, 11)).toEqual([10, 134, 30, 255]);
+    expect(at(p, 11, 11)).toEqual([10, 141, 30, 255]);
+    expect([...p.data].filter((_, i) => i % 4 === 3).every((a) => a === 255)).toBe(true);
+  });
+
+  it("leaves a card with a see-through margin alone", () => {
+    const p = picture((x) => x === 0 || x === 11);
+    expect(squareCorners(p)).toBe(false);
+    expect(at(p, 0, 0)[3]).toBe(0);
   });
 });
 

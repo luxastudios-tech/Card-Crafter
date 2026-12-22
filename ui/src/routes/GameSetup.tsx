@@ -411,7 +411,18 @@ export function GameSetup() {
 
       {!snap && !error && <p className="muted">Loading…</p>}
       {snap && tab === "tags" && <TagsEditor key={version} snap={snap} onSaved={reload} disabled={readOnly} />}
-      {snap && tab === "style" && <StyleEditor key={version} snap={snap} assets={assets} onSaved={reload} disabled={readOnly} />}
+      {snap && tab === "style" && (
+        <StyleEditor
+          key={version}
+          snap={snap}
+          assets={assets}
+          onSaved={async () => {
+            await reload();
+            setNotice("Style saved. Everything that uses it has changed.");
+          }}
+          disabled={readOnly}
+        />
+      )}
       {snap && tab === "rules" && (
         <section className="panel" role="tabpanel" aria-label="Rules">
           <RulesEditor key={version} snap={snap} assets={assets} onSaved={reload} disabled={readOnly} />

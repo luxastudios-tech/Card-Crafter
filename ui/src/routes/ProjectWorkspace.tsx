@@ -293,7 +293,7 @@ function AssetsPanel() {
               {!readOnly && (
                 <div className="row">
                   {a.mime.startsWith("image/") && (
-                    <button className="link" aria-label={`Touch up ${a.originalFilename}`} onClick={() => setEditing(a)}>
+                    <button className="link nowrap" aria-label={`Touch up ${a.originalFilename}`} onClick={() => setEditing(a)}>
                       Touch up…
                     </button>
                   )}

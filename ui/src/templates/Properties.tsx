@@ -246,7 +246,11 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
       <label className="prop-num">
         Curve
         <span className="row">
-          <input type="range" aria-label="Curve" min={-180} max={180} step={5} value={f.curve ?? 0} disabled={disabled} onChange={(e) => font({ curve: Number(e.target.value) || undefined })} />
+          <input type="range" aria-label="Curve" min={-180} max={180} step={5} value={f.curve ?? 0} disabled={disabled} onChange={(e) => {
+              const curve = Number(e.target.value) || undefined;
+              // A curve is usually wanted around the middle; it can be aligned otherwise afterwards.
+              font({ curve, ...(curve && !f.curve && f.align === "start" ? { align: "center" as const } : {}) });
+            }} />
           <span className="small">{f.curve ? `${Math.abs(f.curve)}° ${f.curve > 0 ? "up" : "down"}` : "Straight"}</span>
         </span>
       </label>

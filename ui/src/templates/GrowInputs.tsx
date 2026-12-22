@@ -4,9 +4,9 @@ import type { Component, Grow, GrowHow, TemplateData } from "../api/types";
 import { Check } from "../setup/controls";
 
 const HOW: { how: GrowHow; label: string }[] = [
-  { how: "move", label: "Moves out of the way" },
-  { how: "shrink", label: "Gives up the room" },
-  { how: "stretch", label: "Stretches with it" },
+  { how: "move", label: "Moves away" },
+  { how: "shrink", label: "Gets smaller" },
+  { how: "stretch", label: "Stretches" },
 ];
 
 const overlap = (a: Component, b: Component) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);

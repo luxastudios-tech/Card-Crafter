@@ -145,6 +145,36 @@ export function backFor(p: PrintCard, snap: SetupSnapshot): { key: string; side:
 }
 
 /**
+ * Fill the see-through corners a rounded frame leaves on a card: every row
+ * continues the color where the frame begins. A card whose edge is see-through
+ * on purpose, so that the frame never reaches it, stays as it is.
+ */
+export function squareCorners(d: { data: Uint8ClampedArray; width: number; height: number }): boolean {
+  const { data, width, height } = d;
+  const reachX = Math.floor(width / 4);
+  const reachY = Math.floor(height / 4);
+  const solid = (x: number, y: number) => data[(y * width + x) * 4 + 3] >= 250;
+  let changed = false;
+  for (const right of [false, true])
+    for (const bottom of [false, true]) {
+      const col = (n: number) => (right ? width - 1 - n : n);
+      const row = (n: number) => (bottom ? height - 1 - n : n);
+      let rows = 0;
+      while (rows < reachY && !solid(col(0), row(rows))) rows++;
+      if (rows === reachY) continue;
+      for (let y = 0; y < rows; y++) {
+        let x = 0;
+        while (x < reachX && !solid(col(x), row(y))) x++;
+        if (x === reachX) continue;
+        const from = (row(y) * width + col(x)) * 4;
+        for (let i = 0; i < x; i++) data.copyWithin((row(y) * width + col(i)) * 4, from, from + 4);
+        changed = true;
+      }
+    }
+  return changed;
+}
+
+/**
  * Draw a card with square corners and continue it past its edges: the bleed
  * mirrors the outermost part of the card, so a cut that is slightly off
  * never shows paper.
@@ -154,16 +184,19 @@ async function drawWithBleed(svg: string, width: number, height: number, bleedPx
   const card = document.createElement("canvas");
   card.width = Math.round(width * scale);
   card.height = Math.round(height * scale);
-  const g0 = card.getContext("2d");
+  const g0 = card.getContext("2d", { willReadFrequently: true });
   const out = document.createElement("canvas");
   const b = Math.min(Math.round(bleedPx * scale), card.width, card.height);
   out.width = card.width + b * 2;
   out.height = card.height + b * 2;
   const g = out.getContext("2d");
   if (!g0 || !g) throw new Error("this system cannot draw images (no canvas)");
+  g0.drawImage(img, 0, 0, card.width, card.height);
+  const pixels = g0.getImageData(0, 0, card.width, card.height);
+  if (squareCorners(pixels)) g0.putImageData(pixels, 0, 0);
+  g0.globalCompositeOperation = "destination-over";
   g0.fillStyle = "#ffffff";
   g0.fillRect(0, 0, card.width, card.height);
-  g0.drawImage(img, 0, 0, card.width, card.height);
   // Mirrored copies around the card; only their edges fall on the canvas.
   for (const ix of b ? [-1, 0, 1] : [0])
     for (const iy of b ? [-1, 0, 1] : [0]) {
