@@ -97,3 +97,18 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .history-faces { display: flex; flex-wrap: wrap; gap: 16px; }
 .history-faces figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .card-history td { overflow-wrap: anywhere; }
+
+/* Status board */
+.card-board { display: flex; gap: 12px; overflow-x: auto; align-items: stretch; padding-bottom: 6px; }
+.card-board.dragging { cursor: grabbing; user-select: none; }
+.board-column { flex: 1 1 0; min-width: 200px; max-width: 340px; background: var(--accent-faint); border: 2px solid transparent; border-radius: var(--radius); padding: 8px; min-height: 240px; }
+.board-column.over { border-color: var(--accent); background: var(--accent-soft); }
+.board-column h3 { margin: 0 0 8px; }
+.board-column ul { display: flex; flex-direction: column; gap: 6px; max-height: 65vh; overflow-y: auto; }
+.board-card { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid; border-radius: var(--radius-small); padding: 6px 8px; cursor: grab; touch-action: none; }
+.board-card.selected { background: var(--accent-soft); }
+.board-card.moving { opacity: 0.4; }
+.board-card .row { align-items: center; gap: 6px; }
+.board-card select { max-width: 104px; padding: 1px 4px; font-size: 12px; }
+.board-name { text-align: left; overflow-wrap: anywhere; user-select: none; }
+.board-ghost { position: fixed; z-index: 40; pointer-events: none; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius-small); padding: 4px 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }

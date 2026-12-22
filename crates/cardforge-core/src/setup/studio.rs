@@ -35,6 +35,9 @@ pub struct Todo {
 pub struct CardNotes {
     pub text: String,
     pub todos: Vec<Todo>,
+    /// The card's column on the status board; none: not on it yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
     /// Anything a newer version keeps here; carried along untouched.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -44,8 +47,12 @@ impl CardNotes {
     pub fn open_todos(&self) -> usize {
         self.todos.iter().filter(|t| !t.done).count()
     }
+    /// Whether something is written down (a status alone is not a note).
+    pub fn written(&self) -> bool {
+        !self.text.is_empty() || !self.todos.is_empty()
+    }
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.todos.is_empty()
+        !self.written() && self.status.is_none()
     }
 }
 
@@ -99,15 +106,114 @@ pub fn save_notes(project: &Project, card_id: &str, notes: CardNotes) -> CoreRes
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         n.other = old.other;
-        let data = (!n.is_empty() || !n.other.is_empty())
-            .then(|| serde_json::to_string(&n).unwrap_or_default());
-        tx.execute(
-            "UPDATE cards SET studio = ?2 WHERE id = ?1",
-            params![card_id, data],
-        )?;
-        Ok(())
+        // The board moves cards, not their notes.
+        n.status = old.status;
+        write_notes(tx, card_id, &n)
     })?;
     Ok(n)
+}
+
+fn write_notes(conn: &Connection, card_id: &str, n: &CardNotes) -> CoreResult<()> {
+    let data = (!n.is_empty() || !n.other.is_empty())
+        .then(|| serde_json::to_string(n).unwrap_or_default());
+    conn.execute(
+        "UPDATE cards SET studio = ?2 WHERE id = ?1",
+        params![card_id, data],
+    )?;
+    Ok(())
+}
+
+// ------------------------------------------------------------ status board
+
+const BOARD_KEY: &str = "card_board";
+const MAX_COLUMNS: usize = 20;
+const MAX_COLUMN_NAME: usize = 40;
+
+/// A column of the status board: a step cards go through while they are made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardColumn {
+    pub id: String,
+    pub name: String,
+}
+
+/// The board's columns; the usual steps until the creator changes them.
+pub fn board(db: &Database) -> CoreResult<Vec<BoardColumn>> {
+    Ok(document(db, BOARD_KEY)?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(|| {
+            [
+                ("idea", "Idea"),
+                ("needs_art", "Needs art"),
+                ("testing", "Testing"),
+                ("done", "Done"),
+            ]
+            .map(|(id, name)| BoardColumn {
+                id: id.into(),
+                name: name.into(),
+            })
+            .to_vec()
+        }))
+}
+
+/// Replace the board's columns. Cards of a removed column have no status.
+pub fn save_board(project: &Project, columns: &[BoardColumn]) -> CoreResult<Vec<BoardColumn>> {
+    let bad = |m: String| Err(CoreError::Validation(m));
+    let columns: Vec<BoardColumn> = columns
+        .iter()
+        .map(|c| BoardColumn {
+            id: c.id.clone(),
+            name: c.name.trim().to_string(),
+        })
+        .collect();
+    if columns.is_empty() || columns.len() > MAX_COLUMNS {
+        return bad(format!("a board has 1 to {MAX_COLUMNS} columns"));
+    }
+    let (mut ids, mut names) = (HashSet::new(), HashSet::new());
+    for c in &columns {
+        if c.id.is_empty() || !ids.insert(c.id.as_str()) {
+            return bad("two columns can not be the same one".into());
+        }
+        if c.name.is_empty() || c.name.chars().count() > MAX_COLUMN_NAME {
+            return bad(format!(
+                "every column needs a name of at most {MAX_COLUMN_NAME} characters"
+            ));
+        }
+        if !names.insert(c.name.to_lowercase()) {
+            return bad(format!("two columns are called \"{}\"", c.name));
+        }
+    }
+    project.db().with_transaction(|tx| {
+        for (id, mut n) in all_notes(tx)? {
+            if n.status.as_deref().is_some_and(|s| !ids.contains(s)) {
+                n.status = None;
+                write_notes(tx, &id, &n)?;
+            }
+        }
+        write_document(tx, BOARD_KEY, &serde_json::json!(columns))
+    })?;
+    Ok(columns)
+}
+
+/// Move cards to a column of the board, or off it (`None`). Like notes, this
+/// is not a change to the cards themselves.
+pub fn set_status(project: &Project, ids: &[String], column: Option<&str>) -> CoreResult<()> {
+    if let Some(c) = column {
+        if !board(project.db())?.iter().any(|x| x.id == c) {
+            return Err(CoreError::NotFound("that column of the board".into()));
+        }
+    }
+    project.db().with_transaction(|tx| {
+        let mut notes = all_notes(tx)?;
+        for id in ids {
+            let mut n = notes.remove(id).unwrap_or_default();
+            if n.status.as_deref() != column {
+                n.status = column.map(str::to_string);
+                write_notes(tx, id, &n)?;
+            }
+        }
+        Ok(())
+    })
 }
 
 // --------------------------------------------------------------- documents
@@ -128,6 +234,12 @@ pub fn document(db: &Database, key: &str) -> CoreResult<Option<Value>> {
 }
 
 pub fn save_document(project: &Project, key: &str, data: &Value) -> CoreResult<()> {
+    project
+        .db()
+        .with_transaction(|tx| write_document(tx, key, data))
+}
+
+fn write_document(conn: &Connection, key: &str, data: &Value) -> CoreResult<()> {
     if !super::is_slug(key) {
         return Err(CoreError::Validation(format!(
             "\"{key}\" is not a document name"
@@ -137,14 +249,12 @@ pub fn save_document(project: &Project, key: &str, data: &Value) -> CoreResult<(
     if text.len() > MAX_DOCUMENT {
         return Err(CoreError::Validation("this is too large to save".into()));
     }
-    project.db().with_transaction(|tx| {
-        tx.execute(
-            "INSERT INTO studio_documents(key, data, updated_at) VALUES (?1, ?2, ?3)
-             ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-            params![key, text, now_iso()],
-        )?;
-        Ok(())
-    })
+    conn.execute(
+        "INSERT INTO studio_documents(key, data, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+        params![key, text, now_iso()],
+    )?;
+    Ok(())
 }
 
 // --------------------------------------------------------------- where used

@@ -128,6 +128,8 @@ pub struct CardQuery {
     pub has_notes: bool,
     /// Only cards with a to-do that is not done.
     pub open_todos: bool,
+    /// Only cards in this column of the status board; empty: cards in none.
+    pub status: Option<String>,
     pub offset: usize,
     pub limit: Option<usize>,
 }
@@ -459,12 +461,15 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
                 && q.generated_batch.as_ref().is_none_or(|b| &n.batch_id == b)
         });
     }
-    if q.has_notes || q.open_todos {
+    if q.has_notes || q.open_todos || q.status.is_some() {
         let notes = super::studio::all_notes(&conn)?;
         cards.retain(|c| {
-            notes
-                .get(&c.id)
-                .is_some_and(|n| !q.open_todos || n.open_todos() > 0)
+            let n = notes.get(&c.id);
+            (!q.has_notes || n.is_some_and(|n| n.written()))
+                && (!q.open_todos || n.is_some_and(|n| n.open_todos() > 0))
+                && q.status
+                    .as_ref()
+                    .is_none_or(|s| s.as_str() == n.and_then(|n| n.status.as_deref()).unwrap_or(""))
         });
     }
 

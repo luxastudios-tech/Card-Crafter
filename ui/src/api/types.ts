@@ -1411,6 +1411,8 @@ export interface CardQuery {
   hasNotes?: boolean;
   /** Only cards with a to-do that is not done. */
   openTodos?: boolean;
+  /** Only cards in this column of the status board; "" for cards in none. */
+  status?: string;
   offset?: number;
   limit?: number;
 }

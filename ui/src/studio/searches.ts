@@ -18,6 +18,8 @@ export type CardFilters = {
   needsAbility: boolean;
   /** "" (any), "notes" or "todos". */
   notes: string;
+  /** "" (any), "-" (cards without a status) or a column of the status board. */
+  status: string;
   /** Every one has to hold. */
   fields: FieldCondition[];
   sortBy: string;
@@ -33,6 +35,7 @@ export const NO_FILTERS: CardFilters = {
   keywordId: "",
   needsAbility: false,
   notes: "",
+  status: "",
   fields: [],
   sortBy: "name",
   descending: false,
@@ -53,7 +56,7 @@ export const needsValue = (op: FilterOp) => op !== "isEmpty" && op !== "notEmpty
 const complete = (c: FieldCondition) => !!c.field && (!needsValue(c.op) || !!c.value.trim());
 
 export function filtersActive(f: CardFilters): boolean {
-  return !!(f.search.trim() || f.typeId || f.elementId || f.rarityId || f.setId || f.keywordId || f.needsAbility || f.notes || f.fields.some(complete));
+  return !!(f.search.trim() || f.typeId || f.elementId || f.rarityId || f.setId || f.keywordId || f.needsAbility || f.notes || f.status || f.fields.some(complete));
 }
 
 export const sameFilters = (a: CardFilters, b: CardFilters) => (Object.keys(NO_FILTERS) as (keyof CardFilters)[]).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
@@ -70,6 +73,7 @@ export function queryFor(f: CardFilters): CardQuery {
   if (f.needsAbility) q.needsAbility = true;
   if (f.notes === "notes") q.hasNotes = true;
   if (f.notes === "todos") q.openTodos = true;
+  if (f.status) q.status = f.status === "-" ? "" : f.status;
   const fields = f.fields.filter(complete);
   if (fields.length) {
     q.fieldFilters = fields.map((c) => {

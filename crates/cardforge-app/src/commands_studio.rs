@@ -8,7 +8,7 @@ use cardforge_core::setup::history::{self, CardState};
 use cardforge_core::setup::model::Card;
 use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
 use cardforge_core::setup::studio::{
-    self, CardNotes, ChangeRef, FindReplace, FindReplaceReport, UsePlace,
+    self, BoardColumn, CardNotes, ChangeRef, FindReplace, FindReplaceReport, UsePlace,
 };
 use cardforge_core::CoreError;
 use serde_json::Value;
@@ -122,4 +122,26 @@ pub fn note_card_state(
 #[tauri::command]
 pub fn restore_card_state(state: State<'_, AppState>, id: String, entry: i64) -> Cmd<Card> {
     state.with_project(|p| history::restore(p, &id, entry))
+}
+
+#[tauri::command]
+pub fn card_board(state: State<'_, AppState>) -> Cmd<Vec<BoardColumn>> {
+    state.with_project(|p| studio::board(p.db()))
+}
+
+#[tauri::command]
+pub fn save_card_board(
+    state: State<'_, AppState>,
+    columns: Vec<BoardColumn>,
+) -> Cmd<Vec<BoardColumn>> {
+    state.with_project(|p| studio::save_board(p, &columns))
+}
+
+#[tauri::command]
+pub fn set_card_status(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    status: Option<String>,
+) -> Cmd<()> {
+    state.with_project(|p| studio::set_status(p, &ids, status.as_deref()))
 }

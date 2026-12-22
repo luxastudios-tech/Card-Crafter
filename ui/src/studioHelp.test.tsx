@@ -8,7 +8,7 @@ import { effectLibrary } from "./test/effectLibrary";
 import { config, info, projectView } from "./test/fixtures";
 
 const mockApi = vi.hoisted(() => Object.fromEntries(["getAppInfo", "getConfig", "currentProject", "listAssets", "getSetup", "queryCards", "listCards", "listDecks", "getCard", "effectLibrary", "generatorBatches", "generatorCardNotes", "logFrontendError"].map((k) => [k, vi.fn()])));
-const mockStudio = vi.hoisted(() => Object.fromEntries(["cardNotes", "document", "whereUsed"].map((k) => [k, vi.fn()])));
+const mockStudio = vi.hoisted(() => Object.fromEntries(["cardNotes", "board", "document", "whereUsed"].map((k) => [k, vi.fn()])));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./studio/api", () => ({ studioApi: mockStudio }));
 
@@ -40,6 +40,7 @@ beforeEach(() => {
   mockApi.logFrontendError.mockResolvedValue(undefined);
   mockApi.queryCards.mockResolvedValue({ cards, total: cards.length });
   mockStudio.cardNotes.mockResolvedValue({});
+  mockStudio.board.mockResolvedValue([]);
   mockStudio.document.mockResolvedValue(null);
   mockStudio.whereUsed.mockResolvedValue([]);
 });

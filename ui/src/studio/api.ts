@@ -11,6 +11,13 @@ export interface Todo {
 export interface CardNotes {
   text: string;
   todos: Todo[];
+  /** The card's column on the status board. Moved with `setCardStatus`; saving notes leaves it alone. */
+  status?: string;
+}
+/** A step cards go through while they are made. */
+export interface BoardColumn {
+  id: string;
+  name: string;
 }
 
 export interface UsePlace {
@@ -96,6 +103,10 @@ export const studioApi = {
   findReplace: (query: FindReplaceQuery, only: ChangeRef[] | null, commit: boolean) => call<FindReplaceReport>("find_replace_cards", { query, only, commit }),
   readSheet: (file: string, sheet: number, headerRow: number | null) => call<SheetPreview>("read_card_sheet", { file, sheet, headerRow }),
   importSheet: (file: string, options: SheetImport, confirmed: boolean) => call<CardImportReport>("import_card_sheet", { file, options, confirmed }),
+  board: () => call<BoardColumn[]>("card_board"),
+  saveBoard: (columns: BoardColumn[]) => call<BoardColumn[]>("save_card_board", { columns }),
+  /** `null` takes the cards off the board. */
+  setCardStatus: (ids: string[], status: string | null) => call<void>("set_card_status", { ids, status }),
   /** Newest first; the card as it is now is not in the list. */
   cardHistory: (id: string) => call<CardState[]>("card_history", { id }),
   noteCardState: (id: string, entry: number, note: string) => call<void>("note_card_state", { id, entry, note }),
