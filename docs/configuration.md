@@ -31,7 +31,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
 | `customEffectsDirectory` | Global folder for user-installed effects |
 | `addonLibraryDirectory` | The addon library: `.cfaddon` files to install from, and where missing dependencies are looked up ([addons.md](addons.md)) |
 | `recentProjects` | Up to 15, newest first, de-duplicated by id |
-| `ui.theme` | `system`, `light` or `dark` |
+| `ui.theme` | `system`, `light`, `dark` or `homebrew` (earthy plant colors) |
 | `ui.guide` | The getting started guide: `status` is `new` (offered on Home), `active` (open), `skipped` or `finished`; `step` is the step it shows, from 0. Missing in older files, which then start at `new`. |
 | `ui.window` | Size and maximized state, restored on next launch |
 | `backups.onOpen` / `backups.keep` | Automatic backup on open, and how many to keep (1 to 1000) |
