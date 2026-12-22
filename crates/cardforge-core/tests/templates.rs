@@ -783,8 +783,16 @@ fn back_sides_are_pinned_and_updated_like_fronts() {
     );
     let scout = d.edit(&scout, |i| i.values = values);
     let back = cardforge_core::setup::back::of_values(&scout.values).unwrap();
-    assert_eq!(back.template_version, Some(1), "pinned to the latest version");
-    assert_eq!(d.info("Spell frame").card_count, before + 1, "counted with the fronts");
+    assert_eq!(
+        back.template_version,
+        Some(1),
+        "pinned to the latest version"
+    );
+    assert_eq!(
+        d.info("Spell frame").card_count,
+        before + 1,
+        "counted with the fronts"
+    );
 
     // A new version reaches the back side only when applied.
     let mut data = tpl.data.clone();
@@ -802,7 +810,11 @@ fn back_sides_are_pinned_and_updated_like_fronts() {
     let scout = d.card("Ember Scout");
     let back = cardforge_core::setup::back::of_values(&scout.values).unwrap();
     assert_eq!(back.template_version, Some(2));
-    assert_eq!(scout.template_version, Some(1), "the front stays where it was");
+    assert_eq!(
+        scout.template_version,
+        Some(1),
+        "the front stays where it was"
+    );
     // The template can't be deleted while the back side uses it.
     let other = d.item(SetupKind::Template, "Spell frame");
     assert!(setup::delete_item(&d.p, SetupKind::Template, &other.id, true).is_err());

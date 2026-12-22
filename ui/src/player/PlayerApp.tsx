@@ -11,14 +11,24 @@ import { PlayerPacks } from "./PlayerPacks";
 import { PlayerLimited } from "./PlayerLimited";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
+import { amount, pointsName } from "../packs/ShopSettings";
 
-/** What a finished match earned, in words (games that earn packs). */
+/** What a finished match earned, in words (games that earn pack points or have a shop). */
 async function rewardText(): Promise<string | null> {
   const r = await playerApi.matchReward();
   if (!r) return null;
-  const left = `You have ${r.packsToOpen} pack${r.packsToOpen === 1 ? "" : "s"} to open.`;
-  if (r.packs > 0) return `${r.won ? "Win" : "Good game"}: you earned ${r.packs} pack${r.packs === 1 ? "" : "s"}. ${left}`;
-  return `${r.note ?? "This match earned no packs."} ${left}`;
+  const s = await api.getSetup().catch(() => null);
+  const packs = s?.rules.packs;
+  const earning = !!packs?.earning?.enabled;
+  const plain = earning && !packs?.earning?.name?.trim() && (packs?.packs ?? []).every((p) => p.pointCost === undefined || p.pointCost === 1);
+  const pts = (n: number) => (plain ? `${n} pack${n === 1 ? "" : "s"}` : amount(n, pointsName(packs?.earning), packs?.earning?.icon));
+  const cur = packs?.shop?.currency;
+  const coins = (n: number) => (cur ? amount(n, cur.name, cur.icon) : String(n));
+  const got = [r.packs > 0 && pts(r.packs), (r.currency ?? 0) > 0 && coins(r.currency!)].filter(Boolean).join(" and ");
+  const have = [earning && (plain ? `${r.packsToOpen} pack${r.packsToOpen === 1 ? "" : "s"} to open` : pts(r.packsToOpen)), r.currencyTotal != null && coins(r.currencyTotal)].filter(Boolean).join(" and ");
+  const left = have ? ` You have ${have}.` : "";
+  if (got) return `${r.won ? "Win" : "Good game"}: you earned ${got}.${left}`;
+  return `${r.note ?? "This match earned nothing."}${left}`;
 }
 
 function Cover({ game }: { game: InstalledGame }) {

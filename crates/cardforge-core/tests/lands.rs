@@ -725,7 +725,10 @@ fn an_ability_offers_a_choice_of_listed_elements() {
     let c = fetch(&mut g, 0, &shard, "field");
     g.apply(0, activate(c, "shine")).unwrap();
     let choice = g.state().choice.clone().expect("asked for an element");
-    assert_eq!(choice.labels, vec!["Water".to_string(), "Colorless".to_string()]);
+    assert_eq!(
+        choice.labels,
+        vec!["Water".to_string(), "Colorless".to_string()]
+    );
     g.apply(0, Command::Choose { options: vec![1] }).unwrap();
     assert_eq!(pool(&g, 0, ANY_ELEMENT), 1);
 }

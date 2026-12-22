@@ -333,27 +333,47 @@ describe("game table match", () => {
     expect(mockApi.tableMatchCommand).not.toHaveBeenCalled();
   });
 
-  it("shows choices and the result in a pop-up in the middle when the rules ask for it", async () => {
-    const user = userEvent.setup();
+  it("shows a person's choice in the middle of the screen, with no way to put it aside", async () => {
     const choice = { player: 1, prompt: "Block with one of your untapped Units?", options: [{ type: "label" as const, index: 0, label: "Yes" }, { type: "label" as const, index: 1, label: "No" }], min: 1, max: 1 };
     mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
     go();
     const popup = await screen.findByRole("dialog", { name: "Choice" });
     expect(within(popup).getByText(/Block with one of your untapped Units/)).toBeInTheDocument();
+    expect(popup).toHaveClass("decision-overlay");
     expect(popup.closest(".table-panel")).toBeNull();
-    await user.click(within(popup).getByRole("button", { name: "Show in the side panel instead" }));
-    expect(screen.queryByRole("dialog", { name: "Choice" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Choice" }).closest(".table-panel")).not.toBeNull();
+    expect(within(popup).queryByRole("button", { name: "Show in the side panel instead" })).toBeNull();
+    expect(within(popup).getByRole("timer", { name: "Time left to decide" })).toHaveTextContent("5s");
   });
 
-  it("keeps choices in the side panel when pop-ups are off", async () => {
+  it("keeps choices in the middle when pop-ups are off", async () => {
     mockApi.getSetup.mockResolvedValue({ ...snap, rules: { ...snap.rules, table: { ...snap.rules.table, centerPopups: undefined } } });
     const choice = { player: 0, prompt: "Pick one", options: [{ type: "label" as const, index: 0, label: "Yes" }], min: 1, max: 1 };
     mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
     go();
     const region = await screen.findByRole("region", { name: "Choice" });
-    expect(region.closest(".table-panel")).not.toBeNull();
-    expect(screen.queryByRole("dialog", { name: "Choice" })).toBeNull();
+    expect(region.closest(".decision-overlay")).not.toBeNull();
+    expect(region.closest(".table-panel")).toBeNull();
+  });
+
+  it("answers for a player who runs out of time, and the timer can be switched off", async () => {
+    mockApi.getSetup.mockResolvedValue({ ...snap, rules: { ...snap.rules, turn: { ...snap.rules.turn, decisionSeconds: 1 } } });
+    const choice = { player: 0, prompt: "Pick one", options: [{ type: "label" as const, index: 0, label: "Yes" }, { type: "label" as const, index: 1, label: "No" }], min: 1, max: 1 };
+    mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
+    mockApi.tableMatchCommand.mockResolvedValue(bench(matchView()));
+    go();
+    const popup = await screen.findByRole("dialog", { name: "Choice" });
+    expect(within(popup).getByRole("timer")).toHaveTextContent("1s");
+    await waitFor(() => expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "timeOut" }, { type: "player", player: 0 }, 0), { timeout: 3000 });
+    expect(mockApi.tableMatchCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no timer when the rules give decisions no time limit", async () => {
+    mockApi.getSetup.mockResolvedValue({ ...snap, rules: { ...snap.rules, turn: { ...snap.rules.turn, decisionSeconds: 0 } } });
+    const choice = { player: 0, prompt: "Pick one", options: [{ type: "label" as const, index: 0, label: "Yes" }], min: 1, max: 1 };
+    mockApi.tableMatchView.mockResolvedValue(bench(matchView({ choice })));
+    go();
+    const popup = await screen.findByRole("dialog", { name: "Choice" });
+    expect(within(popup).queryByRole("timer")).toBeNull();
   });
 
   it("shows the match result in a pop-up", async () => {

@@ -310,7 +310,10 @@ fn preview_inner(
         cards: vec![],
         up_to_date: 0,
     };
-    for c in sides(state).into_iter().filter(|s| pins.contains_key(&s.id)) {
+    for c in sides(state)
+        .into_iter()
+        .filter(|s| pins.contains_key(&s.id))
+    {
         let from = pins[&c.id];
         if from == version {
             out.up_to_date += 1;

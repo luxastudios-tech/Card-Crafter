@@ -194,7 +194,8 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
                             let chunk = format!("{}/{}", m.id, m.entry);
                             if let Err(e) = sandbox.check_syntax(&chunk, &src) {
                                 d.errors.push(e.to_string());
-                            } else if let Some(e) = missing_functions(sandbox, &chunk, &src, m.kind) {
+                            } else if let Some(e) = missing_functions(sandbox, &chunk, &src, m.kind)
+                            {
                                 d.errors.push(e);
                             }
                         }
@@ -234,9 +235,12 @@ fn missing_functions(
         manifest::EffectKind::Payment => &["check", "pay"],
     };
     let api = sandbox.lua().create_table().ok()?;
-    api.raw_set("apiVersion", crate::scripting::API_VERSION).ok()?;
+    api.raw_set("apiVersion", crate::scripting::API_VERSION)
+        .ok()?;
     match sandbox.load_module(chunk, src, api, functions) {
-        Err(e @ (ScriptError::InvalidEffect { .. } | ScriptError::Syntax { .. })) => Some(e.to_string()),
+        Err(e @ (ScriptError::InvalidEffect { .. } | ScriptError::Syntax { .. })) => {
+            Some(e.to_string())
+        }
         _ => None,
     }
 }

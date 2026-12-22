@@ -295,8 +295,13 @@ fn build() -> Vec<EffectInfo> {
             p("to", "Who gets control", Choice).def(json!("controller")).opts(&["controller", "opponent"]),
             duration(),
         ]),
-        e("cardforge.restrict", "Can't attack or block", "Target cards can't attack (use their attack abilities) or can't be chosen to block, for a duration.", Targets::Cards, true, vec![
-            p("what", "They can't", Choice).def(json!("attack")).opts(&["attack", "block"]),
+        e("cardforge.restrict", "Can't attack or block", "Target cards can't attack (use their attack abilities), can't be chosen to block, or can't be blocked (optionally except by cards with a keyword, as Flying works), for a duration.", Targets::Cards, true, vec![
+            p("what", "They can't", Choice).def(json!("attack")).opts(&["attack", "block", "beBlocked"]),
+            p("unlessKeyword", "Can't be blocked: except by cards with this keyword (none: by nothing)", Keyword),
+            duration(),
+        ]),
+        e("cardforge.trample", "Excess damage goes through", "While it lasts, damage target cards deal past lethal to a card also hits that card's controller (lowering this resource), as trample does. Damage to a card counts as lethal at the value the game's state checks destroy it at (0 by default).", Targets::Cards, true, vec![
+            p("resource", "Resource the excess lowers", Resource).req(),
             duration(),
         ]),
         e("cardforge.extra-turn", "Extra turn", "Target players take an extra turn after this one (several extra turns are taken in the order they were given).", Targets::Players, false, vec![

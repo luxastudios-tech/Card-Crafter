@@ -105,6 +105,9 @@ struct StoredDeck {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
     kind: decks::DeckKind,
+    /// The foil the player shows for each card, by card key -> foil kind id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    foils: std::collections::BTreeMap<String, String>,
     created_at: String,
     updated_at: String,
 }
@@ -122,6 +125,9 @@ struct DeckStore {
 struct CollectionStore {
     #[serde(default)]
     cards: std::collections::BTreeMap<String, u32>,
+    /// Foil copies (counted in `cards` too), by card key then foil kind id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    foils: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     #[serde(default)]
     packs_opened: u64,
     /// Earned packs not opened yet (games that earn packs). Missing until
@@ -132,6 +138,14 @@ struct CollectionStore {
     /// so a match pays out once even after a restart or resume.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rewarded: Vec<RewardRecord>,
+    /// Money in the shop's currency. Missing until the player first sees
+    /// the shop or the Packs screen, when the starting amount is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    currency: Option<u64>,
+    /// Shop decks bought, by deck name (installed deck ids change with
+    /// each install).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bought_decks: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -140,6 +154,17 @@ struct RewardRecord {
     key: String,
     packs: u32,
     won: bool,
+    #[serde(default)]
+    currency: u32,
+}
+
+/// What players see pack points called.
+fn points_name(e: &crate::setup::model::PackEarning) -> String {
+    if e.name.trim().is_empty() {
+        "pack points".to_string()
+    } else {
+        e.name.clone()
+    }
 }
 
 /// How many match rewards are remembered.
@@ -149,14 +174,46 @@ const MAX_REWARDED: usize = 200;
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchReward {
+    /// Pack points earned (0 when the game does not earn pack points).
     pub packs: u32,
     /// Player 1 won.
     pub won: bool,
-    /// Earned packs waiting to be opened, this reward included.
+    /// Pack points the player has now, this reward included.
     pub packs_to_open: u64,
     /// Why nothing was earned, when nothing was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The shop's currency earned (games with a shop).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub currency: u32,
+    /// The player's money now, this reward included; `None` without a shop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency_total: Option<u64>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What buying a shop deck gave the player.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeckPurchase {
+    pub deck_id: String,
+    /// The deck's cards, each once, with how many copies the player has now.
+    pub cards: Vec<packs::PulledCard>,
+    pub status: PackStatus,
+}
+
+/// How a pack is paid for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PackPayment {
+    /// Pack points (free when the game does not earn pack points).
+    #[default]
+    Points,
+    /// The shop's currency, at the pack's price.
+    Currency,
 }
 
 /// A deck the player can pick: premade decks are read-only.
@@ -168,6 +225,10 @@ pub struct PlayerDeck {
     pub premade: bool,
     /// Cards of the deck that are no longer in this version of the game.
     pub missing_cards: u32,
+    /// The foil shown for each card (card id -> foil kind id); the player's
+    /// own decks only.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub foils: std::collections::BTreeMap<String, String>,
 }
 
 /// What importing a deck file into the Player did.
@@ -616,7 +677,7 @@ impl Library {
         let owned: Option<std::collections::HashSet<String>> = if state.rules.packs.enabled {
             let pulled = self.pulled(game_id, project)?;
             Some(
-                packs::ownership(&state, &pulled)
+                packs::ownership(&state, &pulled, &Default::default())
                     .into_iter()
                     .filter(|c| c.allowed != Some(0))
                     .map(|c| c.card_id)
@@ -674,23 +735,139 @@ impl Library {
             .collect())
     }
 
+    /// Foil copies, by card id in the installed game.
+    pub fn foils(&self, game_id: &str, project: &Project) -> CoreResult<packs::FoilCopies> {
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        Ok(self
+            .load_collection(game_id)?
+            .foils
+            .into_iter()
+            .filter_map(|(k, n)| by_key.get(&k).map(|id| (id.clone(), n)))
+            .collect())
+    }
+
     pub fn pack_status(&self, game_id: &str, project: &Project) -> CoreResult<PackStatus> {
         let state = State::load(&project.db().conn())?;
         let pulled = self.pulled(game_id, project)?;
+        let foils = self.foils(game_id, project)?;
         let mut store = self.load_collection(game_id)?;
         let rules = &state.rules.packs;
         let earning = rules.enabled && rules.earning.enabled;
+        let shop = rules.enabled && rules.shop.enabled;
+        let mut changed = false;
         if earning && store.packs_to_open.is_none() {
             // A new player (or a game that just started earning packs).
             store.packs_to_open = Some(rules.earning.starting_packs as u64);
+            changed = true;
+        }
+        if shop && store.currency.is_none() {
+            store.currency = Some(rules.shop.currency.starting as u64);
+            changed = true;
+        }
+        if changed {
             write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        }
+        let mut bought_decks = vec![];
+        let mut shop_decks = vec![];
+        if shop {
+            let all = decks::list(project.db())?;
+            bought_decks = all
+                .iter()
+                .filter(|d| store.bought_decks.contains(&d.name))
+                .map(|d| d.id.clone())
+                .collect();
+            for item in &rules.shop.decks {
+                let Some(d) = all.iter().find(|d| d.id == item.deck_id) else {
+                    continue;
+                };
+                shop_decks.push(packs::ShopDeckView {
+                    deck_id: d.id.clone(),
+                    name: d.name.clone(),
+                    description: d.description.clone(),
+                    price: item.price,
+                    card_count: d.cards.iter().map(|e| e.count).sum(),
+                    cover_card_id: d
+                        .leader_id
+                        .clone()
+                        .or_else(|| d.cards.first().map(|e| e.card_id.clone())),
+                    card_ids: d.cards.iter().map(|e| e.card_id.clone()).collect(),
+                    bought: store.bought_decks.contains(&d.name),
+                });
+            }
         }
         Ok(PackStatus {
             enabled: rules.enabled,
             packs_opened: store.packs_opened,
-            cards: packs::ownership(&state, &pulled),
+            cards: packs::ownership(&state, &pulled, &foils),
             packs_to_open: if earning { store.packs_to_open } else { None },
             earning: rules.earning.clone(),
+            currency: if shop { store.currency } else { None },
+            bought_decks,
+            shop_decks,
+        })
+    }
+
+    /// Buy a premade deck from the shop: the player pays its price, gets
+    /// the deck, and owns its cards (in "copies" games, the deck's copies
+    /// are added to theirs).
+    pub fn buy_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        deck_id: &str,
+    ) -> CoreResult<DeckPurchase> {
+        let state = State::load(&project.db().conn())?;
+        let shop = &state.rules.packs.shop;
+        if !shop.enabled || !state.rules.packs.enabled {
+            return Err(refuse("this game has no shop"));
+        }
+        let Some(item) = shop.decks.iter().find(|d| d.deck_id == deck_id) else {
+            return Err(refuse("that deck is not for sale"));
+        };
+        let deck = decks::get(project.db(), deck_id)?;
+        let mut store = self.load_collection(game_id)?;
+        if store.bought_decks.contains(&deck.name) {
+            return Err(refuse(format!("you already have \"{}\"", deck.name)));
+        }
+        let have = store.currency.unwrap_or(shop.currency.starting as u64);
+        if have < item.price as u64 {
+            return Err(refuse(format!(
+                "\"{}\" costs {} {}; you have {have}",
+                deck.name, item.price, shop.currency.name
+            )));
+        }
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut cards = vec![];
+        let mut entries = deck.cards.clone();
+        if let Some(l) = &deck.leader_id {
+            if !entries.iter().any(|e| &e.card_id == l) {
+                entries.push(DeckEntry {
+                    card_id: l.clone(),
+                    count: 1,
+                });
+            }
+        }
+        for e in &entries {
+            let Some(key) = by_id.get(&e.card_id) else {
+                continue;
+            };
+            let before = store.cards.get(key).copied().unwrap_or(0);
+            let now = before.saturating_add(e.count);
+            store.cards.insert(key.clone(), now);
+            cards.push(packs::PulledCard {
+                card_id: e.card_id.clone(),
+                foil: None,
+                new: before == 0 && !state.rules.packs.unlocked_by_default(&e.card_id),
+                pulled: now,
+            });
+        }
+        store.currency = Some(have - item.price as u64);
+        store.bought_decks.push(deck.name.clone());
+        write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        Ok(DeckPurchase {
+            deck_id: deck_id.to_string(),
+            cards,
+            status: self.pack_status(game_id, project)?,
         })
     }
 
@@ -709,37 +886,69 @@ impl Library {
             return Ok(None);
         };
         let rules = State::load(&project.db().conn())?.rules.packs;
-        if !rules.enabled || !rules.earning.enabled {
+        let earning = rules.enabled && rules.earning.enabled;
+        let shop = rules.enabled && rules.shop.enabled;
+        if !earning && !shop {
             return Ok(None);
         }
         let e = &rules.earning;
+        let c = &rules.shop.currency;
         let key = game.record().setup.seed.to_string();
         let mut store = self.load_collection(game_id)?;
         let start = store.packs_to_open.unwrap_or(e.starting_packs as u64);
+        let money = store.currency.unwrap_or(c.starting as u64);
         if let Some(r) = store.rewarded.iter().find(|r| r.key == key) {
             return Ok(Some(MatchReward {
                 packs: r.packs,
                 won: r.won,
-                packs_to_open: start,
+                packs_to_open: if earning { start } else { 0 },
                 note: None,
+                currency: r.currency,
+                currency_total: shop.then_some(money),
             }));
         }
         let won = winners.contains(&0);
         let turns = game.state().turn;
-        let (packs, note) = if turns < e.min_turns {
-            (
-                0,
-                Some(format!(
-                    "Matches earn packs from turn {} on; this one ended on turn {turns}.",
-                    e.min_turns
-                )),
-            )
+        let mut note = None;
+        let packs = if !earning {
+            0
+        } else if turns < e.min_turns {
+            note = Some(format!(
+                "Matches earn {} from turn {} on; this one ended on turn {turns}.",
+                if e.name.is_empty() { "packs" } else { &e.name },
+                e.min_turns
+            ));
+            0
         } else {
-            (if won { e.per_win } else { e.per_loss }, None)
+            (if won { e.per_win } else { e.per_loss }).saturating_add(e.per_match)
+        };
+        let currency = if !shop {
+            0
+        } else if turns < c.min_turns {
+            if note.is_none() {
+                note = Some(format!(
+                    "Matches earn {} from turn {} on; this one ended on turn {turns}.",
+                    c.name, c.min_turns
+                ));
+            }
+            0
+        } else {
+            (if won { c.per_win } else { c.per_loss }).saturating_add(c.per_match)
         };
         let total = start.saturating_add(packs as u64);
-        store.packs_to_open = Some(total);
-        store.rewarded.push(RewardRecord { key, packs, won });
+        if earning {
+            store.packs_to_open = Some(total);
+        }
+        let money = money.saturating_add(currency as u64);
+        if shop {
+            store.currency = Some(money);
+        }
+        store.rewarded.push(RewardRecord {
+            key,
+            packs,
+            won,
+            currency,
+        });
         if store.rewarded.len() > MAX_REWARDED {
             let extra = store.rewarded.len() - MAX_REWARDED;
             store.rewarded.drain(..extra);
@@ -748,8 +957,10 @@ impl Library {
         Ok(Some(MatchReward {
             packs,
             won,
-            packs_to_open: total,
+            packs_to_open: if earning { total } else { 0 },
             note,
+            currency,
+            currency_total: shop.then_some(money),
         }))
     }
 
@@ -771,37 +982,105 @@ impl Library {
         pack_id: &str,
         count: u32,
     ) -> CoreResult<PackOpening> {
+        self.open_packs_paying(game_id, project, pack_id, count, PackPayment::Points)
+    }
+
+    /// Open `count` packs, paid with pack points or the shop's currency.
+    pub fn open_packs_paying(
+        &self,
+        game_id: &str,
+        project: &Project,
+        pack_id: &str,
+        count: u32,
+        pay: PackPayment,
+    ) -> CoreResult<PackOpening> {
         let state = State::load(&project.db().conn())?;
-        let earning = state.rules.packs.enabled && state.rules.packs.earning.enabled;
-        if earning {
-            let have = self
-                .load_collection(game_id)?
-                .packs_to_open
-                .unwrap_or(state.rules.packs.earning.starting_packs as u64);
-            if have < count as u64 {
-                return Err(refuse(match have {
-                    0 => "you have no packs to open; play matches to earn more".to_string(),
-                    1 => "you have only 1 pack to open".to_string(),
-                    n => format!("you have only {n} packs to open"),
-                }));
+        let rules = &state.rules.packs;
+        let earning = rules.enabled && rules.earning.enabled;
+        let pack = rules
+            .packs
+            .iter()
+            .find(|p| p.id == pack_id)
+            .ok_or_else(|| CoreError::NotFound(format!("pack {pack_id}")))?;
+        // What this opening costs: (pack points, currency).
+        let (points, money) = match pay {
+            PackPayment::Points if earning => {
+                let Some(each) = pack.point_cost else {
+                    return Err(refuse(format!(
+                        "\"{}\" cannot be opened with {}; buy it in the shop",
+                        pack.name,
+                        points_name(&rules.earning)
+                    )));
+                };
+                let need = each as u64 * count as u64;
+                let have = self
+                    .load_collection(game_id)?
+                    .packs_to_open
+                    .unwrap_or(rules.earning.starting_packs as u64);
+                if have < need {
+                    return Err(refuse(if each == 1 && rules.earning.name.is_empty() {
+                        match have {
+                            0 => "you have no packs to open; play matches to earn more".to_string(),
+                            1 => "you have only 1 pack to open".to_string(),
+                            n => format!("you have only {n} packs to open"),
+                        }
+                    } else {
+                        format!(
+                            "this costs {need} {}; you have {have}",
+                            points_name(&rules.earning)
+                        )
+                    }));
+                }
+                (need, 0)
             }
-        }
+            PackPayment::Points => (0, 0),
+            PackPayment::Currency => {
+                if !rules.shop.enabled || !rules.enabled {
+                    return Err(refuse("this game has no shop"));
+                }
+                let Some(each) = pack.price else {
+                    return Err(refuse(format!("\"{}\" is not sold in the shop", pack.name)));
+                };
+                let need = each as u64 * count as u64;
+                let have = self
+                    .load_collection(game_id)?
+                    .currency
+                    .unwrap_or(rules.shop.currency.starting as u64);
+                if have < need {
+                    return Err(refuse(format!(
+                        "this costs {need} {}; you have {have}",
+                        rules.shop.currency.name
+                    )));
+                }
+                (0, need)
+            }
+        };
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut pulled = self.pulled(game_id, project)?;
-        let opened = packs::open_into(&state, pack_id, count, &mut pulled)?;
+        let mut foils = self.foils(game_id, project)?;
+        let opened = packs::open_into(&state, pack_id, count, &mut pulled, &mut foils)?;
         let mut store = self.load_collection(game_id)?;
         for c in opened.iter().flatten() {
             if let Some(key) = by_id.get(&c.card_id) {
                 store.cards.insert(key.clone(), c.pulled);
+                if let Some(f) = foils.get(&c.card_id) {
+                    store.foils.insert(key.clone(), f.clone());
+                }
             }
         }
         let cards = opened.iter().flatten().cloned().collect();
         store.packs_opened += count as u64;
-        if earning {
+        if points > 0 {
             let have = store
                 .packs_to_open
                 .unwrap_or(state.rules.packs.earning.starting_packs as u64);
-            store.packs_to_open = Some(have - count as u64);
+            store.packs_to_open = Some(have - points);
+        }
+        if money > 0 {
+            let have = store
+                .currency
+                .unwrap_or(state.rules.packs.shop.currency.starting as u64);
+            store.currency = Some(have - money);
         }
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(PackOpening {
@@ -961,14 +1240,29 @@ impl Library {
         Ok(())
     }
 
-    /// Premade decks first, then the player's own, by name.
+    /// Premade decks first, then the player's own, by name. Decks the shop
+    /// sells are left out until the player buys them.
     pub fn decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
+        let packs = State::load(&project.db().conn())?.rules.packs;
+        let mut shop = packs.shop;
+        shop.enabled &= packs.enabled;
+        let bought = if shop.enabled {
+            self.load_collection(game_id)?.bought_decks
+        } else {
+            vec![]
+        };
         let mut out: Vec<PlayerDeck> = decks::list(project.db())?
             .into_iter()
+            .filter(|d| {
+                !shop.enabled
+                    || !shop.decks.iter().any(|s| s.deck_id == d.id)
+                    || bought.contains(&d.name)
+            })
             .map(|deck| PlayerDeck {
                 deck,
                 premade: true,
                 missing_cards: 0,
+                foils: Default::default(),
             })
             .collect();
         if self.get(game_id)?.deck_mode == DeckMode::Builder {
@@ -1015,6 +1309,11 @@ impl Library {
                         },
                         premade: false,
                         missing_cards: missing,
+                        foils: d
+                            .foils
+                            .iter()
+                            .filter_map(|(k, f)| by_key.get(k).map(|id| (id.clone(), f.clone())))
+                            .collect(),
                     }
                 })
                 .collect();
@@ -1102,6 +1401,7 @@ impl Library {
                     cards,
                     leader,
                     kind: input.kind,
+                    foils: Default::default(),
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -1113,6 +1413,56 @@ impl Library {
             .into_iter()
             .find(|d| d.deck.id == id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+    }
+
+    /// Choose which foil each card of one of the player's decks shows
+    /// (card id -> foil kind id). Only foils the player owns for that card,
+    /// and only cards in the deck; a card left out shows as normal.
+    pub fn set_deck_foils(
+        &self,
+        game_id: &str,
+        project: &Project,
+        deck_id: &str,
+        foils: &std::collections::BTreeMap<String, String>,
+    ) -> CoreResult<PlayerDeck> {
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let owned = self.foils(game_id, project)?;
+        let mut store = self.load_decks(game_id)?;
+        let d = store
+            .decks
+            .iter_mut()
+            .find(|d| d.id == deck_id)
+            .ok_or_else(|| {
+                refuse("premade decks cannot show foils; duplicate one to make your own")
+            })?;
+        let mut keyed = std::collections::BTreeMap::new();
+        for (card, kind) in foils {
+            let key = by_id
+                .get(card)
+                .ok_or_else(|| refuse("the deck has a card that is not in this game"))?;
+            if !d.cards.iter().any(|c| &c.card == key) {
+                return Err(refuse(
+                    "a foil was chosen for a card that is not in the deck",
+                ));
+            }
+            if owned
+                .get(card)
+                .and_then(|f| f.get(kind))
+                .copied()
+                .unwrap_or(0)
+                == 0
+            {
+                return Err(refuse("you do not own that foil of this card"));
+            }
+            keyed.insert(key.clone(), kind.clone());
+        }
+        d.foils = keyed;
+        d.updated_at = now_iso();
+        self.save_decks(game_id, &store)?;
+        self.decks(game_id, project)?
+            .into_iter()
+            .find(|x| x.deck.id == deck_id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))
     }
 
     pub fn delete_deck(&self, game_id: &str, deck_id: &str) -> CoreResult<()> {

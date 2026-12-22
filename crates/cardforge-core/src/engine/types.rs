@@ -210,6 +210,17 @@ pub enum ModKind {
     Restrict {
         what: Restriction,
     },
+    /// "Can't be blocked" (`cardforge.restrict` with `beBlocked`), except
+    /// by cards with the keyword when one is named (Flying).
+    Evasion {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unless_keyword: Option<String>,
+    },
+    /// Damage this card deals past lethal to a card hits that card's
+    /// controller's resource (`cardforge.trample`).
+    Trample {
+        resource: String,
+    },
 }
 
 /// What a restriction stops the card from doing.
@@ -317,6 +328,10 @@ pub struct StackEntry {
     pub params: serde_json::Map<String, Value>,
     pub trigger_card: Option<InstanceId>,
     pub trigger_player: Option<usize>,
+    /// The amount of the event that set this off (damage dealt), for
+    /// `{"$damage": true}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger_amount: Option<i64>,
     #[serde(default)]
     pub targets: BTreeMap<String, Vec<TargetValue>>,
     /// Set for the internal entry that moves a one-time card away after its
@@ -709,6 +724,10 @@ pub enum Command {
     Choose {
         options: Vec<usize>,
     },
+    /// The chooser ran out of time on the pending choice: a "you may" is
+    /// declined, a mulligan kept, an optional pick left empty, and anything
+    /// else answered with a random valid option. Logged.
+    TimeOut,
     /// Discard from hand while it is over the maximum hand size.
     #[serde(rename_all = "camelCase")]
     Discard {

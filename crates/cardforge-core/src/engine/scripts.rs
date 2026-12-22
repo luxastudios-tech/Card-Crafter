@@ -910,6 +910,13 @@ fn build_api(
                 None,
             ))
         }),
+        ("trample", "cardforge.trample", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("gainControl", "cardforge.gain-control", |lua, a| {
             Ok((
                 cards(a)?,
@@ -926,7 +933,11 @@ fn build_api(
         }),
         ("negate", "cardforge.negate", |lua, a| {
             // Options: { whose = "opponent" | "any", cardType = id, moveTo = zone }.
-            Ok((vec![], table_map(lua, a.front().unwrap_or(&LuaValue::Nil))?, None))
+            Ok((
+                vec![],
+                table_map(lua, a.front().unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
         }),
         ("attach", "cardforge.attach", |_, a| {
             let mut onto = vec![];
@@ -1172,6 +1183,7 @@ impl Runner<'_> {
                 source: ctx.source,
                 trigger_card: ctx.trigger_card,
                 trigger_player: ctx.trigger_player,
+                trigger_amount: None,
                 targets: groups,
                 params: Map::new(),
                 each: None,

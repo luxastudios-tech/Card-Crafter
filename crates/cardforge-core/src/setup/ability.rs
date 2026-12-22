@@ -615,6 +615,10 @@ pub const X_REF: &str = "$x";
 /// A number parameter that is the damage past lethal dealt by the latest
 /// "Deal damage" step: `{"$excess": true}`.
 pub const EXCESS_REF: &str = "$excess";
+/// `{"$damage": true}`: the damage dealt in the event that set off this
+/// ability ("deals damage" and "is dealt damage" triggers), such as
+/// lifelink healing that much.
+pub const DAMAGE_REF: &str = "$damage";
 /// Parameter value counting cards: `{"$count": <card filter>}`, relative to
 /// the ability's controller ("for each Pirate you control").
 pub const COUNT_REF: &str = "$count";

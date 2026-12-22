@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
@@ -279,6 +279,30 @@ describe("game setup", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(mockApi.deleteSetupItem).toHaveBeenCalledWith("keyword", expect.any(String), true);
+  });
+
+  it("adds a common keyword with a ready-made behavior", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(screen.getByRole("tab", { name: /Keywords/ }));
+    mockApi.saveSetupItem.mockImplementation(async (_k: string, item: { id: string | null; name: string }) => ({ id: item.id ?? "kw-new", kind: "keyword", name: item.name }));
+    await user.selectOptions(await screen.findByLabelText("Common keyword"), "trample");
+    expect(screen.getByText(/past lethal to a card hits/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add Trample" }));
+    const [kind, item] = mockApi.saveSetupItem.mock.calls[0];
+    expect(kind).toBe("keyword");
+    expect(item.name).toBe("Trample");
+    expect(item.data.behavior[0].steps[0].effect).toBe("cardforge.trample");
+    expect(item.data.behavior[0].steps[0].params.resource).toBeTruthy();
+
+    // Flying names itself once it has an id.
+    mockApi.saveSetupItem.mockClear();
+    await user.selectOptions(await screen.findByLabelText("Common keyword"), "flying");
+    await user.click(screen.getByRole("button", { name: "Add Flying" }));
+    await waitFor(() => expect(mockApi.saveSetupItem).toHaveBeenCalledTimes(2));
+    const second = mockApi.saveSetupItem.mock.calls[1][1];
+    expect(second.id).toBe("kw-new");
+    expect(second.data.behavior[0].steps[0].params).toMatchObject({ what: "beBlocked", unlessKeyword: "kw-new" });
   });
 
   it("builds summoning conditions visually", async () => {

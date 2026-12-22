@@ -1459,7 +1459,13 @@ fn fighter(w: &World, name: &str, health: i64, power: i64, extra: Value) -> Stri
     if let Some(a) = extra.as_array() {
         abilities.extend(a.iter().cloned());
     }
-    ability_card(w, &w.unit, name, json!({"health": health, "power": power}), Value::Array(abilities))
+    ability_card(
+        w,
+        &w.unit,
+        name,
+        json!({"health": health, "power": power}),
+        Value::Array(abilities),
+    )
 }
 
 fn attack(g: &mut Game, p: usize, id: InstanceId) -> Result<(), String> {
@@ -1489,7 +1495,11 @@ fn dealt_by_credits_the_strike_back_to_the_defender() {
     let a = fetch(&mut g, 0, &attacker, "field");
     let v = fetch(&mut g, 1, &viper, "field");
     attack(&mut g, 0, a).unwrap();
-    assert_eq!(zone_of(&g, a), "grave", "the defender's deathtouch killed the attacker");
+    assert_eq!(
+        zone_of(&g, a),
+        "grave",
+        "the defender's deathtouch killed the attacker"
+    );
     assert_eq!(zone_of(&g, v), "field", "the attacker has no deathtouch");
     assert!(g.state().log.iter().any(|e| matches!(&e.event,
         Event::Damaged { source: Some(s), instance: Some(i), .. } if *s == v && *i == a)));
@@ -1539,7 +1549,11 @@ fn indestructible_against_opponents_still_survives_lethal_damage() {
     let z = fetch(&mut g, 0, &zap, "hand");
     g.apply(0, Command::play(z, None)).unwrap();
     assert_eq!(num(&g, wl, "health"), -3);
-    assert_eq!(zone_of(&g, wl), "field", "state checks respect it whatever Against says");
+    assert_eq!(
+        zone_of(&g, wl),
+        "field",
+        "state checks respect it whatever Against says"
+    );
 }
 
 #[test]
@@ -1561,7 +1575,10 @@ fn indestructible_can_still_die_when_a_stat_change_makes_it_lethal() {
         &w.unit,
         "Wall",
         json!({"health": 2}),
-        protect("indestructible", json!({"from": "anyone", "statLethal": true})),
+        protect(
+            "indestructible",
+            json!({"from": "anyone", "statLethal": true}),
+        ),
     );
     // Damage alone does not destroy it.
     let mut g = w.game(&[(&zap, 1), (&shrink, 1)], &[(&wall, 1)]);
@@ -1673,10 +1690,19 @@ fn gaining_control_moves_the_card_and_gives_it_back_when_it_ends() {
     let b = fetch(&mut g, 0, &borrow, "hand");
     g.apply(0, Command::play(b, None)).unwrap();
     assert_eq!(g.state().instances[&gr].controller, 0);
-    assert!(zone(&g, "field", 0).cards.contains(&gr), "it moved to the new controller's side");
-    assert!(notes(&g).iter().any(|n| n == "Player 1 gained control of Grunt."));
+    assert!(
+        zone(&g, "field", 0).cards.contains(&gr),
+        "it moved to the new controller's side"
+    );
+    assert!(notes(&g)
+        .iter()
+        .any(|n| n == "Player 1 gained control of Grunt."));
     g.apply(0, Command::EndTurn).unwrap();
-    assert_eq!(g.state().instances[&gr].controller, 1, "back at the end of the turn");
+    assert_eq!(
+        g.state().instances[&gr].controller,
+        1,
+        "back at the end of the turn"
+    );
     assert!(zone(&g, "field", 1).cards.contains(&gr));
 
     // For good: it stays until it leaves play, then goes home.
@@ -1728,7 +1754,9 @@ fn the_controller_can_put_moved_cards_in_any_order() {
 fn player_wide_instead_changes_draws_and_discards() {
     let w = World::new();
     let mut rules = setup::get_rules(w.p.db()).unwrap();
-    rules.zones.push(serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap());
+    rules.zones.push(
+        serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap(),
+    );
     setup::save_rules(&w.p, &rules).unwrap();
     let a = w.card(&w.unit, "A", json!({"health": 1}));
     // While this is in play: your cards go to exile instead of the grave,
@@ -1765,7 +1793,12 @@ fn player_wide_instead_changes_draws_and_discards() {
     let ia = fetch(&mut g, 0, &a, "hand");
     g.apply(
         0,
-        Command::MoveCard { instance: ia, zone: "grave".into(), owner: None, position: Position::Top },
+        Command::MoveCard {
+            instance: ia,
+            zone: "grave".into(),
+            owner: None,
+            position: Position::Top,
+        },
     )
     .unwrap();
     assert_eq!(zone_of(&g, ia), "grave", "developer moves are not replaced");
@@ -1773,7 +1806,10 @@ fn player_wide_instead_changes_draws_and_discards() {
     let z = fetch(&mut g, 1, &zap, "hand");
     g.apply(1, Command::play(z, None)).unwrap();
     let names = choice_names(&g, 1);
-    let i = names.iter().position(|n| n.as_deref() == Some("A")).unwrap();
+    let i = names
+        .iter()
+        .position(|n| n.as_deref() == Some("A"))
+        .unwrap();
     g.apply(1, Command::Choose { options: vec![i] }).unwrap();
     assert_eq!(zone_of(&g, ia2), "exile", "destroyed, then exiled instead");
 }
@@ -1782,7 +1818,9 @@ fn player_wide_instead_changes_draws_and_discards() {
 fn the_controller_picks_which_instead_applies_when_several_fit() {
     let w = World::new();
     let mut rules = setup::get_rules(w.p.db()).unwrap();
-    rules.zones.push(serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap());
+    rules.zones.push(
+        serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap(),
+    );
     setup::save_rules(&w.p, &rules).unwrap();
     let survivor = ability_card(
         &w,
@@ -1804,7 +1842,13 @@ fn the_controller_picks_which_instead_applies_when_several_fit() {
     let c = labels_of(&g, 1);
     assert_eq!(c.len(), 2, "player 2 picks");
     let stay = c.iter().position(|l| l.starts_with("Stay")).unwrap();
-    g.apply(1, Command::Choose { options: vec![stay] }).unwrap();
+    g.apply(
+        1,
+        Command::Choose {
+            options: vec![stay],
+        },
+    )
+    .unwrap();
     assert_eq!(zone_of(&g, sv), "field");
 
     // From a destroy effect too.
@@ -1823,7 +1867,13 @@ fn the_controller_picks_which_instead_applies_when_several_fit() {
     g.apply(0, Command::play(d, None)).unwrap();
     let c = labels_of(&g, 1);
     let exile = c.iter().position(|l| l.contains("Exile")).unwrap();
-    g.apply(1, Command::Choose { options: vec![exile] }).unwrap();
+    g.apply(
+        1,
+        Command::Choose {
+            options: vec![exile],
+        },
+    )
+    .unwrap();
     assert_eq!(zone_of(&g, sv), "exile");
 }
 
@@ -1845,8 +1895,24 @@ fn tokens_cease_to_exist_outside_play_when_the_rule_is_on() {
     let run = |w: &World| {
         let mut g = w.game(&[(&caller, 1)], &[(&zap, 1)]);
         let c = fetch(&mut g, 0, &caller, "field");
-        g.apply(0, Command::Activate { instance: c, ability: "c".into(), payment: vec![], pool_payment: Default::default(), x: None }).unwrap();
-        let token = *g.state().instances.values().find(|i| i.token).map(|i| &i.id).unwrap();
+        g.apply(
+            0,
+            Command::Activate {
+                instance: c,
+                ability: "c".into(),
+                payment: vec![],
+                pool_payment: Default::default(),
+                x: None,
+            },
+        )
+        .unwrap();
+        let token = *g
+            .state()
+            .instances
+            .values()
+            .find(|i| i.token)
+            .map(|i| &i.id)
+            .unwrap();
         let z = fetch(&mut g, 1, &zap, "hand");
         g.apply(1, Command::play(z, None)).unwrap();
         let names = choice_names(&g, 1);
@@ -1863,13 +1929,18 @@ fn tokens_cease_to_exist_outside_play_when_the_rule_is_on() {
     setup::save_rules(&w.p, &rules).unwrap();
     let (g, token) = run(&w);
     assert!(!g.state().instances.contains_key(&token));
-    assert!(notes(&g).iter().any(|n| n == "Spirit (a token) ceased to exist."));
+    assert!(notes(&g)
+        .iter()
+        .any(|n| n == "Spirit (a token) ceased to exist."));
 }
 
 #[test]
 fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
     let w = World::new();
-    with_secondary(&w, json!({"playable": true, "returnToIt": true, "returnPlace": "bottom"}));
+    with_secondary(
+        &w,
+        json!({"playable": true, "returnToIt": true, "returnPlace": "bottom"}),
+    );
     let big = w.card(&w.unit, "Big", json!({"cost": {&w.mana: 1}, "health": 2}));
     let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
     let zap = zap(&w, 3);
@@ -1893,11 +1964,51 @@ fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
     let z = fetch(&mut g, 1, &zap, "hand");
     g.apply(1, Command::play(z, None)).unwrap();
     assert_eq!(zone_of(&g, b), "extra", "back to the extra deck");
-    assert_eq!(*zone(&g, "extra", 0).cards.last().unwrap(), b, "on the bottom");
-    assert!(notes(&g).iter().any(|n| n == "Big went back to the Extra instead."));
+    assert_eq!(
+        *zone(&g, "extra", 0).cards.last().unwrap(),
+        b,
+        "on the bottom"
+    );
+    assert!(notes(&g)
+        .iter()
+        .any(|n| n == "Big went back to the Extra instead."));
     // Main deck cards still go to the grave.
     let gr = fetch(&mut g, 0, &grunt, "field");
     let z = fetch(&mut g, 1, &zap, "hand");
     g.apply(1, Command::play(z, None)).unwrap();
     assert_eq!(zone_of(&g, gr), "grave");
+}
+
+// ------------------------------------------------------------ common keywords: trample, lifelink
+
+#[test]
+fn a_trampling_card_hits_the_controller_with_excess_combat_damage() {
+    let w = World::new();
+    let trample = json!([{"id": "tr", "trigger": {"event": "ongoing"},
+        "steps": [{"do": "effect", "effect": "cardforge.trample", "params": {"resource": w.life}}]}]);
+    let rhino = fighter(&w, "Rhino", 10, 5, trample);
+    let grunt = fighter(&w, "Grunt", 2, 0, json!([]));
+    let mut g = w.game(&[(&rhino, 1)], &[(&grunt, 1)]);
+    let r = fetch(&mut g, 0, &rhino, "field");
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let life = res(&g, 1, &w.life);
+    attack(&mut g, 0, r).unwrap();
+    assert_eq!(zone_of(&g, gr), "grave");
+    assert_eq!(res(&g, 1, &w.life), life - 3, "3 past lethal went through");
+}
+
+#[test]
+fn lifelink_heals_by_the_damage_dealt() {
+    let w = World::new();
+    let lifelink = json!([{"id": "ll", "trigger": {"event": "dealsDamage", "source": {"who": "this"}},
+        "steps": [{"do": "effect", "effect": "cardforge.heal", "target": "controller",
+                   "params": {"resource": w.life, "amount": {"$damage": true}, "cap": false}}]}]);
+    let cleric = fighter(&w, "Cleric", 10, 3, lifelink);
+    let wall = fighter(&w, "Wall", 10, 0, json!([]));
+    let mut g = w.game(&[(&cleric, 1)], &[(&wall, 1)]);
+    let c = fetch(&mut g, 0, &cleric, "field");
+    fetch(&mut g, 1, &wall, "field");
+    let life = res(&g, 0, &w.life);
+    attack(&mut g, 0, c).unwrap();
+    assert_eq!(res(&g, 0, &w.life), life + 3);
 }

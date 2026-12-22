@@ -991,6 +991,7 @@ fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String
         Command::DrawCard => "drew a card".into(),
         Command::Reveal { .. } => "turned a card face up".into(),
         Command::Choose { .. } => "made a choice".into(),
+        Command::TimeOut => "ran out of time".into(),
         Command::Discard { .. } => "discarded a card".into(),
         Command::Concede => "conceded".into(),
         _ => "acted".into(),

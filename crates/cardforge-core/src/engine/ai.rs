@@ -991,11 +991,26 @@ fn effects_worth(
                 let name = e.trim_start_matches("cardforge.");
                 let (side, on_this) = step_side(m, sides);
                 // 1: good for whoever it lands on; -1: bad for them.
+                let what = m
+                    .get("params")
+                    .and_then(|p| p.get("what"))
+                    .and_then(|x| x.as_str());
+                let to_opponent = m
+                    .get("params")
+                    .and_then(|p| p.get("to"))
+                    .and_then(|x| x.as_str())
+                    == Some("opponent");
                 let helps = match name {
+                    // "Can't be blocked" helps the card that has it.
+                    "restrict" if what == Some("beBlocked") => 1.0,
                     "damage" | "discard" | "destroy" | "sacrifice" | "remove-keyword"
                     | "negate" | "restrict" => -1.0,
+                    // Taking a card is bad for the card's side; giving one
+                    // away is good for it.
+                    "gain-control" if to_opponent => 1.0,
+                    "gain-control" => -1.0,
                     "heal" | "draw" | "summon" | "create-token" | "add-keyword" | "protect"
-                    | "playable" | "extra-turn" | "extra-phase" => 1.0,
+                    | "playable" | "extra-turn" | "extra-phase" | "trample" => 1.0,
                     "modify-value" | "modify-resource" | "modify-pool" | "modify-cost" => {
                         let mut s = signed(m, &["amount"]);
                         let mode = m
@@ -1025,7 +1040,17 @@ fn effects_worth(
                     };
                 w += sign
                     * match name {
-                        "damage" => 0.35 * amount(m, &["amount"], 1.0),
+                        "damage" => {
+                            let trample = m
+                                .get("params")
+                                .and_then(|p| p.get("excessToController"))
+                                .and_then(|x| x.as_bool())
+                                .unwrap_or(false);
+                            0.35 * amount(m, &["amount"], 1.0) * if trample { 1.3 } else { 1.0 }
+                        }
+                        "gain-control" => 2.5,
+                        "trample" => 0.8,
+                        "replace-player" => 0.5,
                         "heal" => 0.2 * amount(m, &["amount"], 1.0),
                         "draw" => HAND_CARD * amount(m, &["count", "amount"], 1.0),
                         "discard" => 0.6 * amount(m, &["count", "amount"], 1.0),
@@ -1038,6 +1063,7 @@ fn effects_worth(
                         "negate" => 1.5,
                         "extra-turn" => 4.0,
                         "extra-phase" => 1.0,
+                        "restrict" if what == Some("beBlocked") => 1.0,
                         "restrict" => 0.5,
                         "attach" | "detach" | "tap" | "turn-face" | "counter" | "go-to-phase" => {
                             0.3
@@ -2428,8 +2454,76 @@ impl<'a> Thinker<'a> {
         }
     }
 
+    /// Bottom-style mulligans: put the least useful card on the bottom.
+    /// With more free cards (lands) than the deck's share, a free card;
+    /// otherwise the most expensive card, never one it always keeps.
+    fn decide_mulligan_bottom(&mut self, real: &MatchState) -> AiMove {
+        let hand: Vec<&CardInstance> = real
+            .zones
+            .iter()
+            .find(|z| z.zone_id == self.def.hand_zone && z.owner == Some(self.me))
+            .map(|z| {
+                z.cards
+                    .iter()
+                    .filter_map(|i| real.instances.get(i))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let costs: Vec<i64> = hand
+            .iter()
+            .map(|i| {
+                self.def
+                    .cards
+                    .get(&i.card_id)
+                    .map(|card| total_cost(self.def, card))
+                    .unwrap_or(0)
+            })
+            .collect();
+        let keep = &self.plan.opening.keep_cards;
+        let free = costs.iter().filter(|&&c| c == 0).count() as f64;
+        let free_share = self.prof.free_share.get(self.me).copied().unwrap_or(0.0);
+        let too_many_free = !hand.is_empty() && free / hand.len() as f64 > free_share + 0.15;
+        let mut best: Option<(usize, i64)> = None;
+        for (i, inst) in hand.iter().enumerate() {
+            if keep.contains(&inst.card_id) {
+                continue;
+            }
+            let score = if too_many_free {
+                if costs[i] == 0 {
+                    100
+                } else {
+                    costs[i]
+                }
+            } else {
+                costs[i]
+            };
+            if best.is_none_or(|b| score > b.1) {
+                best = Some((i, score));
+            }
+        }
+        let pick = best.map(|b| b.0).unwrap_or(0);
+        AiMove {
+            command: Command::Choose {
+                options: vec![pick],
+            },
+            reason: if too_many_free {
+                "puts a spare free card on the bottom".into()
+            } else {
+                "puts its most expensive card on the bottom".into()
+            },
+            weighed: vec![],
+        }
+    }
+
     /// Keep or mulligan: keep a hand it can start playing soon.
     fn decide_mulligan(&mut self, real: &MatchState, c: &PendingChoice) -> AiMove {
+        if real
+            .mulligan
+            .as_ref()
+            .is_some_and(|m| m.bottom_left > 0 && m.player == self.me)
+        {
+            return self.decide_mulligan_bottom(real);
+        }
         let keep = AiMove {
             command: Command::Choose { options: vec![0] },
             reason: "keeps the hand".into(),

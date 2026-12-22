@@ -684,6 +684,14 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   .pack-flip-inner { transition: none; }
 }
 
+/* Foils: a pulled copy that shines (see render/foil.tsx). */
+.pack-foil-label { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); background: linear-gradient(90deg, var(--accent), var(--link)); color: var(--accent-text); font-weight: 800; font-size: 12px; padding: 3px 8px; border-radius: 10px; box-shadow: var(--shadow); white-space: nowrap; animation: pack-pop .4s ease-out; }
+.pack-flip.foil-reveal .pack-flip-front { box-shadow: 0 0 18px 4px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 4px 1px var(--link); border-radius: 8px; }
+.foil-badge { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 25%, var(--panel)), color-mix(in srgb, var(--link) 25%, var(--panel))); }
+.collection-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.collection-progress progress { width: 180px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .pack-foil-label { animation: none; } }
+
 .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
 .pack-grid > li { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .pack-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1025,3 +1033,59 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .word-list { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 8px; }
 .generator-notes summary { cursor: pointer; }
 .tag-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; }
+
+/* A decision in the middle of the screen: the rest dims until it is answered. */
+.decision-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay, rgba(0, 0, 0, 0.5)); pointer-events: none; }
+.decision-box { pointer-events: auto; width: min(640px, 100%); max-height: calc(100vh - 48px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: var(--panel); color: var(--text); border: 2px solid var(--highlight, var(--accent)); box-shadow: var(--shadow), 0 20px 60px rgba(0, 0, 0, 0.35); }
+.decision-box > .panel { margin: 0; border: none; box-shadow: none; background: transparent; padding: 0; }
+.decision-box strong:first-of-type { font-family: var(--font-display); font-size: 20px; }
+.decision-box button { min-height: 40px; }
+.decision-timer { position: relative; height: 26px; border-radius: 13px; overflow: hidden; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.decision-timer-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 35%, transparent); transition: width 0.1s linear; }
+.decision-timer.urgent .decision-timer-bar { background: color-mix(in srgb, var(--bad) 45%, transparent); }
+.decision-timer span { position: relative; }
+@media (prefers-reduced-motion: reduce) { .decision-timer-bar { transition: none; } }
+
+/* Balances, the shop and the pack carousel */
+.balances { gap: 8px; }
+.badge.balance { font-size: 14px; padding: 3px 10px; background: var(--accent-soft); color: var(--text); }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.shop-item { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-raised, var(--panel)); }
+.shop-deck-box { width: 100%; aspect-ratio: 5 / 7; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); box-shadow: inset 0 0 0 3px var(--highlight, var(--accent)); padding: 8px; }
+.pack-carousel { justify-content: flex-start; outline: none; }
+.pack-carousel-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; width: 100%; color: #fff; }
+.pack-carousel-top .badge.balance { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.pack-carousel-ring { position: relative; width: min(1100px, 100%); height: 380px; perspective: 1200px; margin-top: 12px; }
+.pack-carousel-item {
+  position: absolute; left: 50%; top: 50%; padding: 0; border: none; background: none; cursor: pointer;
+  transform: translate(-50%, -50%) translateX(calc(var(--offset) * 230px)) translateZ(calc(-1 * (var(--offset) * var(--offset)) * 60px)) rotateY(calc(var(--offset) * -28deg)) scale(calc(1 - (var(--offset) * var(--offset)) * 0.06));
+  z-index: calc(10 - var(--offset) * var(--offset)); opacity: calc(1 - (var(--offset) * var(--offset)) * 0.18);
+  transition: transform 0.35s ease, opacity 0.35s ease, filter 0.35s ease;
+}
+.pack-carousel-item.front { cursor: default; filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.6)); }
+.pack-carousel-item.unavailable { filter: grayscale(0.8) brightness(0.7); }
+.pack-carousel-nav { gap: 16px; align-items: center; color: #fff; }
+.pack-carousel-nav button { font-size: 22px; min-width: 44px; }
+.pack-carousel-front { align-items: center; text-align: center; color: #fff; }
+.pack-carousel-actions { justify-content: center; }
+.pack-carousel-actions .pack-qty { color: #fff; }
+
+/* Opening a deck bought in the shop */
+.deck-box { position: relative; width: 170px; height: 230px; padding: 0; border: none; border-radius: 14px; background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #000)); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 3px var(--highlight, var(--accent)); cursor: pointer; animation: deck-box-wobble 1.6s ease-in-out infinite; }
+.deck-box-lid { position: absolute; left: 0; right: 0; top: 0; height: 26%; border-radius: 14px 14px 4px 4px; background: color-mix(in srgb, var(--accent) 70%, #000); transform-origin: top; }
+.deck-box-front { position: absolute; inset: 30% 10px 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; color: #fff; }
+@keyframes deck-box-wobble { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
+.deck-fan { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; width: min(1100px, 100%); }
+.deck-fan-card { perspective: 800px; animation: deck-fan-in 0.4s ease-out both; }
+.deck-fan-inner { position: relative; aspect-ratio: 5 / 7; transform-style: preserve-3d; transition: transform 0.45s ease; }
+.deck-fan-card.turned .deck-fan-inner { transform: rotateY(180deg); }
+.deck-fan-back, .deck-fan-face { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 8px; overflow: hidden; }
+.deck-fan-back { background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #000)); box-shadow: inset 0 0 0 2px var(--highlight, var(--accent)); }
+.deck-fan-face { transform: rotateY(180deg); }
+.deck-fan-face .badge { position: absolute; top: 4px; right: 4px; }
+@keyframes deck-fan-in { from { opacity: 0; transform: translateY(40px) scale(0.8); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pack-carousel-item, .deck-fan-inner { transition: none; }
+  .deck-box, .deck-fan-card { animation: none; }
+}
+.designer-marquee { position: absolute; z-index: 5; border: 1px dashed var(--accent); background: var(--accent-faint); pointer-events: none; }

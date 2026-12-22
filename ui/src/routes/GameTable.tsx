@@ -3,6 +3,7 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
+import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
@@ -18,6 +19,7 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
+import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
@@ -72,9 +74,11 @@ interface SavedSetup {
   computer: SeatChoice;
   /** Secondary deck ids (games with a secondary deck rule); empty: none. */
   secondaryIds: [string, string];
+  /** Decisions have the rules' time limit (off: no limit this match). */
+  timer: boolean;
 }
 
-const EMPTY: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "" };
+const EMPTY: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "", timer: true };
 
 /** The seat a person plays in a match against the computer (else null). */
 const humanSeat = (v: BenchView) => (v.ai && v.ai.length > 0 ? (v.view.players.find((p) => !v.ai!.some((a) => a.player === p.index))?.index ?? 0) : null);
@@ -88,7 +92,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer) };
+    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false };
   } catch {
     return EMPTY;
   }
@@ -438,6 +442,12 @@ export function PlayTable({
               <input type="checkbox" checked={setup.alwaysAsk} onChange={(e) => saveSetup({ ...setup, alwaysAsk: e.target.checked })} />
               Always ask before skipping a response
             </label>
+            {decisionSeconds(snap) > 0 && (
+              <label className="check" title="When time runs out, a &quot;you may&quot; is declined, an optional pick is skipped, and anything else is picked at random">
+                <input type="checkbox" checked={setup.timer} onChange={(e) => saveSetup({ ...setup, timer: e.target.checked })} />
+                Decision timer ({decisionSeconds(snap)} seconds)
+              </label>
+            )}
             <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start match
             </button>
@@ -456,6 +466,15 @@ export function PlayTable({
   const vsComputer = humanSeat(table) !== null;
   const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
+  // Foils a player chose for their deck's cards (CardForge Player decks).
+  const foilKinds = snap.rules.packs?.foils ?? [];
+  const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
+  const foilLookup: FoilLookup | null = foilKinds.length
+    ? (cardId, owner) => {
+        const k = owner === null ? undefined : seatFoils[owner]?.[cardId];
+        return k ? foilKinds.find((f) => f.id === k) : undefined;
+      }
+    : null;
   const ctx: TableCtx = {
     snap,
     cards: cardMap,
@@ -490,11 +509,18 @@ export function PlayTable({
   const nameOf = (p: number) => view.players[p]?.name || playerName(p);
   // The game's "pop-ups in the middle of the screen" setting: choices,
   // responding and the result show over the table instead of in the side panel.
-  const popupKey = finished ? `end:${table.seed}` : view.choice ? `choice:${view.version}:${view.choice.prompt}` : view.priority ? `respond:${view.version}` : null;
+  // A person's decision always shows in the middle of the screen, with the
+  // rules' time limit unless the match turned the timer off.
+  const choice = view.choice;
+  const choiceByComputer = !!choice && !!table.ai?.some((a) => a.player === choice.player);
+  const centerChoice = !!choice && !choiceByComputer;
+  const timerSeconds = setup.timer && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
+  const popupKey = finished ? `end:${table.seed}` : view.choice ? null : view.priority ? `respond:${view.version}` : null;
   const popup = !!layout?.centerPopups && popupKey !== null && popupAside !== popupKey;
+  const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />;
   const prompts = (
     <>
-      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />}
+      {choice && !centerChoice && choicePanel}
       {!view.choice && view.priority && (
         <div className="panel bench-choice" role="region" aria-label="Respond">
           <p>
@@ -638,9 +664,16 @@ export function PlayTable({
         />
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
-          <TableSurface ctx={ctx} />
+          <FoilContext.Provider value={foilLookup}>
+            <TableSurface ctx={ctx} />
+          </FoilContext.Provider>
+          {centerChoice && choice && (
+            <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
+              {choicePanel}
+            </DecisionOverlay>
+          )}
           {popup && (
-            <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : view.choice ? "Choice" : "Respond"}>
+            <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : "Respond"}>
               {finished ? (
                 <div className="panel stack">
                   <h2>{finished.winners.length ? `${finished.winners.map(nameOf).join(" and ")} won` : "No winner"}</h2>

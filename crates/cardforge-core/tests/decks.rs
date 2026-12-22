@@ -836,14 +836,20 @@ fn trashing_a_card_lists_its_decks_and_users_and_can_fix_the_decks() {
     let in_deck = fire.cards[0].card_id.clone();
     let impact = cards::trash_impact(&p, std::slice::from_ref(&in_deck)).unwrap();
     assert!(
-        impact.decks.iter().any(|u| u.deck_id == FIRE_DECK && u.copies == fire.cards[0].count),
+        impact
+            .decks
+            .iter()
+            .any(|u| u.deck_id == FIRE_DECK && u.copies == fire.cards[0].count),
         "{impact:?}"
     );
     // A token another card's ability creates is named by that card.
     let skeleton = card_id(&p, "Skeleton");
     let impact = cards::trash_impact(&p, std::slice::from_ref(&skeleton)).unwrap();
     assert!(
-        impact.uses.iter().any(|u| u.used_by == "card \"Bone Caller\""),
+        impact
+            .uses
+            .iter()
+            .any(|u| u.used_by == "card \"Bone Caller\""),
         "{impact:?}"
     );
     // Taking the card out of the decks keeps them demo decks.
@@ -852,7 +858,10 @@ fn trashing_a_card_lists_its_decks_and_users_and_can_fix_the_decks() {
     let after = decks::get(p.db(), FIRE_DECK).unwrap();
     assert!(after.cards.iter().all(|e| e.card_id != in_deck));
     assert!(after.is_demo);
-    assert!(cards::trash_impact(&p, &[in_deck]).unwrap().decks.is_empty());
+    assert!(cards::trash_impact(&p, &[in_deck])
+        .unwrap()
+        .decks
+        .is_empty());
 }
 
 #[test]
@@ -874,7 +883,11 @@ fn a_main_deck_and_its_secondary_deck_are_saved_and_copied_together() {
     assert_eq!(a.kind, decks::DeckKind::Primary);
     assert_eq!(b.kind, decks::DeckKind::Secondary);
     assert_eq!(a.secondary_id.as_deref(), Some(b.id.as_str()));
-    assert_eq!(b.leader_id.as_deref(), Some(scout.as_str()), "built for the main deck's leader");
+    assert_eq!(
+        b.leader_id.as_deref(),
+        Some(scout.as_str()),
+        "built for the main deck's leader"
+    );
 
     // Saving the pair again updates both, keeping their ids.
     let mut main = input("Tim's deck", vec![entry(&scout, 4)]);

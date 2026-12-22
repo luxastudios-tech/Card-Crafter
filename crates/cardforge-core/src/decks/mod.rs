@@ -1057,9 +1057,9 @@ pub(crate) fn check_with(
                         let mut own = f.identity();
                         // A double-sided leader has the elements of both
                         // sides (a Water leader whose back is Fire is both).
-                        if let Some(back) = crate::setup::back::back_card(c, |id| {
-                            state.card_type(id).cloned()
-                        }) {
+                        if let Some(back) =
+                            crate::setup::back::back_card(c, |id| state.card_type(id).cloned())
+                        {
                             own.extend(facts(state, &back).identity());
                         }
                         if rule.match_elements {

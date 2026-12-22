@@ -1125,6 +1125,12 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             "starting hand and cards drawn per turn can be at most 100",
         ));
     }
+    if r.turn.decision_seconds > super::model::MAX_DECISION_SECONDS {
+        return Err(bad(format!(
+            "the decision timer can be at most {} seconds",
+            super::model::MAX_DECISION_SECONDS
+        )));
+    }
     if let Some(max) = r.deck.max_size {
         if max < r.deck.min_size {
             return Err(bad("the maximum deck size is below the minimum"));
@@ -1365,8 +1371,9 @@ fn tags(list: &[TagInfo]) -> CoreResult<()> {
 pub const MAX_PACKS: usize = 50;
 pub const MAX_CARDS_PER_PACK: u32 = 30;
 const MAX_PACK_POOL: usize = 5000;
-/// Most packs a player can be given at the start or for one match.
-pub const MAX_EARNED: u32 = 100;
+/// Most pack points a player can be given at the start or for one match,
+/// and most points one pack can cost.
+pub const MAX_EARNED: u32 = 10_000;
 
 fn packs(p: &PackRules) -> CoreResult<()> {
     if p.packs.len() > MAX_PACKS {
@@ -1380,10 +1387,17 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         )));
     }
     let e = &p.earning;
-    if e.starting_packs > MAX_EARNED || e.per_win > MAX_EARNED || e.per_loss > MAX_EARNED {
+    if [e.starting_packs, e.per_win, e.per_loss, e.per_match]
+        .iter()
+        .any(|n| *n > MAX_EARNED)
+    {
         return Err(bad(format!(
-            "earned packs: starting packs and packs per match are 0 to {MAX_EARNED}"
+            "pack points: starting points and points per match are 0 to {MAX_EARNED}"
         )));
+    }
+    text(&e.name, MAX_NAME, "the pack points' name")?;
+    if e.icon.chars().count() > 4 {
+        return Err(bad("the pack points' symbol is at most 4 characters"));
     }
     if e.min_turns > 1000 {
         return Err(bad(
@@ -1434,7 +1448,27 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if l.special_rarities.len() > 100 {
             return Err(bad(format!("{what}: too many special rarities")));
         }
+        if !(0.0..=100.0).contains(&pack.foil_chance) {
+            return Err(bad(format!("{what}: the foil chance is 0 to 100 percent")));
+        }
+        for k in &pack.foil_kinds {
+            if !p.foils.iter().any(|f| &f.id == k) {
+                return Err(bad(format!(
+                    "{what}: it allows a foil kind that is not in the game"
+                )));
+            }
+        }
+        if pack.point_cost.is_some_and(|n| n == 0 || n > MAX_EARNED) {
+            return Err(bad(format!(
+                "{what}: a pack costs 1 to {MAX_EARNED} pack points"
+            )));
+        }
+        if pack.price.is_some_and(|n| n > MAX_PRICE) {
+            return Err(bad(format!("{what}: a price is 0 to {MAX_PRICE}")));
+        }
     }
+    foils(&p.foils)?;
+    shop(&p.shop)?;
     limited(&p.limited, &ids)
 }
 
@@ -1442,6 +1476,90 @@ fn packs(p: &PackRules) -> CoreResult<()> {
 pub const MAX_SEALED_PACKS: u32 = 30;
 pub const MAX_DRAFT_ROUNDS: usize = 6;
 pub const MAX_DRAFT_SEATS: u32 = 8;
+
+fn shop(s: &ShopRules) -> CoreResult<()> {
+    let c = &s.currency;
+    if s.enabled && c.name.trim().is_empty() {
+        return Err(bad("the shop's currency needs a name"));
+    }
+    text(&c.name, MAX_NAME, "the currency's name")?;
+    if c.icon.chars().count() > 4 {
+        return Err(bad("the currency's symbol is at most 4 characters"));
+    }
+    if [c.starting, c.per_win, c.per_loss, c.per_match]
+        .iter()
+        .any(|n| *n > MAX_PRICE)
+    {
+        return Err(bad(format!(
+            "the currency: starting amount and amounts per match are 0 to {MAX_PRICE}"
+        )));
+    }
+    if c.min_turns > 1000 {
+        return Err(bad(
+            "the currency: the turn a match must reach is 0 to 1000",
+        ));
+    }
+    if s.decks.len() > MAX_SHOP_DECKS {
+        return Err(bad(format!(
+            "the shop sells at most {MAX_SHOP_DECKS} decks"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for d in &s.decks {
+        uuid(&d.deck_id)?;
+        if !seen.insert(d.deck_id.as_str()) {
+            return Err(bad("the shop lists a deck twice"));
+        }
+        if d.price > MAX_PRICE {
+            return Err(bad(format!("a deck's price is 0 to {MAX_PRICE}")));
+        }
+    }
+    Ok(())
+}
+
+fn foils(kinds: &[FoilKind]) -> CoreResult<()> {
+    if kinds.len() > MAX_FOIL_KINDS {
+        return Err(bad(format!(
+            "a game has at most {MAX_FOIL_KINDS} foil kinds"
+        )));
+    }
+    let mut ids = HashSet::new();
+    for f in kinds {
+        if f.id.trim().is_empty() || f.id.len() > 64 {
+            return Err(bad("a foil kind needs an id of 1 to 64 characters"));
+        }
+        if !ids.insert(f.id.as_str()) {
+            return Err(bad(format!("two foil kinds use the id \"{}\"", f.id)));
+        }
+        let name = f.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(bad(format!(
+                "each foil kind needs a name of 1 to {MAX_NAME} characters"
+            )));
+        }
+        let what = format!("foil \"{name}\"");
+        if f.weight > 1000 {
+            return Err(bad(format!("{what}: the weight is 0 to 1000")));
+        }
+        let l = &f.look;
+        if l.colors.is_empty() || l.colors.len() > 6 {
+            return Err(bad(format!("{what}: choose 1 to 6 colors")));
+        }
+        for c in &l.colors {
+            color(c, &format!("{what}: a color"))?;
+        }
+        if !(0.0..=1.0).contains(&l.intensity) {
+            return Err(bad(format!("{what}: the strength is 0 to 1")));
+        }
+        if !(0.0..=360.0).contains(&l.angle) {
+            return Err(bad(format!("{what}: the angle is 0 to 360 degrees")));
+        }
+        if !(0.0..=30.0).contains(&l.speed) {
+            return Err(bad(format!("{what}: a sweep takes 0 to 30 seconds")));
+        }
+    }
+    Ok(())
+}
 
 fn limited(l: &LimitedRules, pack_ids: &HashSet<&str>) -> CoreResult<()> {
     let known = |id: &str, what: &str| {

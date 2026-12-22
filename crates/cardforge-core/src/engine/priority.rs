@@ -260,20 +260,32 @@ impl Runner<'_> {
                 }
                 // Cards paid by giving up picked cards, or placed on a card:
                 // try the likely picks too.
-                let ontos = super::actions::onto_cards(self.def, &self.s, player, card, super::actions::MAX_ONTO);
+                let ontos = super::actions::onto_cards(
+                    self.def,
+                    &self.s,
+                    player,
+                    card,
+                    super::actions::MAX_ONTO,
+                );
                 let (pool, total) = super::actions::sacrifice_pool(self.def, &self.s, player, card);
                 let pays = super::actions::payment_sets(&pool, total);
-                let onto_choices: Vec<Option<InstanceId>> =
-                    std::iter::once(None).chain(ontos.into_iter().map(Some)).collect();
-                let pay_choices: Vec<&[InstanceId]> =
-                    std::iter::once(&[][..]).chain(pays.iter().map(|p| p.as_slice())).collect();
+                let onto_choices: Vec<Option<InstanceId>> = std::iter::once(None)
+                    .chain(ontos.into_iter().map(Some))
+                    .collect();
+                let pay_choices: Vec<&[InstanceId]> = std::iter::once(&[][..])
+                    .chain(pays.iter().map(|p| p.as_slice()))
+                    .collect();
                 for onto in &onto_choices {
                     for pay in &pay_choices {
                         if onto.is_none() && pay.is_empty() {
                             continue;
                         }
                         let mut probe = Runner::new(self.def, self.s.trial_copy());
-                        let args = PlayArgs { onto: *onto, payment: pay, ..Default::default() };
+                        let args = PlayArgs {
+                            onto: *onto,
+                            payment: pay,
+                            ..Default::default()
+                        };
                         if probe.plan_play(player, id, args).is_ok() {
                             return true;
                         }
