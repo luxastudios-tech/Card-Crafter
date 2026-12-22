@@ -129,6 +129,17 @@ describe("settings", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
+  it("offers the Homebrew theme and applies it", async () => {
+    const user = userEvent.setup();
+    mockApi.updateSettings.mockResolvedValue({ ...config, ui: { ...config.ui, theme: "homebrew" } });
+    window.location.hash = "#/settings";
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("Theme"), "homebrew");
+    expect(mockApi.updateSettings).toHaveBeenCalledWith({ theme: "homebrew" });
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe("homebrew");
+  });
+
   it("lists discovered effects with their status and errors", async () => {
     mockApi.discoverEffects.mockResolvedValue({
       effects: [

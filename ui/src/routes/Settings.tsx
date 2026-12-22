@@ -84,6 +84,7 @@ export function Settings() {
             <option value="system">Match Windows</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
+            <option value="homebrew">Homebrew</option>
           </select>
         </label>
       </Section>

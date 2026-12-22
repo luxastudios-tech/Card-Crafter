@@ -1,0 +1,8 @@
+// The app's own typefaces, bundled with the app so it looks the same offline.
+// IBM Plex Sans for interface text, Fraunces for headings. Both are under the
+// SIL Open Font License (see each package's LICENSE).
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/fraunces/500.css";
+import "@fontsource/fraunces/600.css";

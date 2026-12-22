@@ -35,6 +35,19 @@ fn settings_persist_across_loads() {
 }
 
 #[test]
+fn homebrew_theme_persists() {
+    let (_d, s) = store();
+    let (mut cfg, _) = s.load();
+    cfg.ui.theme = Theme::Homebrew;
+    s.save(&cfg).unwrap();
+    let text = fs::read_to_string(s.path()).unwrap();
+    assert!(text.contains("\"homebrew\""), "saved as a lowercase name");
+    let (again, notices) = s.load();
+    assert_eq!(again.ui.theme, Theme::Homebrew);
+    assert!(notices.is_empty());
+}
+
+#[test]
 fn corrupt_file_is_quarantined_and_backup_restored() {
     let (_d, s) = store();
     let (mut cfg, _) = s.load();
