@@ -241,6 +241,15 @@ pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerD
 }
 
 #[tauri::command]
+pub fn set_deck_foils(
+    state: State<'_, PlayerState>,
+    id: String,
+    foils: std::collections::BTreeMap<String, String>,
+) -> Cmd<PlayerDeck> {
+    state.with_game(|game, p| state.library.set_deck_foils(game, p, &id, &foils))
+}
+
+#[tauri::command]
 pub fn delete_deck(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
     state.with_game(|game, _| state.library.delete_deck(game, &id))
 }

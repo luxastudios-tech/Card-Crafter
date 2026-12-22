@@ -3,8 +3,9 @@
 // export, so a card looks the same everywhere.
 import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
-import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, type Component, type Shadow, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, type Component, type FoilKind, type Shadow, type TemplateData } from "../api/types";
 import { gradientVector, ShapeOutline } from "./shapes";
+import { FoilLayer } from "./foil";
 import {
   cardSetOf,
   componentText,
@@ -44,9 +45,11 @@ export interface CardSvgProps {
   svgRef?: React.Ref<SVGSVGElement>;
   onPointerDown?: (e: React.PointerEvent<SVGSVGElement>) => void;
   onDoubleClick?: (e: React.MouseEvent<SVGSVGElement>) => void;
+  /** A foil shine over the card (the copy a player owns). */
+  foil?: FoilKind | null;
 }
 
-export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick }: CardSvgProps) {
+export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick, foil }: CardSvgProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
   useEffect(() => ensureFonts(fontAssets(template, card)), [template, card]);
@@ -80,6 +83,7 @@ export function CardSvg({ template, card, ctx, width, className, title, children
             <ComponentView key={c.id} c={c} card={card} ctx={ctx} uid={uid} measure={measure} tagSeparator={template.tagSeparator ?? DEFAULT_TAG_SEPARATOR} dim={showHidden && !isVisible(c, card, ctx.snap)} />
           ) : null,
         )}
+        {foil && <FoilLayer template={template} foil={foil} uid={uid} assetHref={ctx.assetHref} />}
       </g>
       {children}
     </svg>

@@ -672,6 +672,23 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Asset(a.clone()),
             });
         }
+    }
+    for foil in &s.rules.packs.foils {
+        if let Some(a) = &foil.look.texture_asset_id {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("foil \"{}\"", foil.name),
+                    true,
+                ),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
+    for pack in &s.rules.packs.packs {
+        let detail = format!("card pack \"{}\"", pack.name);
         for r in pack
             .rarity_weights
             .keys()

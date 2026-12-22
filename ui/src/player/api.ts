@@ -57,6 +57,8 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
+  /** The foil shown for each card: card id -> foil kind id (own decks only). */
+  foils?: Record<string, string>;
 }
 
 export interface PlayerDeckImport {
@@ -94,6 +96,7 @@ export const playerApi = {
   close: () => call<void>("close_game"),
   decks: () => call<PlayerDeck[]>("list_decks"),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
+  setDeckFoils: (id: string, foils: Record<string, string>) => call<PlayerDeck>("set_deck_foils", { id, foils }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),

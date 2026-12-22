@@ -44,6 +44,7 @@ pub fn run() {
             commands::check_deck,
             commands::save_deck,
             commands::delete_deck,
+            commands::set_deck_foils,
             commands::pack_status,
             commands::open_pack,
             commands::limited_event,

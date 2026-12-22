@@ -105,6 +105,9 @@ struct StoredDeck {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
     kind: decks::DeckKind,
+    /// The foil the player shows for each card, by card key -> foil kind id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    foils: std::collections::BTreeMap<String, String>,
     created_at: String,
     updated_at: String,
 }
@@ -122,6 +125,9 @@ struct DeckStore {
 struct CollectionStore {
     #[serde(default)]
     cards: std::collections::BTreeMap<String, u32>,
+    /// Foil copies (counted in `cards` too), by card key then foil kind id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    foils: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     #[serde(default)]
     packs_opened: u64,
     /// Earned packs not opened yet (games that earn packs). Missing until
@@ -168,6 +174,10 @@ pub struct PlayerDeck {
     pub premade: bool,
     /// Cards of the deck that are no longer in this version of the game.
     pub missing_cards: u32,
+    /// The foil shown for each card (card id -> foil kind id); the player's
+    /// own decks only.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub foils: std::collections::BTreeMap<String, String>,
 }
 
 /// What importing a deck file into the Player did.
@@ -616,7 +626,7 @@ impl Library {
         let owned: Option<std::collections::HashSet<String>> = if state.rules.packs.enabled {
             let pulled = self.pulled(game_id, project)?;
             Some(
-                packs::ownership(&state, &pulled)
+                packs::ownership(&state, &pulled, &Default::default())
                     .into_iter()
                     .filter(|c| c.allowed != Some(0))
                     .map(|c| c.card_id)
@@ -674,9 +684,21 @@ impl Library {
             .collect())
     }
 
+    /// Foil copies, by card id in the installed game.
+    pub fn foils(&self, game_id: &str, project: &Project) -> CoreResult<packs::FoilCopies> {
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        Ok(self
+            .load_collection(game_id)?
+            .foils
+            .into_iter()
+            .filter_map(|(k, n)| by_key.get(&k).map(|id| (id.clone(), n)))
+            .collect())
+    }
+
     pub fn pack_status(&self, game_id: &str, project: &Project) -> CoreResult<PackStatus> {
         let state = State::load(&project.db().conn())?;
         let pulled = self.pulled(game_id, project)?;
+        let foils = self.foils(game_id, project)?;
         let mut store = self.load_collection(game_id)?;
         let rules = &state.rules.packs;
         let earning = rules.enabled && rules.earning.enabled;
@@ -688,7 +710,7 @@ impl Library {
         Ok(PackStatus {
             enabled: rules.enabled,
             packs_opened: store.packs_opened,
-            cards: packs::ownership(&state, &pulled),
+            cards: packs::ownership(&state, &pulled, &foils),
             packs_to_open: if earning { store.packs_to_open } else { None },
             earning: rules.earning.clone(),
         })
@@ -788,11 +810,15 @@ impl Library {
         }
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut pulled = self.pulled(game_id, project)?;
-        let opened = packs::open_into(&state, pack_id, count, &mut pulled)?;
+        let mut foils = self.foils(game_id, project)?;
+        let opened = packs::open_into(&state, pack_id, count, &mut pulled, &mut foils)?;
         let mut store = self.load_collection(game_id)?;
         for c in opened.iter().flatten() {
             if let Some(key) = by_id.get(&c.card_id) {
                 store.cards.insert(key.clone(), c.pulled);
+                if let Some(f) = foils.get(&c.card_id) {
+                    store.foils.insert(key.clone(), f.clone());
+                }
             }
         }
         let cards = opened.iter().flatten().cloned().collect();
@@ -969,6 +995,7 @@ impl Library {
                 deck,
                 premade: true,
                 missing_cards: 0,
+                foils: Default::default(),
             })
             .collect();
         if self.get(game_id)?.deck_mode == DeckMode::Builder {
@@ -1015,6 +1042,11 @@ impl Library {
                         },
                         premade: false,
                         missing_cards: missing,
+                        foils: d
+                            .foils
+                            .iter()
+                            .filter_map(|(k, f)| by_key.get(k).map(|id| (id.clone(), f.clone())))
+                            .collect(),
                     }
                 })
                 .collect();
@@ -1102,6 +1134,7 @@ impl Library {
                     cards,
                     leader,
                     kind: input.kind,
+                    foils: Default::default(),
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -1113,6 +1146,56 @@ impl Library {
             .into_iter()
             .find(|d| d.deck.id == id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+    }
+
+    /// Choose which foil each card of one of the player's decks shows
+    /// (card id -> foil kind id). Only foils the player owns for that card,
+    /// and only cards in the deck; a card left out shows as normal.
+    pub fn set_deck_foils(
+        &self,
+        game_id: &str,
+        project: &Project,
+        deck_id: &str,
+        foils: &std::collections::BTreeMap<String, String>,
+    ) -> CoreResult<PlayerDeck> {
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let owned = self.foils(game_id, project)?;
+        let mut store = self.load_decks(game_id)?;
+        let d = store
+            .decks
+            .iter_mut()
+            .find(|d| d.id == deck_id)
+            .ok_or_else(|| {
+                refuse("premade decks cannot show foils; duplicate one to make your own")
+            })?;
+        let mut keyed = std::collections::BTreeMap::new();
+        for (card, kind) in foils {
+            let key = by_id
+                .get(card)
+                .ok_or_else(|| refuse("the deck has a card that is not in this game"))?;
+            if !d.cards.iter().any(|c| &c.card == key) {
+                return Err(refuse(
+                    "a foil was chosen for a card that is not in the deck",
+                ));
+            }
+            if owned
+                .get(card)
+                .and_then(|f| f.get(kind))
+                .copied()
+                .unwrap_or(0)
+                == 0
+            {
+                return Err(refuse("you do not own that foil of this card"));
+            }
+            keyed.insert(key.clone(), kind.clone());
+        }
+        d.foils = keyed;
+        d.updated_at = now_iso();
+        self.save_decks(game_id, &store)?;
+        self.decks(game_id, project)?
+            .into_iter()
+            .find(|x| x.deck.id == deck_id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))
     }
 
     pub fn delete_deck(&self, game_id: &str, deck_id: &str) -> CoreResult<()> {

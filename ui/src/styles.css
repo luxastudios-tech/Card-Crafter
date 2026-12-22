@@ -684,6 +684,14 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   .pack-flip-inner { transition: none; }
 }
 
+/* Foils: a pulled copy that shines (see render/foil.tsx). */
+.pack-foil-label { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); background: linear-gradient(90deg, var(--accent), var(--link)); color: var(--accent-text); font-weight: 800; font-size: 12px; padding: 3px 8px; border-radius: 10px; box-shadow: var(--shadow); white-space: nowrap; animation: pack-pop .4s ease-out; }
+.pack-flip.foil-reveal .pack-flip-front { box-shadow: 0 0 18px 4px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 4px 1px var(--link); border-radius: 8px; }
+.foil-badge { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 25%, var(--panel)), color-mix(in srgb, var(--link) 25%, var(--panel))); }
+.collection-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.collection-progress progress { width: 180px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .pack-foil-label { animation: none; } }
+
 .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
 .pack-grid > li { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .pack-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

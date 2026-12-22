@@ -1,5 +1,5 @@
 // Card packs: helpers shared by the studio's Card packs screen and the Player.
-import type { Card, CardPack, PackRules, SetupSnapshot } from "../api/types";
+import type { Card, CardPack, FoilKind, PackRules, SetupSnapshot } from "../api/types";
 
 /** Weight of a rarity that has none set (same as the engine). */
 export const DEFAULT_RARITY_WEIGHT = 10;
@@ -89,6 +89,22 @@ export function simulateOpen(pack: CardPack, cards: Card[], snap: SetupSnapshot)
     if (pack.noDuplicates) pool = pool.filter((_, k) => k !== j);
   }
   return out;
+}
+
+/** Foils for a pretend opening, the way the core rolls them (chance per card, then a kind by weight). */
+export function simulateFoils(pack: CardPack, foils: FoilKind[], count: number): (FoilKind | null)[] {
+  const kinds = foils.filter((f) => f.weight > 0 && (!pack.foilKinds?.length || pack.foilKinds.includes(f.id)));
+  const chance = pack.foilChance ?? 0;
+  const total = kinds.reduce((n, f) => n + f.weight, 0);
+  return Array.from({ length: count }, () => {
+    if (!kinds.length || Math.random() * 100 >= chance) return null;
+    let pick = Math.random() * total;
+    for (const k of kinds) {
+      if (pick < k.weight) return k;
+      pick -= k.weight;
+    }
+    return kinds[kinds.length - 1];
+  });
 }
 
 export function percent(x: number): string {

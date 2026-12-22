@@ -11,7 +11,8 @@ import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
 import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
-import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateOpen } from "../packs/model";
+import { FoilSettings, PackFoils } from "../packs/FoilSettings";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateOpen } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { useApp } from "../state/AppContext";
@@ -32,6 +33,7 @@ function tidy(p: PackRules): PackRules {
   if (e && (e.enabled || e.startingPacks || e.perWin || e.perLoss || e.minTurns)) out.earning = e;
   const limited = tidyLimited(p.limited);
   if (limited) out.limited = limited;
+  if (p.foils?.length) out.foils = p.foils;
   return out;
 }
 
@@ -370,6 +372,21 @@ export function CardPacks() {
               </div>
             </Section>
 
+            <Section title="Foils in this pack">
+              <PackFoils
+                chance={pack.foilChance ?? 0}
+                kinds={pack.foilKinds ?? []}
+                all={draft.foils ?? []}
+                disabled={readOnly}
+                onChange={(foilChance, foilKinds) => {
+                  const next: CardPack = { ...pack, foilChance, foilKinds };
+                  if (!foilChance) delete next.foilChance;
+                  if (!foilKinds.length) delete next.foilKinds;
+                  setPack(next);
+                }}
+              />
+            </Section>
+
             <Section title="What's inside">
               <div className="row wrap">
                 <NumberInput label="Cards per pack" value={pack.cardsPerPack} min={1} max={30} disabled={readOnly} onChange={(v) => setPack({ ...pack, cardsPerPack: Math.max(1, Math.min(30, v ?? 1)) })} />
@@ -486,6 +503,25 @@ export function CardPacks() {
         </p>
       )}
 
+      <Section title="Foils">
+        <FoilSettings
+          value={draft.foils ?? []}
+          cards={cards}
+          snap={snap}
+          images={images}
+          disabled={readOnly}
+          onChange={(foils) => {
+            // A deleted kind leaves the packs that listed it.
+            const ids = new Set(foils.map((f) => f.id));
+            setDraft({
+              ...draft,
+              foils,
+              packs: packs.map((pk) => (pk.foilKinds?.some((k) => !ids.has(k)) ? { ...pk, foilKinds: pk.foilKinds.filter((k) => ids.has(k)) } : pk)),
+            });
+          }}
+        />
+      </Section>
+
       <Section title="Unlocked by default">
         <p className="small muted">
           Ticked cards are in every player's collection from the start. Unticked cards have to be pulled from a pack. You can also set this on each card in the card editor.
@@ -560,9 +596,15 @@ export function CardPacks() {
             pack={trying}
             count={tryCount}
             imageUrl={imageUrl(trying)}
-            open={async () => Array.from({ length: tryCount }, () => simulateOpen(trying, cards, snap).map((cardId) => ({ cardId, isNew: locked.has(cardId) })))}
+            open={async () =>
+              Array.from({ length: tryCount }, () => {
+                const ids = simulateOpen(trying, cards, snap);
+                const shine = simulateFoils(trying, draft.foils ?? [], ids.length);
+                return ids.map((cardId, i) => ({ cardId, isNew: locked.has(cardId), foil: shine[i] }));
+              })
+            }
             rarityOf={(id) => rarityLook(trying, byId.get(id), snap)}
-            renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" /> : null)}
+            renderCard={(id, foil) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" foil={foil} /> : null)}
             onDone={() => setTrying(null)}
             onAgain={() => setTryKey((k) => k + 1)}
           />

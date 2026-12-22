@@ -50,6 +50,59 @@ that no longer exist are ignored.
 Sealed and draft events are made from the same packs; see
 [limited.md](limited.md).
 
+## Foils
+
+A foil is a shine on the copy a player pulls, never on the card itself:
+the project keeps one card, and the player's collection keeps its normal
+and foil copies apart.
+
+```jsonc
+"packs": {
+  "foils": [{                       // up to 12 kinds
+    "id": "<uuid>", "name": "Holo",
+    "area": "art",                  // "art" (the picture), "full" (the whole card) or "frame" (all but the picture)
+    "weight": 1,                    // how likely, against the other kinds a pack allows (0 to 1000)
+    "look": { "pattern": "holo",    // "rainbow", "sparkle", "lines" or "holo"
+              "colors": ["#ff6b6b", "#4dabf7"],   // 1 to 6
+              "intensity": 0.45,    // 0 to 1
+              "angle": 120,         // degrees
+              "speed": 4,           // seconds per sweep; 0: still
+              "textureAssetId": "<asset id>" }    // optional, tiled into the shine
+  }],
+  "packs": [{ "foilChance": 5,       // percent per pulled card, 0 to 100
+              "foilKinds": ["<foil id>"] }]       // missing or empty: every kind
+}
+```
+
+- **Pulling.** `packs::roll_foils` rolls each pulled card against the
+  pack's chance, then picks a kind by weight among the kinds the pack
+  allows. It uses its own stream of the opening's seed, so a pack pulls the
+  same cards whether or not it has foils. `PulledCard.foil` names the kind.
+- **Collection.** A foil copy counts as a copy (`pulled`), and
+  `CardOwnership.foils` says how many of them are each foil kind. The
+  Player stores them in `collections/<game id>.json` as `foils` (card key ->
+  foil kind id -> copies); the pack test keeps them in its pretend
+  collection.
+- **Decks and the table.** A player's own deck can show one owned foil per
+  card (`Library::set_deck_foils`, command `set_deck_foils { id, foils }`,
+  stored as `foils` on the deck by card key; premade decks cannot). The
+  game table draws the player's cards with the foil their deck chose.
+- **Drawing.** The shared card renderer draws the shine as a layer on top
+  (`render/foil.tsx`): clipped to the template's picture windows (image
+  components bound to a card field) for an art foil, the whole card for a
+  full-art foil, and the card with the picture windows masked out for a
+  frame foil. A card whose template has no picture window gets the whole
+  card for an art foil and no mask for a frame foil. Movement is SVG
+  animation and stops with the system's reduced-motion setting.
+- **Opening.** A foil card flips with a glow and a "<Foil name>!" label.
+- **Collection screen.** The completion bar, a count per foil kind of the
+  different cards owned in it, foil badges on each card, a **Foils**
+  filter, and a Normal / foil switch when enlarging a card.
+- **In CardForge.** Card packs > **Foils** lists the kinds, edits each
+  one's name, area, weight, pattern, colors, strength, angle, speed and
+  texture with a live preview on any of the game's cards; each pack has
+  **Foils in this pack** (chance and kinds). Try opening shows foils too.
+
 ## Collection modes
 
 | Mode | Pulling a card | Deck limit |
@@ -129,7 +182,7 @@ game, like players' decks:
   in the core (`Library::check_match_decks`), so the rule does not depend on
   the screen.
 
-Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1), `table_match_reward`.
+Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1), `table_match_reward`, `set_deck_foils { id, foils }`.
 
 ## In CardForge
 

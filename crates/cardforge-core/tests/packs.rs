@@ -12,7 +12,9 @@ use cardforge_core::publish::game::DeckMode;
 use cardforge_core::publish::key::PublisherKey;
 use cardforge_core::publish::{self, PublishRequest};
 use cardforge_core::scripting::{Limits as LuaLimits, Sandbox};
-use cardforge_core::setup::model::{CardPack, CollectionMode, GameRules, PackEarning};
+use cardforge_core::setup::model::{
+    CardPack, CollectionMode, FoilArea, FoilKind, GameRules, PackEarning,
+};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
 use cardforge_core::CoreError;
@@ -583,6 +585,7 @@ fn the_pack_test_opens_into_a_pretend_collection() {
     let carried = packs::TestCollection {
         cards: HashMap::from([(locked[0].clone(), 4)]),
         packs_opened: 7,
+        ..Default::default()
     };
     let o = packs::test_open(&s, &carried, PACK, 5).unwrap();
     assert_eq!(o.status.packs_opened, 12);
@@ -595,4 +598,178 @@ fn the_pack_test_opens_into_a_pretend_collection() {
     assert!(packs::test_open(&s, &fresh, PACK, 0).is_err());
     assert!(packs::test_open(&s, &fresh, PACK, 6).is_err());
     assert_eq!(setup::get_rules(p.db()).unwrap(), rules_before);
+}
+
+fn foil(id: &str, area: FoilArea, weight: u32) -> FoilKind {
+    FoilKind {
+        id: id.into(),
+        name: id.to_uppercase(),
+        area,
+        weight,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn foils_come_out_by_chance_and_kind_and_are_kept_apart() {
+    let (_d, p) = demo_project();
+    let locked = enable_packs(&p, CollectionMode::Copies);
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.foils = vec![
+        foil("art", FoilArea::Art, 1),
+        foil("full", FoilArea::Full, 1),
+        foil("frame", FoilArea::Frame, 0),
+    ];
+    // Every card is a foil, and only Art or Full can come out.
+    rules.packs.packs[0].foil_chance = 100.0;
+    rules.packs.packs[0].foil_kinds = vec!["art".into(), "full".into(), "frame".into()];
+    setup::save_rules(&p, &rules).unwrap();
+    let s = state(&p);
+    let pack = &s.rules.packs.packs[0];
+
+    // Foils use their own stream: the same seed pulls the same cards.
+    let plain = packs::pull(&s, pack, 42).unwrap();
+    let shine = packs::roll_foils(&s.rules.packs, pack, plain.len(), 42);
+    assert_eq!(packs::pull(&s, pack, 42).unwrap(), plain);
+    assert_eq!(
+        packs::roll_foils(&s.rules.packs, pack, plain.len(), 42),
+        shine
+    );
+    assert!(shine
+        .iter()
+        .all(|f| matches!(f.as_deref(), Some("art") | Some("full"))));
+
+    // A 0% chance never gives a foil.
+    let mut none = pack.clone();
+    none.foil_chance = 0.0;
+    assert!(packs::roll_foils(&s.rules.packs, &none, 5, 42)
+        .iter()
+        .all(Option::is_none));
+    // About the chance asked for.
+    let mut some = pack.clone();
+    some.foil_chance = 25.0;
+    let rolled: Vec<Option<String>> = (0..200)
+        .flat_map(|seed| packs::roll_foils(&s.rules.packs, &some, 5, seed))
+        .collect();
+    let n = rolled.iter().filter(|f| f.is_some()).count();
+    assert!((150..350).contains(&n), "{n} of 1000");
+
+    // The pretend collection keeps foils apart from the card count.
+    let o = packs::test_open(&s, &packs::TestCollection::default(), PACK, 2).unwrap();
+    assert!(o.cards.iter().all(|c| c.foil.is_some()));
+    let first = &o.cards[0];
+    let owned = o
+        .status
+        .cards
+        .iter()
+        .find(|c| c.card_id == first.card_id)
+        .unwrap();
+    assert_eq!(
+        owned.foils.values().sum::<u32>(),
+        owned.pulled,
+        "every copy is a foil"
+    );
+    assert!(locked.contains(&first.card_id));
+
+    // Bad foil settings are refused.
+    let bad = |f: &dyn Fn(&mut GameRules)| {
+        let mut x = rules.clone();
+        f(&mut x);
+        setup::save_rules(&p, &x).is_err()
+    };
+    assert!(bad(&|r| r.packs.packs[0].foil_chance = 101.0));
+    assert!(bad(&|r| r.packs.packs[0].foil_kinds = vec!["gone".into()]));
+    assert!(bad(&|r| r.packs.foils[0].look.colors = vec![]));
+    assert!(bad(&|r| r.packs.foils[1].id = "art".into()));
+    assert!(bad(&|r| r.packs.foils[0].look.intensity = 2.0));
+}
+
+#[test]
+fn a_published_game_keeps_foil_copies_for_the_player() {
+    let (_dir, mut p) = demo_project();
+    enable_packs(&p, CollectionMode::Copies);
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.foils = vec![foil("holo", FoilArea::Full, 1)];
+    rules.packs.packs[0].foil_chance = 100.0;
+    setup::save_rules(&p, &rules).unwrap();
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let mut req: PublishRequest = publish::defaults(&p).unwrap().request;
+    req.version = "1.0.0".into();
+    req.deck_mode = DeckMode::Builder;
+    let reg = registry(&p);
+    let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
+        .unwrap()
+        .path;
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+    assert_eq!(state(&project).rules.packs.foils.len(), 1);
+    let o = lib.open_pack(&g.id, &project, PACK).unwrap();
+    assert!(o.cards.iter().all(|c| c.foil.as_deref() == Some("holo")));
+    let status = lib.pack_status(&g.id, &project).unwrap();
+    let foils: u32 = status
+        .cards
+        .iter()
+        .map(|c| c.foils.get("holo").copied().unwrap_or(0))
+        .sum();
+    assert_eq!(foils, 5, "five foil copies kept");
+    // Stored by card key, so they survive a restart.
+    drop(project);
+    let project = lib.open(&g.id).unwrap();
+    let again = lib.pack_status(&g.id, &project).unwrap();
+    assert_eq!(again.cards, status.cards);
+
+    // A deck of the player's can show an owned foil for a card.
+    let foil_card = o.cards[0].card_id.clone();
+    let other = state(&project)
+        .cards
+        .iter()
+        .find(|c| c.id != foil_card && !o.cards.iter().any(|x| x.card_id == c.id))
+        .unwrap()
+        .id
+        .clone();
+    let deck = lib
+        .save_deck(
+            &g.id,
+            &project,
+            DeckInput {
+                id: None,
+                name: "Shiny".into(),
+                cards: vec![
+                    DeckEntry {
+                        card_id: foil_card.clone(),
+                        count: 1,
+                    },
+                    DeckEntry {
+                        card_id: other.clone(),
+                        count: 1,
+                    },
+                ],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let pick = BTreeMap::from([(foil_card.clone(), "holo".to_string())]);
+    let shown = lib
+        .set_deck_foils(&g.id, &project, &deck.deck.id, &pick)
+        .unwrap();
+    assert_eq!(shown.foils, pick);
+    assert_eq!(
+        lib.decks(&g.id, &project)
+            .unwrap()
+            .iter()
+            .find(|d| d.deck.id == deck.deck.id)
+            .unwrap()
+            .foils,
+        pick
+    );
+    // Not a foil they own, and not a card in the deck.
+    let unowned = BTreeMap::from([(other.clone(), "holo".to_string())]);
+    assert!(lib
+        .set_deck_foils(&g.id, &project, &deck.deck.id, &unowned)
+        .is_err());
+    assert!(lib
+        .set_deck_foils(&g.id, &project, "not-a-deck", &pick)
+        .is_err());
 }

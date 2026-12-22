@@ -1434,7 +1434,18 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if l.special_rarities.len() > 100 {
             return Err(bad(format!("{what}: too many special rarities")));
         }
+        if !(0.0..=100.0).contains(&pack.foil_chance) {
+            return Err(bad(format!("{what}: the foil chance is 0 to 100 percent")));
+        }
+        for k in &pack.foil_kinds {
+            if !p.foils.iter().any(|f| &f.id == k) {
+                return Err(bad(format!(
+                    "{what}: it allows a foil kind that is not in the game"
+                )));
+            }
+        }
     }
+    foils(&p.foils)?;
     limited(&p.limited, &ids)
 }
 
@@ -1442,6 +1453,50 @@ fn packs(p: &PackRules) -> CoreResult<()> {
 pub const MAX_SEALED_PACKS: u32 = 30;
 pub const MAX_DRAFT_ROUNDS: usize = 6;
 pub const MAX_DRAFT_SEATS: u32 = 8;
+
+fn foils(kinds: &[FoilKind]) -> CoreResult<()> {
+    if kinds.len() > MAX_FOIL_KINDS {
+        return Err(bad(format!(
+            "a game has at most {MAX_FOIL_KINDS} foil kinds"
+        )));
+    }
+    let mut ids = HashSet::new();
+    for f in kinds {
+        if f.id.trim().is_empty() || f.id.len() > 64 {
+            return Err(bad("a foil kind needs an id of 1 to 64 characters"));
+        }
+        if !ids.insert(f.id.as_str()) {
+            return Err(bad(format!("two foil kinds use the id \"{}\"", f.id)));
+        }
+        let name = f.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(bad(format!(
+                "each foil kind needs a name of 1 to {MAX_NAME} characters"
+            )));
+        }
+        let what = format!("foil \"{name}\"");
+        if f.weight > 1000 {
+            return Err(bad(format!("{what}: the weight is 0 to 1000")));
+        }
+        let l = &f.look;
+        if l.colors.is_empty() || l.colors.len() > 6 {
+            return Err(bad(format!("{what}: choose 1 to 6 colors")));
+        }
+        for c in &l.colors {
+            color(c, &format!("{what}: a color"))?;
+        }
+        if !(0.0..=1.0).contains(&l.intensity) {
+            return Err(bad(format!("{what}: the strength is 0 to 1")));
+        }
+        if !(0.0..=360.0).contains(&l.angle) {
+            return Err(bad(format!("{what}: the angle is 0 to 360 degrees")));
+        }
+        if !(0.0..=30.0).contains(&l.speed) {
+            return Err(bad(format!("{what}: a sweep takes 0 to 30 seconds")));
+        }
+    }
+    Ok(())
+}
 
 fn limited(l: &LimitedRules, pack_ids: &HashSet<&str>) -> CoreResult<()> {
     let known = |id: &str, what: &str| {

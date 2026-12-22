@@ -951,6 +951,31 @@ export interface PackRules {
   earning?: PackEarning;
   /** Sealed and draft events made from the packs. */
   limited?: LimitedRules;
+  /** Foil kinds cards can come out as (chances are per pack). */
+  foils?: FoilKind[];
+}
+
+export type FoilArea = "art" | "full" | "frame";
+export type FoilPattern = "rainbow" | "sparkle" | "lines" | "holo";
+export interface FoilLook {
+  pattern: FoilPattern;
+  /** 1 to 6 colors. */
+  colors: string[];
+  /** 0 to 1. */
+  intensity: number;
+  /** Degrees. */
+  angle: number;
+  /** Seconds per sweep; 0: still. */
+  speed: number;
+  textureAssetId?: string | null;
+}
+/** A kind of foil a pulled card can be. Foil belongs to the copy a player owns. */
+export interface FoilKind {
+  id: string;
+  name: string;
+  area: FoilArea;
+  weight: number;
+  look: FoilLook;
 }
 
 /** Sealed and draft (`rules.packs.limited`). Work whether or not packs unlock cards. */
@@ -1030,6 +1055,10 @@ export interface CardPack {
   /** Draw from every card of this set instead of `cards`. */
   setId?: string | null;
   look: PackLook;
+  /** Percent chance (0 to 100) that each pulled card is a foil. */
+  foilChance?: number;
+  /** Foil kind ids this pack gives; empty or missing: every kind. */
+  foilKinds?: string[];
 }
 
 export interface PackLook {
@@ -2407,8 +2436,10 @@ export interface PublishResult {
 
 export interface CardOwnership {
   cardId: string;
-  /** Copies pulled from packs. */
+  /** Copies pulled from packs (foils included). */
   pulled: number;
+  /** Of those, foil copies by foil kind id. */
+  foils?: Record<string, number>;
   /** Copies the player may use; null: as many as the deck rules allow. */
   allowed: number | null;
 }
@@ -2422,11 +2453,18 @@ export interface PackStatus {
   earning?: PackEarning;
 }
 
+export interface PulledCard {
+  cardId: string;
+  new: boolean;
+  pulled: number;
+  /** The foil kind this copy came out as. */
+  foil?: string | null;
+}
 export interface PackOpening {
   packId: string;
-  cards: { cardId: string; new: boolean; pulled: number }[];
+  cards: PulledCard[];
   /** The same cards, pack by pack. */
-  packs: { cardId: string; new: boolean; pulled: number }[][];
+  packs: PulledCard[][];
   status: PackStatus;
 }
 
@@ -2434,6 +2472,8 @@ export interface PackOpening {
 export interface TestCollection {
   /** Copies pulled, by card id. */
   cards: Record<string, number>;
+  /** Foil copies, by card id then foil kind id. */
+  foils?: Record<string, Record<string, number>>;
   packsOpened: number;
 }
 

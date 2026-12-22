@@ -3,6 +3,7 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
+import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
@@ -456,6 +457,15 @@ export function PlayTable({
   const vsComputer = humanSeat(table) !== null;
   const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
+  // Foils a player chose for their deck's cards (CardForge Player decks).
+  const foilKinds = snap.rules.packs?.foils ?? [];
+  const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
+  const foilLookup: FoilLookup | null = foilKinds.length
+    ? (cardId, owner) => {
+        const k = owner === null ? undefined : seatFoils[owner]?.[cardId];
+        return k ? foilKinds.find((f) => f.id === k) : undefined;
+      }
+    : null;
   const ctx: TableCtx = {
     snap,
     cards: cardMap,
@@ -638,7 +648,9 @@ export function PlayTable({
         />
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
-          <TableSurface ctx={ctx} />
+          <FoilContext.Provider value={foilLookup}>
+            <TableSurface ctx={ctx} />
+          </FoilContext.Provider>
           {popup && (
             <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : view.choice ? "Choice" : "Respond"}>
               {finished ? (

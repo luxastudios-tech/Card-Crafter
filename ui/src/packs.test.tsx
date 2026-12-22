@@ -177,6 +177,33 @@ describe("card packs (studio)", () => {
     expect(lastPacks().packs![0].look.specialRarities).toEqual([rare.id]);
     expect(lastPacks().packs![0].look.effects).toBe(true);
   });
+
+  it("designs foil kinds with a live preview and sets each pack's foil chance", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go("#/packs");
+    await user.click(await screen.findByRole("button", { name: "New pack" }));
+    expect(screen.getByText(/Add foil kinds under Foils/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add foil kind" }));
+    expect(screen.getByLabelText("Foil preview").querySelector("[data-foil]")).not.toBeNull();
+    await user.selectOptions(screen.getByLabelText("Foil pattern"), "sparkle");
+    await user.click(screen.getByRole("button", { name: "Add foil kind" }));
+    await user.selectOptions(screen.getByLabelText("Foil area"), "frame");
+    const chance = screen.getByLabelText("Chance each card is a foil (%)");
+    await user.clear(chance);
+    await user.type(chance, "10");
+    const group = screen.getByRole("group", { name: "Pack foils" });
+    await user.click(within(group).getByRole("checkbox", { name: "Full-art foil" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    const saved = lastPacks();
+    expect(saved.foils!.map((f) => [f.area, f.look.pattern])).toEqual([
+      ["art", "sparkle"],
+      ["frame", "rainbow"],
+    ]);
+    expect(saved.packs![0].foilChance).toBe(10);
+    expect(saved.packs![0].foilKinds).toEqual([saved.foils![0].id]);
+  });
 });
 
 describe("card editor: unlocked by default", () => {

@@ -819,6 +819,90 @@ pub struct PackRules {
     /// it, apart from the player's collection.
     #[serde(skip_serializing_if = "LimitedRules::is_default")]
     pub limited: LimitedRules,
+    /// Foil kinds cards can come out as (chances are set per pack).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub foils: Vec<FoilKind>,
+}
+
+/// Most foil kinds a game can have.
+pub const MAX_FOIL_KINDS: usize = 12;
+
+/// A kind of foil a pulled card can have. Foil is a property of the copy a
+/// player owns: the card itself stays one card in the project.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FoilKind {
+    /// Stable id, so players' foils survive renames.
+    pub id: String,
+    pub name: String,
+    /// Where the shine is drawn.
+    pub area: FoilArea,
+    /// How likely this kind is, relative to the other kinds a pack allows.
+    pub weight: u32,
+    pub look: FoilLook,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FoilArea {
+    /// Over the picture only (the template's artwork windows).
+    #[default]
+    Art,
+    /// Over the whole card.
+    Full,
+    /// Over everything except the picture.
+    Frame,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FoilPattern {
+    /// A sweep of the colors.
+    #[default]
+    Rainbow,
+    /// Twinkling points.
+    Sparkle,
+    /// Fine diagonal lines.
+    Lines,
+    /// Colors and lines together, like a hologram.
+    Holo,
+}
+
+/// How a foil shines.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct FoilLook {
+    pub pattern: FoilPattern,
+    /// 1 to 6 colors the shine moves through.
+    pub colors: Vec<String>,
+    /// 0 to 1: how strongly it shows.
+    pub intensity: f64,
+    /// Angle of the shine, 0 to 360 degrees.
+    pub angle: f64,
+    /// Seconds for one sweep, 0 (still) to 30.
+    pub speed: f64,
+    /// A picture tiled into the shine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub texture_asset_id: Option<String>,
+}
+
+impl Default for FoilLook {
+    fn default() -> Self {
+        Self {
+            pattern: FoilPattern::Rainbow,
+            colors: vec![
+                "#ff6b6b".into(),
+                "#ffd43b".into(),
+                "#69db7c".into(),
+                "#4dabf7".into(),
+                "#b197fc".into(),
+            ],
+            intensity: 0.45,
+            angle: 120.0,
+            speed: 4.0,
+            texture_asset_id: None,
+        }
+    }
 }
 
 /// Sealed and draft events, made from the game's packs. They work whether
@@ -1002,6 +1086,16 @@ pub struct CardPack {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
     pub look: PackLook,
+    /// Percent chance (0 to 100) that each pulled card is a foil.
+    #[serde(skip_serializing_if = "is_zero_f64")]
+    pub foil_chance: f64,
+    /// Foil kinds this pack can give (ids); empty: every kind.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub foil_kinds: Vec<String>,
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
 }
 
 /// Weight of a rarity that has none set.
@@ -1019,6 +1113,8 @@ impl Default for CardPack {
             no_duplicates: false,
             set_id: None,
             look: PackLook::default(),
+            foil_chance: 0.0,
+            foil_kinds: vec![],
         }
     }
 }
