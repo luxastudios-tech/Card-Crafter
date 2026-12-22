@@ -166,6 +166,9 @@ export function squareCorners(d: { data: Uint8ClampedArray; width: number; heigh
         let x = 0;
         while (x < reachX && !solid(col(x), row(y))) x++;
         if (x === reachX) continue;
+        // Past the frame's soft edge, to its full color.
+        const alpha = (n: number) => data[(row(y) * width + col(n)) * 4 + 3];
+        while (alpha(x + 1) > alpha(x)) x++;
         const from = (row(y) * width + col(x)) * 4;
         for (let i = 0; i < x; i++) data.copyWithin((row(y) * width + col(i)) * 4, from, from + 4);
         changed = true;
@@ -179,7 +182,7 @@ export function squareCorners(d: { data: Uint8ClampedArray; width: number; heigh
  * mirrors the outermost part of the card, so a cut that is slightly off
  * never shows paper.
  */
-async function drawWithBleed(svgs: { frame: string; whole?: string; under?: string }, width: number, height: number, bleedPx: number, scale: number): Promise<HTMLCanvasElement> {
+async function drawWithBleed(svgs: { frame: string; whole?: string; under?: string; corner?: number }, width: number, height: number, bleedPx: number, scale: number): Promise<HTMLCanvasElement> {
   const img = await loadSvg(svgs.frame);
   const card = document.createElement("canvas");
   card.width = Math.round(width * scale);
@@ -195,7 +198,20 @@ async function drawWithBleed(svgs: { frame: string; whole?: string; under?: stri
   const pixels = g0.getImageData(0, 0, card.width, card.height);
   if (squareCorners(pixels)) g0.putImageData(pixels, 0, 0);
   // What shows inside the rounded corners stays exactly as designed.
-  if (svgs.whole) g0.drawImage(await loadSvg(svgs.whole), 0, 0, card.width, card.height);
+  // Drawn flat first: clipping the layered picture softens every layer on its
+  // own, which lets the background show through as a pale line.
+  if (svgs.whole) {
+    const whole = document.createElement("canvas");
+    whole.width = card.width;
+    whole.height = card.height;
+    whole.getContext("2d")?.drawImage(await loadSvg(svgs.whole), 0, 0, card.width, card.height);
+    g0.save();
+    g0.beginPath();
+    g0.roundRect(0, 0, card.width, card.height, (svgs.corner ?? 0) * scale);
+    g0.clip();
+    g0.drawImage(whole, 0, 0);
+    g0.restore();
+  }
   g0.globalCompositeOperation = "destination-over";
   if (svgs.under) g0.drawImage(await loadSvg(svgs.under), 0, 0, card.width, card.height);
   g0.fillStyle = "#ffffff";
@@ -228,10 +244,10 @@ export async function writeShopFiles(name: string, items: PrintCard[], snap: Set
   const step = () => onProgress?.(done++, total);
   // The card without its background color, so that the corners a rounded frame
   // leaves open can be told apart and filled, then the card itself on top.
-  // Its corners are cut a little rounder, or their soft edge would leave a pale line.
+  // That one is cut a little rounder, to leave out the frame's own soft edge.
   const drawn = async (t: TemplateData, card: CardLike) => ({
     frame: await cardSvgMarkup({ ...t, cornerRadius: 0, background: null }, card, snap),
-    ...(t.background ? { whole: await cardSvgMarkup({ ...t, cornerRadius: t.cornerRadius ? t.cornerRadius + 12 : 0 }, card, snap), under: await cardSvgMarkup({ ...t, cornerRadius: 0, components: [] }, card, snap) } : {}),
+    ...(t.background ? { whole: await cardSvgMarkup({ ...t, cornerRadius: 0 }, card, snap), corner: t.cornerRadius ? t.cornerRadius + 12 : 0, under: await cardSvgMarkup({ ...t, cornerRadius: 0, components: [] }, card, snap) } : {}),
   });
   const front = async (p: PrintCard) => drawWithBleed(await drawn(p.template, p.card), p.template.width, p.template.height, bleedPx, scale);
   const back = async (p: PrintCard) => {
