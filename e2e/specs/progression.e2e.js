@@ -156,7 +156,8 @@ describe("Homebrew guaranteed pulls and crafting", () => {
     await browser.waitUntil(async () => /You got \d+ Dust/.test(await craft.getText()), { timeoutMsg: "dust gained" });
 
     // With plenty of dust and one card pulled, make one that is still locked.
-    const key = await browser.execute(() => Object.keys(localStorage).find((k) => k.startsWith("pack-test:")));
+    // Other specs' test collections can still be in the browser's storage.
+    const key = `pack-test:${(await invoke("current_project", {})).ok.summary.id}`;
     await browser.execute(
       (k, keep) => {
         const c = JSON.parse(localStorage.getItem(k));
