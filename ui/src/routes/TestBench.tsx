@@ -36,6 +36,7 @@ import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { RememberedLine } from "../table/waiting";
+import { BuyCard } from "../table/market";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
@@ -446,8 +447,8 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
       <div className="panel-head">
         <h3>{cardName(c)}</h3>
         <span className="muted small">
-          #{c.instance} · {zone?.name ?? "?"} · owner {playerName(c.owner)}
-          {c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
+          #{c.instance} · {zone?.name ?? "?"} · {c.common ? "belongs to nobody yet" : `owner ${playerName(c.owner)}`}
+          {!c.common && c.controller !== c.owner ? ` · controlled by ${playerName(c.controller)}` : ""}
           {c.tapped ? ` · ${termLower(view.terms, "tapped")}` : ""}
           {c.faceDown ? ` · ${termLower(view.terms, "faceDown")}` : ""}
           {c.x !== undefined && c.x !== null ? ` · X = ${c.x}` : ""}
@@ -487,6 +488,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
       )}
 
       <RememberedLine card={c} />
+      <BuyCard card={c} view={view} snap={snap} act={act} />
 
       {inHand && (
         <div className="stack tight">
@@ -829,6 +831,7 @@ const COMMAND_WORDS: Record<string, string> = {
   pass: "Pass",
   drawCard: "Draw",
   reveal: "Reveal",
+  buy: "Buy a card",
   choose: "Choose",
   timeOut: "Ran out of time",
   discard: "Discard",

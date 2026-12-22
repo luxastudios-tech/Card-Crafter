@@ -476,6 +476,7 @@ export type Trigger =
   | { event: "entersZone"; zone?: string | null; source?: SourceFilter }
   | { event: "leavesZone"; zone?: string | null; source?: SourceFilter }
   | { event: "drawn"; source?: SourceFilter }
+  | { event: "bought"; source?: SourceFilter }
   | { event: "destroyed"; source?: SourceFilter }
   | { event: "turnedFaceUp"; source?: SourceFilter }
   | { event: "flipped"; source?: SourceFilter; toBack?: boolean }
@@ -563,6 +564,28 @@ export type Step =
   | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
   /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
   | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] };
+
+/** A row of cards for sale that refills from a common deck. */
+export interface MarketDef {
+  id: string;
+  name: string;
+  /** Shared zones: where the cards for sale lie, and the common deck. */
+  row: string;
+  deck: string;
+  size: number;
+  refill: "atOnce" | "turnStarts";
+  /** Refilling at the start of a turn replaces the whole row. */
+  sweep?: boolean;
+  resource: string;
+  /** The cost printed on the card, one of its numbers, or one price for all. */
+  price: { kind: "cost" } | { kind: "field"; field: string } | { kind: "fixed"; amount: number };
+  /** The buyer's zone (missing: their discard pile). */
+  to?: string;
+  place?: Position;
+  perTurn?: number;
+  phases?: string[];
+  cards: { cardId: string; count: number }[];
+}
 
 /** How a step changes a match-wide state. */
 export type StateChange = { kind: "value"; value: string } | { kind: "next" } | { kind: "random" } | { kind: "number"; value: unknown } | { kind: "add"; amount: unknown };
@@ -838,6 +861,8 @@ export interface GameRules {
   sharedAbilities?: Ability[];
   /** Match-wide states, such as the weather or a threat level. */
   states?: MatchStateDef[];
+  /** Rows of cards for sale that refill from a common deck. */
+  markets?: MarketDef[];
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -1721,6 +1746,8 @@ export interface MatchActions {
   draw?: boolean;
   /** Face-down cards they may turn face up now. */
   reveal?: number[];
+  /** Cards for sale they can buy now. */
+  buy?: number[];
 }
 export interface MatchKeywordView {
   id: string;
@@ -1770,6 +1797,10 @@ export interface MatchCardView {
   playFace?: PlayFace;
   /** The card's X, once it was played with one. */
   x?: number;
+  /** The card is for sale in a market. */
+  price?: { market: string; resource: string; amount: number };
+  /** A market's card that nobody owns yet; owner and controller mean nothing. */
+  common?: boolean;
   /** What the card remembers, in words. */
   memory?: { key: string; text: string }[];
 }
@@ -1967,6 +1998,7 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
+  | { type: "buy"; instance: number }
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }

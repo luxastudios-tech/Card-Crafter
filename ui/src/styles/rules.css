@@ -17,3 +17,12 @@
 .match-states li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); font-size: 0.85rem; }
 .match-state-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
 .match-state-name { color: var(--muted); }
+
+/* Markets: the cards of a common deck in the rules, and prices on the table. */
+.market-cards td {
+  padding: 2px 8px 2px 0;
+  vertical-align: middle;
+}
+.price-badge {
+  font-weight: 600;
+}

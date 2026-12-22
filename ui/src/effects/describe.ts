@@ -191,6 +191,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} enters ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
     case "leavesZone":
       return `When ${sourceText(t.source, ctx)} leaves ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
+    case "bought":
+      return `When ${sourceText(t.source, ctx)} is bought`;
     case "drawn":
       return `When ${sourceText(t.source, ctx)} is drawn`;
     case "destroyed":

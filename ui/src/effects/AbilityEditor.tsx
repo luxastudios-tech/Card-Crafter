@@ -56,6 +56,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "entersZone", label: "When a card enters a zone" },
   { value: "leavesZone", label: "When a card leaves a zone" },
   { value: "drawn", label: "When a card is drawn" },
+  { value: "bought", label: "When a card is bought from a market" },
   { value: "destroyed", label: "When a card is destroyed" },
   { value: "turnedFaceUp", label: "When a card is turned face up" },
   { value: "flipped", label: "When a double-sided card flips" },
@@ -80,6 +81,7 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
   switch (event) {
     case "played":
     case "drawn":
+    case "bought":
     case "destroyed":
     case "turnedFaceUp":
     case "flipped":
@@ -121,7 +123,7 @@ const WHO: Option[] = [
 
 /** Whether a trigger is about the ability's own card (those work wherever the card is). */
 function triggerAboutItself(t: Trigger): boolean {
-  const withSource = ["played", "entersZone", "leavesZone", "drawn", "destroyed", "turnedFaceUp", "flipped", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
+  const withSource = ["played", "entersZone", "leavesZone", "drawn", "bought", "destroyed", "turnedFaceUp", "flipped", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
   if (!withSource.includes(t.event)) return false;
   const who = "source" in t ? t.source?.who : undefined;
   return (who ?? "this") === "this";
@@ -170,6 +172,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
   switch (value.event) {
     case "played":
     case "drawn":
+    case "bought":
     case "destroyed":
     case "turnedFaceUp":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
@@ -309,7 +312,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
   }
   // Match states are offered once the game has some, and a state is not a
   // card that a player could use.
-  const offered = TRIGGERS.filter((t) => t.value === value.event || ((t.value !== "stateChanged" || hasStates(snap)) && (t.value !== "activated" || !inState)));
+  const offered = TRIGGERS.filter((t) => t.value === value.event || ((t.value !== "stateChanged" || hasStates(snap)) && (t.value !== "bought" || !!snap.rules.markets?.length) && (t.value !== "activated" || !inState)));
   return (
     <div className="row wrap">
       <Pick label="Trigger" value={value.event} options={offered} disabled={disabled} onChange={(e) => onChange(inState ? forState(defaultTrigger(e as Trigger["event"], snap)) : defaultTrigger(e as Trigger["event"], snap))} />

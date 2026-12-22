@@ -16,6 +16,7 @@ import { ElementDamageEditor } from "./ElementDamageEditor";
 import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
 import { SoundEditor, soundSummary } from "./SoundEditor";
 import { StatesEditor, statesSummary } from "./StatesEditor";
+import { MarketsEditor, marketsSummary } from "./MarketsEditor";
 import { KnownTagsList } from "./TagsEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
@@ -471,6 +472,21 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               setRules((r) => {
                 const next = { ...r, states };
                 if (!states) delete next.states;
+                return next;
+              })
+            }
+          />
+        </RulesSection>
+
+        <RulesSection id="markets" title="Markets" summary={marketsSummary(rules)}>
+          <MarketsEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(patch) =>
+              setRules((r) => {
+                const next = { ...r, ...patch };
+                if (!next.markets) delete next.markets;
                 return next;
               })
             }

@@ -262,6 +262,9 @@ pub struct CardView {
     /// (`<card id>#back`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flipped: bool,
+    /// A market's card that nobody has bought yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub common: bool,
     /// The card is for sale: what it costs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<super::markets::PriceView>,
@@ -644,6 +647,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         hidden: true,
         leader: false,
         price: None,
+        common: i.common,
         flipped: false,
         can_flip: false,
         play_face: None,
@@ -724,6 +728,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         hidden: false,
         leader: false,
         price: None,
+        common: i.common,
         flipped: crate::setup::back::front_of(&i.card_id).is_some(),
         can_flip: crate::setup::back::front_of(&i.card_id).is_some()
             || def
