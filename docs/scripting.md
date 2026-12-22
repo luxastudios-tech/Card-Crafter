@@ -87,6 +87,7 @@ Every action runs a built-in effect, so it follows the same rules as the visual 
 | `replace(cards, options)` (options `when`, `instead`, `once`, `duration`) | `cardforge.replace` |
 | `becomeCopy(cards, cardId)` | `cardforge.become-copy` (with a project card) |
 | `restrict(cards, options)` (such as `{ what = "block" }`) | `cardforge.restrict` |
+| `gainControl(cards, options)` (such as `{ to = "controller", duration = { type = "endOfTurn" } }`) | `cardforge.gain-control` |
 | `negate(options)` (options `whose` = `"opponent"` or `"any"`, `cardType`, `moveTo`) | `cardforge.negate` (the ability this one responds to) |
 | `protect(cards, options)` (options as the effect's settings, such as `{ protection = "indestructible", from = "anyone" }`) | `cardforge.protect` |
 

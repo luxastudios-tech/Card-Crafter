@@ -10,6 +10,7 @@ import { BulkEditModal, ExportCardsModal, ImportCardsModal } from "../cards/moda
 import { Notice, PageHeader } from "../components/ui";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
+import { useStoredFilters } from "../cards/CardHover";
 import { termFor } from "../table/terms";
 
 const PAGE_SIZE = 100;
@@ -43,21 +44,40 @@ export function Cards() {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [page, setPage] = useState<{ cards: Card[]; total: number }>({ cards: [], total: 0 });
-  const [search, setSearch] = useState("");
-  const [typeId, setTypeId] = useState("");
-  const [elementId, setElementId] = useState("");
-  const [rarityId, setRarityId] = useState("");
-  const [setId, setSetId] = useState("");
-  const [keywordId, setKeywordId] = useState("");
+  // Search, filters and sorting are kept per project on this device until
+  // "Clear filters".
+  const [stored, patchStored, clearStored] = useStoredFilters(project ? `cards-filters:${project.summary.id}` : null, {
+    search: "",
+    typeId: "",
+    elementId: "",
+    rarityId: "",
+    setId: "",
+    keywordId: "",
+    needsAbility: false,
+    filterField: "",
+    filterOp: "atLeast",
+    filterValue: "",
+    sortBy: "name",
+    descending: false,
+  });
+  const { search, typeId, elementId, rarityId, setId, keywordId, needsAbility, filterField, filterValue, sortBy, descending } = stored;
+  const filterOp = stored.filterOp as FilterOp;
+  const setSearch = (search: string) => patchStored({ search });
+  const setTypeId = (typeId: string) => patchStored({ typeId });
+  const setElementId = (elementId: string) => patchStored({ elementId });
+  const setRarityId = (rarityId: string) => patchStored({ rarityId });
+  const setSetId = (setId: string) => patchStored({ setId });
+  const setKeywordId = (keywordId: string) => patchStored({ keywordId });
+  const setNeedsAbility = (needsAbility: boolean) => patchStored({ needsAbility });
+  const setFilterField = (filterField: string) => patchStored({ filterField });
+  const setFilterOp = (filterOp: FilterOp) => patchStored({ filterOp });
+  const setFilterValue = (filterValue: string) => patchStored({ filterValue });
+  const setSortBy = (sortBy: string) => patchStored({ sortBy });
+  const setDescending = (descending: boolean) => patchStored({ descending });
+  const filtersSet = !!(search || typeId || elementId || rarityId || setId || keywordId || needsAbility || filterField || sortBy !== "name" || descending);
   const [params] = useSearchParams();
   const [batchId, setBatchId] = useState(() => params.get("batch") ?? "");
-  const [needsAbility, setNeedsAbility] = useState(false);
   const [batches, setBatches] = useState<GenBatch[]>([]);
-  const [filterField, setFilterField] = useState("");
-  const [filterOp, setFilterOp] = useState<FilterOp>("atLeast");
-  const [filterValue, setFilterValue] = useState("");
-  const [sortBy, setSortBy] = useState("name");
-  const [descending, setDescending] = useState(false);
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<View>(() => (localStorage.getItem("cards-view") as View) || "list");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -131,18 +151,6 @@ export function Cards() {
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
   const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || batchId || needsAbility || query.fieldFilters);
-  const clearFilters = () => {
-    setSearch("");
-    setTypeId("");
-    setElementId("");
-    setRarityId("");
-    setSetId("");
-    setKeywordId("");
-    setBatchId("");
-    setNeedsAbility(false);
-    setFilterField("");
-    setFilterValue("");
-  };
 
   async function duplicateSelected() {
     try {
@@ -230,11 +238,6 @@ export function Cards() {
           )}
         </div>
         <div className="row wrap">
-          {filtersActive && (
-            <button className="link filters-clear" onClick={clearFilters}>
-              Clear filters
-            </button>
-          )}
           <label>
             Field
             <select value={filterField} onChange={(e) => setFilterField(e.target.value)}>
@@ -285,6 +288,11 @@ export function Cards() {
           <button type="button" onClick={() => setDescending(!descending)} aria-label={descending ? "Sort descending" : "Sort ascending"} title="Change sort direction">
             {descending ? "↓ Descending" : "↑ Ascending"}
           </button>
+          {filtersSet && (
+            <button type="button" onClick={clearStored}>
+              Clear filters
+            </button>
+          )}
           <div className="segmented" role="group" aria-label="View">
             <button type="button" aria-pressed={view === "list"} onClick={() => (setView("list"), localStorage.setItem("cards-view", "list"))}>
               List

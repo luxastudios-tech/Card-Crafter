@@ -334,6 +334,20 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
         <RulesSection id="cards" title="Card states and checks" summary={summaries.cards}>
           <fieldset>
+            <legend>Tokens</legend>
+            <Check
+              label="Tokens cease to exist when they leave play"
+              checked={!!rules.tokensVanish}
+              disabled={disabled}
+              onChange={(v) => {
+                const next: GameRules = { ...rules, tokensVanish: v };
+                if (!v) delete next.tokensVanish;
+                setRules(next);
+              }}
+            />
+            <p className="muted small">Off: a token that leaves play stays in the zone it went to (a hand or a discard pile), like a card.</p>
+          </fieldset>
+          <fieldset>
             <legend>Face-down cards</legend>
             <Check
               label="Cards can be played face down"

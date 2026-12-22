@@ -1668,7 +1668,8 @@
                         "$field": "attack",
                         "of": "defender"
                       },
-                      "field": "health"
+                      "field": "health",
+                      "dealtBy": "defender"
                     }
                   }
                 ]
@@ -1792,7 +1793,8 @@
                             "$field": "attack",
                             "of": "blocker"
                           },
-                          "field": "health"
+                          "field": "health",
+                          "dealtBy": "blocker"
                         }
                       }
                     ]

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
@@ -101,21 +101,23 @@ describe("card library", () => {
     });
   });
 
-  it("clears every filter with one link", async () => {
+  it("keeps the search and filters for the project until Clear filters", async () => {
     const user = userEvent.setup();
     go("#/cards");
     await screen.findByRole("table", { name: "Cards" });
-    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
     await user.type(screen.getByLabelText("Search"), "fire");
     await user.selectOptions(screen.getByLabelText("Element"), "Water");
-    await user.click(await screen.findByRole("button", { name: "Clear filters" }));
-    expect(screen.getByLabelText("Search")).toHaveValue("");
-    expect(screen.getByLabelText("Element")).toHaveValue("");
+    cleanup();
+    go("#/cards");
+    await screen.findByRole("table", { name: "Cards" });
+    expect(screen.getByLabelText("Search")).toHaveValue("fire");
     await waitFor(() => {
       const q: CardQuery = mockApi.queryCards.mock.lastCall![0];
-      expect(q.search ?? "").toBe("");
-      expect(q.elementIds ?? []).toEqual([]);
+      expect(q.search).toBe("fire");
+      expect(q.elementIds).toEqual([idOf(snap.elements, "Water")]);
     });
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByLabelText("Search")).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 

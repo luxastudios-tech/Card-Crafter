@@ -612,6 +612,9 @@ pub fn next_decision<'a>(list: &'a [Step], decided: &BTreeMap<String, usize>) ->
 /// ability (or, when it has none, its card's X); `{"$x": "this"}` (or
 /// another card name) is that card's X, fixed when it was played.
 pub const X_REF: &str = "$x";
+/// A number parameter that is the damage past lethal dealt by the latest
+/// "Deal damage" step: `{"$excess": true}`.
+pub const EXCESS_REF: &str = "$excess";
 /// Parameter value counting cards: `{"$count": <card filter>}`, relative to
 /// the ability's controller ("for each Pirate you control").
 pub const COUNT_REF: &str = "$count";

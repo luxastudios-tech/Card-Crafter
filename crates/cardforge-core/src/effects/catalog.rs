@@ -149,10 +149,12 @@ use ParamKind::*;
 fn build() -> Vec<EffectInfo> {
     let duration = || p("duration", "Duration", Duration).def(json!({"type": "permanent"}));
     vec![
-        e("cardforge.damage", "Deal damage", "Lowers a number field of target cards, or a resource of target players.", Targets::CardsOrPlayers, false, vec![
+        e("cardforge.damage", "Deal damage", "Lowers a number field of target cards, or a resource of target players. Dealt by: the card the damage comes from (default: this card), such as the defender striking back in combat; it decides \"deals damage\" triggers, element strengths and protection. Damage past lethal can hit the card's controller instead of being lost (trample), and later steps can use it as \"the excess damage\".", Targets::CardsOrPlayers, false, vec![
             p("amount", "Amount", Integer).req().min(0),
             p("field", "Card field", Field),
             p("resource", "Player resource", Resource),
+            p("dealtBy", "Dealt by (empty: this card)", TargetRef),
+            p("excessToController", "Damage past lethal hits its controller (uses the player resource)", Boolean).def(json!(false)),
         ]),
         e("cardforge.heal", "Heal", "Raises a number field of target cards, or a resource of target players. With a cap, a card is not raised above its printed value.", Targets::CardsOrPlayers, false, vec![
             p("amount", "Amount", Integer).req().min(0),
@@ -185,10 +187,11 @@ fn build() -> Vec<EffectInfo> {
         e("cardforge.discard", "Discard", "Moves target cards to their owner's discard zone, or makes target players discard at random from their hand.", Targets::CardsOrPlayers, false, vec![
             p("count", "Cards (for players)", Integer).def(json!(1)).min(0),
         ]),
-        e("cardforge.move", "Move cards", "Moves target cards to a zone.", Targets::Cards, false, vec![
+        e("cardforge.move", "Move cards", "Moves target cards to a zone. With \"you choose the order\", the ability's controller puts several cards in order (top to bottom) as they go, such as putting looked-at cards back on top in any order.", Targets::Cards, false, vec![
             p("to", "To zone", Zone).req(),
             p("position", "Position", Choice).def(json!("top")).opts(&["top", "bottom", "random"]),
             p("side", "Whose zone", Choice).def(json!("owner")).opts(&["owner", "controller", "you"]),
+            p("order", "Order", Choice).def(json!("asIs")).opts(&["asIs", "chooser"]),
         ]),
         e("cardforge.destroy", "Destroy", "Moves target cards to their owner's discard zone.", Targets::Cards, false, vec![]),
         e("cardforge.sacrifice", "Sacrifice", "The controller moves target cards they control to a zone (default: discard).", Targets::Cards, false, vec![
@@ -264,6 +267,12 @@ fn build() -> Vec<EffectInfo> {
             p("once", "Only once", Boolean).def(json!(false)),
             duration(),
         ]),
+        e("cardforge.replace-player", "Instead (player-wide)", "Changes what happens for target players, for a duration (or always, in an ongoing ability): when they would draw a card, the top card of their deck goes to another zone instead (empty: they draw nothing); or when a card they own would go to a discard zone from anywhere, it goes to another zone instead. Once: used up after it happens one time.", Targets::Players, true, vec![
+            p("when", "When", Choice).def(json!("draw")).opts(&["draw", "toDiscard"]),
+            p("instead", "Instead go to", Zone),
+            p("once", "Only once", Boolean).def(json!(false)),
+            duration(),
+        ]),
         e("cardforge.playable", "Can be played from here", "Lets target cards' controller play them from the zone they are in (such as the discard pile), following the usual rules for playing cards, for a duration. In an ongoing ability that works in that zone, the card is always playable from there. Optionally, once played, the card goes to another zone after its \"when played\" abilities resolve (such as a banished zone) instead of where its card type sends it.", Targets::Cards, true, vec![
             p("afterPlay", "Then move it to", Zone),
             duration(),
@@ -274,11 +283,16 @@ fn build() -> Vec<EffectInfo> {
             p("to", "To zone (default: discard)", Zone),
         ]),
         e("cardforge.reveal", "Reveal", "Shows target cards to every player: the log names them, even cards in a hand or a deck. They stay where they are.", Targets::Cards, false, vec![]),
-        e("cardforge.protect", "Protect", "Protects target cards for a duration: they can't be targeted (chosen by a player or at random), can't be destroyed (by \"destroy\" or by state checks; sacrificing and moving still work), or take less damage. Damage protection lowers each hit by the amount (0: all of it), or as a shield prevents the next amount of damage and is then used up.", Targets::Cards, true, vec![
+        e("cardforge.protect", "Protect", "Protects target cards for a duration: they can't be targeted (chosen by a player or at random; attacking and blocking are not targeting unless the combat rules say so), can't be destroyed (by \"destroy\" or by state checks, which always respect it whatever \"Against\" says; sacrificing and moving still work), or take less damage. Damage protection lowers each hit by the amount (0: all of it), or as a shield prevents the next amount of damage and is then used up.", Targets::Cards, true, vec![
             p("protection", "Protection", Choice).def(json!("untargetable")).opts(&["untargetable", "indestructible", "preventDamage"]),
             p("from", "Against", Choice).def(json!("opponents")).opts(&["opponents", "anyone"]),
             p("amount", "Damage prevented (0: all)", Integer).def(json!(0)).min(0),
             p("shield", "Used up once it has prevented that much", Boolean).def(json!(false)),
+            p("statLethal", "Can't be destroyed: stat changes (not damage) that bring it to lethal still destroy it", Boolean).def(json!(false)),
+            duration(),
+        ]),
+        e("cardforge.gain-control", "Gain control", "You (or your opponent) control target cards for a duration, or for good. A card in play moves to the same zone on its new controller's side without leaving play, and goes back when the duration ends. A card that leaves play goes back to its owner.", Targets::Cards, true, vec![
+            p("to", "Who gets control", Choice).def(json!("controller")).opts(&["controller", "opponent"]),
             duration(),
         ]),
         e("cardforge.restrict", "Can't attack or block", "Target cards can't attack (use their attack abilities) or can't be chosen to block, for a duration.", Targets::Cards, true, vec![

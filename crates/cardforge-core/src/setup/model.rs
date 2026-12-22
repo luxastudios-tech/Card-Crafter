@@ -699,6 +699,10 @@ pub struct GameRules {
     /// entry here simply has no color. Presentation only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<TagInfo>,
+    /// Tokens cease to exist when they leave play (off: they stay in the
+    /// zone they went to, as cards).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tokens_vanish: bool,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -729,6 +733,10 @@ pub struct CombatRules {
     /// Targets marked as blockers may be chosen. Off: they are never
     /// chosen, so the attack goes through unblocked.
     pub blocking: bool,
+    /// "Can't be targeted" also stops a card from being attacked or chosen
+    /// to block. Off (default): attacking and blocking are not targeting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub untargetable_stops_attacks: bool,
 }
 
 impl Default for CombatRules {
@@ -737,6 +745,7 @@ impl Default for CombatRules {
             attack_cards: true,
             attack_players: true,
             blocking: true,
+            untargetable_stops_attacks: false,
         }
     }
 }
@@ -1719,6 +1728,7 @@ impl Default for GameRules {
             element_damage: vec![],
             sound: SoundRules::default(),
             tags: vec![],
+            tokens_vanish: false,
         }
     }
 }
@@ -1856,6 +1866,27 @@ pub struct MulliganRules {
     /// second).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub free_first: bool,
+    /// Bottom: every mulligan draws a full hand, and a player who keeps
+    /// puts one card on the bottom of their deck for each mulligan taken.
+    #[serde(skip_serializing_if = "MulliganStyle::is_shuffle")]
+    pub style: MulliganStyle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MulliganStyle {
+    /// Shuffle the hand back and draw a (possibly smaller) new hand.
+    #[default]
+    Shuffle,
+    /// Draw a full hand again, then put a card on the bottom for each
+    /// mulligan taken.
+    Bottom,
+}
+
+impl MulliganStyle {
+    pub fn is_shuffle(&self) -> bool {
+        *self == MulliganStyle::Shuffle
+    }
 }
 
 impl Default for MulliganRules {
@@ -1864,6 +1895,7 @@ impl Default for MulliganRules {
             max: 1,
             fewer_each_time: 0,
             free_first: false,
+            style: MulliganStyle::Shuffle,
         }
     }
 }
@@ -2111,6 +2143,27 @@ pub struct SecondaryDeckRule {
     /// Counted rules for secondary decks only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom: Vec<DeckRule>,
+    /// Cards that started in the secondary deck go back to it instead of
+    /// going to a discard zone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub return_to_it: bool,
+    /// How a returning card goes back: shuffled in, or on the bottom.
+    #[serde(skip_serializing_if = "ReturnPlace::is_shuffle")]
+    pub return_place: ReturnPlace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ReturnPlace {
+    #[default]
+    Shuffle,
+    Bottom,
+}
+
+impl ReturnPlace {
+    pub fn is_shuffle(&self) -> bool {
+        *self == ReturnPlace::Shuffle
+    }
 }
 
 impl Default for SecondaryDeckRule {
@@ -2128,6 +2181,8 @@ impl Default for SecondaryDeckRule {
             max_size: Some(15),
             max_copies: None,
             custom: vec![],
+            return_to_it: false,
+            return_place: ReturnPlace::Shuffle,
         }
     }
 }
