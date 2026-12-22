@@ -600,6 +600,16 @@ open, and the end of each match says what it earned. Player 1's result counts:
 in a hotseat match, that is whoever sits as Player 1. Homebrew's own Deck
 Builder and test bench always use every card.
 
+### Guaranteed pulls
+
+Under **Guaranteed pulls** on a pack, click **Add a guarantee** to promise a rarity: tick the rarities that count, how many cards, and within how many packs. 1 means every pack; 10 means a player never opens more than 10 of that pack without one. Players see the promise under the pack, with how many packs are left until it comes true. Give a rarity a weight of 0 to make it come only through its guarantee.
+
+### Crafting
+
+Tick **Players can craft cards** under **Crafting** on the Card packs tab to let players break spare copies down into a material and make the cards they are missing. Name the material (Dust, Shards, anything), and for each rarity choose what a copy gives and what making one costs; untick either one to rule it out for that rarity.
+
+In the published game, players click a card in their collection to make it or break copies down, or use **Break down all spares**, which never touches foils or copies their decks can use. **Can make** shows only the cards they can afford. Try it in the **Pack test** tab.
+
 ### Sealed and draft
 
 Under **Card packs**, **Sealed and draft**, a game can offer events where a
@@ -805,6 +815,7 @@ Homebrew Player is a small separate program for playing published games. It has 
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
+- **Statistics**: the player's own record in the game: win rate by deck and opponent, longest winning streak, the cards they play most and their latest matches. It counts matches finished as Player 1, stays on the player's computer, and can be cleared. In a game with its own front end, add a button that opens **Statistics**.
 - **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).
 
 A standalone game zip opens straight into its game: the program inside is Homebrew Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.

@@ -693,12 +693,19 @@ pub fn collect(s: &State) -> Vec<Ref> {
             .rarity_weights
             .keys()
             .chain(&pack.look.special_rarities)
+            .chain(pack.guarantees.iter().flat_map(|g| &g.rarity_ids))
         {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), false),
                 target: Target::Item(SetupKind::Rarity, r.clone()),
             });
         }
+    }
+    for r in s.rules.packs.crafting.rarities.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "crafting", false),
+            target: Target::Item(SetupKind::Rarity, r.clone()),
+        });
     }
     for (what, a) in s.rules.table.assets() {
         out.push(Ref {
@@ -1068,6 +1075,7 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
         ("rules", Target::Item(SetupKind::Rarity, id)) => {
             if let Some(mut rules) = load_rules_row(conn)? {
                 rules.deck.max_copies_by_rarity.remove(id);
+                rules.packs.forget_rarity(id);
                 conn.execute(
                     "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
                     params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],

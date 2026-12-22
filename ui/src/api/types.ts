@@ -1,5 +1,7 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
 
+import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
+
 export interface CoreError {
   code: string;
   message: string;
@@ -824,6 +826,7 @@ export type FrontAction =
   | { type: "limited" }
   | { type: "collection" }
   | { type: "profile" }
+  | { type: "stats" }
   | { type: "settings" }
   | { type: "quit" };
 
@@ -955,6 +958,8 @@ export interface PackRules {
   foils?: FoilKind[];
   /** The shop: a currency players earn and spend on packs and premade decks. */
   shop?: ShopRules;
+  /** Crafting: spare copies become a material that makes other cards. */
+  crafting?: CraftRules;
 }
 
 export interface Currency {
@@ -1097,6 +1102,8 @@ export interface CardPack {
   pointCost?: number | null;
   /** Price in the shop's currency; missing: not sold there. */
   price?: number | null;
+  /** Rarities the pack promises, in each pack or within a number of packs. */
+  guarantees?: PullGuarantee[];
 }
 
 export interface PackLook {
@@ -2496,6 +2503,10 @@ export interface PackStatus {
   boughtDecks?: string[];
   /** The decks the shop sells. */
   shopDecks?: ShopDeckView[];
+  /** Promises over several packs, and how close each is. */
+  guarantees?: GuaranteeStatus[];
+  /** Games with crafting: the player's material and each card's amounts. */
+  crafting?: CraftStatus;
 }
 
 export interface ShopDeckView {
@@ -2539,6 +2550,10 @@ export interface TestCollection {
   /** Foil copies, by card id then foil kind id. */
   foils?: Record<string, Record<string, number>>;
   packsOpened: number;
+  /** Pack id -> guarantee id -> packs since it last came true. */
+  guarantees?: Record<string, Record<string, number>>;
+  /** The crafting material. */
+  dust?: number;
 }
 
 // ------------------------------------------------------------ card generator

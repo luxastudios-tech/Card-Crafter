@@ -891,7 +891,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited"; action: FrontAction }) {
+function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "stats"; action: FrontAction }) {
+  if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
   const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"

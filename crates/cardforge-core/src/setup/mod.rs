@@ -23,6 +23,7 @@ pub mod generator;
 pub mod leader;
 pub mod model;
 pub mod opponents;
+pub mod progression;
 pub mod refs;
 pub mod ruleset;
 pub mod sound;

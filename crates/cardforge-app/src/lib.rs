@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod progress;
 mod protocol;
 mod state;
 
@@ -145,6 +146,7 @@ pub fn run() {
             commands::check_deck,
             commands::test_pack_status,
             commands::test_open_packs,
+            progress::test_craft,
             commands::test_limited_start,
             commands::test_limited_view,
             commands::test_limited_pick,

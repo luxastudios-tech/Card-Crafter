@@ -3,6 +3,7 @@
 //! renderers with CardForge, and has no editors.
 
 mod commands;
+mod progress;
 mod protocol;
 mod state;
 
@@ -48,6 +49,9 @@ pub fn run() {
             commands::pack_status,
             commands::open_pack,
             commands::buy_deck,
+            progress::craft,
+            progress::player_stats,
+            progress::clear_player_stats,
             commands::limited_event,
             commands::limited_start,
             commands::limited_pick,

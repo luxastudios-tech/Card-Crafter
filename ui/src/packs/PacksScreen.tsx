@@ -6,7 +6,7 @@ import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus, SetupSnapshot, ShopDeckView } from "../api/types";
-import { Section } from "../components/ui";
+import { ConfirmDialog, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { PackArt } from "./PackArt";
 import { PackOpener } from "./PackOpener";
@@ -14,6 +14,9 @@ import { MAX_OPEN_AT_ONCE, packRules, rarityLook } from "./model";
 import { PackCarousel } from "./PackCarousel";
 import { DeckOpener, type DeckCardView } from "./DeckOpener";
 import { amount, pointsName } from "./ShopSettings";
+import { CraftPanel } from "../progression/CraftPanel";
+import { guaranteeText, sparesWorth } from "../progression/model";
+import type { CraftAction, CraftOutcome } from "../progression/types";
 
 export interface PacksScreenProps {
   snap: SetupSnapshot;
@@ -23,10 +26,12 @@ export interface PacksScreenProps {
   openPacks: (packId: string, count: number, pay?: PackPayment) => Promise<PackOpening>;
   /** Buy a shop deck (games with a shop); the caller keeps the new status. */
   buyDeck?: (deckId: string) => Promise<DeckPurchase>;
+  /** Make cards and break spare copies down (games with crafting); the caller keeps the new status. */
+  craft?: (action: CraftAction) => Promise<CraftOutcome>;
   collectionTitle?: string;
 }
 
-export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectionTitle = "Your collection" }: PacksScreenProps) {
+export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, collectionTitle = "Your collection" }: PacksScreenProps) {
   const [opening, setOpening] = useState<{ pack: CardPack; count: number; pay: PackPayment } | null>(null);
   const [carousel, setCarousel] = useState(false);
   const [deckOpening, setDeckOpening] = useState<{ deck: ShopDeckView; cards: DeckCardView[] } | null>(null);
@@ -36,8 +41,10 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
   const [qty, setQty] = useState<Record<string, number>>({});
   const [round, setRound] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils">("all");
+  const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils" | "craft">("all");
   const [previewFoil, setPreviewFoil] = useState<string | null>(null);
+  const [breaking, setBreaking] = useState(false);
+  const [craftNote, setCraftNote] = useState<{ bad: boolean; text: string } | null>(null);
 
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const own = useMemo(() => new Map(status.cards.map((c) => [c.cardId, c])), [status]);
@@ -53,7 +60,15 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
   const foilsOf = (id: string) => Object.entries(own.get(id)?.foils ?? {}).filter(([k, n]) => n > 0 && foilById.has(k));
   const total = cards.length;
   const have = cards.filter((c) => unlocked(c.id)).length;
-  const shown = cards.filter((c) => (filter === "foils" ? foilsOf(c.id).length > 0 : filter === "all" || (filter === "unlocked") === unlocked(c.id)));
+  const crafting = craft && status.crafting ? status.crafting : null;
+  const dustText = (n: number) => (crafting ? amount(n, crafting.name, crafting.icon) : String(n));
+  const craftable = new Map(crafting?.cards.map((o) => [o.cardId, o]) ?? []);
+  const canMake = (id: string) => {
+    const o = craftable.get(id);
+    return !!crafting && !!o?.makeable && o.costs !== null && o.costs <= crafting.dust;
+  };
+  const spares = crafting ? sparesWorth(crafting, !!rules.crafting?.anyCopy) : null;
+  const shown = cards.filter((c) => (filter === "craft" ? canMake(c.id) : filter === "foils" ? foilsOf(c.id).length > 0 : filter === "all" || (filter === "unlocked") === unlocked(c.id)));
   /** Different cards owned in each foil kind. */
   const foilCounts = foilKinds.map((f) => ({ kind: f, cards: cards.filter((c) => (own.get(c.id)?.foils?.[f.id] ?? 0) > 0).length }));
   const imageUrl = (p: CardPack) => (p.look.imageAssetId ? assetUrl(p.look.imageAssetId) : null);
@@ -118,6 +133,31 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
       </>
     );
   };
+  const breakSpares = async () => {
+    setBreaking(false);
+    setCraftNote(null);
+    try {
+      const r = await craft!({ type: "allSpares" });
+      setCraftNote({ bad: false, text: `You got ${dustText(r.gained)}.` });
+    } catch (e) {
+      setCraftNote({ bad: true, text: errorMessage(e) });
+    }
+  };
+  /** What a pack promises, and how soon it comes true. */
+  const promises = (p: CardPack) =>
+    (p.guarantees?.length ?? 0) > 0 && (
+      <ul className="pack-promises small" aria-label={`${p.name} guarantees`}>
+        {p.guarantees!.map((g) => (
+          <li key={g.id}>
+            {guaranteeText(
+              g,
+              snap.rarities,
+              status.guarantees?.find((s) => s.packId === p.id && s.guaranteeId === g.id),
+            )}
+          </li>
+        ))}
+      </ul>
+    );
   const balances = (left !== null || shop) && (
     <div className="row wrap balances" aria-label="Your balances">
       {left !== null && (
@@ -191,6 +231,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
                 <span className="small muted">
                   {p.cardsPerPack} card{p.cardsPerPack === 1 ? "" : "s"} per pack
                 </span>
+                {promises(p)}
                 <div className="row wrap pack-qty">{packButtons(p)}</div>
               </li>
             ))}
@@ -229,9 +270,9 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
         title={collectionTitle}
         actions={
           <div className="segmented" role="group" aria-label="Show cards">
-            {(foilKinds.length ? (["all", "unlocked", "locked", "foils"] as const) : (["all", "unlocked", "locked"] as const)).map((f) => (
+            {(["all", "unlocked", "locked", ...(foilKinds.length ? (["foils"] as const) : []), ...(crafting ? (["craft"] as const) : [])] as const).map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : f === "locked" ? "Locked" : "Foils"}
+                {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : f === "locked" ? "Locked" : f === "foils" ? "Foils" : "Can make"}
               </button>
             ))}
           </div>
@@ -250,6 +291,24 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
             </span>
           ))}
         </div>
+        {crafting && (
+          <div className="row wrap" role="group" aria-label="Crafting">
+            <span className="badge balance">
+              {crafting.name}: <strong>{crafting.dust}</strong>
+              {crafting.icon ? ` ${crafting.icon}` : ""}
+            </span>
+            <button type="button" disabled={spares !== null && spares.gives === 0} onClick={() => setBreaking(true)}>
+              Break down all spares{spares && spares.gives > 0 ? ` for ${dustText(spares.gives)}` : ""}
+            </button>
+            <span className="small muted">Click a card to make it or to break copies down.</span>
+            {craftNote && (
+              <span className={craftNote.bad ? "small danger-text" : "small"} role="status">
+                {craftNote.text}
+              </span>
+            )}
+          </div>
+        )}
+        {filter === "craft" && shown.length === 0 && <p className="muted">There is no card you can make with what you have.</p>}
         <ul className="plain-list collection-grid" aria-label="Collection">
           {shown.map((c) => {
             const o = own.get(c.id);
@@ -285,7 +344,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
       {preview && byId.get(preview) && (
         <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
           <CardFace card={byId.get(preview)!} snap={snap} width={300} foil={previewFoil ? foilById.get(previewFoil) : null} />
-          {!unlocked(preview) && <p className="muted">Locked: open packs to get this card.</p>}
+          {!unlocked(preview) && <p className="muted">Locked: open packs{crafting && craftable.get(preview)?.makeable ? " or make it" : ""} to get this card.</p>}
           {foilsOf(preview).length > 0 && (
             <div className="segmented" role="group" aria-label="Show as">
               <button type="button" aria-pressed={!previewFoil} onClick={() => setPreviewFoil(null)}>
@@ -298,10 +357,25 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
               ))}
             </div>
           )}
+          {crafting && <CraftPanel key={preview} card={byId.get(preview)!} craft={crafting} foils={foilById} run={craft!} />}
           <button type="button" onClick={() => setPreview(null)}>
             Close
           </button>
         </div>
+      )}
+
+      {breaking && (
+        <ConfirmDialog
+          title="Break down all spares"
+          message={
+            spares
+              ? `Break down ${spares.copies} spare cop${spares.copies === 1 ? "y" : "ies"} for ${dustText(spares.gives)}? You keep every copy your decks can use. Foils are not broken down.`
+              : `Break down every copy your decks cannot use? Foils are not broken down.`
+          }
+          confirmLabel="Break down"
+          onCancel={() => setBreaking(false)}
+          onConfirm={() => void breakSpares()}
+        />
       )}
 
       {carousel && <PackCarousel packs={packs} imageUrl={imageUrl} canOpen={canOpen} actions={packButtons} balances={balances} onClose={() => setCarousel(false)} />}

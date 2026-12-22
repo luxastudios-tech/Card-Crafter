@@ -64,6 +64,7 @@ never do something Homebrew Player does not know:
 | Open packs | The game's card packs (hidden in games without packs) |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
+| Statistics | The player's record: matches won and lost, by deck and opponent, and the cards they play most (see [player.md](player.md)) |
 | Quit the game | Closes Homebrew Player |
 
 ## Built-in screens

@@ -21,6 +21,7 @@
 //! with a newer version ([`crate::publish::check_update`]).
 
 use crate::addons::install;
+use crate::crafting::{self, CraftAction, CraftOutcome};
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
@@ -32,6 +33,7 @@ use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
 use crate::scripting::Sandbox;
 use crate::setup::refs::State;
+use crate::stats::{MatchFacts, PlayerStats};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -146,6 +148,16 @@ struct CollectionStore {
     /// each install).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     bought_decks: Vec<String>,
+    /// Pack id -> guarantee id -> packs opened since it last came true.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    guarantees: std::collections::BTreeMap<String, packs::PackCounters>,
+    /// The crafting material.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    dust: u64,
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -748,8 +760,7 @@ impl Library {
 
     pub fn pack_status(&self, game_id: &str, project: &Project) -> CoreResult<PackStatus> {
         let state = State::load(&project.db().conn())?;
-        let pulled = self.pulled(game_id, project)?;
-        let foils = self.foils(game_id, project)?;
+        let owned = self.holdings(game_id, project)?;
         let mut store = self.load_collection(game_id)?;
         let rules = &state.rules.packs;
         let earning = rules.enabled && rules.earning.enabled;
@@ -798,12 +809,89 @@ impl Library {
         Ok(PackStatus {
             enabled: rules.enabled,
             packs_opened: store.packs_opened,
-            cards: packs::ownership(&state, &pulled, &foils),
+            cards: packs::ownership(&state, &owned.cards, &owned.foils),
             packs_to_open: if earning { store.packs_to_open } else { None },
             earning: rules.earning.clone(),
             currency: if shop { store.currency } else { None },
             bought_decks,
             shop_decks,
+            guarantees: if rules.enabled {
+                packs::guarantee_status(&state, &owned)
+            } else {
+                vec![]
+            },
+            crafting: crafting::status(&state, &owned),
+        })
+    }
+
+    /// Everything packs and crafting change, by card id in the installed game.
+    fn holdings(&self, game_id: &str, project: &Project) -> CoreResult<packs::Holdings> {
+        let store = self.load_collection(game_id)?;
+        Ok(packs::Holdings {
+            cards: self.pulled(game_id, project)?,
+            foils: self.foils(game_id, project)?,
+            guarantees: store.guarantees,
+            dust: store.dust,
+        })
+    }
+
+    /// Write holdings back. Cards that are not in this version of the game
+    /// keep what the player had of them.
+    fn store_holdings(
+        store: &mut CollectionStore,
+        by_id: &HashMap<String, String>,
+        owned: &packs::Holdings,
+    ) {
+        for (id, key) in by_id {
+            match owned.cards.get(id).copied().unwrap_or(0) {
+                0 => store.cards.remove(key),
+                n => store.cards.insert(key.clone(), n),
+            };
+            match owned.foils.get(id).filter(|f| !f.is_empty()) {
+                None => store.foils.remove(key),
+                Some(f) => store.foils.insert(key.clone(), f.clone()),
+            };
+        }
+        store.guarantees = owned.guarantees.clone();
+        store.dust = owned.dust;
+    }
+
+    /// Break cards down or make one (games with crafting).
+    pub fn craft(
+        &self,
+        game_id: &str,
+        project: &Project,
+        action: &CraftAction,
+    ) -> CoreResult<CraftOutcome> {
+        let state = State::load(&project.db().conn())?;
+        let mut owned = self.holdings(game_id, project)?;
+        let (gained, spent) = action.run(&state, &mut owned)?;
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        let mut store = self.load_collection(game_id)?;
+        Self::store_holdings(&mut store, &by_id, &owned);
+        write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        // A deck cannot go on showing a foil the player no longer has.
+        let mut decks = self.load_decks(game_id)?;
+        let mut changed = false;
+        for d in &mut decks.decks {
+            let before = d.foils.len();
+            d.foils.retain(|card, kind| {
+                store
+                    .foils
+                    .get(card)
+                    .and_then(|f| f.get(kind))
+                    .is_some_and(|n| *n > 0)
+            });
+            changed |= d.foils.len() != before;
+        }
+        if changed {
+            self.save_decks(game_id, &decks)?;
+        }
+        Ok(CraftOutcome {
+            gained,
+            spent,
+            status: self.pack_status(game_id, project)?,
+            collection: None,
         })
     }
 
@@ -869,6 +957,117 @@ impl Library {
             cards,
             status: self.pack_status(game_id, project)?,
         })
+    }
+
+    // --------------------------------------------------------- statistics
+
+    fn stats_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("stats")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn load_stats(&self, id: &str) -> CoreResult<PlayerStats> {
+        let p = self.stats_file(id)?;
+        if !p.exists() {
+            return Ok(PlayerStats::default());
+        }
+        read_json(&p)
+    }
+
+    /// The player's record in a game, with cards by id. Cards this version
+    /// of the game no longer has are left out.
+    pub fn stats(&self, game_id: &str, project: &Project) -> CoreResult<PlayerStats> {
+        let (by_key, _) = Self::card_maps(project, game_id)?;
+        let mut s = self.load_stats(game_id)?;
+        s.cards = s
+            .cards
+            .into_iter()
+            .filter_map(|(k, v)| by_key.get(&k).map(|id| (id.clone(), v)))
+            .collect();
+        s.counted.clear();
+        Ok(s)
+    }
+
+    /// Forget the player's record in a game. The match that just ended does
+    /// not come back into it.
+    pub fn clear_stats(&self, game_id: &str) -> CoreResult<()> {
+        let counted = self.load_stats(game_id)?.counted;
+        write_json_atomic(
+            &self.stats_file(game_id)?,
+            &PlayerStats {
+                counted,
+                ..Default::default()
+            },
+        )
+    }
+
+    /// The deck a match was played with, as (key, name): the player's own
+    /// decks by id, premade ones by name, since installed ids change.
+    fn deck_of(
+        &self,
+        game_id: &str,
+        project: &Project,
+        f: &MatchFacts,
+    ) -> CoreResult<(String, String)> {
+        for d in self.decks(game_id, project)? {
+            let mut cards: std::collections::BTreeMap<&str, u32> = Default::default();
+            for e in &d.deck.cards {
+                *cards.entry(e.card_id.as_str()).or_default() += e.count;
+            }
+            let same = cards.len() == f.deck.len()
+                && cards.iter().all(|(id, n)| f.deck.get(*id) == Some(n))
+                && (f.leader.is_none() || f.leader == d.deck.leader_id);
+            if same {
+                let key = if d.premade {
+                    format!("premade:{}", d.deck.name)
+                } else {
+                    d.deck.id.clone()
+                };
+                return Ok((key, d.deck.name));
+            }
+        }
+        if let Some(ev) = self.load_event(game_id, project)? {
+            let mut cards: std::collections::BTreeMap<&str, u32> = Default::default();
+            for e in &ev.deck {
+                *cards.entry(e.card_id.as_str()).or_default() += e.count;
+            }
+            if cards.len() == f.deck.len() && cards.iter().all(|(id, n)| f.deck.get(*id) == Some(n))
+            {
+                return Ok(("limited".into(), "Sealed and draft decks".into()));
+            }
+        }
+        Ok(("other".into(), "Other decks".into()))
+    }
+
+    /// Everything a finished match changes for the player: its reward and
+    /// the player's record. Safe to call after every command and again
+    /// after a restart; a match counts once.
+    pub fn match_ended(
+        &self,
+        game_id: &str,
+        project: &Project,
+        game: &crate::engine::Game,
+    ) -> CoreResult<Option<MatchReward>> {
+        if let Some(f) = crate::stats::facts(game) {
+            // A damaged record must not cost the player their reward.
+            if let Err(e) = self.count_match(game_id, project, &f) {
+                tracing::warn!("could not add the match to the player's record: {e}");
+            }
+        }
+        self.reward_match(game_id, project, game)
+    }
+
+    fn count_match(&self, game_id: &str, project: &Project, f: &MatchFacts) -> CoreResult<()> {
+        let mut s = self.load_stats(game_id)?;
+        if s.has_counted(&f.key) {
+            return Ok(());
+        }
+        let (key, name) = self.deck_of(game_id, project, f)?;
+        let (_, by_id) = Self::card_maps(project, game_id)?;
+        s.count(f, (&key, &name), &now_iso(), &|id| by_id.get(id).cloned());
+        write_json_atomic(&self.stats_file(game_id)?, &s)
     }
 
     /// Give a finished match its packs (games that earn packs). Safe to call
@@ -1056,18 +1255,10 @@ impl Library {
             }
         };
         let (_, by_id) = Self::card_maps(project, game_id)?;
-        let mut pulled = self.pulled(game_id, project)?;
-        let mut foils = self.foils(game_id, project)?;
-        let opened = packs::open_into(&state, pack_id, count, &mut pulled, &mut foils)?;
+        let mut owned = self.holdings(game_id, project)?;
+        let opened = packs::open_into(&state, pack_id, count, &mut owned)?;
         let mut store = self.load_collection(game_id)?;
-        for c in opened.iter().flatten() {
-            if let Some(key) = by_id.get(&c.card_id) {
-                store.cards.insert(key.clone(), c.pulled);
-                if let Some(f) = foils.get(&c.card_id) {
-                    store.foils.insert(key.clone(), f.clone());
-                }
-            }
-        }
+        Self::store_holdings(&mut store, &by_id, &owned);
         let cards = opened.iter().flatten().cloned().collect();
         store.packs_opened += count as u64;
         if points > 0 {

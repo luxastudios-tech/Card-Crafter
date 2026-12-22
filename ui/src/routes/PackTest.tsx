@@ -31,7 +31,20 @@ export function loadTestCollection(projectId: string): TestCollection {
       for (const [k, n] of Object.entries(kinds)) if (typeof n === "number" && n > 0) clean[k] = Math.floor(n);
       if (Object.keys(clean).length) foils[id] = clean;
     }
-    return { cards, ...(Object.keys(foils).length ? { foils } : {}), packsOpened: typeof v.packsOpened === "number" && v.packsOpened > 0 ? Math.floor(v.packsOpened) : 0 };
+    const guarantees: Record<string, Record<string, number>> = {};
+    for (const [id, since] of Object.entries(v.guarantees ?? {})) {
+      if (!since || typeof since !== "object") continue;
+      const clean: Record<string, number> = {};
+      for (const [k, n] of Object.entries(since)) if (typeof n === "number" && n > 0) clean[k] = Math.floor(n);
+      if (Object.keys(clean).length) guarantees[id] = clean;
+    }
+    return {
+      cards,
+      ...(Object.keys(foils).length ? { foils } : {}),
+      ...(Object.keys(guarantees).length ? { guarantees } : {}),
+      ...(typeof v.dust === "number" && v.dust > 0 ? { dust: Math.floor(v.dust) } : {}),
+      packsOpened: typeof v.packsOpened === "number" && v.packsOpened > 0 ? Math.floor(v.packsOpened) : 0,
+    };
   } catch {
     return EMPTY;
   }
@@ -155,9 +168,19 @@ export function PackTest() {
                 if (c.foil) foils[c.cardId] = { ...(foils[c.cardId] ?? {}), [c.foil]: (foils[c.cardId]?.[c.foil] ?? 0) + 1 };
               }
               if (Object.keys(foils).length) next.foils = foils;
+              if (collection.dust) next.dust = collection.dust;
+              for (const g of o.status.guarantees ?? []) {
+                if (g.since > 0) next.guarantees = { ...next.guarantees, [g.packId]: { ...next.guarantees?.[g.packId], [g.guaranteeId]: g.since } };
+              }
               update(next);
               setStatus(o.status);
               return o;
+            }}
+            craft={async (action) => {
+              const r = await api.testCraft(collection, action);
+              if (r.collection) update(r.collection);
+              setStatus(r.status);
+              return r;
             }}
           />
         </>

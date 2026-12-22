@@ -414,6 +414,8 @@ pub enum Action {
     Limited,
     Collection,
     Profile,
+    /// The player's record: wins, losses, decks and favorite cards.
+    Stats,
     Settings,
     /// Close CardForge Player.
     Quit,

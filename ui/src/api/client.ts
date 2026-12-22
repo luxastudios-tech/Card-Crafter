@@ -2,6 +2,7 @@
 // which makes the whole UI testable with a mocked client.
 
 import { invoke } from "@tauri-apps/api/core";
+import type { CraftAction, CraftOutcome } from "../progression/types";
 import type {
   GenBatch,
   GenCreateReport,
@@ -217,6 +218,7 @@ export const api = {
   checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
+  testCraft: (collection: TestCollection, action: CraftAction) => call<CraftOutcome>("test_craft", { collection, action }),
   testLimitedStart: (mode: LimitedMode) => call<LimitedTest>("test_limited_start", { mode, seed: null }),
   testLimitedView: (event: unknown) => call<LimitedTest>("test_limited_view", { event }),
   testLimitedPick: (event: unknown, cardId: string) => call<LimitedTest>("test_limited_pick", { event, cardId }),

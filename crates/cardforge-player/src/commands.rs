@@ -477,7 +477,7 @@ pub fn table_match_command(
             save_table(b, p);
             // Games that earn packs: a finished match pays out here, in the
             // core, whatever the screen does next.
-            if let Err(e) = state.library.reward_match(game, p, b.game()) {
+            if let Err(e) = state.library.match_ended(game, p, b.game()) {
                 tracing::warn!("could not give the match's packs: {e}");
             }
         }
@@ -496,9 +496,13 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
     let decision = tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
-    with_table(&state, |b, p, _| {
+    with_table(&state, |b, p, game| {
         let v = b.ai_apply(decision, viewer)?;
         save_table(b, p);
+        // The computer's move can end the match too.
+        if let Err(e) = state.library.match_ended(game, p, b.game()) {
+            tracing::warn!("could not give the match's packs: {e}");
+        }
         Ok(v)
     })
 }
@@ -507,7 +511,7 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
 #[tauri::command]
 pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {
     match with_table(&state, |b, p, game| {
-        state.library.reward_match(game, p, b.game())
+        state.library.match_ended(game, p, b.game())
     }) {
         Err(CoreError::NotFound(_)) => Ok(None),
         other => other,

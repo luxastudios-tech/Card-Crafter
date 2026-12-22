@@ -5,6 +5,7 @@
 //! rules of a particular game: the structures only describe what a game
 //! creator configured. Unknown fields are rejected so typos are caught.
 
+use super::progression::{CraftRules, PullGuarantee};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -825,6 +826,9 @@ pub struct PackRules {
     /// The shop: a currency for packs and premade decks.
     #[serde(skip_serializing_if = "ShopRules::is_default")]
     pub shop: ShopRules,
+    /// Crafting: spare copies become a material that makes other cards.
+    #[serde(skip_serializing_if = "CraftRules::is_default")]
+    pub crafting: CraftRules,
 }
 
 /// Most foil kinds a game can have.
@@ -1105,6 +1109,8 @@ pub struct ShopDeck {
 
 /// Most a price or a balance setting can be.
 pub const MAX_PRICE: u32 = 1_000_000;
+/// Most cards one pack can hold.
+pub const MAX_CARDS_PER_PACK_RULE: u32 = 30;
 /// Most decks the shop can sell.
 pub const MAX_SHOP_DECKS: usize = 100;
 
@@ -1117,6 +1123,20 @@ impl PackEarning {
 impl PackRules {
     pub fn is_default(&self) -> bool {
         *self == PackRules::default()
+    }
+
+    /// Forget a rarity that is being deleted: its weights, big reveals,
+    /// guarantees and crafting amounts.
+    pub fn forget_rarity(&mut self, id: &str) {
+        for p in &mut self.packs {
+            p.rarity_weights.remove(id);
+            p.look.special_rarities.retain(|r| r != id);
+            for g in &mut p.guarantees {
+                g.rarity_ids.retain(|r| r != id);
+            }
+            p.guarantees.retain(|g| !g.rarity_ids.is_empty());
+        }
+        self.crafting.rarities.remove(id);
     }
 
     /// Whether a card is available without pulling it.
@@ -1180,6 +1200,9 @@ pub struct CardPack {
     /// Price of one pack in the shop's currency; `None`: not sold there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<u32>,
+    /// Rarities the pack promises, in each pack or within a number of packs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guarantees: Vec<PullGuarantee>,
 }
 
 fn is_one_point(p: &Option<u32>) -> bool {
@@ -1209,6 +1232,7 @@ impl Default for CardPack {
             foil_kinds: vec![],
             point_cost: Some(1),
             price: None,
+            guarantees: vec![],
         }
     }
 }

@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -109,6 +110,9 @@ export const playerApi = {
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1, pay: PackPayment = "points") => call<PackOpening>("open_pack", { packId, count, pay }),
   buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
+  craft: (action: CraftAction) => call<CraftOutcome>("craft", { action }),
+  stats: () => call<PlayerStats>("player_stats"),
+  clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),
   saveProfile: (profile: PlayerProfile) => call<PlayerProfile>("save_profile", { profile }),

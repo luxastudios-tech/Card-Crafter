@@ -82,6 +82,21 @@ describe("Homebrew Player", () => {
     await (await $("button=Start match")).waitForDisplayed();
   });
 
+  it("keeps the player's record of finished matches", async () => {
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("player_stats", {})).ok?.total.lost === 1, { timeoutMsg: "the match is recorded" });
+    await press(await $("button=New match"));
+    await (await $("button=Start match")).waitForDisplayed();
+    await press(await $("button=Statistics"));
+    const view = await $('[aria-label="Statistics"]');
+    await view.waitForDisplayed();
+    assert.match(await view.getText(), /Latest matches/);
+    await snap("player-statistics");
+    await press(await $("button=Play"));
+  });
+
   it("builds a deck of the player's own from a premade one", async () => {
     await press(await $("button=Decks"));
     const list = await $('[aria-label="Decks"]');

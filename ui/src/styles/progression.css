@@ -1,0 +1,19 @@
+/* Crafting, statistics and other player progress screens. */
+.craft-table td, .craft-table th { vertical-align: middle; text-align: left; }
+.craft-table th p { margin: 0; font-weight: 400; }
+.craft-panel { align-items: center; color: #fff; text-align: center; }
+.craft-panel .row { justify-content: center; }
+.pack-promises { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.stats-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 0; }
+.stats-tile { padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 7%, transparent); display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.stats-tile dt { font-size: 12px; opacity: 0.8; }
+.stats-tile dd { margin: 0; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stats-table { width: 100%; color: inherit; }
+.stats-table th, .stats-table td { text-align: left; font-variant-numeric: tabular-nums; }
+.stats-rate { display: inline-flex; align-items: center; gap: 8px; }
+.stats-bar { width: 80px; height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, currentColor 18%, transparent); }
+.stats-bar > span { display: block; height: 100%; background: var(--front-accent, var(--accent)); }
+.stats-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 160px)); gap: 14px; }
+.stats-cards li { display: flex; flex-direction: column; gap: 2px; }
+.stats-recent { display: grid; gap: 6px; }
+.stats-recent li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

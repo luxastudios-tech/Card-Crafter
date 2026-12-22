@@ -33,6 +33,21 @@ cardforge-core         player::Library, publish, engine
   packs (see [card-packs.md](card-packs.md)), and, for games with sealed or
   draft events, Sealed & draft (see [limited.md](limited.md)).
 
+- **Statistics**: the player's record in the game (below). A designed front
+  end shows it where the creator adds a Statistics button.
+
+## Statistics
+
+`Library::match_ended` runs after every table command, the computer's moves
+included. When a match is over it pays the reward and records the match once,
+by its seed, for Player 1 (seat 0): won, lost or drawn, who went first, turns,
+damage dealt, the deck, the opponent and the cards played. `stats.rs` works
+the facts out from the match itself. Streaks count wins in a row; a draw ends
+one. The deck is found by comparing the match's cards with the player's decks,
+and a computer opponent the creator made is counted by name. Cards are kept by
+card key, so the record survives updates. Commands: `player_stats`,
+`clear_player_stats`.
+
 ## Data folder
 
 The Player keeps its own folder, separate from Homebrew's and from the
@@ -50,6 +65,7 @@ games/<game id>/cover.<ext>      its cover, if any
 games/<game id>/project/         the game installed as a project (engine and renderer read it)
 decks/<game id>.json             the player's own decks, by card key
 collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md)
+stats/<game id>.json             the player's record: matches, streaks, decks, opponents, cards played
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
 ```

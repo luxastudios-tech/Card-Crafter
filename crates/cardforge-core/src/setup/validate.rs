@@ -1369,7 +1369,7 @@ fn tags(list: &[TagInfo]) -> CoreResult<()> {
 
 /// Most packs a game can define, and most cards in one pack.
 pub const MAX_PACKS: usize = 50;
-pub const MAX_CARDS_PER_PACK: u32 = 30;
+pub const MAX_CARDS_PER_PACK: u32 = MAX_CARDS_PER_PACK_RULE;
 const MAX_PACK_POOL: usize = 5000;
 /// Most pack points a player can be given at the start or for one match,
 /// and most points one pack can cost.
@@ -1466,9 +1466,12 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if pack.price.is_some_and(|n| n > MAX_PRICE) {
             return Err(bad(format!("{what}: a price is 0 to {MAX_PRICE}")));
         }
+        super::progression::check_guarantees(&pack.guarantees, pack.cards_per_pack)
+            .map_err(|e| bad(format!("{what}: {e}")))?;
     }
     foils(&p.foils)?;
     shop(&p.shop)?;
+    super::progression::check_crafting(&p.crafting).map_err(bad)?;
     limited(&p.limited, &ids)
 }
 

@@ -73,20 +73,59 @@ export function packOdds(pack: CardPack, cards: Card[], snap: SetupSnapshot): Pa
   return rows.map((r) => ({ ...r, chance: total > 0 ? r.weight / total : 0 }));
 }
 
-/** A pretend opening for the studio's preview (the Player opens packs in the engine). */
-export function simulateOpen(pack: CardPack, cards: Card[], snap: SetupSnapshot): string[] {
-  let pool = packOdds(pack, cards, snap).filter((o) => o.weight > 0);
+/** A pretend opening for the studio's preview (the Player opens packs in the engine). `since` counts packs toward the guarantees. */
+export function simulateOpen(pack: CardPack, cards: Card[], snap: SetupSnapshot, since: Record<string, number> = {}): string[] {
+  const odds = packOdds(pack, cards, snap);
+  const out = simulatePlain(pack, odds);
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const promised = (id: string, rarityIds: string[]) => rarityIds.includes(cardRarity(byId.get(id)!, snap) ?? "");
+  /** Places in the pack an earlier promise already counts on. */
+  const kept = new Set<number>();
+  for (const g of pack.guarantees ?? []) {
+    const n = (since[g.id] ?? 0) + 1;
+    const fits = out.map((_, i) => i).filter((i) => promised(out[i], g.rarityIds));
+    for (const i of fits.slice(0, g.count)) kept.add(i);
+    const lucky = fits.length >= g.count;
+    if (!lucky && n < g.every) {
+      since[g.id] = n;
+      continue;
+    }
+    for (let need = g.count - fits.length; need > 0; need--) {
+      const pool = odds.filter((o) => promised(o.cardId, g.rarityIds) && !(pack.noDuplicates && out.includes(o.cardId)));
+      if (!pool.length) break;
+      // A rarity weighing 0 comes only through its guarantee.
+      const pick = weighted(pool.some((o) => o.weight > 0) ? pool.filter((o) => o.weight > 0) : pool.map((o) => ({ ...o, weight: 1 })));
+      let at = out.length;
+      if (out.length >= pack.cardsPerPack) {
+        const free = out.map((_, i) => i).filter((i) => !kept.has(i));
+        if (!free.length) break;
+        at = free[free.length - 1];
+      }
+      out[at] = pick.cardId;
+      kept.add(at);
+    }
+    since[g.id] = 0;
+  }
+  return out;
+}
+
+function weighted(pool: PackOdds[]): PackOdds {
+  let pick = Math.random() * pool.reduce((n, o) => n + o.weight, 0);
+  let j = 0;
+  while (j < pool.length - 1 && pick >= pool[j].weight) {
+    pick -= pool[j].weight;
+    j++;
+  }
+  return pool[j];
+}
+
+function simulatePlain(pack: CardPack, odds: PackOdds[]): string[] {
+  let pool = odds.filter((o) => o.weight > 0);
   const out: string[] = [];
   for (let i = 0; i < pack.cardsPerPack && pool.length > 0; i++) {
-    const total = pool.reduce((n, o) => n + o.weight, 0);
-    let pick = Math.random() * total;
-    let j = 0;
-    while (j < pool.length - 1 && pick >= pool[j].weight) {
-      pick -= pool[j].weight;
-      j++;
-    }
-    out.push(pool[j].cardId);
-    if (pack.noDuplicates) pool = pool.filter((_, k) => k !== j);
+    const o = weighted(pool);
+    out.push(o.cardId);
+    if (pack.noDuplicates) pool = pool.filter((x) => x !== o);
   }
   return out;
 }

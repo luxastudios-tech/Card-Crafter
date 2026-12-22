@@ -8,6 +8,7 @@ import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
+import { PlayerStatsScreen } from "./PlayerStats";
 import { PlayerLimited } from "./PlayerLimited";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -236,6 +237,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
               defaultName={profile.name}
             />
           );
+        if (page === "stats") return <PlayerStatsScreen />;
         if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
         if (page === "packs")
           return (
@@ -267,7 +269,7 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats">("play");
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -324,6 +326,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Sealed &amp; draft
           </button>
         )}
+        <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
+          Statistics
+        </button>
       </div>
     </div>
   );
@@ -336,6 +341,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
           {header}
           {tab === "packs" ? (
             <PlayerPacks />
+          ) : tab === "stats" ? (
+            <PlayerStatsScreen />
           ) : tab === "limited" ? (
             <PlayerLimited
               onPlay={() => {
