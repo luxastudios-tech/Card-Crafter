@@ -22,6 +22,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
 
 export const BLOCK_LABELS: Record<BlockKind["kind"], string> = {
   image: "Image",
+  scenery: "Animated scenery",
   text: "Text",
   shape: "Shape or panel",
   button: "Button",
@@ -65,6 +66,8 @@ export function newBlock(kind: BlockKind["kind"], screen: Screen, front: FrontEn
   switch (kind) {
     case "image":
       return { ...base, kind, assetId: "", box: { x: 35, y: 30, w: 30, h: 30 } };
+    case "scenery":
+      return { ...base, kind, scene: "grass", box: { x: 0, y: 78, w: 100, h: 22 } };
     case "text":
       return { ...base, kind, text: "Text", size: 5, box: { x: 30, y: 40, w: 40, h: 12 } };
     case "shape":

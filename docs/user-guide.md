@@ -829,6 +829,9 @@ The **Front End** tab on the left designs the screens players see in Homebrew Pl
 - **Menu bar**: an optional bar of buttons shown on every screen that asks for it.
 - **Collection, profile and settings**: how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.
 - **Table looks**: extra table designs that players can choose between.
+- **Movement**: under **Theme**, choose how screens change (fade, slide, zoom, wipe), a moving background, and something in the air: snow, rain, embers, falling leaves, petals, fireflies, bubbles or stars. Buttons can grow, lift, glow, wiggle or shine when pointed at, and bounce or flash when pressed. A screen can have its own background movement and its own way to open.
+- **Animated scenery**: add swaying grass, trees, clouds, waves, flames or fog to a screen. Homebrew draws it, so you need no pictures; change its colors, how much there is and its speed.
+- **Moving blocks**: every block has a **Movement** section: how it appears (and after how long), then how it keeps moving, such as swaying around its bottom edge. For your own art, an image can be a **sprite sheet** that plays its frames, or be drawn in **many copies** that each move at their own moment, like a field of your own grass. **Play movement** in the toolbar shows a screen appear again.
 - **Preview as player** runs the whole front end with a test profile, without leaving CardForge.
 
 The player's name, avatar, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).

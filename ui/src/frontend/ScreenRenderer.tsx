@@ -12,6 +12,7 @@ import { parseMarkup } from "../render/markup";
 import { inlineIcon } from "../render/resolve";
 import { boxStyle } from "../table/TableRenderer";
 import { CollectionView } from "./CollectionView";
+import { BackdropView, ImageView, Moving, Scenery, ThemeButton, motionOn, useButtonMotion } from "./motion";
 import { actionAvailable } from "./model";
 import { useGameSound } from "../audio/useGameSounds";
 import { playEvent } from "../audio/player";
@@ -124,15 +125,19 @@ export function FormattedText({ text, snap }: { text: string; snap: SetupSnapsho
 export function FrontButton({ label, style, onClick, disabled, className }: { label: string; style?: ButtonStyle; onClick?: () => void; disabled?: boolean; className?: string }) {
   const image = !!style?.imageAssetId;
   const sound = useGameSound();
+  const motion = useButtonMotion(style);
+  const [pressed, setPressed] = useState(false);
   return (
     <button
       type="button"
-      className={`front-button${image ? " has-image" : ""}${className ? ` ${className}` : ""}`}
+      className={`front-button${image ? " has-image" : ""}${motion}${pressed ? " pressed" : ""}${className ? ` ${className}` : ""}`}
       style={buttonVars(style) as CSSProperties}
       onClick={() => {
         playEvent(sound, "button");
+        if (motion) setPressed(true);
         onClick?.();
       }}
+      onAnimationEnd={() => setPressed(false)}
       disabled={disabled}
     >
       <span>{label}</span>
@@ -172,17 +177,14 @@ function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; f
   const style: CSSProperties = { ...boxStyle(b.box, b.rotation ?? 0), opacity: b.opacity ?? 1 };
   const label = b.name || b.id;
   switch (b.kind) {
-    case "image": {
-      const fit = b.fit ?? "cover";
+    case "image":
+      return <ImageView assetId={b.assetId} fit={b.fit} sheet={b.sheet} scatter={b.scatter} motion={b.motion} label={label} style={style} />;
+    case "scenery":
       return (
-        <div
-          className="front-block"
-          role="img"
-          aria-label={label}
-          style={{ ...style, backgroundImage: b.assetId ? `url("${assetUrl(b.assetId)}")` : undefined, backgroundSize: fit === "tile" ? "auto" : fit, backgroundRepeat: fit === "tile" ? "repeat" : "no-repeat", backgroundPosition: "center" }}
-        />
+        <div className="front-block fm-scene" role="img" aria-label={label} style={style}>
+          <Scenery scene={b.scene} color={b.color} color2={b.color2} amount={b.amount} speed={b.speed} />
+        </div>
       );
-    }
     case "text":
       return (
         <div
@@ -282,12 +284,17 @@ export function ScreenView({ screen, front, host, overlay }: { screen: Screen; f
     bg.backgroundRepeat = fit === "tile" ? "repeat" : "no-repeat";
     bg.backgroundPosition = "center";
   }
+  const backdrop = screen.backdrop ?? front.theme?.backdrop;
+  const picture = screen.backgroundAssetId ?? (screen.backgroundColor ? undefined : front.theme?.backgroundAssetId);
   return (
     <div className={`front-stage${host.designing ? " designing" : ""}`} style={bg} aria-label={screen.name} role="region">
+      <BackdropView value={backdrop} assetId={picture} fit={screen.backgroundAssetId ? screen.backgroundFit : front.theme?.backgroundFit} />
       {(screen.blocks ?? [])
         .filter((b) => !b.hidden)
         .map((b) => (
-          <BlockView key={b.id} block={b} host={host} front={front} />
+          <Moving key={b.id} motion={b.motion} box={b.box} each={b.kind === "image" && !!b.scatter}>
+            <BlockView block={b} host={host} front={front} />
+          </Moving>
         ))}
       {screen.showMenu && front.menu && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}
       {overlay}
@@ -299,8 +306,8 @@ export function ScreenView({ screen, front, host, overlay }: { screen: Screen; f
 export function FrontRoot({ front, children, className }: { front: FrontEnd; children: ReactNode; className?: string }) {
   useFrontFonts(front.theme);
   return (
-    <div className={`front-root${className ? ` ${className}` : ""}`} style={frontThemeStyle(front.theme)}>
-      {children}
+    <div className={`front-root${motionOn() ? "" : " front-still"}${className ? ` ${className}` : ""}`} style={frontThemeStyle(front.theme)}>
+      <ThemeButton.Provider value={front.theme?.button}>{children}</ThemeButton.Provider>
     </div>
   );
 }

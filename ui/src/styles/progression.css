@@ -17,3 +17,4 @@
 .stats-cards li { display: flex; flex-direction: column; gap: 2px; }
 .stats-recent { display: grid; gap: 6px; }
 .stats-recent li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.table.craft-table tbody th, .table.stats-table tbody th { font-size: inherit; font-weight: 500; letter-spacing: 0; text-transform: none; color: inherit; }

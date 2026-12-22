@@ -6,6 +6,11 @@
 //! Positions are percent of a 16:9 screen, like the table designer.
 
 use super::model::{BackgroundFit, LayerShape, TableBox, TableLayout};
+use super::motion::is_hundred;
+use super::motion::{
+    check_backdrop, check_block_motion, check_scatter, check_sheet, check_transition, Backdrop,
+    BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -46,6 +51,9 @@ pub struct FrontEnd {
     /// More table designs; `rules.table` is the default look.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub table_looks: Vec<TableLook>,
+    /// How screens change. Missing: at once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
 }
 
 impl FrontEnd {
@@ -76,9 +84,15 @@ impl FrontEnd {
                 out.push((what.to_string(), a.as_str()));
             }
         }
+        if let Some(a) = t.backdrop.as_ref().and_then(Backdrop::asset) {
+            out.push(("front end particles".to_string(), a));
+        }
         for s in &self.screens {
             if let Some(a) = &s.background_asset_id {
                 out.push((format!("screen \"{}\" background", s.name), a.as_str()));
+            }
+            if let Some(a) = s.backdrop.as_ref().and_then(Backdrop::asset) {
+                out.push((format!("screen \"{}\" particles", s.name), a));
             }
             for b in &s.blocks {
                 match &b.kind {
@@ -197,6 +211,9 @@ pub struct FrontTheme {
     pub logo_asset_id: Option<String>,
     #[serde(skip_serializing_if = "ButtonStyle::is_default")]
     pub button: ButtonStyle,
+    /// Movement behind every screen that has none of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<Backdrop>,
 }
 
 impl FrontTheme {
@@ -231,6 +248,12 @@ pub struct ButtonStyle {
     pub hover_asset_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pressed_asset_id: Option<String>,
+    /// Movement while pointed at and when pressed. On a block, missing: the
+    /// theme's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover_motion: Option<HoverMotion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub press_motion: Option<PressMotion>,
 }
 
 impl ButtonStyle {
@@ -257,6 +280,12 @@ pub struct Screen {
     /// Drawn in list order (later ones on top).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<Block>,
+    /// Movement behind the blocks. Missing: the theme's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backdrop: Option<Backdrop>,
+    /// How this screen opens. Missing: the front end's way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition: Option<Transition>,
 }
 
 /// Something placed on a screen.
@@ -278,6 +307,8 @@ pub struct Block {
     pub opacity: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<BlockMotion>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,6 +336,27 @@ pub enum BlockKind {
         asset_id: String,
         #[serde(default, skip_serializing_if = "is_cover")]
         fit: BackgroundFit,
+        /// The image holds the frames of an animation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sheet: Option<SpriteSheet>,
+        /// Draw many copies, such as blades of grass.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scatter: Option<Scatter>,
+    },
+    /// Animated scenery drawn by CardForge.
+    #[serde(rename_all = "camelCase")]
+    Scenery {
+        scene: SceneryKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// The far or lower part.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color2: Option<String>,
+        /// How much of it, and how fast it moves, in percent (10 to 300).
+        #[serde(default = "hundred", skip_serializing_if = "is_hundred")]
+        amount: u32,
+        #[serde(default = "hundred", skip_serializing_if = "is_hundred")]
+        speed: u32,
     },
     /// Text, with CardForge's card text formatting.
     #[serde(rename_all = "camelCase")]
@@ -565,6 +617,9 @@ pub struct TableLook {
     pub table: TableLayout,
 }
 
+fn hundred() -> u32 {
+    100
+}
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
@@ -687,6 +742,12 @@ pub fn validate(
     }
     font(&t.font_family, "front end font")?;
     style(&t.button, "theme")?;
+    if let Some(b) = &t.backdrop {
+        check_backdrop(b, "front end background", color)?;
+    }
+    if let Some(tr) = &f.transition {
+        check_transition(tr, "front end")?;
+    }
 
     if f.screens.len() > MAX_SCREENS {
         return Err(format!(
@@ -749,6 +810,12 @@ pub fn validate(
                 s.name
             ));
         }
+        if let Some(b) = &s.backdrop {
+            check_backdrop(b, &format!("screen \"{}\" background", s.name), color)?;
+        }
+        if let Some(tr) = &s.transition {
+            check_transition(tr, &format!("screen \"{}\"", s.name))?;
+        }
         let mut bids = HashSet::new();
         for b in &s.blocks {
             let what = format!(
@@ -763,11 +830,37 @@ pub fn validate(
             area(&b.area, &what)?;
             size(b.opacity, 0.0, 1.0, &format!("{what}: opacity"))?;
             size(b.rotation, -360.0, 360.0, &format!("{what}: rotation"))?;
+            if let Some(m) = &b.motion {
+                check_block_motion(m, &what)?;
+            }
             match &b.kind {
-                BlockKind::Image { asset_id, .. } => {
+                BlockKind::Image {
+                    asset_id,
+                    sheet,
+                    scatter,
+                    ..
+                } => {
                     if asset_id.is_empty() {
                         return Err(format!("{what}: choose an image"));
                     }
+                    if let Some(s) = sheet {
+                        check_sheet(s, &what)?;
+                    }
+                    if let Some(s) = scatter {
+                        check_scatter(s, &what)?;
+                    }
+                }
+                BlockKind::Scenery {
+                    color: c,
+                    color2,
+                    amount,
+                    speed,
+                    ..
+                } => {
+                    opt_color(c, &format!("{what} color"))?;
+                    opt_color(color2, &format!("{what} second color"))?;
+                    size(*amount as f64, 10.0, 300.0, &format!("{what}: amount"))?;
+                    size(*speed as f64, 10.0, 300.0, &format!("{what}: speed"))?;
                 }
                 BlockKind::Text {
                     text: t,

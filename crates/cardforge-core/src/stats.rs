@@ -92,10 +92,11 @@ pub fn facts(game: &Game) -> Option<MatchFacts> {
                 player: Some(p),
                 amount,
                 ..
-            } if *p != 0 && *amount > 0 => {
-                if s.instances.get(src).is_some_and(|i| i.owner == 0) {
-                    f.damage = f.damage.saturating_add(*amount as u64);
-                }
+            } if *p != 0
+                && *amount > 0
+                && s.instances.get(src).is_some_and(|i| i.owner == 0) =>
+            {
+                f.damage = f.damage.saturating_add(*amount as u64)
             }
             _ => {}
         }

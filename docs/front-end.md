@@ -50,6 +50,29 @@ as the table designer, so a design looks the same on any screen size.
 
 Every block has a box, rotation, opacity, a name and can be hidden.
 
+## Movement
+
+Everything here is optional (`setup/motion.rs`, drawn by
+`ui/src/frontend/motion.tsx` and `ui/src/styles/motion.css`); a front end
+without it is stored and drawn as before.
+
+| Where | Field | What it does |
+| --- | --- | --- |
+| Front end, or one screen | `transition: { kind, ms }` | How screens change: `fade`, `slide`, `slideUp`, `zoom`, `wipe` (50 to 3000 ms). Going back plays it in reverse. A screen with `none` opens at once |
+| Theme, or one screen | `backdrop: { motion, seconds, particles }` | The background picture zooms, pans, rises, or runs by without end; particles in the air: `snow`, `rain`, `embers`, `leaves`, `petals`, `fireflies`, `bubbles`, `stars` (up to 200, with size, speed, color, or a picture of their own) |
+| Any block | `motion: { enter, enterDelay, enterMs, loop, loopSeconds, loopAmount, anchor }` | How it appears (fade, from any side, zoom, pop, flip) and keeps moving (`sway`, `float`, `drift`, `pulse`, `spin`, `flicker`, `shake`), around its middle or a side |
+| Button look | `hoverMotion`, `pressMotion` | Grow, lift, glow, wiggle, pulse or shine when pointed at; shrink, sink, bounce or flash when pressed. A block without its own uses the theme's |
+| Image block | `sheet: { columns, rows, frames, fps }` | The picture is a sprite sheet, played left to right, then down |
+| Image block | `scatter: { count, width, vary, anywhere, mirror }` | Up to 100 copies over the box; with a `loop`, each moves at its own moment |
+| Animated scenery block | `scene`, `color`, `color2`, `amount`, `speed` | Grass, trees, clouds, water, fire or fog drawn as shapes: no picture needed |
+
+Nothing moves for players who turn **Animations** off in Settings, or whose
+system asks for less motion: blocks stand in their final place and particles
+are not drawn. Positions of copies and particles come from a fixed spread, so
+a screen looks the same each time. During a screen change the old page is
+drawn on top of the new one, cannot be clicked and is hidden from screen
+readers, then removed.
+
 ## Actions
 
 Buttons and menu items do one of a fixed list of actions, so a button can

@@ -1,5 +1,6 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
 
+import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
 
 export interface CoreError {
@@ -798,6 +799,9 @@ export interface ButtonStyle {
   imageAssetId?: string;
   hoverAssetId?: string;
   pressedAssetId?: string;
+  /** Movement while pointed at and when pressed. On a block, missing: the theme's. */
+  hoverMotion?: HoverMotion;
+  pressMotion?: PressMotion;
 }
 
 export interface FrontTheme {
@@ -813,6 +817,8 @@ export interface FrontTheme {
   headingFontAssetId?: string;
   logoAssetId?: string;
   button?: ButtonStyle;
+  /** Movement behind every screen that has none of its own. */
+  backdrop?: Backdrop;
 }
 
 export type PlayMode = "choose" | "hotseat" | "computer";
@@ -836,7 +842,8 @@ export interface MenuItem {
 }
 
 export type BlockKind =
-  | { kind: "image"; assetId: string; fit?: BackgroundFit }
+  | { kind: "image"; assetId: string; fit?: BackgroundFit; sheet?: SpriteSheet; scatter?: Scatter }
+  | { kind: "scenery"; scene: SceneryKind; color?: string; color2?: string; amount?: number; speed?: number }
   | { kind: "text"; text: string; size?: number; color?: string; bold?: boolean; align?: "center" | "left" | "right"; heading?: boolean }
   | { kind: "shape"; shape?: "rectangle" | "ellipse"; fill?: string; border?: string; radius?: number }
   | { kind: "button"; label: string; action: FrontAction; style?: ButtonStyle }
@@ -853,6 +860,7 @@ export type Block = BlockKind & {
   rotation?: number;
   opacity?: number;
   hidden?: boolean;
+  motion?: BlockMotion;
 };
 
 export interface Screen {
@@ -863,6 +871,10 @@ export interface Screen {
   backgroundFit?: BackgroundFit;
   showMenu?: boolean;
   blocks?: Block[];
+  /** Movement behind the blocks. Missing: the theme's. */
+  backdrop?: Backdrop;
+  /** How this screen opens. Missing: the front end's way. */
+  transition?: Transition;
 }
 
 export interface MenuBar {
@@ -911,6 +923,8 @@ export interface FrontEnd {
   profile?: ProfileOptions;
   settings?: SettingsOptions;
   tableLooks?: TableLook[];
+  /** How screens change. Missing: at once. */
+  transition?: Transition;
 }
 
 /** The player's profile in one game (Homebrew Player; a test profile in the preview). */

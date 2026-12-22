@@ -14,6 +14,7 @@ import { useApp } from "../state/AppContext";
 import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
 import { FrontEndShell } from "../frontend/FrontEndShell";
+import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { BoxFields, NumberField } from "./TableDesigner";
@@ -83,6 +84,8 @@ export function FrontEndStudio() {
   const [grid, setGrid] = useState(1);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Counts Play movement: a new number draws the screen afresh. */
+  const [plays, setPlays] = useState(0);
   const [removing, setRemoving] = useState<Screen | null>(null);
 
   const load = useCallback(async () => {
@@ -274,6 +277,8 @@ export function FrontEndStudio() {
             </select>
           </label>
         )}
+        {b.kind === "image" && <ImageMotionEditor block={b} onChange={(patch) => set(patch as Partial<Block>)} />}
+        {b.kind === "scenery" && <SceneryEditor block={b} onChange={(patch) => set(patch as Partial<Block>)} />}
         {b.kind === "text" && (
           <>
             <label>
@@ -365,6 +370,7 @@ export function FrontEndStudio() {
           </>
         )}
         {b.kind === "collection" && <p className="small muted">The player's collection, with search and filters. Its look is set under Collection, profile and settings.</p>}
+        <BlockMotionEditor value={b.motion} onChange={(motion) => set({ motion })} />
         <BoxFields box={b.box} onChange={(box) => set({ box: clampBox(box) })} />
         <div className="row wrap">
           <NumberField label="Rotation (degrees)" value={b.rotation ?? 0} min={-360} max={360} onChange={(rotation) => set({ rotation: Math.min(360, Math.max(-360, rotation)) })} />
@@ -425,6 +431,8 @@ export function FrontEndStudio() {
             </select>
           </label>
         )}
+        <BackdropEditor own value={s.backdrop} images={images} hasPicture={!!(s.backgroundAssetId || doc.theme?.backgroundAssetId)} onChange={(backdrop) => set({ backdrop })} />
+        <TransitionEditor value={s.transition} inherit="As the theme says" onChange={(transition) => set({ transition })} />
         <label className="check">
           <input type="checkbox" checked={!!s.showMenu} onChange={(e) => set({ showMenu: e.target.checked })} />
           Show the menu bar on this screen
@@ -491,6 +499,11 @@ export function FrontEndStudio() {
               <option value={5}>5%</option>
             </select>
           </label>
+          {screen && (
+            <button type="button" title="Show the screen appear again" onClick={() => setPlays((n) => n + 1)}>
+              Play movement
+            </button>
+          )}
         </div>
         <div className="designer-layout">
           <aside className="panel stack designer-layers" aria-label="Screens">
@@ -564,7 +577,7 @@ export function FrontEndStudio() {
           <div className="front-canvas">
             {screen && shownScreen ? (
               <FrontRoot front={shown}>
-                <ScreenView screen={shownScreen} front={shown} host={designHost} overlay={handles} />
+                <ScreenView key={`${shownScreen.id}-${plays}`} screen={shownScreen} front={shown} host={designHost} overlay={handles} />
               </FrontRoot>
             ) : (
               <div className="panel stack">
@@ -620,7 +633,11 @@ export function FrontEndStudio() {
             Installed font name (used when no font file is chosen)
             <input aria-label="Installed font name" maxLength={60} value={t.fontFamily ?? ""} onChange={(e) => set({ fontFamily: e.target.value || undefined })} />
           </label>
-          <ButtonStyleEditor value={t.button} onChange={(button) => set({ button })} images={images} title="Buttons" />
+          <ButtonStyleEditor value={t.button} onChange={(button) => set({ button })} images={images} title="Buttons" theme />
+          <h3>Movement</h3>
+          <TransitionEditor value={doc.transition} onChange={(transition) => commit({ ...doc, transition })} />
+          <BackdropEditor value={t.backdrop} images={images} hasPicture={!!t.backgroundAssetId} onChange={(backdrop) => set({ backdrop })} />
+          <p className="small muted">Players who turn animations off, or whose computer asks for less motion, see everything standing still. Blocks have their own movement on the Screens tab.</p>
         </section>
         <section className="panel stack" aria-label="Theme preview">
           <h3>Preview</h3>

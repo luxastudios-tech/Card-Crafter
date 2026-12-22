@@ -2,7 +2,7 @@
 // built-in screens (play, decks, packs, collection, profile, settings) in
 // the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
@@ -12,12 +12,26 @@ import { hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 import { GameSoundContext, useMusic } from "../audio/useGameSounds";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 import { CollectionView } from "./CollectionView";
+import type { Transition, TransitionKind } from "./motionTypes";
 import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
+import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
 export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "settings";
 
-type Page = { type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction };
+/** `key`: one visit to a page; it stays the same while the page is on its way out. */
+type Page = ({ type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction }) & { key: number };
+type NewPage = { type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction };
+/** A page that is making room for the next one. */
+interface Leaving {
+  page: Page;
+  kind: TransitionKind;
+  ms: number;
+  back: boolean;
+}
+
+/** The front end changes screens with movement somewhere. */
+const hasTransitions = (f: FrontEnd) => [f.transition, ...(f.screens ?? []).map((s) => s.transition)].some((t) => t && t.kind !== "none");
 
 const PAGE_TITLES: Record<BuiltInPage, string> = {
   play: "Play",
@@ -52,14 +66,32 @@ export interface ShellProps {
 export function FrontEndShell(props: ShellProps) {
   const { front, snap, cards, gameName } = props;
   const first = startScreen(front);
-  const [stack, setStack] = useState<Page[]>(first ? [{ type: "screen", id: first.id }] : [{ type: "builtin", page: "play", action: { type: "play" } }]);
+  const [stack, setStack] = useState<Page[]>(first ? [{ type: "screen", id: first.id, key: 0 }] : [{ type: "builtin", page: "play", action: { type: "play" }, key: 0 }]);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(props.profile);
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const page = stack[stack.length - 1];
   useMusic(snap.rules.sound?.menuMusic, props.music !== false);
 
-  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-  const go = (p: Page) => setStack((s) => [...s.slice(-30), p]);
+  const layered = hasTransitions(front);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(null), leaving.ms);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  /** How this page opens; going back plays the way it opened in reverse. */
+  const wayOf = (p: NewPage): Transition | undefined => (p.type === "screen" ? front.screens?.find((s) => s.id === p.id)?.transition : undefined) ?? front.transition;
+  const leave = (t: Transition | undefined, goingBack: boolean) => setLeaving(t && t.kind !== "none" && motionOn() ? { page, kind: t.kind, ms: t.ms, back: goingBack } : null);
+  const back = () => {
+    if (stack.length < 2) return;
+    leave(wayOf(page), true);
+    // A new visit: the page appears afresh.
+    setStack([...stack.slice(0, -2), { ...stack[stack.length - 2], key: page.key + 1 }]);
+  };
+  const go = (p: NewPage) => {
+    leave(wayOf(p), false);
+    setStack([...stack.slice(-30), { ...p, key: page.key + 1 }]);
+  };
   const run = (a: FrontAction) => {
     switch (a.type) {
       case "screen":
@@ -84,41 +116,56 @@ export function FrontEndShell(props: ShellProps) {
   };
   const host: FrontHost = { gameName, snap, cards: cardMap, profile, ownership: props.ownership, run };
 
-  let body: ReactNode;
-  if (page.type === "screen") {
-    const screen = front.screens?.find((s) => s.id === page.id) ?? first;
-    body = screen ? <ScreenView screen={screen} front={front} host={host} /> : null;
-  } else {
-    let inner: ReactNode;
-    if (page.page === "collection") inner = <CollectionView snap={snap} cards={cardMap} ownership={props.ownership} options={front.collection} />;
-    else if (page.page === "profile")
-      inner = (
-        <ProfileEditor
-          front={front}
-          snap={snap}
-          cards={cardMap}
-          ownership={props.ownership}
-          profile={profile}
-          onSave={async (p) => {
-            const saved = await props.saveProfile(p);
-            setProfile(saved);
-            return saved;
-          }}
-        />
-      );
-    else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
-    else inner = props.renderBuiltIn(page.page, page.action, back);
-    body = (
-      <div className="front-page">
-        {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}
-        <div className="front-page-head row">
-          <FrontButton label="← Back" onClick={back} disabled={stack.length < 2} className="front-back" />
-          <h2 className="heading">{PAGE_TITLES[page.page]}</h2>
+  const draw = (page: Page): ReactNode => {
+    if (page.type === "screen") {
+      const screen = front.screens?.find((s) => s.id === page.id) ?? first;
+      return screen ? <ScreenView screen={screen} front={front} host={host} /> : null;
+    } else {
+      let inner: ReactNode;
+      if (page.page === "collection") inner = <CollectionView snap={snap} cards={cardMap} ownership={props.ownership} options={front.collection} />;
+      else if (page.page === "profile")
+        inner = (
+          <ProfileEditor
+            front={front}
+            snap={snap}
+            cards={cardMap}
+            ownership={props.ownership}
+            profile={profile}
+            onSave={async (p) => {
+              const saved = await props.saveProfile(p);
+              setProfile(saved);
+              return saved;
+            }}
+          />
+        );
+      else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
+      else inner = props.renderBuiltIn(page.page, page.action, back);
+      return (
+        <div className="front-page">
+          {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}
+          <div className="front-page-head row">
+            <FrontButton label="← Back" onClick={back} disabled={stack.length < 2} className="front-back" />
+            <h2 className="heading">{PAGE_TITLES[page.page]}</h2>
+          </div>
+          <div className="front-page-body front-panel">{inner}</div>
         </div>
-        <div className="front-page-body front-panel">{inner}</div>
-      </div>
-    );
-  }
+      );
+    }
+  };
+  const layer = (p: Page, cls: string, out: boolean) => (
+    <div key={p.key} className={`fm-page${cls}`} style={leaving ? ({ "--ms": `${leaving.ms}ms` } as CSSProperties) : undefined} aria-hidden={out || undefined} inert={out || undefined}>
+      {draw(p)}
+    </div>
+  );
+  const way = leaving ? ` ${leaving.kind}${leaving.back ? " back" : ""}` : "";
+  const body = layered ? (
+    <div className="fm-pages">
+      {leaving && layer(leaving.page, ` leaving${way}`, true)}
+      {layer(page, leaving ? ` entering${way}` : "", false)}
+    </div>
+  ) : (
+    <Fragment key={page.key}>{draw(page)}</Fragment>
+  );
   return (
     <GameSoundContext.Provider value={snap.rules.sound ?? null}>
       <FrontRoot front={front} className="front-shell">
@@ -278,7 +325,7 @@ export function SettingsView({ front, gameKey, hasSound = false }: { front: Fron
               setAnim(e.target.checked);
             }}
           />
-          Animations on the table
+          Animations
         </label>
       )}
       {o.hoverZoom !== false && (

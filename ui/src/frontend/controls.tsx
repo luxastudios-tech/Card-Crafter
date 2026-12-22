@@ -5,6 +5,7 @@ import type { Asset, ButtonStyle, Card, FrontAction, FrontEnd, MenuItem, PlayMod
 import { ImageSelect } from "../components/ImageSelect";
 import { ColorInput } from "../setup/controls";
 import { NumberField } from "../routes/TableDesigner";
+import { ButtonMotionEditor } from "./MotionEditors";
 import { ACTION_LABELS, actionAvailable } from "./model";
 
 /** An empty color field means "not set". */
@@ -78,7 +79,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
   );
 }
 
-export function ButtonStyleEditor({ value, onChange, images, title = "Button look" }: { value: ButtonStyle | undefined; onChange: (s: ButtonStyle | undefined) => void; images: Asset[]; title?: string }) {
+export function ButtonStyleEditor({ value, onChange, images, title = "Button look", theme }: { value: ButtonStyle | undefined; onChange: (s: ButtonStyle | undefined) => void; images: Asset[]; title?: string; /** The theme's own look. */ theme?: boolean }) {
   const s = value ?? {};
   const set = (patch: Partial<ButtonStyle>) => {
     const next: ButtonStyle = { ...s, ...patch };
@@ -98,6 +99,7 @@ export function ButtonStyleEditor({ value, onChange, images, title = "Button loo
         <NumberField label="Corner rounding" value={s.radius ?? 1} step={0.5} min={0} max={50} onChange={(v) => set({ radius: Math.min(50, Math.max(0, v)) })} />
         <NumberField label="Text size" value={s.textSize ?? 3} step={0.5} min={0.5} max={30} onChange={(v) => set({ textSize: Math.min(30, Math.max(0.5, v)) })} />
       </div>
+      <ButtonMotionEditor value={s} onChange={set} theme={!!theme} />
       <label>
         Image
         <ImageSelect label={`${title}: image`} kind="other" value={s.imageAssetId ?? null} images={images} emptyLabel="None (use the color)" onChange={(id) => set({ imageAssetId: id ?? undefined })} />

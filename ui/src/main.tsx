@@ -5,6 +5,7 @@ import { api } from "./api/client";
 import "./fonts";
 import "./styles.css";
 import "./styles/progression.css";
+import "./styles/motion.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));
 window.addEventListener("unhandledrejection", (e) =>

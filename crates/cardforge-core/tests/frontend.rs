@@ -316,3 +316,93 @@ fn a_profile_only_takes_what_the_game_offers() {
     r.front_end.profile.card_avatars = false;
     assert!(check_profile(&any, &r, &exists, None).is_err());
 }
+
+// ------------------------------------------------------------ movement
+
+fn moving_home() -> serde_json::Value {
+    let mut v = home();
+    v["transition"] = json!({"kind": "slide", "ms": 400});
+    v["theme"]["backdrop"] = json!({"motion": "pan", "seconds": 60.0, "particles": {"kind": "snow", "count": 50}});
+    v["theme"]["button"]["hoverMotion"] = json!("grow");
+    let s = &mut v["screens"][0];
+    s["transition"] = json!({"kind": "none", "ms": 350});
+    s["backdrop"] = json!({"seconds": 20.0, "particles": {"kind": "leaves", "count": 30, "size": 150, "color": "#e8890c"}});
+    let blocks = s["blocks"].as_array_mut().unwrap();
+    blocks[0]["motion"] = json!({"enter": "fromTop", "enterDelay": 200, "loop": "float", "loopSeconds": 6.0});
+    blocks.push(json!({"id": "grass", "kind": "scenery", "scene": "grass", "color": "#4c9a2a", "amount": 150,
+        "box": {"x": 0, "y": 80, "w": 100, "h": 20}}));
+    v
+}
+
+#[test]
+fn movement_round_trips_and_out_of_range_movement_is_refused() {
+    let (_d, p) = new_project();
+    let mut r = basic_rules();
+    r.front_end = front(moving_home());
+    setup::save_rules(&p, &r).unwrap();
+    let stored = setup::snapshot(p.db()).unwrap().rules.front_end;
+    assert_eq!(stored, r.front_end);
+    let text = serde_json::to_value(&stored).unwrap();
+    // Only what is set is written, so front ends without movement stay as they were.
+    assert_eq!(
+        text["screens"][0]["blocks"][0]["motion"],
+        json!({"enter": "fromTop", "enterDelay": 200, "loop": "float", "loopSeconds": 6.0})
+    );
+    assert!(text["screens"][1].get("transition").is_none());
+
+    for (path, bad, expect) in [
+        ("/transition/ms", json!(5), "screen change"),
+        ("/theme/backdrop/seconds", json!(0.0), "seconds for one round"),
+        ("/theme/backdrop/particles/count", json!(5000), "particles"),
+        ("/screens/0/backdrop/particles/color", json!("red"), "color"),
+        ("/screens/0/blocks/0/motion/loopSeconds", json!(0.0), "seconds for one round"),
+        ("/screens/0/blocks/0/motion/enterDelay", json!(90000), "appears"),
+        ("/screens/0/blocks/3/amount", json!(9999), "amount"),
+        ("/screens/0/blocks/3/color", json!("green"), "color"),
+    ] {
+        let mut v = moving_home();
+        *v.pointer_mut(path).unwrap() = bad;
+        let mut r = basic_rules();
+        r.front_end = front(v);
+        let m = message(setup::save_rules(&p, &r).unwrap_err());
+        assert!(m.contains(expect), "{path}: {m}");
+    }
+}
+
+#[test]
+fn sprite_sheets_copies_and_particle_pictures_are_checked_and_keep_their_images() {
+    let (d, p) = new_project();
+    let (flag, leaf) = (
+        png(d.path(), &p, "flag.png"),
+        png(d.path(), &p, "leaf.png"),
+    );
+    let with = |sheet: serde_json::Value, count: u32| {
+        let mut v = moving_home();
+        v["screens"][0]["backdrop"]["particles"]["assetId"] = json!(leaf);
+        v["screens"][0]["blocks"].as_array_mut().unwrap().push(json!({
+            "id": "flags", "kind": "image", "assetId": flag, "sheet": sheet,
+            "scatter": {"count": count, "width": 10.0, "vary": 20, "mirror": true},
+            "box": {"x": 0, "y": 50, "w": 100, "h": 20}}));
+        let mut r = basic_rules();
+        r.front_end = front(v);
+        r
+    };
+    let ok = json!({"columns": 4, "rows": 2, "frames": 7, "fps": 12.0});
+    setup::save_rules(&p, &with(ok.clone(), 20)).unwrap();
+    let used: Vec<String> = with(ok.clone(), 20)
+        .front_end
+        .assets()
+        .into_iter()
+        .map(|(_, a)| a.to_string())
+        .collect();
+    assert!(used.contains(&flag) && used.contains(&leaf));
+    for (sheet, count, expect) in [
+        (json!({"columns": 4, "rows": 2, "frames": 9, "fps": 12.0}), 20, "frames"),
+        (json!({"columns": 90, "rows": 1, "fps": 12.0}), 20, "columns"),
+        (json!({"columns": 4, "rows": 1, "fps": 500.0}), 20, "frames a second"),
+        (ok, 1000, "copies"),
+    ] {
+        let m = message(setup::save_rules(&p, &with(sheet, count)).unwrap_err());
+        assert!(m.contains(expect), "{m}");
+    }
+}
