@@ -625,6 +625,8 @@ export interface Ability {
   limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
   /** Triggered abilities: the zone this card must be in to trigger on other cards, turns and phases (missing: any Play zone). */
   worksIn?: string;
+  /** A copy of this shared ability, kept equal to it. */
+  link?: string;
 }
 
 export type CombatRole = "attackCard" | "attackPlayer";
@@ -797,6 +799,8 @@ export interface GameRules {
   tags?: TagInfo[];
   /** Tokens cease to exist when they leave play. */
   tokensVanish?: boolean;
+  /** Abilities kept once and used by many cards. */
+  sharedAbilities?: Ability[];
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */

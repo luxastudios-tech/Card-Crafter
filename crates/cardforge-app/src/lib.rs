@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod commands_rules;
 mod protocol;
 mod state;
 
@@ -189,6 +190,9 @@ pub fn run() {
             commands::write_png,
             commands::reveal,
             commands::log_frontend_error,
+            commands_rules::save_shared_ability,
+            commands_rules::delete_shared_ability,
+            commands_rules::shared_ability_uses,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

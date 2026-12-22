@@ -112,6 +112,13 @@ fn payment_uses(p: &ElementPayment, place: &str, out: &mut Vec<CustomUse>) {
 pub fn custom_uses(state: &State) -> Vec<CustomUse> {
     let mut out = vec![];
     payment_uses(&state.rules.element_payment, "the game rules", &mut out);
+    for a in &state.rules.shared_abilities {
+        ability_uses(
+            std::slice::from_ref(a),
+            &format!("shared ability \"{}\"", a.name),
+            &mut out,
+        );
+    }
     for (item, t) in &state.card_types {
         if let Some(p) = &t.element_payment {
             payment_uses(p, &format!("card type \"{}\"", item.name), &mut out);

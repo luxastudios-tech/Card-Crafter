@@ -1,0 +1,13 @@
+/* Rules and abilities: the ability library, shared abilities and the Lua editor. */
+.modal:has(.ability-library),
+.modal:has(.shared-ability-form) { width: min(860px, 94vw); }
+.ability-library { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr); gap: 16px; align-items: start; }
+.ability-library-list { max-height: 56vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ability-library-list h4 { margin: 10px 0 2px; }
+.ability-library-list button { width: 100%; text-align: left; border-color: transparent; background: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; height: auto; }
+.ability-library-list button:hover { background: var(--accent-faint); }
+.ability-library-list button[aria-pressed="true"] { border-color: var(--accent); }
+@media (max-width: 760px) {
+  .ability-library { grid-template-columns: 1fr; }
+  .ability-library-list { max-height: 34vh; }
+}

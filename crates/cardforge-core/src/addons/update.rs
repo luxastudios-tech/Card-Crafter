@@ -1407,10 +1407,12 @@ fn update_tx(
         };
         match (r.status, choice(r)) {
             (RowStatus::Updated, _) | (RowStatus::Conflict, Some(Choice::TakeTheirs)) => {
+                let mut stored = new_rules.clone();
+                crate::setup::linked::keep(tx, &mut stored)?;
                 tx.execute(
                     "UPDATE game_rules SET data = ?1, is_demo = ?3, updated_at = ?2 WHERE id = 1",
                     params![
-                        serde_json::to_string(&new_rules).unwrap_or_default(),
+                        serde_json::to_string(&stored).unwrap_or_default(),
                         now,
                         demo as i64
                     ],

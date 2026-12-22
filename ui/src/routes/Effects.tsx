@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api/client";
 import type { EffectRegistry, EffectReport, LibraryEffect } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { reloadEffectLibrary, SOURCE_LABELS, useEffectLibrary } from "../effects/library";
+import { SharedAbilitiesSection } from "../effects/shared";
 import { useApp } from "../state/AppContext";
 
 const TARGET_LABELS: Record<LibraryEffect["targets"], string> = {
@@ -206,6 +207,8 @@ export function Effects() {
           </button>
         ))}
       </Section>
+
+      <SharedAbilitiesSection />
 
       <Section title={`Available effects (${lib.effects.length})`}>
         <label>

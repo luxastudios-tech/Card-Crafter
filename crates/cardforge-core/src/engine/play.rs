@@ -436,6 +436,7 @@ impl Runner<'_> {
                     text: String::new(),
                     limit: None,
                     works_in: None,
+                    link: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),

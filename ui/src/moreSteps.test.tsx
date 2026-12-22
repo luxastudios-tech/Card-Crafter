@@ -164,7 +164,7 @@ describe("remembered choices", () => {
         onValue={(v) => (value = v)}
       />,
     );
-    await user.click(screen.getByRole("button", { name: /Use/ }));
+    await user.click(screen.getByRole("button", { name: /▸ Use$/ }));
     await user.selectOptions(steps().getByLabelText("Cards comes from"), "memory");
     expect(value[1].steps[0]).toEqual(draw({ $memory: "color" }));
     await user.click(screen.getByRole("button", { name: "Add target" }));

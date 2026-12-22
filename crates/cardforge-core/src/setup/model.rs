@@ -729,6 +729,10 @@ pub struct GameRules {
     /// zone they went to, as cards).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tokens_vanish: bool,
+    /// Abilities kept once and used by many cards (see `setup::linked`).
+    /// Matches do not read them: each user holds its own copy.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_abilities: Vec<Ability>,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1945,6 +1949,7 @@ impl Default for GameRules {
             sound: SoundRules::default(),
             tags: vec![],
             tokens_vanish: false,
+            shared_abilities: vec![],
         }
     }
 }

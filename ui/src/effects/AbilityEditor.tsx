@@ -27,6 +27,8 @@ import {
 import { DiceStep, LaterStep, RememberStep, RepeatStep, TableStep } from "./MoreSteps";
 import { AbilityNamesContext, MemoryTestPick, useAbilityNames } from "./names";
 import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./stepKinds";
+import { LibraryDialog } from "./LibraryDialog";
+import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
 import { useEffectLibrary } from "./library";
 
@@ -41,7 +43,7 @@ export function MinusButton({ label, onClick, disabled }: { label: string; onCli
   );
 }
 
-const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+export const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
 export function newAbility(): Ability {
   return { abilityVersion: 1, id: newId(), name: "", trigger: { event: "played", source: { who: "this" } }, steps: [] };
@@ -982,7 +984,15 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
   const lib = useEffectLibrary();
   const cards = useCardOptions();
   const [open, setOpen] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
+  const [adding, setAdding] = useState<"copy" | "shared" | "library" | null>(null);
+  const [sharing, setSharing] = useState<Ability | null>(null);
+  const shared = useSharedAbilities(snap);
+  const add = (a: Ability) => {
+    onChange([...value, a]);
+    setOpen(a.id);
+    setAdding(null);
+  };
+  const toggle = (what: "copy" | "shared") => setAdding(adding === what ? null : what);
   const ctx: DescribeContext = useMemo(() => ({ snap, library: lib.effects, params: keywordParams, cardNames: Object.fromEntries(cards.map((c) => [c.value, c.label])) }), [snap, lib.effects, keywordParams, cards]);
   const names = useMemo(() => ({ results: [], memory: memoryKeys(value) }), [value]);
   return (
@@ -992,22 +1002,35 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
       {value.length === 0 && <p className="muted small">No abilities yet.</p>}
       {value.map((a, i) => {
         const isOpen = open === a.id;
+        // A link to a shared ability this project does not have means nothing.
+        const original = a.link ? shared.find((s) => s.id === a.link) : undefined;
         return (
           <div key={a.id || i} className="ability-item">
             <div className="row wrap ability-head">
               <button type="button" className="link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : a.id)}>
                 {isOpen ? "▾" : "▸"} {a.name || `Ability ${i + 1}`}
               </button>
+              {original && (
+                <span className="badge" title="Used by many cards. Editing it changes all of them.">
+                  Shared
+                </span>
+              )}
               <MoveButtons index={i} length={value.length} label="ability" disabled={disabled} onMove={(x, y) => onChange(moveItem(value, x, y))} />
-              <button type="button" className="link" disabled={disabled} onClick={() => onChange([...value.slice(0, i + 1), { ...structuredClone(a), id: newId(), name: a.name ? `${a.name} copy` : "" }, ...value.slice(i + 1)])}>
+              <button type="button" className="link" disabled={disabled} onClick={() => onChange([...value.slice(0, i + 1), { ...unlinked(structuredClone(a)), id: newId(), name: a.name ? `${a.name} copy` : "" }, ...value.slice(i + 1)])}>
                 Duplicate
               </button>
+              {!original && (
+                <button type="button" className="link" disabled={disabled} title="Use this ability on many cards and edit it in one place" onClick={() => setSharing(a)}>
+                  Share…
+                </button>
+              )}
               <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))}>
                 Remove
               </button>
             </div>
-            {!isOpen && <p className="small ability-summary">{a.text || describeAbility(a, ctx)}</p>}
-            {isOpen && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
+            {!isOpen && <p className="small ability-summary">{(original ?? a).text || describeAbility(original ?? a, ctx)}</p>}
+            {isOpen && original && <LinkedAbility value={a} shared={original} snap={snap} ctx={ctx} disabled={disabled} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
+            {isOpen && !original && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? unlinked(n) : x)))} />}
           </div>
         );
       })}
@@ -1023,21 +1046,36 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
         >
           Add ability
         </button>{" "}
-        <button type="button" aria-expanded={copying} disabled={disabled || value.length >= 20} onClick={() => setCopying(!copying)}>
+        <button type="button" disabled={disabled || value.length >= 20} onClick={() => setAdding("library")}>
+          Ability library…
+        </button>{" "}
+        <button type="button" aria-expanded={adding === "shared"} disabled={disabled || value.length >= 20} onClick={() => toggle("shared")}>
+          Use a shared ability…
+        </button>{" "}
+        <button type="button" aria-expanded={adding === "copy"} disabled={disabled || value.length >= 20} onClick={() => toggle("copy")}>
           Copy ability from…
         </button>
       </div>
-      {copying && (
+      {adding === "library" && <LibraryDialog snap={snap} ctx={ctx} cards={cards} onClose={() => setAdding(null)} onAdd={(a) => add({ ...a, id: newId() })} />}
+      {adding === "shared" && <UseSharedAbility list={shared} ctx={ctx} onCancel={() => setAdding(null)} onUse={(a) => add(linkedCopy(a, newId()))} />}
+      {sharing && (
+        <SharedAbilityDialog
+          start={{ ...unlinked(structuredClone(sharing)), id: newId() }}
+          snap={snap}
+          isNew
+          onClose={() => setSharing(null)}
+          onSaved={(s) => {
+            onChange(value.map((x) => (x.id === sharing.id ? linkedCopy(s, x.id) : x)));
+            setSharing(null);
+          }}
+        />
+      )}
+      {adding === "copy" && (
         <CopyAbilityFrom
           snap={snap}
           ctx={ctx}
-          onCancel={() => setCopying(false)}
-          onCopy={(a) => {
-            const copy = { ...structuredClone(a), id: newId() };
-            onChange([...value, copy]);
-            setOpen(copy.id);
-            setCopying(false);
-          }}
+          onCancel={() => setAdding(null)}
+          onCopy={(a) => add({ ...unlinked(structuredClone(a)), id: newId() })}
         />
       )}
     </div>

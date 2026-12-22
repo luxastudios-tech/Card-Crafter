@@ -1122,10 +1122,12 @@ fn install_tx(
             if was_demo == Some(1) && !ctx.demo {
                 release_from_demo(tx, "rules", "1")?;
             }
+            let mut stored = rules.clone();
+            crate::setup::linked::keep(tx, &mut stored)?;
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",
-                params![ctx.demo as i64, serde_json::to_string(&rules).unwrap_or_default(), now],
+                params![ctx.demo as i64, serde_json::to_string(&stored).unwrap_or_default(), now],
             )?;
             report.rules = if has_rules {
                 "Game rules replaced.".into()

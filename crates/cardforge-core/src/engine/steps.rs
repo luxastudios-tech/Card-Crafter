@@ -234,6 +234,7 @@ impl Runner<'_> {
                 combat: None,
                 limit: None,
                 works_in: None,
+                link: None,
                 ..from.ability
             },
             targets,

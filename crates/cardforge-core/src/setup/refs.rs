@@ -54,6 +54,7 @@ impl Usage {
             "visualEffect" => "Visual effect",
             "aiOpponent" => "Computer opponent",
             "cardSet" => "Set",
+            "sharedAbility" => "Shared ability",
             _ => "Game rules",
         }
     }
@@ -657,6 +658,13 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 &mut out,
             );
         }
+    }
+    for a in &s.rules.shared_abilities {
+        abilities_refs(
+            std::slice::from_ref(a),
+            &|detail| usage("sharedAbility", &a.id, &a.name, detail, true),
+            &mut out,
+        );
     }
     for pack in &s.rules.packs.packs {
         let detail = format!("card pack \"{}\"", pack.name);

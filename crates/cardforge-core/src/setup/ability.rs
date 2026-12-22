@@ -59,6 +59,9 @@ pub struct Ability {
     /// itself work wherever it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub works_in: Option<String>,
+    /// A copy of this shared ability (see `setup::linked`), kept equal to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 /// "Once per turn", "twice per game", "once per turn for all copies".
