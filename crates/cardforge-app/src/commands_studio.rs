@@ -3,12 +3,15 @@
 
 use crate::state::AppState;
 use cardforge_core::decks::{versions, Deck};
+use cardforge_core::setup::card_io::CardImportReport;
+use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
 use cardforge_core::setup::studio::{
     self, CardNotes, ChangeRef, FindReplace, FindReplaceReport, UsePlace,
 };
 use cardforge_core::CoreError;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use tauri::State;
 
 type Cmd<T> = Result<T, CoreError>;
@@ -73,4 +76,28 @@ pub fn restore_deck_version(
     version: i64,
 ) -> Cmd<Deck> {
     state.with_project(|p| versions::restore(p, &deck_id, version))
+}
+
+#[tauri::command]
+pub fn read_card_sheet(
+    file: PathBuf,
+    sheet: usize,
+    header_row: Option<usize>,
+) -> Cmd<SheetPreview> {
+    sheet::read_sheet(&file, sheet, header_row)
+}
+
+#[tauri::command]
+pub fn import_card_sheet(
+    state: State<'_, AppState>,
+    file: PathBuf,
+    options: SheetImport,
+    confirmed: bool,
+) -> Cmd<CardImportReport> {
+    if options.commit && options.existing == ExistingCard::Update && !confirmed {
+        return Err(CoreError::Cancelled(
+            "changing existing cards needs confirmation".into(),
+        ));
+    }
+    state.with_project(|p| sheet::import_sheet(p, &file, &options))
 }

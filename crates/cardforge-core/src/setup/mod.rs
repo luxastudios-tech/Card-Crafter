@@ -25,6 +25,7 @@ pub mod model;
 pub mod opponents;
 pub mod refs;
 pub mod ruleset;
+pub mod sheet;
 pub mod sound;
 pub mod studio;
 pub mod templates;

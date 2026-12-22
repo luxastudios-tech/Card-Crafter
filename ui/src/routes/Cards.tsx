@@ -454,7 +454,7 @@ export function Cards() {
           onClose={() => setModal(null)}
           onDone={(r) => {
             setModal(null);
-            setNotice(`Imported ${r.added} cards${r.replaced ? `, replaced ${r.replaced}` : ""}${r.problems.length ? `, skipped ${r.problems.length} with problems` : ""}.`);
+            setNotice(`Imported ${r.added} cards${r.replaced ? `, ${r.format === "sheet" ? "changed" : "replaced"} ${r.replaced}` : ""}${r.problems.length ? `, skipped ${r.problems.length} with problems` : ""}.`);
             refresh();
           }}
         />

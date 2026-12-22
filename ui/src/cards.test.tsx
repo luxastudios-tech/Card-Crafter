@@ -36,6 +36,11 @@ vi.mock("./api/client", async (orig) => {
   return { ...actual, api: mockApi };
 });
 vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
+// A CSV that Homebrew wrote; other spreadsheets are in studio.test.tsx.
+vi.mock("./studio/api", async (orig) => {
+  const real = await orig<typeof import("./studio/api")>();
+  return { ...real, studioApi: { ...real.studioApi, readSheet: async () => ({ sheets: [""], sheet: 0, headerRow: 1, headers: ["id", "name", "type", "cost"], sample: [], rows: 3 }) } };
+});
 
 import { App } from "./App";
 

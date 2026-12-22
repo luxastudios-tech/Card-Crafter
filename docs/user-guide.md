@@ -474,6 +474,15 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 
 Cards export to JSON (for moving between Homebrew projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.
 
+**Any spreadsheet.** Choose an Excel workbook (.xlsx, which Google Sheets and LibreOffice can also save) or a CSV file with your own headings, and Homebrew asks what each column is:
+
+1. Pick the **Sheet** and the row the headings are in, if the guess is wrong.
+2. Pick the **Card type**, or let a column say it.
+3. For each column choose what it **becomes** (the name, or a field), or leave it out. Usual headings such as "Atk" or "Colour" are recognised.
+4. Choose what happens to cards that are **already in the project** (same type and name): leave them alone, change them to match the sheet, or add every row as a new card. Changing a card touches only the fields that have a column, so abilities and looks stay. An empty cell empties the field.
+
+The next time you import a sheet with the same headings, your choices are filled in, so you can keep designing in a spreadsheet and bring the changes over.
+
 More detail: [cards.md](cards.md).
 
 ---

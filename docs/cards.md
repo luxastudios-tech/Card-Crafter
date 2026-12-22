@@ -105,6 +105,10 @@ Cards also carry `templateId` (null when following the type default) and `layout
 
 Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader` and `$back` (JSON) when a card has them. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
+### Other spreadsheets
+
+`setup::sheet` reads any workbook (`.xlsx`, with the `calamine` crate) or delimited text (comma, semicolon or tab; UTF-8, UTF-16 or Windows-1252). `read_sheet` returns the sheets, the headings (the first row with two filled cells, unless told) and sample rows; `import_sheet` takes a target per column (`name`, `type`, `id` or `field:<key>`) and uses the same cell reading and preview as CSV import. A row for a card that is in the project (by id, else by type and name) can be left alone, added again, or merged: only fields with a column change. When two cards share the name, or two rows name the same card, the row is reported instead of guessing. Sheets are read cell by cell with limits on rows, columns and unpacked size. A CSV whose first headings are `id,name,type` is Homebrew's own and skips the questions.
+
 ### Importing
 
 1. Choose a JSON or CSV file. Homebrew first runs a **preview**: the whole import runs inside a database transaction that is then rolled back, so the report is exactly what a real import would do.

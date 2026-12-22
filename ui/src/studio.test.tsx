@@ -9,8 +9,8 @@ import { effectLibrary } from "./test/effectLibrary";
 import { config, info, projectView } from "./test/fixtures";
 
 const mockApi = vi.hoisted(() => Object.fromEntries(["getAppInfo", "getConfig", "currentProject", "listAssets", "getSetup", "queryCards", "listCards", "getCard", "saveCard", "effectLibrary", "generatorBatches", "generatorCardNotes", "writePng", "logFrontendError"].map((k) => [k, vi.fn()])));
-const mockStudio = vi.hoisted(() => Object.fromEntries(["cardNotes", "saveCardNotes", "document", "saveDocument", "whereUsed", "findReplace"].map((k) => [k, vi.fn()])));
-const mockDialogs = vi.hoisted(() => ({ pickFolder: vi.fn() }));
+const mockStudio = vi.hoisted(() => Object.fromEntries(["readSheet", "importSheet", "cardNotes", "saveCardNotes", "document", "saveDocument", "whereUsed", "findReplace"].map((k) => [k, vi.fn()])));
+const mockDialogs = vi.hoisted(() => ({ pickFolder: vi.fn(), pickCardFile: vi.fn() }));
 const mockExport = vi.hoisted(() => ({ exportCardsToFolder: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./studio/api", () => ({ studioApi: mockStudio }));
@@ -20,6 +20,7 @@ vi.mock("./render/exportPng", async (orig) => ({ ...(await orig<typeof import(".
 import { App } from "./App";
 import { changedPart } from "./studio/FindReplaceDialog";
 import { imagesFor } from "./studio/SaveImagesDialog";
+import { guessTargets, targetsFor } from "./studio/sheetColumns";
 import { NO_FILTERS, filtersActive, queryFor, readSearches, withSearch } from "./studio/searches";
 
 const snap = demoSnapshot();
@@ -202,5 +203,82 @@ describe("saving many cards as images", () => {
     expect(items).toHaveLength(1);
     expect(folder).toBe("C:\\out");
     expect(opts.scale).toBe(0.5);
+  });
+});
+
+describe("importing a spreadsheet", () => {
+  const unit = snap.cardTypes.find((t) => t.name === "Unit")!;
+  const sheet = {
+    sheets: ["Notes", "Cards"],
+    sheet: 0,
+    headerRow: 1,
+    headers: ["Title", "Atk", "HP", "Colour", "Thoughts"],
+    sample: [["Lava Hound", "3", "2", "Fire", "fun"]],
+    rows: 2,
+  };
+  const report = (over: object) => ({ format: "sheet", total: 2, added: 1, replaced: 1, skipped: [], problems: [], warnings: [], committed: false, ...over });
+  const open = async () => {
+    const user = userEvent.setup();
+    mockDialogs.pickCardFile.mockResolvedValue("C:/ideas.xlsx");
+    mockStudio.readSheet.mockResolvedValue(sheet);
+    mockStudio.importSheet.mockResolvedValue(report({}));
+    await library();
+    await user.click(screen.getByRole("button", { name: "Import…" }));
+    await user.click(await screen.findByRole("button", { name: "Choose file…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Import a spreadsheet" });
+    return { user, dialog };
+  };
+
+  it("guesses what the columns are, each once", () => {
+    const t = targetsFor(snap, null, true);
+    expect(guessTargets(["Title", "Kind", "ATK", "Hit points", "Colour", "Rules text", "Rarity", "", "Thoughts"], t)).toEqual(["name", "type", "field:attack", "field:health", "field:element", "field:text", "field:rarity", null, null]);
+    expect(guessTargets(["Name", "Title"], t)).toEqual(["name", null]);
+    expect(targetsFor(snap, unit.id, false).filter((x) => x.value.startsWith("field:"))).toHaveLength(unit.data.fields.length);
+  });
+
+  it("previews with the guessed columns, follows changes and imports", async () => {
+    const { user, dialog } = await open();
+    expect(within(dialog).getByLabelText("Title becomes")).toHaveValue("name");
+    expect(within(dialog).getByLabelText("Thoughts becomes")).toHaveValue("");
+    await within(dialog).findByText(/will be added/);
+    await user.selectOptions(within(dialog).getByLabelText("Card type"), unit.id);
+    // Taking the name column away stops the import.
+    await user.selectOptions(within(dialog).getByLabelText("Title becomes"), "");
+    expect(within(dialog).getByText("Choose the column with the card names.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Nothing to import" })).toBeDisabled();
+    await user.selectOptions(within(dialog).getByLabelText("Title becomes"), "name");
+    // A target moves; it is never on two columns.
+    await user.selectOptions(within(dialog).getByLabelText("Thoughts becomes"), "field:attack");
+    expect(within(dialog).getByLabelText("Atk becomes")).toHaveValue("");
+    await user.selectOptions(within(dialog).getByLabelText("Cards already in the project"), "update");
+    await user.click(await within(dialog).findByRole("button", { name: "Import 2 cards" }));
+    const options = {
+      sheet: 0,
+      headerRow: 1,
+      columns: [
+        { column: 0, target: "name" },
+        { column: 2, target: "field:health" },
+        { column: 3, target: "field:element" },
+        { column: 4, target: "field:attack" },
+      ],
+      cardTypeId: unit.id,
+      existing: "update",
+      commit: true,
+    };
+    await waitFor(() => expect(mockStudio.importSheet).toHaveBeenLastCalledWith("C:/ideas.xlsx", options, true));
+    expect(await screen.findByText("Imported 1 cards, changed 1.")).toBeInTheDocument();
+    expect(mockStudio.saveDocument).toHaveBeenCalledWith("sheet-import", expect.objectContaining({ headers: sheet.headers, existing: "update" }));
+  });
+
+  it("uses last time's choices for the same headings and reads another sheet", async () => {
+    mockStudio.document.mockResolvedValue({ headers: sheet.headers, targets: ["name", null, null, null, "field:gone"], cardTypeId: unit.id, existing: "add" });
+    const { user, dialog } = await open();
+    await waitFor(() => expect(within(dialog).getByLabelText("Cards already in the project")).toHaveValue("add"));
+    expect(within(dialog).getByLabelText("Atk becomes")).toHaveValue("");
+    expect(within(dialog).getByLabelText("Thoughts becomes")).toHaveValue("");
+    mockStudio.readSheet.mockResolvedValue({ ...sheet, sheet: 1, headers: ["Name", "Attack"], sample: [["A", "1"]] });
+    await user.selectOptions(within(dialog).getByLabelText("Sheet"), "1");
+    expect(await within(dialog).findByLabelText("Attack becomes")).toHaveValue("field:attack");
+    expect(mockStudio.readSheet).toHaveBeenLastCalledWith("C:/ideas.xlsx", 1, null);
   });
 });

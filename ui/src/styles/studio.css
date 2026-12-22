@@ -72,3 +72,9 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 @media (min-width: 1280px) {
   .shell:has(> .help-panel) > .content { margin-right: 420px; }
 }
+
+/* Spreadsheet import */
+.modal:has(.sheet-import) { width: min(860px, 94vw); max-width: none; }
+.sheet-import .row { align-items: flex-end; flex-wrap: wrap; }
+.sheet-import input[type="number"] { width: 90px; }
+.sheet-sample { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

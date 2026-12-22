@@ -194,6 +194,8 @@ pub fn run() {
             commands_studio::save_studio_document,
             commands_studio::card_where_used,
             commands_studio::find_replace_cards,
+            commands_studio::read_card_sheet,
+            commands_studio::import_card_sheet,
             commands_studio::deck_versions,
             commands_studio::note_deck_version,
             commands_studio::restore_deck_version,

@@ -180,4 +180,39 @@ describe("card and deck tools", () => {
     await help.$('button[aria-label="Close help"]').click();
     await help.waitForExist({ reverse: true });
   });
+
+  it("imports an Excel workbook with chosen columns", async () => {
+    const file = path.resolve("../crates/cardforge-core/tests/fixtures/sheets/cards.xlsx");
+    const sheet = await invoke("read_card_sheet", { file, sheet: 1, headerRow: null });
+    assert.deepEqual([sheet.headerRow, sheet.headers[0], sheet.rows], [3, "Title", 5]);
+    const targets = ["name", "type", "field:cost", "field:attack", "field:health", "field:rarity", "field:keywords", "field:text", null, "field:element"];
+    const options = { sheet: 1, headerRow: 3, columns: targets.flatMap((target, column) => (target ? [{ column, target }] : [])), cardTypeId: null, existing: "update", commit: true };
+    const refused = await browser.executeAsync((args, done) => window.__TAURI_INTERNALS__.invoke("import_card_sheet", args).then(() => done("imported"), () => done("refused")), { file, options, confirmed: false });
+    assert.equal(refused, "refused", "changing cards needs a yes");
+    await nav("Cards");
+    await heading("Cards");
+    // The system's file dialog can not be driven, so it answers by itself.
+    await browser.execute((picked) => {
+      const real = window.fetch;
+      const answer = () => Promise.resolve(new Response(JSON.stringify(picked), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }));
+      window.fetch = (url, ...rest) => (decodeURIComponent(String(url)).includes("plugin:dialog|open") ? answer() : real(url, ...rest));
+    }, file);
+    await (await $("button=Import…")).click();
+    await untilFresh(async () => (await $('[role="dialog"]')).$("button=Choose file…").click(), "choose the file");
+    const title = "Import a spreadsheet";
+    await dialog(title).waitForExist();
+    await untilFresh(async () => (await dialog(title).$(".sheet-import select")).selectByVisibleText("Cards"), "the Cards sheet");
+    const becomes = (column) => dialog(title).$(`select[aria-label="${column} becomes"]`);
+    await untilFresh(async () => (await becomes("Colour").getValue()) === "field:element", "the columns are guessed");
+    await untilFresh(async () => (await becomes("Costs")).selectByAttribute("value", "field:cost"), "the cost column");
+    await untilFresh(async () => (await becomes("How rare")).selectByAttribute("value", "field:rarity"), "the rarity column");
+    await untilFresh(async () => (await becomes("Words")).selectByAttribute("value", "field:keywords"), "the keywords column");
+    // The preview follows the choices after a moment.
+    await browser.pause(400);
+    await untilFresh(async () => (await dialog(title).$(".modal-actions .primary").getText()) === "Import 2 cards", "two rows are good");
+    await snap("tools-sheet-import");
+    await untilFresh(async () => dialog(title).$(".modal-actions .primary").click(), "import");
+    await closed(title);
+    assert.equal((await invoke("list_cards", { query: { search: "Lava Hound" } })).length, 1);
+  });
 });

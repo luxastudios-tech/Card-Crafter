@@ -1423,7 +1423,7 @@ export interface CardImportOptions {
   commit: boolean;
 }
 export interface CardImportReport {
-  format: "json" | "csv";
+  format: "json" | "csv" | "sheet";
   total: number;
   added: number;
   replaced: number;

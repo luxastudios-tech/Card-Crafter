@@ -1,7 +1,7 @@
 // Calls for the creator's own tools: card notes, saved searches, where a card
 // is used, find and replace, and deck versions.
 import { call } from "../api/client";
-import type { Deck, DeckEntry } from "../api/types";
+import type { CardImportReport, Deck, DeckEntry } from "../api/types";
 
 export interface Todo {
   text: string;
@@ -57,6 +57,28 @@ export interface DeckVersion {
   leaderId: string | null;
 }
 
+export interface SheetPreview {
+  /** Names of the workbook's sheets; one empty name for a text file. */
+  sheets: string[];
+  sheet: number;
+  /** Row the headings are in, counted from 1. */
+  headerRow: number;
+  headers: string[];
+  /** The first rows below the headings. */
+  sample: string[][];
+  rows: number;
+}
+export type ExistingCard = "keep" | "update" | "add";
+export interface SheetImport {
+  sheet: number;
+  headerRow: number;
+  /** target: "name", "type", "id" or "field:<key>". */
+  columns: { column: number; target: string }[];
+  cardTypeId: string | null;
+  existing: ExistingCard;
+  commit: boolean;
+}
+
 export const studioApi = {
   cardNotes: () => call<Record<string, CardNotes>>("card_notes"),
   saveCardNotes: (id: string, notes: CardNotes) => call<CardNotes>("save_card_notes", { id, notes }),
@@ -64,6 +86,8 @@ export const studioApi = {
   saveDocument: (key: string, data: unknown) => call<void>("save_studio_document", { key, data }),
   whereUsed: (id: string) => call<UsePlace[]>("card_where_used", { id }),
   findReplace: (query: FindReplaceQuery, only: ChangeRef[] | null, commit: boolean) => call<FindReplaceReport>("find_replace_cards", { query, only, commit }),
+  readSheet: (file: string, sheet: number, headerRow: number | null) => call<SheetPreview>("read_card_sheet", { file, sheet, headerRow }),
+  importSheet: (file: string, options: SheetImport, confirmed: boolean) => call<CardImportReport>("import_card_sheet", { file, options, confirmed }),
   deckVersions: (deckId: string) => call<DeckVersion[]>("deck_versions", { deckId }),
   /** Without a version the note goes on the deck as it is now. */
   noteDeckVersion: (deckId: string, version: number | null, note: string) => call<void>("note_deck_version", { deckId, version, note }),
