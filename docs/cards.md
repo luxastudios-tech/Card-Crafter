@@ -107,3 +107,7 @@ References are matched by id, then by name (case-insensitive) through the file's
 ## Where the data is
 
 `cards` table in the project database: `data` holds field values (and the reserved keys `$visuals`, `$leader` and `$back`, the back side: `mode`, `cardTypeId`, `name`, `templateId`, `templateVersion`, `layout`, `values`, `smallView`, `staysFlipped`, `enabled`; code in `setup/back.rs`), `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).
+
+## Card gallery
+
+**Export… → save a card gallery** (`ui/src/gallery/`) writes `<title> gallery/index.html` and one JPEG per card side into a folder that does not exist yet. The page holds its styles, script and card list itself, loads nothing from the internet (a content security policy forbids it) and only ever inserts card text as text. Card values can be left out.

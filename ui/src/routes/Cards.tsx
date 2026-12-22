@@ -1,5 +1,6 @@
 // Card library: browse, search, filter, sort and select the project's cards.
 import { looksApi } from "../api/looks";
+import { GalleryDialog } from "../gallery/GalleryDialog";
 import { artResult, BulkArtworkModal } from "../cards/BulkArtwork";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
@@ -87,7 +88,7 @@ export function Cards() {
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "artwork" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "artwork" | "gallery" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
@@ -494,6 +495,17 @@ export function Cards() {
           }}
         />
       )}
+      {modal === "gallery" && snap && (
+        <GalleryDialog
+          snap={snap}
+          projectName={project.summary.name}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+          }}
+        />
+      )}
       {modal === "export" && (
         <ExportCardsModal
           query={query}
@@ -502,6 +514,7 @@ export function Cards() {
           totalCount={snap?.cardCount ?? 0}
           projectName={project.summary.name}
           onClose={() => setModal(null)}
+          onGallery={() => setModal("gallery")}
           onDone={(m) => {
             setModal(null);
             setNotice(m);

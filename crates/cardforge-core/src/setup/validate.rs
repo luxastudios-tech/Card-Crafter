@@ -72,7 +72,9 @@ fn style(s: &StylePalette) -> CoreResult<()> {
     let mut seen = HashSet::new();
     let mut entry = |id: &str, name: &str, kind: &str| {
         if !is_slug(id) || !seen.insert(format!("{kind} {id}")) {
-            return Err(bad(format!("the style's {kind} \"{name}\" has no key of its own")));
+            return Err(bad(format!(
+                "the style's {kind} \"{name}\" has no key of its own"
+            )));
         }
         if name.trim().is_empty() {
             return Err(bad(format!("a {kind} of the style needs a name")));

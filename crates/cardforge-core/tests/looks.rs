@@ -454,8 +454,7 @@ fn a_touched_up_picture_is_a_new_file_that_remembers_the_original() {
     assets::set_credit(&p, std::slice::from_ref(&art.id), &credit("Ana")).unwrap();
     let edits = json!({ "turns": 1 });
     let data = format!("data:image/png;base64,{}", b64(&png(2)));
-    let new =
-        assets::save_edited(&p, &art.id, "hero (edited).png", &data, edits.clone()).unwrap();
+    let new = assets::save_edited(&p, &art.id, "hero (edited).png", &data, edits.clone()).unwrap();
     let stored = assets::get(&p, &new.id).unwrap();
     assert_eq!(stored.edited.as_ref().unwrap().from, art.id);
     assert_eq!(stored.edited.unwrap().edits, edits);
@@ -588,7 +587,9 @@ fn curves_soft_edges_and_blending_are_checked_and_off_by_default() {
             },
         )
     };
-    let saved = save(json!({ "id": "a", "font": { "curve": -90 }, "softEdge": 20, "blend": "soft-light" })).unwrap();
+    let saved =
+        save(json!({ "id": "a", "font": { "curve": -90 }, "softEdge": 20, "blend": "soft-light" }))
+            .unwrap();
     assert_eq!(saved.data["components"][0]["blend"], "soft-light");
     assert_eq!(saved.data["components"][0]["font"]["curve"], -90.0);
     for bad in [
@@ -600,5 +601,7 @@ fn curves_soft_edges_and_blending_are_checked_and_off_by_default() {
     }
     let plain = save(json!({ "id": "a" })).unwrap();
     let c = &plain.data["components"][0];
-    assert!(c.get("softEdge").is_none() && c.get("blend").is_none() && c["font"].get("curve").is_none());
+    assert!(
+        c.get("softEdge").is_none() && c.get("blend").is_none() && c["font"].get("curve").is_none()
+    );
 }

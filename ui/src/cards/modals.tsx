@@ -149,6 +149,7 @@ export function ExportCardsModal({
   projectName,
   onClose,
   onDone,
+  onGallery,
 }: {
   query: CardQuery;
   filteredCount: number;
@@ -157,6 +158,8 @@ export function ExportCardsModal({
   projectName: string;
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Save a website of the cards instead. */
+  onGallery?: () => void;
 }) {
   const [format, setFormat] = useState<CardFileFormat>("json");
   const [scope, setScope] = useState<"all" | "filtered" | "selected">(selected.length ? "selected" : "all");
@@ -202,6 +205,15 @@ export function ExportCardsModal({
             Selected cards ({selected.length})
           </label>
         </fieldset>
+        {onGallery && (
+          <p className="small">
+            To show your cards to others,{" "}
+            <button type="button" className="link" onClick={onGallery}>
+              save a card gallery
+            </button>
+            : a small website with search.
+          </p>
+        )}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="modal-actions">
           <button onClick={onClose}>Cancel</button>
