@@ -25,7 +25,7 @@ export function Settings() {
     }
   }
 
-  async function chooseFolder(field: "projectsDirectory" | "customEffectsDirectory" | "addonLibraryDirectory", title: string) {
+  async function chooseFolder(field: "projectsDirectory" | "customEffectsDirectory" | "addonLibraryDirectory" | "framesDirectory", title: string) {
     const folder = await dialogs.pickFolder(title, config![field]);
     if (folder) await apply({ [field]: folder });
   }
@@ -73,6 +73,17 @@ export function Settings() {
           <div className="actions">
             <button onClick={() => void chooseFolder("addonLibraryDirectory", "Choose addon library folder")}>Change…</button>
             <button onClick={() => reveal("addonLibrary")}>Show</button>
+          </div>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>My frames folder</strong>
+            <div className="muted small">Card frames you saved to reuse in any project. Copy .cfframe files here to add them.</div>
+            <div className="muted small mono">{config.framesDirectory}</div>
+          </div>
+          <div className="actions">
+            <button onClick={() => void chooseFolder("framesDirectory", "Choose frames folder")}>Change…</button>
+            <button onClick={() => reveal("frames")}>Show</button>
           </div>
         </div>
       </Section>

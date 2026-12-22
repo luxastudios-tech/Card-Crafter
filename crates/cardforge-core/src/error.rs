@@ -26,9 +26,7 @@ pub enum CoreError {
     AlreadyExists(String),
     #[error("project is locked by another Homebrew window: {0}")]
     Locked(PathBuf),
-    #[error(
-        "project was saved by a newer Homebrew (needs {required}); this version is {current}"
-    )]
+    #[error("project was saved by a newer Homebrew (needs {required}); this version is {current}")]
     TooNew { required: String, current: String },
     #[error("unsupported file type: {0}")]
     UnsupportedType(String),

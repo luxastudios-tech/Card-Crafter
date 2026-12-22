@@ -6,6 +6,7 @@
 import { api } from "../api/client";
 import type { Card, DeckEntry, SetupSnapshot, TemplateData } from "../api/types";
 import { cardSvgMarkup } from "./exportPng";
+import { safeName, writeNew } from "./files";
 import { templateForCard } from "./resolve";
 
 export const PRINT_DPI = 300;
@@ -152,7 +153,8 @@ export function deckPrintList(
   return { items, skipped };
 }
 
-async function loadImage(svg: string): Promise<HTMLImageElement> {
+/** A ready-to-draw image of an SVG document. */
+export async function loadSvg(svg: string): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image();
@@ -165,28 +167,22 @@ async function loadImage(svg: string): Promise<HTMLImageElement> {
   }
 }
 
-const safeName = (s: string) => (s.trim() || "deck").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
+/** One thing on a sheet; copies share a `key` and are drawn once. */
+export interface SheetItem {
+  key: string;
+  width: number;
+  height: number;
+  svg: () => string | Promise<string>;
+}
 
 /**
  * Draw the sheets and write them into `folder` as
- * `<deck> - sheet 1 of 3.png`, never replacing a file. Returns the paths.
+ * `<name> - sheet 1 of 3.png`, never replacing a file. Returns the paths.
  */
-export async function writePrintSheets(
-  deckName: string,
-  items: PrintCard[],
-  snap: SetupSnapshot,
-  folder: string,
-  opts: SheetOptions,
-  onProgress?: (done: number, total: number) => void,
-): Promise<{ written: string[]; layout: SheetLayout }> {
-  const layout = layoutSheets(
-    items.map((i) => ({ width: i.template.width, height: i.template.height })),
-    opts,
-  );
-  // Each different card is drawn once, whatever its number of copies.
+export async function writeSheets(name: string, items: SheetItem[], folder: string, opts: SheetOptions, onProgress?: (done: number, total: number) => void): Promise<{ written: string[]; layout: SheetLayout }> {
+  const layout = layoutSheets(items, opts);
   const drawn = new Map<string, HTMLImageElement>();
-  const sep = folder.includes("\\") ? "\\" : "/";
-  const base = safeName(deckName);
+  const base = safeName(name);
   const total = layout.pages.length;
   const written: string[] = [];
   for (let n = 0; n < total; n++) {
@@ -199,27 +195,21 @@ export async function writePrintSheets(
     g.fillStyle = "#ffffff";
     g.fillRect(0, 0, canvas.width, canvas.height);
     for (const p of layout.pages[n]) {
-      const { card, template } = items[p.index];
-      let img = drawn.get(card.id);
+      const item = items[p.index];
+      let img = drawn.get(item.key);
       if (!img) {
-        img = await loadImage(await cardSvgMarkup(template, card, snap));
-        drawn.set(card.id, img);
+        img = await loadSvg(await item.svg());
+        drawn.set(item.key, img);
       }
-      g.drawImage(img, p.x, p.y, template.width, template.height);
+      g.drawImage(img, p.x, p.y, item.width, item.height);
     }
     const png = canvas.toDataURL("image/png");
-    const name = `${base} - sheet ${n + 1} of ${total}`;
-    let path = `${folder}${sep}${name}.png`;
-    for (let k = 2; ; k++) {
-      try {
-        written.push(await api.writePng(path, png, false, PRINT_DPI));
-        break;
-      } catch (e) {
-        if ((e as { code?: string }).code !== "already_exists" || k > 99) throw e;
-        path = `${folder}${sep}${name} (${k}).png`;
-      }
-    }
+    written.push(await writeNew(folder, `${base} - sheet ${n + 1} of ${total}`, "png", (path) => api.writePng(path, png, false, PRINT_DPI)));
   }
   onProgress?.(total, total);
   return { written, layout };
 }
+
+/** The deck's cards as sheet items, each different card drawn once. */
+export const cardItems = (items: PrintCard[], snap: SetupSnapshot): SheetItem[] =>
+  items.map(({ card, template }) => ({ key: card.id, width: template.width, height: template.height, svg: () => cardSvgMarkup(template, card, snap) }));

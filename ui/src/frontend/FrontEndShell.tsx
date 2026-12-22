@@ -13,11 +13,12 @@ import { GameSoundContext, useMusic } from "../audio/useGameSounds";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 import { CollectionView } from "./CollectionView";
 import type { Transition, TransitionKind } from "./motionTypes";
+import { CreditsView } from "./CreditsView";
 import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "settings";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "settings" | "credits";
 
 /** `key`: one visit to a page; it stays the same while the page is on its way out. */
 type Page = ({ type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction }) & { key: number };
@@ -42,6 +43,7 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   profile: "Profile",
   stats: "Statistics",
   settings: "Settings",
+  credits: "Credits",
 };
 
 export interface ShellProps {
@@ -111,6 +113,7 @@ export function FrontEndShell(props: ShellProps) {
       case "profile":
       case "stats":
       case "settings":
+      case "credits":
         go({ type: "builtin", page: a.type, action: a });
     }
   };
@@ -139,6 +142,7 @@ export function FrontEndShell(props: ShellProps) {
           />
         );
       else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
+      else if (page.page === "credits") inner = <CreditsView snap={snap} cards={cardMap} />;
       else inner = props.renderBuiltIn(page.page, page.action, back);
       return (
         <div className="front-page">

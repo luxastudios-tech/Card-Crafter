@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   profile: "Profile",
   stats: "Statistics",
   settings: "Settings",
+  credits: "Credits",
   quit: "Quit the game",
 };
 

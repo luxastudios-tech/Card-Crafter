@@ -469,6 +469,8 @@ pub enum Action {
     /// The player's record: wins, losses, decks and favorite cards.
     Stats,
     Settings,
+    /// Who made the game's pictures, sounds and fonts.
+    Credits,
     /// Close CardForge Player.
     Quit,
 }

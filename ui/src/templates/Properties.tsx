@@ -1,7 +1,7 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, DEFAULT_SYMBOLS, MAX_PAINT_COLORS, MAX_SYMBOLS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type SymbolStyle, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
@@ -305,6 +305,7 @@ export function textSuggestions(fields: FieldOption[], bound: boolean, keywords:
   add("name", "card name");
   add("type", "card type");
   add("element", "all elements");
+  add("artist", "artist of the card's picture");
   for (const f of fields) add(f.id, f.label);
   for (const k of keywords) add(k, "keyword (shown in bold)");
   return out;
@@ -370,7 +371,10 @@ export function ComponentProperties({
     keywords: "Keyword list",
     cost: "Cost",
     setSymbol: "Set symbol",
+    symbols: "Repeating symbols",
   };
+  const symbols: SymbolStyle = { ...DEFAULT_SYMBOLS, ...(c.symbols ?? {}) };
+  const setSymbols = (p: Partial<SymbolStyle>) => set({ symbols: { ...symbols, ...p } });
   return (
     <div className="stack props">
       <div className="row">
@@ -446,7 +450,27 @@ export function ComponentProperties({
         </label>
       )}
       {c.kind === "keywords" && fieldSelect("Keywords field", c.field, fields.filter((f) => f.kind === "keywords"), (field) => set({ field }), disabled, "First keywords field")}
-      {(c.kind === "elementIcons" || c.kind === "cost") && (
+      {c.kind === "symbols" && (
+        <fieldset>
+          <legend>Number</legend>
+          {fieldSelect("Number field", c.field, fields.filter((f) => f.kind === "number"), (field) => set({ field }), disabled, "First number field")}
+          <div className="row wrap">
+            <Num label="Most symbols" value={symbols.max} min={1} max={MAX_SYMBOLS} disabled={disabled} onChange={(max) => setSymbols({ max: Math.min(MAX_SYMBOLS, Math.max(1, Math.round(max))) })} />
+            <Num label="Space between" value={symbols.gap} min={0} max={2} step={0.05} disabled={disabled} onChange={(gap) => setSymbols({ gap: Math.min(2, Math.max(0, gap)) })} />
+          </div>
+          <Check
+            label="Also show the ones not reached"
+            checked={!!symbols.empty}
+            disabled={disabled}
+            onChange={(on) => setSymbols({ empty: on ? { type: "fixed", color: "#d5d0c5" } : undefined })}
+          />
+          {symbols.empty && <PaintInput label="Color when not reached" value={symbols.empty} allowNone={false} multi={false} disabled={disabled} onChange={(p) => p && setSymbols({ empty: p })} />}
+          <small className="muted">
+            Symbols are as tall as the box and shrink to fit it; a box that is taller than wide stacks them. A number above {symbols.max} shows one symbol and the number.
+          </small>
+        </fieldset>
+      )}
+      {(c.kind === "elementIcons" || c.kind === "cost" || c.kind === "symbols") && (
         <div className="row wrap">
           <label>
             Align
@@ -456,7 +480,7 @@ export function ComponentProperties({
               <option value="end">Right</option>
             </select>
           </label>
-          <small className="muted">Icons are as tall as the box. Elements without an icon show a colored circle with their initial.</small>
+          {c.kind !== "symbols" && <small className="muted">Icons are as tall as the box. Elements without an icon show a colored circle with their initial.</small>}
         </div>
       )}
 
@@ -508,7 +532,7 @@ export function ComponentProperties({
       )}
       {c.kind !== "setSymbol" && (
         <fieldset>
-          <legend>{c.kind === "shape" ? "Shape" : "Box"}</legend>
+          <legend>{c.kind === "symbols" ? "Symbol" : c.kind === "shape" ? "Shape" : "Box"}</legend>
           <label>
             Shape
             <select aria-label="Shape" value={c.shape} disabled={disabled} onChange={(e) => set({ shape: e.target.value as ShapeKind })}>
@@ -547,8 +571,8 @@ export function ComponentProperties({
       )}
 
       {(c.kind === "text" || c.kind === "keywords") && <FontSection c={c} set={set} assets={assets} disabled={disabled} />}
-      {(c.kind === "elementIcons" || c.kind === "cost") && (
-        <PaintInput label="Number and letter color" value={c.font.color} allowNone={false} disabled={disabled} onChange={(color) => set({ font: { ...c.font, color } })} />
+      {(c.kind === "elementIcons" || c.kind === "cost" || c.kind === "symbols") && (
+        <PaintInput label={c.kind === "symbols" ? "Number color" : "Number and letter color"} value={c.font.color} allowNone={false} disabled={disabled} onChange={(color) => set({ font: { ...c.font, color } })} />
       )}
       <ShowRules rules={c.showWhen} fields={fields} disabled={disabled} onChange={(showWhen) => set({ showWhen })} />
     </div>

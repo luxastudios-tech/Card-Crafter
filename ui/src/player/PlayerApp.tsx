@@ -10,6 +10,7 @@ import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerStatsScreen } from "./PlayerStats";
 import { PlayerLimited } from "./PlayerLimited";
+import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
 import { amount, pointsName } from "../packs/ShopSettings";
@@ -268,11 +269,19 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** What the Credits section shows, or null for a game that credits no one. */
+async function loadCredits(snap: SetupSnapshot) {
+  if (!hasCredits(await api.listAssets())) return null;
+  return { snap, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) };
+}
+
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "credits">("play");
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
+  // A game that credits its artists gets a Credits section.
+  const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
   const [tableKey, setTableKey] = useState(0);
   // A game with a designed front end shows it instead of these plain screens.
@@ -287,7 +296,10 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
           const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
           setFront({ snap: s, cards, profile, ownership: status ? status.cards : null });
-        } else setFront(null);
+        } else {
+          setFront(null);
+          void loadCredits(s).then(setCredits, () => setCredits(null));
+        }
       } catch {
         setPacks(false);
         setFront(null);
@@ -329,6 +341,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
           Statistics
         </button>
+        {credits && (
+          <button type="button" aria-pressed={tab === "credits"} onClick={() => setTab("credits")}>
+            Credits
+          </button>
+        )}
       </div>
     </div>
   );
@@ -343,6 +360,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerPacks />
           ) : tab === "stats" ? (
             <PlayerStatsScreen />
+          ) : tab === "credits" && credits ? (
+            <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "limited" ? (
             <PlayerLimited
               onPlay={() => {
