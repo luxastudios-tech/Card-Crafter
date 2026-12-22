@@ -56,3 +56,7 @@
 .reward-row { align-items: end; }
 .look-grid > li > .look-pick { width: 100%; height: 100%; color: inherit; border: 1px solid transparent; white-space: normal; }
 .look-pick.open { border-color: var(--accent); }
+
+/* Headings with a note beside them sit on one line. */
+.goals .row > h3,
+.looks .row > h3 { margin: 0; }

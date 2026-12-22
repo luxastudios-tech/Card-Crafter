@@ -31,6 +31,26 @@ const setValue = (el, value) =>
     el,
     value,
   );
+/** Choose an option by its text in the select with this label, inside an element. */
+const choose = async (box, label, text) => {
+  await box.waitForExist();
+  const err = await browser.execute(
+    (box, label, text) => {
+      const l = [...box.querySelectorAll("label")].find((x) => x.childNodes[0]?.textContent.trim() === label && x.querySelector("select"));
+      const select = l?.querySelector("select");
+      const o = select && [...select.options].find((x) => x.textContent.trim() === text);
+      if (!o || o.disabled) return `no option ${text} in ${label}`;
+      select.value = o.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return null;
+    },
+    box,
+    label,
+    text,
+  );
+  assert.equal(err, null);
+};
+
 const games = () => process.env.E2E_PLAYER_GAMES;
 const side = (n) => $(`section[aria-label="Hand of Player ${n}"]`);
 
@@ -131,5 +151,60 @@ describe("Homebrew Player", () => {
     await invoke("open_game", { id: "demo.five-realms" });
     const decks = (await invoke("list_decks", {})).ok;
     assert.ok(decks.some((d) => d.name === "My deck" && !d.premade), "the player's deck survives the update");
+  });
+
+  it("earns an achievement and a quest, buys a look and dresses a deck", async () => {
+    // The update brought a currency, looks, achievements and quests.
+    await browser.refresh();
+    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    await press(await $("button=Achievements"));
+    const goals = await $('[role="list"][aria-label="Achievements"], section[aria-label="Achievements"]');
+    await goals.waitForDisplayed();
+    await snap("player-goals-before");
+    await press(await $("button=Play"));
+    const start = await $("button=Start match");
+    await start.waitForDisplayed();
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    for (const n of [1, 2]) await (await $(`select[aria-label="Player ${n} deck"]`)).selectByIndex(n);
+    await press(start);
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    const news = await $('ul[aria-label="News"]');
+    await browser.waitUntil(async () => (await news.getText()).includes("First steps") && (await news.getText()).includes("A match a day"), { timeoutMsg: "told what was reached" });
+    await snap("player-news");
+    const p = (await invoke("player_progress", {})).ok;
+    assert.equal(p.money.find((m) => m.id === "gems").amount, 5 + 10 + 1);
+    assert.deepEqual(p.titles, ["Wanderer"]);
+    await press(await $("button=New match"));
+    await (await $("button=Start match")).waitForDisplayed();
+    await press(await $("button=Achievements"));
+    await (await $('section[aria-label="Achievements"]')).waitForDisplayed();
+    await snap("player-goals-after");
+
+    await press(await $("button=Looks"));
+    await press(await $('button[aria-label="Buy Ember sleeves"]'));
+    await browser.waitUntil(async () => (await invoke("player_progress", {})).ok.looks.length === 2, { timeoutMsg: "bought" });
+    const which = await $('select[aria-label="Deck to dress"]');
+    await which.selectByVisibleText("My deck");
+    const dress = await $('section[aria-label="Dress a deck"]');
+    await choose(dress, "Sleeves", "Ember sleeves");
+    await browser.waitUntil(async () => (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck").style?.sleeve === "ember", { timeoutMsg: "sleeves saved" });
+    await choose(dress, "Deck box", "Oak box");
+    await browser.waitUntil(async () => (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck").style?.box === "chest", { timeoutMsg: "box saved" });
+    await snap("player-looks");
+    assert.equal((await invoke("player_progress", {})).ok.money.find((m) => m.id === "gems").amount, 4);
+    assert.ok((await invoke("buy_look", { lookId: "sea" })).err, "a look with no price cannot be bought");
+
+    // At the table the deck wears its sleeves.
+    await press(await $("button=Play"));
+    await (await $("button=Start match")).waitForDisplayed();
+    const deck = (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByAttribute("value", deck.id);
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    const sleeved = await browser.execute(() => [...document.querySelectorAll(".sleeved")].map((e) => getComputedStyle(e).getPropertyValue("--sleeve").trim()));
+    assert.ok(sleeved.length > 0 && sleeved.every((c) => c === "#e8590c"), JSON.stringify(sleeved));
+    await snap("player-sleeves");
   });
 });

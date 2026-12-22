@@ -300,7 +300,10 @@ function LookEditor({ rules, looks, images, onChange, onRemove, disabled }: { ru
                 </select>
               </label>
             ) : (
-              <ImageSelect label="Picture" kind="artwork" value={l.assetId ?? null} images={images} disabled={disabled} onChange={(id) => edit({ assetId: id ?? undefined })} />
+              <label>
+                Picture
+                <ImageSelect label="Picture" kind="artwork" value={l.assetId ?? null} images={images} disabled={disabled} onChange={(id) => edit({ assetId: id ?? undefined })} />
+              </label>
             )}
             {l.kind !== "table" && l.kind !== "cardBack" && <ColorInput label={l.kind === "sleeve" ? "Edge color" : "Color"} value={l.color} disabled={disabled} onChange={(color) => edit({ color })} />}
           </div>

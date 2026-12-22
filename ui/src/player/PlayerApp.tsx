@@ -428,8 +428,10 @@ export function PlayerApp() {
         if (i.bundledGame) {
           const c = await playerApi.checkFile(i.bundledGame);
           if (c.action.action === "install" || c.action.action === "update") await playerApi.install(i.bundledGame);
-          if (c.action.action !== "refused") setOpened(await playerApi.open(c.manifest.id));
-          else setError(c.action.reason);
+          // Refused because this copy is older than the installed game: play the newer one.
+          const mine = c.action.action !== "refused" || (await playerApi.games()).some((g) => g.id === c.manifest.id && g.publisherKey === c.manifest.publisher.publicKey);
+          if (mine) setOpened(await playerApi.open(c.manifest.id));
+          else if (c.action.action === "refused") setError(c.action.reason);
         } else {
           setOpened(await playerApi.current());
         }

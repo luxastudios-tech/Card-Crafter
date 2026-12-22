@@ -112,7 +112,10 @@ function OneGoal({ goal: g, snap, cards, images, onChange, disabled, canBeSecret
       <h4>Reward</h4>
       <RewardsEditor value={g.rewards} snap={snap} cards={cards} disabled={disabled} onChange={(rewards) => set({ rewards })} />
       <div className="row wrap">
-        <ImageSelect label="Picture" kind="icons" value={g.iconAssetId ?? null} images={images} disabled={disabled} onChange={(id) => set({ iconAssetId: id ?? undefined })} />
+        <label>
+          Picture
+          <ImageSelect label="Picture" kind="icons" value={g.iconAssetId ?? null} images={images} disabled={disabled} onChange={(id) => set({ iconAssetId: id ?? undefined })} />
+        </label>
         <label className="grow">
           Description (instead of the sentence above)
           <input value={g.description ?? ""} maxLength={300} disabled={disabled} onChange={(e) => set({ description: e.target.value })} />

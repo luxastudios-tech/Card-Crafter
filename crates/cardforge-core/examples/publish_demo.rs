@@ -1,13 +1,14 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
+//! `--rewards` adds a currency, looks to buy, an achievement and quests.
 
 use cardforge_core::decks;
 use cardforge_core::extensions::{self, EffectSource};
@@ -28,6 +29,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => return Err("--pack needs the path of the Player program".into()),
         None => None,
     };
+    let rewards = all.iter().any(|a| a == "--rewards");
+    all.retain(|a| a != "--rewards");
     let mut args = all.into_iter();
     let out = PathBuf::from(
         args.next()
@@ -43,6 +46,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut project = Project::create(&work, "Five Realms", "The CardForge demo game.")?;
     demo::add(&project)?;
     decks::add_demo(&project)?;
+    if rewards {
+        let mut rules = cardforge_core::setup::get_rules(project.db())?;
+        rules.progression = serde_json::from_value(serde_json::json!({
+            "currencies": [{ "id": "gems", "currency": { "name": "Gems", "icon": "◆", "starting": 5 } }],
+            "looks": [
+                { "id": "ember", "name": "Ember sleeves", "kind": "sleeve", "color": "#e8590c", "price": { "currency": "gems", "amount": 12 } },
+                { "id": "chest", "name": "Oak box", "kind": "deckBox", "color": "#7f5539", "free": true },
+                { "id": "sea", "name": "Tide playmat", "kind": "playmat", "color": "#1c7ed6" }
+            ],
+            "achievements": [
+                { "id": "first", "name": "First steps", "description": "Every journey starts with one match.", "kind": "play", "count": 1,
+                  "rewards": [{ "type": "currency", "currency": "gems", "amount": 10 }, { "type": "title", "title": "Wanderer" }] },
+                { "id": "veteran", "name": "Veteran", "kind": "win", "count": 10, "rewards": [{ "type": "look", "lookId": "sea" }] }
+            ],
+            "quests": { "enabled": true, "perDay": 1, "perWeek": 1,
+                "daily": [{ "id": "d1", "name": "A match a day", "kind": "play", "count": 1, "rewards": [{ "type": "currency", "currency": "gems", "amount": 1 }] }],
+                "weekly": [{ "id": "w1", "name": "Hard week", "kind": "win", "count": 5, "rewards": [{ "type": "currency", "currency": "gems", "amount": 20 }] }] }
+        }))?;
+        cardforge_core::setup::save_rules(&project, &rules)?;
+    }
     let sandbox = Sandbox::new(Limits::default())?;
     let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");
     let reg = extensions::discover(

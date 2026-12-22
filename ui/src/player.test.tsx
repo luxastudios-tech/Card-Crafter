@@ -137,4 +137,19 @@ describe("Homebrew Player", () => {
     expect(await screen.findByText("Table for proj-1")).toBeInTheDocument();
     expect(mockPlayer.install).not.toHaveBeenCalled();
   });
+
+  it("opens the installed game when the bundled copy is older, but not another publisher's", async () => {
+    mockPlayer.info.mockResolvedValue(info("/MyGame/me.five-realms-1.0.0.cfgame"));
+    mockPlayer.checkFile.mockResolvedValue(checkOf({ action: "refused", reason: "version 1.0.0 is not newer" }, "1.0.0"));
+    mockPlayer.games.mockResolvedValue([{ ...game(), publisherKey: "pk" }]);
+    mockPlayer.open.mockResolvedValue(opened());
+    const { unmount } = render(<PlayerApp />);
+    expect(await screen.findByText("Table for proj-1")).toBeInTheDocument();
+    expect(mockPlayer.install).not.toHaveBeenCalled();
+    unmount();
+    mockPlayer.games.mockResolvedValue([{ ...game(), publisherKey: "someone else" }]);
+    render(<PlayerApp />);
+    expect(await screen.findByText("version 1.0.0 is not newer")).toBeInTheDocument();
+    expect(screen.queryByText("Table for proj-1")).toBeNull();
+  });
 });
