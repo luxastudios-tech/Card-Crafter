@@ -59,7 +59,7 @@ import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { TableArrows } from "../table/Arrows";
-import { useMatchTools } from "../table/MatchTools";
+import { useMatchTools } from "../table/MatchPanel";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 
 type Mode = "hotseat" | "test";

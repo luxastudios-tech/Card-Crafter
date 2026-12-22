@@ -10,7 +10,7 @@ vi.mock("./table/matchTools", async (orig) => ({ ...(await orig<typeof import(".
 
 import { TableArrows, arrowKey, arrowPath, edgePoint, eventArrows, standingArrows } from "./table/Arrows";
 import { CardHelpBody, explainSteps, hasCardHelp, helpLeft, keywordHelp } from "./table/CardHelp";
-import { playableCards, usableAbilities, useMatchTools, type MatchToolsInput } from "./table/MatchTools";
+import { playableCards, usableAbilities, useMatchTools, type MatchToolsInput } from "./table/MatchPanel";
 
 const snap = demoSnapshot();
 

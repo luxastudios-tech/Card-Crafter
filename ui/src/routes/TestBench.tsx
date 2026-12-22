@@ -40,7 +40,7 @@ import type { SetupItem } from "../api/types";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 import { CardHelpBody, hasCardHelp, useCardHover } from "../table/CardHelp";
 import { TableArrows } from "../table/Arrows";
-import { useMatchTools } from "../table/MatchTools";
+import { useMatchTools } from "../table/MatchPanel";
 import type { TableHelp } from "../table/matchTools";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
