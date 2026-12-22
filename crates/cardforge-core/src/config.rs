@@ -115,6 +115,8 @@ pub struct AppConfig {
     pub custom_effects_directory: PathBuf,
     /// The addon library: `.cfaddon` files the user keeps to install from.
     pub addon_library_directory: PathBuf,
+    /// The creator's own starting frames: `.cfframe` files, for any project.
+    pub frames_directory: PathBuf,
     pub recent_projects: Vec<RecentProject>,
     pub ui: UiSettings,
     pub backups: BackupSettings,
@@ -129,6 +131,7 @@ impl AppConfig {
             projects_directory: root.join("Projects"),
             custom_effects_directory: root.join("CustomEffects"),
             addon_library_directory: root.join("Addons"),
+            frames_directory: root.join("Frames"),
             recent_projects: Vec::new(),
             ui: UiSettings::default(),
             backups: BackupSettings::default(),
@@ -340,9 +343,10 @@ fn field_valid(key: &str, v: &Value) -> bool {
     use serde_json::from_value as fv;
     match key {
         "configVersion" => v.as_u64().is_some(),
-        "projectsDirectory" | "customEffectsDirectory" | "addonLibraryDirectory" => {
-            v.as_str().is_some_and(|s| !s.trim().is_empty())
-        }
+        "projectsDirectory"
+        | "customEffectsDirectory"
+        | "addonLibraryDirectory"
+        | "framesDirectory" => v.as_str().is_some_and(|s| !s.trim().is_empty()),
         "recentProjects" => fv::<Vec<RecentProject>>(v.clone()).is_ok(),
         "ui" => fv::<UiSettings>(v.clone()).is_ok(),
         "backups" => fv::<BackupSettings>(v.clone()).is_ok_and(|b| b.keep >= 1 && b.keep <= 1000),

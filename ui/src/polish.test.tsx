@@ -64,7 +64,7 @@ describe("brace suggestions", () => {
       { id: "name", label: "Name", kind: "name" as const },
       { id: "attack", label: "Attack", kind: "number" as const },
     ];
-    expect(textSuggestions(fields, true, ["Ranged"]).map((s) => s.key)).toEqual(["value", "name", "type", "element", "attack", "Ranged"]);
+    expect(textSuggestions(fields, true, ["Ranged"]).map((s) => s.key)).toEqual(["value", "name", "type", "element", "artist", "attack", "Ranged"]);
     expect(textSuggestions(fields, false, []).map((s) => s.key)).not.toContain("value");
   });
 });

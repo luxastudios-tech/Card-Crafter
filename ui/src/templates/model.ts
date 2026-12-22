@@ -81,7 +81,7 @@ export function freshId(doc: TemplateData, base: string): string {
   for (let n = 2; ; n++) if (!taken.has(`${clean}_${n}`)) return `${clean}_${n}`;
 }
 
-export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image" | "setSymbol";
+export type AddKind = "field" | "text" | "picture" | "badge" | "rect" | "ellipse" | "polygon" | "icon" | "elementIcons" | "cost" | "keywords" | "image" | "setSymbol" | "symbols";
 
 export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "field", label: "Card field", help: "Shows a value from the card editor: name, description, attack, …" },
@@ -91,6 +91,7 @@ export const ADD_BUTTONS: { kind: AddKind; label: string; help: string }[] = [
   { kind: "keywords", label: "Keyword list", help: "Keywords ticked on the card" },
   { kind: "setSymbol", label: "Set symbol", help: "The symbol of the card's set, optionally in its rarity color" },
   { kind: "badge", label: "Stat badge", help: "A card number (attack, health, …) on a shield, heart or other badge" },
+  { kind: "symbols", label: "Repeating symbols", help: "A card number as a row of symbols: four stars for Level 4" },
   { kind: "text", label: "Text", help: "Your own text, e.g. a label" },
   { kind: "rect", label: "Rectangle", help: "Backgrounds, borders, bars, badges" },
   { kind: "ellipse", label: "Circle", help: "Badges and gems" },
@@ -113,6 +114,7 @@ const KIND_OF: Record<AddKind, ComponentKind> = {
   keywords: "keywords",
   image: "image",
   setSymbol: "setSymbol",
+  symbols: "symbols",
 };
 
 /** A new component of a kind, centered on the card. */
@@ -132,6 +134,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     keywords: [doc.width * 0.8, 46],
     image: [doc.width * 0.3, doc.width * 0.3],
     setSymbol: [56, 56],
+    symbols: [doc.width * 0.5, 48],
   };
   const [w, h] = size[kind];
   const names: Record<AddKind, string> = {
@@ -148,6 +151,7 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
     keywords: "Keywords",
     image: "Image",
     setSymbol: "Set symbol",
+    symbols: "Repeating symbols",
   };
   const c = baseComponent({
     id: freshId(doc, names[kind].toLowerCase().replace(/ /g, "_")),
@@ -216,6 +220,14 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
       c.field = pick((f) => f.kind === "keywords");
       c.font = defaultFont({ size: 28, italic: true, weight: 700, color: fixed("#3a3a3c") });
       break;
+    case "symbols":
+      c.field = pick((f) => f.kind === "number");
+      c.shape = "star";
+      c.fill = fixed("#f2b632");
+      c.stroke = fixed("#6b4a00");
+      c.strokeWidth = 2;
+      c.font = defaultFont({ weight: 700, color: fixed("#1d1d1f") });
+      break;
     case "image":
       c.fit = "contain";
       break;
@@ -232,12 +244,13 @@ export function newComponent(kind: AddKind, doc: TemplateData, fields: FieldOpti
 export interface FieldOption {
   id: string;
   label: string;
-  kind: FieldDef["kind"] | "name" | "type";
+  kind: FieldDef["kind"] | "name" | "type" | "artist";
 }
 
 /**
  * Fields offered in the designer: name and type, then every field of the
- * card types that use this template (or of all card types).
+ * card types that use this template (or of all card types), then the artist
+ * of the card's picture.
  */
 export function fieldOptions(snap: SetupSnapshot, templateId: string | null): FieldOption[] {
   const users = snap.cardTypes.filter((t) => t.data.templateId === templateId);
@@ -251,6 +264,7 @@ export function fieldOptions(snap: SetupSnapshot, templateId: string | null): Fi
       if (!out.some((o) => o.id === f.id)) out.push({ id: f.id, label: f.label, kind: f.kind });
     }
   }
+  if (out.some((o) => o.kind === "image") && !out.some((o) => o.id === "artist")) out.push({ id: "artist", label: "Artist of the picture", kind: "artist" });
   return out;
 }
 
