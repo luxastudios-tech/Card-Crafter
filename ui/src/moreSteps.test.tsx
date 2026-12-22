@@ -121,6 +121,7 @@ describe("repeat", () => {
 
   it("reads in plain words and warns when empty", () => {
     expect(text([{ do: "repeat", times: 3, steps: [draw(1)] }])).toBe("do this 3 times: you draw 1 card");
+    expect(text([{ do: "repeat", times: { $result: "roll1" }, steps: [draw(1)] }])).toBe("do this as many times as the roll1 result: you draw 1 card");
     expect(text([{ do: "repeat", ask: true, max: 5, steps: [draw(1)] }])).toBe("do this, then again as often as you want (at most 5 times): you draw 1 card");
     expect(text([{ do: "repeat", until: { type: "result", key: "r", comparison: "atLeast", value: 6 }, steps: [{ do: "rollDice", key: "r" }] }])).toBe("repeat this until the r result is at least 6: roll a 6-sided die");
     expect(abilityHints(ability([{ do: "repeat", times: 2, steps: [] }])).join()).toContain('"repeat"');

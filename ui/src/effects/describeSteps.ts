@@ -44,7 +44,8 @@ export function moreStepText(s: More, ctx: DescribeContext, refs: Record<string,
       const each = steps(s.steps);
       if (s.until) return `${s.checkFirst ? "unless" : "repeat this until"} ${conditionText(s.until, ctx, refs)}${s.checkFirst ? ", repeat this until it is so" : ""}: ${each}`;
       if (s.ask) return `do this, then again as often as you want (at most ${s.max ?? 20} times): ${each}`;
-      return `do this ${s.times === 1 ? "once" : `${valueText(s.times ?? 1, ctx, refs)} times`}: ${each}`;
+      if (typeof (s.times ?? 1) !== "number") return `do this as many times as ${valueText(s.times, ctx, refs)}: ${each}`;
+      return `do this ${s.times === 1 ? "once" : `${s.times ?? 1} times`}: ${each}`;
     }
     case "later":
       return `${laterText(s.when, ctx)}, ${steps(s.steps)}`;
