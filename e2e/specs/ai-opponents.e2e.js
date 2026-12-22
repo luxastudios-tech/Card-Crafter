@@ -165,7 +165,10 @@ describe("CardForge AI Opponents", () => {
     await panel.scrollIntoView({ block: "center" });
     await (await panel.$('select[aria-label="Its deck for trying out"]')).selectByVisibleText("Earth demo deck");
     await (await panel.$('select[aria-label="Other side\'s deck"]')).selectByVisibleText("Fire demo deck");
-    await (await panel.$("button=Watch a match")).click();
+    // The button turns on once both deck choices have reached the screen.
+    const watch = await panel.$("button=Watch a match");
+    await watch.waitForEnabled();
+    await watch.click();
     await heading("Test bench");
     await browser.waitUntil(
       async () => {
