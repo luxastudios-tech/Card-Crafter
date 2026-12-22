@@ -2839,6 +2839,10 @@ pub struct FontStyle {
     pub uppercase: bool,
     /// Extra space between letters, in pixels.
     pub letter_spacing: f64,
+    /// Bends lines along a circle: the degrees of it they span, up in the
+    /// middle, or down when negative.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub curve: f64,
     /// Outline around each letter.
     pub outline: Option<Paint>,
     pub outline_width: f64,
@@ -2864,6 +2868,7 @@ impl Default for FontStyle {
             min_size: 14.0,
             uppercase: false,
             letter_spacing: 0.0,
+            curve: 0.0,
             outline: None,
             outline_width: 0.0,
             shadow: None,
@@ -2958,6 +2963,29 @@ pub struct Component {
     /// components make room.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grow: Option<Grow>,
+    /// Image: how far, in pixels, the picture fades out at its edges.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub soft_edge: f64,
+    /// How the component mixes with what is drawn below it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blend: Option<Blend>,
+}
+
+/// Blend modes, named as in CSS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Blend {
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    HardLight,
+    SoftLight,
+    ColorDodge,
+    ColorBurn,
+    Color,
+    Luminosity,
 }
 
 /// How a text box follows the height of its text.
@@ -3065,6 +3093,8 @@ impl Default for Component {
             rarity_icon: false,
             symbols: None,
             grow: None,
+            soft_edge: 0.0,
+            blend: None,
         }
     }
 }

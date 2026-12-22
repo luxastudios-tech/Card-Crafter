@@ -1502,6 +1502,8 @@ export interface FontStyle {
   minSize: number;
   uppercase: boolean;
   letterSpacing: number;
+  /** Degrees of a circle the lines follow: up in the middle, or down when negative. */
+  curve?: number;
   outline: Paint | null;
   outlineWidth: number;
   shadow: Shadow | null;
@@ -1578,7 +1580,13 @@ export interface Component {
   symbols?: SymbolStyle;
   /** Text and keywords: the box takes the height of its text, and others make room. */
   grow?: Grow;
+  /** Image: pixels over which the picture fades out at its edges. */
+  softEdge?: number;
+  /** How it mixes with what is drawn below it (CSS names). */
+  blend?: BlendMode;
 }
+
+export type BlendMode = "multiply" | "screen" | "overlay" | "darken" | "lighten" | "hard-light" | "soft-light" | "color-dodge" | "color-burn" | "color" | "luminosity";
 
 /** How a text box follows the height of its text. */
 export interface Grow {

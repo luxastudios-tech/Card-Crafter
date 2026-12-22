@@ -6,9 +6,30 @@ import { componentText, fontFamily, isVisible, keywordNames, keywordSegments, ty
 import { applyStyle } from "./gameStyle";
 import { layoutText, measureText, type Measure, type TextLayout } from "./textLayout";
 
+/** The circle a curved text follows: its ends sit at the box's sides. */
+export interface Arc {
+  radius: number;
+  /** Up in the middle. */
+  up: boolean;
+  /** Half the angle it spans, in radians. */
+  half: number;
+  /** How much lower (or higher) the ends are than the middle. */
+  sag: number;
+  length: number;
+}
+export function arcOf(c: Component): Arc | null {
+  const curve = c.font.curve ?? 0;
+  const width = c.w - c.padding * 2;
+  if (Math.abs(curve) < 1 || width <= 0) return null;
+  const half = (Math.abs(curve) * Math.PI) / 360;
+  const radius = width / 2 / Math.sin(half);
+  return { radius, up: curve > 0, half, sag: radius * (1 - Math.cos(half)), length: radius * half * 2 };
+}
+
 /** Lay out `text` in the component's box, with the card's own text size when it has one. */
 export function layoutInBox(c: Component, text: string, card: CardLike, snap: SetupSnapshot, measure: Measure, keywords: boolean): TextLayout {
   const f = c.font;
+  const arc = arcOf(c);
   const size = card.layout?.[c.id]?.fontSize ?? f.size;
   return layoutText(
     keywords ? keywordSegments(text, snap) : [{ text }],
@@ -17,7 +38,7 @@ export function layoutInBox(c: Component, text: string, card: CardLike, snap: Se
       minSize: Math.min(f.minSize, size),
       autoShrink: f.autoShrink,
       lineHeight: f.lineHeight,
-      width: c.w - c.padding * 2,
+      width: arc ? arc.length : c.w - c.padding * 2,
       height: c.h - c.padding * 2,
       font: { family: fontFamily(f), weight: f.weight, italic: f.italic },
       uppercase: f.uppercase,
@@ -37,7 +58,7 @@ export function grownHeight(c: Component, card: CardLike, snap: SetupSnapshot, t
   const text = isVisible(c, card, snap) ? textOf(c, card, snap, tagSeparator) : "";
   if (!text) return g.min;
   const lay = layoutInBox({ ...c, h: g.max }, text, card, snap, measure, c.kind === "text");
-  return Math.min(g.max, Math.max(g.min, lay.lines.length * lay.lineHeight + c.padding * 2));
+  return Math.min(g.max, Math.max(g.min, lay.lines.length * lay.lineHeight + (arcOf(c)?.sag ?? 0) + c.padding * 2));
 }
 
 /**
@@ -119,6 +140,6 @@ export function overflowing(doc: TemplateData, card: CardLike, snap: SetupSnapsh
     const text = textOf(c, card, snap, t.tagSeparator ?? DEFAULT_TAG_SEPARATOR);
     if (!text) return false;
     const lay = layoutInBox(c, text, card, snap, measure, c.kind === "text");
-    return lay.overflow && (lay.lines.length * lay.lineHeight > c.h + 0.5 || lay.lines.some((l) => l.width > c.w - c.padding + 0.5));
+    return lay.overflow && (lay.lines.length * lay.lineHeight > c.h + 0.5 || lay.lines.some((l) => l.width > (arcOf(c)?.length ?? c.w - c.padding) + 0.5));
   });
 }

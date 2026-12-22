@@ -1,7 +1,7 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { DEFAULT_TAG_SEPARATOR, DEFAULT_SYMBOLS, MAX_PAINT_COLORS, MAX_SYMBOLS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type SymbolStyle, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, DEFAULT_SYMBOLS, MAX_PAINT_COLORS, MAX_SYMBOLS, SHAPES, type Asset, type BlendMode, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type SymbolStyle, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
@@ -28,6 +28,21 @@ function Num({ label, value, onChange, min, max, step, disabled }: { label: stri
     </label>
   );
 }
+
+/** How a layer mixes with the ones below. */
+const BLENDS: [BlendMode, string][] = [
+  ["multiply", "Multiply (darkens)"],
+  ["color-burn", "Burn"],
+  ["darken", "Darker only"],
+  ["screen", "Screen (lightens)"],
+  ["color-dodge", "Glow"],
+  ["lighten", "Lighter only"],
+  ["overlay", "Overlay (contrast)"],
+  ["soft-light", "Soft light"],
+  ["hard-light", "Hard light"],
+  ["color", "Tint (its color, their light)"],
+  ["luminosity", "Light only (its light, their color)"],
+];
 
 /** A color: none, fixed, or taken from the card (element, rarity, card type, tag). */
 export function PaintInput({ label, value, onChange, allowNone = true, multi = true, disabled }: { label: string; value: Paint | null | undefined; onChange: (p: Paint | null) => void; allowNone?: boolean; multi?: boolean; disabled?: boolean }) {
@@ -228,6 +243,13 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
       </div>
       <PaintInput label="Text color" value={f.color} allowNone={false} disabled={disabled} onChange={(color) => font({ color })} />
       <Num label="Letter spacing" value={f.letterSpacing} min={-50} max={200} step={0.5} disabled={disabled} onChange={(letterSpacing) => font({ letterSpacing })} />
+      <label className="prop-num">
+        Curve
+        <span className="row">
+          <input type="range" aria-label="Curve" min={-180} max={180} step={5} value={f.curve ?? 0} disabled={disabled} onChange={(e) => font({ curve: Number(e.target.value) || undefined })} />
+          <span className="small">{f.curve ? `${Math.abs(f.curve)}° ${f.curve > 0 ? "up" : "down"}` : "Straight"}</span>
+        </span>
+      </label>
       <PaintInput label="Text outline" value={f.outline} disabled={disabled} onChange={(outline) => font({ outline, outlineWidth: outline && f.outlineWidth === 0 ? 3 : f.outlineWidth })} />
       {f.outline && <Num label="Text outline width" value={f.outlineWidth} min={0} max={50} step={0.5} disabled={disabled} onChange={(outlineWidth) => font({ outlineWidth })} />}
       <ShadowInputs prefix="Text shadow" value={f.shadow} disabled={disabled} onChange={(shadow) => font({ shadow })} />
@@ -455,6 +477,10 @@ export function ComponentProperties({
               <Num label="Focus up–down" value={c.crop.y} min={0} max={1} step={0.05} disabled={disabled} onChange={(y) => set({ crop: { ...c.crop, y } })} />
             </div>
           )}
+          <label className="prop-num">
+            Soft edge
+            <input type="range" aria-label="Soft edge" min={0} max={Math.round(Math.min(c.w, c.h) * 0.4)} value={c.softEdge ?? 0} disabled={disabled} onChange={(e) => set({ softEdge: Number(e.target.value) || undefined })} />
+          </label>
           <small className="muted">Each card can adjust its own crop in the card editor.</small>
         </fieldset>
       )}
@@ -532,6 +558,17 @@ export function ComponentProperties({
           <label className="prop-num">
             Opacity
             <input type="range" aria-label="Opacity" min={0} max={1} step={0.05} value={c.opacity} disabled={disabled} onChange={(e) => set({ opacity: Number(e.target.value) })} />
+          </label>
+          <label>
+            Blend
+            <select aria-label="Blend" value={c.blend ?? ""} disabled={disabled} onChange={(e) => set({ blend: (e.target.value || undefined) as Component["blend"] })}>
+              <option value="">Normal</option>
+              {BLENDS.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
           <Check label="Locked" checked={c.locked} disabled={disabled} onChange={(locked) => set({ locked })} />
           <Check label="Hidden" checked={c.hidden} disabled={disabled} onChange={(hidden) => set({ hidden })} />

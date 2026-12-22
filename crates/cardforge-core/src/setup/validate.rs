@@ -442,6 +442,8 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
                 paint(p, &what)?;
             }
         }
+        number(c.font.curve, -180.0, 180.0, &format!("{what}: curve"))?;
+        number(c.soft_edge, 0.0, 1000.0, &format!("{what}: soft edge"))?;
         if let Some(g) = &c.grow {
             number(g.min, 0.0, limit, &format!("{what}: lowest height"))?;
             number(

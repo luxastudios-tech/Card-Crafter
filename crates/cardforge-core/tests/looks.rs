@@ -504,3 +504,101 @@ fn growing_boxes_are_checked() {
     assert!(save(json!({ "min": -1 })).is_err());
     assert!(save(json!({ "others": [{ "id": "art", "how": "explode" }] })).is_err());
 }
+
+#[test]
+fn the_game_style_is_checked_and_its_colors_are_accepted_where_they_can_be_followed() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Style", "").unwrap();
+    let font = match assets::import_bytes(
+        &p,
+        "Title.ttf",
+        b"\x00\x01\x00\x00font",
+        AssetKind::Fonts,
+        ImportOptions::default(),
+    )
+    .unwrap()
+    {
+        ImportOutcome::Imported { asset } => asset.id,
+        ImportOutcome::Duplicate { existing } => existing.id,
+    };
+    let rules = setup::snapshot(p.db()).unwrap().rules;
+    let plain = serde_json::to_value(&rules).unwrap();
+    assert!(plain.get("style").is_none());
+    let save = |change: &dyn Fn(&mut Value)| {
+        let mut v = plain.clone();
+        change(&mut v);
+        setup::save_rules(&p, &serde_json::from_value(v).unwrap())
+    };
+    let style = json!({
+        "colors": [{ "id": "fire", "name": "Fire", "color": "#c0392b" }],
+        "fonts": [{ "id": "titles", "name": "Titles", "assetId": font, "family": "serif" }]
+    });
+    save(&|v| {
+        v["style"] = style.clone();
+        v["table"] = json!({ "theme": { "matColor": "#c0392b@fire", "namedFont": "titles" } });
+        v["frontEnd"] = json!({ "theme": { "accentColor": "#c0392b@fire" } });
+    })
+    .unwrap();
+    // The font file is in use now.
+    let state = State::load(&p.db().conn()).unwrap();
+    assert!(cardforge_core::setup::refs::usages_of(
+        &state,
+        &cardforge_core::setup::refs::Target::Asset(font.clone())
+    )
+    .iter()
+    .any(|u| u.detail.contains("Titles")));
+    for bad in [
+        json!({ "colors": [{ "id": "fire", "name": "Fire", "color": "red" }] }),
+        json!({ "colors": [{ "id": "Fire!", "name": "Fire", "color": "#c0392b" }] }),
+        json!({ "colors": [{ "id": "a", "name": "A", "color": "#c0392b" }, { "id": "a", "name": "B", "color": "#c0392b" }] }),
+        json!({ "fonts": [{ "id": "a", "name": "A", "family": "comic" }] }),
+    ] {
+        assert!(save(&|v| v["style"] = bad.clone()).is_err(), "{bad}");
+    }
+    let template = |color: &str| {
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T {color}"),
+                data: json!({ "components": [{ "id": "a", "fill": { "type": "fixed", "color": color }, "font": { "namedFont": "titles" } }] }),
+            },
+        )
+    };
+    template("#c0392b@fire").unwrap();
+    assert!(template("#c0392b@").is_err());
+    assert!(template("red@fire").is_err());
+}
+
+#[test]
+fn curves_soft_edges_and_blending_are_checked_and_off_by_default() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Curves", "").unwrap();
+    let n = std::cell::Cell::new(0);
+    let save = |component: Value| {
+        n.set(n.get() + 1);
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T{}", n.get()),
+                data: json!({ "components": [component] }),
+            },
+        )
+    };
+    let saved = save(json!({ "id": "a", "font": { "curve": -90 }, "softEdge": 20, "blend": "soft-light" })).unwrap();
+    assert_eq!(saved.data["components"][0]["blend"], "soft-light");
+    assert_eq!(saved.data["components"][0]["font"]["curve"], -90.0);
+    for bad in [
+        json!({ "id": "a", "font": { "curve": 200 } }),
+        json!({ "id": "a", "softEdge": -1 }),
+        json!({ "id": "a", "blend": "explode" }),
+    ] {
+        assert!(save(bad.clone()).is_err(), "{bad}");
+    }
+    let plain = save(json!({ "id": "a" })).unwrap();
+    let c = &plain.data["components"][0];
+    assert!(c.get("softEdge").is_none() && c.get("blend").is_none() && c["font"].get("curve").is_none());
+}
