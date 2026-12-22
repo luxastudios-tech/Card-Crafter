@@ -167,7 +167,7 @@ pub fn parse(bytes: &[u8], path: &Path) -> CoreResult<RulesetFile> {
     })?;
     if f.format != FORMAT {
         return Err(CoreError::Validation(format!(
-            "this is not a CardForge rule set (format \"{}\")",
+            "this is not a Homebrew rule set (format \"{}\")",
             f.format
         )));
     }

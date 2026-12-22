@@ -1523,7 +1523,7 @@ pub fn deck_file(
     DeckFile {
         format: DECK_FILE_FORMAT.into(),
         format_version: DECK_FILE_VERSION,
-        exported_with: format!("CardForge {}", env!("CARGO_PKG_VERSION")),
+        exported_with: format!("Homebrew {}", env!("CARGO_PKG_VERSION")),
         game,
         project,
         name: deck.name.clone(),
@@ -1613,13 +1613,13 @@ pub struct DeckImport {
 pub fn check_file(file: &DeckFile) -> CoreResult<()> {
     if file.format != DECK_FILE_FORMAT {
         return Err(CoreError::Validation(format!(
-            "this is not a CardForge deck file (format \"{}\")",
+            "this is not a Homebrew deck file (format \"{}\")",
             file.format
         )));
     }
     if file.format_version > DECK_FILE_VERSION {
         return Err(CoreError::Validation(format!(
-            "this deck file was made by a newer CardForge (deck format {}; this version reads {DECK_FILE_VERSION})",
+            "this deck file was made by a newer Homebrew (deck format {}; this version reads {DECK_FILE_VERSION})",
             file.format_version
         )));
     }
@@ -1807,5 +1807,5 @@ pub fn read_file(path: &Path) -> CoreResult<DeckFile> {
     }
     let bytes = std::fs::read(path).at(path)?;
     serde_json::from_slice(&bytes)
-        .map_err(|_| CoreError::Validation("this is not a CardForge deck file".into()))
+        .map_err(|_| CoreError::Validation("this is not a Homebrew deck file".into()))
 }

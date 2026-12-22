@@ -53,7 +53,7 @@ function KeyPanel({ keyInfo, onChange, readOnly }: { keyInfo: PublisherKeyInfo |
       <div className="stack" aria-label="Publisher key">
         <p>
           Every game you publish is signed with your personal publisher key. Players can then tell that a game is yours and has not been changed, and
-          only you can publish updates to it. The key is kept in CardForge's own data folder, not in the project.
+          only you can publish updates to it. The key is kept in Homebrew's own data folder, not in the project.
         </p>
         <div className="row">
           <label>
@@ -108,7 +108,7 @@ function megabytes(n: number) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Pack a published game with CardForge Player into a zip that runs on its own. */
+/** Pack a published game with Homebrew Player into a zip that runs on its own. */
 function StandalonePanel({ latest }: { latest: string | null }) {
   const [info, setInfo] = useState<StandaloneInfo | null>(null);
   const [done, setDone] = useState<StandaloneResult | null>(null);
@@ -137,14 +137,14 @@ function StandalonePanel({ latest }: { latest: string | null }) {
 
   if (!info) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
   if (!info.available) {
-    return <p className="muted">CardForge Player did not come with this copy of CardForge, so standalone games can't be packed here. Reinstall CardForge to get it.</p>;
+    return <p className="muted">Homebrew Player did not come with this copy of Homebrew, so standalone games can't be packed here. Reinstall Homebrew to get it.</p>;
   }
   const platform = PLATFORM[info.platform ?? ""] ?? info.platform;
   return (
     <div className="stack" aria-label="Standalone game">
       <p>
-        Pack a published game with CardForge Player into one zip for {platform}. Players unpack it and run the program inside: it opens straight into your
-        game, with no CardForge, installer or internet connection needed. Their decks are kept when they unpack a newer version.
+        Pack a published game with Homebrew Player into one zip for {platform}. Players unpack it and run the program inside: it opens straight into your
+        game, with no Homebrew, installer or internet connection needed. Their decks are kept when they unpack a newer version.
       </p>
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
@@ -264,7 +264,7 @@ export function Publish() {
     <>
       <PageHeader
         title="Publish game"
-        subtitle="Sign a finished, read-only copy of your game as a .cfgame file that players open in CardForge Player. You keep editing this project and publish again for a new version."
+        subtitle="Sign a finished, read-only copy of your game as a .cfgame file that players open in Homebrew Player. You keep editing this project and publish again for a new version."
       />
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
@@ -278,7 +278,7 @@ export function Publish() {
           </p>
           <p className="small">
             Package fingerprint <code>{result.packageHash.slice(7, 23)}</code>, signed by {result.publisher.name} (key {result.publisher.fingerprint}).
-            Players open it in CardForge Player, or pack it below as a standalone game.
+            Players open it in Homebrew Player, or pack it below as a standalone game.
           </p>
         </Notice>
       )}

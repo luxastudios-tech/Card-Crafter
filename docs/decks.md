@@ -25,7 +25,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `leader` | The game has a leader rule and the deck has no leader, its leader was deleted, or its leader may not lead |
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
-| `locked` | Games with card packs (CardForge Player): a card the player has not unlocked, or more copies than they own |
+| `locked` | Games with card packs (Homebrew Player): a card the player has not unlocked, or more copies than they own |
 | `pool` | Sealed and draft: a card the player did not open or pick, or more copies than they have (see [limited.md](limited.md)) |
 
 ### Custom rules
@@ -104,9 +104,9 @@ A main deck can be paired with a secondary deck (`secondaryId` on the main deck)
 - Picking a paired main deck on the Test bench or the Play screen also picks its secondary deck (which can still be changed).
 - Duplicating a paired main deck copies its secondary deck too, so the copies can change without touching the originals. Renaming keeps the pair.
 - Deleting the secondary deck leaves its main deck unpaired.
-- Deck files, published games and CardForge Player don't carry the pairing yet: each deck travels on its own.
+- Deck files, published games and Homebrew Player don't carry the pairing yet: each deck travels on its own.
 
-`decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and CardForge Player keep a deck's kind.
+`decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and Homebrew Player keep a deck's kind.
 
 ## Demo decks
 
@@ -120,7 +120,7 @@ A deck exports to a JSON file (`.cfdeck`):
 {
   "format": "cardforge-deck",
   "formatVersion": 1,
-  "exportedWith": "CardForge 0.1.0",
+  "exportedWith": "Homebrew 0.1.0",
   "game": { "id": "demo.five-realms", "name": "Five Realms" },
   "project": { "id": "6c1f…", "name": "Five Realms" },
   "name": "Fire demo deck",
@@ -130,7 +130,7 @@ A deck exports to a JSON file (`.cfdeck`):
 }
 ```
 
-`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's CardForge recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the CardForge project the deck came from; files from the Player have none. `game`, `project`, `key` and `leader` are optional, so older files still import.
+`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's Homebrew recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the Homebrew project the deck came from; files from the Player have none. `game`, `project`, `key` and `leader` are optional, so older files still import.
 
 Importing creates a new deck. Each entry, and the leader, is matched to a card:
 
@@ -138,9 +138,9 @@ Importing creates a new deck. Each entry, and the leader, is matched to a card:
 2. by key, when the file names a game this project published (or has installed as an addon), or the game open in the Player,
 3. by name, ignoring case. Cards in the trash are ignored.
 
-So a deck moves both ways between a project and its published game in CardForge Player, whatever the ids. The result lists entries matched by name, entries with no matching card (left out), and `otherSource`, the name of the game or project the file was made for when it is not this one. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
+So a deck moves both ways between a project and its published game in Homebrew Player, whatever the ids. The result lists entries matched by name, entries with no matching card (left out), and `otherSource`, the name of the game or project the file was made for when it is not this one. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
 
-In CardForge Player, any deck (premade or the player's own) can be exported, and a file can be imported as one of the player's own decks in games that allow building decks.
+In Homebrew Player, any deck (premade or the player's own) can be exported, and a file can be imported as one of the player's own decks in games that allow building decks.
 
 ## Print sheets
 
@@ -157,7 +157,7 @@ In CardForge Player, any deck (premade or the player's own) can be exported, and
 **Deck Builder** in the navigation lists the project's decks with their size and whether they follow the rules. Picking one opens it next to the collection:
 
 - **Collection:** every card in the project, with a search box and card type and element filters. "+" adds a copy; clicking a name shows the card, and its back side beside it when it is double-sided. The search and filters are kept for the project on this device until "Clear filters".
-- **Enlarge on hover:** resting the pointer on a card in the collection or the deck enlarges it, both sides for a double-sided card, with the game's own enlarge-on-hover delay and size (Table look) and the viewer's "Enlarge on hover" switch from the game table. CardForge Player's deck builder (search, card type and element filters, kept per game) and the sealed and draft deck screen do the same.
+- **Enlarge on hover:** resting the pointer on a card in the collection or the deck enlarges it, both sides for a double-sided card, with the game's own enlarge-on-hover delay and size (Table look) and the viewer's "Enlarge on hover" switch from the game table. Homebrew Player's deck builder (search, card type and element filters, kept per game) and the sealed and draft deck screen do the same.
 - **Leader** (games with a leader rule): ★ next to a card in the collection makes it the deck's leader; the leader box shows it, its elements and which elements cards may use. "Only cards that fit the leader" filters the collection.
 - **Deck:** name, description, and the cards grouped by card type with − and + for copies. Cards involved in a problem are marked. A box shows the size, the allowed size, each custom rule's count and every problem, updated as the deck changes.
 - **Deck stats** (below the check box), updated as the deck changes:

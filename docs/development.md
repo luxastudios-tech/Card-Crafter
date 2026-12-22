@@ -12,12 +12,12 @@
 | Command | What it does |
 | --- | --- |
 | `npm run setup` | Installs the Tauri CLI and the `ui/` packages |
-| `npm run dev` | Starts the Vite dev server and launches CardForge with hot reload |
+| `npm run dev` | Starts the Vite dev server and launches Homebrew with hot reload |
 | `npm test` | `cargo test --workspace` and the UI tests |
 | `npm run lint` | Clippy with warnings as errors, and the TypeScript check |
-| `npm run build` | Release build and Windows installer in `target/release/bundle/nsis/` (without CardForge Player) |
-| `npm run build:installer` | Windows: release CardForge Player, then the installer with the Player inside |
-| `npm run dev:player`, `npm run build:player` | CardForge Player with hot reload, or its release program |
+| `npm run build` | Release build and Windows installer in `target/release/bundle/nsis/` (without Homebrew Player) |
+| `npm run build:installer` | Windows: release Homebrew Player, then the installer with the Player inside |
+| `npm run dev:player`, `npm run build:player` | Homebrew Player with hot reload, or its release program |
 | `npx tauri build --debug --no-bundle` | Debug app with the UI embedded, used by the end-to-end tests (set `TAURI_APP_PATH=crates/cardforge-app` or `crates/cardforge-player` to pick the program; the repository has two) |
 
 ## Tests
@@ -27,8 +27,8 @@
 | Core unit and integration tests (config, projects, database, assets, backups, extensions, Lua sandbox, game setup, cards, templates and the game engine) | `crates/cardforge-core/src`, `crates/cardforge-core/tests` | `cargo test -p cardforge-core` |
 | UI component tests (navigation, project creation, settings, error states, game setup screens, card library, card editor, trash, import and export, template renderer rules, shapes, gradients, shadows, frame styles, arranging, template list and designer, multi-select, groups, copy and paste) | `ui/src/*.test.tsx` | `cd ui && npm test` |
 | End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown, game setup, card editor, search, trash, card import and export, rendered card grid, template designer, publish and update, card template picker, PNG export, frame styles, uploaded icon shapes, multi-select and groups, the test bench, test bench undo, history and replays, deck stats, responding, the leader deck rule, the demo decks, match setup rules (mulligans, opening deals, words for card states, new win conditions), the pack test) | `e2e/specs` | see below |
-| Windows install check (silent install, first launch, data outside install folder, CardForge Player installed, reinstall, uninstall) | `scripts/windows-install-check.ps1` | CI, or locally after `npm run build:installer` |
-| CardForge Player end to end (standalone launch, hotseat match, decks, updates) | `e2e/specs/player` | `npm run test:player` in `e2e/` after building the Player |
+| Windows install check (silent install, first launch, data outside install folder, Homebrew Player installed, reinstall, uninstall) | `scripts/windows-install-check.ps1` | CI, or locally after `npm run build:installer` |
+| Homebrew Player end to end (standalone launch, hotseat match, decks, updates) | `e2e/specs/player` | `npm run test:player` in `e2e/` after building the Player |
 | Windows standalone game check (unpack and run, update keeps decks, other publisher refused) | `scripts/windows-standalone-check.ps1` | CI, or locally after `npm run build:player` |
 
 ### End-to-end tests
@@ -46,13 +46,13 @@ On Windows, also set `NATIVE_DRIVER` to an `msedgedriver.exe` that matches your 
 
 `.github/workflows/ci.yml` runs on every push to `main`, on pull requests and on tags:
 
-- **Linux:** all Rust tests, Clippy, the UI type check and tests, debug builds of CardForge and CardForge Player, and the end-to-end tests of both under Xvfb.
+- **Linux:** all Rust tests, Clippy, the UI type check and tests, debug builds of Homebrew and Homebrew Player, and the end-to-end tests of both under Xvfb.
 - **Windows:** core tests, UI tests, the release Player and the installer with the Player inside, the install check script, the standalone game check (its demo zip is uploaded as **FiveRealms-standalone-windows**), and the end-to-end tests with Edge WebDriver (non-blocking for now, see known issues). The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
 
 ## Packaging
 
 - Installer: NSIS, per-user (`installMode: currentUser`), installing to `%LOCALAPPDATA%\CardForge`. No admin rights needed.
-- Official effects ship as resources (`builtin/effects/`), and so does CardForge Player (`player/cardforge-player.exe`), for standalone game exports.
+- Official effects ship as resources (`builtin/effects/`), and so does Homebrew Player (`player/cardforge-player.exe`), for standalone game exports.
 - WebView2: the installer embeds Microsoft's bootstrapper. Windows 10 and 11 already include WebView2, so normally nothing is downloaded. On a PC without WebView2 the bootstrapper needs internet once. See [known-issues.md](known-issues.md).
 - The installer and uninstaller only touch the install folder. Settings, logs, projects and custom effects stay in user folders. The install check script verifies this in CI.
 - Code signing is not set up yet, so SmartScreen shows a warning on first run.

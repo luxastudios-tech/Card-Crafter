@@ -69,14 +69,15 @@ async function setField(label, value) {
   assert.equal(await f.getValue(), want, `${label} shows ${want}`);
 }
 
-describe("CardForge AI Opponents", () => {
+describe("Homebrew AI Opponents", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("builds a Super Healer opponent", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await click("New project");
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();
@@ -164,7 +165,10 @@ describe("CardForge AI Opponents", () => {
     await panel.scrollIntoView({ block: "center" });
     await (await panel.$('select[aria-label="Its deck for trying out"]')).selectByVisibleText("Earth demo deck");
     await (await panel.$('select[aria-label="Other side\'s deck"]')).selectByVisibleText("Fire demo deck");
-    await (await panel.$("button=Watch a match")).click();
+    // The button turns on once both deck choices have reached the screen.
+    const watch = await panel.$("button=Watch a match");
+    await watch.waitForEnabled();
+    await watch.click();
     await heading("Test bench");
     await browser.waitUntil(
       async () => {

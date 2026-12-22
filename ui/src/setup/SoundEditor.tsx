@@ -80,12 +80,12 @@ export function SoundEditor({ value, assets, disabled, onChange }: { value: Soun
   return (
     <div className="stack">
       <p className="muted small">
-        Sounds play on the test bench, in Game Studio and in CardForge Player. Pick a sound for any event you want to hear; events without one stay silent. Each sound's volume is a share of the player's own volume, which they set under Settings. Sound files (MP3, OGG, WAV or FLAC) are kept in the project's <code>assets/sounds</code> folder and travel with addons and published games.
+        Sounds play on the test bench, in Game Studio and in Homebrew Player. Pick a sound for any event you want to hear; events without one stay silent. Each sound's volume is a share of the player's own volume, which they set under Settings. Sound files (MP3, OGG, WAV or FLAC) are kept in the project's <code>assets/sounds</code> folder and travel with addons and published games.
       </p>
       <fieldset>
         <legend>Music</legend>
         <div className="sound-rows">
-          <CueRow label="Menu music" hint="loops on the game's own screens in CardForge Player" value={s.menuMusic} sounds={sounds} disabled={disabled} onChange={(menuMusic) => set({ menuMusic })} />
+          <CueRow label="Menu music" hint="loops on the game's own screens in Homebrew Player" value={s.menuMusic} sounds={sounds} disabled={disabled} onChange={(menuMusic) => set({ menuMusic })} />
           <CueRow label="Battle music" hint="loops during a match" value={s.battleMusic} sounds={sounds} disabled={disabled} onChange={(battleMusic) => set({ battleMusic })} />
         </div>
       </fieldset>

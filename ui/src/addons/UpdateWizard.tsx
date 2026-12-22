@@ -140,7 +140,7 @@ type Step = "changes" | "preview" | "done";
 
 /**
  * `path` is the new version's file. With `demo`, the new version is the demo
- * content built into this version of CardForge instead, and the update only
+ * content built into this version of Homebrew instead, and the update only
  * ever touches demo items the person has not changed.
  */
 export function UpdateWizard({
@@ -213,7 +213,7 @@ export function UpdateWizard({
             {demo ? (
               <>
                 <p>
-                  This project has the demo content from CardForge {plan.fromVersion}. This version of CardForge comes with newer demo content ({plan.toVersion}).
+                  This project has the demo content from Homebrew {plan.fromVersion}. This version of Homebrew comes with newer demo content ({plan.toVersion}).
                   {plan.unchanged > 0 && ` ${plan.unchanged} items are the same in both and are not listed.`}
                 </p>
                 <Notice kind="info">

@@ -261,7 +261,7 @@ impl EffectManifest {
                 let current = semver::Version::parse(API_VERSION).expect("API_VERSION is semver");
                 if !req.matches(&current) {
                     c.incompatible = Some(format!(
-                        "needs scripting API {}, this CardForge provides {API_VERSION}",
+                        "needs scripting API {}, this Homebrew provides {API_VERSION}",
                         self.api_version
                     ));
                 }

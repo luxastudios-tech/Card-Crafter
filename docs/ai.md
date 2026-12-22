@@ -1,6 +1,6 @@
 # The computer opponent
 
-CardForge has a computer player that can play any game made in CardForge: in Game Studio, in published games (CardForge Player) and on the test bench. It knows no game rules of its own. It reads the game's rules, tries its legal moves on a copy of the match, and keeps the best one. It has two built-in levels, Easy and Normal, and a game's creator can design their own opponents on top of them (see [Creator-made opponents](#creator-made-opponents) and [ai-opponents.md](ai-opponents.md)).
+Homebrew has a computer player that can play any game made in Homebrew: in Game Studio, in published games (Homebrew Player) and on the test bench. It knows no game rules of its own. It reads the game's rules, tries its legal moves on a copy of the match, and keeps the best one. It has two built-in levels, Easy and Normal, and a game's creator can design their own opponents on top of them (see [Creator-made opponents](#creator-made-opponents) and [ai-opponents.md](ai-opponents.md)).
 
 Earlier versions had Medium and Hard. Measured fairly, Hard played the same as Medium, so both are now **Normal**: saved choices, seats and match records that say `medium` or `hard` read as Normal. Hard's extra thinking is still available as the "thinks about your reply: full" setting of a creator-made opponent.
 

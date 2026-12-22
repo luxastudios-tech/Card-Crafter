@@ -58,11 +58,11 @@ async function heading(text) {
   return h;
 }
 
-describe("CardForge foundation", () => {
+describe("Homebrew foundation", () => {
   it("launches to the Home screen", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     const title = await browser.getTitle();
-    assert.equal(title, "CardForge");
+    assert.equal(title, "Homebrew");
   });
 
   it("navigates between Home, Projects and Settings", async () => {
@@ -71,11 +71,12 @@ describe("CardForge foundation", () => {
     await nav("Settings");
     await heading("Settings");
     await nav("Home");
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
   });
 
   it("creates a project with its own folder and database", async () => {
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const dialog = await $('[role="dialog"]');
     await dialog.$("input").setValue("E2E Game");
@@ -238,8 +239,8 @@ describe("CardForge foundation", () => {
   });
 
   it("keeps projects and settings after a restart", async () => {
-    await browser.reloadSession(); // quits CardForge and launches it again
-    await heading("Welcome to CardForge");
+    await browser.reloadSession(); // quits Homebrew and launches it again
+    await heading("Welcome to Homebrew");
     const recent = await $('ul[aria-label="Recent projects"]');
     await recent.$("strong=E2E Game").waitForDisplayed();
     await snap("home-after-restart");

@@ -107,13 +107,13 @@ pub fn pack(
     let g = game::read(game_file)?;
     if !player_exe.is_file() {
         return Err(CoreError::Validation(format!(
-            "CardForge Player was not found at {}; reinstall CardForge to get it back",
+            "Homebrew Player was not found at {}; reinstall Homebrew to get it back",
             player_exe.display()
         )));
     }
     if !official_effects.is_dir() {
         return Err(CoreError::Validation(format!(
-            "CardForge's official effects were not found at {}",
+            "Homebrew's official effects were not found at {}",
             official_effects.display()
         )));
     }
@@ -231,7 +231,7 @@ fn readme(m: &game::GameManifest, program: &str) -> String {
          losing them. A newer version is accepted only when it is signed by the\r\n\
          same publisher.\r\n\
          \r\n\
-         Made with CardForge.\r\n"
+         Made with Homebrew.\r\n"
     ));
     s
 }

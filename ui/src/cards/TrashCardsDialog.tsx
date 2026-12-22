@@ -1,4 +1,4 @@
-// Moving cards to the trash: before they go, CardForge lists the decks that
+// Moving cards to the trash: before they go, Homebrew lists the decks that
 // hold them and anything else that names them (a token an ability creates,
 // a leader's starting cards), and offers to take them out of the decks.
 

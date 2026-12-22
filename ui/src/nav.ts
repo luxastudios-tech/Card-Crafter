@@ -1,5 +1,10 @@
-// Navigation registry. Later phases add their sections here by flipping
-// `available` and adding a route in App.tsx; the shell needs no other change.
+// Navigation registry. The sidebar shows these items under their group's
+// heading, in this order; adding a section means one entry here and a route
+// in App.tsx.
+
+import type { IconName } from "./components/icons";
+
+export type NavGroup = "start" | "design" | "play" | "share" | "end";
 
 export interface NavItem {
   id: string;
@@ -10,25 +15,38 @@ export interface NavItem {
   /** False for sections planned in later phases (shown disabled, never as empty screens). */
   available: boolean;
   phase?: number;
+  /** Which sidebar section the item sits in. */
+  group: NavGroup;
+  /** Icon shown before the label (components/icons.tsx). */
+  icon: IconName;
 }
 
+/** Sidebar sections, in order. "start" and "end" have no heading. */
+export const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
+  { id: "start", label: null },
+  { id: "design", label: "Design" },
+  { id: "play", label: "Play and test" },
+  { id: "share", label: "Share" },
+  { id: "end", label: null },
+];
+
 export const NAV_ITEMS: NavItem[] = [
-  { id: "home", label: "Home", path: "/", available: true },
-  { id: "projects", label: "Projects", path: "/projects", available: true },
-  { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true },
-  { id: "setup", label: "Game setup", path: "/setup", available: true, requiresProject: true },
-  { id: "cards", label: "Cards", path: "/cards", available: true, requiresProject: true },
-  { id: "templates", label: "Templates", path: "/templates", available: true, requiresProject: true },
-  { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true },
-  { id: "packs", label: "Card packs", path: "/packs", available: true, requiresProject: true },
-  { id: "decks", label: "Deck Builder", path: "/decks", available: true, requiresProject: true },
-  { id: "opponents", label: "AI Opponents", path: "/opponents", available: true, requiresProject: true },
-  { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true },
-  { id: "bench", label: "Test bench", path: "/bench", available: true, requiresProject: true },
-  { id: "pack-test", label: "Pack test", path: "/pack-test", available: true, requiresProject: true },
-  { id: "limited-test", label: "Sealed & draft test", path: "/limited-test", available: true, requiresProject: true },
-  { id: "game", label: "Game Studio", path: "/game", available: true, requiresProject: true },
-  { id: "frontend", label: "Front End", path: "/front-end", available: true, requiresProject: true },
-  { id: "publish", label: "Publish", path: "/publish", available: true, requiresProject: true },
-  { id: "settings", label: "Settings", path: "/settings", available: true },
+  { id: "home", label: "Home", path: "/", available: true, group: "start", icon: "home" },
+  { id: "projects", label: "Projects", path: "/projects", available: true, group: "start", icon: "folder" },
+  { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true, group: "start", icon: "overview" },
+  { id: "setup", label: "Game setup", path: "/setup", available: true, requiresProject: true, group: "design", icon: "sliders" },
+  { id: "cards", label: "Cards", path: "/cards", available: true, requiresProject: true, group: "design", icon: "cards" },
+  { id: "templates", label: "Templates", path: "/templates", available: true, requiresProject: true, group: "design", icon: "layout" },
+  { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true, group: "design", icon: "sparkle" },
+  { id: "packs", label: "Card packs", path: "/packs", available: true, requiresProject: true, group: "design", icon: "package" },
+  { id: "decks", label: "Deck Builder", path: "/decks", available: true, requiresProject: true, group: "play", icon: "layers" },
+  { id: "bench", label: "Test bench", path: "/bench", available: true, requiresProject: true, group: "play", icon: "flask" },
+  { id: "pack-test", label: "Pack test", path: "/pack-test", available: true, requiresProject: true, group: "play", icon: "gift" },
+  { id: "limited-test", label: "Sealed & draft test", path: "/limited-test", available: true, requiresProject: true, group: "play", icon: "shuffle" },
+  { id: "opponents", label: "AI Opponents", path: "/opponents", available: true, requiresProject: true, group: "play", icon: "cpu" },
+  { id: "game", label: "Game Studio", path: "/game", available: true, requiresProject: true, group: "play", icon: "play" },
+  { id: "frontend", label: "Front End", path: "/front-end", available: true, requiresProject: true, group: "share", icon: "monitor" },
+  { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true, group: "share", icon: "puzzle" },
+  { id: "publish", label: "Publish", path: "/publish", available: true, requiresProject: true, group: "share", icon: "send" },
+  { id: "settings", label: "Settings", path: "/settings", available: true, group: "end", icon: "settings" },
 ];

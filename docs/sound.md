@@ -12,8 +12,8 @@ The picker lists the project's sound files. Its first entry, **Upload sound…**
 
 | Row | When it plays |
 | --- | --- |
-| **Menu music** | Loops on the game's own screens (its front end) in CardForge Player. The Front End tab's preview stays silent. |
-| **Battle music** | Loops while a match is running: on the test bench, in Game Studio and in CardForge Player. When the match screen closes, the menu music comes back. |
+| **Menu music** | Loops on the game's own screens (its front end) in Homebrew Player. The Front End tab's preview stays silent. |
+| **Battle music** | Loops while a match is running: on the test bench, in Game Studio and in Homebrew Player. When the match screen closes, the menu music comes back. |
 
 Tracks fade into each other over about half a second.
 
@@ -34,7 +34,7 @@ Tracks fade into each other over about half a second.
 | Shuffle | a deck or other zone is shuffled |
 | Token created | a token is created |
 | Match won / Match lost | the match ends. The player at the device hears won or lost; when testing both sides, the bench plays won |
-| Pack opened | a card pack is torn open (in CardForge Player, and in Card packs → Try opening) |
+| Pack opened | a card pack is torn open (in Homebrew Player, and in Card packs → Try opening) |
 | Front end button | a button on the game's own screens is pressed |
 
 Events with no sound are silent. Several events of the same kind in one update play their sound once, and different sounds in one update play a little apart, in order.
@@ -45,8 +45,8 @@ The events are the engine's own events, the same for every game, so no game's ru
 
 Each sound plays at its own volume times the player's settings, which are saved on the computer:
 
-- **CardForge:** **Settings → Sound**: a switch for all sound, and Master, Sound effects and Music volumes.
-- **CardForge Player:** the game's **Settings** screen shows the same controls when the game has any sound.
+- **Homebrew:** **Settings → Sound**: a switch for all sound, and Master, Sound effects and Music volumes.
+- **Homebrew Player:** the game's **Settings** screen shows the same controls when the game has any sound.
 - The table bar on the test bench and in Game Studio has a **Sound** checkbox next to **Animations**.
 
 The ▶ buttons in the editor ignore these settings, so a creator always hears what they pick.

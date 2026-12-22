@@ -154,7 +154,7 @@ describe("Front End tab", () => {
     expect(await screen.findByText("Profile saved.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "← Back" }));
     expect(within(screen.getByRole("region", { name: "Home" })).getByText("Sam")).toBeInTheDocument();
-    // Play opens CardForge's own screens in the Player; the preview says so.
+    // Play opens Homebrew's own screens in the Player; the preview says so.
     await user.click(within(screen.getByRole("region", { name: "Home" })).getByRole("button", { name: "Play" }));
     await user.click(within(await screen.findByRole("region", { name: "Play" })).getByRole("button", { name: "Against the computer" }));
     expect(await screen.findByText(/the match setup with the computer as Player 2/)).toBeInTheDocument();

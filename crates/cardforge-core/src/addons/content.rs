@@ -175,7 +175,7 @@ fn check_format(found: &str, version: u32, expected: &str, path: &str, errors: &
     }
     if version == 0 || version > CONTENT_FORMAT {
         errors.push(format!(
-            "{path} uses content format {version}; this CardForge reads up to {CONTENT_FORMAT}"
+            "{path} uses content format {version}; this Homebrew reads up to {CONTENT_FORMAT}"
         ));
     }
 }

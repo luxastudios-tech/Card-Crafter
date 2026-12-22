@@ -3401,13 +3401,13 @@ pub fn import_recipe(db: &Database, text: &str) -> CoreResult<RecipeImport> {
         .map_err(|e| CoreError::Validation(format!("this is not a recipe file: {e}")))?;
     if v.get("format").and_then(|f| f.as_str()) != Some(RECIPE_FORMAT) {
         return Err(CoreError::Validation(
-            "this is not a CardForge recipe file".into(),
+            "this is not a Homebrew recipe file".into(),
         ));
     }
     let version = v.get("formatVersion").and_then(|f| f.as_u64()).unwrap_or(0);
     if version > RECIPE_FORMAT_VERSION as u64 {
         return Err(CoreError::Validation(
-            "this recipe was made by a newer version of CardForge".into(),
+            "this recipe was made by a newer version of Homebrew".into(),
         ));
     }
     let mut recipe: Recipe =

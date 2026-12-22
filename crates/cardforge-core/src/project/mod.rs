@@ -171,7 +171,7 @@ impl Project {
         let mut read_only_reason = match manifest.validate() {
             Ok(()) => None,
             Err(CoreError::TooNew { required, current }) => Some(format!(
-                "saved by a newer CardForge ({required}; this is {current})"
+                "saved by a newer Homebrew ({required}; this is {current})"
             )),
             Err(e) => return Err(e),
         };
@@ -210,7 +210,7 @@ impl Project {
                 }
                 Err(CoreError::TooNew { required, current }) => {
                     read_only_reason = Some(format!(
-                        "saved by a newer CardForge ({required}; this is {current})"
+                        "saved by a newer Homebrew ({required}; this is {current})"
                     ));
                     Database::open_read_only(&db_path)?
                 }
@@ -424,7 +424,7 @@ fn read_manifest_with_fallback(root: &Path) -> CoreResult<(ProjectManifest, bool
     }
     if !main.exists() {
         return Err(CoreError::NotFound(format!(
-            "{} is not a CardForge project (no project.json)",
+            "{} is not a Homebrew project (no project.json)",
             root.display()
         )));
     }
@@ -549,7 +549,7 @@ pub fn validate(root: &Path) -> ValidationReport {
                 }
                 match db.schema_version() {
                     Ok(v) if v > db::latest_version() => err(format!(
-                        "database schema {v} is newer than this CardForge supports ({})",
+                        "database schema {v} is newer than this Homebrew supports ({})",
                         db::latest_version()
                     )),
                     Ok(_) => {}

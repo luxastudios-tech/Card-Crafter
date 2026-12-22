@@ -401,7 +401,7 @@ fn a_standalone_zip_is_never_made_from_a_damaged_game_or_without_the_player() {
     let exe = tools.path().join("cardforge-player.exe");
     let dest = tools.path().join("game.zip");
     let missing = standalone::pack(&game, &exe, &official_effects(), &dest).unwrap_err();
-    assert!(message(missing).contains("CardForge Player was not found"));
+    assert!(message(missing).contains("Homebrew Player was not found"));
 
     std::fs::write(&exe, b"MZ").unwrap();
     let mut bytes = std::fs::read(&game).unwrap();

@@ -92,7 +92,7 @@ beforeEach(() => {
   mockApi.logFrontendError.mockResolvedValue(undefined);
 });
 
-describe("CardForge Player: sealed and draft", () => {
+describe("Homebrew Player: sealed and draft", () => {
   it("has no Sealed & draft section when the game has no events", async () => {
     mockApi.getSetup.mockResolvedValue(snap(false));
     render(<PlayerApp />);

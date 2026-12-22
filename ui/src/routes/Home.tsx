@@ -30,7 +30,7 @@ export function Home() {
 
   return (
     <>
-      <PageHeader title="Welcome to CardForge" subtitle="Create, organise and test your own trading card games." />
+      <PageHeader title="Welcome to Homebrew" subtitle="Create, organise and test your own trading card games." />
       {!dismissed && notices.length > 0 && (
         <Notice kind="warning" onDismiss={() => setDismissed(true)}>
           <strong>Settings were repaired at startup.</strong>
@@ -99,7 +99,7 @@ export function Home() {
       </div>
       {info && (
         <p className="muted small footer-info">
-          CardForge {info.version} · project format {info.projectFormatVersion} · database schema {info.databaseSchemaVersion} · scripting API{" "}
+          Homebrew {info.version} · project format {info.projectFormatVersion} · database schema {info.databaseSchemaVersion} · scripting API{" "}
           {info.scriptingApiVersion} · works fully offline
         </p>
       )}

@@ -8,7 +8,7 @@ export function GuideInvite() {
   return (
     <section className="panel guide-invite" aria-label="Getting started">
       <div>
-        <h2>New to CardForge?</h2>
+        <h2>New to Homebrew?</h2>
         <p>
           A short guide walks you through a tiny game of your own in {GUIDE_STEPS.length} steps: a resource, a card type, rules, a few cards, two
           decks and a test match. It stays in a corner while you work, and you can skip it at any point.

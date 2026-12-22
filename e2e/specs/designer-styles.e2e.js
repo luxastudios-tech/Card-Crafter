@@ -40,14 +40,15 @@ const invoke = (cmd, args) =>
     args,
   );
 
-describe("CardForge designer styles", () => {
+describe("Homebrew designer styles", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("creates a template from the Ornate frame style and makes it Unit's default", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     // The Projects screen can re-render while it settles; find the elements again if so.
     await browser.waitUntil(
       async () => {

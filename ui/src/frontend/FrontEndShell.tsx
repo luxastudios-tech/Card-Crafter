@@ -1,6 +1,6 @@
 // A game's front end as players use it: the creator's screens, and the
 // built-in screens (play, decks, packs, collection, profile, settings) in
-// the game's theme, with Back. CardForge Player shows it; the Front End tab
+// the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
 import { useMemo, useState, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";

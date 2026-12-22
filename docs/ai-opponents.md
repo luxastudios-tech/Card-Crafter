@@ -1,6 +1,6 @@
 # Computer opponents (AI Opponents)
 
-A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. CardForge ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
+A game's creator can design computer opponents: what each one tries to do, how well it plays and how it behaves. Homebrew ships two built-in levels, **Easy** and **Normal**; every creator-made opponent starts from one of them. The design (all phases) is in the "AI Opponents tab: design" document; this page describes what is built.
 
 Status: **phases 1 to 4 are done**: the engine, the screens, the advanced settings and talk lines, and the testing tools (Watch a match, Play against it, Quick check, and staged goals in the thinking panel). Still to come: sharing single opponents (phase 5).
 

@@ -69,14 +69,15 @@ async function setNumber(el, value) {
 }
 const HEALTH = "cf0de002-0000-4000-8000-000000000002";
 
-describe("CardForge match setup rules", () => {
+describe("Homebrew match setup rules", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("sets mulligans, a bonus, an opening deal, words and a turn limit in Rules", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

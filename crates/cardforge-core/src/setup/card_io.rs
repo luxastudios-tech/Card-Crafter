@@ -1047,7 +1047,7 @@ fn parse_json(bytes: &[u8], path: &Path) -> CoreResult<(Vec<Incoming>, NameTable
     })?;
     if f.format != FORMAT {
         return Err(CoreError::Validation(format!(
-            "this is not a CardForge card file (format \"{}\")",
+            "this is not a Homebrew card file (format \"{}\")",
             f.format
         )));
     }

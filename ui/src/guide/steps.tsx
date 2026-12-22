@@ -1,5 +1,5 @@
 // The getting started guide's steps: a tiny two-player game, built in the
-// order the rest of CardForge expects (setup, then cards, then decks, then
+// order the rest of Homebrew expects (setup, then cards, then decks, then
 // a test match).
 //
 // The guide is deliberately loosely coupled to the screens it points at. A

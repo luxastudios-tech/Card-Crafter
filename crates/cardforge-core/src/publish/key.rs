@@ -147,11 +147,11 @@ impl PublisherKey {
 
     fn from_file(f: KeyFile) -> CoreResult<Self> {
         if f.format != KEY_FORMAT {
-            return Err(refuse("this is not a CardForge publisher key file"));
+            return Err(refuse("this is not a Homebrew publisher key file"));
         }
         if f.format_version > KEY_FORMAT_VERSION {
             return Err(refuse(
-                "this publisher key file was made by a newer CardForge",
+                "this publisher key file was made by a newer Homebrew",
             ));
         }
         let secret: [u8; 32] = b64()
@@ -175,7 +175,7 @@ impl PublisherKey {
 
     fn parse(bytes: &[u8]) -> CoreResult<Self> {
         let f: KeyFile = serde_json::from_slice(bytes)
-            .map_err(|_| refuse("this is not a CardForge publisher key file"))?;
+            .map_err(|_| refuse("this is not a Homebrew publisher key file"))?;
         Self::from_file(f)
     }
 }
@@ -300,7 +300,7 @@ impl KeyStore {
 fn read_small(p: &Path) -> CoreResult<Vec<u8>> {
     let len = std::fs::metadata(p).at(p)?.len();
     if len > MAX_KEY_FILE {
-        return Err(refuse("this is not a CardForge publisher key file"));
+        return Err(refuse("this is not a Homebrew publisher key file"));
     }
     std::fs::read(p).at(p)
 }

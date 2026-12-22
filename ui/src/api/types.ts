@@ -744,7 +744,7 @@ export interface GameRules {
   combat?: CombatRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
   resourceModes?: Record<string, ResourceMode>;
-  /** The screens players see around the match in CardForge Player. Missing: the plain built-in screens. */
+  /** The screens players see around the match in Homebrew Player. Missing: the plain built-in screens. */
   frontEnd?: FrontEnd;
   /** What element interaction labels do to damage (weakness, resistance). */
   elementDamage?: ElementDamage[];
@@ -910,7 +910,7 @@ export interface FrontEnd {
   tableLooks?: TableLook[];
 }
 
-/** The player's profile in one game (CardForge Player; a test profile in the preview). */
+/** The player's profile in one game (Homebrew Player; a test profile in the preview). */
 export interface PlayerProfile {
   name: string;
   avatarAssetId?: string;
@@ -1299,7 +1299,7 @@ export interface RulesetImportReport {
   warnings: string[];
 }
 
-/** Whether this version of CardForge has newer demo content for the project. */
+/** Whether this version of Homebrew has newer demo content for the project. */
 export interface DemoUpdateCheck {
   available: boolean;
   installedVersion?: string;
@@ -2442,7 +2442,7 @@ export interface PublishCheck {
   hasKey: boolean;
 }
 
-/** Whether CardForge Player came with this copy of CardForge, to pack standalone games. */
+/** Whether Homebrew Player came with this copy of Homebrew, to pack standalone games. */
 export interface StandaloneInfo {
   available: boolean;
   /** "windows", "linux" or "macos": where a packed game runs. */
@@ -2470,7 +2470,7 @@ export interface PublishResult {
 }
 
 // ------------------------------------------------ opening card packs
-// CardForge Player opens packs for real; the studio's pack test opens them
+// Homebrew Player opens packs for real; the studio's pack test opens them
 // into a pretend collection. Both answer with these.
 
 export interface CardOwnership {

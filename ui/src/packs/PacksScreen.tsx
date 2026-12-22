@@ -1,6 +1,6 @@
 // The Packs screen a player sees: the game's card packs to open, and the
 // player's collection (which cards are unlocked, and how many copies).
-// CardForge Player shows it with the player's real collection; the studio's
+// Homebrew Player shows it with the player's real collection; the studio's
 // pack test shows it with a pretend one, so both look and work the same.
 import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";

@@ -2,7 +2,7 @@
 
 Card packs are optional. When a game turns them on, players of the
 published game start with some cards, open packs to unlock the rest, and
-build decks only from cards they have. CardForge itself (the Deck Builder,
+build decks only from cards they have. Homebrew itself (the Deck Builder,
 the test bench and Game Studio) always uses every card, so a creator can
 test everything.
 
@@ -215,7 +215,7 @@ stack, and the cards come out pack by pack (`PackOpening.packs`). A card
 pulled twice in one go is "New!" only the first time. Try opening in the
 studio can preview several packs too.
 
-## CardForge Player
+## Homebrew Player
 
 The Player stores what a player has pulled in
 `collections/<game id>.json`, by card key, so it survives updates of the
@@ -241,7 +241,7 @@ game, like players' decks:
 
 Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, default 1; pay `"points"`, the default, or `"currency"`), `buy_deck { deckId }`, `table_match_reward`, `set_deck_foils { id, foils }`.
 
-## In CardForge
+## In Homebrew
 
 - **Card packs** (its own tab): the on/off switch (saved at once), the
   collection mode, the list of packs, each pack's look with a live preview

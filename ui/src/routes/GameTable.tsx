@@ -108,7 +108,7 @@ export function GameTable() {
   return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} />;
 }
 
-/** The match screen. `player`: inside CardForge Player (no developer testing, no editors to point at). */
+/** The match screen. `player`: inside Homebrew Player (no developer testing, no editors to point at). */
 /**
  * `afterMatch`: called once a match is over; its text is shown under the
  * result (the Player uses it for packs a match earned). Keep it stable.
@@ -466,7 +466,7 @@ export function PlayTable({
   const vsComputer = humanSeat(table) !== null;
   const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
-  // Foils a player chose for their deck's cards (CardForge Player decks).
+  // Foils a player chose for their deck's cards (Homebrew Player decks).
   const foilKinds = snap.rules.packs?.foils ?? [];
   const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
   const foilLookup: FoilLookup | null = foilKinds.length

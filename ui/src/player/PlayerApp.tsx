@@ -1,4 +1,4 @@
-// CardForge Player: a game library, and for each game its decks and the
+// Homebrew Player: a game library, and for each game its decks and the
 // table. A standalone export opens straight into its own game.
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
@@ -128,7 +128,7 @@ function Library({ onOpen }: { onOpen: (id: string) => void }) {
     <>
       <PageHeader
         title="Your games"
-        subtitle="Games made with CardForge. Open a .cfgame file to add a game or update one."
+        subtitle="Games made with Homebrew. Open a .cfgame file to add a game or update one."
         actions={
           <button type="button" className="primary" onClick={() => void openFile()}>
             Open a game file…

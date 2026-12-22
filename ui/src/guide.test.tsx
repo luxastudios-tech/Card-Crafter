@@ -73,7 +73,7 @@ describe("getting started guide", () => {
   it("is not offered again once started, skipped or finished", async () => {
     mockApi.getConfig.mockResolvedValue(withGuide({ status: "finished", step: 0 }));
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     expect(screen.queryByRole("region", { name: "Getting started" })).not.toBeInTheDocument();
     expect(screen.queryByRole("complementary", { name: "Getting started guide" })).not.toBeInTheDocument();
   });

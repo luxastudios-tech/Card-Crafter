@@ -199,7 +199,7 @@ impl AddonManifest {
                 let app = semver::Version::parse(APP_VERSION).expect("APP_VERSION is semver");
                 if min > app {
                     c.incompatible.push(format!(
-                        "needs CardForge {min} or newer; this is {APP_VERSION}"
+                        "needs Homebrew {min} or newer; this is {APP_VERSION}"
                     ));
                 }
             }
@@ -209,7 +209,7 @@ impl AddonManifest {
                 .push("compatibility.contentFormat must be 1 or more".into());
         } else if self.compatibility.content_format > CONTENT_FORMAT {
             c.incompatible.push(format!(
-                "uses content format {}; this CardForge reads up to {CONTENT_FORMAT}",
+                "uses content format {}; this Homebrew reads up to {CONTENT_FORMAT}",
                 self.compatibility.content_format
             ));
         }
@@ -223,7 +223,7 @@ impl AddonManifest {
                         semver::Version::parse(API_VERSION).expect("API_VERSION is semver");
                     if !req.matches(&current) {
                         c.incompatible.push(format!(
-                            "needs scripting API {api}; this CardForge provides {API_VERSION}"
+                            "needs scripting API {api}; this Homebrew provides {API_VERSION}"
                         ));
                     }
                 }
@@ -303,7 +303,7 @@ pub fn parse(bytes: &[u8]) -> Result<AddonManifest, String> {
         None => return Err("addon.json has no manifestVersion".into()),
         Some(v) if v > MANIFEST_VERSION as u64 => {
             return Err(format!(
-                "addon.json has manifestVersion {v}; this CardForge reads version {MANIFEST_VERSION}. Update CardForge to open it"
+                "addon.json has manifestVersion {v}; this Homebrew reads version {MANIFEST_VERSION}. Update Homebrew to open it"
             ))
         }
         Some(v) if v < 1 => return Err("addon.json has an invalid manifestVersion".into()),

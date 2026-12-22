@@ -1,13 +1,13 @@
-# CardForge Player and standalone games
+# Homebrew Player and standalone games
 
-CardForge Player is a second, small program that plays games published from
-CardForge ([publishing.md](publishing.md)). It is built from the same core
-engine and the same card and table renderer as CardForge, so a game plays
+Homebrew Player is a second, small program that plays games published from
+Homebrew ([publishing.md](publishing.md)). It is built from the same core
+engine and the same card and table renderer as Homebrew, so a game plays
 exactly as it did in Game Studio. It cannot open, create or change projects.
 
 ```
 React UI, player.html  (ui/src/player/, shares routes/GameTable.tsx and the card renderer)
-      │  invoke(...)   same command names as CardForge for cards, decks and the table
+      │  invoke(...)   same command names as Homebrew for cards, decks and the table
       ▼
 Tauri shell            (crates/cardforge-player)   commands.rs, protocol.rs, state.rs
       ▼
@@ -35,7 +35,7 @@ cardforge-core         player::Library, publish, engine
 
 ## Data folder
 
-The Player keeps its own folder, separate from CardForge's and from the
+The Player keeps its own folder, separate from Homebrew's and from the
 program:
 
 | OS | Folder |
@@ -76,7 +76,7 @@ was. The game's open match is closed first.
 
 ## Players' decks
 
-Players' decks name cards by the stable keys the publisher's CardForge
+Players' decks name cards by the stable keys the publisher's Homebrew
 recorded, not by database ids, and live outside the game's folder. An
 update replaces the game but keeps the decks. A deck card that is no longer
 in the new version is reported as missing, and the deck rules decide if
@@ -89,9 +89,9 @@ one zip, `<Game>-<version>-windows.zip`:
 
 ```
 Five Realms/
-  Five Realms.exe                  CardForge Player, renamed
+  Five Realms.exe                  Homebrew Player, renamed
   demo.five-realms-1.0.0.cfgame    the signed game, unchanged
-  builtin/effects/…                CardForge's official effects
+  builtin/effects/…                Homebrew's official effects
   README.txt
 ```
 
@@ -104,10 +104,10 @@ Because decks live in the Player's data folder, a player can delete the
 unpacked folder and unpack a newer version without losing them, and a newer
 zip from someone else's key is refused.
 
-Where CardForge finds the Player to pack: `CARDFORGE_PLAYER_EXE`, then the
-copy installed with CardForge (`player\cardforge-player.exe` in the install
-folder), then next to CardForge itself (a development build). The packed
-program is the Player for the system CardForge runs on, so CardForge on
+Where Homebrew finds the Player to pack: `CARDFORGE_PLAYER_EXE`, then the
+copy installed with Homebrew (`player\cardforge-player.exe` in the install
+folder), then next to Homebrew itself (a development build). The packed
+program is the Player for the system Homebrew runs on, so Homebrew on
 Windows makes Windows zips.
 
 `publish::standalone::pack` checks the game first and writes to a temporary
@@ -119,7 +119,7 @@ file, so a damaged game or a missing Player never leaves a zip behind.
 | --- | --- |
 | `npm run dev:player` | The Player with hot reload |
 | `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
-| `npm run build:installer` | Release Player, then the CardForge installer with the Player inside |
+| `npm run build:installer` | Release Player, then the Homebrew installer with the Player inside |
 | `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip |
 
 Build the Player with the Tauri CLI (`tauri build`), not plain `cargo

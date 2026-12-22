@@ -1,6 +1,6 @@
 # Database
 
-Every project has its own SQLite database at `database/game.db`. There is no shared app database: settings live in `config.json`. SQLite is compiled into CardForge (`rusqlite` with the `bundled` feature), so nothing needs to be installed.
+Every project has its own SQLite database at `database/game.db`. There is no shared app database: settings live in `config.json`. SQLite is compiled into Homebrew (`rusqlite` with the `bundled` feature), so nothing needs to be installed.
 
 ## Connection
 

@@ -303,7 +303,7 @@ export function ExportAddon() {
             )}
             {plan.effects.length > 0 && (
               <p className="small">
-                Custom effects: {plan.effects.map((e) => `${e.name ?? e.id}${e.bundled ? "" : " (comes with CardForge)"}`).join(", ")}
+                Custom effects: {plan.effects.map((e) => `${e.name ?? e.id}${e.bundled ? "" : " (comes with Homebrew)"}`).join(", ")}
               </p>
             )}
             {(plan.requiresZones.length > 0 || plan.requiresPhases.length > 0) && (

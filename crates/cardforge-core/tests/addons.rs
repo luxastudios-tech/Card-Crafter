@@ -340,7 +340,7 @@ fn newer_manifest_version_asks_for_an_update() {
     let mut m = b.manifest_json();
     m["manifestVersion"] = json!(2);
     b.raw_manifest = Some(serde_json::to_vec(&m).unwrap());
-    refused(&b, "Update CardForge");
+    refused(&b, "Update Homebrew");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 // The game table renderer: draws a match on the table the creator designed
 // (`rules.table`). The Play screen, the table designer's canvas and (later)
-// the CardForge Player all draw through this file, the way cards all draw
+// the Homebrew Player all draw through this file, the way cards all draw
 // through render/CardFace. Presentation only: it never decides what a
 // player may see; it draws the view the engine sent.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";

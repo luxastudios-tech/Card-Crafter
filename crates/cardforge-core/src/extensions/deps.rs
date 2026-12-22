@@ -130,7 +130,7 @@ pub fn copy_into_project(project_root: &Path, effect: &DiscoveredEffect) -> Core
     }
     if effect.source == EffectSource::Official {
         return Err(CoreError::Validation(
-            "official effects come with CardForge and do not need copying".into(),
+            "official effects come with Homebrew and do not need copying".into(),
         ));
     }
     let name = effect

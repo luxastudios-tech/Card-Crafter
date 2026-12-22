@@ -1,8 +1,8 @@
 # Addons
 
-An addon is one `.cfaddon` file that sets up a game in a project: card types, elements, resources, keywords, summoning requirements, rarities, templates, game rules, the assets they use, Lua effects and optional sample cards. Someone builds a game with CardForge's normal editors and exports it; anyone else imports the file. Every installed item will remember which addon and version it came from, so an addon can be updated and removed without losing the user's own edits.
+An addon is one `.cfaddon` file that sets up a game in a project: card types, elements, resources, keywords, summoning requirements, rarities, templates, game rules, the assets they use, Lua effects and optional sample cards. Someone builds a game with Homebrew's normal editors and exports it; anyone else imports the file. Every installed item will remember which addon and version it came from, so an addon can be updated and removed without losing the user's own edits.
 
-Status: **milestone 3 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). CardForge can check an addon file, install it into an open project from the **Addons** screen, start a new project from a game addon, and **export any project as an addon**. The demo content is the official `cardforge.demo` addon. Updates, removal and the addon library folder come in milestones 4 to 6.
+Status: **milestone 3 of 6** ([approved plan](https://claude.ai/artifact/1PEiQ9uBZFdVaxdMAwwEzn)). Homebrew can check an addon file, install it into an open project from the **Addons** screen, start a new project from a game addon, and **export any project as an addon**. The demo content is the official `cardforge.demo` addon. Updates, removal and the addon library folder come in milestones 4 to 6.
 
 Code: `crates/cardforge-core/src/addons/` (`manifest.rs`, `package.rs`, `content.rs`, `install.rs`, `export.rs`, `demo.rs`, `mod.rs`). Tests: `crates/cardforge-core/tests/addons.rs` (checking), `tests/addon_install.rs` (installing) and `tests/addon_export.rs` (exporting); UI: `ui/src/routes/Addons.tsx`, `ui/src/routes/ExportAddon.tsx` and their tests.
 
@@ -51,7 +51,7 @@ preview/              optional cover image and screenshots
 
 | Field | Rule |
 | --- | --- |
-| `manifestVersion` | Must be `1`. A newer number is refused with "Update CardForge to open it". |
+| `manifestVersion` | Must be `1`. A newer number is refused with "Update Homebrew to open it". |
 | `id` | Same rules as effect ids: lowercase `author.addon-name`, at least two parts, at most 100 characters. `cardforge.` is reserved for official addons. Permanent. |
 | `name` | 1 to 120 characters. |
 | `version` | Semver. |
@@ -59,14 +59,14 @@ preview/              optional cover image and screenshots
 | `author`, `description`, `license` | Optional; at most 100, 2000 and 100 characters. The author is shown as written in the file; it is not verified. |
 | `tags` | Up to 20, each 1 to 30 characters. |
 | `cover` | A file in `preview/`. |
-| `compatibility.minAppVersion` | Semver. Newer than this CardForge → **incompatible**. |
-| `compatibility.contentFormat` | Version of the files in `content/`. This CardForge reads `1`. Newer → **incompatible**. |
+| `compatibility.minAppVersion` | Semver. Newer than this Homebrew → **incompatible**. |
+| `compatibility.contentFormat` | Version of the files in `content/`. This Homebrew reads `1`. Newer → **incompatible**. |
 | `compatibility.scriptingApi` | Optional semver requirement on the scripting API. Not matching → **incompatible**. Each effect's own `apiVersion` is checked too. |
 | `dependencies` | Other addons by id and semver range, `optional` true or false. Not itself, no duplicates, at most 50. |
 | `conflicts` | Addons that cannot share a project with this one, with a reason. |
 | `contents` | Count per kind: `cardTypes`, `elements`, `resources`, `keywords`, `requirements`, `rarities`, `templates`, `assets`, `effects`, `cards`. Must match the content exactly; a missing key counts as 0. |
 | `files` | `sha256:<hex>` for every file except `addon.json`. A missing, extra or changed file is refused. This catches damage and tampering; it does not prove who made the file. |
-| other fields | Kept untouched, so a newer CardForge's additions survive. |
+| other fields | Kept untouched, so a newer Homebrew's additions survive. |
 
 JSON Schema for editors: [`schemas/addon-manifest.schema.json`](../schemas/addon-manifest.schema.json). The authoritative validation is in Rust.
 
@@ -167,7 +167,7 @@ Tests: `crates/cardforge-core/tests/demo_upgrade.rs`.
 
 ### Updating the demo content
 
-Each CardForge release can ship newer demo content (`demo/demo.json`, packaged as `cardforge.demo` at the app's version). A project never gets it automatically. **Game setup** checks (`addons::demo::update_check`) and, only when the project has demo content from an older version and the newer demo would actually change something in it, shows a note with **Review the update…** and **Not now**, plus an **Update demo content…** button. **Not now** hides the note for that project until the next release; the button stays. The update runs through the same wizard and engine as any addon update (Changes → Preview → Updated, a `pre-addon-update` backup, one transaction), with stricter rules for the demo (`update::is_demo_pkg`):
+Each Homebrew release can ship newer demo content (`demo/demo.json`, packaged as `cardforge.demo` at the app's version). A project never gets it automatically. **Game setup** checks (`addons::demo::update_check`) and, only when the project has demo content from an older version and the newer demo would actually change something in it, shows a note with **Review the update…** and **Not now**, plus an **Update demo content…** button. **Not now** hides the note for that project until the next release; the button stays. The update runs through the same wizard and engine as any addon update (Changes → Preview → Updated, a `pre-addon-update` backup, one transaction), with stricter rules for the demo (`update::is_demo_pkg`):
 
 - Only items **still marked as demo** and unchanged since the demo installed them are updated. An item counts as changed if its contents differ from the installed copy *or* it is no longer marked as demo (any edit clears the mark, even one that was later put back).
 - Changed items are listed as **your changes kept** with no choice: the demo update has no "take the new version" or "keep both".
@@ -222,7 +222,7 @@ Dependencies are checked, never downloaded (`addons::deps`).
 
 A global folder, `Documents\CardForge\Addons\` by default, set in **Settings → Folders** next to the custom effects folder (`addonLibraryDirectory` in the configuration). It is a shelf of `.cfaddon` files: projects never depend on it, because installing copies everything in.
 
-**Addons → Library** lists each file with its status: **Ready** (valid), **Needs a newer CardForge** (incompatible) or **Cannot be used** (invalid, with the reasons), the same checks as any addon file. Actions: **Reload**, **Show folder**, and **Install** (or **Update to this** for a newer version of an installed addon). On **This project**, an installed addon with a newer valid version in the library shows **Update to <version>**. **New project** can also start from a game addon in the library.
+**Addons → Library** lists each file with its status: **Ready** (valid), **Needs a newer Homebrew** (incompatible) or **Cannot be used** (invalid, with the reasons), the same checks as any addon file. Actions: **Reload**, **Show folder**, and **Install** (or **Update to this** for a newer version of an installed addon). On **This project**, an installed addon with a newer valid version in the library shows **Update to <version>**. **New project** can also start from a game addon in the library.
 
 ## Exporting
 
@@ -230,7 +230,7 @@ In the app: **Addons → Export as addon…**. Any project can export; there is 
 
 1. **Describe it.** Id (`author.addon-name`), name, version, kind (game or pack), author, description, license and tags. A first export suggests `me.<project name>`. After the first export the id is fixed for the project, so people who installed the addon can update it later.
 2. **Choose what goes in.** Items by kind, the game rules, and sample cards. Everything a chosen item needs is added automatically, found with `setup::refs::collect` (the same references the delete checks use), and the screen says what needs it ("needed by card type Unit (default template)"). Soft links are not followed: an element interaction with an element that is not exported, or a rarity copy limit for a rarity that is not exported, is left out of the file. Zones and phases a pack uses become the zones and phases the target game must have.
-3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/` (a file from the project's Other folder goes under `fonts/`, `sounds/` or `artwork/` by its type). Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with CardForge are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
+3. **Assets and effects.** Images and fonts the exported items use are packed under `assets/<kind>/` (a file from the project's Other folder goes under `fonts/`, `sounds/` or `artwork/` by its type). Custom Lua effects they use are packed under `effects/<folder>/` (only `effect.json` and `.lua` files); effects that ship with Homebrew are not packed. A packed effect must use the addon's namespace (the first part of its id), otherwise the export is refused.
 4. **Other addons.** Items that came from another installed addon are not copied: that addon becomes a dependency with the range `^<installed version>`, and references point at its items (`addon:key`). The author can choose to copy them instead. Demo items are always copied.
    Cards that included data names (the token a "create a token" ability makes) come too, and are listed as needed by that card or item. Card params are not references in `setup::refs`, so they are found by their ids.
 5. **Check.** The package is built in memory, read back with the normal reader, and checked like any downloaded addon, including the install into an empty in-memory project. Nothing is written unless it passes.

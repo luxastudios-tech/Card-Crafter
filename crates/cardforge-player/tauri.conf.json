@@ -16,7 +16,7 @@
       {
         "label": "main",
         "dragDropEnabled": false,
-        "title": "CardForge Player",
+        "title": "Homebrew Player",
         "url": "player.html",
         "width": 1280,
         "height": 800,

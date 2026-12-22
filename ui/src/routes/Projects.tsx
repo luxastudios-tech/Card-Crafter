@@ -49,7 +49,7 @@ export function Projects() {
 
   const openOther = () =>
     run(async () => {
-      const folder = await dialogs.pickFolder("Open a CardForge project folder");
+      const folder = await dialogs.pickFolder("Open a Homebrew project folder");
       if (folder) await open(folder);
     });
 

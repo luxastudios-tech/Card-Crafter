@@ -63,7 +63,7 @@ export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onD
     <Modal title="Import cards" onClose={onClose}>
       <div className="stack">
         <p className="muted small">
-          CardForge JSON files keep everything. CSV files need <code>name</code> and <code>type</code> columns; other columns are matched to field keys or labels.
+          Homebrew JSON files keep everything. CSV files need <code>name</code> and <code>type</code> columns; other columns are matched to field keys or labels.
           Lists are separated with <code>;</code> and costs are written like <code>2 Energy</code>.
         </p>
         <div className="row">
@@ -180,7 +180,7 @@ export function ExportCardsModal({
           <legend>Format</legend>
           <label className="check">
             <input type="radio" name="fmt" checked={format === "json"} onChange={() => setFormat("json")} />
-            CardForge JSON (keeps everything; best for backups and other projects)
+            Homebrew JSON (keeps everything; best for backups and other projects)
           </label>
           <label className="check">
             <input type="radio" name="fmt" checked={format === "csv"} onChange={() => setFormat("csv")} />

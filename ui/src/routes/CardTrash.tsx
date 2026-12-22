@@ -130,7 +130,7 @@ export function CardTrash() {
           title={confirm === "all" ? "Empty the trash?" : `Delete ${selected.size} cards permanently?`}
           danger
           confirmLabel="Delete permanently"
-          message={<p>This cannot be undone from CardForge. A record of each deleted card is kept in the project&apos;s audit log.</p>}
+          message={<p>This cannot be undone from Homebrew. A record of each deleted card is kept in the project&apos;s audit log.</p>}
           onConfirm={() => void deleteForever()}
           onCancel={() => setConfirm(null)}
         />

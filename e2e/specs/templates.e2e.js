@@ -50,14 +50,15 @@ async function invoke(cmd, args) {
   );
 }
 
-describe("CardForge templates", () => {
+describe("Homebrew templates", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("creates a project whose demo cards are drawn with their templates", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const dialog = await $('[role="dialog"]');
     await dialog.$("input").setValue("Template Game");

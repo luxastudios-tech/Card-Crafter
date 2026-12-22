@@ -531,7 +531,7 @@ fn build(
     }
     if d.id.starts_with("cardforge.") {
         plan.errors.push(
-            "ids starting with \"cardforge.\" are reserved for CardForge's own addons".into(),
+            "ids starting with \"cardforge.\" are reserved for Homebrew's own addons".into(),
         );
     }
     let namespace = d.id.split('.').next().unwrap_or_default().to_string();
@@ -1181,7 +1181,7 @@ fn build(
         readme.push_str("\n\n");
     }
     readme.push_str(
-        "Install it in CardForge from the Addons screen, or start a new project from it.\n",
+        "Install it in Homebrew from the Addons screen, or start a new project from it.\n",
     );
     files.push(("README.md".into(), readme.into_bytes()));
 

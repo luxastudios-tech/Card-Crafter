@@ -1,5 +1,5 @@
 // The Player's Packs screen: the game's card packs to open, and the
-// player's collection, stored by CardForge Player.
+// player's collection, stored by Homebrew Player.
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";

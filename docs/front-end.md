@@ -1,7 +1,7 @@
 # The game's front end
 
 The **Front End** tab (`/front-end`, after Game Studio in the sidebar)
-designs what players see around the match in CardForge Player: the home
+designs what players see around the match in Homebrew Player: the home
 screen, menus, extra pages, the look, the collection, player profiles,
 settings and extra table looks. A game without a front end, or with it
 turned off, keeps the Player's plain screens.
@@ -21,7 +21,7 @@ like every other id in the rules.
 
 | Part | What it holds |
 | --- | --- |
-| `enabled` | CardForge Player shows the front end (needs at least one screen) |
+| `enabled` | Homebrew Player shows the front end (needs at least one screen) |
 | `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
 | `startScreen` | The screen the game opens on (default: the first) |
@@ -53,9 +53,9 @@ Every block has a box, rotation, opacity, a name and can be hidden.
 ## Actions
 
 Buttons and menu items do one of a fixed list of actions, so a button can
-never do something CardForge Player does not know:
+never do something Homebrew Player does not know:
 
-| Action | In CardForge Player |
+| Action | In Homebrew Player |
 | --- | --- |
 | Open a screen | Shows that screen (a screen a button opens cannot be deleted while it is used: saving refuses) |
 | Go back | The screen before |
@@ -64,12 +64,12 @@ never do something CardForge Player does not know:
 | Open packs | The game's card packs (hidden in games without packs) |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
-| Quit the game | Closes CardForge Player |
+| Quit the game | Closes Homebrew Player |
 
 ## Built-in screens
 
 Play, Decks, Open packs, Collection, Profile and Settings are drawn by
-CardForge in the game's theme, with a Back button and, if chosen, the menu
+Homebrew in the game's theme, with a Back button and, if chosen, the menu
 bar.
 
 - **Collection**: every card; in games with card packs, cards not pulled yet
@@ -108,7 +108,7 @@ Minimal) build a home screen and a play screen with working buttons. Undo
 and redo (Ctrl+Z, Ctrl+Y), copy and paste of blocks (Ctrl+C, Ctrl+V), snap to
 grid. Save reads the latest rules and replaces only `rules.frontEnd`.
 
-**Preview as player** runs the front end in CardForge with a test profile
+**Preview as player** runs the front end in Homebrew with a test profile
 (kept in local storage by project) and the Pack test collection. Play, Decks
 and Open packs say what they open in the Player and link to Game Studio, the
 Deck Builder and Pack test.

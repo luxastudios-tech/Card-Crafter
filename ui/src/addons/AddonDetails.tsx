@@ -56,7 +56,7 @@ export function AddonDetails({ report }: { report: AddonReport }) {
       )}
       {report.status === "incompatible" && (
         <Notice kind="warning">
-          This addon needs a different version of CardForge.
+          This addon needs a different version of Homebrew.
           <ul>
             {report.incompatible.map((e) => (
               <li key={e}>{e}</li>

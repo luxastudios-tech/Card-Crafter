@@ -1,6 +1,6 @@
 # Writing custom effects in Lua
 
-CardForge's built-in effects and the visual ability editor cover most cards. When you need something they cannot do, you can write a **custom effect** in Lua. Once installed, it shows up in the ability editor next to the built-in effects, with a settings form built from its parameters, so whoever makes the cards never sees the code.
+Homebrew's built-in effects and the visual ability editor cover most cards. When you need something they cannot do, you can write a **custom effect** in Lua. Once installed, it shows up in the ability editor next to the built-in effects, with a settings form built from its parameters, so whoever makes the cards never sees the code.
 
 This guide is for game creators who are comfortable with a little programming. It covers everything needed to write, install, test and share an effect. For how the sandbox is built and why, see [scripting.md](scripting.md); for every manifest rule, see [extensions.md](extensions.md).
 
@@ -90,13 +90,13 @@ return {
 
 Here `"hand"` is the **key** of the hand zone in your game's rules. Use your own zone keys.
 
-**4. Load it.** In CardForge, open **Effects** (or **Settings > Effect extensions**) and click **Reload**. Hand Blast should be listed as valid. If it is not, the reason is shown next to it.
+**4. Load it.** In Homebrew, open **Effects** (or **Settings > Effect extensions**) and click **Reload**. Hand Blast should be listed as valid. If it is not, the reason is shown next to it.
 
 **5. Use it.** Open a card, add an ability (for example **When** this card is played, **Choose** one enemy Unit), and in **Do** add an effect. Hand Blast is in the list; set its base damage and pick the target group.
 
 **6. Try it.** Open the **Test bench**, start a match with a deck containing the card, play it, and read the log: you will see "Hand Blast: dealt 5".
 
-A longer worked example ships with CardForge in [`examples/effects/chain-lightning`](../examples/effects/chain-lightning): damage that jumps between cards using seeded random numbers.
+A longer worked example ships with Homebrew in [`examples/effects/chain-lightning`](../examples/effects/chain-lightning): damage that jumps between cards using seeded random numbers.
 
 ---
 
@@ -154,7 +154,7 @@ Each parameter becomes one input in the ability editor. The values the card crea
 | `default` | Used when nothing is set. Checked against the type and range. |
 | `min`, `max` | Limits for numbers. |
 
-CardForge fills in defaults and checks every value against these rules **before** your script runs, so `params.amount` is always a whole number between `min` and `max`.
+Homebrew fills in defaults and checks every value against these rules **before** your script runs, so `params.amount` is always a whole number between `min` and `max`.
 
 Ids of things in the game (a resource, an element, a zone key, a field key) are passed as `string` parameters. For example a `field` parameter with default `"health"` lets each card choose which number to damage.
 
@@ -499,9 +499,9 @@ These are generous for card effects. If you hit the instruction limit, look for 
 
 ## 13. Errors and debugging
 
-**Before it runs.** On **Reload**, CardForge checks the manifest, reads the entry file and compiles it without running it. Problems are listed next to the effect: a bad id, a missing file, a syntax error with its line number, an `apiVersion` that does not match. The functions inside (`execute`, `check`, `pay`) are only checked the first time the effect runs.
+**Before it runs.** On **Reload**, Homebrew checks the manifest, reads the entry file and compiles it without running it. Problems are listed next to the effect: a bad id, a missing file, a syntax error with its line number, an `apiVersion` that does not match. The functions inside (`execute`, `check`, `pay`) are only checked the first time the effect runs.
 
-**While it runs.** A failing script never crashes CardForge or the match. The step does nothing and the log shows why. The error kinds are:
+**While it runs.** A failing script never crashes Homebrew or the match. The step does nothing and the log shows why. The error kinds are:
 
 | Error | Cause |
 | --- | --- |
@@ -530,9 +530,9 @@ These are generous for card effects. If you hit the instruction limit, look for 
 | --- | --- |
 | `Documents\CardForge\CustomEffects\` (changeable in Settings) | Effects available to every project on this computer |
 | `<project>\effects\` | Effects that travel with one project when it is shared |
-| `builtin\effects\` in the CardForge install | Official effects; never put your own here |
+| `builtin\effects\` in the Homebrew install | Official effects; never put your own here |
 
-Drop a folder into the custom effects folder and click **Reload**. Restarting CardForge also works. On the Effects screen, **Copy into project** puts an installed custom effect into the project's own `effects` folder, so the project carries it.
+Drop a folder into the custom effects folder and click **Reload**. Restarting Homebrew also works. On the Effects screen, **Copy into project** puts an installed custom effect into the project's own `effects` folder, so the project carries it.
 
 If two effects have the same id, the project's copy wins over the custom folder's, and within one folder the higher version wins. The duplication is reported.
 

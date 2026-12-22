@@ -57,14 +57,15 @@ const setValue = (el, value, proto = "HTMLInputElement") =>
     proto,
   );
 
-describe("CardForge table designer", () => {
+describe("Homebrew table designer", () => {
   before(async () => {
     await browser.setWindowSize(1600, 1000);
   });
 
   it("designs a table from a preset", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

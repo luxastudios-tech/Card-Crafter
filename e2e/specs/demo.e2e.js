@@ -50,14 +50,15 @@ const invoke = (cmd, args) =>
     args,
   );
 
-describe("CardForge demo game", () => {
+describe("Homebrew demo game", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("comes with ten valid decks, each led by a Legendary", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

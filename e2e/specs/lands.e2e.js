@@ -52,14 +52,15 @@ async function refresh() {
   await press(await $("button=See everything"));
 }
 
-describe("CardForge lands and innate abilities", () => {
+describe("Homebrew lands and innate abilities", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("shows the Land and Unit types' innate abilities", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

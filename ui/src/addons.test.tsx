@@ -121,11 +121,11 @@ async function openAddons() {
 describe("addons screen", () => {
   it("lists the addons installed in the project", async () => {
     mockApi.installedAddons.mockResolvedValue([
-      { id: "cardforge.demo", name: "CardForge demo", version: "0.1.0", type: "game", author: "CardForge", description: "", installedAt: "2026-12-07T10:00:00Z", items: 63, edited: 2 },
+      { id: "cardforge.demo", name: "Homebrew demo", version: "0.1.0", type: "game", author: "Homebrew", description: "", installedAt: "2026-12-07T10:00:00Z", items: 63, edited: 2 },
     ]);
     await openAddons();
     const table = await screen.findByRole("table", { name: "Installed addons" });
-    expect(within(table).getByText("CardForge demo")).toBeInTheDocument();
+    expect(within(table).getByText("Homebrew demo")).toBeInTheDocument();
     expect(within(table).getByText(/2 changed by you/)).toBeInTheDocument();
   });
 
@@ -399,10 +399,10 @@ describe("updating and removing addons", () => {
   });
 
   it("sends the demo content to Game setup instead", async () => {
-    mockApi.installedAddons.mockResolvedValue([{ ...realms, id: "cardforge.demo", name: "CardForge demo" }]);
+    mockApi.installedAddons.mockResolvedValue([{ ...realms, id: "cardforge.demo", name: "Homebrew demo" }]);
     await openAddons();
     expect(await screen.findByRole("link", { name: "Update or remove it in Game setup" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Remove CardForge demo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Homebrew demo" })).not.toBeInTheDocument();
   });
 });
 

@@ -69,7 +69,7 @@ Pick one field and an action: **set** a value, **clear** it, or for list fields 
 
 ## Trash
 
-- **Move to trash** hides a card from the library, search and usage counts. Trashed cards cannot be edited. Before cards go, CardForge lists the decks that hold them (with **Move to trash and remove from decks**, or keep the decks as they are) and anything else that names them, such as another card's ability that creates one as a token or a leader's starting cards (`cards::trash_impact`, `decks::remove_cards`).
+- **Move to trash** hides a card from the library, search and usage counts. Trashed cards cannot be edited. Before cards go, Homebrew lists the decks that hold them (with **Move to trash and remove from decks**, or keep the decks as they are) and anything else that names them, such as another card's ability that creates one as a token or a leader's starting cards (`cards::trash_impact`, `decks::remove_cards`).
 - The **Trash** screen restores cards, deletes selected cards permanently, or empties the trash. Permanent deletion always asks first, only works on cards already in the trash, and is written to the project's audit log.
 - A card in the trash still counts as using the setup items it names, so they cannot be deleted from under it; usage lists mark such cards "in trash".
 
@@ -97,7 +97,7 @@ Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `
 
 ### Importing
 
-1. Choose a JSON or CSV file. CardForge first runs a **preview**: the whole import runs inside a database transaction that is then rolled back, so the report is exactly what a real import would do.
+1. Choose a JSON or CSV file. Homebrew first runs a **preview**: the whole import runs inside a database transaction that is then rolled back, so the report is exactly what a real import would do.
 2. The report lists cards to add, replace and skip, and a problem for each row that cannot be imported (unknown type, unknown element, invalid value, and so on) with its row number.
 3. Choose what to do with cards that already exist (same id): **skip**, **replace**, or **import as copies**. Replacing asks for confirmation.
 4. **Import** adds the valid rows. A bad row never affects the others.
