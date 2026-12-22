@@ -1,3 +1,4 @@
+import { CreditsDialog, creditLine } from "../components/CreditsDialog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
@@ -131,6 +132,7 @@ function DetailsPanel() {
 
 function AssetsPanel() {
   const { project } = useApp();
+  const [crediting, setCrediting] = useState(false);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [kind, setKind] = useState<AssetKind>("artwork");
   const [onConflict, setOnConflict] = useState<"rename" | "cancel">("rename");
@@ -221,6 +223,9 @@ function AssetsPanel() {
           <button className="primary" onClick={() => void importFiles()} disabled={readOnly}>
             Import files…
           </button>
+          <button onClick={() => setCrediting(true)} disabled={assets.length === 0}>
+            Artist credits
+          </button>
           <button onClick={() => void runScan()}>Check files</button>
         </>
       }
@@ -281,6 +286,7 @@ function AssetsPanel() {
                 <div className="muted">
                   {a.kind} · {formatBytes(a.sizeBytes)}
                 </div>
+                {a.credit && <div className="muted">{creditLine(a.credit) || a.credit.source}</div>}
               </div>
               {!readOnly && (
                 <button className="link danger-text" onClick={() => setRemoving(a)}>
@@ -291,6 +297,7 @@ function AssetsPanel() {
           ))}
         </ul>
       )}
+      {crediting && <CreditsDialog assets={assets} readOnly={readOnly} onClose={() => setCrediting(false)} onChanged={load} />}
       {removing && (
         <ConfirmDialog
           title="Remove asset?"

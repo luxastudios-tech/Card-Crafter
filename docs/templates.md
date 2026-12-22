@@ -35,6 +35,7 @@ Templates are data like every other setup item: a template never contains game r
 | Element icons | The card's elements as icons, in the card's order. |
 | Keyword list | The keywords of a keywords field, joined in one line. |
 | Stat badge | A card number (attack, health, …) on a badge shape: starts as an element-colored shield with a gradient, white border, shadow and outlined number. |
+| Repeating symbols | A number field as repeated symbols: four stars for Level 4 (kind `symbols`). The symbol is the component's own shape or uploaded icon with its fill and border. `symbols.max` (1 to 30, default 10) is the most drawn; a larger number, or X, shows one symbol and the number. `symbols.empty` also draws the ones not reached, in that color, and `symbols.gap` is the space between them. Symbols are as tall as the box and shrink to fit; a box taller than wide stacks them. |
 | Rectangle, Circle, Shape | Shapes for boxes, bars, gems and badges: rectangle, ellipse, triangle, diamond, hexagon, octagon, star, shield, heart and banner. |
 | Icon shape | An uploaded icon used as a shape (see below). |
 
@@ -59,6 +60,14 @@ A shape can tick **Use the card's rarity icon**. When the card's rarity has an i
 In these three, every part that such a card would color by its card color uses the card's **element colors** instead: frames and plates use All element colors (a two-element card splits side by side, a three-element card shows all three), and the pale name plates, type lines and text boxes are the same element colors under a semi-transparent light layer, grouped with it so they move together. A card with no element uses the fallback gray. The names, shapes and ornaments are Homebrew's own; no other game's logos, symbols or frame art are used. The code is in `ui/src/templates/genreFrames.ts`.
 
 Each style places the type's fields for you (a style leaves out what the type does not have, such as stats on a spell); everything can be changed afterwards.
+
+### My frames
+
+**Save as frame** writes the layout to the creator's frame library: one `.cfframe` file (JSON) in `Documents\CardForge\Frames`, with the card fields it shows and the pictures and fonts it uses, so it works in any project and on another computer. **New template** lists them under **My frames**; using one imports its files into the project (files the project already has are reused) and matches its layers to the chosen card type's fields by key, then label, then kind. Layers with no match start hidden. A frame keeps its own card size. Removing a frame moves its file to `removed/` in the same folder. The code is `crates/cardforge-core/src/frames.rs`, `ui/src/templates/frames.ts` and `ui/src/templates/FrameLibrary.tsx`.
+
+### The worst case
+
+**Worst case** in the designer's preview list makes one card from the most demanding value of every field among the cards drawn with the template (every card of the type when none use it yet): the longest name and texts by width, the number with the most digits, the most elements, the longest choice, rarity and set name. A note names each shown text layer that does not fit at its smallest size. See `ui/src/templates/worstCase.ts`.
 
 ### Colors
 

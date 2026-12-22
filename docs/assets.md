@@ -39,6 +39,10 @@ Removal requires explicit confirmation. The file moves to `backups/trash/<stamp>
 - **changed**: size (or hash, in deep mode) differs from when it was imported;
 - **untracked**: a file in `assets/` that is not registered. One click registers it in place.
 
+## Credits
+
+Each asset can carry a credit: artist, source and license (`assets.credit`, a JSON column that is `NULL` without one). **Artist credits** in the Assets panel sets it for one or many files. Credits travel with everything that carries the file: project export, addons and published games (`credits` in the setup file, by path) and saved frames. Installing or updating an addon fills in a missing credit and never replaces one. Artist names are also in the setup snapshot (`artists`, by asset id), so templates can print them with the **Artist of the picture** field or `{artist}`.
+
 ## Serving images to the UI
 
 The Tauri shell registers a `cfasset` protocol (`cfasset://localhost/<id>` on Linux, `http://cfasset.localhost/<id>` on Windows). It only resolves ids registered in the open project, and only paths inside `assets/`. Responses carry `X-Content-Type-Options: nosniff` and a `script-src 'none'` policy. SVGs are displayed through `<img>`, where scripts never run. Sounds play through `<audio>`; the window's content security policy allows `media-src` from the same protocol.

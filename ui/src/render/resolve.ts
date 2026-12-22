@@ -142,18 +142,36 @@ export function paintColors(p: Paint | null | undefined, card: CardLike, snap: S
 const isEmpty = (v: unknown) =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0) || (typeof v === "object" && !Array.isArray(v) && Object.keys(v as object).length === 0);
 
-/** Raw value of a field, or the card name for "name". */
-function rawValue(card: CardLike, key: string): unknown {
-  return key === "name" ? card.name : card.values[key];
+/**
+ * Who made a card's pictures: the artists written down for the pictures in
+ * its image fields, in field order.
+ */
+export function cardArtist(card: CardLike, snap: SetupSnapshot): string {
+  const artists = snap.artists;
+  if (!artists) return "";
+  const names = (cardType(snap, card.cardTypeId)?.data.fields ?? [])
+    .filter((f) => f.kind === "image")
+    .map((f) => artists[String(card.values[f.id] ?? "")])
+    .filter(Boolean);
+  return [...new Set(names)].join(" / ");
 }
 
-/** Display text of a field ("name" and "type" are built in). Tags are joined with `tagSeparator` when given. */
+/** "artist" names the picture's artist unless the card type has a field of its own with that key. */
+export const isArtistKey = (key: string, card: CardLike, snap: SetupSnapshot) => key === "artist" && !field(cardType(snap, card.cardTypeId)?.data, key);
+
+/** Raw value of a field, or the card name for "name". */
+function rawValue(card: CardLike, key: string, snap: SetupSnapshot): unknown {
+  if (key === "name") return card.name;
+  return isArtistKey(key, card, snap) ? cardArtist(card, snap) : card.values[key];
+}
+
+/** Display text of a field ("name", "type" and "artist" are built in). Tags are joined with `tagSeparator` when given. */
 export function fieldText(card: CardLike, key: string, snap: SetupSnapshot, tagSeparator?: string): string {
   if (key === "name") return card.name;
   const ty = cardType(snap, card.cardTypeId);
   if (key === "type") return ty?.name ?? "";
   const f = field(ty?.data, key);
-  if (!f) return "";
+  if (!f) return key === "artist" ? cardArtist(card, snap) : "";
   const v = card.values[key];
   if (f.kind === "element") return asList(v).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
   if (f.kind === "tags" && tagSeparator != null) return asList(v).filter(Boolean).join(tagSeparator);
@@ -169,7 +187,7 @@ function numeric(v: unknown): number | null {
 
 /** Whether a show rule holds for a card. */
 export function ruleHolds(rule: ShowRule, card: CardLike, snap: SetupSnapshot): boolean {
-  const v = rawValue(card, rule.field);
+  const v = rawValue(card, rule.field, snap);
   const want = rule.value;
   switch (rule.op) {
     case "isEmpty":
@@ -217,7 +235,7 @@ export function componentText(c: Component, card: CardLike, snap: SetupSnapshot,
       if (key === "element") return elementIds(card, snap).map((id) => snap.elements.find((e) => e.id === id)?.name ?? "").filter(Boolean).join(" / ");
       return fieldText(card, key, snap);
     }
-    return cardType(snap, card.cardTypeId)?.data.fields.some((f) => f.id === key) ? fieldText(card, key, snap, tagSeparator) : all;
+    return key === "artist" || cardType(snap, card.cardTypeId)?.data.fields.some((f) => f.id === key) ? fieldText(card, key, snap, tagSeparator) : all;
   };
   const TOKEN = /\{([a-z][a-z0-9_]*)\}/g;
   // "[ - {subtypes}]" is shown only when every placeholder inside has a value.
@@ -369,6 +387,16 @@ export function keywordNames(card: CardLike, fieldId: string | null, snap: Setup
       return "";
     })
     .filter(Boolean);
+}
+
+/** The number a symbols component draws: from `fieldId`, or the first number field. */
+export function symbolCount(card: CardLike, fieldId: string | null, snap: SetupSnapshot): number | "X" | null {
+  const ty = cardType(snap, card.cardTypeId)?.data;
+  const f = fieldId ? field(ty, fieldId) : ty?.fields.find((x) => x.kind === "number");
+  if (!f || f.kind !== "number") return null;
+  const v = card.values[f.id];
+  if (isX(v)) return "X";
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : null;
 }
 
 /** The image asset a component shows (card field, else fixed asset). */

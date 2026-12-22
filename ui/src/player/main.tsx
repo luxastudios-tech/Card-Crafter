@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { api } from "../api/client";
 import "../fonts";
 import "../styles.css";
+import "../styles/looks.css";
 import { PlayerApp } from "./PlayerApp";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));

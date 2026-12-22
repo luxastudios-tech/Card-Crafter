@@ -143,6 +143,10 @@ generator_recipes(id, name, data JSON, created_at, updated_at)
 
 `cards.generated` holds the card generator's notes for cards it made (`setup::generator::GeneratedNotes`); it is `NULL` for every other card. `generator_recipes` holds saved recipes. See [card-generator.md](card-generator.md). Full DDL: [`0012_card_generator.sql`](../crates/cardforge-core/migrations/0012_card_generator.sql).
 
+## Schema version 13 (asset credits)
+
+`assets.credit` holds who made a file (`AssetCredit`: artist, source, license). `assets.edited` is reserved for the picture a touched-up copy was made from. Both are JSON or `NULL`. Playtest slips are remembered in `meta` under `print.slips` (card id to a fingerprint of the slip's text). Full DDL: [`0013_asset_credits.sql`](../crates/cardforge-core/migrations/0013_asset_credits.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

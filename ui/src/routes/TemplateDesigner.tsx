@@ -13,6 +13,9 @@ import { cloneInto, clipboardCount, copyToClipboard, freshGroup, pasteInto, read
 import { ADD_BUTTONS, fieldOptions, newComponent, sampleCard, type AddKind } from "../templates/model";
 import { ComponentProperties, MultiProperties, TemplateProperties } from "../templates/Properties";
 import { UpdateDialog } from "../templates/UpdateDialog";
+import { SaveFrameDialog } from "../templates/FrameLibrary";
+import { WorstCaseNote } from "../templates/WorstCaseNote";
+import { worstCaseCard } from "../templates/worstCase";
 import { useApp } from "../state/AppContext";
 
 const HISTORY = 100;
@@ -36,6 +39,9 @@ export function TemplateDesigner() {
   const [clipCount, setClipCount] = useState(() => clipboardCount());
   const [previewId, setPreviewId] = useState<string>("sample");
   const [cards, setCards] = useState<Card[]>([]);
+  /** Every card of the project, read when the worst case is first shown. */
+  const [allCards, setAllCards] = useState<Card[] | null>(null);
+  const [savingFrame, setSavingFrame] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [gridSnap, setGridSnap] = useState(5);
   const [guides, setGuides] = useState(true);
@@ -97,11 +103,34 @@ export function TemplateDesigner() {
     if (!snap) return undefined;
     return snap.cardTypes.find((t) => t.data.templateId === id) ?? snap.cardTypes[0];
   }, [snap, id]);
+  /** Card types whose worst case can be shown: those using this template, else the previewed one. */
+  const worstTypes = useMemo(() => {
+    const users = snap?.cardTypes.filter((t) => t.data.templateId === id) ?? [];
+    return users.length ? users : previewType ? [previewType] : [];
+  }, [snap, id, previewType]);
+  const worst = previewId.startsWith("worst:") ? worstTypes.find((t) => previewId === `worst:${t.id}`) : undefined;
+  const needAll = !!worst && !allCards;
+  useEffect(() => {
+    if (!needAll) return;
+    let off = false;
+    api
+      .listCards({})
+      .then((list) => !off && setAllCards(list))
+      .catch((e) => !off && setError(errorMessage(e)));
+    return () => {
+      off = true;
+    };
+  }, [needAll]);
   const previewCard: CardLike | null = useMemo(() => {
     if (!snap) return null;
+    if (worst) {
+      // Cards drawn with this template; when it has none, every card of the type.
+      const using = (allCards ?? []).filter((c) => (c.templateId ?? snap.cardTypes.find((t) => t.id === c.cardTypeId)?.data.templateId) === id && c.cardTypeId === worst.id);
+      return worstCaseCard(using.length ? using : (allCards ?? []), worst, snap);
+    }
     const real = cards.find((c) => c.id === previewId);
     return real ?? sampleCard(snap, previewType);
-  }, [snap, cards, previewId, previewType]);
+  }, [snap, cards, previewId, previewType, worst, allCards, id]);
 
   /** Apply a change as one undo step. */
   const commit = useCallback(
@@ -384,6 +413,9 @@ export function TemplateDesigner() {
               Redo
             </button>
             <button onClick={() => void openVersions()}>Versions</button>
+            <button onClick={() => setSavingFrame(true)} title="Keep this layout to start new templates from, in any project">
+              Save as frame
+            </button>
             <button onClick={() => void save()} disabled={!dirty || readOnly} title="Save the working copy (Ctrl+S)">
               Save draft
             </button>
@@ -457,6 +489,11 @@ export function TemplateDesigner() {
               Preview
               <select aria-label="Preview card" value={previewId} onChange={(e) => setPreviewId(e.target.value)}>
                 <option value="sample">Sample card{previewType ? ` (${previewType.name})` : ""}</option>
+                {worstTypes.map((t) => (
+                  <option key={t.id} value={`worst:${t.id}`}>
+                    Worst case{worstTypes.length > 1 ? ` (${t.name})` : ""}
+                  </option>
+                ))}
                 {cards.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -495,6 +532,7 @@ export function TemplateDesigner() {
               Paste{clipCount ? ` (${clipCount})` : ""}
             </button>
           </div>
+          {worst && allCards && <WorstCaseNote doc={doc} card={previewCard} snap={snap} onPick={setSelectedId} />}
           <div className="canvas-scroll">
             <DesignerCanvas
               doc={doc}
@@ -554,6 +592,19 @@ export function TemplateDesigner() {
         </aside>
       </div>
 
+      {savingFrame && (
+        <SaveFrameDialog
+          data={doc}
+          name={name}
+          templateId={item.id}
+          snap={snap}
+          onClose={() => setSavingFrame(false)}
+          onSaved={(n) => {
+            setSavingFrame(false);
+            setStatus(`Saved "${n}" to My frames. New templates in any project can start from it.`);
+          }}
+        />
+      )}
       {publishing && (
         <Modal title="Publish a new version" onClose={() => setPublishing(false)}>
           <p>

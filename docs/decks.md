@@ -152,6 +152,15 @@ In Homebrew Player, any deck (premade or the player's own) can be exported, and 
 - The leader comes first, then every copy of every card in deck order. Cards that are gone, have no template or are larger than the page are left out and listed.
 - The sheets are drawn by the same renderer as the editor and the table (`ui/src/render/printSheet.ts`); the core writes the files (`images::write_png_at` with a dpi, which sets the PNG's `pHYs` chunk).
 
+
+### Low-ink playtest slips
+
+In the studio, **Print as: Low-ink playtest slips** prints plain black text at the card's size (name, type, every filled-in field and the rules text; what the abilities do when nothing is written), for this deck or for every card once. Each slip has a fingerprint of its text; after printing, the fingerprints are kept in the project (`print.slips` in the `meta` table), so cards are marked **NEW** or **CHANGED** and can be printed alone next time. Changing artwork or a template does not change a slip. Both faces of a double-sided card are on one slip. See `ui/src/render/slips.ts`.
+
+## Tabletop Simulator
+
+**Tabletop Simulator** (Deck Builder) writes a deck as that program's custom deck: JPEG sheets of card faces at most 4096 pixels a side, up to 10 × 7 places with the last one kept for the hidden card, a back, and a saved object (`<deck>.json`) that holds every copy with its name and rules text. Cards of different sizes go on separate sheets, landscape cards are turned on their side, and double-sided cards get a sheet of backs. A leader is placed face up beside the deck. The saved object points at the local images (`file:///…`); the program's Cloud Manager uploads them for online play. See `ui/src/render/tabletopSim.ts`.
+
 ## Deck Builder screen
 
 **Deck Builder** in the navigation lists the project's decks with their size and whether they follow the rules. Picking one opens it next to the collection:
