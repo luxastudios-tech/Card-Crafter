@@ -297,10 +297,12 @@ describe("Homebrew card looks and printing", () => {
     await heading("Cards");
     await answerFolder(out);
     await (await $("button=Export…")).click();
-    // A click sent while the window is still being laid out misses the button.
     await (await $('[role="dialog"][aria-label="Export cards"]')).waitForDisplayed();
-    await browser.pause(500);
-    await (await $("button=save a card gallery")).click();
+    // WebKit lays this window out again on the first focus change, which moves
+    // the button from under the pointer halfway through a click.
+    const gallery = await $("button=save a card gallery");
+    await browser.execute((el) => el.focus(), gallery);
+    await gallery.click();
     d = await $('[role="dialog"][aria-label="Card gallery"]');
     await d.waitForDisplayed();
     await browser.waitUntil(async () => /^\d+ cards/.test(await (await d.$('[aria-label="Gallery summary"]')).getText()), { timeoutMsg: "the cards" });

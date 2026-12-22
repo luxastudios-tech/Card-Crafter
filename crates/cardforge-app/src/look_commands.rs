@@ -74,24 +74,27 @@ pub fn mark_slips_printed(state: State<'_, AppState>, slips: BTreeMap<String, St
     state.with_project(|p| exports::mark_printed(p, slips))
 }
 
+// Reading and writing many or large pictures takes a while, so these run
+// beside the window instead of holding it up (`async`).
+
 /// The pictures in the picked files and folders.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn find_artwork(paths: Vec<PathBuf>) -> Cmd<ArtFolder> {
     artwork::find_pictures(&paths)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preview_artwork(path: PathBuf) -> Cmd<String> {
     artwork::preview(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn apply_artwork(state: State<'_, AppState>, picks: Vec<ArtPick>) -> Cmd<ArtReport> {
     state.with_project(|p| artwork::apply(p, &picks))
 }
 
 /// Save a picture edited in the app as a new asset; the original stays.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_edited_asset(
     state: State<'_, AppState>,
     from: String,

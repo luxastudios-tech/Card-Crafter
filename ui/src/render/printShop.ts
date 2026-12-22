@@ -179,8 +179,8 @@ export function squareCorners(d: { data: Uint8ClampedArray; width: number; heigh
  * mirrors the outermost part of the card, so a cut that is slightly off
  * never shows paper.
  */
-async function drawWithBleed(svg: string, width: number, height: number, bleedPx: number, scale: number): Promise<HTMLCanvasElement> {
-  const img = await loadSvg(svg);
+async function drawWithBleed(svgs: { frame: string; whole?: string; under?: string }, width: number, height: number, bleedPx: number, scale: number): Promise<HTMLCanvasElement> {
+  const img = await loadSvg(svgs.frame);
   const card = document.createElement("canvas");
   card.width = Math.round(width * scale);
   card.height = Math.round(height * scale);
@@ -194,7 +194,10 @@ async function drawWithBleed(svg: string, width: number, height: number, bleedPx
   g0.drawImage(img, 0, 0, card.width, card.height);
   const pixels = g0.getImageData(0, 0, card.width, card.height);
   if (squareCorners(pixels)) g0.putImageData(pixels, 0, 0);
+  // What shows inside the rounded corners stays exactly as designed.
+  if (svgs.whole) g0.drawImage(await loadSvg(svgs.whole), 0, 0, card.width, card.height);
   g0.globalCompositeOperation = "destination-over";
+  if (svgs.under) g0.drawImage(await loadSvg(svgs.under), 0, 0, card.width, card.height);
   g0.fillStyle = "#ffffff";
   g0.fillRect(0, 0, card.width, card.height);
   // Mirrored copies around the card; only their edges fall on the canvas.
@@ -223,12 +226,18 @@ export async function writeShopFiles(name: string, items: PrintCard[], snap: Set
   const total = fronts.size + backs.size;
   let done = 0;
   const step = () => onProgress?.(done++, total);
-  const square = (t: TemplateData): TemplateData => ({ ...t, cornerRadius: 0 });
-  const front = async (p: PrintCard) => drawWithBleed(await cardSvgMarkup(square(p.template), p.card, snap), p.template.width, p.template.height, bleedPx, scale);
+  // The card without its background color, so that the corners a rounded frame
+  // leaves open can be told apart and filled, then the card itself on top.
+  // Its corners are cut a little rounder, or their soft edge would leave a pale line.
+  const drawn = async (t: TemplateData, card: CardLike) => ({
+    frame: await cardSvgMarkup({ ...t, cornerRadius: 0, background: null }, card, snap),
+    ...(t.background ? { whole: await cardSvgMarkup({ ...t, cornerRadius: t.cornerRadius ? t.cornerRadius + 12 : 0 }, card, snap), under: await cardSvgMarkup({ ...t, cornerRadius: 0, components: [] }, card, snap) } : {}),
+  });
+  const front = async (p: PrintCard) => drawWithBleed(await drawn(p.template, p.card), p.template.width, p.template.height, bleedPx, scale);
   const back = async (p: PrintCard) => {
     const { side } = backFor(p, snap);
     const { width, height } = p.template;
-    return drawWithBleed(side ? await cardSvgMarkup(square(side.template), side.card, snap) : await cardBackSvg(snap, width, height), width, height, bleedPx, scale);
+    return drawWithBleed(side ? await drawn(side.template, side.card) : { frame: await cardBackSvg(snap, width, height) }, width, height, bleedPx, scale);
   };
   const base = safeName(name);
 
