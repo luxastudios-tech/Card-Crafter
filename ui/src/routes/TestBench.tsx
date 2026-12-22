@@ -34,6 +34,7 @@ import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
+import { RememberedLine } from "../table/waiting";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
@@ -483,6 +484,8 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           ))}
         </p>
       )}
+
+      <RememberedLine card={c} />
 
       {inHand && (
         <div className="stack tight">

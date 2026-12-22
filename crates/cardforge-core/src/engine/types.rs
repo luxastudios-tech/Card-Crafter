@@ -66,6 +66,70 @@ pub struct CardInstance {
     /// Started the match in its owner's secondary deck.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_secondary: bool,
+    /// What the card remembers, by name ("remember" steps). Kept when it
+    /// leaves play, so "when this leaves play" can still use it, and
+    /// cleared when it comes into play again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub memory: BTreeMap<String, Remembered>,
+}
+
+impl CardInstance {
+    /// A card with nothing done to it yet.
+    pub fn new(id: InstanceId, card_id: String, owner: usize, zone: usize) -> CardInstance {
+        CardInstance {
+            id,
+            card_id,
+            owner,
+            controller: owner,
+            zone,
+            overrides: BTreeMap::new(),
+            modifiers: vec![],
+            counters: BTreeMap::new(),
+            attached_to: None,
+            used_this_turn: vec![],
+            token: false,
+            tapped: false,
+            face_down: false,
+            copied_from: None,
+            x: None,
+            control_base: None,
+            replace_pick: None,
+            left_play: false,
+            from_secondary: false,
+            memory: BTreeMap::new(),
+        }
+    }
+}
+
+/// Something a card remembers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Remembered {
+    Targets {
+        list: Vec<TargetValue>,
+        /// Which cards they were (their card ids), for "any copy of it".
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cards: Vec<String>,
+    },
+    Element {
+        id: String,
+    },
+    CardType {
+        id: String,
+    },
+    Number {
+        value: i64,
+    },
+}
+
+/// Steps waiting for their moment ("later" steps).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scheduled {
+    pub id: u32,
+    pub when: crate::setup::ability::LaterMoment,
+    /// The ability to put on the stack when the moment comes.
+    pub entry: StackEntry,
 }
 
 /// A change to what a player's next cards cost ("the next card you play
@@ -354,6 +418,9 @@ pub struct StackEntry {
     /// resolve.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub answered: bool,
+    /// Steps done later: numbers the ability that scheduled them had made.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub results: BTreeMap<String, i64>,
 }
 
 /// With responses on: the player who may respond now, and who has passed
@@ -549,6 +616,9 @@ pub struct MatchState {
     /// handicap), from the match's seats. Empty: none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handicaps: Vec<crate::setup::opponents::Handicap>,
+    /// Steps that wait for a later moment, in the order they were made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scheduled: Vec<Scheduled>,
 }
 
 impl MatchState {
@@ -591,6 +661,7 @@ impl MatchState {
             leaders,
             mulligan,
             handicaps,
+            scheduled,
         } = self;
         let unscanned = (*scanned).min(log.len());
         MatchState {
@@ -626,6 +697,7 @@ impl MatchState {
             leaders: leaders.clone(),
             mulligan: mulligan.clone(),
             handicaps: handicaps.clone(),
+            scheduled: scheduled.clone(),
         }
     }
 }
@@ -1002,6 +1074,18 @@ pub enum Event {
         cards: Vec<InstanceId>,
         card_ids: Vec<String>,
     },
+    /// Dice were rolled (`rolls`, in order); `total` is what counts.
+    #[serde(rename_all = "camelCase")]
+    DiceRolled {
+        player: usize,
+        sides: i64,
+        rolls: Vec<i64>,
+        plus: i64,
+        total: i64,
+    },
+    /// A row was drawn from an ability's random table.
+    #[serde(rename_all = "camelCase")]
+    TableDrawn { player: usize, label: String },
     #[serde(rename_all = "camelCase")]
     ChoiceRequested { player: usize, prompt: String },
     #[serde(rename_all = "camelCase")]

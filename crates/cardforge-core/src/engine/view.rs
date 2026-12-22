@@ -65,6 +65,31 @@ pub struct MatchView {
     /// Before the first turn: the player deciding whether to mulligan.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mulligan: Option<usize>,
+    /// What waits for a later moment ("at the start of your next turn").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub later: Vec<LaterView>,
+}
+
+/// Steps of an ability that wait for a later moment.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaterView {
+    pub id: u32,
+    pub controller: usize,
+    /// `None` when the viewer may not see the card.
+    pub source: Option<InstanceId>,
+    pub card_id: Option<String>,
+    pub ability: String,
+    /// When it happens, in words.
+    pub when: String,
+}
+
+/// Something a card remembers, in words.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryView {
+    pub key: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -226,6 +251,9 @@ pub struct CardView {
     /// The card's X, once it was played with one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<i64>,
+    /// What the card remembers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub memory: Vec<MemoryView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -351,6 +379,19 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         } else {
                             let mut v = card_view(def, i);
                             v.leader = s.leaders.contains(&Some(i.id));
+                            v.memory = i
+                                .memory
+                                .iter()
+                                .map(|(key, m)| MemoryView {
+                                    key: key.clone(),
+                                    text: super::steps::memory_words(def, m, |id| {
+                                        visible(def, s, id, viewer)
+                                            .then(|| s.instances.get(&id))
+                                            .flatten()
+                                            .map(|x| def.card_name(&x.card_id))
+                                    }),
+                                })
+                                .collect();
                             v
                         }
                     })
@@ -461,6 +502,23 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
         reveal: def.rules.face_down.enabled && def.rules.face_down.reveal,
         terms: def.rules.terms.clone(),
         mulligan: s.mulligan.as_ref().map(|m| m.player),
+        later: s
+            .scheduled
+            .iter()
+            .map(|w| {
+                let seen = w.entry.source.filter(|id| visible(def, s, *id, viewer));
+                LaterView {
+                    id: w.id,
+                    controller: w.entry.controller,
+                    source: seen,
+                    card_id: seen
+                        .and_then(|id| s.instances.get(&id))
+                        .map(|i| i.card_id.clone()),
+                    ability: w.entry.ability.name.clone(),
+                    when: super::steps::later_words(def, &w.when, w.entry.controller),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -541,6 +599,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         can_flip: false,
         play_face: None,
         x: None,
+        memory: vec![],
     }
 }
 
@@ -622,6 +681,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
                 .contains_key(&crate::setup::back::back_id(&i.card_id)),
         play_face: Some(super::values::play_face(def, i)),
         x: i.x,
+        memory: vec![],
     }
 }
 
@@ -1165,6 +1225,36 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 format!("{} revealed {}.", player(*p), names.join(", "))
             }
         }
+        Event::DiceRolled {
+            player: p,
+            sides,
+            rolls,
+            plus,
+            total,
+        } => {
+            let shown: Vec<String> = rolls.iter().map(|r| r.to_string()).collect();
+            let dice = match rolls.len() {
+                1 => format!("a {sides}-sided die"),
+                n => format!("{n} {sides}-sided dice"),
+            };
+            let shown = if shown.is_empty() {
+                "nothing".into()
+            } else {
+                shown.join(", ")
+            };
+            let end = if rolls.len() == 1 && *plus == 0 {
+                String::new()
+            } else {
+                let plus = match plus {
+                    0 => String::new(),
+                    n if *n > 0 => format!(" (with +{n})"),
+                    n => format!(" (with {n})"),
+                };
+                format!("; the result is {total}{plus}")
+            };
+            format!("{} rolled {dice}: {shown}{end}.", player(*p))
+        }
+        Event::TableDrawn { label, .. } => format!("The random table gave \"{label}\"."),
         Event::ChoiceRequested { player: p, prompt } => {
             format!("{} must choose: {prompt}", player(*p))
         }

@@ -25,6 +25,7 @@ pub mod quick;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
+pub(crate) mod steps;
 pub mod talk;
 mod types;
 pub mod values;
@@ -35,6 +36,7 @@ pub use def::{match_keyword_token, GameDef, NamedResource};
 use play::PlayArgs;
 pub use play::PlayPlan;
 pub use scripts::Script;
+pub use steps::{MAX_DICE, MAX_NUMBER_OPTIONS, MAX_SIDES};
 pub use types::*;
 pub use view::{MatchView, Viewer};
 
@@ -194,7 +196,7 @@ pub(crate) fn player_resource(
 
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 2;
+pub const ENGINE_RULES_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -400,6 +402,7 @@ impl Game {
             phase_window: None,
             leaders: vec![],
             mulligan: None,
+            scheduled: vec![],
             handicaps: if setup
                 .seats
                 .iter()
@@ -751,6 +754,15 @@ pub(crate) struct Runner<'a> {
     /// Damage past lethal dealt by the latest "Deal damage" step of the
     /// ability resolving now (read by `{"$excess": true}`).
     pub(crate) last_excess: i64,
+    /// Numbers made by the ability resolving now ("$result"), by name.
+    pub(crate) results: BTreeMap<String, i64>,
+    /// Dice, table rows and coins of the ability resolving now, in words,
+    /// told to a player who is asked something while it resolves.
+    pub(crate) luck: Vec<String>,
+    /// How much more "repeat" steps may do in the ability resolving now.
+    pub(crate) repeat_budget: u32,
+    /// The ability resolving now, when it has steps to do later.
+    pub(crate) scheduling: Option<StackEntry>,
 }
 
 impl<'a> Runner<'a> {
@@ -765,6 +777,10 @@ impl<'a> Runner<'a> {
             resolving: false,
             pause: None,
             last_excess: 0,
+            results: BTreeMap::new(),
+            luck: vec![],
+            repeat_budget: 0,
+            scheduling: None,
         }
     }
 }
@@ -1197,6 +1213,7 @@ impl Runner<'_> {
             .owner
             .filter(|_| cause != MoveCause::Attached || !self.is_play_zone(to));
         let leaves_play = self.is_play_zone(from) && !self.is_play_zone(to);
+        let arrives_in_play = !self.is_play_zone(from) && self.is_play_zone(to);
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
@@ -1223,6 +1240,9 @@ impl Runner<'_> {
                 inst.tapped = false;
                 inst.face_down = face_down;
                 inst.x = None;
+                if arrives_in_play {
+                    inst.memory.clear();
+                }
             }
             inst.card_id.clone()
         };
@@ -1411,30 +1431,9 @@ impl Runner<'_> {
             let zone = self.player_zone(&leader_zone, p)?;
             let id = self.s.next_instance;
             self.s.next_instance += 1;
-            self.s.instances.insert(
-                id,
-                CardInstance {
-                    id,
-                    card_id: card_id.clone(),
-                    owner: p,
-                    controller: p,
-                    zone,
-                    overrides: BTreeMap::new(),
-                    modifiers: vec![],
-                    counters: BTreeMap::new(),
-                    attached_to: None,
-                    used_this_turn: vec![],
-                    token: false,
-                    tapped: false,
-                    face_down: false,
-                    x: None,
-                    control_base: None,
-                    replace_pick: None,
-                    left_play: false,
-                    from_secondary: false,
-                    copied_from: None,
-                },
-            );
+            self.s
+                .instances
+                .insert(id, CardInstance::new(id, card_id.clone(), p, zone));
             self.s.zones[zone].cards.push(id);
             self.s.leaders[p] = Some(id);
         }
@@ -1455,30 +1454,9 @@ impl Runner<'_> {
             for card_id in cards {
                 let id = self.s.next_instance;
                 self.s.next_instance += 1;
-                self.s.instances.insert(
-                    id,
-                    CardInstance {
-                        id,
-                        card_id,
-                        owner: p,
-                        controller: p,
-                        zone,
-                        overrides: BTreeMap::new(),
-                        modifiers: vec![],
-                        counters: BTreeMap::new(),
-                        attached_to: None,
-                        used_this_turn: vec![],
-                        token: false,
-                        tapped: false,
-                        face_down: false,
-                        x: None,
-                        control_base: None,
-                        replace_pick: None,
-                        left_play: false,
-                        from_secondary: false,
-                        copied_from: None,
-                    },
-                );
+                self.s
+                    .instances
+                    .insert(id, CardInstance::new(id, card_id, p, zone));
                 self.s.zones[zone].cards.push(id);
             }
         }
@@ -1500,25 +1478,8 @@ impl Runner<'_> {
                     self.s.instances.insert(
                         id,
                         CardInstance {
-                            id,
-                            card_id,
-                            owner: p,
-                            controller: p,
-                            zone,
-                            overrides: BTreeMap::new(),
-                            modifiers: vec![],
-                            counters: BTreeMap::new(),
-                            attached_to: None,
-                            used_this_turn: vec![],
-                            token: false,
-                            tapped: false,
-                            face_down: false,
-                            copied_from: None,
-                            x: None,
-                            control_base: None,
-                            replace_pick: None,
-                            left_play: false,
                             from_secondary: true,
+                            ..CardInstance::new(id, card_id, p, zone)
                         },
                     );
                     self.s.zones[zone].cards.push(id);

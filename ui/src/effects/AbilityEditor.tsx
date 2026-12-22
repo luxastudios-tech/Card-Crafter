@@ -24,8 +24,13 @@ import {
   type Option,
   type ParamScope,
 } from "./controls";
+import { DiceStep, LaterStep, RememberStep, RepeatStep, TableStep } from "./MoreSteps";
+import { AbilityNamesContext, MemoryTestPick, useAbilityNames } from "./names";
+import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./stepKinds";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
 import { useEffectLibrary } from "./library";
+
+export { decisionKeys } from "./stepKinds";
 
 /** A small "−" button that removes one row and goes back to the list. */
 export function MinusButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
@@ -124,7 +129,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined } : { who: w as SourceWho })} />
+      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -134,6 +139,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
             Tag or subtype
             <input value={v.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" title="A word in one of the card's tag fields, such as a subtype (Treasure)" onChange={(e) => set({ tag: e.target.value })} />
           </label>
+          <MemoryTestPick value={v.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
         </>
       )}
     </>
@@ -445,50 +451,49 @@ interface StepScope {
   addTarget: (t: Omit<TargetSpec, "key">) => string;
   /** A decision name not used by any target or decision of the ability. */
   newKey: (prefix: string) => string;
-}
-
-/** Every decision key in a list of steps. */
-export function decisionKeys(steps: Step[], out: string[] = []): string[] {
-  for (const s of steps) {
-    if (s.do === "may") {
-      out.push(s.key);
-      decisionKeys(s.steps, out);
-      decisionKeys(s.else ?? [], out);
-    } else if (s.do === "chooseOne") {
-      out.push(s.key);
-      for (const o of s.options) decisionKeys(o.steps, out);
-    } else if (s.do === "if") {
-      decisionKeys(s.then, out);
-      decisionKeys(s.else ?? [], out);
-    } else if (s.do === "forEach") decisionKeys(s.steps, out);
-  }
-  return out;
+  /** What this card's abilities remember. */
+  memory: string[];
 }
 
 const NEW_TARGET = "__new_target";
 
 function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayers" | "none"): Option[] {
+  const remembered = scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }));
   const cards: Option[] = [
     { value: "this", label: "This card" },
     { value: "trigger", label: "The card that triggered it" },
     ...(scope.inEach ? [{ value: "each", label: "Each one (for each)" }] : []),
     ...scope.targets.filter((t) => t.kind !== "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
+    ...remembered,
   ];
   const players: Option[] = [
     { value: "controller", label: "You" },
     { value: "opponent", label: "Your opponent" },
     { value: "triggerPlayer", label: "The player who triggered it" },
     ...scope.targets.filter((t) => t.kind === "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
+    ...remembered,
   ];
   if (want === "cards") return cards;
   if (want === "players") return players;
   if (want === "none") return [];
-  return [...cards, ...players];
+  return [...cards, ...players.filter((p) => !remembered.includes(p))];
 }
 
 function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "if") return { do: "if", condition: defaultCondition("cardCount", scope.snap), then: [] };
-  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? "", steps: [] };
+  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? (scope.memory[0] ? `memory:${scope.memory[0]}` : ""), steps: [] };
+  if (kind === "rollDice") return { do: "rollDice", key: scope.newKey("roll"), count: 1, sides: 6 };
+  if (kind === "randomTable")
+    return {
+      do: "randomTable",
+      rows: [
+        { label: "Row 1", weight: 1, steps: [] },
+        { label: "Row 2", weight: 1, steps: [] },
+      ],
+    };
+  if (kind === "repeat") return { do: "repeat", times: 2, steps: [] };
+  if (kind === "later") return { do: "later", when: { event: "turnStarts", whose: "self" }, steps: [] };
+  if (kind === "remember") return { do: "remember", key: scope.memory[0] ?? "chosen", what: scope.targets.length ? { kind: "targets", of: scope.targets[0].key } : { kind: "element" } };
   if (kind === "coinFlip") return { do: "coinFlip", heads: [], tails: [] };
   if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
   if (kind === "chooseOne")
@@ -507,8 +512,17 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
   const kinds: Option[] = [
     { value: "effect", label: "Do an effect" },
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
-    ...(scope.ongoing || scope.targets.length === 0 ? [] : [{ value: "forEach", label: "For each target" }]),
-    ...(scope.ongoing ? [] : [{ value: "coinFlip", label: "Flip a coin" }]),
+    ...(scope.ongoing || (scope.targets.length === 0 && scope.memory.length === 0) ? [] : [{ value: "forEach", label: "For each target" }]),
+    ...(scope.ongoing
+      ? []
+      : [
+          { value: "repeat", label: "Repeat steps" },
+          { value: "later", label: "Do something later" },
+          { value: "remember", label: "Remember something" },
+          { value: "coinFlip", label: "Flip a coin" },
+          { value: "rollDice", label: "Roll dice" },
+          { value: "randomTable", label: "Draw from a random table" },
+        ]),
     ...(scope.ongoing
       ? []
       : [
@@ -517,12 +531,17 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         ]),
   ];
   const inner = { ...scope, depth: scope.depth + 1, decide: false };
+  const pscope: ParamScope = { snap: scope.snap, keywordParams: scope.keywordParams, cardRefs: refOptions(scope, "cards"), cards: scope.cards };
+  const more = {
+    scope: pscope,
+    disabled,
+    inner: (steps: Step[], set: (s: Step[]) => void, asksEarly = false) => <StepsEditor steps={steps} onChange={set} scope={{ ...inner, decide: asksEarly }} disabled={disabled} />,
+  };
   let body = null;
   if (step.do === "effect") {
     const offered = scope.effects.filter((e) => e.kind === "action" && (!scope.ongoing || (e.source === "builtin" && e.modifier)));
     const info = scope.effects.find((e) => e.id === step.effect);
     const problem = effectProblem(step.effect, scope.effects, "action", scope.loading);
-    const pscope: ParamScope = { snap: scope.snap, keywordParams: scope.keywordParams, cardRefs: refOptions(scope, "cards"), cards: scope.cards };
     const onOptions = info ? refOptions(scope, info.targets) : [];
     body = (
       <>
@@ -646,10 +665,20 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         </div>
       </>
     );
+  } else if (step.do === "rollDice") {
+    body = <DiceStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "randomTable") {
+    body = <TableStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "repeat") {
+    body = <RepeatStep step={step} onChange={onChange} subjects={refOptions(scope, "cards")} {...more} />;
+  } else if (step.do === "later") {
+    body = <LaterStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "remember") {
+    body = <RememberStep step={step} onChange={onChange} refs={refOptions(scope, "cardsOrPlayers")} {...more} />;
   } else {
     body = (
       <>
-        <Pick label="For each of" value={step.target} options={scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` }))} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
+        <Pick label="For each of" value={step.target} options={[...scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` })), ...scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }))]} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
         <div className="step-branch">
           <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={{ ...inner, inEach: true }} disabled={disabled} />
         </div>
@@ -780,19 +809,14 @@ export function abilityHints(a: Ability): string[] {
     if (keys.has(k)) out.push(`Two targets or decisions are called "${k}".`);
     keys.add(k);
   }
-  const labels = (steps: Step[]): void => {
-    for (const s of steps) {
-      if (s.do === "chooseOne") {
-        if (s.options.some((o) => !o.label.trim())) out.push("Every \"choose one\" option needs a label.");
-        s.options.forEach((o) => labels(o.steps));
-      } else if (s.do === "may") {
-        if (s.steps.length === 0 && !(s.else ?? []).length) out.push("A \"you may\" step needs at least one step.");
-        labels(s.steps);
-        labels(s.else ?? []);
-      }
-    }
-  };
-  labels(a.steps);
+  for (const s of allSteps(a.steps)) {
+    if (s.do === "chooseOne" && s.options.some((o) => !o.label.trim())) out.push('Every "choose one" option needs a label.');
+    if (s.do === "may" && s.steps.length === 0 && !(s.else ?? []).length) out.push('A "you may" step needs at least one step.');
+    if (s.do === "randomTable" && s.rows.some((r) => !r.label.trim())) out.push("Every row of a random table needs a name.");
+    if (s.do === "repeat" && s.steps.length === 0) out.push('A "repeat" step needs at least one step.');
+    if (s.do === "later" && s.steps.length === 0) out.push('A "do something later" step needs at least one step.');
+    if ((s.do === "rollDice" || s.do === "remember") && !s.key) out.push(s.do === "remember" ? "What a card remembers needs a name." : "A dice roll needs a result name.");
+  }
   return out;
 }
 
@@ -816,15 +840,19 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
     return key;
   };
   const newKey = (prefix: string) => {
-    const used = new Set([...(latest.current.targets ?? []).map((t) => t.key), ...decisionKeys(latest.current.steps)]);
+    const used = new Set([...(latest.current.targets ?? []).map((t) => t.key), ...decisionKeys(latest.current.steps), ...resultKeys(latest.current.steps)]);
     let n = 1;
     while (used.has(`${prefix}${n}`)) n++;
     return `${prefix}${n}`;
   };
-  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
+  // This ability's own names, and what the card's other abilities remember.
+  const outer = useAbilityNames();
+  const names = { results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
+  const scope: StepScope = { memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (
+    <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-form">
       <label>
         Name (optional)
@@ -945,6 +973,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
         </ul>
       )}
     </div>
+    </AbilityNamesContext.Provider>
   );
 }
 
@@ -955,7 +984,9 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
   const [open, setOpen] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const ctx: DescribeContext = useMemo(() => ({ snap, library: lib.effects, params: keywordParams, cardNames: Object.fromEntries(cards.map((c) => [c.value, c.label])) }), [snap, lib.effects, keywordParams, cards]);
+  const names = useMemo(() => ({ results: [], memory: memoryKeys(value) }), [value]);
   return (
+    <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-list" role="group" aria-label={label}>
       {lib.error && <p className="notice notice-warning small">Effects could not be loaded: {lib.error}</p>}
       {value.length === 0 && <p className="muted small">No abilities yet.</p>}
@@ -1010,6 +1041,7 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
         />
       )}
     </div>
+    </AbilityNamesContext.Provider>
   );
 }
 

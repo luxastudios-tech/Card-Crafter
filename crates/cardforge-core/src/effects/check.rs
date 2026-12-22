@@ -5,6 +5,7 @@
 //! that exist is checked by `setup::refs`, using [`ability_refs`].
 
 use super::catalog::{builtin, ParamKind, Targets};
+use crate::engine::{MAX_DICE, MAX_SIDES};
 use crate::extensions::manifest::valid_effect_id;
 use crate::setup::model::*;
 use crate::setup::refs::Target;
@@ -169,6 +170,7 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
                 keys: &earlier,
                 home,
                 ongoing,
+                results: &[],
             };
             let mut nodes = 0;
             validate_condition(c, &Ctx::Filter(&scope), 1, &mut nodes)
@@ -176,14 +178,21 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         }
     }
 
+    let results = result_keys(&a.steps);
     let scope = Scope {
         keys: &keys,
         home,
         ongoing,
+        results: &results,
     };
     if let Some(c) = &a.condition {
         let mut nodes = 0;
-        validate_condition(c, &Ctx::Ability(&scope, false), 1, &mut nodes)?;
+        // Checked before any step has made a number.
+        let before = Scope {
+            results: &[],
+            ..scope
+        };
+        validate_condition(c, &Ctx::Ability(&before, false), 1, &mut nodes)?;
     }
     if a.steps.is_empty() {
         return Err("an ability needs at least one step".into());
@@ -215,6 +224,7 @@ struct Place {
 }
 
 const MAX_OPTIONS: usize = 6;
+const MAX_ROWS: usize = 20;
 const MAX_LABEL: usize = 60;
 
 fn decision(
@@ -300,6 +310,7 @@ fn trigger(t: &Trigger) -> Result<(), String> {
                 return Err("a trigger's tag needs 1 to 40 characters".into());
             }
         }
+        memory_test(&s.memory)?;
     }
     Ok(())
 }
@@ -328,18 +339,38 @@ fn filter(f: &CardFilter) -> Result<(), String> {
             return Err(format!("\"{}\" is not a field key", ft.field));
         }
     }
-    Ok(())
+    memory_test(&f.memory)
+}
+
+/// A name a card remembers something under.
+fn memory_key(key: &str) -> Result<(), String> {
+    if is_slug(key) {
+        Ok(())
+    } else {
+        Err(format!(
+            "\"{key}\" is not a name for something remembered (use a-z, 0-9 and _)"
+        ))
+    }
+}
+
+fn memory_test(m: &Option<MemoryTest>) -> Result<(), String> {
+    m.as_ref().map_or(Ok(()), |m| memory_key(&m.key))
 }
 
 struct Scope<'a> {
     keys: &'a HashSet<&'a str>,
     home: AbilityHome<'a>,
     ongoing: bool,
+    /// Names of the numbers the ability's steps make.
+    results: &'a [String],
 }
 
 impl Scope<'_> {
     fn subject_ok(&self, s: &str, in_each: bool) -> bool {
-        matches!(s, REF_THIS | REF_TRIGGER) || (s == REF_EACH && in_each) || self.keys.contains(s)
+        matches!(s, REF_THIS | REF_TRIGGER)
+            || (s == REF_EACH && in_each)
+            || self.keys.contains(s)
+            || remembered_ref(s)
     }
 }
 
@@ -530,6 +561,30 @@ fn validate_condition(
                 return Err("the zone for materials is not a zone key".into());
             }
         }
+        Condition::Result { key, .. } => match ctx {
+            Ctx::Ability(scope, _) if scope.results.contains(key) => {}
+            Ctx::Ability(..) => {
+                return Err(format!(
+                    "no step of this ability makes a result called \"{key}\""
+                ))
+            }
+            _ => return Err("a result can only be checked by an ability's steps".into()),
+        },
+        Condition::Remembers { key, .. } => {
+            memory_key(key)?;
+            if !matches!(ctx, Ctx::Ability(..) | Ctx::Filter(..)) {
+                return Err("only an ability's card can remember something".into());
+            }
+        }
+        Condition::MatchesMemory {
+            subject: s, key, ..
+        } => {
+            subject(s)?;
+            memory_key(key)?;
+            if !matches!(ctx, Ctx::Ability(..) | Ctx::Filter(..)) {
+                return Err("only an ability's card can remember something".into());
+            }
+        }
         Condition::Custom {
             description,
             effect_id,
@@ -603,6 +658,7 @@ fn steps(
                         target.as_str(),
                         REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT
                     )
+                    && !remembered_ref(target)
                 {
                     return Err(format!(
                         "\"for each\" names \"{target}\", which is not a target group"
@@ -677,9 +733,217 @@ fn steps(
                     steps(&o.steps, scope, place, depth + 1, count, seen)?;
                 }
             }
+            Step::RollDice {
+                key,
+                count: dice,
+                sides,
+                plus,
+                ..
+            } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot roll dice".into());
+                }
+                result_name(key)?;
+                step_number("the number of dice", dice, 1..=MAX_DICE, scope, in_each)?;
+                step_number(
+                    "the sides of the dice",
+                    sides,
+                    2..=MAX_SIDES,
+                    scope,
+                    in_each,
+                )?;
+                if let Some(p) = plus {
+                    step_number("what is added", p, -1_000..=1_000, scope, in_each)?;
+                }
+            }
+            Step::RandomTable { key, rows } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot draw from a table".into());
+                }
+                if !key.is_empty() {
+                    result_name(key)?;
+                }
+                if rows.is_empty() || rows.len() > MAX_ROWS {
+                    return Err(format!("a random table needs 1 to {MAX_ROWS} rows"));
+                }
+                for r in rows {
+                    let label = r.label.trim();
+                    if label.is_empty() || label.chars().count() > MAX_LABEL {
+                        return Err(format!(
+                            "each row of a random table needs a name of 1 to {MAX_LABEL} characters"
+                        ));
+                    }
+                    if !(1..=1_000).contains(&r.weight) {
+                        return Err(format!("\"{label}\": the chance must be from 1 to 1000"));
+                    }
+                    steps(&r.steps, scope, nested, depth + 1, count, seen)?;
+                }
+            }
+            Step::Repeat {
+                key,
+                times,
+                until,
+                ask,
+                max,
+                steps: inner,
+                ..
+            } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot repeat steps".into());
+                }
+                if !key.is_empty() {
+                    result_name(key)?;
+                }
+                if times.is_none() && until.is_none() && !ask {
+                    return Err(
+                        "\"repeat\" needs a number of times, a condition to stop, or to ask".into(),
+                    );
+                }
+                if let Some(t) = times {
+                    step_number(
+                        "how often to repeat",
+                        t,
+                        1..=MAX_REPEATS as i64,
+                        scope,
+                        in_each,
+                    )?;
+                }
+                if !(1..=MAX_REPEATS).contains(max) {
+                    return Err(format!(
+                        "the most times to repeat must be from 1 to {MAX_REPEATS}"
+                    ));
+                }
+                if let Some(c) = until {
+                    let mut nodes = 0;
+                    validate_condition(c, &Ctx::Ability(scope, in_each), 1, &mut nodes)?;
+                }
+                if inner.is_empty() {
+                    return Err("\"repeat\" needs at least one step".into());
+                }
+                steps(inner, scope, nested, depth + 1, count, seen)?;
+            }
+            Step::Later { when, steps: inner } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot do something later".into());
+                }
+                later_moment(when)?;
+                if inner.is_empty() {
+                    return Err("\"later\" needs at least one step".into());
+                }
+                // They run as an ability of their own, so what they ask is
+                // answered before that goes on the stack.
+                let later = Place {
+                    in_each,
+                    decide: true,
+                };
+                steps(inner, scope, later, depth + 1, count, seen)?;
+            }
+            Step::Remember { key, what } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot remember things".into());
+                }
+                memory_key(key)?;
+                remember_what(what, scope, in_each).map_err(|e| format!("\"remember\": {e}"))?;
+            }
         }
     }
     Ok(())
+}
+
+/// A step target naming what the ability's card remembers.
+fn remembered_ref(s: &str) -> bool {
+    s.strip_prefix(MEMORY_TARGET).is_some_and(is_slug)
+}
+
+/// A number setting of a step that is not an effect.
+fn step_number(
+    what: &str,
+    v: &Value,
+    range: std::ops::RangeInclusive<i64>,
+    scope: &Scope<'_>,
+    in_each: bool,
+) -> Result<(), String> {
+    param_value(ParamKind::Integer, v, &[], None, scope, in_each)
+        .map_err(|e| format!("{what}: {e}"))?;
+    match v.as_i64() {
+        Some(n) if !range.contains(&n) => Err(format!(
+            "{what} must be from {} to {}",
+            range.start(),
+            range.end()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The name of a number a step makes. Two steps may share one: the later
+/// one replaces the number.
+fn result_name(key: &str) -> Result<(), String> {
+    if is_slug(key) {
+        Ok(())
+    } else {
+        Err(format!("a result name \"{key}\" must use a-z, 0-9 and _"))
+    }
+}
+
+fn later_moment(when: &LaterMoment) -> Result<(), String> {
+    match (when.event, &when.phase) {
+        (LaterEvent::PhaseStarts, Some(p)) if is_slug(p) => {}
+        (LaterEvent::PhaseStarts, _) => return Err("\"later\" needs a phase".into()),
+        (_, Some(_)) => return Err("only \"when a phase starts\" names a phase".into()),
+        _ => {}
+    }
+    if when.skip > 20 {
+        return Err("\"later\" can wait for at most 20 turns".into());
+    }
+    if !(1..=20).contains(&when.times) {
+        return Err("\"later\" can happen 1 to 20 times".into());
+    }
+    Ok(())
+}
+
+fn remember_what(what: &RememberWhat, scope: &Scope<'_>, in_each: bool) -> Result<(), String> {
+    let picked = |options: &[String], chooser: Chooser, word: &str| -> Result<(), String> {
+        if chooser == Chooser::All {
+            return Err("what a card remembers is picked by a player or at random".into());
+        }
+        if options.len() > 50 {
+            return Err(format!("at most 50 {word}s to choose from"));
+        }
+        options.iter().try_for_each(|o| need_uuid(o, word))
+    };
+    match what {
+        RememberWhat::Targets { of } => {
+            let ok = scope.subject_ok(of, in_each)
+                || matches!(
+                    of.as_str(),
+                    REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER
+                );
+            if ok {
+                Ok(())
+            } else {
+                Err(format!("\"{of}\" does not name a card or player here"))
+            }
+        }
+        RememberWhat::Element { options, chooser } => picked(options, *chooser, "element"),
+        RememberWhat::CardType { options, chooser } => picked(options, *chooser, "card type"),
+        RememberWhat::Number { min, max, chooser } => {
+            picked(&[], *chooser, "number")?;
+            if min > max || max.saturating_sub(*min) >= crate::engine::MAX_NUMBER_OPTIONS {
+                return Err(format!(
+                    "the numbers to choose from need a smallest and a largest, at most {} apart",
+                    crate::engine::MAX_NUMBER_OPTIONS - 1
+                ));
+            }
+            if min.abs() > 1_000_000 {
+                return Err("the numbers to choose from are too large".into());
+            }
+            Ok(())
+        }
+        RememberWhat::Value { value } => {
+            param_value(ParamKind::Integer, value, &[], None, scope, in_each)
+        }
+        RememberWhat::Nothing => Ok(()),
+    }
 }
 
 fn effect_step(
@@ -715,7 +979,8 @@ fn effect_step(
                 t,
                 REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER
             )
-            || (t == REF_EACH && in_each);
+            || (t == REF_EACH && in_each)
+            || remembered_ref(t);
         if !known {
             return Err(format!("{}: \"{t}\" is not a target group", info.name));
         }
@@ -838,6 +1103,31 @@ fn param_value(
             } else {
                 Err("\"$excess\" must be true".into())
             };
+        }
+        if let Some(key) = o.get(RESULT_REF) {
+            if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
+                return Err("only numbers can be a result".into());
+            }
+            let key = key.as_str().unwrap_or_default();
+            return if scope.results.iter().any(|r| r == key) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "no step of this ability makes a result called \"{key}\""
+                ))
+            };
+        }
+        if let Some(key) = o.get(MEMORY_REF) {
+            if !matches!(
+                kind,
+                ParamKind::Integer | ParamKind::Text | ParamKind::Element | ParamKind::CardType
+            ) {
+                return Err(
+                    "only numbers, elements and card types can come from what a card remembers"
+                        .into(),
+                );
+            }
+            return memory_key(key.as_str().unwrap_or_default());
         }
         if let Some(of) = o.get(crate::setup::ability::X_REF) {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
@@ -1023,6 +1313,9 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
         | Condition::Counters { .. }
         | Condition::CardState { .. }
         | Condition::TurnOf { .. }
+        | Condition::Result { .. }
+        | Condition::Remembers { .. }
+        | Condition::MatchesMemory { .. }
         | Condition::ElementRelation { .. }
         | Condition::Custom { .. } => {}
     }
@@ -1120,14 +1413,14 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
 
 fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
     for s in list {
+        // Counted amounts name zones, types, elements and keywords.
+        for v in s.values() {
+            if let Some(f) = crate::setup::ability::count_filter(v) {
+                filter_refs(&f, "counted amount", out);
+            }
+        }
         match s {
             Step::Effect { effect, params, .. } => {
-                // Counted amounts name zones, types, elements and keywords.
-                for v in params.values() {
-                    if let Some(f) = crate::setup::ability::count_filter(v) {
-                        filter_refs(&f, "counted amount", out);
-                    }
-                }
                 let Some(info) = builtin(effect) else {
                     continue;
                 };
@@ -1159,22 +1452,12 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                     push(out, &detail, target);
                 }
             }
-            Step::If {
-                condition,
-                then,
-                otherwise,
-            } => {
-                condition_refs(condition, out);
-                step_refs(then, out);
-                step_refs(otherwise, out);
-            }
-            Step::ForEach { steps, .. } => step_refs(steps, out),
-            Step::May {
-                cost,
-                steps,
-                otherwise,
+            Step::If { condition, .. }
+            | Step::Repeat {
+                until: Some(condition),
                 ..
-            } => {
+            } => condition_refs(condition, out),
+            Step::May { cost, .. } => {
                 for r in cost.resources.keys() {
                     push(
                         out,
@@ -1189,16 +1472,26 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                         Target::Item(SetupKind::Element, e.clone()),
                     );
                 }
-                step_refs(steps, out);
-                step_refs(otherwise, out);
             }
-            Step::ChooseOne { options, .. } => {
-                options.iter().for_each(|o| step_refs(&o.steps, out))
+            Step::Later { when, .. } => {
+                if let Some(p) = &when.phase {
+                    push(out, "later phase", Target::Phase(p.clone()));
+                }
             }
-            Step::CoinFlip { heads, tails } => {
-                step_refs(heads, out);
-                step_refs(tails, out);
+            Step::Remember { what, .. } => {
+                let (kind, ids) = match what {
+                    RememberWhat::Element { options, .. } => (SetupKind::Element, options),
+                    RememberWhat::CardType { options, .. } => (SetupKind::CardType, options),
+                    _ => continue,
+                };
+                for id in ids {
+                    push(out, "choice to remember", Target::Item(kind, id.clone()));
+                }
             }
+            _ => {}
+        }
+        for l in s.inner() {
+            step_refs(l, out);
         }
     }
 }

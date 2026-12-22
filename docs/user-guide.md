@@ -482,7 +482,7 @@ Every ability is built from four blocks:
 | **When** | What sets it off? | When played; when it enters or leaves a zone; when drawn; when destroyed; at the start or end of a turn; at the start of a phase; when a value or resource changes; when turned face up; **activated** (the player uses it, with a cost, optionally once per turn); **ongoing** (always applies while the card is in a zone) |
 | **If** | Is there a condition? | The opponent controls a Unit; this card has Swift; it is your Main phase; Fire is strong against that card |
 | **Choose** | Who or what does it affect? | One enemy Unit; up to two of your cards; all Units in play; the opponent; picked at random |
-| **Do** | What happens? | Deal damage, draw, move, give a keyword; "if… otherwise…"; "for each…"; flip a coin; "you may…"; "choose one…" |
+| **Do** | What happens? | Deal damage, draw, move, give a keyword; "if… otherwise…"; "for each…"; flip a coin; roll dice; draw from a random table; repeat; do something later; remember something; "you may…"; "choose one…" |
 
 Under the editor, a **plain-language preview** reads the ability back as a sentence, for example *"When this card is played, if your opponent controls a Unit: deal 3 damage to one enemy Unit."* **Use the preview as text** copies it into the card's rules text, which you can then reword.
 
@@ -506,6 +506,37 @@ To make "Rally N: when this card is played, your other Units get +N Attack this 
 1. In **Game setup > Keywords**, create Rally and add a value called `amount` (number, default 1).
 2. In its behavior, add an ability: **When** this card is played; **Choose** all your Units in play, not this card; **Do** Modify a value, field `attack`, amount *the keyword's value* `amount`, until end of turn.
 3. On any card, write `{Rally 2}` in its text or add Rally to its keywords field with the value 2.
+
+### Dice and random tables
+
+**Roll dice** and **Draw from a random table** are steps in the **Do** block. A roll has a result name, such as `roll1`. Later steps can use it: set a number's **From** to *A result*, or add an "If…" step with the condition *A result*. Example, "Roll a die; on 5 or more, draw 2 cards":
+
+1. **Do**: Roll dice, 1 die, 6 sides.
+2. Add a step: If…, condition *A result*, at least 5, then Draw cards, 2.
+
+A random table has rows with a name, a chance and their own steps. The editor shows each row's chance as a percentage. Both are written in the match log.
+
+### Repeating steps
+
+**Repeat steps** does its steps a number of times, until something is true, or as long as the player wants to. **At most** stops the last two, so an ability can never run forever.
+
+### Doing something later
+
+**Do something later** waits for the start or end of a turn or the start of a phase, then does its steps. To make "Remove a Unit from play; at the start of your next turn, return it":
+
+1. **Choose** one Unit.
+2. **Do**: Move cards to your removed zone, then Do something later, at the start of a turn, your turn, with a Move cards step on the same target.
+
+In a match, **Waiting to happen** above the log lists what is coming.
+
+### Remembering a choice
+
+**Remember something** lets a card keep a card, player, element, card type or number under a name you pick. The card's other abilities can then use it. Example, "When played, choose an element. When you play a Unit of that element, draw a card":
+
+1. First ability, **When** played: Remember something, *An element someone chooses*, remembered as `color`.
+2. Second ability, **When** a card is played, one of yours: set **Matches what this card remembers** to *color*. **Do**: Draw cards.
+
+These choices only appear once one of the card's abilities remembers something. Selecting the card in a match shows what it remembers. It is forgotten when the card comes into play again.
 
 ### Built-in effects
 

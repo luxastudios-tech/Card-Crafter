@@ -20,6 +20,7 @@ import {
   type ParamScope,
 } from "../effects/controls";
 import { useEffectLibrary } from "../effects/library";
+import { nameOptions, useAbilityNames } from "../effects/names";
 
 type CondType = Condition["type"];
 
@@ -43,6 +44,9 @@ const TYPE_LABELS: Record<CondType, string> = {
   elementRelation: "Element interaction",
   placeOn: "Place on a card (evolution)",
   materials: "Give up cards as materials",
+  result: "A result (dice, table, repeat)",
+  remembers: "This card remembers something",
+  matchesMemory: "A card matches what this card remembers",
   custom: "Custom (described, optionally checked by an effect)",
 };
 
@@ -96,6 +100,12 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, filter: { zone } };
     case "materials":
       return { type, filter: { zone }, count: 2 };
+    case "result":
+      return { type, key: "", comparison: "atLeast", value: 4 };
+    case "remembers":
+      return { type, key: "" };
+    case "matchesMemory":
+      return { type, key: "" };
     case "custom":
       return { type, description: "", effectId: null };
   }
@@ -133,6 +143,7 @@ export function ConditionEditor({
   subjects?: Option[];
 }) {
   const lib = useEffectLibrary();
+  const names = useAbilityNames();
   const child = (c: Condition, set: (n: Condition) => void, remove?: () => void, key?: number) => (
     <ConditionEditor key={key} value={c} snap={snap} disabled={disabled} depth={depth + 1} mode={mode} subjects={subjects} onChange={set} onRemove={remove} />
   );
@@ -299,6 +310,43 @@ export function ConditionEditor({
         </div>
       );
       break;
+    case "result":
+      body = (
+        <div className="row wrap">
+          <Pick label="Result" value={value.key} options={nameOptions(names.results)} disabled={disabled} onChange={(key) => onChange({ ...value, key })} />
+          <Pick label="Compare" value={value.comparison} options={COMPARISON_OPTIONS} disabled={disabled} onChange={(c) => onChange({ ...value, comparison: c as Comparison })} />
+          <NumberInput label="Than" value={value.value} disabled={disabled} onChange={(n) => onChange({ ...value, value: n ?? 0 })} />
+        </div>
+      );
+      break;
+    case "remembers":
+      body = (
+        <div className="row wrap">
+          <Pick label="Remembered as" value={value.key} options={nameOptions(names.memory)} disabled={disabled} onChange={(key) => onChange({ ...value, key })} />
+          <Pick
+            label="Is"
+            value={value.value === undefined ? "" : (value.comparison ?? "atLeast")}
+            empty="Anything"
+            options={COMPARISON_OPTIONS.map((o) => ({ ...o, label: `A number: ${o.label.toLowerCase()}` }))}
+            disabled={disabled}
+            onChange={(c) => onChange(c ? { type: "remembers", key: value.key, comparison: c as Comparison, value: value.value ?? 1 } : { type: "remembers", key: value.key })}
+          />
+          {value.value !== undefined && <NumberInput label="Than" value={value.value} disabled={disabled} onChange={(n) => onChange({ ...value, value: n ?? 0 })} />}
+        </div>
+      );
+      break;
+    case "matchesMemory":
+      body = (
+        <div className="row wrap">
+          {subjectSelect(value.subject, (subject) => onChange({ ...value, subject }))}
+          <Pick label="Matches what is remembered as" value={value.key} options={nameOptions(names.memory)} disabled={disabled} onChange={(key) => onChange({ ...value, key })} />
+          <label className="check" title="For a remembered card: every copy of it matches, not only that one">
+            <input type="checkbox" checked={!!value.sameName} disabled={disabled} onChange={(e) => onChange({ ...value, sameName: e.target.checked || undefined })} />
+            Any copy of the remembered card
+          </label>
+        </div>
+      );
+      break;
     case "phaseIs":
       body = <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />;
       break;
@@ -391,7 +439,15 @@ export function ConditionEditor({
     }
   }
 
-  const offered = MODE_TYPES[mode];
+  // Results and memories are offered once the ability has some.
+  const extra: CondType[] = mode === "ability" ? [...(names.results.length ? (["result"] as const) : []), ...(names.memory.length ? (["remembers", "matchesMemory"] as const) : [])] : [];
+  const offered = [...MODE_TYPES[mode], ...extra];
+  const startCondition = (t: CondType): Condition => {
+    const c = withSubject(defaultCondition(t, snap), subjects);
+    if (c.type === "result") return { ...c, key: names.results[0] ?? "" };
+    if (c.type === "remembers" || c.type === "matchesMemory") return { ...c, key: names.memory[0] ?? "" };
+    return c;
+  };
   const known = offered.includes(value.type);
 
   return (
@@ -399,7 +455,7 @@ export function ConditionEditor({
       <div className="row wrap">
         <label>
           Condition
-          <select value={value.type} disabled={disabled} onChange={(e) => onChange(withSubject(defaultCondition(e.target.value as CondType, snap), subjects))}>
+          <select value={value.type} disabled={disabled} onChange={(e) => onChange(startCondition(e.target.value as CondType))}>
             {!known && <option value={value.type}>{TYPE_LABELS[value.type] ?? value.type} (not used here)</option>}
             {offered.map((t) => (
               <option key={t} value={t}>

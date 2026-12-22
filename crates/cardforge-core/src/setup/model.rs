@@ -581,6 +581,32 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         to: String,
     },
+    /// A number made earlier in the same ability (dice, a table, "repeat").
+    Result {
+        key: String,
+        #[serde(default)]
+        comparison: Comparison,
+        value: i64,
+    },
+    /// The ability's card remembers something under this name; with a
+    /// value, a number that compares with it.
+    Remembers {
+        key: String,
+        #[serde(default)]
+        comparison: Comparison,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<i64>,
+    },
+    /// A card matches what the ability's card remembers under this name:
+    /// it is that card, is that player's, or has that element or type.
+    #[serde(rename_all = "camelCase")]
+    MatchesMemory {
+        #[serde(default = "this_ref")]
+        subject: String,
+        key: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        same_name: bool,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.

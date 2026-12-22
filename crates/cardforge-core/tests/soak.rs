@@ -123,6 +123,12 @@ impl World {
         if !earlier.is_empty() && r.chance(30) {
             f.insert("exclude".into(), json!([r.pick(earlier)]));
         }
+        if r.chance(8) {
+            f.insert(
+                "memory".into(),
+                json!({"key": "note", "sameName": r.chance(50)}),
+            );
+        }
         if depth == 0 && r.chance(10) {
             f.insert("condition".into(), self.condition(r, "candidate", 1));
         }
@@ -131,7 +137,7 @@ impl World {
 
     fn condition(&self, r: &mut R, subject: &str, depth: usize) -> Value {
         let cmp = *r.pick(&["atLeast", "atMost", "exactly"]);
-        match r.below(if depth > 1 { 9 } else { 12 }) {
+        match r.below(if depth > 1 { 11 } else { 14 }) {
             0 => {
                 json!({"type": "resourceAtLeast", "resourceId": r.pick(&self.resources), "amount": r.below(6)})
             }
@@ -153,7 +159,9 @@ impl World {
             8 => {
                 json!({"type": "cardState", "subject": subject, "state": "tapped", "value": r.chance(50)})
             }
-            9 => json!({"type": "not", "condition": self.condition(r, subject, depth + 1)}),
+            9 => json!({"type": "remembers", "key": "note"}),
+            10 => json!({"type": "matchesMemory", "subject": subject, "key": "note"}),
+            11 => json!({"type": "not", "condition": self.condition(r, subject, depth + 1)}),
             _ => json!({"type": *r.pick(&["all", "any"]), "conditions": [
                 self.condition(r, subject, depth + 1), self.condition(r, subject, depth + 1)]}),
         }
@@ -201,6 +209,8 @@ impl World {
             2 => json!({"$excess": true}),
             3 => json!({"$damage": true}),
             4 => json!({"$counters": "mark", "of": r.pick(refs)}),
+            5 => json!({"$memory": "note"}),
+            6 => json!({"$result": *r.pick(&["roll", "row", "time"])}),
             _ => json!(r.below(5)),
         }
     }
@@ -291,7 +301,41 @@ impl World {
                 }
                 *n += 1;
                 let key = format!("k{n}");
-                match r.below(if ongoing { 2 } else { 5 }) {
+                let again = |r: &mut R, n: &mut usize| {
+                    self.steps(r, ongoing, cards, players, depth + 1, n)
+                };
+                match r.below(if ongoing { 2 } else { 10 }) {
+                    5 => json!({"do": "rollDice", "key": "roll", "count": at_least_one(self.number(r, cards)),
+                        "sides": 2 + r.below(19), "plus": r.below(3),
+                        "keep": *r.pick(&["all", "highest", "lowest"])}),
+                    6 => json!({"do": "randomTable", "key": "row", "rows": [
+                        {"label": "One", "weight": 1 + r.below(5), "steps": again(r, n)},
+                        {"label": "Two", "steps": again(r, n)}]}),
+                    7 => {
+                        let mut s = json!({"do": "repeat", "key": "time", "max": 1 + r.below(6), "steps": again(r, n)});
+                        match r.below(3) {
+                            0 => s["times"] = at_least_one(self.number(r, cards)),
+                            1 => s["until"] = self.condition(r, "this", 0),
+                            _ => s["ask"] = json!(true),
+                        }
+                        s
+                    }
+                    8 => {
+                        let event = *r.pick(&["turnStarts", "turnEnds", "phaseStarts"]);
+                        let mut when = json!({"event": event, "whose": self.owner(r),
+                            "skip": r.below(2), "times": 1 + r.below(2)});
+                        if event == "phaseStarts" {
+                            when["phase"] = json!(r.pick(&self.phases));
+                        }
+                        json!({"do": "later", "when": when, "steps": again(r, n)})
+                    }
+                    9 => json!({"do": "remember", "key": "note", "what": match r.below(5) {
+                        0 => json!({"kind": "element"}),
+                        1 => json!({"kind": "cardType", "chooser": "opponent"}),
+                        2 => json!({"kind": "number", "min": 0, "max": 4}),
+                        3 => json!({"kind": "targets", "of": r.pick(cards)}),
+                        _ => json!({"kind": "value", "value": self.number(r, cards)}),
+                    }}),
                     0 => json!({"do": "if", "condition": self.condition(r, "this", 0),
                         "then": self.steps(r, ongoing, cards, players, depth + 1, n),
                         "else": self.steps(r, ongoing, cards, players, depth + 1, n)}),
@@ -329,6 +373,7 @@ impl World {
         );
         if !ongoing {
             cards.push("trigger".into());
+            cards.push("memory:note".into());
         }
         let mut targets = vec![];
         let mut keys: Vec<String> = vec![];
@@ -371,6 +416,9 @@ impl World {
         if r.chance(15) {
             a["condition"] = self.condition(r, "this", 0);
         }
+        let mut made = vec![];
+        results_made(&a["steps"], &mut made);
+        only_results(&mut a, &made);
         a
     }
 
@@ -753,6 +801,53 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         return Err("the replay ended differently".into());
     }
     Ok(done)
+}
+
+fn at_least_one(v: Value) -> Value {
+    if v == json!(0) {
+        json!(1)
+    } else {
+        v
+    }
+}
+
+/// The names of the numbers these steps make.
+fn results_made(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Array(list) => list.iter().for_each(|x| results_made(x, out)),
+        Value::Object(o) => {
+            let makes = matches!(
+                o.get("do").and_then(Value::as_str),
+                Some("rollDice" | "randomTable" | "repeat")
+            );
+            if let (true, Some(key)) = (makes, o.get("key").and_then(Value::as_str)) {
+                out.push(key.into());
+            }
+            o.values().for_each(|x| results_made(x, out));
+        }
+        _ => {}
+    }
+}
+
+/// Swap uses of numbers no step makes for plain ones, so the ability is valid.
+fn only_results(v: &mut Value, made: &[String]) {
+    let known = |k: Option<&Value>| {
+        k.and_then(Value::as_str)
+            .is_some_and(|k| made.iter().any(|m| m == k))
+    };
+    match v {
+        Value::Array(list) => list.iter_mut().for_each(|x| only_results(x, made)),
+        Value::Object(o) => {
+            if o.contains_key("$result") && !known(o.get("$result")) {
+                *v = json!(2);
+            } else if o.get("type") == Some(&json!("result")) && !known(o.get("key")) {
+                *v = json!({"type": "turnOf", "owner": "self"});
+            } else {
+                o.values_mut().for_each(|x| only_results(x, made));
+            }
+        }
+        _ => {}
+    }
 }
 
 fn env(name: &str, or: u64) -> u64 {

@@ -4,6 +4,7 @@ import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
 import { ALL_ELEMENTS, ANY_ELEMENT, colorlessName } from "../api/types";
 import { SOURCE_LABELS } from "./library";
+import { MemoryTestPick, nameOptions, useAbilityNames } from "./names";
 
 export interface Option {
   value: string;
@@ -188,6 +189,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
           }}
         />
       </label>
+      <MemoryTestPick value={value.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
       {allowSelf && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
@@ -270,7 +272,7 @@ export function useCardOptions(): Option[] {
 }
 
 /** Where a value comes from: a fixed value, a keyword value, a card's value, counters, X or a count of cards. */
-type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage";
+type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage" | "result" | "memory";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -290,6 +292,8 @@ function modeOf(v: unknown): ValueMode {
     if ("$counters" in v) return "counters";
     if ("$excess" in v) return "excess";
     if ("$damage" in v) return "damage";
+    if ("$result" in v) return "result";
+    if ("$memory" in v) return "memory";
   }
   return "fixed";
 }
@@ -305,6 +309,8 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
   const empty = param.required ? undefined : param.default !== undefined ? "Default" : "None";
   const canRef = param.kind === "integer" || param.kind === "number" || param.kind === "text";
   const mode = modeOf(value);
+  const names = useAbilityNames();
+  const canRemember = param.kind === "integer" || param.kind === "number" || param.kind === "element" || param.kind === "cardType";
   const kwNumber = (scope.keywordParams ?? []).filter((p) => (param.kind === "text" ? true : p.kind === "number"));
 
   let input = null;
@@ -348,6 +354,10 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
         onChange={($x) => onChange({ $x })}
       />
     );
+  } else if (mode === "result") {
+    input = <Pick label={`${label}: result`} value={(value as { $result: string }).$result} options={nameOptions(names.results)} disabled={disabled} onChange={($result) => onChange({ $result })} />;
+  } else if (mode === "memory") {
+    input = <Pick label={`${label}: what this card remembers as`} value={(value as { $memory: string }).$memory} options={nameOptions(names.memory)} disabled={disabled} onChange={($memory) => onChange({ $memory })} />;
   } else if (mode === "damage") {
     input = <span className="small muted">{label}: the damage dealt in the event that set this off (&quot;deals damage&quot; or &quot;is dealt damage&quot;)</span>;
   } else if (mode === "excess") {
@@ -488,6 +498,12 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
   return (
     <span className="param-input row wrap" title={param.description || undefined}>
       {input}
+      {!canRef && canRemember && (names.memory.length > 0 || mode === "memory") && (
+        <label className="check">
+          <input type="checkbox" checked={mode === "memory"} disabled={disabled} onChange={(e) => onChange(e.target.checked ? { $memory: names.memory[0] ?? "" } : param.default)} />
+          What this card remembers
+        </label>
+      )}
       {canRef && (kwNumber.length > 0 || scope.cardRefs.length > 0) && (
         <label>
           From
@@ -504,6 +520,8 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
               else if (m === "counters") onChange({ $counters: "counter", of: "this" });
               else if (m === "excess") onChange({ $excess: true });
               else if (m === "damage") onChange({ $damage: true });
+              else if (m === "result") onChange({ $result: names.results[0] ?? "" });
+              else if (m === "memory") onChange({ $memory: names.memory[0] ?? "" });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
@@ -515,6 +533,8 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
             {param.kind !== "text" && <option value="counters">Counters on a card</option>}
             {param.kind !== "text" && <option value="excess">The excess damage</option>}
             {param.kind !== "text" && <option value="damage">The damage dealt (what set this off)</option>}
+            {(names.results.length > 0 || mode === "result") && <option value="result">A result (dice, table, repeat)</option>}
+            {param.kind !== "text" && (names.memory.length > 0 || mode === "memory") && <option value="memory">What this card remembers</option>}
           </select>
         </label>
       )}

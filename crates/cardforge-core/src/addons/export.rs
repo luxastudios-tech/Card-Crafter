@@ -530,9 +530,8 @@ fn build(
         ));
     }
     if d.id.starts_with("cardforge.") {
-        plan.errors.push(
-            "ids starting with \"cardforge.\" are reserved for Homebrew's own addons".into(),
-        );
+        plan.errors
+            .push("ids starting with \"cardforge.\" are reserved for Homebrew's own addons".into());
     }
     let namespace = d.id.split('.').next().unwrap_or_default().to_string();
 

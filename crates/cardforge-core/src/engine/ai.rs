@@ -635,7 +635,14 @@ impl AiProfile {
             let mut found = false;
             let mut look = |a: &crate::setup::ability::Ability| {
                 if let Ok(v) = serde_json::to_string(a) {
-                    found |= v.contains("\"coinFlip\"") || v.contains("\"random\"");
+                    found |= [
+                        "\"coinFlip\"",
+                        "\"random\"",
+                        "\"rollDice\"",
+                        "\"randomTable\"",
+                    ]
+                    .iter()
+                    .any(|w| v.contains(w));
                 }
                 if let Ok(v) = serde_json::to_value(&a.steps) {
                     let mut effects = vec![];
@@ -821,27 +828,7 @@ fn sweep_of(a: &crate::setup::ability::Ability) -> Option<(String, i64)> {
 /// type's innate abilities (such as attacking) are shared by every card of
 /// the type and valued through its stats instead.
 fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
-    let probe = CardInstance {
-        id: 0,
-        card_id: card_id.to_string(),
-        owner: 0,
-        controller: 0,
-        zone: 0,
-        overrides: BTreeMap::new(),
-        modifiers: vec![],
-        counters: BTreeMap::new(),
-        attached_to: None,
-        used_this_turn: vec![],
-        token: false,
-        tapped: false,
-        face_down: false,
-        x: None,
-        control_base: None,
-        replace_pick: None,
-        left_play: false,
-        from_secondary: false,
-        copied_from: None,
-    };
+    let probe = CardInstance::new(0, card_id.to_string(), 0, 0);
     let mut total = 0.0;
     for h in values::abilities(def, &probe) {
         if matches!(h.origin, AbilityOrigin::CardType { .. }) {
@@ -1075,12 +1062,37 @@ fn effects_worth(
                         _ => 0.5,
                     };
             }
+            let step = m.get("do").and_then(|d| d.as_str());
+            if let (Some("randomTable"), Some(rows)) =
+                (step, m.get("rows").and_then(|r| r.as_array()))
+            {
+                // One row happens: the average, by how likely each is.
+                let weight =
+                    |r: &serde_json::Value| r.get("weight").and_then(|w| w.as_f64()).unwrap_or(1.0);
+                let all: f64 = rows.iter().map(weight).sum();
+                return rows
+                    .iter()
+                    .map(|r| weight(r) * effects_worth(r, params, sides))
+                    .sum::<f64>()
+                    / all.max(1.0);
+            }
             for (k, x) in m {
                 if k != "params" {
                     w += effects_worth(x, params, sides);
                 }
             }
-            w
+            match step {
+                Some("repeat") => {
+                    w * m
+                        .get("times")
+                        .and_then(|t| t.as_f64())
+                        .unwrap_or(2.0)
+                        .clamp(1.0, 5.0)
+                }
+                // A bird in the hand.
+                Some("later") => w * 0.7,
+                _ => w,
+            }
         }
         serde_json::Value::Array(a) => a.iter().map(|x| effects_worth(x, params, sides)).sum(),
         _ => 0.0,

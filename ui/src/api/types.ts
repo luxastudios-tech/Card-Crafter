@@ -468,6 +468,7 @@ export interface SourceFilter {
   keywordId?: string;
   /** A tag in any of the card's tag fields, such as a subtype (case-insensitive). */
   tag?: string;
+  memory?: MemoryTest;
 }
 
 export type Trigger =
@@ -517,6 +518,8 @@ export interface CardFilter {
   top?: number;
   /** Leave out cards chosen for these earlier target groups. */
   exclude?: string[];
+  /** Only cards matching what the ability's card remembers. */
+  memory?: MemoryTest;
 }
 
 export interface TargetSpec {
@@ -546,7 +549,42 @@ export type Step =
       steps: Step[];
       else?: Step[];
     }
-  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] };
+  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] }
+  /** Numbers can be references such as {"$field": "level"}. The total is {"$result": key} in later steps. */
+  | { do: "rollDice"; key: string; count?: unknown; sides?: unknown; plus?: unknown; keep?: "all" | "highest" | "lowest" }
+  | { do: "randomTable"; key?: string; rows: TableRow[] }
+  | { do: "repeat"; key?: string; times?: unknown; until?: Condition; checkFirst?: boolean; ask?: boolean; max?: number; steps: Step[] }
+  | { do: "later"; when: LaterMoment; steps: Step[] }
+  | { do: "remember"; key: string; what: RememberWhat };
+
+export interface TableRow {
+  label: string;
+  weight?: number;
+  steps: Step[];
+}
+
+export interface LaterMoment {
+  event: "turnStarts" | "turnEnds" | "phaseStarts";
+  phase?: string;
+  whose?: Owner;
+  /** Moments to let go by first. */
+  skip?: number;
+  times?: number;
+}
+
+export type RememberWhat =
+  | { kind: "targets"; of: string }
+  | { kind: "element"; options?: string[]; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "cardType"; options?: string[]; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "number"; min: number; max: number; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "value"; value: unknown }
+  | { kind: "nothing" };
+
+/** A test against what the ability's card remembers. */
+export interface MemoryTest {
+  key: string;
+  sameName?: boolean;
+}
 
 export interface AbilityCost {
   resources?: Record<string, number>;
@@ -621,6 +659,11 @@ export type Condition =
   | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
+  /** A number made earlier in the same ability. */
+  | { type: "result"; key: string; comparison: Comparison; value: number }
+  /** The ability's card remembers something under this name (with a value: a number that compares with it). */
+  | { type: "remembers"; key: string; comparison?: Comparison; value?: number }
+  | { type: "matchesMemory"; subject?: string; key: string; sameName?: boolean }
   | { type: "placeOn"; filter: CardFilter }
   /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
   | { type: "materials"; filter: CardFilter; count: number; to?: string }
@@ -1686,6 +1729,8 @@ export interface MatchCardView {
   playFace?: PlayFace;
   /** The card's X, once it was played with one. */
   x?: number;
+  /** What the card remembers, in words. */
+  memory?: { key: string; text: string }[];
 }
 export interface MatchZoneView {
   zone: string;
@@ -1766,6 +1811,8 @@ export interface MatchView {
   terms?: GameTerms;
   /** Before the first turn: the player deciding whether to mulligan. */
   mulligan?: number;
+  /** Steps waiting for a later moment. */
+  later?: { id: number; controller: number; source: number | null; cardId: string | null; ability: string; when: string }[];
 }
 export interface BenchView {
   view: MatchView;

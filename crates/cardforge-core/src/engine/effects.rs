@@ -34,6 +34,9 @@ pub struct Exec {
     /// The id of the ability whose steps run (set for abilities resolving
     /// from the stack; their actions are reported with `EffectApplied`).
     pub ability: Option<String>,
+    /// Which time of each "repeat" around this step it is ("#2"), so every
+    /// time has its own answers to decisions.
+    pub path: String,
 }
 
 /// A "you may" or "choose one" inside "if" or "for each", reached while
@@ -50,11 +53,12 @@ pub(crate) struct Paused {
 
 impl Exec {
     /// A decision's key: inside "for each", one answer per target.
-    fn decision_key(&self, key: &str) -> String {
+    pub(crate) fn decision_key(&self, key: &str) -> String {
+        let key = format!("{key}{}", self.path);
         match &self.each {
             Some(TargetValue::Card { instance }) => format!("{key}@c{instance}"),
             Some(TargetValue::Player { player }) => format!("{key}@p{player}"),
-            None => key.to_string(),
+            None => key,
         }
     }
 }
@@ -93,7 +97,7 @@ impl Runner<'_> {
     }
 
     /// A prompt asked inside "for each" names the target it is about.
-    fn each_prompt(&self, prompt: String, ex: &Exec) -> String {
+    pub(crate) fn each_prompt(&self, prompt: String, ex: &Exec) -> String {
         match &ex.each {
             Some(TargetValue::Card { instance }) => {
                 let name = self
@@ -120,6 +124,9 @@ impl Runner<'_> {
                     params,
                     target,
                 } => {
+                    if !ex.path.is_empty() && !self.spend_repeat() {
+                        return;
+                    }
                     let targets = self.resolve_ref(
                         target.as_deref().unwrap_or_else(|| {
                             catalog::builtin(effect)
@@ -150,26 +157,7 @@ impl Runner<'_> {
                     then,
                     otherwise,
                 } => {
-                    let ok = {
-                        let ctx = Ctx {
-                            controller: ex.controller,
-                            this: ex.source,
-                            trigger: ex.trigger_card,
-                            each: ex.each,
-                            targets: Some(&ex.targets),
-                            onto: None,
-                            candidate: None,
-                            materials: None,
-                        };
-                        let eval = Eval {
-                            def: self.def,
-                            s: &self.s,
-                            ctx,
-                            lua: Some(&self.lua),
-                        };
-                        let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
-                        eval.eval(condition, &mut p, &mut f, &mut n)
-                    };
+                    let ok = self.holds(condition, ex);
                     self.exec_steps(if ok { then } else { otherwise }, ex);
                 }
                 Step::ForEach { target, steps } => {
@@ -183,10 +171,9 @@ impl Runner<'_> {
                 }
                 Step::CoinFlip { heads, tails } => {
                     let won = super::rng::below(&mut self.s.rng, 2) == 0;
-                    self.note(format!(
-                        "Coin flip: {}.",
-                        if won { "heads" } else { "tails" }
-                    ));
+                    let side = if won { "heads" } else { "tails" };
+                    self.note(format!("Coin flip: {side}."));
+                    self.luck.push(side.into());
                     self.exec_steps(if won { heads } else { tails }, ex);
                 }
                 Step::May {
@@ -254,6 +241,17 @@ impl Runner<'_> {
                         self.exec_steps(&o.steps, ex);
                     }
                 }
+                Step::RollDice {
+                    key,
+                    count,
+                    sides,
+                    plus,
+                    keep,
+                } => self.roll_dice(key, [count, sides], plus.as_ref(), *keep, ex),
+                Step::RandomTable { key, rows } => self.random_table(key, rows, ex),
+                Step::Repeat { .. } => self.repeat(step, ex),
+                Step::Later { when, steps } => self.do_later(when, steps, ex),
+                Step::Remember { key, what } => self.remember(key, what, ex),
             }
         }
     }
@@ -281,8 +279,11 @@ impl Runner<'_> {
                 .map(|player| TargetValue::Player { player })
                 .into_iter()
                 .collect(),
-            REF_EACH => ex.each.into_iter().collect(),
-            key => ex.targets.get(key).cloned().unwrap_or_default(),
+            REF_EACH if ex.each.is_some() => ex.each.into_iter().collect(),
+            key => match key.strip_prefix(MEMORY_TARGET) {
+                Some(k) => self.remembered_targets(ex.source, k),
+                None => ex.targets.get(key).cloned().unwrap_or_default(),
+            },
         }
     }
 
@@ -318,6 +319,26 @@ impl Runner<'_> {
                 }
                 Some(o) if o.contains_key(crate::setup::ability::DAMAGE_REF) => {
                     Some(Value::from(ex.trigger_amount.unwrap_or(0)))
+                }
+                Some(o) if o.contains_key(RESULT_REF) => {
+                    let key = o
+                        .get(RESULT_REF)
+                        .and_then(|k| k.as_str())
+                        .unwrap_or_default();
+                    Some(Value::from(self.results.get(key).copied().unwrap_or(0)))
+                }
+                Some(o) if o.contains_key(MEMORY_REF) => {
+                    let key = o
+                        .get(MEMORY_REF)
+                        .and_then(|k| k.as_str())
+                        .unwrap_or_default();
+                    match self.memory_of(ex.source, key) {
+                        Some(Remembered::Number { value }) => Some(Value::from(*value)),
+                        Some(Remembered::Element { id } | Remembered::CardType { id }) => {
+                            Some(Value::from(id.clone()))
+                        }
+                        _ => None,
+                    }
                 }
                 Some(o) if o.contains_key(X_REF) => {
                     let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);
@@ -1040,25 +1061,8 @@ impl Runner<'_> {
                         self.s.instances.insert(
                             id,
                             CardInstance {
-                                id,
-                                card_id: card_id.clone(),
-                                owner: pl,
-                                controller: pl,
-                                zone: z,
-                                overrides: BTreeMap::new(),
-                                modifiers: vec![],
-                                counters: BTreeMap::new(),
-                                attached_to: None,
-                                used_this_turn: vec![],
                                 token: true,
-                                tapped: false,
-                                face_down: false,
-                                x: None,
-                                control_base: None,
-                                replace_pick: None,
-                                left_play: false,
-                                from_secondary: false,
-                                copied_from: None,
+                                ..CardInstance::new(id, card_id.clone(), pl, z)
                             },
                         );
                         self.s.zones[z].cards.push(id);
@@ -1273,6 +1277,7 @@ impl Runner<'_> {
                     controller: ex.controller,
                     responds_to: None,
                     answered: false,
+                    results: BTreeMap::new(),
                     ..e
                 };
                 self.note(format!("{name} was copied."));

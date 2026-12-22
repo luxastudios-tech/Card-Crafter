@@ -9,7 +9,7 @@
 //! on the stack, or the top of the stack resolves. This repeats until
 //! nothing is left, a player has to choose, or the match ends.
 
-use super::conditions::{Ctx, Eval};
+use super::conditions::{matches_memory, Ctx, Eval};
 use super::effects::Exec;
 use super::payment::PayInput;
 use super::types::*;
@@ -23,52 +23,28 @@ type CostPlan = (BTreeMap<String, i64>, Option<super::payment::ElementPlan>);
 
 /// The decision step with this key, anywhere in the steps.
 fn find_decision<'a>(list: &'a [Step], key: &str) -> Option<&'a Step> {
-    for s in list {
-        let inner: Vec<&[Step]> = match s {
-            Step::May { key: k, .. } | Step::ChooseOne { key: k, .. } if k == key => {
-                return Some(s)
-            }
-            Step::May {
-                steps, otherwise, ..
-            } => vec![steps, otherwise],
-            Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
-            Step::If {
-                then, otherwise, ..
-            } => vec![then, otherwise],
-            Step::ForEach { steps, .. } => vec![steps],
-            Step::CoinFlip { heads, tails } => vec![heads, tails],
-            Step::Effect { .. } => vec![],
-        };
-        if let Some(x) = inner.into_iter().find_map(|l| find_decision(l, key)) {
-            return Some(x);
-        }
-    }
-    None
+    list.iter().find_map(|s| match s {
+        Step::May { key: k, .. } | Step::ChooseOne { key: k, .. } if k == key => Some(s),
+        _ => s.inner().into_iter().find_map(|l| find_decision(l, key)),
+    })
 }
 
 /// Whether steps hold a "you may" or "choose one" inside "if", "for each"
 /// or a coin flip: one asked while the ability resolves.
 fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
-    steps.iter().any(|s| match s {
-        Step::Effect { .. } => false,
-        Step::If {
-            then, otherwise, ..
-        } => asks_while_resolving(then, true) || asks_while_resolving(otherwise, true),
-        Step::ForEach { steps, .. } => asks_while_resolving(steps, true),
-        Step::CoinFlip { heads, tails } => {
-            asks_while_resolving(heads, true) || asks_while_resolving(tails, true)
-        }
-        Step::May {
-            steps, otherwise, ..
-        } => {
-            nested || asks_while_resolving(steps, nested) || asks_while_resolving(otherwise, nested)
-        }
-        Step::ChooseOne { options, .. } => {
-            nested
-                || options
-                    .iter()
-                    .any(|o| asks_while_resolving(&o.steps, nested))
-        }
+    steps.iter().any(|s| {
+        let (asks, nested) = match s {
+            Step::May { .. } | Step::ChooseOne { .. } => (nested, nested),
+            Step::Repeat { ask, .. } => (*ask, true),
+            // Steps done later ask when they are done.
+            Step::Later { .. } => return false,
+            Step::Remember { what, .. } => (what.is_picked(), true),
+            _ => (false, true),
+        };
+        asks || s
+            .inner()
+            .into_iter()
+            .any(|l| asks_while_resolving(l, nested))
     })
 }
 
@@ -79,16 +55,16 @@ fn orders_cards(steps: &[Step]) -> bool {
             effect == "cardforge.move"
                 && params.get("order").and_then(|v| v.as_str()) == Some("chooser")
         }
-        Step::If {
-            then, otherwise, ..
-        } => orders_cards(then) || orders_cards(otherwise),
-        Step::ForEach { steps, .. } => orders_cards(steps),
-        Step::CoinFlip { heads, tails } => orders_cards(heads) || orders_cards(tails),
-        Step::May {
-            steps, otherwise, ..
-        } => orders_cards(steps) || orders_cards(otherwise),
-        Step::ChooseOne { options, .. } => options.iter().any(|o| orders_cards(&o.steps)),
+        Step::Later { .. } => false,
+        _ => s.inner().into_iter().any(orders_cards),
     })
+}
+
+/// Whether steps hold some to do later.
+fn schedules(steps: &[Step]) -> bool {
+    steps
+        .iter()
+        .any(|s| matches!(s, Step::Later { .. }) || s.inner().into_iter().any(schedules))
 }
 
 /// What an ongoing ability changes, in the order they are worked out.
@@ -110,22 +86,10 @@ fn ongoing_kind(steps: &[Step]) -> OngoingKind {
                 "cardforge.add-keyword" | "cardforge.remove-keyword" => OngoingKind::Keywords,
                 _ => OngoingKind::Other,
             },
-            Step::If {
-                then, otherwise, ..
-            }
-            | Step::May {
-                steps: then,
-                otherwise,
-                ..
-            }
-            | Step::CoinFlip {
-                heads: then,
-                tails: otherwise,
-            } => ongoing_kind(then).min(ongoing_kind(otherwise)),
-            Step::ForEach { steps, .. } => ongoing_kind(steps),
-            Step::ChooseOne { options, .. } => options
-                .iter()
-                .map(|o| ongoing_kind(&o.steps))
+            _ => s
+                .inner()
+                .into_iter()
+                .map(ongoing_kind)
                 .min()
                 .unwrap_or(OngoingKind::Other),
         })
@@ -268,6 +232,9 @@ impl Runner<'_> {
             && f.tag
                 .as_ref()
                 .is_none_or(|t| values::has_tag(self.def, x, t.trim()))
+            && f.memory
+                .as_ref()
+                .is_none_or(|m| matches_memory(self.def, holder, m, x))
     }
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
@@ -654,6 +621,7 @@ impl Runner<'_> {
                 Event::Damaged { amount, .. } => Some(*amount),
                 _ => None,
             };
+            self.due_later(&event, &mut found);
             for (holder, h, card, player) in self.triggers_for(&event) {
                 let controller = self.s.instances[&holder].controller;
                 if let Some(c) = &h.ability.condition {
@@ -698,6 +666,7 @@ impl Runner<'_> {
                     decisions: BTreeMap::new(),
                     responds_to: None,
                     answered: false,
+                    results: BTreeMap::new(),
                 });
             }
         }
@@ -1478,6 +1447,7 @@ impl Runner<'_> {
             decisions: e.decisions.clone(),
             responds_to: e.responds_to,
             ability: Some(e.ability.id.clone()),
+            path: String::new(),
         };
         let steps = e.ability.steps.clone();
         // A decision inside "if" or "for each" is asked when it is reached:
@@ -1498,15 +1468,23 @@ impl Runner<'_> {
         let before = asks.then(|| (self.s.clone(), self.events.len()));
         self.resolving = asks;
         self.last_excess = 0;
+        self.results = e.results.clone();
+        self.luck.clear();
+        self.repeat_budget = super::steps::REPEAT_BUDGET;
+        self.scheduling = schedules(&steps).then(|| e.clone());
         self.exec_steps(&steps, &ex);
         self.resolving = false;
+        self.scheduling = None;
         if let (Some(p), Some((state, events))) = (self.pause.take(), before) {
             self.s = state;
             self.events.truncate(events);
             let name = self.ability_name(&e);
             e.answered = true;
             self.s.stack.push(e);
-            let prompt = format!("{name}: {}", p.prompt);
+            let mut prompt = format!("{name}: {}", p.prompt);
+            if let Some(so_far) = self.luck_so_far() {
+                prompt = format!("{prompt} (so far: {so_far})");
+            }
             self.s.choice = Some(PendingChoice {
                 player: p.player,
                 prompt: prompt.clone(),
@@ -1706,6 +1684,7 @@ impl Runner<'_> {
             decisions: BTreeMap::new(),
             responds_to: None,
             answered: false,
+            results: BTreeMap::new(),
         };
         for spec in &h.ability.targets {
             if spec.chooser != Chooser::All
@@ -1876,6 +1855,7 @@ impl Runner<'_> {
                 decisions: BTreeMap::new(),
                 responds_to: None,
                 answered: false,
+                results: BTreeMap::new(),
             };
             for spec in &h.ability.targets {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));
@@ -1910,6 +1890,7 @@ impl Runner<'_> {
                 decisions: BTreeMap::new(),
                 responds_to: None,
                 ability: None,
+                path: String::new(),
             };
             self.exec_steps(&h.ability.steps, &ex);
         }
