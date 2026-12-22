@@ -1209,3 +1209,44 @@ fn print_loss_reports() {
         println!("seed {seed}: {:#?}", v.ai_report);
     }
 }
+
+#[test]
+fn the_ai_puts_its_least_useful_card_on_the_bottom_after_a_bottom_mulligan() {
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.setup.mulligan = Some(setup::model::MulliganRules {
+        max: 1,
+        style: setup::model::MulliganStyle::Bottom,
+        ..Default::default()
+    });
+    setup::save_rules(&f.project, &rules).unwrap();
+    let def = f.def();
+    let mut s = demo_setup(4, 0, 1);
+    s.first_player = Some(0);
+    let mut g = Game::new(def.clone(), s.clone()).unwrap();
+    // Player 1 takes their one mulligan, so they keep and owe one card.
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    let c = g
+        .state()
+        .choice
+        .clone()
+        .expect("asked for a card to put back");
+    assert_eq!(c.player, 0);
+    let ai = AiPlayer {
+        time_limit: false,
+        ..AiPlayer::new(&def, 0, AiLevel::Normal, &s.decks)
+    };
+    let mv = ai.choose(&g).unwrap();
+    let Command::Choose { options } = mv.command else {
+        panic!("expected a choice, got {:?}", mv.command);
+    };
+    assert_eq!(options.len(), 1);
+    assert!(options[0] < c.labels.len());
+    assert!(mv.reason.contains("bottom"), "{}", mv.reason);
+    g.apply(0, Command::Choose { options }).unwrap();
+    assert!(g
+        .state()
+        .mulligan
+        .as_ref()
+        .is_none_or(|m| m.player != 0 || m.bottom_left == 0));
+}
