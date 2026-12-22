@@ -26,6 +26,7 @@ mod payment;
 mod play;
 mod priority;
 pub mod quick;
+pub mod recap;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;

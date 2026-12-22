@@ -18,7 +18,37 @@ export interface CoachTip {
   cards: number[];
 }
 
+/** What happened in a finished match (`engine::recap`). */
+export interface Recap {
+  players: string[];
+  winners: number[];
+  reason: string;
+  turns: number;
+  /** How each resource went, those that decide the match first. */
+  charts: ResourceChart[];
+  turning: { fromTurn: number; toTurn: number; text: string } | null;
+  timeline: RecapTurn[];
+  /** Cards that did the most, best first. */
+  cards: { cardId: string; name: string; player: number; text: string }[];
+}
+export interface ResourceChart {
+  id: string;
+  name: string;
+  decides: boolean;
+  /** Per player: the amount at the start, then at the end of each turn. */
+  players: number[][];
+}
+export interface RecapTurn {
+  turn: number;
+  player: number;
+  /** The step of the match at the end of this turn. */
+  step: number;
+  lines: string[];
+}
+
 export const matchApi = {
+  /** Only for a match that is over. */
+  recap: (place: MatchPlace) => call<Recap>("match_recap", { place }),
   /** Null: that player has nothing to decide now. */
   coach: (place: MatchPlace, player: number) => call<CoachTip | null>("coach_match", { place, player }),
   /** `step`: the moment to pin it to. `at`: the step the bench is looking back at, if it is. */

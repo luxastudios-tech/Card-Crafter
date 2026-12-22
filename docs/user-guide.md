@@ -679,6 +679,15 @@ Press **N** during a match (or **Add note**) to write a note about this exact mo
 
 The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
 
+### Match recap
+
+When a match is over, press **Match recap** on the test bench, in Game Studio or in a published game. It shows:
+
+- **Turning point**: the round in which the winner took the lead for good, or pulled furthest ahead, with what happened in it. A match with no clear swing has none.
+- A chart of the resources, starting with the ones that decide the match, such as Health. Point at it to read a turn's amounts, or open **Show the numbers**.
+- **Cards that did the most**: damage to players, cards defeated, cards drawn, and resources taken or given.
+- **Turn by turn**: what each player played, attacked with and lost. On the test bench, **Show the board** goes to the end of that turn.
+
 ### Scenarios
 
 A **scenario** is a board you set up by hand, so you can test a card on exactly the board you care about without playing up to it. Open **Scenarios** in the sidebar and press **New scenario**, or play on the test bench and press **Save as scenario** to keep the board on the screen (also while looking back at an earlier step).

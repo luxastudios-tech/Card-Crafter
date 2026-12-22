@@ -62,3 +62,38 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 .card-test-changes { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .card-test-toast { position: fixed; z-index: 80; right: 20px; bottom: 20px; width: min(380px, 90vw); display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--bad); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35); }
 .nav-link .badge { margin-left: auto; background: #c0392b; color: #fff; font-weight: 600; }
+
+/* ------------------------------------------------------------ match recap */
+.recap-row { margin-top: 8px; }
+.recap { color: var(--text); --p0: #257de0; --p1: #f47230; --p2: #00b894; --p3: #f2a600; --p4: #ee7fac; --p5: #008a17; --p6: #6a4ce2; --p7: #ec4647; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="homebrew"]) .recap { --p0: #338ced; --p1: #e76624; --p2: #00a888; --p3: #d28e05; --p4: #e24d8b; --p5: #0aac23; --p6: #9887ef; --p7: #eb6263; } }
+:root[data-theme="dark"] .recap { --p0: #338ced; --p1: #e76624; --p2: #00a888; --p3: #d28e05; --p4: #e24d8b; --p5: #0aac23; --p6: #9887ef; --p7: #eb6263; }
+.recap h3 { margin: 0 0 4px; }
+.recap p, .recap ul { margin: 0; }
+.recap-turning { border-left: 4px solid #e0a52a; padding-left: 12px; }
+.recap-plot { position: relative; }
+.recap-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.recap-grid { stroke: var(--border); stroke-width: 1; }
+.recap-cross { stroke: var(--muted); stroke-width: 1; }
+.recap-tick { fill: var(--muted); font-size: 12px; font-family: var(--font-body); }
+.recap-mark { fill: #e0a52a; opacity: 0.16; }
+.recap-line { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.recap-dot { fill: var(--line); stroke: var(--panel); stroke-width: 2; }
+.recap-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--line); vertical-align: middle; }
+.recap-legend { gap: 14px; font-size: 13px; }
+.recap-tip { position: absolute; top: 4px; margin-left: 10px; padding: 6px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; white-space: nowrap; }
+.recap-tip.left { margin-left: -10px; transform: translateX(-100%); }
+.recap-chart table { border-collapse: collapse; margin-top: 6px; }
+.recap-chart th, .recap-chart td { padding: 2px 12px 2px 0; text-align: right; font-weight: normal; font-variant-numeric: tabular-nums; }
+.recap-chart th:first-child { text-align: left; }
+.recap-cards { margin: 0; padding-left: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 28px; }
+.recap-turns { display: flex; flex-direction: column; gap: 10px; }
+.recap-turns li.turned { border-left: 4px solid #e0a52a; padding-left: 10px; }
+.recap-player-0 { --line: var(--p0); }
+.recap-player-1 { --line: var(--p1); }
+.recap-player-2 { --line: var(--p2); }
+.recap-player-3 { --line: var(--p3); }
+.recap-player-4 { --line: var(--p4); }
+.recap-player-5 { --line: var(--p5); }
+.recap-player-6 { --line: var(--p6); }
+.recap-player-7 { --line: var(--p7); }

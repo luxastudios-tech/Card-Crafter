@@ -6,6 +6,7 @@ use crate::state::AppState;
 use cardforge_core::engine::bench::{Bench, BenchView};
 use cardforge_core::engine::card_tests::{self, CardTestResult};
 use cardforge_core::engine::coach::CoachTip;
+use cardforge_core::engine::recap::Recap;
 use cardforge_core::engine::Viewer;
 use cardforge_core::project::Project;
 use cardforge_core::setup::model::{SetupItem, SetupKind};
@@ -56,6 +57,16 @@ pub async fn coach_match(
         .await
         .map_err(|e| CoreError::Other(format!("the coach stopped: {e}")))?;
     with_match(&state, place, |b, _| b.coach_tip(decision).map(Some))
+}
+
+/// What happened in a finished match: timeline, charts, turning point and
+/// the cards that did the most. Worked out off the main thread.
+#[tauri::command]
+pub async fn match_recap(state: State<'_, AppState>, place: MatchPlace) -> Cmd<Recap> {
+    let job = with_match(&state, place, |b, _| b.recap_job())?;
+    tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the recap stopped: {e}")))?
 }
 
 /// The match after its notes changed: the step the bench is looking back at

@@ -115,6 +115,7 @@ pub fn run() {
             commands::delete_test_replay,
             commands::open_test_replay,
             match_commands::coach_match,
+            match_commands::match_recap,
             match_commands::add_match_note,
             match_commands::edit_match_note,
             match_commands::save_match_as_scenario,

@@ -524,6 +524,17 @@ pub async fn coach_match(
     with_table(&state, |b, _, _| b.coach_tip(decision).map(Some))
 }
 
+/// What happened in the match, once it is over.
+#[tauri::command]
+pub async fn match_recap(
+    state: State<'_, PlayerState>,
+) -> Cmd<cardforge_core::engine::recap::Recap> {
+    let job = with_table(&state, |b, _, _| b.recap_job())?;
+    tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the recap stopped: {e}")))?
+}
+
 /// What the current match earned, once it is finished (games that earn packs).
 #[tauri::command]
 pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {

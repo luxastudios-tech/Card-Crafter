@@ -24,6 +24,7 @@ import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDec
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
+import { RecapButton } from "../table/MatchRecap";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
 import { chosenTableLook, tableLookFor } from "../frontend/model";
@@ -691,7 +692,10 @@ export function PlayTable({
               <span aria-label="Match reward">{afterText.text}</span>
             </>
           )}
-      {finished && <LossReportPanel table={table} />}
+          <div className="row recap-row">
+            <RecapButton key={table.seed} place="table" />
+          </div>
+          <LossReportPanel table={table} />
         </Notice>
       )}
       <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />
@@ -727,6 +731,7 @@ export function PlayTable({
                 <div className="panel stack">
                   <h2>{finished.winners.length ? `${finished.winners.map(nameOf).join(" and ")} won` : "No winner"}</h2>
                   <p className="muted">{finished.reason}</p>
+                  <RecapButton place="table" />
                 </div>
               ) : (
                 prompts
