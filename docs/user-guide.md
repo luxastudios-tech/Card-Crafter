@@ -256,6 +256,27 @@ Zones are the places cards can be: deck, hand, field, discard pile, a command zo
 
 An ordered list of phases, such as Start, Draw, Main, End. Each phase can be **skipped on the first turn**: only on the first player's first turn ("the player going first cannot attack"), or on each player's first turn. A game with no phases has one phase called "Turn". Phases matter because resources generate in a phase, cards are drawn in a phase, and abilities can trigger at the start of one. **Tapped cards untap when their controller's turn starts** is on by default.
 
+### Match states
+
+A match state is something about the whole match, such as the weather, day and night or a threat level. In the **Match states** section, add one with a list of values (Sun, Rain) or a number with a smallest and largest. You can set:
+
+- what it starts at, and whether it moves on by itself every turn or round;
+- abilities that work while it has a value ("while it rains, every Unit has −1 attack"), or all the time.
+
+Abilities change it with the step **Change a match state**, react with **When a match state changes**, and test it with the condition **A match state**. Players see every state above the table.
+
+### Markets
+
+A market is a row of cards for sale that refills from a common deck, for deck-building games. **Add a market** in the **Markets** section makes its two shared zones for you. Then set:
+
+- how many cards are for sale, and whether an empty place is filled at once or when a turn starts (and whether the leftover cards are replaced);
+- what cards cost: their printed cost, one of their numbers, or a fixed amount of a resource;
+- where a bought card goes: your discard pile, or the top, the bottom or a random place of another zone;
+- how many a player may buy each turn, and in which phases;
+- the cards in the common deck and how many copies of each.
+
+In a match, select a card in the row and press **Buy**. Cards nobody bought belong to nobody. "When this is bought" is a trigger, and the computer opponent buys too.
+
 ### Starting the match
 
 - **Mulligans**: tick **Players may mulligan** to let each player, in turn order, shuffle their opening hand back and draw a new one before the first turn. Set the **most mulligans per player**, how many **cards fewer** each new hand has, and whether **the first mulligan is free**. The line under the settings spells out the hand sizes ("drawing 7, then 6 cards").
@@ -538,6 +559,22 @@ In a match, **Waiting to happen** above the log lists what is coming.
 
 These choices only appear once one of the card's abilities remembers something. Selecting the card in a match shows what it remembers. It is forgotten when the card comes into play again.
 
+### Bidding and voting
+
+**Players bid** lets players bid a resource while the ability happens. Choose who bids, what they bid, the lowest bid, who pays (only the winner, or everybody) and what a tie does. The winner pays, and the steps under it can use the winner, the other bidders and the winning bid. With secret bids nobody sees a bid until all are in. Bidding nothing is always allowed.
+
+**Players vote** offers two to six options, each with its own steps. The option with the most votes happens. Votes can be open, one after another, or secret.
+
+On one device, secret bids and votes use the "pass the device" screen, and a computer opponent never sees yours.
+
+### The ability library
+
+**Ability library…** in the ability editor offers ready-made abilities, such as "Burn a card" or "Draw when your cards are destroyed". Pick one, fill in the blanks, and it is added as an ordinary ability that you can change like any other. The names and fields come from your own game.
+
+### Shared abilities
+
+Press **Share…** on an ability to use the same one on many cards. Other cards then add it with **Use a shared ability**. Changing it, on a card or in **Effects > Shared abilities**, changes it everywhere at once. **Make it this card's own** stops following the shared one. Removing a shared ability leaves every card with its own copy, so no card loses anything.
+
 ### Built-in effects
 
 | Effect | Does |
@@ -564,6 +601,19 @@ These choices only appear once one of the card's abilities remembers something. 
 When the built-in effects are not enough, a Lua script can add new ones. Installed custom effects appear in the ability editor next to the built-in ones, with a settings form built from their parameters, so the people making cards never see code. See [Writing custom effects in Lua](lua-guide.md).
 
 The **Effects** screen lists every effect available to the editor, effects that cannot be used and why, the custom effects this project uses, and **Reload** to pick up newly installed ones.
+
+### Writing your own effect
+
+**Effects > New Lua effect** starts from a small working example, filled in with your game's own fields and resources. The editor has four parts:
+
+- **Code**, with colors, line numbers and problems shown as you type. Click a problem to go to its line.
+- **Details**: the effect's name, id, what it acts on, what it is allowed to do, and its settings. Settings are what a card maker fills in, such as an amount.
+- **Test run** (or Ctrl+Enter): runs the code as it is now, saved or not, on a pretend board made of your cards. It shows the script's log, what it asked for, what happened, and the board before and after with every change marked. If it fails, it shows the line. No match or card is changed.
+- **What code can use**: click a line to put it in the code. **Names in this project** has the ids of your zones, fields and resources.
+
+**Save** makes the effect available in abilities straight away. Choose to keep it on this computer for all projects, or in this project so it travels with it. Homebrew keeps the last 20 versions of every effect you save; **Earlier versions** brings one back into the editor. Unsaved work stays while you look at other screens, until you close Homebrew.
+
+An effect somebody else made opens for reading and trying. Make a copy to change it, or choose to change the original.
 
 More detail: [mechanics.md](mechanics.md).
 

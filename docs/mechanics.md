@@ -169,6 +169,38 @@ Five more steps. All need a normal (not ongoing) ability, all are decided by the
 
   Memory is kept while the card stays in play and when it leaves, and cleared when the card comes into play again. A remembered card that changed zone is no longer matched as a target. `CardView.memory` shows it in words, for cards the viewer may see.
 
+## Bids and votes
+
+```json
+{"do": "bid", "key": "bid", "resource": "<id>", "who": "any", "secret": true, "min": 1, "allPay": false,
+ "tie": "random", "then": [...], "else": [...]}
+{"do": "vote", "key": "vote", "who": "any", "secret": false, "tie": "controller",
+ "options": [{"label": "Peace", "steps": [...]}, {"label": "War", "steps": [...]}]}
+```
+
+- Players are asked in turn order, starting with the ability's controller. Each question is a decision of the resolving ability (see [Resolution](#resolution)), so a match replays the same.
+- **`bid`**: no player bids more than they have, and passing is always allowed. The highest bid wins; `tie` is `random`, `controller` (the first of them in the order they were asked, so the ability's controller goes first) or `nobody`. The winner pays; with `allPay` everybody pays their own bid. In `then`, the target `<key>` is the winner, `<key>_others` the other bidders and `{"$result": "<key>"}` the winning bid. `else` runs when nobody wins.
+- **`vote`**: the option with most votes runs. In its steps, the target `<key>` is the players who voted for it and `{"$result": "<key>"}` how many.
+- **Secret answers** are never in another player's view, the log or the computer opponent's knowledge until all are in. The engine marks them in `StackEntry.secrets`, and the AI plans with random guesses in their place.
+
+## Match-wide states
+
+`rules.states` lists them. Each has values or is a number (`min`, `max`), a `start`, an optional `advance` (`every` turn or round, `by`), `abilities` that always work, and abilities for each value that work only while the state has it. These abilities have no card of their own; their controller is the active player.
+
+- Step: `{"do": "setState", "state": "weather", "change": {"kind": "value", "value": "rain"}}`. The change can also be the next value, a random one, a number, or an amount to add.
+- Trigger: `{"event": "stateChanged", "state": "weather", "value": "rain"}` (or `reaches` for a number).
+- Condition: `matchState`. Value: `{"$state": "threat"}`.
+
+`MatchView.states` has them for every player. Projects without states are unchanged.
+
+## Markets
+
+`rules.markets` lists them (see [Markets](user-guide.md#markets)). A market's row and deck are two shared zones. Its cards are marked `common`: owner and controller mean nothing, "mine" and "opponent's" filters do not match them, and they cannot be used, discarded or sacrificed. `Command::Buy` checks the phase, the limit and the price, pays, and moves the card to the buyer, who then owns it. An effect that puts a common card into a player's zone gives it to that player. Buying is logged as `cardBought` and sets off `{"event": "bought"}` abilities.
+
+## Shared abilities
+
+`rules.sharedAbilities` holds them. A card, card type or keyword that uses one has its own full copy with `"link": "<shared id>"`, so the engine, exports and published games need nothing new. Saving a shared ability rewrites every linked copy in one transaction. An import or an old version of a card brings a copy that may differ; the shared ability wins the next time it is saved.
+
 ## Innate abilities of card types
 
 A card type can have abilities of its own (`abilities` on the card type, edited under **Innate abilities**). Every card of that type has them, after its own abilities and before its keywords' behaviors; on the stack they come from the card type (`AbilityOrigin::CardType`). They use the same editor, triggers, costs, targets and steps as card abilities, and cannot use keyword values. A face-down card keeps only the innate activated abilities marked "can be used while face down".
