@@ -51,7 +51,19 @@ describe("CardForge test bench tools", () => {
   it("shows deck stats in the Deck Builder", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
-    await (await $("button=New project")).click();
+    // The Projects screen can re-render while it loads; retry a stale button.
+    await browser.waitUntil(
+      async () => {
+        try {
+          await (await $("button=New project")).click();
+          return true;
+        } catch (e) {
+          if (/stale/i.test(String(e))) return false;
+          throw e;
+        }
+      },
+      { timeoutMsg: "click New project" },
+    );
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();
     await nameInput.setValue("Tools Game");
