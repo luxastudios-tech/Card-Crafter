@@ -819,6 +819,16 @@ fn param_value(
                 Err(format!("\"{of}\" does not name a card here"))
             };
         }
+        if let Some(v) = o.get(crate::setup::ability::EXCESS_REF) {
+            if kind != ParamKind::Integer {
+                return Err("only numbers can be the excess damage".into());
+            }
+            return if v.as_bool() == Some(true) && o.len() == 1 {
+                Ok(())
+            } else {
+                Err("\"$excess\" must be true".into())
+            };
+        }
         if let Some(of) = o.get(crate::setup::ability::X_REF) {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
                 return Err("only numbers can be X".into());

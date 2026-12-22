@@ -778,3 +778,26 @@ fn the_computer_answers_a_spell_that_would_destroy_its_unit() {
         );
     }
 }
+
+#[test]
+fn a_response_in_the_end_of_phase_window_can_be_answered() {
+    let w = World::new(json!({"enabled": true, "autoPass": false}));
+    let grunt = w.grunt();
+    let cancel = w.cancel();
+    let mut g = w.game(&[(&grunt, 3)], &[(&cancel, 1), (&grunt, 2)]);
+    let c = fetch(&mut g, 1, &cancel, "hand");
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(priority(&g), Some(1));
+    g.apply(1, Command::play(c, None)).unwrap();
+    // Player 1 may answer it, then it resolves.
+    assert_eq!(priority(&g), Some(0));
+    g.apply(0, Command::Pass).unwrap();
+    g.apply(1, Command::Pass).unwrap();
+    assert!(g.state().stack.is_empty());
+    // The window opens again before the phase ends.
+    assert_eq!(g.state().turn, 1);
+    assert_eq!(priority(&g), Some(1));
+    g.apply(1, Command::Pass).unwrap();
+    g.apply(0, Command::Pass).unwrap();
+    assert_eq!(g.state().turn, 2);
+}

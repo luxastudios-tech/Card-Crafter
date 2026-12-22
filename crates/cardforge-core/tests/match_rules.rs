@@ -95,6 +95,7 @@ fn mulligans_redraw_with_fewer_cards_in_turn_order() {
             max: 2,
             fewer_each_time: 1,
             free_first: true,
+            ..Default::default()
         })
     });
     let mut g = f.start();
@@ -380,4 +381,35 @@ fn game_terms_name_card_states_in_the_log() {
         .try_rules(|r| r.terms.face_down = "x".repeat(30))
         .unwrap_err();
     assert!(e.contains("24"), "{e}");
+}
+
+#[test]
+fn bottom_mulligans_draw_a_full_hand_then_put_cards_on_the_bottom() {
+    let f = Fixture::new();
+    f.edit_rules(|r| {
+        r.setup.mulligan = Some(MulliganRules {
+            max: 2,
+            style: MulliganStyle::Bottom,
+            ..Default::default()
+        })
+    });
+    let mut g = f.start();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 7, "always a full hand");
+    // Out of mulligans: they keep, and put 2 cards on the bottom.
+    let c = g.state().choice.clone().unwrap();
+    assert_eq!(c.player, 0);
+    assert_eq!(c.labels.len(), 7);
+    let first = zone(&g, "hand", 0).cards[3];
+    g.apply(0, Command::Choose { options: vec![3] }).unwrap();
+    assert_eq!(*zone(&g, "deck", 0).cards.last().unwrap(), first);
+    g.apply(0, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 5);
+    // Player 2 keeps at once: nothing to put back.
+    g.apply(1, Command::Choose { options: vec![0] }).unwrap();
+    assert_eq!(g.state().turn, 1);
+    assert_eq!(zone(&g, "hand", 1).cards.len(), 7);
+    let again = Game::replay(f.def(), g.record()).unwrap();
+    assert_eq!(again.state_hash(), g.state_hash());
 }

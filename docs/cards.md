@@ -57,7 +57,7 @@ Values are never lost when a card changes type:
 
 - **List** and **grid** views; the choice is remembered. The grid shows each card drawn with its template.
 - **Search** covers the name and every text value of the card (rules text, tags, choice values) using SQLite full-text search (FTS5) with prefix matching.
-- **Filters:** card type, element, rarity, keyword, and one field filter with equals, contains, at least, at most, is empty or is not empty.
+- **Filters:** card type, element, rarity, keyword, and one field filter with equals, contains, at least, at most, is empty or is not empty. The search, filters and sort are kept for each project (in the app's local storage) until **Clear filters** is pressed, so they are still there after leaving the tab or restarting.
 - **Sort** by name, type, created, updated, or any field. Cards missing the sort field always go last.
 - Results come in pages of 100. A filtered, sorted query over 10,000 cards takes about 70 ms in a release build; a test fails if a debug build takes longer than 3 seconds.
 - **Generated cards:** filter by generator batch, or tick **Needs ability** to see generated cards still waiting for a custom ability. **Generate cards…** opens the [card generator](card-generator.md).

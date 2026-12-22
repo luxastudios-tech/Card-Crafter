@@ -311,6 +311,7 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
+                Some(o) if o.contains_key(crate::setup::ability::EXCESS_REF) => Some(Value::from(self.last_excess)),
                 Some(o) if o.contains_key(X_REF) => {
                     let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);
                     let paid = ex.decisions.get(X_DECISION).map(|n| *n as i64);
@@ -557,6 +558,42 @@ impl Runner<'_> {
         self.discard_zone(owner).ok()
     }
 
+    /// While an ability resolves: when several "instead" changes fit the
+    /// move a step is about to make, the card's controller picks one (the
+    /// ability stops and asks, then runs again with the answer). True when
+    /// it stopped to ask.
+    fn ask_replacement(&mut self, id: InstanceId, to: usize, ex: &Exec) -> bool {
+        let Some(from) = self.s.instances.get(&id).map(|i| i.zone) else {
+            return false;
+        };
+        let fits = self.fitting_replacements(id, from, to);
+        if fits.len() < 2 {
+            return false;
+        }
+        let key = ex.decision_key(&format!("replace:{id}"));
+        match ex.decisions.get(&key) {
+            Some(&i) => {
+                let k = fits.get(i).map(|f| f.0);
+                if let Some(inst) = self.s.instances.get_mut(&id) {
+                    inst.replace_pick = k;
+                }
+                false
+            }
+            None if self.resolving && ex.ongoing.is_none() => {
+                let player = self.s.instances[&id].controller;
+                let name = self.public_name(id);
+                self.pause = Some(Paused {
+                    key,
+                    player,
+                    prompt: format!("Several \"instead\" effects apply to {name}. Choose the one that happens."),
+                    labels: fits.iter().map(|f| self.replacement_label(&f.1)).collect(),
+                });
+                true
+            }
+            None => false,
+        }
+    }
+
     fn put(&mut self, id: InstanceId, zone: usize, pos: Position) {
         if self
             .s
@@ -584,19 +621,50 @@ impl Runner<'_> {
                 let heal = effect == "cardforge.heal";
                 let delta = if heal { amount.max(0) } else { -amount.max(0) };
                 let cap = heal && p.get("cap").and_then(|c| c.as_bool()).unwrap_or(true);
+                // "Dealt by": the card the damage counts as coming from
+                // (default: this ability's card), such as the defender
+                // striking back in combat.
+                let (source, by) = if heal {
+                    (ex.source, ex.controller)
+                } else {
+                    self.damage_source(p, ex)
+                };
+                let trample = !heal && p.get("excessToController").and_then(|v| v.as_bool()).unwrap_or(false);
+                if !heal {
+                    self.last_excess = 0;
+                }
+                let mut excess_hits: Vec<(usize, i64)> = vec![];
                 match text(p.get("field")) {
                     Some(f) => {
                         for c in &cards {
                             let delta = if heal {
                                 delta
                             } else {
-                                let dealt = self.element_damage(ex.source, *c, -delta);
-                                -self.prevent_damage(*c, dealt, ex.controller)
+                                let dealt = self.element_damage(source, *c, -delta);
+                                -self.prevent_damage(*c, dealt, by)
                             };
                             if delta != 0 {
+                                let before = self
+                                    .s
+                                    .instances
+                                    .get(c)
+                                    .and_then(|i| values::number_value(self.def, i, &f));
                                 self.change_base(*c, &f, delta, cap);
                                 if !heal {
-                                    self.emit_damage(ex.source, Some(*c), None, -delta);
+                                    self.emit_damage(source, Some(*c), None, -delta);
+                                    if let Some(before) = before {
+                                        let lethal_at = self.lethal_at(&f);
+                                        // What it took to bring the field to the lethal value;
+                                        // the rest is excess.
+                                        let needed = (before - lethal_at).max(0);
+                                        let excess = (-delta - needed).max(0);
+                                        if excess > 0 {
+                                            self.last_excess += excess;
+                                            if let Some(i) = self.s.instances.get(c) {
+                                                excess_hits.push((i.controller, excess));
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -612,11 +680,22 @@ impl Runner<'_> {
                             let have = self.s.players[*pl].resources.get(&r).copied().unwrap_or(0);
                             self.set_resource(*pl, &r, have.saturating_add(delta));
                             if !heal && delta != 0 {
-                                self.emit_damage(ex.source, None, Some(*pl), -delta);
+                                self.emit_damage(source, None, Some(*pl), -delta);
+                            }
+                        }
+                        // Trample: damage past lethal hits the card's controller.
+                        if trample {
+                            for (pl, n) in excess_hits {
+                                if self.s.players[pl].outcome.is_some() {
+                                    continue;
+                                }
+                                let have = self.s.players[pl].resources.get(&r).copied().unwrap_or(0);
+                                self.set_resource(pl, &r, have.saturating_sub(n));
+                                self.emit_damage(source, None, Some(pl), n);
                             }
                         }
                     }
-                    None if !players.is_empty() => {
+                    None if !players.is_empty() || trample && !excess_hits.is_empty() => {
                         self.note("An effect could not change a player: it names no resource.")
                     }
                     None => {}
@@ -698,6 +777,9 @@ impl Runner<'_> {
             "cardforge.discard" => {
                 for c in cards {
                     if let Some(z) = self.discard_of(c) {
+                        if self.ask_replacement(c, z, ex) {
+                            return;
+                        }
                         self.put(c, z, Position::Top);
                     }
                 }
@@ -727,6 +809,49 @@ impl Runner<'_> {
                     _ => Position::Top,
                 };
                 let side_of = text(p.get("side"));
+                let mut cards = cards;
+                if text(p.get("order")).as_deref() == Some("chooser") && cards.len() > 1 {
+                    // The ability's controller puts them in order: one pick per
+                    // place, from the top down.
+                    let mut left = cards.clone();
+                    let mut ordered = vec![];
+                    let first = cards[0];
+                    for k in 0..cards.len() - 1 {
+                        let key = ex.decision_key(&format!("order:{first}:{k}"));
+                        match ex.decisions.get(&key) {
+                            Some(&i) if i < left.len() => ordered.push(left.remove(i)),
+                            _ if self.resolving && ex.ongoing.is_none() => {
+                                let labels = left
+                                    .iter()
+                                    .map(|c| {
+                                        self.s
+                                            .instances
+                                            .get(c)
+                                            .map(|i| self.def.card_name(&i.card_id))
+                                            .unwrap_or_default()
+                                    })
+                                    .collect();
+                                self.pause = Some(Paused {
+                                    key,
+                                    player: ex.controller,
+                                    prompt: format!(
+                                        "Put the cards in order: choose card {} from the top",
+                                        k + 1
+                                    ),
+                                    labels,
+                                });
+                                return;
+                            }
+                            _ => ordered.push(left.remove(0)),
+                        }
+                    }
+                    ordered.extend(left);
+                    // Putting each on top reverses them, so the first pick ends on top.
+                    if pos == Position::Top {
+                        ordered.reverse();
+                    }
+                    cards = ordered;
+                }
                 for c in cards {
                     let Some(i) = self.s.instances.get(&c) else {
                         continue;
@@ -739,6 +864,9 @@ impl Runner<'_> {
                         _ => i.owner,
                     };
                     if let Some(z) = self.zone_for(text(p.get("to")).as_deref(), side) {
+                        if self.ask_replacement(c, z, ex) {
+                            return;
+                        }
                         self.put(c, z, pos);
                         // A card moved to a player's own zone is theirs to use.
                         if self.s.zones[z].owner == Some(side) {
@@ -759,6 +887,9 @@ impl Runner<'_> {
                         continue;
                     }
                     if let Some(z) = self.discard_of(c) {
+                        if self.ask_replacement(c, z, ex) {
+                            return;
+                        }
                         self.put(c, z, Position::Top);
                     }
                 }
@@ -882,6 +1013,9 @@ impl Runner<'_> {
                                 tapped: false,
                                 face_down: false,
                                 x: None,
+                                control_base: None,
+                                replace_pick: None,
+                                from_secondary: false,
                                 copied_from: None,
                             },
                         );
@@ -1118,6 +1252,25 @@ impl Runner<'_> {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
             }
+            "cardforge.replace-player" => {
+                let when = match text(p.get("when")).as_deref() {
+                    Some("toDiscard") => PlayerReplaceWhen::ToDiscard,
+                    _ => PlayerReplaceWhen::Draw,
+                };
+                let (until, origin, id) = self.lasting(p, ex);
+                for pl in players {
+                    let r = PlayerReplacement {
+                        id,
+                        when,
+                        instead: text(p.get("instead")),
+                        once: ex.ongoing.is_none()
+                            && p.get("once").and_then(|v| v.as_bool()).unwrap_or(false),
+                        until: until.clone(),
+                        origin: origin.clone(),
+                    };
+                    self.s.players[pl].replacements.push(r);
+                }
+            }
             "cardforge.playable" => {
                 let kind = ModKind::Playable {
                     after_play: text(p.get("afterPlay")),
@@ -1222,9 +1375,20 @@ impl Runner<'_> {
                         && protection == Protection::PreventDamage
                         && amount > 0
                         && p.get("shield").and_then(|v| v.as_bool()).unwrap_or(false),
+                    stat_lethal: protection == Protection::Indestructible
+                        && p.get("statLethal").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
                 for c in cards {
                     self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
+            "cardforge.gain-control" => {
+                let player = match text(p.get("to")).as_deref() {
+                    Some("opponent") => self.opponent_of(ex.controller),
+                    _ => ex.controller,
+                };
+                for c in cards {
+                    self.add_modifier(c, ModKind::Control { player }, p, ex);
                 }
             }
             "cardforge.restrict" => {
@@ -1392,6 +1556,39 @@ impl Runner<'_> {
 
     /// How much of `amount` damage dealt by `by`'s effect gets through to
     /// a card, after its damage protection. Shields are used up.
+    /// The card a "Deal damage" step counts as dealt by, and the player who
+    /// deals it: `dealtBy` names a target (default: this ability's card).
+    fn damage_source(&self, p: &Map<String, Value>, ex: &Exec) -> (Option<InstanceId>, usize) {
+        let Some(name) = text(p.get("dealtBy")) else {
+            return (ex.source, ex.controller);
+        };
+        let card = self.resolve_ref(&name, ex).into_iter().find_map(|t| match t {
+            TargetValue::Card { instance } => Some(instance),
+            TargetValue::Player { .. } => None,
+        });
+        match card {
+            Some(c) => {
+                let by = self.s.instances.get(&c).map(|i| i.controller).unwrap_or(ex.controller);
+                (Some(c), by)
+            }
+            None => (ex.source, ex.controller),
+        }
+    }
+
+    /// The value at which a card field counts as lethal: the highest "at or
+    /// below" of the state checks on that field that send cards to a
+    /// discard zone (default 0).
+    fn lethal_at(&self, field: &str) -> i64 {
+        self.def
+            .rules
+            .state_checks
+            .iter()
+            .filter(|c| c.field == field)
+            .map(|c| c.at_or_below)
+            .max()
+            .unwrap_or(0)
+    }
+
     pub(crate) fn prevent_damage(&mut self, id: InstanceId, amount: i64, by: usize) -> i64 {
         let Some(inst) = self.s.instances.get_mut(&id) else {
             return amount;
@@ -1408,6 +1605,7 @@ impl Runner<'_> {
                 from_opponents,
                 amount: n,
                 shield,
+                ..
             } = &mut m.kind
             else {
                 continue;

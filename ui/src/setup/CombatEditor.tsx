@@ -63,7 +63,8 @@ export function CombatEditor({ rules, snap, disabled, onChange }: { rules: GameR
   const c = rules.combat ?? DEFAULT_COMBAT;
   const set = (patch: Partial<CombatRules>) => {
     const next = { ...c, ...patch };
-    onChange(next.attackCards && next.attackPlayers && next.blocking ? undefined : next);
+    if (!next.untargetableStopsAttacks) delete next.untargetableStopsAttacks;
+    onChange(next.attackCards && next.attackPlayers && next.blocking && !next.untargetableStopsAttacks ? undefined : next);
   };
   const abilities = setupAbilities(snap);
   const attacks = abilities.filter((a) => a.combat).length;
@@ -92,7 +93,14 @@ export function CombatEditor({ rules, snap, disabled, onChange }: { rules: GameR
           </select>
         </label>
         <Check label="Defenders may block attacks with their creatures" checked={c.blocking} disabled={disabled} onChange={(blocking) => set({ blocking })} />
+        <Check
+          label={'"Can\'t be targeted" also stops being attacked and blocking'}
+          checked={!!c.untargetableStopsAttacks}
+          disabled={disabled}
+          onChange={(v) => set({ untargetableStopsAttacks: v })}
+        />
       </div>
+      <p className="muted small">Off (the usual Hexproof): a card that can't be targeted can still be attacked and can still block, because attacking and blocking are not targeting.</p>
       <p className="muted small">
         {attacks === 0 && blocks === 0
           ? "No card type or keyword ability is marked as an attack or has a blocker yet, so these settings change nothing until one is (abilities on single cards count too)."

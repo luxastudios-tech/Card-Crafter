@@ -12,6 +12,7 @@ function tidySetup(s: SetupRules): SetupRules {
     const m = { ...out.mulligan };
     if (!m.fewerEachTime) delete m.fewerEachTime;
     if (!m.freeFirst) delete m.freeFirst;
+    if (m.style !== "bottom") delete m.style;
     out.mulligan = m;
   }
   if (!out.laterPlayerCards) delete out.laterPlayerCards;
@@ -37,7 +38,10 @@ export function MatchStartEditor({ rules, snap, disabled, onChange }: { rules: G
       const counted = m.freeFirst ? n - 1 : n;
       sizes.push(Math.max(0, hand - counted * (m.fewerEachTime ?? 0)));
     }
-    mulliganSummary = `A player may mulligan up to ${m.max} time${m.max === 1 ? "" : "s"}, drawing ${sizes.join(", then ")} card${sizes.length === 1 && sizes[0] === 1 ? "" : "s"}.`;
+    mulliganSummary =
+      m.style === "bottom"
+        ? `A player may mulligan up to ${m.max} time${m.max === 1 ? "" : "s"}, drawing a full hand of ${hand} each time; when they keep, they put one card on the bottom of their deck for each mulligan taken.`
+        : `A player may mulligan up to ${m.max} time${m.max === 1 ? "" : "s"}, drawing ${sizes.join(", then ")} card${sizes.length === 1 && sizes[0] === 1 ? "" : "s"}.`;
   }
 
   return (
@@ -54,8 +58,15 @@ export function MatchStartEditor({ rules, snap, disabled, onChange }: { rules: G
           <div className="stack indent">
             <div className="row wrap">
               <NumberInput label="Most mulligans per player" value={m.max} min={1} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, max: v ?? 0 } })} />
-              <NumberInput label="Cards fewer each time" value={m.fewerEachTime ?? 0} min={0} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, fewerEachTime: v ?? 0 } })} />
-              {(m.fewerEachTime ?? 0) > 0 && <Check label="The first mulligan is free (full hand)" checked={!!m.freeFirst} disabled={disabled} onChange={(freeFirst) => set({ mulligan: { ...m, freeFirst } })} />}
+              <label>
+                Style
+                <select aria-label="Mulligan style" value={m.style ?? "shuffle"} disabled={disabled} onChange={(e) => set({ mulligan: { ...m, style: e.target.value as "shuffle" | "bottom" } })}>
+                  <option value="shuffle">Draw a new hand (fewer cards if set)</option>
+                  <option value="bottom">Draw a full hand, then put cards on the bottom</option>
+                </select>
+              </label>
+              {m.style !== "bottom" && <NumberInput label="Cards fewer each time" value={m.fewerEachTime ?? 0} min={0} max={10} disabled={disabled} onChange={(v) => set({ mulligan: { ...m, fewerEachTime: v ?? 0 } })} />}
+              {m.style !== "bottom" && (m.fewerEachTime ?? 0) > 0 && <Check label="The first mulligan is free (full hand)" checked={!!m.freeFirst} disabled={disabled} onChange={(freeFirst) => set({ mulligan: { ...m, freeFirst } })} />}
             </div>
             <p className="muted small">{mulliganSummary} Players decide in turn order, starting with the first player, before the first turn.</p>
           </div>

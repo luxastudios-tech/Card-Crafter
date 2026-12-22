@@ -65,6 +65,7 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
       const of = typeof o.of === "string" ? o.of : "this";
       return `${possessive(refText(of, ctx, refs))} ${fieldLabel(ctx.snap, o.$field)}`;
     }
+    if (o.$excess) return "the excess damage";
     if (typeof o.$x === "string") return o.$x === "ability" || o.$x === "this" ? "X" : `${possessive(refText(o.$x, ctx, refs))} X`;
     if (o.$count && typeof o.$count === "object") {
       const f = o.$count as CardFilter;
@@ -340,8 +341,12 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
   const t = refText(s.target ?? fallbackRef, ctx, refs);
   const dur = durationText(p.duration);
   switch (s.effect) {
-    case "cardforge.damage":
-      return p.resource ? `deal ${v("amount")} damage to ${possessive(t)} ${resourceName(snap, p.resource)}` : `deal ${v("amount")} damage to ${t}`;
+    case "cardforge.damage": {
+      const by = typeof p.dealtBy === "string" && p.dealtBy ? `${refText(p.dealtBy, ctx, refs)} deals` : "deal";
+      const trample = p.excessToController ? " (damage past lethal hits its controller)" : "";
+      const text = p.resource && !p.field ? `${by} ${v("amount")} damage to ${possessive(t)} ${resourceName(snap, p.resource)}` : `${by} ${v("amount")} damage to ${t}`;
+      return text + trample;
+    }
     case "cardforge.heal":
       return `restore ${v("amount")} ${p.resource ? resourceName(snap, p.resource) : p.field ? fieldLabel(snap, String(p.field)) : ""} to ${t}`.replace("  ", " ");
     case "cardforge.modify-value": {
@@ -370,7 +375,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     case "cardforge.discard":
       return info?.targets && /you|opponent|player/.test(t) && !/card/.test(t) ? playerVerb(t, `discard ${v("count")} at random`, `discards ${v("count")} at random`) : `discard ${t}`;
     case "cardforge.move":
-      return `${p.side === "you" ? "put" : "move"} ${t} ${p.side === "you" ? "into" : "to"} ${p.side === "you" ? "your" : p.side === "controller" ? "its controller's" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}`;
+      return `${p.side === "you" ? "put" : "move"} ${t} ${p.side === "you" ? "into" : "to"} ${p.side === "you" ? "your" : p.side === "controller" ? "its controller's" : "its owner's"} ${zoneName(snap, String(p.to ?? ""))}${p.position && p.position !== "top" ? ` (${p.position})` : ""}${p.order === "chooser" ? " in any order" : ""}`;
     case "cardforge.destroy":
       return `destroy ${t}`;
     case "cardforge.sacrifice":
@@ -468,7 +473,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       const n = Number(p.amount ?? 0);
       const is = /^(this card|one |it$)/.test(t) ? "is" : "are";
       let what: string;
-      if (p.protection === "indestructible") what = `${t} can't be destroyed${from ? " by your opponents' effects" : ""}`;
+      if (p.protection === "indestructible") what = `${t} can't be destroyed${from ? " by your opponents' effects" : ""}${p.statLethal ? " (lowering its stats to lethal still destroys it)" : ""}`;
       else if (p.protection === "preventDamage") {
         const amount = typeof p.amount === "object" ? v("amount") : String(n);
         what = n === 0 && typeof p.amount !== "object"
@@ -479,6 +484,8 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
       } else what = `${t} can't be targeted${from}`;
       return `${what}${dur}`;
     }
+    case "cardforge.gain-control":
+      return `${p.to === "opponent" ? "your opponent gains" : "gain"} control of ${t}${dur}`;
     case "cardforge.restrict":
       return `${t} can't ${p.what === "block" ? "block" : "attack"}${dur}`;
     case "cardforge.counter": {

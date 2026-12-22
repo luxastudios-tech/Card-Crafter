@@ -144,8 +144,9 @@ export function withTable(rules: GameRules, table: TableLayout | undefined): Gam
   return next;
 }
 
-/** A made-up match on the project's zones and cards, drawn on the designer canvas as Player 1 sees it. */
-export function sampleView(snap: SetupSnapshot, cards: Card[]): MatchView {
+/** A made-up match on the project's zones and cards, drawn on the designer canvas as Player 1 sees it (2 to 4 players). */
+export function sampleView(snap: SetupSnapshot, cards: Card[], playerCount = 2): MatchView {
+  const seats = Array.from({ length: Math.min(4, Math.max(2, playerCount)) }, (_, i) => i);
   let next = 1;
   const pick = (n: number, owner: number): MatchCardView[] =>
     cards.length === 0
@@ -177,7 +178,7 @@ export function sampleView(snap: SetupSnapshot, cards: Card[]): MatchView {
     const visible = z.visibility !== "hidden" && seen;
     return { zone: z.id, name: z.name, role: z.role, owner, visibility: z.visibility, count, cards: visible ? pick(count, owner ?? 0) : null };
   };
-  const zones = snap.rules.zones.flatMap((z) => (z.shared ? [zone(z, null)] : [zone(z, 0), zone(z, 1)]));
+  const zones = snap.rules.zones.flatMap((z) => (z.shared ? [zone(z, null)] : seats.map((p) => zone(z, p))));
   return {
     viewer: { type: "player", player: 0 },
     turn: 3,
@@ -186,7 +187,7 @@ export function sampleView(snap: SetupSnapshot, cards: Card[]): MatchView {
     phase: snap.rules.phases[0] ? { id: snap.rules.phases[0].id, name: snap.rules.phases[0].name, index: 0 } : { id: "", name: "", index: 0 },
     status: { type: "playing" },
     developerMode: false,
-    players: [0, 1].map((index) => ({ index, resources: snap.resources.map((r) => ({ id: r.id, name: r.name, value: 5 })), pools: [], outcome: null })),
+    players: seats.map((index) => ({ index, resources: snap.resources.map((r) => ({ id: r.id, name: r.name, value: 5 })), pools: [], outcome: null })),
     zones,
     stack: [],
     choice: null,

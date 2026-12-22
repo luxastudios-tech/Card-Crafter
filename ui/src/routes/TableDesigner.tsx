@@ -10,7 +10,7 @@ import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { Notice, PageHeader } from "../components/ui";
 import { ColorInput } from "../setup/controls";
 import { TableEditor } from "../setup/TableEditor";
-import { PRESETS, clampBox, newLayer, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
+import { PRESETS, clampBox, newLayer, newLayerId, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
 import { SpreadField, ZoneDrawSettings } from "../setup/BattleEditor";
 import { TableFontFace, TableSurface, boxStyle, mirrored, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
@@ -42,12 +42,15 @@ export function BoxFields({ box, onChange, prefix = "" }: { box: TableBox; onCha
 }
 
 /** Selection outline with a move area and a resize corner. */
-function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; label: string; selected: boolean; onSelect: () => void; onDrag: (b: TableBox, done: boolean) => void }) {
+function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; label: string; selected: boolean; onSelect: (additive: boolean) => void; onDrag: (b: TableBox, done: boolean) => void }) {
   const start = useRef<{ px: number; py: number; box: TableBox; mode: "move" | "size"; w: number; h: number } | null>(null);
   const down = (mode: "move" | "size") => (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    onSelect();
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    onSelect(additive);
+    // Shift/Ctrl-click only adds to (or takes from) the selection.
+    if (additive && mode === "move") return;
     const stage = (e.currentTarget.closest(".table-stage") as HTMLElement | null)?.getBoundingClientRect();
     if (!stage) return;
     start.current = { px: e.clientX, py: e.clientY, box, mode, w: stage.width, h: stage.height };
@@ -102,7 +105,15 @@ export function TableDesigner() {
   const [past, setPast] = useState<TableLayout[]>([]);
   const [future, setFuture] = useState<TableLayout[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [sel, setSel] = useState<Selection>(null);
+  const [sel, setSelOne] = useState<Selection>(null);
+  /** More selected pieces (Shift/Ctrl-click): moved and aligned with `sel`. */
+  const [extra, setExtra] = useState<Selection[]>([]);
+  const setSel = (s: Selection) => {
+    setSelOne(s);
+    setExtra([]);
+  };
+  /** Preview the table with this many players (3 or 4: opponents share the far side in seats). */
+  const [previewPlayers, setPreviewPlayers] = useState(2);
   const [drag, setDrag] = useState<TableLayout | null>(null);
   const [grid, setGrid] = useState(1);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -158,7 +169,7 @@ export function TableDesigner() {
 
   const shown = drag ?? doc;
   const freeShown: TableLayout = { ...shown, mode: "free" };
-  const view = useMemo(() => (snap ? sampleView(snap, cards) : null), [snap, cards]);
+  const view = useMemo(() => (snap ? sampleView(snap, cards, previewPlayers) : null), [snap, cards, previewPlayers]);
   const images = assets.filter((a) => a.mime.startsWith("image/"));
 
   const keys = useRef({ undo, redo });
@@ -203,12 +214,78 @@ export function TableDesigner() {
     if (s.type === "layer") return setLayer(s.id, { box: b }, base);
     return setZone(s.id, s.far ? { opponentBox: b } : { box: b }, base);
   };
+  const same = (a: Selection, b: Selection) => JSON.stringify(a) === JSON.stringify(b);
+  const selection = (sel ? [sel, ...extra] : []) as NonNullable<Selection>[];
+  /** Shift/Ctrl-click: add a piece to the selection, or take it out. */
+  const pick = (s: NonNullable<Selection>, additive: boolean) => {
+    // Pressing a piece that is already selected keeps the selection (to drag them all).
+    if (!additive && sel && (same(sel, s) || extra.some((x) => same(x, s)))) return;
+    if (!additive || !sel) return setSel(s);
+    if (same(sel, s)) {
+      const [first, ...rest] = extra;
+      setSelOne(first ?? null);
+      setExtra(rest);
+    } else if (extra.some((x) => same(x, s))) setExtra(extra.filter((x) => !same(x, s)));
+    else setExtra([...extra, s]);
+  };
+  const isSelected = (s: NonNullable<Selection>) => selection.some((x) => same(x, s));
   const dragTo = (s: Selection) => (b: TableBox, done: boolean) => {
-    const next = writeBox(s, snapBox(b, grid), doc);
+    const old = boxOf(s, doc);
+    const snapped = snapBox(b, grid);
+    let next = writeBox(s, snapped, doc);
+    // Moving one of several selected pieces moves them all.
+    const moving = old && b.w === old.w && b.h === old.h;
+    if (moving && isSelected(s as NonNullable<Selection>) && selection.length > 1) {
+      const dx = snapped.x - old.x;
+      const dy = snapped.y - old.y;
+      for (const o of selection) {
+        if (same(o, s)) continue;
+        const ob = boxOf(o, doc);
+        if (ob) next = writeBox(o, clampBox({ ...ob, x: ob.x + dx, y: ob.y + dy }), next);
+      }
+    }
     if (done) {
       setDrag(null);
       commit(next);
     } else setDrag(next);
+  };
+  /** Line up every selected piece with the selection's edge or middle. */
+  const align = (how: "left" | "right" | "top" | "bottom" | "hcenter" | "vcenter") => {
+    const boxes = selection.map((o) => [o, boxOf(o, doc)] as const).filter((x): x is readonly [NonNullable<Selection>, TableBox] => !!x[1]);
+    if (boxes.length < 2) return;
+    const minX = Math.min(...boxes.map(([, b]) => b.x));
+    const maxX = Math.max(...boxes.map(([, b]) => b.x + b.w));
+    const minY = Math.min(...boxes.map(([, b]) => b.y));
+    const maxY = Math.max(...boxes.map(([, b]) => b.y + b.h));
+    let next = doc;
+    for (const [o, b] of boxes) {
+      const nb = { ...b };
+      if (how === "left") nb.x = minX;
+      if (how === "right") nb.x = maxX - b.w;
+      if (how === "top") nb.y = minY;
+      if (how === "bottom") nb.y = maxY - b.h;
+      if (how === "hcenter") nb.x = (minX + maxX) / 2 - b.w / 2;
+      if (how === "vcenter") nb.y = (minY + maxY) / 2 - b.h / 2;
+      next = writeBox(o, clampBox(nb), next);
+    }
+    commit(next);
+  };
+  /** Copies of the selected layers, a little lower and to the right. */
+  const duplicateLayers = () => {
+    let next = doc;
+    const made: NonNullable<Selection>[] = [];
+    for (const o of selection) {
+      if (o.type !== "layer") continue;
+      const l = next.layers?.find((x) => x.id === o.id);
+      if (!l) continue;
+      const copy = { ...l, id: newLayerId(next, l.id), name: `${l.name || l.id} copy`, box: clampBox({ ...l.box, x: l.box.x + 2, y: l.box.y + 2 }) } as TableLayer;
+      next = { ...next, layers: [...(next.layers ?? []), copy] };
+      made.push({ type: "layer", id: copy.id });
+    }
+    if (made.length === 0) return;
+    commit(next);
+    setSelOne(made[0]);
+    setExtra(made.slice(1));
   };
 
   const save = async () => {
@@ -246,20 +323,20 @@ export function TableDesigner() {
   const handles = (
     <div className="designer-overlay" onPointerDown={() => setSel(null)}>
       {layers.map((l) => (
-        <Handle key={l.id} box={shown.layers?.find((x) => x.id === l.id)?.box ?? l.box} label={l.name || l.id} selected={sel?.type === "layer" && sel.id === l.id} onSelect={() => setSel({ type: "layer", id: l.id })} onDrag={dragTo({ type: "layer", id: l.id })} />
+        <Handle key={l.id} box={shown.layers?.find((x) => x.id === l.id)?.box ?? l.box} label={l.name || l.id} selected={isSelected({ type: "layer", id: l.id })} onSelect={(add) => pick({ type: "layer", id: l.id }, add)} onDrag={dragTo({ type: "layer", id: l.id })} />
       ))}
       {zones
         .filter((z) => placedZone(z.id))
         .flatMap((z) => {
           const near = { type: "zone" as const, id: z.id };
-          const out = [<Handle key={z.id} box={boxOf(near, shown)!} label={z.shared ? z.name : `${z.name} (yours)`} selected={sel?.type === "zone" && sel.id === z.id && !sel.far} onSelect={() => setSel(near)} onDrag={dragTo(near)} />];
+          const out = [<Handle key={z.id} box={boxOf(near, shown)!} label={z.shared ? z.name : `${z.name} (yours)`} selected={isSelected(near)} onSelect={(add) => pick(near, add)} onDrag={dragTo(near)} />];
           if (!z.shared && doc.opponent === "own") {
             const far = { type: "zone" as const, id: z.id, far: true };
-            out.push(<Handle key={`${z.id}-far`} box={boxOf(far, shown)!} label={`${z.name} (opponent)`} selected={sel?.type === "zone" && sel.id === z.id && !!sel.far} onSelect={() => setSel(far)} onDrag={dragTo(far)} />);
+            out.push(<Handle key={`${z.id}-far`} box={boxOf(far, shown)!} label={`${z.name} (opponent)`} selected={isSelected(far)} onSelect={(add) => pick(far, add)} onDrag={dragTo(far)} />);
           }
           return out;
         })}
-      {shown.playerInfo && <Handle box={shown.playerInfo} label="Player info" selected={sel?.type === "info"} onSelect={() => setSel({ type: "info" })} onDrag={dragTo({ type: "info" })} />}
+      {shown.playerInfo && <Handle box={shown.playerInfo} label="Player info" selected={isSelected({ type: "info" })} onSelect={(add) => pick({ type: "info" }, add)} onDrag={dragTo({ type: "info" })} />}
     </div>
   );
 
@@ -275,7 +352,30 @@ export function TableDesigner() {
   };
 
   let properties;
-  if (selectedZone) {
+  if (selection.length > 1) {
+    properties = (
+      <div className="stack" aria-label="Selected pieces" role="group">
+        <h3>{selection.length} pieces selected</h3>
+        <p className="muted small">Drag any of them to move them together. Shift-click or Ctrl-click a piece to add it or take it out.</p>
+        <div className="row wrap" role="group" aria-label="Align">
+          <button type="button" onClick={() => align("left")}>Align left</button>
+          <button type="button" onClick={() => align("hcenter")}>Center across</button>
+          <button type="button" onClick={() => align("right")}>Align right</button>
+          <button type="button" onClick={() => align("top")}>Align top</button>
+          <button type="button" onClick={() => align("vcenter")}>Center up and down</button>
+          <button type="button" onClick={() => align("bottom")}>Align bottom</button>
+        </div>
+        {selection.some((o) => o.type === "layer") && (
+          <button type="button" onClick={duplicateLayers}>
+            Duplicate selected layers
+          </button>
+        )}
+        <button type="button" onClick={() => setSel(null)}>
+          Clear selection
+        </button>
+      </div>
+    );
+  } else if (selectedZone) {
     const zl = zoneLayout(selectedZone.id);
     const f = zl.frame ?? {};
     const setF = (patch: Partial<NonNullable<ZoneLayout["frame"]>>) => commit(setZone(selectedZone.id, { frame: { ...f, ...patch } }));
@@ -537,6 +637,14 @@ export function TableDesigner() {
             <option value={5}>5%</option>
           </select>
         </label>
+        <label title="See how opponents share the far side in 3 and 4 player games. Pieces can be moved in the 2 player preview.">
+          Preview
+          <select aria-label="Preview players" value={previewPlayers} onChange={(e) => setPreviewPlayers(Number(e.target.value))}>
+            <option value={2}>2 players</option>
+            <option value={3}>3 players</option>
+            <option value={4}>4 players</option>
+          </select>
+        </label>
         <span className="spacer" />
         <button type="button" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">
           Undo
@@ -602,7 +710,7 @@ export function TableDesigner() {
         </aside>
         <div className="tdesigner-canvas game-table" style={themeStyle(freeShown)}>
           <TableFontFace layout={freeShown} />
-          <TableSurface ctx={ctx} overlay={handles} />
+          <TableSurface ctx={ctx} overlay={previewPlayers === 2 ? handles : undefined} />
         </div>
         <aside className="panel designer-properties">{properties}</aside>
       </div>

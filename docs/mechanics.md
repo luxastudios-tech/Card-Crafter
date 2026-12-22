@@ -203,7 +203,7 @@ Thirty-six official effects, each described by the same kind of manifest a custo
 
 | Effect | Does |
 | --- | --- |
-| `cardforge.damage`, `cardforge.heal` | Lower or raise a card's number field (healing stops at the printed value unless `cap` is off) or a player's resource |
+| `cardforge.damage`, `cardforge.heal` | Lower or raise a card's number field (healing stops at the printed value unless `cap` is off) or a player's resource. Damage options: see [Damage source and excess damage](#damage-source-and-excess-damage) |
 | `cardforge.modify-value`, `cardforge.set-value` | Add to or set a card's number for a duration |
 | `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, every element, or every resource cost; aimed at players, their next cards (see [Changing costs](#changing-costs)) |
 | `cardforge.draw`, `cardforge.discard` | Players draw; cards are discarded, or players discard at random |
@@ -220,6 +220,8 @@ Thirty-six official effects, each described by the same kind of manifest a custo
 | `cardforge.flip` | Flip double-sided cards to their other side, to their back side or to their front (see [Flipping](#flipping-double-sided-cards)) |
 | `cardforge.become-copy`, `cardforge.copy-ability` | Make cards copies of another card until they change zone; copy the ability this one responds to (see [Copying](#copying)) |
 | `cardforge.replace` | "Instead": when cards would be destroyed, leave play or be discarded, they go to another zone or stay in play (see [Instead](#instead-replacement)) |
+| `cardforge.replace-player` | Player-wide "instead": draws, or a player's cards going to a discard zone (see [Player-wide instead](#player-wide-instead)) |
+| `cardforge.gain-control` | Gain control of cards for a duration or for good (see [Gaining control](#gaining-control)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
 | `cardforge.restrict` | Target cards can't attack or can't block, for a duration (see [Attacks and blockers](#attacks-and-blockers)) |
@@ -297,9 +299,28 @@ Example: "When the third growth counter is put on this card, draw a card" is the
 **Instead go to** a zone (the card owner's copy): it goes there instead, so "If this would be destroyed, banish it instead". With no zone, the card **stays in play**, its damage removed (number values back to printed) and tapped: regeneration. **Only once** uses it up after one time; ongoing replacements always apply.
 
 - Playing a card is never replaced. The redirected move is not checked again, so two replacements can't loop.
-- When several replacements on one card fit, the first one applies (abilities before keywords, in card order).
+- When several replacements on one card fit, the card's controller **chooses** which one happens ("Several \"instead\" effects apply to X"). From a step of a resolving ability (destroy, discard, move) the ability stops and asks, then resolves again with the answer; from a state check the match waits for the choice before moving the card. Other moves (a developer move, a card paid as a cost) use the first one (abilities before keywords, in card order).
 - "Destroyed" triggers do not fire for a replaced move; "leaves a zone" and "enters a zone" triggers follow where the card actually went.
 - Log: "X went to Banished instead." or "X was saved and stays in play."
+
+### Player-wide instead
+
+`cardforge.replace-player` (**Instead (player-wide)**) works on players instead of cards, for a duration, or always in an ongoing ability:
+
+| When | Instead |
+| --- | --- |
+| `draw`: the player would draw a card | The top card of their deck goes to **Instead go to** (their copy), such as their discard pile; with no zone they draw nothing |
+| `toDiscard`: a card the player owns would go to a Discard zone, from anywhere (destroyed, discarded, milled, a spent spell) | It goes to **Instead go to** (its owner's copy), such as a banished zone |
+
+**Only once** uses it up after one time. Developer moves and setup are never replaced. Log: "Player 2 drew nothing instead.", "X went to Banished instead."
+
+### Tokens ceasing to exist
+
+Rules > Card states and checks > **Tokens** has "Tokens cease to exist when they leave play" (`tokensVanish`, off by default). On, a token that ends up anywhere other than a play zone (a hand, a deck, a discard zone) is removed from the match, with the log note "Name (a token) ceased to exist." Its "leaves zone" and "destroyed" abilities still fire first. Off, tokens stay in their new zone as cards.
+
+## Gaining control
+
+`cardforge.gain-control` (**Gain control**): target cards are controlled by you (or, with **Who gets control**: your opponent) for a duration or for good. A card in a Play zone moves to the same zone on its new controller's side, without leaving play (no "leaves" or "enters" triggers, its changes stay). When the duration ends it goes back to the player who controlled it before, the same way. A card that leaves play loses the change and goes back to its owner like any card. Log: "Player 1 gained control of X.", "X went back to Player 2." Lua: `cardforge.gainControl(cards, options)`.
 
 ## Playing from other zones
 
@@ -328,7 +349,7 @@ Examples:
 | Each opponent puts the top 2 cards of their deck into their discard pile | `cardforge.mill` with count 2 on `opponent` |
 | Reveal the top card of your deck; if it is a Spell, draw it | group `top` (all that match, top 1) → reveal `top`, then an "if" on `top` |
 
-`cardforge.reveal` writes "Player N revealed X, Y." into every player's log (the `cardsRevealed` event is never hidden). The cards stay where they are. Like every choice, searching happens while the ability is prepared, before it goes on the stack; a card that leaves the top before it resolves is dropped like any target that no longer qualifies. There is no "put them back in any order" choice yet; the rest keep their order.
+`cardforge.reveal` writes "Player N revealed X, Y." into every player's log (the `cardsRevealed` event is never hidden). The cards stay where they are. Like every choice, searching happens while the ability is prepared, before it goes on the stack; a card that leaves the top before it resolves is dropped like any target that no longer qualifies. **Order** (`order`: `chooser`) on *Move cards* lets the ability's controller put several cards in order as they go, top to bottom ("Put the cards in order: choose card 1 from the top"), such as looking at the top 3 cards and putting them back in any order. Without it, they keep their order.
 
 ## Protection
 
@@ -336,11 +357,18 @@ Examples:
 
 | Protection | What it stops |
 | --- | --- |
-| `untargetable` | The card can't be chosen as a target, whether a player chooses or the pick is random. "All that match" groups are not targeting, so they still reach it. A chosen target that becomes protected before the ability resolves is dropped, like any target that no longer qualifies. |
-| `indestructible` | `cardforge.destroy` and state checks that move cards to a Discard zone leave it where it is (the log says "X can't be destroyed."). Damage still stays on it. Sacrificing, moving and discarding still work. With "opponents", only an opponent's destroy is stopped; state checks belong to nobody, so they still apply. |
+| `untargetable` | The card can't be chosen as a target, whether a player chooses or the pick is random. "All that match" groups are not targeting, so they still reach it. Attacking and blocking are not targeting either: the targets of abilities marked as attacks, and blocker targets, still offer it, unless Rules > Combat turns on **"Can't be targeted" also stops being attacked and blocking** (`combat.untargetableStopsAttacks`). A chosen target that becomes protected before the ability resolves is dropped, like any target that no longer qualifies. |
+| `indestructible` | `cardforge.destroy` and state checks that move cards to a Discard zone leave it where it is (the log says "X can't be destroyed."). Damage still stays on it. Sacrificing, moving and discarding still work. With "opponents", only an opponent's destroy is stopped. State checks always respect it, whatever **Against** says, so a card with "can't be destroyed" survives lethal damage. With **stat changes still destroy it** (`statLethal`), a state check still moves it when its value is lethal with its damage taken away (for example an effect lowered its Health to 0). |
 | `preventDamage` | Each time `cardforge.damage` hits the card, the damage is lowered by **amount** (0: all of it). With **shield** on, it instead stops the next *amount* damage in total and is then used up; ongoing protection is never a shield, because ongoing changes are rebuilt after every action. |
 
+**Keywords given by ongoing abilities.** "Your other Units have Hexproof" is an ongoing *Give a keyword*. The keyword's own ongoing behavior (an ongoing `protect`) runs too: ongoing abilities are looked for again after each pass, up to four passes, so keywords that give keywords work as well.
+
 Several protections add up: two "1 less damage" abilities make each hit 2 lower. Protected damage is logged as "N damage to X was prevented." Face-down cards and cards in hidden zones are not named in these lines.
+
+## Damage source and excess damage
+
+- **Dealt by** (`dealtBy`, a target name such as `defender`, `trigger` or `each`): the card the damage comes from, instead of the ability's card. It decides which card "deals damage" (the `dealsDamage` and `damaged` triggers), element strengths, and whose protection "Against opponents" applies to. The demo's Units strike back this way, so a keyword such as Deathtouch ("whenever this deals damage to a card, destroy it") works for the defender too.
+- **Excess damage**: the damage past lethal (what is left after bringing the card's field to the highest "at or below" of the state checks on that field, 0 without one). With **Damage past lethal hits its controller** (`excessToController`, trample) the step's **player resource** takes it from the damaged card's controller. A later step can use it as a number: **From: The excess damage** (`{"$excess": true}`, the excess of the latest Deal damage step).
 
 ## Resolution
 

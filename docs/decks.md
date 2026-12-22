@@ -84,6 +84,7 @@ A game can let each player bring a second deck with its own rules (Rules > Deck 
 | Shuffle it at the start | Off: the cards start in the order they are listed. |
 | Every player must bring one | On: a match does not start until each player has picked one. Off: "None" is allowed. |
 | Cards can be played straight from it | On: its cards can be played as from the hand, paying their costs. Off: only effects take them out (for example "Play a card" with a filter on that zone, or a summon that uses materials). |
+| Cards go back to it instead of the discard pile | On: a card from the second deck that would go to its owner's discard zone goes back to the second deck's zone instead, on the bottom or shuffled in (**They go back**). Only cards that started in the second deck do this, and only on the way to a discard zone. |
 | Fewest and most cards, copies of a card | The secondary deck's own size and copy limits (copies left empty: the game's usual limits). |
 | Card types allowed in it | Only these card types may be in a secondary deck; "those card types can only go in it" also keeps them out of primary decks. |
 | Deck rules for it | Counted rules (like the custom rules) checked only for secondary decks. The game's custom rules and leader rule apply to primary decks only; element limits and rarity copy limits apply to both. |
