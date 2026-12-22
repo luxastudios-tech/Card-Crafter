@@ -190,6 +190,13 @@ describe("table designer screen", () => {
     fireEvent.pointerUp(h, { clientX: 120, clientY: 100, pointerId: 1 });
     await waitFor(() => expect(leftOf("Select Hand (yours)") - h0).toBeCloseTo(2, 0));
     expect(leftOf("Select Field (yours)") - f0).toBeCloseTo(2, 0);
+    // At the table's edge they stop together, keeping their distance.
+    const apart = leftOf("Select Field (yours)") - leftOf("Select Hand (yours)");
+    fireEvent.pointerDown(h, { clientX: 900, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(h, { clientX: 0, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(h, { clientX: 0, clientY: 100, pointerId: 1 });
+    await waitFor(() => expect(Math.min(leftOf("Select Hand (yours)"), leftOf("Select Field (yours)"))).toBeCloseTo(0));
+    expect(leftOf("Select Field (yours)") - leftOf("Select Hand (yours)")).toBeCloseTo(apart);
     await user.click(screen.getByRole("button", { name: "Align left" }));
     await waitFor(() => expect(leftOf("Select Hand (yours)")).toBeCloseTo(leftOf("Select Field (yours)")));
   });

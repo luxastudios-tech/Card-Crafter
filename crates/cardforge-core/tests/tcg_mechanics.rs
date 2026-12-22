@@ -2012,3 +2012,400 @@ fn lifelink_heals_by_the_damage_dealt() {
     attack(&mut g, 0, c).unwrap();
     assert_eq!(res(&g, 0, &w.life), life + 3);
 }
+
+// ------------------------------------------------------------ the bug hunt
+
+fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) {
+    g.apply(
+        p,
+        Command::Activate {
+            instance: id,
+            ability: ability.into(),
+            payment: vec![],
+            pool_payment: Default::default(),
+            x: None,
+        },
+    )
+    .unwrap();
+}
+
+/// Answer the pending choice with the card of this name.
+fn pick(g: &mut Game, p: usize, name: &str) {
+    let names = choice_names(g, p);
+    let i = names
+        .iter()
+        .position(|n| n.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("{name} is not offered: {names:?}"));
+    g.apply(p, Command::Choose { options: vec![i] }).unwrap();
+}
+
+/// A unit that can attach itself to another of your cards in a zone.
+fn rig(w: &World, name: &str, zone: &str) -> String {
+    ability_card(
+        w,
+        &w.unit,
+        name,
+        json!({"health": 3}),
+        json!([{"id": "attach", "trigger": {"event": "activated"},
+            "targets": [{"key": "host", "filter": {"owner": "self", "zone": zone, "excludeSelf": true}}],
+            "steps": [{"do": "effect", "effect": "cardforge.attach", "params": {"onto": "host"}}]}]),
+    )
+}
+
+fn attached_to(g: &Game, id: InstanceId) -> Option<InstanceId> {
+    g.state().instances[&id].attached_to
+}
+
+#[test]
+fn attached_cards_go_along_when_a_card_changes_sides() {
+    let w = World::new();
+    let gear = rig(&w, "Gear", "field");
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let steal = w.card(
+        &w.spell,
+        "Steal",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardId": grunt, "zone": "field"}}],
+            "steps": [{"do": "effect", "effect": "cardforge.gain-control", "target": "v", "params": {"duration": {"type": "endOfTurn"}}}]
+        }]}),
+    );
+    let mut g = w.game(&[(&steal, 1)], &[(&grunt, 1), (&gear, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let ge = fetch(&mut g, 1, &gear, "field");
+    activate(&mut g, 1, ge, "attach");
+    assert_eq!(attached_to(&g, ge), Some(gr));
+    let s = fetch(&mut g, 0, &steal, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert!(zone(&g, "field", 0).cards.contains(&gr));
+    assert!(
+        zone(&g, "field", 0).cards.contains(&ge),
+        "the gear went along"
+    );
+    assert_eq!(attached_to(&g, ge), Some(gr));
+    assert_eq!(g.state().instances[&ge].controller, 1, "still player 2's");
+    g.apply(0, Command::EndTurn).unwrap();
+    assert!(zone(&g, "field", 1).cards.contains(&gr));
+    assert!(zone(&g, "field", 1).cards.contains(&ge), "and back again");
+}
+
+#[test]
+fn a_stolen_attached_card_stays_on_its_host_and_leaving_it_detaches() {
+    let w = World::new();
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    // Attach this to one of your cards; your opponent gains control of this.
+    let gear = ability_card(
+        &w,
+        &w.unit,
+        "Gear",
+        json!({"health": 3}),
+        json!([{"id": "attach", "trigger": {"event": "activated"},
+        "targets": [{"key": "host", "filter": {"cardId": grunt, "zone": "field"}}],
+        "steps": [
+            {"do": "effect", "effect": "cardforge.attach", "params": {"onto": "host"}},
+            {"do": "effect", "effect": "cardforge.gain-control", "target": "this",
+             "params": {"to": "opponent", "duration": {"type": "permanent"}}}
+        ]}]),
+    );
+    let mut g = w.game(&[], &[(&grunt, 1), (&gear, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let ge = fetch(&mut g, 1, &gear, "field");
+    activate(&mut g, 1, ge, "attach");
+    assert_eq!(g.state().instances[&ge].controller, 0);
+    assert_eq!(attached_to(&g, ge), Some(gr));
+    assert!(
+        zone(&g, "field", 1).cards.contains(&ge),
+        "still on its host"
+    );
+    // Moved on its own, it is not attached any more.
+    g.apply(
+        0,
+        Command::MoveCard {
+            instance: ge,
+            zone: "grave".into(),
+            owner: Some(1),
+            position: Position::Top,
+        },
+    )
+    .unwrap();
+    assert_eq!(attached_to(&g, ge), None);
+    assert_eq!(attached_to(&g, gr), None);
+}
+
+#[test]
+fn cards_cannot_be_attached_in_a_circle_or_to_cards_out_of_play() {
+    let w = World::new();
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let ogre = w.card(&w.unit, "Ogre", json!({"health": 2}));
+    // This goes onto the Grunt, the Grunt onto the Ogre, the Ogre onto this.
+    let knot = ability_card(
+        &w,
+        &w.unit,
+        "Knot",
+        json!({"health": 3}),
+        json!([{"id": "attach", "trigger": {"event": "activated"},
+        "targets": [{"key": "a", "filter": {"cardId": grunt, "zone": "field"}},
+                    {"key": "b", "filter": {"cardId": ogre, "zone": "field"}}],
+        "steps": [
+            {"do": "effect", "effect": "cardforge.attach", "target": "this", "params": {"onto": "a"}},
+            {"do": "effect", "effect": "cardforge.attach", "target": "a", "params": {"onto": "b"}},
+            {"do": "effect", "effect": "cardforge.attach", "target": "b", "params": {"onto": "this"}}
+        ]}]),
+    );
+    let mut g = w.game(&[(&knot, 1), (&grunt, 1), (&ogre, 1)], &[]);
+    let k = fetch(&mut g, 0, &knot, "field");
+    let gr = fetch(&mut g, 0, &grunt, "field");
+    let og = fetch(&mut g, 0, &ogre, "field");
+    activate(&mut g, 0, k, "attach");
+    assert_eq!(attached_to(&g, k), Some(gr));
+    assert_eq!(attached_to(&g, gr), Some(og));
+    assert_eq!(attached_to(&g, og), None, "it holds the others already");
+
+    let lost = rig(&w, "Lost", "hand");
+    let mut g = w.game(&[(&lost, 1), (&grunt, 1)], &[]);
+    let l = fetch(&mut g, 0, &lost, "field");
+    fetch(&mut g, 0, &grunt, "hand");
+    activate(&mut g, 0, l, "attach");
+    assert_eq!(attached_to(&g, l), None);
+    assert_eq!(zone_of(&g, l), "field");
+}
+
+#[test]
+fn vanishing_tokens_can_be_made_in_a_hand_and_still_see_themselves_die() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.tokens_vanish = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    // When this is destroyed: its controller gains 1 Life.
+    let spirit = ability_card(
+        &w,
+        &w.unit,
+        "Spirit",
+        json!({"health": 1}),
+        json!([{"id": "d", "trigger": {"event": "destroyed"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": "controller", "params": {"resource": w.life, "amount": 1}}]}]),
+    );
+    let caller = ability_card(
+        &w,
+        &w.unit,
+        "Caller",
+        json!({"health": 3}),
+        json!([{"id": "c", "trigger": {"event": "activated"},
+            "steps": [{"do": "effect", "effect": "cardforge.create-token", "target": "controller", "params": {"card": spirit, "zone": "hand"}}]}]),
+    );
+    let zap = zap(&w, 1);
+    let mut g = w.game(&[(&caller, 1)], &[(&zap, 1)]);
+    let c = fetch(&mut g, 0, &caller, "field");
+    activate(&mut g, 0, c, "c");
+    let token = *zone(&g, "hand", 0)
+        .cards
+        .first()
+        .expect("the token stays in the hand");
+    g.apply(0, Command::play(token, None)).unwrap();
+    assert_eq!(zone_of(&g, token), "field");
+    let z = fetch(&mut g, 1, &zap, "hand");
+    g.apply(1, Command::play(z, None)).unwrap();
+    pick(&mut g, 1, "Spirit");
+    assert!(!g.state().instances.contains_key(&token));
+    assert_eq!(res(&g, 0, &w.life), 21, "its ability still resolved");
+    let log = g.view(Viewer::Player(1)).unwrap().log;
+    assert!(
+        log.iter().any(|l| l.text.contains("Spirit")),
+        "the log keeps its name"
+    );
+}
+
+#[test]
+fn a_token_in_a_hidden_zone_is_logged_without_its_name() {
+    let w = World::new();
+    let spirit = w.card(&w.unit, "Spirit", json!({"health": 1}));
+    let caller = ability_card(
+        &w,
+        &w.unit,
+        "Caller",
+        json!({"health": 3}),
+        json!([{"id": "c", "trigger": {"event": "activated"},
+            "steps": [{"do": "effect", "effect": "cardforge.create-token", "target": "controller", "params": {"card": spirit, "zone": "hand"}}]}]),
+    );
+    let mut g = w.game(&[(&caller, 1)], &[]);
+    let c = fetch(&mut g, 0, &caller, "field");
+    activate(&mut g, 0, c, "c");
+    let texts = |g: &Game, p| -> Vec<String> {
+        let log = g.view(Viewer::Player(p)).unwrap().log;
+        log.into_iter().map(|l| l.text).collect()
+    };
+    let has = |log: &[String], t: &str| log.iter().any(|l| l == t);
+    assert!(has(&texts(&g, 0), "Player 1 got a Spirit token in Hand."));
+    assert!(has(&texts(&g, 1), "Player 1 got a token in Hand."));
+}
+
+#[test]
+fn controlling_all_enemy_units_does_not_flicker() {
+    let w = World::new();
+    let tyrant = ability_card(
+        &w,
+        &w.unit,
+        "Tyrant",
+        json!({"health": 3}),
+        json!([{"id": "t", "trigger": {"event": "ongoing"},
+            "targets": [{"key": "all", "chooser": "all", "count": {"min": 0, "max": 20},
+                         "filter": {"owner": "opponent", "cardTypeId": w.unit, "zone": "field"}}],
+            "steps": [{"do": "effect", "effect": "cardforge.gain-control", "target": "all"}]}]),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&tyrant, 1), (&grunt, 3)], &[(&grunt, 3)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let t = fetch(&mut g, 0, &tyrant, "field");
+    assert_eq!(g.state().instances[&gr].controller, 0);
+    for _ in 0..3 {
+        fetch(&mut g, 0, &grunt, "hand");
+        assert_eq!(g.state().instances[&gr].controller, 0, "it stays taken");
+        assert!(zone(&g, "field", 0).cards.contains(&gr));
+    }
+    g.apply(
+        0,
+        Command::MoveCard {
+            instance: t,
+            zone: "grave".into(),
+            owner: None,
+            position: Position::Top,
+        },
+    )
+    .unwrap();
+    assert_eq!(g.state().instances[&gr].controller, 1, "then goes back");
+}
+
+#[test]
+fn ongoing_abilities_see_granted_keywords_whatever_order_cards_arrived_in() {
+    let w = World::new();
+    let flying = item(&w.p, SetupKind::Keyword, "Flying", json!({}));
+    let all = |filter: Value| json!([{"key": "all", "chooser": "all", "count": {"min": 0, "max": 20}, "filter": filter}]);
+    // Your units with Flying have +2 Power.
+    let captain = ability_card(
+        &w,
+        &w.unit,
+        "Captain",
+        json!({"health": 3}),
+        json!([{"id": "c", "trigger": {"event": "ongoing"},
+            "targets": all(json!({"owner": "self", "cardTypeId": w.unit, "zone": "field", "keywordId": flying})),
+            "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "all", "params": {"field": "power", "amount": 2}}]}]),
+    );
+    // Your units have Flying.
+    let wind = ability_card(
+        &w,
+        &w.unit,
+        "Wind",
+        json!({"health": 3}),
+        json!([{"id": "w", "trigger": {"event": "ongoing"},
+            "targets": all(json!({"owner": "self", "cardTypeId": w.unit, "zone": "field"})),
+            "steps": [{"do": "effect", "effect": "cardforge.add-keyword", "target": "all", "params": {"keyword": flying}}]}]),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2, "power": 1}));
+    for deck in [[&captain, &wind, &grunt], [&wind, &captain, &grunt]] {
+        let mut g = w.game(&deck.map(|c| (c.as_str(), 1)), &[]);
+        fetch(&mut g, 0, &captain, "field");
+        fetch(&mut g, 0, &wind, "field");
+        let gr = fetch(&mut g, 0, &grunt, "field");
+        assert_eq!(num(&g, gr, "power"), 3);
+    }
+}
+
+#[test]
+fn a_blocker_has_to_get_past_every_cannot_be_blocked_ability() {
+    let w = World::new();
+    let flying = item(&w.p, SetupKind::Keyword, "Flying", json!({}));
+    let shadow = item(&w.p, SetupKind::Keyword, "Shadow", json!({}));
+    let unless = |k: &str| {
+        json!({"id": format!("e{k}"), "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.restrict", "params": {"what": "beBlocked", "unlessKeyword": k}}]})
+    };
+    // The enemy player picks a unit to block it with.
+    let attack = json!({"id": "attack", "trigger": {"event": "activated"},
+        "targets": [{"key": "blocker", "chooser": "opponent", "block": true, "count": {"min": 0, "max": 1},
+                     "filter": {"owner": "opponent", "cardTypeId": w.unit, "zone": "field"}}],
+        "steps": [{"do": "effect", "effect": "cardforge.damage", "target": "blocker", "params": {"amount": 1, "field": "health"}}]});
+    let ghost = ability_card(
+        &w,
+        &w.unit,
+        "Ghost",
+        json!({"health": 3}),
+        json!([attack, unless(&flying), unless(&shadow)]),
+    );
+    let bird = w.card(
+        &w.unit,
+        "Bird",
+        json!({"health": 2, "kw": [{"id": flying}]}),
+    );
+    let bat = w.card(
+        &w.unit,
+        "Bat",
+        json!({"health": 2, "kw": [{"id": flying}, {"id": shadow}]}),
+    );
+    let mut g = w.game(&[(&ghost, 1)], &[(&bird, 1), (&bat, 1)]);
+    let gh = fetch(&mut g, 0, &ghost, "field");
+    fetch(&mut g, 1, &bird, "field");
+    fetch(&mut g, 1, &bat, "field");
+    activate(&mut g, 0, gh, "attack");
+    assert_eq!(choice_names(&g, 1), vec![Some("Bat".to_string())]);
+}
+
+#[test]
+fn excess_damage_does_not_carry_over_to_the_next_ability() {
+    let w = World::new();
+    let smash = w.card(
+        &w.spell,
+        "Smash",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.damage", "target": "v", "params": {"amount": 5, "field": "health"}}]
+        }]}),
+    );
+    let drain = w.card(
+        &w.spell,
+        "Drain",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "d", "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+                       "params": {"resource": w.life, "amount": {"$excess": true}}}]
+        }]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&smash, 1), (&drain, 1)], &[(&grunt, 1)]);
+    fetch(&mut g, 1, &grunt, "field");
+    let s = fetch(&mut g, 0, &smash, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    let d = fetch(&mut g, 0, &drain, "hand");
+    g.apply(0, Command::play(d, None)).unwrap();
+    assert_eq!(res(&g, 0, &w.life), 20);
+}
+
+#[test]
+fn a_face_down_cards_value_change_does_not_say_which_card_it_is() {
+    let w = World::new();
+    let secret = w.card(&w.unit, "Secret", json!({"health": 5}));
+    let zap = zap(&w, 1);
+    let mut g = w.game(&[(&zap, 1)], &[(&secret, 1)]);
+    let s = fetch(&mut g, 1, &secret, "hand");
+    g.apply(0, Command::EndTurn).unwrap();
+    let mut down = Command::play(s, None);
+    if let Command::PlayCard { face_down, .. } = &mut down {
+        *face_down = true;
+    }
+    g.apply(1, down).unwrap();
+    assert!(g.state().instances[&s].face_down);
+    g.apply(1, Command::EndTurn).unwrap();
+    g.apply(
+        1,
+        Command::SetValue {
+            instance: s,
+            field: "health".into(),
+            value: json!(2),
+        },
+    )
+    .unwrap();
+    let seen = |p| serde_json::to_string(&g.view(Viewer::Player(p)).unwrap().log).unwrap();
+    assert!(seen(1).contains("Secret"));
+    assert!(!seen(0).contains("Secret"), "{}", seen(0));
+    assert!(!seen(0).contains(&secret));
+}

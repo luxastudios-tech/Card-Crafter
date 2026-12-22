@@ -838,6 +838,7 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         x: None,
         control_base: None,
         replace_pick: None,
+        left_play: false,
         from_secondary: false,
         copied_from: None,
     };
@@ -2274,6 +2275,35 @@ impl<'a> Thinker<'a> {
                 };
             }
         }
+        // The turn can't end while the hand is over the limit: discard the
+        // card it misses least.
+        if !responding && self.over_hand_limit(before) {
+            let good = scored.first().is_some_and(|x| x.1 > stop + self.set.margin);
+            let least = scored
+                .iter()
+                .position(|x| matches!(x.0, Command::Discard { .. }));
+            // Out of thinking time before it tried any: the plainest card.
+            let discard = match least {
+                Some(i) => Some(scored[i].0.clone()),
+                None => self
+                    .hand(before)
+                    .into_iter()
+                    .min_by(|a, b| {
+                        let worth = |i: &CardInstance| {
+                            self.prof.card_base.get(&i.card_id).copied().unwrap_or(1.0)
+                        };
+                        worth(a).total_cmp(&worth(b))
+                    })
+                    .map(|i| Command::Discard { instance: i.id }),
+            };
+            if let (false, Some(command)) = (good, discard) {
+                return AiMove {
+                    command,
+                    reason: "has too many cards in hand".into(),
+                    weighed: vec![],
+                };
+            }
+        }
         match scored.into_iter().next() {
             Some((cmd, v, end)) if v > stop + self.set.margin => AiMove {
                 reason: self.explain_move(before, &end, &cmd),
@@ -2294,8 +2324,22 @@ impl<'a> Thinker<'a> {
         }
     }
 
-    /// Why a plan is good, in a few words a person would use ("to push
-    /// your Health down", "to remove one of your cards").
+    fn hand<'s>(&self, s: &'s MatchState) -> Vec<&'s CardInstance> {
+        s.zones
+            .iter()
+            .filter(|z| z.zone_id == self.def.hand_zone && z.owner == Some(self.me))
+            .flat_map(|z| z.cards.iter().filter_map(|id| s.instances.get(id)))
+            .collect()
+    }
+
+    fn over_hand_limit(&self, s: &MatchState) -> bool {
+        self.def
+            .rules
+            .turn
+            .max_hand_size
+            .is_some_and(|m| count_zone(s, &self.def.hand_zone, self.me) > m as usize)
+    }
+
     /// Like [`Thinker::explain`]; making mana says it is paying for a card.
     fn explain_move(&self, before: &MatchState, after: &MatchState, cmd: &Command) -> String {
         if self.is_mana(before, cmd) {
@@ -2321,6 +2365,8 @@ impl<'a> Thinker<'a> {
         self.explain(before, after)
     }
 
+    /// Why a plan is good, in a few words a person would use ("to push
+    /// your Health down", "to remove one of your cards").
     fn explain(&self, before: &MatchState, after: &MatchState) -> String {
         if let Status::Finished { winners, .. } = &after.status {
             if winners.contains(&self.me) {

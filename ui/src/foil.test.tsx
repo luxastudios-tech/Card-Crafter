@@ -55,6 +55,13 @@ describe("foil shine on cards", () => {
     expect(still.querySelector("animateTransform")).toBeNull();
     const moving = render(<CardSvg template={t} card={sampleCard(snap, unit)} ctx={ctx} foil={foil("full", { speed: 3, textureAssetId: "tex1" })} />).container;
     expect(moving.querySelector("animateTransform")!.getAttribute("dur")).toBe("3s");
+    // One whole gradient along its own direction, at any angle.
+    const grad = moving.querySelector("linearGradient")!;
+    const at = (k: string) => Number(grad.getAttribute(k));
+    const [tx, ty] = moving.querySelector("animateTransform")!.getAttribute("to")!.split(" ").map(Number);
+    expect(tx).toBeCloseTo(at("x2") - at("x1"));
+    expect(ty).toBeCloseTo(at("y2") - at("y1"));
+    expect(Math.hypot(tx, ty)).toBeCloseTo(1, 1);
     expect(moving.querySelector('pattern image')!.getAttribute("href")).toBe("asset://tex1");
   });
 });

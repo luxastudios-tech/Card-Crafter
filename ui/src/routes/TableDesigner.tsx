@@ -238,13 +238,12 @@ export function TableDesigner() {
     // Moving one of several selected pieces moves them all.
     const moving = old && b.w === old.w && b.h === old.h;
     if (moving && isSelected(s as NonNullable<Selection>) && selection.length > 1) {
-      const dx = snapped.x - old.x;
-      const dy = snapped.y - old.y;
-      for (const o of selection) {
-        if (same(o, s)) continue;
-        const ob = boxOf(o, doc);
-        if (ob) next = writeBox(o, clampBox({ ...ob, x: ob.x + dx, y: ob.y + dy }), next);
-      }
+      // They stop together at the table's edge, keeping their arrangement.
+      const all = selection.map((o) => [o, boxOf(o, doc)] as const).filter((x): x is readonly [NonNullable<Selection>, TableBox] => !!x[1]);
+      const within = (d: number, lo: number, hi: number) => Math.min(100 - hi, Math.max(-lo, d));
+      const dx = within(snapped.x - old.x, Math.min(...all.map(([, o]) => o.x)), Math.max(...all.map(([, o]) => o.x + o.w)));
+      const dy = within(snapped.y - old.y, Math.min(...all.map(([, o]) => o.y)), Math.max(...all.map(([, o]) => o.y + o.h)));
+      for (const [o, ob] of all) next = writeBox(o, clampBox({ ...ob, x: ob.x + dx, y: ob.y + dy }), next);
     }
     if (done) {
       setDrag(null);

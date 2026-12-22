@@ -110,7 +110,7 @@ X is a value worked out when a card is played, for "pay X", "deal X damage" and 
 - **Costs with X:** X is added to the cost before summoning requirements and the element cost are checked, so "X Fire" or "X Energy" is paid like any other amount, and cost changes apply after it.
 - **Abilities read X:** a number setting can be `{"$x": "this"}` (or another card name: that card's X), or `{"$x": "ability"}` (the X paid for this ability, else its card's X). In the editor: **From: X**.
 - **Pay X for an activated ability:** `cost.x = {"resourceId" | "elementId", "min", "max"}` adds X of a resource or an element (or "any") to the ability's cost; the player picks X when using it (`Activate { x }`) and the steps read it as `{"$x": "ability"}`. The actions list gives the range (`activate[].x`).
-- **Counting cards:** a number setting can also be `{"$count": <card filter>}`, the number of matching cards (whose: relative to the ability's controller) when the step runs. In the editor: **From: A number of cards**. Ongoing abilities recount after every action.
+- **Counting cards:** a number setting can also be `{"$count": <card filter>}`, the number of matching cards (whose: relative to the ability's controller) when the step runs. In the editor: **From: A number of cards**. Ongoing abilities recount after every action: first the ones that change who controls cards, then the ones that give or remove keywords, then the rest, so the result never depends on the order cards came into the match in.
 
 ## Changing costs
 
@@ -171,7 +171,7 @@ The demo's Unit type marks "Attack a Unit", "Attack the player" and its blocker 
 
 A blocker target with a "Up to" above 1 lets several cards block one attack; each is a separate `blocked` and `blocks` event, and the ability's steps decide how the damage is shared.
 
-**Can't attack, can't block.** `cardforge.restrict` (`what`: `attack` or `block`, with a duration, or always in an ongoing ability) stops target cards from using their attack abilities (they are not offered and cannot be used) or from being offered in blocker targets. A keyword such as "Defender" is a keyword whose behavior is an ongoing `restrict` on this card. With `what: "beBlocked"` the card can't be blocked when it attacks: its attack's blocker targets offer nothing, or, with **Can't be blocked: except by cards with this keyword** (`unlessKeyword`), only cards with that keyword. A Flying keyword is an ongoing `restrict` with `beBlocked` and its own keyword as the exception.
+**Can't attack, can't block.** `cardforge.restrict` (`what`: `attack` or `block`, with a duration, or always in an ongoing ability) stops target cards from using their attack abilities (they are not offered and cannot be used) or from being offered in blocker targets. A keyword such as "Defender" is a keyword whose behavior is an ongoing `restrict` on this card. With `what: "beBlocked"` the card can't be blocked when it attacks: its attack's blocker targets offer nothing, or, with **Can't be blocked: except by cards with this keyword** (`unlessKeyword`), only cards with that keyword. With several of these, a blocker has to satisfy every one. A Flying keyword is an ongoing `restrict` with `beBlocked` and its own keyword as the exception.
 
 ## Tapped and face-down cards
 
@@ -208,7 +208,7 @@ Thirty-six official effects, each described by the same kind of manifest a custo
 | `cardforge.modify-cost` | Make cards cheaper or more expensive: one resource, one element, every element, or every resource cost; aimed at players, their next cards (see [Changing costs](#changing-costs)) |
 | `cardforge.draw`, `cardforge.discard` | Players draw; cards are discarded, or players discard at random |
 | `cardforge.move`, `cardforge.destroy`, `cardforge.sacrifice` | Move cards to a zone (top, bottom or random; owner's, controller's or yours: a card put into your zone, such as your hand, is yours to play), to the discard zone, or sacrifice your own |
-| `cardforge.attach`, `cardforge.detach` | Attach cards to another card (they move with it) or take them off |
+| `cardforge.attach`, `cardforge.detach` | Attach cards to another card (they move with it) or take them off. Nothing attaches to a card in a hand, a deck or a discard zone, or to a card already attached under it; a card that moves on its own is detached |
 | `cardforge.summon` | Put cards into play without playing them, optionally checking and paying their summoning requirements |
 | `cardforge.play-card` | Play cards from wherever they are (such as a card taken from an opponent's hand), as if a player played them: **Played by** you (default), your opponent or the card's owner. That player controls the card, and its "when played" abilities trigger for them; a spell then goes to its owner's discard. Free by default; with **Pay its costs** on, the player must meet its summoning requirements and pay, or it is not played (a note says why) |
 | `cardforge.create-token` | Create copies of a project card that come from no deck |
@@ -317,11 +317,11 @@ Example: "When the third growth counter is put on this card, draw a card" is the
 
 ### Tokens ceasing to exist
 
-Rules > Card states and checks > **Tokens** has "Tokens cease to exist when they leave play" (`tokensVanish`, off by default). On, a token that ends up anywhere other than a play zone (a hand, a deck, a discard zone) is removed from the match, with the log note "Name (a token) ceased to exist." Its "leaves zone" and "destroyed" abilities still fire first. Off, tokens stay in their new zone as cards.
+Rules > Card states and checks > **Tokens** has "Tokens cease to exist when they leave play" (`tokensVanish`, off by default). On, a token that leaves play (for a hand, a deck, a discard zone) is removed from the match, with the log note "Name (a token) ceased to exist." Its "leaves zone" and "destroyed" abilities still resolve first. A token made straight into a hand or another zone stays there until it has been in play and leaves it. Off, tokens stay in their new zone as cards.
 
 ## Gaining control
 
-`cardforge.gain-control` (**Gain control**): target cards are controlled by you (or, with **Who gets control**: your opponent) for a duration or for good. A card in a Play zone moves to the same zone on its new controller's side, without leaving play (no "leaves" or "enters" triggers, its changes stay). When the duration ends it goes back to the player who controlled it before, the same way. A card that leaves play loses the change and goes back to its owner like any card. Log: "Player 1 gained control of X.", "X went back to Player 2." Lua: `cardforge.gainControl(cards, options)`.
+`cardforge.gain-control` (**Gain control**): target cards are controlled by you (or, with **Who gets control**: your opponent) for a duration or for good. A card in a Play zone moves to the same zone on its new controller's side with everything attached to it (attached cards keep their own controller), without leaving play (no "leaves" or "enters" triggers, its changes stay). When the duration ends it goes back to the player who controlled it before, the same way. A card that leaves play loses the change and goes back to its owner like any card. Log: "Player 1 gained control of X.", "X went back to Player 2." Lua: `cardforge.gainControl(cards, options)`.
 
 ## Playing from other zones
 

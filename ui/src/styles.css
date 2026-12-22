@@ -177,7 +177,7 @@ code, .mono { font-family: Consolas, "Cascadia Mono", monospace; }
 
 .content { overflow-y: auto; padding: 28px 40px 44px; display: flex; flex-direction: column; gap: 16px; }
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
-.page-header p { word-break: break-all; }
+.page-header p { overflow-wrap: anywhere; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
@@ -218,7 +218,7 @@ input.narrow { width: 90px; }
 
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
 .facts dt { color: var(--muted); }
-.facts dd { margin: 0; word-break: break-all; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
 .setting-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .setting-row:last-child { border-bottom: none; }
 
@@ -348,7 +348,7 @@ label.inline, span.inline { display: inline-flex; align-items: center; gap: 6px;
 .before-after { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 24px; }
 @media (max-width: 1200px) { .designer-grid { grid-template-columns: 200px minmax(0, 1fr); } .designer-right { grid-column: 1 / -1; max-height: none; } }
 .template-tile .row { flex-wrap: wrap; gap: 6px; }
-.template-tile .badge { align-self: flex-start; }
+.template-tile .badge, .opponent-row .badge { align-self: flex-start; margin-left: 0; }
 
 /* New template: frame style picker */
 .frame-styles {

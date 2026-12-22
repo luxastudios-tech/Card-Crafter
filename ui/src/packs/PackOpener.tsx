@@ -2,6 +2,7 @@
 // The studio uses it to preview a pack; the Player uses it to open packs for
 // real. Several packs of the same kind open together (they tear as a stack).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { errorMessage } from "../api/client";
 import type { CardPack } from "../api/types";
 import { animationsEnabled } from "../vfx/useTableVisuals";
 import type { RarityLook } from "./model";
@@ -91,7 +92,7 @@ export function PackOpener({
       })
       .catch((e: unknown) => {
         if (!alive) return;
-        setError(e instanceof Error ? e.message : typeof e === "string" ? e : "The pack could not be opened.");
+        setError(errorMessage(e));
         setStage("sealed");
         setProgress(0);
       });

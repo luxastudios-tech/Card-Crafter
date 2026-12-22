@@ -901,7 +901,7 @@ impl Runner<'_> {
                         self.put(c, z, pos);
                         // A card moved to a player's own zone is theirs to use.
                         if self.s.zones[z].owner == Some(side) {
-                            if let Some(i) = self.s.instances.get_mut(&c) {
+                            if let Some(i) = self.s.instances.get_mut(&c).filter(|i| i.zone == z) {
                                 i.controller = side;
                             }
                         }
@@ -951,14 +951,24 @@ impl Runner<'_> {
                     self.note("An attach effect found no card to attach to.");
                     return;
                 };
+                // Cards in a hand, a deck or a discard pile can't hold others.
+                let role = self
+                    .s
+                    .instances
+                    .get(&host)
+                    .and_then(|h| self.def.zone(&self.s.zones[h.zone].zone_id))
+                    .map(|z| z.role);
+                if matches!(
+                    role,
+                    Some(ZoneRole::Hand | ZoneRole::Deck | ZoneRole::Discard)
+                ) {
+                    self.note("Nothing was attached: the card to attach to has left play.");
+                    return;
+                }
                 for c in cards {
-                    if c == host
-                        || self
-                            .s
-                            .instances
-                            .get(&host)
-                            .is_some_and(|h| h.attached_to == Some(c))
-                    {
+                    // Never onto itself or onto a card attached (however
+                    // deep) to it: that would be a circle.
+                    if self.is_attached_under(host, c) {
                         continue;
                     }
                     self.attach(c, host);
@@ -1046,6 +1056,7 @@ impl Runner<'_> {
                                 x: None,
                                 control_base: None,
                                 replace_pick: None,
+                                left_play: false,
                                 from_secondary: false,
                                 copied_from: None,
                             },
@@ -1609,8 +1620,6 @@ impl Runner<'_> {
         n
     }
 
-    /// How much of `amount` damage dealt by `by`'s effect gets through to
-    /// a card, after its damage protection. Shields are used up.
     /// The card a "Deal damage" step counts as dealt by, and the player who
     /// deals it: `dealtBy` names a target (default: this ability's card).
     fn damage_source(&self, p: &Map<String, Value>, ex: &Exec) -> (Option<InstanceId>, usize) {
@@ -1647,11 +1656,14 @@ impl Runner<'_> {
             .state_checks
             .iter()
             .filter(|c| c.field == field)
+            .filter(|c| self.def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard))
             .map(|c| c.at_or_below)
             .max()
             .unwrap_or(0)
     }
 
+    /// How much of `amount` damage dealt by `by`'s effect gets through to
+    /// a card, after its damage protection. Shields are used up.
     pub(crate) fn prevent_damage(&mut self, id: InstanceId, amount: i64, by: usize) -> i64 {
         let Some(inst) = self.s.instances.get_mut(&id) else {
             return amount;
@@ -1780,10 +1792,30 @@ impl Runner<'_> {
         if inst.attached_to.is_some() {
             self.detach(id);
         }
-        if let Some(i) = self.s.instances.get_mut(&id) {
+        self.move_card(id, z, Position::Bottom, MoveCause::Effect);
+        // Not when it could not go there (a leader that never leaves its
+        // zone).
+        if let Some(i) = self.s.instances.get_mut(&id).filter(|i| i.zone == z) {
             i.controller = controller;
         }
-        self.move_card(id, z, Position::Bottom, MoveCause::Effect);
+    }
+
+    /// Whether `card` is `above`, or attached to it directly or through
+    /// other cards.
+    fn is_attached_under(&self, card: InstanceId, above: InstanceId) -> bool {
+        let mut at = Some(card);
+        let mut left = self.s.instances.len();
+        while let Some(c) = at {
+            if c == above {
+                return true;
+            }
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+            at = self.s.instances.get(&c).and_then(|i| i.attached_to);
+        }
+        false
     }
 
     /// Attach a card to another; it moves to the host's zone and with it.
@@ -1794,9 +1826,16 @@ impl Runner<'_> {
         if self.s.instances.get(&id).is_some_and(|i| i.zone != hz) {
             self.move_card(id, hz, Position::Bottom, MoveCause::Attached);
         }
+        // Something else can happen to the move (an "instead" effect, a
+        // leader that never leaves its zone): then it is not attached.
+        let host_zone = self.s.instances.get(&host).map(|h| h.zone);
         let Some(i) = self.s.instances.get_mut(&id) else {
             return;
         };
+        if Some(i.zone) != host_zone {
+            self.detach(id);
+            return;
+        }
         i.attached_to = Some(host);
         let card_id = Some(i.card_id.clone());
         self.emit(Event::CardAttached {

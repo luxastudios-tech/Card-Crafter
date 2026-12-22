@@ -197,6 +197,8 @@ describe("card packs (studio)", () => {
     await user.type(chance, "10");
     const group = screen.getByRole("group", { name: "Pack foils" });
     await user.click(within(group).getByRole("checkbox", { name: "Full-art foil" }));
+    // The last kind stays: none ticked would mean every kind again.
+    expect(within(group).getByRole("checkbox", { name: "Art foil" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
     const saved = lastPacks();

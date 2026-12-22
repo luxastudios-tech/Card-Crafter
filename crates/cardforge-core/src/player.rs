@@ -1312,6 +1312,7 @@ impl Library {
                         foils: d
                             .foils
                             .iter()
+                            .filter(|(k, _)| d.cards.iter().any(|c| &c.card == *k))
                             .filter_map(|(k, f)| by_key.get(k).map(|id| (id.clone(), f.clone())))
                             .collect(),
                     }
@@ -1384,6 +1385,8 @@ impl Library {
                 d.name = name.to_string();
                 d.description = input.description.trim().to_string();
                 d.cards = cards;
+                // A card taken out of the deck takes its foil choice along.
+                d.foils.retain(|k, _| d.cards.iter().any(|c| &c.card == k));
                 d.leader = leader;
                 d.kind = input.kind;
                 d.updated_at = now;
