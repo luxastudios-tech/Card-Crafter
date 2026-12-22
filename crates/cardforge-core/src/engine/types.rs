@@ -471,6 +471,10 @@ pub struct MatchState {
     pub players: Vec<PlayerState>,
     pub zones: Vec<ZoneState>,
     pub instances: BTreeMap<InstanceId, CardInstance>,
+    /// Copies that are foils or other versions of their card (see
+    /// `setup::versions`). Only shown; no rule reads it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: BTreeMap<InstanceId, String>,
     pub next_instance: InstanceId,
     /// Counts every player's turns; the first turn of the match is 1.
     pub turn: u32,
@@ -562,6 +566,8 @@ impl MatchState {
             players,
             zones,
             instances,
+            // Only shown to players, never by a trial.
+            prints: _,
             next_instance,
             turn,
             active_player,
@@ -597,6 +603,7 @@ impl MatchState {
             players: players.clone(),
             zones: zones.clone(),
             instances: instances.clone(),
+            prints: BTreeMap::new(),
             next_instance: *next_instance,
             turn: *turn,
             active_player: *active_player,

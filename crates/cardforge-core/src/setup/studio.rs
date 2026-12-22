@@ -6,6 +6,7 @@ use super::back::{BackMode, CardBack, CARD_BACK_KEY};
 use super::cards::{self, CardInput};
 use super::model::*;
 use super::refs::State;
+use super::versions::{self, CARD_VERSIONS_KEY};
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::fsutil::now_iso;
@@ -424,6 +425,17 @@ fn changes_of(state: &State, card: &Card, q: &FindReplace) -> Vec<TextChange> {
             }
         }
     }
+    for v in versions::of_values(&card.values) {
+        for f in text_fields(ty).filter(|f| versions::may_differ(f)) {
+            if let Some(t) = v.values.get(&f.id).and_then(|x| x.as_str()) {
+                add(
+                    format!("version:{}:{}", v.id, f.id),
+                    format!("{} ({})", f.label, v.name),
+                    t,
+                );
+            }
+        }
+    }
     out
 }
 
@@ -440,6 +452,14 @@ fn put(card: &mut Card, change: &TextChange) {
             if let Some(f) = p.strip_prefix("back:field:") {
                 if let Some(b) = card.values.get_mut(CARD_BACK_KEY) {
                     b["values"][f] = text;
+                }
+            } else if let Some((id, f)) = p.strip_prefix("version:").and_then(|r| r.split_once(':'))
+            {
+                let all = card.values.get_mut(CARD_VERSIONS_KEY);
+                for v in all.and_then(|v| v.as_array_mut()).into_iter().flatten() {
+                    if v["id"] == id {
+                        v["values"][f] = text.clone();
+                    }
                 }
             } else if let Some(f) = p.strip_prefix("field:") {
                 card.values.insert(f.into(), text);

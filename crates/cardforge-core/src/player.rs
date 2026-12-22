@@ -32,7 +32,9 @@ use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
 use crate::scripting::Sandbox;
 use crate::setup::refs::State;
+use crate::setup::versions::{self, Prints};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -105,11 +107,64 @@ struct StoredDeck {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
     kind: decks::DeckKind,
-    /// The foil the player shows for each card, by card key -> foil kind id.
+    /// Which copies are foils or other versions, for the cards the player
+    /// chose it for: card key -> print -> copies (see `setup::versions`).
+    /// Cards not listed are chosen automatically.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    prints: Prints,
+    /// Older decks: one foil shown for every copy, by card key.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     foils: std::collections::BTreeMap<String, String>,
     created_at: String,
     updated_at: String,
+}
+
+impl StoredDeck {
+    /// Copies of a card in the deck, the leader included.
+    fn copies(&self, key: &str) -> u32 {
+        let n: u32 = self
+            .cards
+            .iter()
+            .filter(|c| c.card == key)
+            .map(|c| c.count)
+            .sum();
+        n + u32::from(self.leader.as_deref() == Some(key))
+    }
+
+    /// The player's choice for a card, if they made one.
+    fn chosen(&self, key: &str) -> Option<BTreeMap<String, u32>> {
+        self.prints.get(key).cloned().or_else(|| {
+            let foil = self.foils.get(key)?;
+            Some(BTreeMap::from([(foil.clone(), u32::MAX)]))
+        })
+    }
+}
+
+/// The foils and versions a player can use for up to `copies` copies of a
+/// card, and whether they were earned. In a game with packs those are the
+/// ones they own; without packs every version of a card is free to use.
+fn usable_prints(
+    state: &State,
+    card_id: &str,
+    owned: Option<&BTreeMap<String, u32>>,
+    copies: u32,
+) -> (BTreeMap<String, u32>, bool) {
+    let Some(card) = state.cards.iter().find(|c| c.id == card_id) else {
+        return Default::default();
+    };
+    let packs = &state.rules.packs;
+    if !packs.enabled {
+        return (
+            versions::of_values(&card.values)
+                .iter()
+                .filter_map(|v| Some((versions::print_key(Some(&v.id), None)?, copies)))
+                .collect(),
+            false,
+        );
+    }
+    let mut out = owned.cloned().unwrap_or_default();
+    out.retain(|p, _| versions::print_exists(card, &packs.foils, p));
+    (out, true)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -125,7 +180,8 @@ struct DeckStore {
 struct CollectionStore {
     #[serde(default)]
     cards: std::collections::BTreeMap<String, u32>,
-    /// Foil copies (counted in `cards` too), by card key then foil kind id.
+    /// Foils and other versions (counted in `cards` too), by card key then
+    /// print (see `setup::versions`; a foil of the main card is its kind id).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     foils: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     #[serde(default)]
@@ -225,10 +281,10 @@ pub struct PlayerDeck {
     pub premade: bool,
     /// Cards of the deck that are no longer in this version of the game.
     pub missing_cards: u32,
-    /// The foil shown for each card (card id -> foil kind id); the player's
-    /// own decks only.
-    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub foils: std::collections::BTreeMap<String, String>,
+    /// Cards whose foils and versions the player chose themselves (card
+    /// ids); for the others `prints` was chosen automatically.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen_prints: Vec<String>,
 }
 
 /// What importing a deck file into the Player did.
@@ -735,7 +791,7 @@ impl Library {
             .collect())
     }
 
-    /// Foil copies, by card id in the installed game.
+    /// Foils and other versions owned, by card id in the installed game.
     pub fn foils(&self, game_id: &str, project: &Project) -> CoreResult<packs::FoilCopies> {
         let (by_key, _) = Self::card_maps(project, game_id)?;
         Ok(self
@@ -854,9 +910,18 @@ impl Library {
             let before = store.cards.get(key).copied().unwrap_or(0);
             let now = before.saturating_add(e.count);
             store.cards.insert(key.clone(), now);
+            // The deck's foils and versions come with it.
+            if let Some(p) = deck.prints.get(&e.card_id) {
+                let mine = store.foils.entry(key.clone()).or_default();
+                for (print, n) in versions::cap(p, e.count) {
+                    let have = mine.entry(print).or_insert(0);
+                    *have = have.saturating_add(n);
+                }
+            }
             cards.push(packs::PulledCard {
                 card_id: e.card_id.clone(),
                 foil: None,
+                version: None,
                 new: before == 0 && !state.rules.packs.unlocked_by_default(&e.card_id),
                 pulled: now,
             });
@@ -1243,8 +1308,9 @@ impl Library {
     /// Premade decks first, then the player's own, by name. Decks the shop
     /// sells are left out until the player buys them.
     pub fn decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
-        let packs = State::load(&project.db().conn())?.rules.packs;
-        let mut shop = packs.shop;
+        let state = State::load(&project.db().conn())?;
+        let packs = &state.rules.packs;
+        let mut shop = packs.shop.clone();
         shop.enabled &= packs.enabled;
         let bought = if shop.enabled {
             self.load_collection(game_id)?.bought_decks
@@ -1262,16 +1328,36 @@ impl Library {
                 deck,
                 premade: true,
                 missing_cards: 0,
-                foils: Default::default(),
+                chosen_prints: vec![],
             })
             .collect();
         if self.get(game_id)?.deck_mode == DeckMode::Builder {
             let (by_key, _) = Self::card_maps(project, game_id)?;
+            let mine = self.foils(game_id, project)?;
             let mut own: Vec<PlayerDeck> = self
                 .load_decks(game_id)?
                 .decks
                 .into_iter()
                 .map(|d| {
+                    let mut prints = Prints::new();
+                    let mut chosen_prints = vec![];
+                    let keys: std::collections::BTreeSet<&String> =
+                        d.cards.iter().map(|c| &c.card).chain(&d.leader).collect();
+                    for key in keys {
+                        let Some(id) = by_key.get(key) else { continue };
+                        let copies = d.copies(key);
+                        let chosen = d.chosen(key);
+                        let (usable, earned) = usable_prints(&state, id, mine.get(id), copies);
+                        if chosen.is_some() {
+                            chosen_prints.push(id.clone());
+                        } else if !earned {
+                            continue;
+                        }
+                        let p = versions::owned_prints(copies, &usable, chosen.as_ref());
+                        if !p.is_empty() {
+                            prints.insert(id.clone(), p);
+                        }
+                    }
                     let mut missing = 0;
                     let cards = d
                         .cards
@@ -1304,17 +1390,13 @@ impl Library {
                             leader_id,
                             kind: d.kind,
                             secondary_id: None,
+                            prints,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
                         premade: false,
                         missing_cards: missing,
-                        foils: d
-                            .foils
-                            .iter()
-                            .filter(|(k, _)| d.cards.iter().any(|c| &c.card == *k))
-                            .filter_map(|(k, f)| by_key.get(k).map(|id| (id.clone(), f.clone())))
-                            .collect(),
+                        chosen_prints,
                     }
                 })
                 .collect();
@@ -1385,9 +1467,14 @@ impl Library {
                 d.name = name.to_string();
                 d.description = input.description.trim().to_string();
                 d.cards = cards;
-                // A card taken out of the deck takes its foil choice along.
-                d.foils.retain(|k, _| d.cards.iter().any(|c| &c.card == k));
                 d.leader = leader;
+                // A card taken out of the deck takes its choices along.
+                let mut foils = std::mem::take(&mut d.foils);
+                foils.retain(|k, _| d.copies(k) > 0);
+                d.foils = foils;
+                let mut prints = std::mem::take(&mut d.prints);
+                prints.retain(|k, _| d.copies(k) > 0);
+                d.prints = prints;
                 d.kind = input.kind;
                 d.updated_at = now;
                 id.clone()
@@ -1405,6 +1492,11 @@ impl Library {
                     leader,
                     kind: input.kind,
                     foils: Default::default(),
+                    prints: input
+                        .prints
+                        .iter()
+                        .filter_map(|(id, p)| Some((by_id.get(id)?.clone(), p.clone())))
+                        .collect(),
                     created_at: now.clone(),
                     updated_at: now,
                 });
@@ -1418,48 +1510,61 @@ impl Library {
             .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
     }
 
-    /// Choose which foil each card of one of the player's decks shows
-    /// (card id -> foil kind id). Only foils the player owns for that card,
-    /// and only cards in the deck; a card left out shows as normal.
-    pub fn set_deck_foils(
+    /// Choose how the copies of one card look in one of the player's decks:
+    /// how many of them are which foil or version (the rest are plain).
+    /// `None` goes back to choosing automatically, which shows every special
+    /// copy the player owns.
+    pub fn set_deck_prints(
         &self,
         game_id: &str,
         project: &Project,
         deck_id: &str,
-        foils: &std::collections::BTreeMap<String, String>,
+        card_id: &str,
+        prints: Option<&BTreeMap<String, u32>>,
     ) -> CoreResult<PlayerDeck> {
         let (_, by_id) = Self::card_maps(project, game_id)?;
-        let owned = self.foils(game_id, project)?;
+        let state = State::load(&project.db().conn())?;
+        let mine = self.foils(game_id, project)?;
         let mut store = self.load_decks(game_id)?;
         let d = store
             .decks
             .iter_mut()
             .find(|d| d.id == deck_id)
             .ok_or_else(|| {
-                refuse("premade decks cannot show foils; duplicate one to make your own")
+                refuse("premade decks look the way they were made; duplicate one to make your own")
             })?;
-        let mut keyed = std::collections::BTreeMap::new();
-        for (card, kind) in foils {
-            let key = by_id
-                .get(card)
-                .ok_or_else(|| refuse("the deck has a card that is not in this game"))?;
-            if !d.cards.iter().any(|c| &c.card == key) {
-                return Err(refuse(
-                    "a foil was chosen for a card that is not in the deck",
-                ));
-            }
-            if owned
-                .get(card)
-                .and_then(|f| f.get(kind))
-                .copied()
-                .unwrap_or(0)
-                == 0
-            {
-                return Err(refuse("you do not own that foil of this card"));
-            }
-            keyed.insert(key.clone(), kind.clone());
+        let key = by_id
+            .get(card_id)
+            .ok_or_else(|| refuse("the deck has a card that is not in this game"))?;
+        let copies = d.copies(key);
+        if copies == 0 {
+            return Err(refuse(
+                "a foil or version was chosen for a card that is not in the deck",
+            ));
         }
-        d.foils = keyed;
+        d.foils.remove(key);
+        match prints {
+            None => {
+                d.prints.remove(key);
+            }
+            Some(p) => {
+                let (owned, _) = usable_prints(&state, card_id, mine.get(card_id), copies);
+                let mut chosen = p.clone();
+                chosen.retain(|_, n| *n > 0);
+                if chosen
+                    .iter()
+                    .any(|(k, n)| *n > owned.get(k).copied().unwrap_or(0))
+                {
+                    return Err(refuse(
+                        "you do not own that many copies of that foil or version",
+                    ));
+                }
+                if chosen.values().map(|n| *n as u64).sum::<u64>() > copies as u64 {
+                    return Err(refuse("the deck has fewer copies of that card"));
+                }
+                d.prints.insert(key.clone(), chosen);
+            }
+        }
         d.updated_at = now_iso();
         self.save_decks(game_id, &store)?;
         self.decks(game_id, project)?
@@ -1580,6 +1685,7 @@ impl Library {
                 leader_id: m.leader_id,
                 kind: file.kind,
                 secondary_id: None,
+                prints: m.prints,
             },
         )?;
         Ok(PlayerDeckImport {

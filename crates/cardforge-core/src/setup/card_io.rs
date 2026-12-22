@@ -16,6 +16,7 @@ use super::cards::{self, CardInput, CardQuery};
 use super::leader::{LeaderStats, CARD_LEADER_KEY};
 use super::model::*;
 use super::refs::State;
+use super::versions::CARD_VERSIONS_KEY;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::atomic_write;
 use crate::project::{Project, APP_VERSION};
@@ -383,6 +384,37 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         serde_json::to_string(&b).unwrap_or_default()
     };
+    // Versions: one JSON column, with templates, rarities and pictures by name.
+    let with_versions = list
+        .iter()
+        .any(|c| c.values.contains_key(CARD_VERSIONS_KEY));
+    let versions_cell = |c: &Card| -> String {
+        let mut all = super::versions::of_values(&c.values);
+        if all.is_empty() {
+            return String::new();
+        }
+        for v in &mut all {
+            if let Some(n) = v
+                .template_id
+                .as_ref()
+                .and_then(|t| state.name_of(SetupKind::Template, t))
+            {
+                v.template_id = Some(n.to_string());
+            }
+            for f in state
+                .card_type(&c.card_type_id)
+                .iter()
+                .flat_map(|t| &t.fields)
+            {
+                if let (FieldKind::Image | FieldKind::Rarity, Some(x)) =
+                    (f.kind, v.values.get_mut(&f.id))
+                {
+                    *x = Value::String(csv_value(f, x, &state, &assets));
+                }
+            }
+        }
+        serde_json::to_string(&all).unwrap_or_default()
+    };
     let mut w = csv::Writer::from_writer(vec![]);
     let csv_err = |e: csv::Error| CoreError::Other(format!("could not write CSV: {e}"));
     let mut header = vec!["id".to_string(), "name".into(), "type".into()];
@@ -395,6 +427,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
     }
     if with_back {
         header.push(CARD_BACK_KEY.into());
+    }
+    if with_versions {
+        header.push(CARD_VERSIONS_KEY.into());
     }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
@@ -425,6 +460,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         if with_back {
             row.push(back_cell(c));
+        }
+        if with_versions {
+            row.push(versions_cell(c));
         }
         w.write_record(&row).map_err(csv_err)?;
     }
@@ -813,6 +851,41 @@ impl Resolver<'_> {
         }
         b.values = values;
         (serde_json::to_value(b).unwrap_or_default(), lost)
+    }
+
+    /// A card's versions in this project's ids. What the project does not
+    /// have is left out and named.
+    fn remap_versions(&self, v: &Value, type_id: &str) -> (Value, Vec<String>) {
+        let Ok(mut all) = serde_json::from_value::<Vec<super::versions::CardVersion>>(v.clone())
+        else {
+            return (v.clone(), vec![]);
+        };
+        let mut lost = vec![];
+        for x in &mut all {
+            if let Some(t) = x.template_id.take() {
+                x.template_id = self.resolve(SetupKind::Template, &t);
+                if x.template_id.is_none() {
+                    let name = self.file_table(SetupKind::Template).get(&t).unwrap_or(&t);
+                    lost.push(format!("{}: template {name}", x.name));
+                }
+            }
+            // Pinned again to this project's latest version on save.
+            x.template_version = None;
+            let fields = self.state.card_type(type_id).map(|t| &t.fields);
+            for (k, v) in std::mem::take(&mut x.values) {
+                let Some(f) = fields.and_then(|l| l.iter().find(|f| f.id == k)) else {
+                    lost.push(format!("{}: field \"{k}\"", x.name));
+                    continue;
+                };
+                match self.remap_json(f, &v) {
+                    Ok(v) => {
+                        x.values.insert(k, v);
+                    }
+                    Err(e) => lost.push(format!("{}: {}: {e}", x.name, f.label)),
+                }
+            }
+        }
+        (serde_json::to_value(all).unwrap_or_default(), lost)
     }
 
     fn remap_leader(&self, v: &Value) -> (Value, Vec<String>) {
@@ -1269,6 +1342,18 @@ fn import_tx(
                     values.insert(k.clone(), v);
                     continue;
                 }
+                if k == CARD_VERSIONS_KEY {
+                    let (v, lost) = resolver.remap_versions(v, &type_id);
+                    if !lost.is_empty() {
+                        report.warnings.push(format!(
+                            "\"{}\": parts of its versions not in this project were left out: {}",
+                            inc.name,
+                            lost.join(", ")
+                        ));
+                    }
+                    values.insert(k.clone(), v);
+                    continue;
+                }
                 if k == CARD_LEADER_KEY {
                     let (v, lost) = resolver.remap_leader(v);
                     if !lost.is_empty() {
@@ -1330,6 +1415,26 @@ fn import_tx(
                             values.insert(CARD_BACK_KEY.into(), v);
                         }
                         Err(e) => errors.push(format!("back side: {e}")),
+                    }
+                    continue;
+                }
+                if header == CARD_VERSIONS_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            let (v, lost) = resolver.remap_versions(&v, &type_id);
+                            if !lost.is_empty() {
+                                report.warnings.push(format!(
+                                    "\"{}\": parts of its versions not in this project were left out: {}",
+                                    inc.name,
+                                    lost.join(", ")
+                                ));
+                            }
+                            values.insert(CARD_VERSIONS_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("versions: {e}")),
                     }
                     continue;
                 }

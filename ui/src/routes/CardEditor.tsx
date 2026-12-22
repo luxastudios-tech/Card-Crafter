@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VISUALS_KEY, type CardBackSide, type LeaderStats } from "../api/types";
+import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
 import { BackSideSection, backProblems } from "../cards/BackSideSection";
 import { backDefaultTemplate, backOf, backSideCard } from "../render/back";
+import { versionCard, versionSideId, versionsOf } from "../render/versions";
+import { VersionsSection, versionProblems } from "../cards/VersionsSection";
 import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
@@ -49,8 +51,8 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(values)) {
     if (isEmpty(v)) continue;
-    // Visual effects, leader stats and the back side belong to the card, whatever its type.
-    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY || k === CARD_BACK_KEY) {
+    // Visual effects, leader stats, versions and the back side belong to the card, whatever its type.
+    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY || k === CARD_BACK_KEY || k === CARD_VERSIONS_KEY) {
       kept[k] = v;
       continue;
     }
@@ -107,7 +109,7 @@ export function CardEditor() {
   /** The "own stats as a leader" checkbox (kept while its numbers are blank). */
   const [leaderOn, setLeaderOn] = useState(false);
   /** Which side the preview shows. */
-  const [side, setSide] = useState<"front" | "back">("front");
+  const [side, setSide] = useState<"front" | "back" | `v:${string}`>("front");
   const tabParam = search.get("tab") as CardTab | null;
   const [tab, setTab] = useState<CardTab>(TABS.some((t) => t.id === tabParam) ? tabParam! : "overview");
 
@@ -165,6 +167,7 @@ export function CardEditor() {
     });
     const b = backOf(values);
     if (b && snap) for (const [k, p] of Object.entries(backProblems(b, typeId, snap))) out[`back:${k}`] = p;
+    if (snap) versionProblems(versionsOf(values), type).forEach((p, i) => (out[`version:${i}`] = p));
     return out;
   }, [type, values, typeId, snap]);
 
@@ -212,6 +215,17 @@ export function CardEditor() {
       setSide("front");
     }
   };
+  // Alternate versions: stored in the values under $versions.
+  const versions = versionsOf(values);
+  const setVersions = (list: CardVersion[]) => {
+    const next = { ...values };
+    if (list.length) next[CARD_VERSIONS_KEY] = list;
+    else delete next[CARD_VERSIONS_KEY];
+    setValues(next);
+    setTouched(true);
+  };
+  const version = side.startsWith("v:") ? versions.find((v) => side === `v:${v.id}`) : undefined;
+  const setVersion = (patch: Partial<CardVersion>) => version && setVersions(versions.map((v) => (v.id === version.id ? { ...v, ...patch } : v)));
   const showBack = side === "back" && !!back;
   const draftCard: Card = { ...(card ?? { id: "", isDemo: false, parked: {}, deletedAt: null, createdAt: "", updatedAt: "", templateId: null, templateVersion: null, layout: {} }), cardTypeId: typeId, name, values };
   const backDraft = back ? backSideCard(draftCard, snap) : null;
@@ -316,6 +330,7 @@ export function CardEditor() {
     ...(innate.length ? ([["Innate keywords", `${innate.join(", ")} (from ${type?.name})`]] as [string, string][]) : []),
     ["Visual effects", visualCount ? `${visualCount} set on this card` : `${type?.name ?? "Card type"} defaults`],
     ...(leaderStatsShown ? ([[`${leaderRule?.label.trim() || "Leader"} stats`, leaderOn ? "On (see Card configuration)" : "Off"]] as [string, string][]) : []),
+    ...(versions.length ? ([["Versions", versions.map((v) => v.name || "Unnamed").join(", ")]] as [string, string][]) : []),
     ["Back side", back ? `${back.name?.trim() || name || "Unnamed"} (${back.mode === "face" ? "other side" : "more information"})` : "None"],
   ];
   const nameAndType = (
@@ -336,6 +351,8 @@ export function CardEditor() {
       </label>
     </div>
   );
+  const versionDraft = version ? versionCard({ ...draftCard, templateId: templateChoice, layout }, version) : null;
+  const savedVersion = card && version ? versionsOf(card.values).find((v) => v.id === version.id) : undefined;
   const sideSwitch = (
     <div className="stack tight back-side-switch">
       <label className="check">
@@ -344,13 +361,26 @@ export function CardEditor() {
       </label>
       {back && (
         <div className="segmented" role="group" aria-label="Side shown">
-          <button type="button" aria-pressed={side === "front"} className={side === "front" ? "active" : ""} onClick={() => setSide("front")}>
+          <button type="button" aria-pressed={!showBack} className={showBack ? "" : "active"} onClick={() => setSide("front")}>
             Front
           </button>
           <button type="button" aria-pressed={side === "back"} className={side === "back" ? "active" : ""} onClick={() => setSide("back")}>
             Back
           </button>
         </div>
+      )}
+      {versions.length > 0 && !showBack && (
+        <label>
+          Version shown
+          <select value={version?.id ?? ""} onChange={(e) => setSide(e.target.value ? `v:${e.target.value}` : "front")}>
+            <option value="">The main card</option>
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name || "Unnamed version"}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {back && tab !== "config" && (
         <button type="button" className="link small" onClick={() => setTab("config")}>
@@ -374,6 +404,23 @@ export function CardEditor() {
           defaultTemplateId: backDefaultTemplate(back!, typeId, snap),
           defaultLabel: "Back default",
           side: "back" as const,
+          footer: sideSwitch,
+        }
+      : version && versionDraft
+      ? {
+          snap,
+          draft: { name, cardTypeId: typeId, values: versionDraft.values },
+          // A version with its own template is moved to another template version on its own.
+          card: card && savedVersion ? (savedVersion.templateId ? { ...versionCard(card, savedVersion), id: versionSideId(card.id, version.id) } : version.templateId ? null : card) : null,
+          templateChoice: version.templateId ?? null,
+          onTemplateChoice: (t: string | null) => setVersion({ templateId: t ?? undefined, templateVersion: undefined }),
+          layout: versionDraft.layout ?? {},
+          onLayout: (l: Record<string, LayoutOverride>) => setVersion({ layout: l }),
+          readOnly,
+          onUpdated: () => setReload((n) => n + 1),
+          defaultTemplateId: templateChoice ?? type?.data.templateId ?? null,
+          defaultLabel: "Same as the card",
+          versionName: version.name || "without a name",
           footer: sideSwitch,
         }
       : {
@@ -502,6 +549,7 @@ export function CardEditor() {
         {back && (
           <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
         )}
+        <VersionsSection snap={snap} assets={assets} type={type} values={values} versions={versions} packsOn={packsOn} disabled={readOnly} onChange={setVersions} onShow={(id) => setSide(`v:${id}`)} />
         {leaderStatsShown && (
           <LeaderStatsSection
             snap={snap}

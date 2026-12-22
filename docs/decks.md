@@ -125,12 +125,12 @@ A deck exports to a JSON file (`.cfdeck`):
   "project": { "id": "6c1f…", "name": "Five Realms" },
   "name": "Fire demo deck",
   "description": "...",
-  "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3 }],
+  "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3, "prints": { "v:3f9a01bc": 1 } }],
   "leader": { "cardId": "cf0de007-...", "key": "pyra-the-undying-flame", "name": "Pyra, the Undying Flame", "count": 1 }
 }
 ```
 
-`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's Homebrew recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the Homebrew project the deck came from; files from the Player have none. `game`, `project`, `key` and `leader` are optional, so older files still import.
+`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's Homebrew recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the Homebrew project the deck came from; files from the Player have none. `prints` says how many of the copies are which foil or version ([cards.md](cards.md#versions)). `game`, `project`, `key`, `prints` and `leader` are optional, so older files still import.
 
 Importing creates a new deck. Each entry, and the leader, is matched to a card:
 

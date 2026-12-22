@@ -25,6 +25,7 @@ import type {
   Position,
   ReplaySummary,
   SecondaryDeckRule,
+  Prints,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
@@ -43,6 +44,7 @@ import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
+import { printLook } from "../render/versions";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -261,11 +263,18 @@ export function cardName(c: MatchCardView): string {
   return c.hidden ? "Face-down card" : c.name;
 }
 
+/** A seat's foils and card versions, from its decks (looks only). */
+export function deckLooks(main: Deck, secondary: Deck | null | undefined): { prints?: Prints; secondaryPrints?: Prints } {
+  const has = (d: Deck | null | undefined) => !!d?.prints && Object.keys(d.prints).length > 0;
+  return { ...(has(main) ? { prints: main.prints } : {}), ...(has(secondary) ? { secondaryPrints: secondary!.prints } : {}) };
+}
+
 export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: string }) {
   const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
   const printed = sides?.face;
   const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
-  const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const look = printed ? printLook({ ...printed, name: c.name, values: c.values }, c.print, ctx.snap.rules.packs?.foils ?? [], printed) : null;
+  const face = look?.card ?? null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
   const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
@@ -289,7 +298,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         ) : backArt ? (
           <span className="bench-card-text bench-card-back">Back side</span>
         ) : face ? (
-          <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{name}</span>} />
+          <CardFace card={face} snap={ctx.snap} foil={look?.foil} fallback={<span className="bench-card-text">{name}</span>} />
         ) : (
           <span className="bench-card-text">{name}</span>
         )}
@@ -451,7 +460,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           {c.x !== undefined && c.x !== null ? ` · X = ${c.x}` : ""}
         </span>
       </div>
-      {printed && !c.hidden && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
+      {printed && !c.hidden && <CardFace {...printLook({ ...printed, name: c.name, values: c.values }, c.print, snap.rules.packs?.foils ?? [], printed)} snap={snap} className="bench-inspect-face" />}
       {c.keywords.length > 0 && (
         <p className="small">
           Keywords:{" "}
@@ -1100,9 +1109,9 @@ export function TestBench() {
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
-      const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
+      const seats = [a, b].map((d, i) => ({ ...(who.levels[i] ? { ai: who.levels[i]! } : {}), ...deckLooks(d, secondaryOf(setup.secondaryIds[i], saved, s)) }));
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>

@@ -78,3 +78,16 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .sheet-import .row { align-items: flex-end; flex-wrap: wrap; }
 .sheet-import input[type="number"] { width: 90px; }
 .sheet-sample { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Card versions and the looks of a deck's copies */
+.version-row { padding: 12px; gap: 10px; }
+.version-row > .row { align-items: flex-end; }
+.deck-cards li.row { flex-wrap: wrap; }
+.deck-cards li.row > .link.grow { flex: 1 1 0; min-width: 0; }
+.print-picker { flex-basis: 100%; }
+.print-picker > .link { padding: 0; text-align: left; }
+.print-picker-rows { list-style: none; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-small); display: grid; gap: 4px; }
+.print-picker-rows li { display: flex; align-items: center; gap: 8px; }
+.print-thumb { flex: 0 0 44px; }
+.print-preview { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.print-preview figure { margin: 0; }

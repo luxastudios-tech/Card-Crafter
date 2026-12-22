@@ -30,6 +30,7 @@ pub mod sound;
 pub mod studio;
 pub mod templates;
 pub(crate) mod validate;
+pub mod versions;
 pub mod visuals;
 
 use crate::db::Database;

@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -57,8 +57,8 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
-  /** The foil shown for each card: card id -> foil kind id (own decks only). */
-  foils?: Record<string, string>;
+  /** Cards whose foils and versions the player chose; the others were chosen automatically (own decks only). */
+  chosenPrints?: string[];
 }
 
 export interface PlayerDeckImport {
@@ -102,7 +102,8 @@ export const playerApi = {
   close: () => call<void>("close_game"),
   decks: () => call<PlayerDeck[]>("list_decks"),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
-  setDeckFoils: (id: string, foils: Record<string, string>) => call<PlayerDeck>("set_deck_foils", { id, foils }),
+  /** Choose which copies of a card are which print; null: automatically. */
+  setDeckPrints: (id: string, cardId: string, prints: PrintCounts | null) => call<PlayerDeck>("set_deck_prints", { id, cardId, prints }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),

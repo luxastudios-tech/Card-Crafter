@@ -1568,6 +1568,8 @@ impl<'a> Thinker<'a> {
         // rest makes every simulated step much cheaper.
         b.log = b.log.split_off(b.scanned.min(b.log.len()));
         b.scanned = 0;
+        // How copies look means nothing to the computer.
+        b.prints.clear();
         let keep: HashSet<InstanceId> = s
             .choice
             .iter()

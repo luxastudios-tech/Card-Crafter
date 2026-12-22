@@ -459,6 +459,16 @@ Tick **This card has a back side** under the card preview to give a card a secon
 
 The back side uses its own template: pick it in the Designer tab while **Back** is shown, or set a **Default back template** on the card type. When a player points at a double-sided card in a match, both sides are shown enlarged, so everyone who can see the card can plan around its back. A leader's back-side elements count as the leader's elements for deck building.
 
+### Versions (full art, promo)
+
+A card can have other looks: a full art, a promo, a holiday version. In Card configuration, under **Versions**, press **Add version** and give it a name. Then fill in only what differs: artwork (and with it the artist), flavor or rules text, and rarity. Empty fields stay the same as the card. **Version shown** under the preview switches between the main card and its versions; while a version is shown, the Designer tab picks a template and adjustments for that version alone.
+
+A version only changes how a copy looks. It always plays like the main card, and all versions together count toward the deck's copy limit.
+
+- **In decks**: under a card in the Deck Builder, press **Normal copies** to say how many copies are which version or foil. One deck can hold a normal, a foil and a full art copy of the same card, and each shows as itself in the hand and on the field.
+- **In packs**: give a version a **Share of pulled copies** to make it turn up in packs. 5% means one in twenty pulled copies of this card is that version, and any copy can also be a foil. Players collect versions separately, and owning any version unlocks the card.
+- **In the published game**: a player's own decks show every kind of copy they own, one of each first, and players can change that under each card of the deck. In a game without card packs, every version is free to pick.
+
 ### Visual effects
 
 **Game setup → Visual effects** holds the animations: a fireball that flies to its target, a heal that glows, a shatter when a unit dies. Start from a preset and change the layers, colors, glyph, size and timing; **Preview** plays it. Card types pick the defaults (played, destroyed, per action), and each card's **Effects** tab can change them, change their color, size or speed, or turn one off. The **Animations** checkbox on the test bench and in Game Studio turns them all off. Details: [visual-effects.md](visual-effects.md).
@@ -618,6 +628,8 @@ building). Then:
    the deck rules) or one copy.
 4. Leave **Opening effects** on for sparks, a burst of light and glows in each
    card's rarity color, and tick the rarities that get a **big reveal**.
+   Card versions set their own chance on the card (see
+   [Versions](#versions-full-art-promo)).
 5. Click **Try opening** to open the pack (or up to 5 at once) the way players
    will. Nothing is unlocked.
 6. Open the **Pack test** tab (or **Test as a player** on the Card packs tab)

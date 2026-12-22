@@ -11,6 +11,7 @@ use crate::db::Database;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{atomic_write, now_iso};
 use crate::project::Project;
+use crate::setup::versions::Prints;
 use crate::setup::cards::{keyword_ids, refs_of_kind, text_keywords};
 use crate::setup::model::*;
 use crate::setup::refs::State;
@@ -73,6 +74,10 @@ pub struct Deck {
     /// side deck or spell book). Picking this deck for a match picks it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secondary_id: Option<String>,
+    /// Which copies are foils or other versions of their card: card id ->
+    /// print -> copies (the leader's too). The rest are plain.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: Prints,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -110,6 +115,9 @@ pub struct DeckInput {
     /// Primary decks: the secondary deck paired with this one.
     #[serde(default)]
     pub secondary_id: Option<String>,
+    /// Which copies are foils or other versions of their card.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: Prints,
 }
 
 #[derive(Deserialize, Serialize, Default)]
@@ -122,6 +130,34 @@ struct DeckData {
     kind: DeckKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     secondary: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    prints: Prints,
+}
+
+/// Copies of a card in a deck, the leader's included.
+fn copies_of(cards: &[DeckEntry], leader: Option<&str>, card_id: &str) -> u32 {
+    let n: u32 = cards
+        .iter()
+        .filter(|e| e.card_id == card_id)
+        .map(|e| e.count)
+        .sum();
+    n + u32::from(leader == Some(card_id))
+}
+
+/// Keep `prints` to cards in the deck and to as many copies as it has.
+/// Prints a card no longer has are kept: they are shown as plain until the
+/// version comes back.
+pub fn clean_prints(prints: &Prints, cards: &[DeckEntry], leader: Option<&str>) -> Prints {
+    prints
+        .iter()
+        .map(|(id, p)| {
+            (
+                id.clone(),
+                crate::setup::versions::cap(p, copies_of(cards, leader, id)),
+            )
+        })
+        .filter(|(_, p)| !p.is_empty())
+        .collect()
 }
 
 const COLUMNS: &str = "id, name, description, is_demo, data, created_at, updated_at";
@@ -138,6 +174,7 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
         leader_id: d.leader,
         kind: d.kind,
         secondary_id: d.secondary,
+        prints: d.prints,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
     })
@@ -267,6 +304,7 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
     // A secondary deck's leader is the one it is built for (its stats can
     // set the secondary deck's rules); it never starts the match.
     let data = serde_json::to_string(&DeckData {
+        prints: clean_prints(&input.prints, &cards, leader.as_deref()),
         cards,
         leader,
         kind: input.kind,
@@ -337,6 +375,7 @@ pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
                 leader_id: d.leader_id,
                 kind: d.kind,
                 secondary_id: d.secondary_id,
+                prints: d.prints,
             },
             false,
         )
@@ -419,6 +458,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                             leader_id: sd.leader_id,
                             kind: sd.kind,
                             secondary_id: None,
+                            prints: sd.prints,
                         },
                         false,
                     )?
@@ -438,6 +478,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                 leader_id: d.leader_id,
                 kind: d.kind,
                 secondary_id,
+                prints: d.prints,
             },
             false,
         )
@@ -518,6 +559,7 @@ pub fn remove_cards(project: &Project, ids: &[String]) -> CoreResult<usize> {
                     leader_id,
                     kind: d.kind,
                     secondary_id: d.secondary_id.clone(),
+                    prints: d.prints.clone(),
                 },
                 d.is_demo,
             )?;
@@ -596,6 +638,7 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
                     leader_id,
                     kind: d.kind,
                     secondary_id: None,
+                    prints: Prints::new(),
                 },
                 true,
             )?;
@@ -1509,6 +1552,9 @@ pub struct DeckFileEntry {
     #[serde(default)]
     pub name: String,
     pub count: u32,
+    /// How many of the copies are which foil or version.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: BTreeMap<String, u32>,
 }
 
 /// Build a deck file. `name_of` and `key_of` look a card id up.
@@ -1524,6 +1570,7 @@ pub fn deck_file(
         key: key_of(id),
         name: name_of(id),
         count,
+        prints: deck.prints.get(id).cloned().unwrap_or_default(),
     };
     DeckFile {
         format: DECK_FILE_FORMAT.into(),
@@ -1641,6 +1688,7 @@ pub fn check_file(file: &DeckFile) -> CoreResult<()> {
 pub struct MatchedDeck {
     pub cards: Vec<DeckEntry>,
     pub leader_id: Option<String>,
+    pub prints: Prints,
     pub matched_by_name: Vec<String>,
     pub unmatched: Vec<String>,
 }
@@ -1689,12 +1737,17 @@ pub fn match_entries(
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
     let mut found = vec![];
+    let mut prints = Prints::new();
     for e in &file.cards {
         if let Some(id) = find(e) {
+            prints.entry(id.clone()).or_default().extend(e.prints.clone());
             found.push((id, e.count));
         }
     }
     let leader_id = file.leader.as_ref().and_then(&mut find);
+    if let (Some(id), Some(l)) = (&leader_id, &file.leader) {
+        prints.entry(id.clone()).or_default().extend(l.prints.clone());
+    }
     for (id, count) in found {
         if count == 0 {
             continue;
@@ -1712,6 +1765,7 @@ pub fn match_entries(
             card_id: id,
         })
         .collect();
+    out.prints = clean_prints(&prints, &out.cards, leader_id.as_deref());
     out.leader_id = leader_id;
     out
 }
@@ -1776,6 +1830,7 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 leader_id: m.leader_id,
                 kind: file.kind,
                 secondary_id: None,
+                prints: m.prints,
             },
             false,
         )

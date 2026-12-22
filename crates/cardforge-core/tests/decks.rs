@@ -63,6 +63,7 @@ fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
         leader_id: None,
         kind: Default::default(),
         secondary_id: None,
+        prints: Default::default(),
     }
 }
 
@@ -478,12 +479,14 @@ fn deck_files_round_trip_and_match_by_name() {
                 key: None,
                 name: "ember scout".into(),
                 count: 2,
+                prints: Default::default(),
             },
             DeckFileEntry {
                 card_id: None,
                 key: None,
                 name: "Unknown Card".into(),
                 count: 1,
+                prints: Default::default(),
             },
         ],
         kind: Default::default(),
@@ -492,6 +495,7 @@ fn deck_files_round_trip_and_match_by_name() {
             key: None,
             name: "pyra, the undying flame".into(),
             count: 1,
+            prints: Default::default(),
         }),
     };
     let imp = decks::import(&p, &file).unwrap();

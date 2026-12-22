@@ -516,7 +516,13 @@ pub fn publish(
             ),
             None => None,
         };
+        let prints = deck
+            .prints
+            .iter()
+            .filter_map(|(id, p)| Some((card_keys.get(id.as_str())?.to_string(), p.clone())))
+            .collect();
         published.push(PublishedDeck {
+            prints,
             name: deck.name,
             description: deck.description,
             cards,
@@ -684,10 +690,16 @@ pub fn install_game(
                     count: c.count,
                 });
             }
+            let prints = d
+                .prints
+                .iter()
+                .filter_map(|(k, p)| Some((card_id(k).ok()?, p.clone())))
+                .collect();
             let deck = decks::save(
                 &project,
                 DeckInput {
                     id: None,
+                    prints,
                     name: d.name.clone(),
                     description: d.description.clone(),
                     cards: entries,

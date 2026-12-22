@@ -1693,6 +1693,8 @@ export interface ActivatedView {
 export interface MatchCardView {
   instance: number;
   cardId: string;
+  /** The foil or version this copy is. */
+  print?: string;
   name: string;
   cardTypeId: string;
   owner: number;
@@ -1892,7 +1894,7 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string; ai?: AiLevel }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel; prints?: Prints; secondaryPrints?: Prints }[];
   /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
   opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
@@ -2283,6 +2285,31 @@ export interface CardBackSide {
 }
 
 export const CARD_BACK_KEY = "$back";
+
+/** An alternate version of a card (full art, promo), stored in its values under CARD_VERSIONS_KEY. Looks only: rules always read the main card. */
+export interface CardVersion {
+  /** Stays the same for good: decks and collections name the version by it. */
+  id: string;
+  name: string;
+  /** Own template; missing = the main card's. */
+  templateId?: string | null;
+  templateVersion?: number | null;
+  /** Own layout adjustments; empty without an own template = the main card's. */
+  layout?: Record<string, LayoutOverride>;
+  /** Picture, text and rarity fields that differ from the main card. */
+  values?: Record<string, unknown>;
+  /** Percent of the copies pulled from packs that are this version. */
+  packChance?: number;
+}
+export const CARD_VERSIONS_KEY = "$versions";
+/**
+ * How many copies of a card are which print. A print names a foil kind
+ * (`holo`), a version (`v:full`) or both (`v:full+holo`); copies not counted
+ * are plain.
+ */
+export type PrintCounts = Record<string, number>;
+/** Print counts by card id. */
+export type Prints = Record<string, PrintCounts>;
 /** Suffix of a back side's id as a card of its own (a flipped card in a match). */
 export const BACK_ID_SUFFIX = "#back";
 
@@ -2303,6 +2330,8 @@ export interface Deck {
   kind?: DeckKind;
   /** Primary decks: the secondary deck built together with this one. */
   secondaryId?: string | null;
+  /** Which copies are foils or other versions (the leader's too). */
+  prints?: Prints;
   createdAt: string;
   updatedAt: string;
 }
@@ -2316,6 +2345,8 @@ export interface DeckInput {
   kind?: DeckKind;
   /** Primary decks: the paired secondary deck. */
   secondaryId?: string | null;
+  /** Which copies are foils or other versions. */
+  prints?: Prints;
 }
 
 export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
@@ -2509,7 +2540,7 @@ export interface CardOwnership {
   cardId: string;
   /** Copies pulled from packs (foils included). */
   pulled: number;
-  /** Of those, foil copies by foil kind id. */
+  /** Of those, foils and other versions by print. */
   foils?: Record<string, number>;
   /** Copies the player may use; null: as many as the deck rules allow. */
   allowed: number | null;
@@ -2555,6 +2586,8 @@ export interface PulledCard {
   pulled: number;
   /** The foil kind this copy came out as. */
   foil?: string | null;
+  /** The version of the card this copy is. */
+  version?: string | null;
 }
 export interface PackOpening {
   packId: string;

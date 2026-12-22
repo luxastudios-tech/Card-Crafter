@@ -6,6 +6,7 @@ use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::fsutil::now_iso;
 use crate::project::Project;
+use crate::setup::versions::Prints;
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,8 @@ struct VersionData {
     cards: Vec<DeckEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leader_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Prints::is_empty")]
+    prints: Prints,
 }
 
 impl VersionData {
@@ -32,6 +35,7 @@ impl VersionData {
             description: d.description.clone(),
             cards: d.cards.clone(),
             leader_id: d.leader_id.clone(),
+            prints: d.prints.clone(),
         }
     }
 }
@@ -190,6 +194,7 @@ pub fn restore(project: &Project, deck_id: &str, version: i64) -> CoreResult<Dec
                 leader_id: data.leader_id,
                 kind: deck.kind,
                 secondary_id: deck.secondary_id,
+                prints: data.prints,
             },
             false,
         )?;

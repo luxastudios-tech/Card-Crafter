@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, Prints, SetupItem, SetupSnapshot } from "../api/types";
 import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { TabletopSimDialog } from "../components/TabletopSimDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } from "../cards/CardHover";
+import { PrintPicker } from "../cards/PrintPicker";
+import { allPrints, capPrints } from "../render/versions";
 import { formatFieldValue } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { DeckStatsPanel } from "./DeckStats";
@@ -27,10 +29,14 @@ interface Draft {
   cards: DeckEntry[];
   leaderId: string | null;
   kind: DeckKind;
+  /** Which copies are foils or other versions. */
+  prints: Prints;
 }
 
-const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary" };
-const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary" });
+const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary", prints: {} };
+const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary", prints: d.prints ?? {} });
+/** A deck's prints to save, when it has any. */
+const withPrints = (p: Prints | undefined) => (p && Object.values(p).some((x) => Object.keys(x).length > 0) ? { prints: p } : {});
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The different cards of a deck, its leader first, for saving as images. */
@@ -61,8 +67,10 @@ interface PairDraft {
   name: string;
   description: string;
   cards: DeckEntry[];
+  /** Which copies are foils or other versions. */
+  prints?: Prints;
 }
-const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards });
+const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, ...(d.prints ? { prints: d.prints } : {}) });
 /** The open deck's paired secondary deck, as saved. */
 const savedPairOf = (d: Deck | undefined, decks: Deck[]): PairDraft | null => {
   const s = d?.secondaryId ? decks.find((x) => x.id === d.secondaryId && x.kind === "secondary") : undefined;
@@ -264,6 +272,27 @@ export function DeckBuilder() {
       navigate("/decks/new");
     });
 
+  /** The versions and foils of a card's copies; nothing when it has neither. */
+  const looksOf = (c: Card, count: number, prints: Prints | undefined, onChange: (p: Prints) => void) => {
+    const foils = snap.rules.packs?.enabled ? (snap.rules.packs.foils ?? []) : [];
+    return (
+      <PrintPicker
+        card={c}
+        snap={snap}
+        foils={foils}
+        count={count}
+        hover={zoom.hover}
+        options={allPrints(c, foils).map((print) => ({ print, max: Infinity }))}
+        value={capPrints(prints?.[c.id] ?? {}, count)}
+        onChange={(v) => {
+          const next = { ...(prints ?? {}) };
+          if (Object.keys(v).length > 0) next[c.id] = v;
+          else delete next[c.id];
+          onChange(next);
+        }}
+      />
+    );
+  };
   const countOf = (id: string) => draft?.cards.find((e) => e.cardId === id)?.count ?? 0;
   const setCount = (id: string, n: number) => {
     if (!draft) return;
@@ -304,11 +333,11 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) };
+      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...withPrints(draft.prints) };
       const usePair = !!pair && draft.kind !== "secondary" && !!secondaryRule;
       let d: Deck;
       if (usePair && pair) {
-        const [main, second] = await api.saveDeckPair(input, { id: pair.id, name: pair.name, description: pair.description, cards: pair.cards, kind: "secondary" });
+        const [main, second] = await api.saveDeckPair(input, { id: pair.id, name: pair.name, description: pair.description, cards: pair.cards, kind: "secondary", ...withPrints(pair.prints) });
         d = main;
         setPair(toPair(second));
         setSavedPair(toPair(second));
@@ -643,6 +672,7 @@ export function DeckBuilder() {
                   ) : (
                     <p className="muted small">Choose one with ★ in the collection.</p>
                   )}
+                  {leaderCard && countOf(leaderCard.id) === 0 && looksOf(leaderCard, 1, draft.prints, (prints) => setDraft({ ...draft, prints }))}
                   {leaderRule.matchElements && report?.leader?.cardId && (
                     <p className="muted small">
                       Cards must use only {allowed.length > 0 ? allowed.map((e) => snap.elements.find((x) => x.id === e)?.name ?? "?").join(", ") : "no element"}
@@ -692,6 +722,7 @@ export function DeckBuilder() {
                   hover={zoom.hover}
                   onChange={setPair}
                   onCount={setPairCount}
+                  looks={(c, n) => looksOf(c, n, pair?.prints, (prints) => pair && setPair({ ...pair, prints }))}
                 />
               )}
 
@@ -720,6 +751,7 @@ export function DeckBuilder() {
                           <button type="button" aria-label={`Add one ${c.name}`} onClick={() => setCount(c.id, e.count + 1)}>
                             +
                           </button>
+                          {looksOf(c, e.count + (leaderRule && draft.leaderId === c.id ? 1 : 0), draft.prints, (prints) => setDraft({ ...draft, prints }))}
                         </li>
                       );
                     })}
@@ -866,6 +898,7 @@ function PairSection({
   hover,
   onChange,
   onCount,
+  looks,
 }: {
   label: string;
   mainName: string;
@@ -877,6 +910,8 @@ function PairSection({
   hover: (card: Card | undefined) => CardHoverHandlers;
   onChange: (p: PairDraft | null) => void;
   onCount: (id: string, n: number) => void;
+  /** The version and foil choice of a card's copies. */
+  looks: (card: Card, count: number) => ReactNode;
 }) {
   const choices = decks.filter((d) => d.kind === "secondary");
   const value = pair ? (pair.id ?? "__new") : "";
@@ -949,6 +984,7 @@ function PairSection({
                   <button type="button" aria-label={`Add one ${c?.name ?? "card"} to the ${label}`} onClick={() => onCount(e.cardId, e.count + 1)}>
                     +
                   </button>
+                  {c && looks(c, e.count)}
                 </li>
               );
             })}

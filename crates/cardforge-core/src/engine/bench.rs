@@ -72,6 +72,7 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
                     item.name
                 ))
             })?;
+        let mut prints = None;
         if let DeckChoice::Always { deck_id } = &data.deck {
             let deck = crate::decks::get(project.db(), deck_id).map_err(|_| {
                 CoreError::Validation(format!(
@@ -80,6 +81,7 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
                 ))
             })?;
             setup.decks[p] = deck.card_ids();
+            prints = Some(deck.prints.clone());
             if setup.leaders.len() <= p {
                 setup.leaders.resize(p + 1, None);
             }
@@ -94,6 +96,9 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
                 .resize(setup.decks.len().max(p + 1), super::Seat::default());
         }
         let seat = &mut setup.seats[p];
+        if let Some(prints) = prints {
+            seat.prints = prints;
+        }
         if seat.name.is_empty() {
             seat.name = item.name.clone();
         }

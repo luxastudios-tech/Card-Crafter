@@ -3,11 +3,11 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
-import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
+  BenchSetup,
   BenchView,
   Card,
   Deck,
@@ -20,7 +20,7 @@ import type {
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
@@ -316,9 +316,9 @@ export function PlayTable({
         setRevealed(true);
         const who = seatsForStart(["", setup.computer], s.aiOpponents as SetupItem<OpponentData>[]);
         const level = who.levels[1];
-        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}) }));
+        const seats: NonNullable<BenchSetup["seats"]> = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}), ...deckLooks([a, b][i], secondaryOf(setup.secondaryIds[i], saved, s)) }));
         return conn.start(
-          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
+          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
           { type: "player", player: 0 },
         );
       });
@@ -466,15 +466,6 @@ export function PlayTable({
   const vsComputer = humanSeat(table) !== null;
   const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
-  // Foils a player chose for their deck's cards (Homebrew Player decks).
-  const foilKinds = snap.rules.packs?.foils ?? [];
-  const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
-  const foilLookup: FoilLookup | null = foilKinds.length
-    ? (cardId, owner) => {
-        const k = owner === null ? undefined : seatFoils[owner]?.[cardId];
-        return k ? foilKinds.find((f) => f.id === k) : undefined;
-      }
-    : null;
   const ctx: TableCtx = {
     snap,
     cards: cardMap,
@@ -664,9 +655,7 @@ export function PlayTable({
         />
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
-          <FoilContext.Provider value={foilLookup}>
-            <TableSurface ctx={ctx} />
-          </FoilContext.Provider>
+          <TableSurface ctx={ctx} />
           {centerChoice && choice && (
             <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
               {choicePanel}

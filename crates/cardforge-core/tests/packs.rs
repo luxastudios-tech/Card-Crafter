@@ -385,6 +385,7 @@ fn copies_mode_counts_each_pull() {
                         count: n,
                     }],
                     leader_id: None,
+                    prints: Default::default(),
                 },
             )
             .unwrap();
@@ -752,28 +753,29 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
             },
         )
         .unwrap();
-    let pick = BTreeMap::from([(foil_card.clone(), "holo".to_string())]);
-    let shown = lib
-        .set_deck_foils(&g.id, &project, &deck.deck.id, &pick)
-        .unwrap();
-    assert_eq!(shown.foils, pick);
-    assert_eq!(
-        lib.decks(&g.id, &project)
-            .unwrap()
-            .iter()
-            .find(|d| d.deck.id == deck.deck.id)
-            .unwrap()
-            .foils,
-        pick
-    );
-    // Not a foil they own, and not a card in the deck.
-    let unowned = BTreeMap::from([(other.clone(), "holo".to_string())]);
-    assert!(lib
-        .set_deck_foils(&g.id, &project, &deck.deck.id, &unowned)
-        .is_err());
-    assert!(lib
-        .set_deck_foils(&g.id, &project, "not-a-deck", &pick)
-        .is_err());
+    // Shown without asking; the player can turn it off, and back on.
+    let pick = BTreeMap::from([("holo".to_string(), 1)]);
+    assert_eq!(deck.deck.prints.get(&foil_card), Some(&pick));
+    assert!(deck.chosen_prints.is_empty());
+    let none = BTreeMap::new();
+    let set = |deck_id: &str, card: &str, p: Option<&BTreeMap<String, u32>>| {
+        lib.set_deck_prints(&g.id, &project, deck_id, card, p)
+    };
+    let plain = set(&deck.deck.id, &foil_card, Some(&none)).unwrap();
+    assert!(plain.deck.prints.is_empty());
+    assert_eq!(plain.chosen_prints, vec![foil_card.clone()]);
+    set(&deck.deck.id, &foil_card, Some(&pick)).unwrap();
+    let kept = lib.decks(&g.id, &project).unwrap();
+    let kept = kept.iter().find(|d| d.deck.id == deck.deck.id).unwrap();
+    assert_eq!(kept.deck.prints.get(&foil_card), Some(&pick));
+    let auto = set(&deck.deck.id, &foil_card, None).unwrap();
+    assert!(auto.chosen_prints.is_empty());
+    // Not a foil they own, more than the deck has, or not a deck of theirs.
+    assert!(set(&deck.deck.id, &other, Some(&pick)).is_err());
+    let two = BTreeMap::from([("holo".to_string(), 99)]);
+    assert!(set(&deck.deck.id, &foil_card, Some(&two)).is_err());
+    assert!(set("not-a-deck", &foil_card, Some(&pick)).is_err());
+    set(&deck.deck.id, &foil_card, Some(&pick)).unwrap();
     // Taking the card out of the deck forgets its foil.
     let saved = lib
         .save_deck(
@@ -790,9 +792,8 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
             },
         )
         .unwrap();
-    assert!(saved.foils.is_empty());
-    lib.set_deck_foils(&g.id, &project, &deck.deck.id, &saved.foils)
-        .unwrap();
+    assert!(saved.deck.prints.is_empty());
+    assert!(saved.chosen_prints.is_empty());
 }
 
 /// Play a match on the table that lasts until turn 3, and end it with

@@ -969,6 +969,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 card_value_refs(t, &b.values, &back_usage, &mut out);
             }
         }
+        for v in super::versions::of_values(&c.values) {
+            let version_usage = |d: String| {
+                usage(
+                    "card",
+                    &c.id,
+                    &c.name,
+                    format!("version \"{}\" {d}{trash}", v.name),
+                    true,
+                )
+            };
+            if let Some(t) = &v.template_id {
+                out.push(Ref {
+                    from: version_usage("template".into()),
+                    target: Target::Item(SetupKind::Template, t.clone()),
+                });
+            }
+            if let Some(t) = s.card_type(&c.card_type_id) {
+                card_value_refs(t, &v.values, &version_usage, &mut out);
+            }
+        }
     }
     out
 }
