@@ -7,6 +7,8 @@ use cardforge_core::engine::bench::{Bench, BenchView};
 use cardforge_core::engine::coach::CoachTip;
 use cardforge_core::engine::Viewer;
 use cardforge_core::project::Project;
+use cardforge_core::setup::model::{SetupItem, SetupKind};
+use cardforge_core::setup::{self, ItemInput};
 use cardforge_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use tauri::State;
@@ -100,5 +102,30 @@ pub fn edit_match_note(
     with_match(&state, place, |b, p| {
         b.edit_note(p, id, text.as_deref())?;
         after_notes(b, place, at, viewer)
+    })
+}
+
+/// Save the board of the running match as a new scenario: as it is now, or
+/// as it was after `step` commands.
+#[tauri::command]
+pub fn save_match_as_scenario(
+    state: State<'_, AppState>,
+    place: MatchPlace,
+    name: String,
+    step: Option<usize>,
+) -> Cmd<SetupItem> {
+    with_match(&state, place, |b, p| {
+        let board = b.as_scenario(step)?;
+        let data = serde_json::to_value(board)
+            .map_err(|e| CoreError::Other(format!("the board could not be saved: {e}")))?;
+        setup::save_item(
+            p,
+            SetupKind::Scenario,
+            ItemInput {
+                id: None,
+                name,
+                data,
+            },
+        )
     })
 }

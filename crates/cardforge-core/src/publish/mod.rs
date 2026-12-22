@@ -195,6 +195,8 @@ fn export_request(
     let state = State::load(&conn)?;
     let items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
+        // Scenarios are the creator's own test boards.
+        .filter(|k| *k != SetupKind::Scenario)
         .flat_map(|k| {
             export::items_of(&state, k)
                 .into_iter()

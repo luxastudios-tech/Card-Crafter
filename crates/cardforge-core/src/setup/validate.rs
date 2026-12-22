@@ -202,6 +202,16 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             }
             serde_json::to_value(d)
         }
+        SetupKind::Scenario => {
+            let d: ScenarioData = typed(v, "scenario")?;
+            super::scenario::validate(&d).map_err(bad)?;
+            for p in &d.players {
+                if let Some(id) = &p.deck_id {
+                    uuid(id)?;
+                }
+            }
+            serde_json::to_value(d)
+        }
     };
     out.map_err(|e| CoreError::Other(e.to_string()))
 }

@@ -54,6 +54,7 @@ impl Usage {
             "visualEffect" => "Visual effect",
             "aiOpponent" => "Computer opponent",
             "cardSet" => "Set",
+            "scenario" => "Scenario",
             _ => "Game rules",
         }
     }
@@ -72,7 +73,7 @@ impl Usage {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ref {
     pub from: Usage,
     pub target: Target,
@@ -90,6 +91,7 @@ pub fn kind_code(kind: SetupKind) -> &'static str {
         SetupKind::VisualEffect => "visualEffect",
         SetupKind::AiOpponent => "aiOpponent",
         SetupKind::CardSet => "cardSet",
+        SetupKind::Scenario => "scenario",
     }
 }
 
@@ -106,6 +108,7 @@ pub struct State {
     pub visual_effects: Vec<(SetupItem, VisualEffectData)>,
     pub ai_opponents: Vec<(SetupItem, AiOpponentData)>,
     pub card_sets: Vec<(SetupItem, CardSetData)>,
+    pub scenarios: Vec<(SetupItem, ScenarioData)>,
     /// Published template versions: (template id, version, document).
     pub template_versions: Vec<(String, u32, TemplateData)>,
     pub rules: GameRules,
@@ -158,6 +161,7 @@ impl State {
             visual_effects: parse(list_items(conn, SetupKind::VisualEffect)?, &mut problems),
             ai_opponents: parse(list_items(conn, SetupKind::AiOpponent)?, &mut problems),
             card_sets: parse(list_items(conn, SetupKind::CardSet)?, &mut problems),
+            scenarios: parse(list_items(conn, SetupKind::Scenario)?, &mut problems),
             template_versions: {
                 let mut stmt = conn.prepare("SELECT template_id, version, data FROM template_versions ORDER BY template_id, version")?;
                 let rows = stmt
@@ -489,6 +493,9 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for (i, d) in &s.ai_opponents {
         opponent_refs(i, d, &mut out);
+    }
+    for (i, d) in &s.scenarios {
+        scenario_refs(i, d, &mut out);
     }
     for (i, d) in &s.visual_effects {
         for (n, l) in d.layers.iter().enumerate() {
@@ -1183,5 +1190,41 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
             from: u("portrait"),
             target: Target::Asset(a.clone()),
         });
+    }
+}
+
+/// References from a scenario: the zones, phase, resources and elements it
+/// sets. A card or deck that is gone is reported by the setup check and
+/// when a match starts.
+fn scenario_refs(i: &SetupItem, d: &ScenarioData, out: &mut Vec<Ref>) {
+    let mut add = |detail: &str, target: Target| {
+        let r = Ref {
+            from: usage("scenario", &i.id, &i.name, detail, true),
+            target,
+        };
+        if !out.contains(&r) {
+            out.push(r);
+        }
+    };
+    if let Some(p) = &d.phase {
+        add("starting phase", Target::Phase(p.clone()));
+    }
+    let zones: std::collections::BTreeSet<&String> = d.cards.iter().map(|c| &c.zone).collect();
+    for z in zones {
+        add("placed cards", Target::Zone(z.clone()));
+    }
+    for p in &d.players {
+        for r in p.resources.keys() {
+            add(
+                "player amounts",
+                Target::Item(SetupKind::Resource, r.clone()),
+            );
+        }
+        for e in p.pools.keys().filter(|e| e.as_str() != ANY_ELEMENT) {
+            add(
+                "player amounts",
+                Target::Item(SetupKind::Element, e.clone()),
+            );
+        }
     }
 }

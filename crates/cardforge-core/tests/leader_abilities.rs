@@ -256,6 +256,7 @@ fn tim_the_thief_casts_a_random_spell_when_treasure_is_played() {
         Game::new(
             w.def(),
             MatchSetup {
+                board: None,
                 secondary: vec![vec![hurl.clone()], vec![]],
                 seed: 5,
                 decks: vec![
@@ -329,6 +330,7 @@ fn a_leader_that_stays_never_leaves_its_zone() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
             secondary: vec![],
             seed: 5,
             decks: vec![vec![sweep.clone()], vec![sweep.clone()]],
@@ -465,6 +467,7 @@ fn has_tag_conditions_check_the_triggering_card() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
             secondary: vec![],
             seed: 5,
             decks: vec![
@@ -526,6 +529,7 @@ fn tag_filters_match_supertype_and_choice_fields() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
             secondary: vec![],
             seed: 5,
             decks: vec![

@@ -679,6 +679,21 @@ Press **N** during a match (or **Add note**) to write a note about this exact mo
 
 The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
 
+### Scenarios
+
+A **scenario** is a board you set up by hand, so you can test a card on exactly the board you care about without playing up to it. Open **Scenarios** in the sidebar and press **New scenario**, or play on the test bench and press **Save as scenario** to keep the board on the screen (also while looking back at an earlier step).
+
+In the editor:
+
+- Say which turn it is, whose turn, and the phase the match starts in. Inside a phase, everything that happens at its start is already done. **At the start of the turn** lets the turn begin as usual, with its draw, resources and abilities.
+- Type each player's resources. A box left empty keeps the game's starting amount.
+- Press **Add cards** in a zone. Click a placed card to change it: how many, tapped or face down, damaged or changed values, counters, what it is attached to, and who owns and controls it.
+- Choose a saved deck for a player, leave it open to pick one when the match starts, or place cards in the deck zone to decide what is drawn: the first card is on top. **Also draws** gives a player that many random cards from the deck.
+
+Placing a card does not play it, so its "when played" abilities do not go off. Its ongoing abilities work at once.
+
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
+
 ### Computer opponents of your own
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).

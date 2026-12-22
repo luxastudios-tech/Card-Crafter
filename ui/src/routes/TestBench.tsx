@@ -47,6 +47,7 @@ import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
+import { bringsDeck, scenarioApi, uniqueName, whenText, type Scenario } from "../scenarios/model";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -61,9 +62,11 @@ interface SavedSetup {
   secondaryIds: [string, string];
   /** Decisions have the rules' time limit (off: no limit). */
   timer: boolean;
+  /** Start from this scenario's board; empty: a fresh deal. */
+  scenario: string;
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true, scenario: "" };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -74,7 +77,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "" };
   } catch {
     return EMPTY_SETUP;
   }
@@ -980,6 +983,7 @@ export function TestBench() {
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [deleting, setDeleting] = useState<ReplaySummary | null>(null);
   /** The name being typed for "Save replay", or null when the form is closed. */
+  const [scenarioName, setScenarioName] = useState<string | null>(null);
   const [replayName, setReplayName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -987,16 +991,18 @@ export function TestBench() {
   // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
   const [params, setParams] = useSearchParams();
   const watch = params.get("watch") === "1";
+  // "Test it" from Scenarios: start on that board at once, or ask for the decks it leaves open.
+  const askedScenario = params.get("scenario");
   const [studyOpen, setStudyOpen] = useState(false);
   const autoStart = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!watch || !loaded || !autoStart.current) return;
+    if (!(watch || askedScenario) || !loaded || !autoStart.current) return;
     const go = autoStart.current;
     autoStart.current = null;
     setParams({}, { replace: true });
-    setStudyOpen(true);
+    if (watch) setStudyOpen(true);
     go();
-  }, [watch, loaded, snap, setParams]);
+  }, [watch, askedScenario, loaded, snap, setParams]);
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -1009,7 +1015,10 @@ export function TestBench() {
       setReports(await checkAll(saved));
       setCards(c);
       setWarnings(report.warnings);
-      setSetup(loadSetup(projectId));
+      const stored = loadSetup(projectId);
+      if (askedScenario) stored.scenario = askedScenario;
+      if (!(s.scenarios as Scenario[]).some((x) => x.id === stored.scenario)) stored.scenario = "";
+      setSetup(stored);
       setBench(running);
     } catch (e) {
       setError(errorMessage(e));
@@ -1074,6 +1083,8 @@ export function TestBench() {
   };
   const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
   const matchName = () => {
+    const from = (snap?.scenarios as Scenario[] | undefined)?.find((x) => x.id === setup.scenario);
+    if (from) return from.name;
     const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
     return names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
   };
@@ -1124,10 +1135,13 @@ export function TestBench() {
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
+  const scenario = (snap.scenarios as Scenario[]).find((x) => x.id === setup.scenario);
+  // Players whose deck the scenario brings pick none here.
+  const brings = [0, 1].map((p) => !!scenario && bringsDeck(scenario.data, p, snap));
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
   const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
-  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
-  const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
+  const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid);
+  const canStart = chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
@@ -1137,14 +1151,14 @@ export function TestBench() {
       setDecks(saved);
       const rs = await checkAll(saved);
       setReports(rs);
-      const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
-      if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
-      const [a, b] = picked as [Deck, Deck];
+      const picked = setup.deckIds.map((id, i) => (brings[i] ? undefined : saved.find((d) => d.id === id)));
+      if (picked.some((d, i) => !d && !brings[i])) throw new Error("A chosen deck no longer exists. Pick the decks again.");
+      const [a, b] = picked;
       const s = await api.getSetup();
       setSnap(s);
-      if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
+      if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
       const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-      const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
+      const broken = [a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid);
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
@@ -1152,9 +1166,16 @@ export function TestBench() {
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      return benchConnection.start({ decks: [a, b].map((d) => (d ? expand(d.cards, c) : [])), leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
+  else if (askedScenario)
+    autoStart.current = () => {
+      if (!scenario) return setError("That scenario no longer exists.");
+      saveSetup(setup);
+      if (canStart) return void start();
+      if (bench) void endMatch();
+    };
   const restart = () =>
     run(async () => {
       const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
@@ -1180,6 +1201,21 @@ export function TestBench() {
       setReplays(await api.listTestReplays());
     } catch (e) {
       setError(errorMessage(e));
+    }
+  };
+  const saveScenario = async () => {
+    if (scenarioName === null || !scenarioName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await scenarioApi.fromMatch("bench", scenarioName.trim(), bench?.tools?.step ?? null);
+      setSnap(await api.getSetup());
+      setSaved(`Saved the board as “${made.name}”. Find it in Scenarios, or start from it here after New match.`);
+      setScenarioName(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   };
   const defaultReplayName = () => `${matchName()}, turn ${bench?.view.turn ?? 0}`;
@@ -1243,13 +1279,18 @@ export function TestBench() {
         {warningBox}
         {cards.length === 0 ? (
           <Notice>This project has no cards yet. Make some in <a href="#/cards">Cards</a>.</Notice>
-        ) : decks.length === 0 ? (
+        ) : decks.length === 0 && !brings.every(Boolean) ? (
           <Notice>
             This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a> (it can also add the demo decks).
           </Notice>
         ) : (
           <div className="grid-2">
-            {[0, 1].map((i) => (
+            {[0, 1].map((i) => brings[i] ? (
+              <div key={i} className="panel stack" aria-label={`${playerName(i)} setup`}>
+                <h3>{playerName(i)}</h3>
+                <p className="muted">Their deck comes from the scenario.</p>
+              </div>
+            ) : (
               <DeckChoice
                 key={i}
                 index={i}
@@ -1266,8 +1307,19 @@ export function TestBench() {
         <Section title="Match">
           <div className="row wrap">
             <label>
+              Start from
+              <select aria-label="Start from" value={scenario?.id ?? ""} onChange={(e) => saveSetup({ ...setup, scenario: e.target.value })}>
+                <option value="">A fresh deal</option>
+                {(snap.scenarios as Scenario[]).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Goes first
-              <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
+              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
                 <option value="0">Player 1</option>
                 <option value="1">Player 2</option>
@@ -1308,6 +1360,11 @@ export function TestBench() {
               Start match
             </button>
           </div>
+          {scenario && (
+            <p className="small">
+              Starts from “{scenario.name}”: {whenText(scenario.data, snap)}. <a href={`#/scenarios/${scenario.id}`}>Open it</a>
+            </p>
+          )}
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
           <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
@@ -1388,6 +1445,9 @@ export function TestBench() {
             </button>
             <button type="button" disabled={busy || history.length === 0} title="Save this match so it can be watched step by step later" onClick={() => setReplayName(replayName === null ? defaultReplayName() : null)}>
               Save replay
+            </button>
+            <button type="button" disabled={busy || project.readOnly} title="Keep the board as it is on screen, to start other matches from it" onClick={() => setScenarioName(scenarioName === null ? uniqueName(`Turn ${view.turn}, ${view.phase.name}`, snap.scenarios.map((x) => x.name)) : null)}>
+              Save as scenario
             </button>
             <button type="button" disabled={busy} title="Same cards and seed, with the project as it is now" onClick={() => void restart()}>
               Restart
@@ -1477,6 +1537,28 @@ export function TestBench() {
             Cancel
           </button>
           <span className="muted small">Saves all {history.length} steps so far, with the decks and seed.</span>
+        </form>
+      )}
+      {scenarioName !== null && (
+        <form
+          className="panel row wrap"
+          aria-label="Save as scenario"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveScenario();
+          }}
+        >
+          <label className="grow">
+            Scenario name
+            <input autoFocus maxLength={60} value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} />
+          </label>
+          <button type="submit" className="primary" disabled={busy || !scenarioName.trim()}>
+            Save
+          </button>
+          <button type="button" onClick={() => setScenarioName(null)}>
+            Cancel
+          </button>
+          <span className="muted small">Keeps every card where it is, with its values, counters and changes, and the turn and phase.</span>
         </form>
       )}
       {saved && <Notice kind="success">{saved}</Notice>}

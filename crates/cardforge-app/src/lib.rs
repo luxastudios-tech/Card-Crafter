@@ -117,6 +117,7 @@ pub fn run() {
             match_commands::coach_match,
             match_commands::add_match_note,
             match_commands::edit_match_note,
+            match_commands::save_match_as_scenario,
             commands::start_table_match,
             commands::table_match_view,
             commands::table_match_command,

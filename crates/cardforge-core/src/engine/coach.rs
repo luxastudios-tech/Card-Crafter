@@ -56,7 +56,7 @@ impl Bench {
         {
             return None;
         }
-        let ai = AiPlayer::coach(self.game().def(), player, &record.setup.decks);
+        let ai = AiPlayer::coach(self.game().def(), player, &record.setup.cards_by_player());
         ai.to_act(self.game().state())
             .then(|| AiJob::for_player(ai, self.game()))
     }

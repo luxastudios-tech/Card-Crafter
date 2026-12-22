@@ -220,7 +220,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet" | "scenario";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -1271,6 +1271,8 @@ export interface SetupSnapshot {
   aiOpponents: SetupItem<AiOpponentData>[];
   /** Sets of cards released together. */
   cardSets: SetupItem<CardSetData>[];
+  /** Boards set up by hand, to start matches from. */
+  scenarios: SetupItem<ScenarioData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1885,6 +1887,8 @@ export interface TalkLine {
 export type AiLevel = "easy" | "normal";
 /** A creator-made computer opponent's settings (`setup::opponents::AiOpponentData`). */
 export type AiOpponentData = import("../opponents/model").OpponentData;
+/** A board to start matches from (`setup::scenario::ScenarioData`). */
+export type ScenarioData = import("../scenarios/model").ScenarioData;
 export interface AiSeat {
   player: number;
   level: AiLevel;
@@ -1937,6 +1941,8 @@ export interface BenchSetup {
   leaders?: (string | null)[];
   /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
   secondary?: string[][];
+  /** Start from this scenario's board (its id) instead of a fresh deal. */
+  scenario?: string | null;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =

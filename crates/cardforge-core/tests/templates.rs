@@ -37,6 +37,7 @@ impl Demo {
             SetupKind::VisualEffect => s.visual_effects,
             SetupKind::AiOpponent => s.ai_opponents,
             SetupKind::CardSet => s.card_sets,
+            SetupKind::Scenario => s.scenarios,
         };
         list.into_iter()
             .find(|i| i.name == name)

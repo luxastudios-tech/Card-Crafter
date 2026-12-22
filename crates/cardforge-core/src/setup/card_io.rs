@@ -549,8 +549,8 @@ impl Resolver<'_> {
                 .iter()
                 .map(|(i, _)| (i.id.as_str(), i.name.as_str()))
                 .collect(),
-            // Cards never name computer opponents.
-            SetupKind::AiOpponent => vec![],
+            // Cards never name computer opponents or scenarios.
+            SetupKind::AiOpponent | SetupKind::Scenario => vec![],
             SetupKind::CardSet => s
                 .card_sets
                 .iter()
@@ -570,7 +570,7 @@ impl Resolver<'_> {
             SetupKind::Rarity => &n.rarities,
             SetupKind::Template => &n.templates,
             SetupKind::VisualEffect => &n.visual_effects,
-            SetupKind::AiOpponent => &NO_NAMES,
+            SetupKind::AiOpponent | SetupKind::Scenario => &NO_NAMES,
             SetupKind::CardSet => &n.card_sets,
         }
     }

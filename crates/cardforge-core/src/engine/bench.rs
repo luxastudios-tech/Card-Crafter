@@ -48,6 +48,88 @@ pub struct BenchSetup {
     /// seat, with its handicap, and its deck when it always uses one.
     #[serde(default)]
     pub opponents: Vec<Option<String>>,
+    /// Start from this scenario's board (by id) instead of a fresh deal. A
+    /// deck the scenario names takes the place of the one in `decks`.
+    #[serde(default)]
+    pub scenario: Option<String>,
+}
+
+/// Copy the chosen scenario into the match, and use the decks it names.
+fn set_board(
+    project: &Project,
+    setup: &mut BenchSetup,
+) -> CoreResult<Option<Box<crate::setup::scenario::ScenarioSnapshot>>> {
+    use crate::setup::{get_item, model::SetupKind, scenario};
+    let Some(id) = setup.scenario.clone() else {
+        return Ok(None);
+    };
+    let item = get_item(&project.db().conn(), SetupKind::Scenario, &id)?
+        .ok_or_else(|| CoreError::NotFound("that scenario no longer exists".into()))?;
+    let data: scenario::ScenarioData = serde_json::from_value(item.data).map_err(|e| {
+        CoreError::Validation(format!("scenario \"{}\" could not be read: {e}", item.name))
+    })?;
+    let snapshot = scenario::ScenarioSnapshot {
+        id: item.id,
+        name: item.name,
+        data,
+    };
+    use_board(project, setup, &snapshot)?;
+    Ok(Some(Box::new(snapshot)))
+}
+
+/// Give each player the deck the board asks for.
+pub(crate) fn use_board(
+    project: &Project,
+    setup: &mut BenchSetup,
+    board: &crate::setup::scenario::ScenarioSnapshot,
+) -> CoreResult<()> {
+    let players = project_players(project)?;
+    let d = &board.data;
+    setup.decks.resize(players, vec![]);
+    let deck_zone = deck_zone(project)?;
+    for (p, given) in setup.decks.iter_mut().enumerate() {
+        let wanted = d.players.get(p).and_then(|x| x.deck_id.as_ref());
+        if let Some(id) = wanted {
+            let deck = crate::decks::get(project.db(), id).map_err(|_| {
+                CoreError::Validation(format!(
+                    "scenario \"{}\" gives player {} a deck that no longer exists; pick another in the scenario",
+                    board.name,
+                    p + 1
+                ))
+            })?;
+            *given = deck.card_ids();
+            if setup.leaders.len() <= p {
+                setup.leaders.resize(p + 1, None);
+            }
+            setup.leaders[p] = deck.leader_id.clone();
+        } else if d
+            .cards
+            .iter()
+            .any(|c| c.player == p && Some(&c.zone) == deck_zone.as_ref())
+        {
+            given.clear();
+        }
+    }
+    if setup.leaders.iter().all(Option::is_none) {
+        setup.leaders.clear();
+    }
+    Ok(())
+}
+
+fn project_rules(project: &Project) -> CoreResult<crate::setup::model::GameRules> {
+    Ok(crate::setup::load_rules_row(&project.db().conn())?.unwrap_or_default())
+}
+
+fn project_players(project: &Project) -> CoreResult<usize> {
+    Ok(project_rules(project)?.players as usize)
+}
+
+fn deck_zone(project: &Project) -> CoreResult<Option<String>> {
+    Ok(project_rules(project)?
+        .zones
+        .iter()
+        .find(|z| z.role == crate::setup::model::ZoneRole::Deck)
+        .map(|z| z.id.clone()))
 }
 
 /// Put the chosen computer opponents into the seats: a copy of each, its
@@ -405,6 +487,7 @@ impl Bench {
 /// their seats, and the seed (from the clock when none is given).
 pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResult<MatchSetup> {
     seat_opponents(project, &mut setup)?;
+    let board = set_board(project, &mut setup)?;
     {
         let seed = setup.seed.unwrap_or_else(|| {
             std::time::SystemTime::now()
@@ -413,6 +496,7 @@ pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResul
                 .unwrap_or(1)
         });
         Ok(MatchSetup {
+            board,
             seed,
             decks: setup.decks,
             first_player: setup.first_player,
@@ -436,14 +520,15 @@ impl Bench {
     /// and the decks of this match).
     fn study(&mut self) {
         let setup = &self.game.record().setup;
+        let cards = setup.cards_by_player();
         let def = self.game.def();
         self.ai = setup
             .seats
             .iter()
             .enumerate()
             .filter_map(|(p, seat)| match (&seat.opponent, seat.ai) {
-                (Some(o), _) => Some(AiPlayer::with_opponent(def, p, o, &setup.decks)),
-                (None, Some(level)) => Some(AiPlayer::new(def, p, level, &setup.decks)),
+                (Some(o), _) => Some(AiPlayer::with_opponent(def, p, o, &cards)),
+                (None, Some(level)) => Some(AiPlayer::new(def, p, level, &cards)),
                 (None, None) => None,
             })
             .filter(|a| a.player < setup.decks.len())
@@ -842,6 +927,30 @@ impl Bench {
             hints: None,
             tools: Some(self.tools(Some(step))),
         })
+    }
+
+    /// The board on the screen (the live one, or the one being looked back
+    /// at) as a scenario. Only for matches where both hands may be seen.
+    pub fn as_scenario(
+        &self,
+        step: Option<usize>,
+    ) -> CoreResult<crate::setup::scenario::ScenarioData> {
+        let past;
+        let game = match step {
+            Some(n) if n < self.game.record().commands.len() => {
+                past = self.rebuilt(n)?.0;
+                &past
+            }
+            _ => &self.game,
+        };
+        let live = self.game.state();
+        if !live.developer_mode && live.status == super::Status::Playing {
+            return Err(CoreError::Validation(
+                "a board with hidden hands can be saved as a scenario once the match is over"
+                    .into(),
+            ));
+        }
+        super::board::capture(game.def(), game.state()).map_err(CoreError::Validation)
     }
 
     /// Where a project's saved test bench replays are kept.

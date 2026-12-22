@@ -45,3 +45,15 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 
 /* A table taller than the window keeps its background to the end. */
 .game-table:not(.tdesigner-canvas) { flex-shrink: 0; }
+
+/* ------------------------------------------------------------ scenarios */
+.scenario-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .scenario-layout { grid-template-columns: minmax(0, 1fr); } }
+.scenario-side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.scenario-side h3 { margin: 0; }
+.scenario-number { width: 92px; }
+.scenario-values { border: 1px solid var(--border); border-radius: var(--radius-small); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.scenario-picker { list-style: none; margin: 0; padding: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; }
+.scenario-picker .scenario-card { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 4px; background: none; text-align: center; }
+.scenario-picker .scenario-card:hover, .scenario-picker .scenario-card:focus-visible { outline: 2px solid var(--accent); }
+.scenario-deck { max-height: 420px; overflow: auto; }

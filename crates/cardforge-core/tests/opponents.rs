@@ -168,6 +168,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
         &p,
         &Registry::default(),
         BenchSetup {
+            scenario: None,
             secondary: vec![],
             decks: vec![fire_ids.clone(), fire_ids.clone()],
             seed: Some(4),
@@ -215,6 +216,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
         &p,
         &Registry::default(),
         BenchSetup {
+            scenario: None,
             secondary: vec![],
             decks: vec![fire_ids.clone(), fire_ids],
             seed: Some(4),
@@ -246,6 +248,7 @@ fn per_turn_handicaps_start_in_their_round_and_survive_resets() {
         ..Handicap::default()
     });
     let setup = MatchSetup {
+        board: None,
         secondary: vec![],
         seed: 2,
         decks: vec![deck.clone(), deck.clone()],
@@ -363,6 +366,7 @@ fn race_at_four() -> (tempfile::TempDir, Arc<GameDef>, Game, String, String) {
     );
     let def = def_of(&p);
     let setup = MatchSetup {
+        board: None,
         secondary: vec![],
         seed: 1,
         decks: vec![vec![gem.clone(); 8], vec![gem.clone(); 8]],
@@ -607,6 +611,7 @@ fn with_mistakes_off_easy_never_slips() {
         ..AiPlayer::new(&def, 1, AiLevel::Easy, &decks)
     };
     let setup = MatchSetup {
+        board: None,
         secondary: vec![],
         seed: 12,
         decks,
@@ -729,6 +734,7 @@ fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> 
         p,
         &Registry::default(),
         BenchSetup {
+            scenario: None,
             secondary: vec![],
             decks: vec![deck.clone(), deck],
             seed: Some(seed),
@@ -922,6 +928,7 @@ fn the_thinking_panel_shows_staged_goal_progress() {
         &p,
         &Registry::default(),
         BenchSetup {
+            scenario: None,
             secondary: vec![],
             decks: vec![deck.clone(), deck],
             seed: Some(3),

@@ -234,6 +234,7 @@ fn holder_data(state: &State, kind: &str, id: &str) -> (Option<Value>, String) {
             .map(|(i, _)| i)
             .find(|i| i.id == id),
         SetupKind::CardSet => state.card_sets.iter().map(|(i, _)| i).find(|i| i.id == id),
+        SetupKind::Scenario => state.scenarios.iter().map(|(i, _)| i).find(|i| i.id == id),
     };
     match item {
         Some(i) => (
@@ -329,6 +330,8 @@ pub fn defaults(project: &Project) -> CoreResult<ExportDefaults> {
     let state = State::load(&conn)?;
     let all_items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
+        // A scenario is of use only with the cards it places: picked by hand.
+        .filter(|k| *k != SetupKind::Scenario)
         .flat_map(|k| {
             items_of(&state, k)
                 .into_iter()
@@ -480,6 +483,13 @@ pub(crate) fn items_of(state: &State, kind: SetupKind) -> Vec<(String, String)> 
         SetupKind::CardSet => pick(
             state
                 .card_sets
+                .iter()
+                .map(|(i, _)| (&i.id, &i.name))
+                .collect(),
+        ),
+        SetupKind::Scenario => pick(
+            state
+                .scenarios
                 .iter()
                 .map(|(i, _)| (&i.id, &i.name))
                 .collect(),
@@ -1286,7 +1296,17 @@ fn item_data(conn: &Connection, kind: SetupKind, id: &str) -> CoreResult<Value> 
         }
     }
     crate::setup::get_item(conn, kind, id)?
-        .map(|i| i.data)
+        .map(|mut i| {
+            // Saved decks are not part of an addon: the player picks one.
+            if kind == SetupKind::Scenario {
+                for p in i.data["players"].as_array_mut().into_iter().flatten() {
+                    if let Some(o) = p.as_object_mut() {
+                        o.remove("deckId");
+                    }
+                }
+            }
+            i.data
+        })
         .ok_or_else(|| {
             refuse(format!(
                 "the {} with id {id} no longer exists",

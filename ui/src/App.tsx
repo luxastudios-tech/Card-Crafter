@@ -15,6 +15,8 @@ import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
 import { AiOpponents } from "./routes/AiOpponents";
 import { AiOpponentEditor } from "./routes/AiOpponentEditor";
+import { ScenarioEditor } from "./routes/ScenarioEditor";
+import { Scenarios } from "./routes/Scenarios";
 import { ExportAddon } from "./routes/ExportAddon";
 import { Publish } from "./routes/Publish";
 import { TestBench } from "./routes/TestBench";
@@ -158,6 +160,8 @@ function Shell() {
               <Route path="/decks/:id" element={<DeckBuilder />} />
               <Route path="/opponents" element={<AiOpponents />} />
               <Route path="/opponents/:id" element={<AiOpponentEditor />} />
+              <Route path="/scenarios" element={<Scenarios />} />
+              <Route path="/scenarios/:id" element={<ScenarioEditor />} />
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />

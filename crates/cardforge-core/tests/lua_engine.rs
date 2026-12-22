@@ -160,6 +160,7 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                board: None,
                 secondary: vec![],
                 seed: 11,
                 decks: vec![list(a), list(b)],

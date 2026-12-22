@@ -150,6 +150,7 @@ pub fn remove(project: &Project, confirmed: bool) -> CoreResult<RemovalReport> {
 fn remove_pass(tx: &Transaction<'_>, report: &mut RemovalReport) -> CoreResult<bool> {
     let mut progress = false;
     for kind in [
+        SetupKind::Scenario,
         SetupKind::AiOpponent,
         SetupKind::CardType,
         SetupKind::VisualEffect,
