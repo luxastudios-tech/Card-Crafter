@@ -18,6 +18,11 @@ function tidy(r: SecondaryDeckRule): SecondaryDeckRule {
   if (!out.playable) delete out.playable;
   if (out.maxCopies === null || out.maxCopies === undefined) delete out.maxCopies;
   if (!out.custom?.length) delete out.custom;
+  if (!out.returnToIt) {
+    delete out.returnToIt;
+    delete out.returnPlace;
+  }
+  if (out.returnPlace !== "bottom") delete out.returnPlace;
   return out;
 }
 
@@ -65,6 +70,18 @@ export function SecondaryDeckEditor({ rules, snap, disabled, onChange }: { rules
             <Check label="Shuffle it at the start" checked={r.shuffle} disabled={disabled} onChange={(v) => set({ shuffle: v })} />
             <Check label="Every player must bring one" checked={r.required} disabled={disabled} onChange={(v) => set({ required: v })} />
             <Check label="Cards can be played straight from it" checked={!!r.playable} disabled={disabled} onChange={(v) => set({ playable: v })} />
+          </div>
+          <div className="row wrap">
+            <Check label={`Cards from it return to it instead of the discard pile`} checked={!!r.returnToIt} disabled={disabled} onChange={(v) => set({ returnToIt: v })} />
+            {r.returnToIt && (
+              <label>
+                They go back
+                <select aria-label={`How cards return to the ${label} deck`} value={r.returnPlace ?? "shuffle"} disabled={disabled} onChange={(e) => set({ returnPlace: e.target.value as "shuffle" | "bottom" })}>
+                  <option value="shuffle">Shuffled in</option>
+                  <option value="bottom">On the bottom</option>
+                </select>
+              </label>
+            )}
           </div>
           <p className="muted small indent">
             {r.playable ? `Its cards can be played like cards in the hand, paying their costs.` : `Its cards only leave it through effects (for example "Play a card from your ${label} deck", or a summon that uses materials).`}

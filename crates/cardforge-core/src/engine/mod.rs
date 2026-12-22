@@ -962,6 +962,28 @@ impl Runner<'_> {
         }
     }
 
+    /// With "tokens cease to exist": tokens outside play are removed from
+    /// the match (after their "leaves" abilities have triggered).
+    pub(crate) fn remove_vanished_tokens(&mut self) {
+        if !self.def.rules.tokens_vanish {
+            return;
+        }
+        let gone: Vec<InstanceId> = self
+            .s
+            .instances
+            .values()
+            .filter(|i| i.token && !self.is_play_zone(i.zone))
+            .map(|i| i.id)
+            .collect();
+        for id in gone {
+            let name = self.public_name(id);
+            let zone = self.s.instances[&id].zone;
+            self.s.zones[zone].cards.retain(|c| *c != id);
+            self.s.instances.remove(&id);
+            self.note(format!("{name} (a token) ceased to exist."));
+        }
+    }
+
     /// Give cards to the player a "gain control" change names, and back to
     /// their earlier controller when the change ends. A card in a play zone
     /// moves to the same zone of its new controller, without leaving play.
@@ -1072,6 +1094,34 @@ impl Runner<'_> {
                 }
             }
         }
+        // Cards from the secondary deck go back to it instead of a discard
+        // zone (Rules > Deck building > Second deck).
+        let mut back_to_secondary = None;
+        if from != to
+            && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
+            && self.def.zone(&self.s.zones[to].zone_id).map(|z| z.role) == Some(ZoneRole::Discard)
+        {
+            if let (Some(rule), Some(inst)) = (self.def.rules.deck.secondary.as_ref(), self.s.instances.get(&id)) {
+                if rule.return_to_it && inst.from_secondary {
+                    if let Some(z) = self.zone_index(&rule.zone, Some(inst.owner)) {
+                        if z != from {
+                            back_to_secondary = Some(rule.return_place);
+                            let name = self.public_name(id);
+                            self.note(format!(
+                                "{name} went back to the {} instead.",
+                                self.def.zone_name(&rule.zone)
+                            ));
+                            to = z;
+                        }
+                    }
+                }
+            }
+        }
+        let position = match back_to_secondary {
+            Some(crate::setup::model::ReturnPlace::Bottom) => Position::Bottom,
+            Some(crate::setup::model::ReturnPlace::Shuffle) => Position::Random,
+            None => position,
+        };
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
         let at = match position {
@@ -1310,6 +1360,7 @@ impl Runner<'_> {
                     x: None,
                     control_base: None,
                     replace_pick: None,
+                    from_secondary: false,
                     copied_from: None,
                 },
             );
@@ -1352,6 +1403,7 @@ impl Runner<'_> {
                         x: None,
                         control_base: None,
                         replace_pick: None,
+                        from_secondary: false,
                         copied_from: None,
                     },
                 );
@@ -1393,6 +1445,7 @@ impl Runner<'_> {
                             x: None,
                             control_base: None,
                             replace_pick: None,
+                            from_secondary: true,
                         },
                     );
                     self.s.zones[zone].cards.push(id);
@@ -1423,6 +1476,7 @@ impl Runner<'_> {
                 player: order[0],
                 taken: vec![0; players],
                 waiting: order[1..].to_vec(),
+                bottom_left: 0,
             });
             self.ask_mulligan();
             return Ok(());
@@ -1532,17 +1586,31 @@ impl Runner<'_> {
         let max = self.def.rules.setup.mulligan.as_ref().map_or(0, |r| r.max);
         let taken = m.taken[m.player];
         if taken >= max {
-            self.next_mulligan_player();
+            self.keep_hand(m.player);
             return;
         }
-        let next = self.opening_hand_size(m.player, taken + 1);
-        let prompt = format!(
+        let bottom = self.bottom_mulligan();
+        let next = if bottom {
+            self.opening_hand_size(m.player, 0)
+        } else {
+            self.opening_hand_size(m.player, taken + 1)
+        };
+        let prompt = if bottom {
+            format!(
+                "Keep this hand, or shuffle it into the {} and draw {next} new card{}, then put {} on the bottom? ({} of {max} mulligan{} left)",
+                self.def.zone_name(&self.def.deck_zone),
+                if next == 1 { "" } else { "s" },
+                taken + 1,
+                max - taken,
+                if max == 1 { "" } else { "s" },
+            )
+        } else { format!(
             "Keep this hand, or shuffle it into the {} and draw {next} card{}? ({} of {max} mulligan{} left)",
             self.def.zone_name(&self.def.deck_zone),
             if next == 1 { "" } else { "s" },
             max - taken,
             if max == 1 { "" } else { "s" },
-        );
+        ) };
         self.s.choice = Some(PendingChoice {
             player: m.player,
             prompt: prompt.clone(),
@@ -1565,13 +1633,21 @@ impl Runner<'_> {
             return;
         };
         let p = m.player;
+        if m.bottom_left > 0 {
+            self.put_mulligan_card_on_bottom(answer);
+            return;
+        }
         if answer == 0 {
             self.note(format!("Player {} keeps their hand.", p + 1));
-            self.next_mulligan_player();
+            self.keep_hand(p);
             return;
         }
         m.taken[p] += 1;
-        let size = self.opening_hand_size(p, m.taken[p]);
+        let size = if self.bottom_mulligan() {
+            self.opening_hand_size(p, 0)
+        } else {
+            self.opening_hand_size(p, m.taken[p])
+        };
         self.s.mulligan = Some(m);
         let (Ok(deck), Ok(hand)) = (
             self.player_zone(&self.def.deck_zone.clone(), p),
@@ -1592,6 +1668,95 @@ impl Runner<'_> {
         ));
         self.draw(p, size, MoveCause::Setup);
         self.ask_mulligan();
+    }
+
+    fn bottom_mulligan(&self) -> bool {
+        self.def
+            .rules
+            .setup
+            .mulligan
+            .as_ref()
+            .is_some_and(|m| m.style == crate::setup::model::MulliganStyle::Bottom)
+    }
+
+    /// A player keeps their hand: with bottom-style mulligans they first put
+    /// a card on the bottom for each mulligan taken.
+    fn keep_hand(&mut self, p: usize) {
+        let Some(mut m) = self.s.mulligan.clone() else {
+            return;
+        };
+        let hand_len = self
+            .zone_index(&self.def.hand_zone, Some(p))
+            .map_or(0, |h| self.s.zones[h].cards.len() as u32);
+        let left = if self.bottom_mulligan() { m.taken[p].min(hand_len) } else { 0 };
+        if left == 0 {
+            self.next_mulligan_player();
+            return;
+        }
+        m.bottom_left = left;
+        self.s.mulligan = Some(m);
+        self.ask_mulligan_bottom();
+    }
+
+    fn ask_mulligan_bottom(&mut self) {
+        let Some(m) = self.s.mulligan.clone() else {
+            return;
+        };
+        let p = m.player;
+        let Some(hand) = self.zone_index(&self.def.hand_zone, Some(p)) else {
+            self.next_mulligan_player();
+            return;
+        };
+        let labels: Vec<String> = self.s.zones[hand]
+            .cards
+            .iter()
+            .map(|c| self.def.card_name(&self.s.instances[c].card_id))
+            .collect();
+        let prompt = format!(
+            "Choose a card to put on the bottom of your {} ({} left)",
+            self.def.zone_name(&self.def.deck_zone),
+            m.bottom_left
+        );
+        self.s.choice = Some(PendingChoice {
+            player: p,
+            prompt: prompt.clone(),
+            options: vec![],
+            min: 1,
+            max: 1,
+            key: MULLIGAN_KEY.into(),
+            labels,
+            see: false,
+        });
+        self.emit(Event::ChoiceRequested { player: p, prompt });
+    }
+
+    fn put_mulligan_card_on_bottom(&mut self, index: usize) {
+        let Some(mut m) = self.s.mulligan.clone() else {
+            return;
+        };
+        let p = m.player;
+        let (Some(hand), Ok(deck)) = (
+            self.zone_index(&self.def.hand_zone, Some(p)),
+            self.player_zone(&self.def.deck_zone.clone(), p),
+        ) else {
+            self.next_mulligan_player();
+            return;
+        };
+        if let Some(&id) = self.s.zones[hand].cards.get(index) {
+            self.move_card(id, deck, Position::Bottom, MoveCause::Setup);
+            self.note(format!("Player {} puts a card on the bottom of their {}.", p + 1, self.def.zone_name(&self.def.deck_zone)));
+        }
+        m.bottom_left = m.bottom_left.saturating_sub(1);
+        let done = m.bottom_left == 0 || self.s.zones[hand].cards.is_empty();
+        if done {
+            m.bottom_left = 0;
+        }
+        self.s.mulligan = Some(m);
+        if done {
+            self.next_mulligan_player();
+        } else {
+            self.ask_mulligan_bottom();
+        }
     }
 
     fn next_mulligan_player(&mut self) {

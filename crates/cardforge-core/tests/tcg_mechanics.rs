@@ -1714,7 +1714,7 @@ fn the_controller_can_put_moved_cards_in_any_order() {
     assert_eq!(labels.len(), 3);
     // Put C on top, then A, then B.
     let pick = |g: &mut Game, name: &str| {
-        let labels = labels_of(&g, 0);
+        let labels = labels_of(g, 0);
         let i = labels.iter().position(|l| l == name).unwrap();
         g.apply(0, Command::Choose { options: vec![i] }).unwrap();
     };
@@ -1825,4 +1825,79 @@ fn the_controller_picks_which_instead_applies_when_several_fit() {
     let exile = c.iter().position(|l| l.contains("Exile")).unwrap();
     g.apply(1, Command::Choose { options: vec![exile] }).unwrap();
     assert_eq!(zone_of(&g, sv), "exile");
+}
+
+// ------------------------------------------------------------ bulk fixes: tokens, second deck
+
+#[test]
+fn tokens_cease_to_exist_outside_play_when_the_rule_is_on() {
+    let w = World::new();
+    let spirit = w.card(&w.unit, "Spirit", json!({"health": 1}));
+    let caller = ability_card(
+        &w,
+        &w.unit,
+        "Caller",
+        json!({"health": 3}),
+        json!([{"id": "c", "trigger": {"event": "activated"},
+            "steps": [{"do": "effect", "effect": "cardforge.create-token", "target": "controller", "params": {"card": spirit}}]}]),
+    );
+    let zap = zap(&w, 2);
+    let run = |w: &World| {
+        let mut g = w.game(&[(&caller, 1)], &[(&zap, 1)]);
+        let c = fetch(&mut g, 0, &caller, "field");
+        g.apply(0, Command::Activate { instance: c, ability: "c".into(), payment: vec![], pool_payment: Default::default(), x: None }).unwrap();
+        let token = *g.state().instances.values().find(|i| i.token).map(|i| &i.id).unwrap();
+        let z = fetch(&mut g, 1, &zap, "hand");
+        g.apply(1, Command::play(z, None)).unwrap();
+        let names = choice_names(&g, 1);
+        if let Some(i) = names.iter().position(|n| n.as_deref() == Some("Spirit")) {
+            g.apply(1, Command::Choose { options: vec![i] }).unwrap();
+        }
+        (g, token)
+    };
+    let (g, token) = run(&w);
+    assert_eq!(zone_of(&g, token), "grave", "off: it stays as a card");
+
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.tokens_vanish = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let (g, token) = run(&w);
+    assert!(!g.state().instances.contains_key(&token));
+    assert!(notes(&g).iter().any(|n| n == "Spirit (a token) ceased to exist."));
+}
+
+#[test]
+fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
+    let w = World::new();
+    with_secondary(&w, json!({"playable": true, "returnToIt": true, "returnPlace": "bottom"}));
+    let big = w.card(&w.unit, "Big", json!({"cost": {&w.mana: 1}, "health": 2}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 1}));
+    let zap = zap(&w, 3);
+    let mut g = Game::new(
+        w.def(),
+        MatchSetup {
+            secondary: vec![vec![big.clone(), big.clone()], vec![]],
+            seed: 3,
+            decks: vec![vec![grunt.clone(); 3], vec![zap.clone(); 3]],
+            first_player: Some(0),
+            developer_mode: true,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+        },
+    )
+    .unwrap();
+    let b = zone(&g, "extra", 0).cards[0];
+    g.apply(0, Command::play(b, None)).unwrap();
+    assert_eq!(zone_of(&g, b), "field");
+    let z = fetch(&mut g, 1, &zap, "hand");
+    g.apply(1, Command::play(z, None)).unwrap();
+    assert_eq!(zone_of(&g, b), "extra", "back to the extra deck");
+    assert_eq!(*zone(&g, "extra", 0).cards.last().unwrap(), b, "on the bottom");
+    assert!(notes(&g).iter().any(|n| n == "Big went back to the Extra instead."));
+    // Main deck cards still go to the grave.
+    let gr = fetch(&mut g, 0, &grunt, "field");
+    let z = fetch(&mut g, 1, &zap, "hand");
+    g.apply(1, Command::play(z, None)).unwrap();
+    assert_eq!(zone_of(&g, gr), "grave");
 }

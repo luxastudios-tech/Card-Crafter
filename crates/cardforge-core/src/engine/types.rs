@@ -59,6 +59,9 @@ pub struct CardInstance {
     /// picked for its next move, when several fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace_pick: Option<usize>,
+    /// Started the match in its owner's secondary deck.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_secondary: bool,
 }
 
 /// A change to what a player's next cards cost ("the next card you play
@@ -618,6 +621,10 @@ pub struct MulliganState {
     pub taken: Vec<u32>,
     /// Players who still have to decide, in order (after `player`).
     pub waiting: Vec<usize>,
+    /// Bottom-style mulligans: cards the deciding player still has to put
+    /// on the bottom of their deck after keeping.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bottom_left: u32,
 }
 
 /// Where "go to phase" is taking the turn.

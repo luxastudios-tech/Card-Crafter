@@ -503,24 +503,46 @@ export const boxStyle = (b: TableBox, rotation = 0): CSSProperties => ({
 });
 
 /**
- * Where a zone sits in a free layout, for a viewer in `seat`. Shared zones use
- * their one box; the viewer's zones their box; the first other player's zones
- * the mirror of it (or their own box). Null: not placed.
+ * A box on the far side for opponent `k` of `n`: with more than one
+ * opponent, the far half is split into side-by-side seats, one per opponent,
+ * and each opponent's boxes are squeezed into their seat.
  */
-export function freeBox(z: Pick<MatchZoneView, "zone" | "owner">, layout: TableLayout | undefined, seat: number, opponent: number | null): TableBox | null {
+export function seatBox(b: TableBox, k: number, n: number): TableBox {
+  if (n <= 1) return b;
+  const w = 100 / n;
+  return { x: k * w + (b.x * w) / 100, y: b.y, w: (b.w * w) / 100, h: b.h };
+}
+
+/**
+ * Where a zone sits in a free layout, for a viewer in `seat`. Shared zones use
+ * their one box; the viewer's zones their box; other players' zones the
+ * mirror of it (or their own box), each opponent in their own seat when there
+ * are several. `opponents` lists the other players in seat order (a single
+ * number: one opponent). Null: not placed.
+ */
+export function freeBox(z: Pick<MatchZoneView, "zone" | "owner">, layout: TableLayout | undefined, seat: number, opponents: number[] | number | null): TableBox | null {
   const zl = layout?.zones?.[z.zone];
   const b = zl?.box;
   if (z.owner === null) return b ?? null;
   if (z.owner === seat) return b ?? null;
-  if (z.owner === opponent) {
-    if (layout?.opponent === "own" && zl?.opponentBox) return zl.opponentBox;
-    return b ? mirrored(b) : null;
-  }
-  return null;
+  const list = opponents === null ? [] : Array.isArray(opponents) ? opponents : [opponents];
+  const k = list.indexOf(z.owner);
+  if (k < 0) return null;
+  const far = layout?.opponent === "own" && zl?.opponentBox ? zl.opponentBox : b ? mirrored(b) : null;
+  return far ? seatBox(far, k, list.length) : null;
 }
 
-function Layer({ l, mirror }: { l: TableLayer; mirror?: boolean }) {
-  const b = mirror ? mirrored(l.box) : l.box;
+/** The other players in seat order, starting after the viewer. */
+export function opponentsOf(view: MatchView, seat: number): number[] {
+  const n = view.players.length;
+  return view.players
+    .filter((p) => p.index !== seat)
+    .map((p) => p.index)
+    .sort((a, b) => ((a - seat + n) % n) - ((b - seat + n) % n));
+}
+
+function Layer({ l, mirror, seat }: { l: TableLayer; mirror?: boolean; seat?: { k: number; n: number } }) {
+  const b = mirror ? seatBox(mirrored(l.box), seat?.k ?? 0, seat?.n ?? 1) : l.box;
   const style: CSSProperties = { ...boxStyle(b, (l.rotation ?? 0) + (mirror ? 180 : 0)), opacity: l.opacity ?? 1 };
   if (l.kind === "image") {
     const fit = l.fit ?? "cover";
@@ -551,15 +573,18 @@ function Layer({ l, mirror }: { l: TableLayer; mirror?: boolean }) {
   );
 }
 
-/** Every visible layer, with "each player" layers drawn again for the other side. */
-export function Layers({ layout }: { layout: TableLayout | undefined }) {
+/** Every visible layer, with "each player" layers drawn again for each other player's side. */
+export function Layers({ layout, opponents = 1 }: { layout: TableLayout | undefined; opponents?: number }) {
+  const n = Math.max(1, opponents);
   return (
     <>
       {(layout?.layers ?? [])
         .filter((l) => !l.hidden)
         .flatMap((l) => {
           const out = [<Layer key={l.id} l={l} />];
-          if (l.side === "eachPlayer") out.unshift(<Layer key={`${l.id}-far`} l={l} mirror />);
+          if (l.side === "eachPlayer") {
+            for (let k = n - 1; k >= 0; k--) out.unshift(<Layer key={`${l.id}-far-${k}`} l={l} mirror seat={{ k, n }} />);
+          }
           return out;
         })}
     </>
@@ -591,13 +616,13 @@ export function StackList({ view }: { view: MatchView }) {
 /** A free layout: a 16:9 table with zones, layers and player info where the creator put them. */
 function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   const { view, seat, layout } = ctx;
-  const others = view.players.filter((p) => p.index !== seat);
-  const opponent = others[0]?.index ?? null;
+  const order = opponentsOf(view, seat);
+  const others = order.map((i) => view.players.find((p) => p.index === i)!).filter(Boolean);
   const me = view.players.find((p) => p.index === seat) ?? view.players[0];
   const placed: { z: MatchZoneView; b: TableBox }[] = [];
   const unplaced: MatchZoneView[] = [];
   for (const z of view.zones) {
-    const b = freeBox(z, layout, seat, opponent);
+    const b = freeBox(z, layout, seat, order);
     if (b) placed.push({ z, b });
     else unplaced.push(z);
   }
@@ -605,7 +630,7 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   return (
     <div className="table-free">
       <div className="table-stage" aria-label="Table">
-        <Layers layout={layout} />
+        <Layers layout={layout} opponents={order.length} />
         {placed.map(({ z, b }) => (
           // Cards fit the box's height unless the zone sets a card size.
           <div key={`${z.zone}-${z.owner}`} className="table-slot-box" style={{ ...boxStyle(b), ["--card-h" as string]: `max(5cqh, min(24cqh, calc(${b.h}cqh - 26px)))` }}>
@@ -617,11 +642,11 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
             <div className="table-slot-box table-info-box" style={boxStyle(info)} aria-label={`${playerName(me.index)}'s side`} role="group">
               <PlayerInfo player={me} ctx={ctx} />
             </div>
-            {opponent !== null && (
-              <div className="table-slot-box table-info-box" style={boxStyle(mirrored(info))} aria-label={`${playerName(opponent)}'s side`} role="group">
-                <PlayerInfo player={others[0]} ctx={ctx} />
+            {others.map((p, k) => (
+              <div key={p.index} className="table-slot-box table-info-box" style={boxStyle(seatBox(mirrored(info), k, others.length))} aria-label={`${playerName(p.index)}'s side`} role="group">
+                <PlayerInfo player={p} ctx={ctx} />
               </div>
-            )}
+            ))}
           </>
         )}
         {overlay}

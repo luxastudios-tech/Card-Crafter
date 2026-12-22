@@ -31,7 +31,7 @@ vi.mock("./api/client", async (orig) => {
 
 import { App } from "./App";
 import { PRESETS, cleanTable, presetLayout, sampleView } from "./table/designModel";
-import { freeBox, mirrored } from "./table/TableRenderer";
+import { freeBox, mirrored, seatBox } from "./table/TableRenderer";
 
 const snap = demoSnapshot();
 const cards = demoCards();
@@ -88,6 +88,19 @@ describe("table designer model", () => {
     expect(freeBox({ zone: "field", owner: 1 }, t, 1, 0)).toEqual(own);
     const separate = { ...t, opponent: "own" as const, zones: { ...t.zones, field: { ...t.zones!.field, opponentBox: { x: 1, y: 2, w: 3, h: 4 } } } };
     expect(freeBox({ zone: "field", owner: 1 }, separate, 0, 1)).toEqual({ x: 1, y: 2, w: 3, h: 4 });
+  });
+
+  it("seats several opponents side by side on the far half", () => {
+    const t = presetLayout("classic", snap.rules.zones, undefined);
+    const far = mirrored(t.zones!.field.box!);
+    // Two opponents: the far half is split into two seats.
+    expect(freeBox({ zone: "field", owner: 1 }, t, 0, [1, 2])).toEqual(seatBox(far, 0, 2));
+    expect(freeBox({ zone: "field", owner: 2 }, t, 0, [1, 2])).toEqual(seatBox(far, 1, 2));
+    expect(seatBox(far, 1, 2).x).toBeCloseTo(50 + far.x / 2);
+    expect(seatBox(far, 1, 2).w).toBeCloseTo(far.w / 2);
+    // One opponent: unchanged.
+    expect(seatBox(far, 0, 1)).toEqual(far);
+    expect(sampleView(snap, cards, 4).players).toHaveLength(4);
   });
 
   it("keeps designed parts when cleaning and drops defaults", () => {
@@ -153,5 +166,41 @@ describe("table designer screen", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Select Hand (yours)" }).style.left).not.toBe(before));
     // 50px of 1000px is 5% of the table.
     expect(parseFloat(screen.getByRole("button", { name: "Select Hand (yours)" }).style.left) - parseFloat(before)).toBeCloseTo(5, 0);
+  });
+
+  it("selects several pieces with Shift-click, moves them together and lines them up", async () => {
+    const user = userEvent.setup();
+    go();
+    await screen.findByRole("heading", { name: "Table designer" });
+    await user.selectOptions(screen.getByLabelText("Start from a preset"), "classic");
+    const hand = await screen.findByRole("button", { name: "Select Hand (yours)" });
+    const stage = hand.closest(".table-stage") as HTMLElement;
+    stage.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) });
+    fireEvent.pointerDown(hand, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerUp(hand, { clientX: 10, clientY: 10, pointerId: 1 });
+    const field = screen.getByRole("button", { name: "Select Field (yours)" });
+    fireEvent.pointerDown(field, { clientX: 10, clientY: 10, pointerId: 1, shiftKey: true });
+    expect(await screen.findByRole("heading", { name: "2 pieces selected" })).toBeInTheDocument();
+    const leftOf = (name: string) => parseFloat(screen.getByRole("button", { name }).style.left);
+    const [h0, f0] = [leftOf("Select Hand (yours)"), leftOf("Select Field (yours)")];
+    // Dragging one moves both by the same amount.
+    const h = screen.getByRole("button", { name: "Select Hand (yours)" });
+    fireEvent.pointerDown(h, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(h, { clientX: 120, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(h, { clientX: 120, clientY: 100, pointerId: 1 });
+    await waitFor(() => expect(leftOf("Select Hand (yours)") - h0).toBeCloseTo(2, 0));
+    expect(leftOf("Select Field (yours)") - f0).toBeCloseTo(2, 0);
+    await user.click(screen.getByRole("button", { name: "Align left" }));
+    await waitFor(() => expect(leftOf("Select Hand (yours)")).toBeCloseTo(leftOf("Select Field (yours)")));
+  });
+
+  it("previews three and four player seats", async () => {
+    const user = userEvent.setup();
+    go();
+    await screen.findByRole("heading", { name: "Table designer" });
+    await user.selectOptions(screen.getByLabelText("Start from a preset"), "classic");
+    await user.selectOptions(screen.getByLabelText("Preview players"), "4");
+    expect(await screen.findByRole("group", { name: "Player 4's side" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select Hand (yours)" })).toBeNull();
   });
 });

@@ -838,6 +838,7 @@ fn abilities_worth(def: &GameDef, card_id: &str) -> f64 {
         x: None,
         control_base: None,
         replace_pick: None,
+        from_secondary: false,
         copied_from: None,
     };
     let mut total = 0.0;

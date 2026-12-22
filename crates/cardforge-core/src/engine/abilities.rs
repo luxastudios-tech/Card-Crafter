@@ -122,6 +122,7 @@ impl Runner<'_> {
             self.sync_control();
             self.state_checks();
             self.collect_triggers();
+            self.remove_vanished_tokens();
             self.win_conditions();
             self.finish_if_decided();
             if self.s.status != Status::Playing
@@ -149,6 +150,12 @@ impl Runner<'_> {
                 continue;
             }
             if let Some(e) = self.s.stack.pop() {
+                // Something resolves while moving on from a phase (a
+                // response made in its end-of-phase window): offer that
+                // window again afterwards, so the response can be answered.
+                if self.s.resume.is_some() {
+                    self.s.phase_window = None;
+                }
                 if self.resolved >= MAX_RESOLUTIONS {
                     self.s.stack.clear();
                     self.s.pending_triggers.clear();

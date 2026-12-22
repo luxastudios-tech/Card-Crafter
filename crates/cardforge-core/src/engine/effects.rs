@@ -1015,6 +1015,7 @@ impl Runner<'_> {
                                 x: None,
                                 control_base: None,
                                 replace_pick: None,
+                                from_secondary: false,
                                 copied_from: None,
                             },
                         );

@@ -93,6 +93,8 @@ Rules > Table > **Open the table designer** (`/table-designer`) lays the table o
 - **Layers**: images, text and shapes with position, size, rotation, opacity, order (bring forward, send backward), duplicate and delete. "Repeat on the other player's side" draws a layer again, turned, for the opponent (a playmat). Layers are drawn under the zones and never take clicks.
 - **Player info** (each player's name and resources) can be placed on the table; the opponent's is the mirror. Without it, player info shows above the table.
 - **Side panel** puts card details, choices and the log on the right or the left. A **font file** from the project's assets can be used for the table's text, so the font travels with the game.
+- **Select several pieces** with Shift-click or Ctrl-click (zones, layers and player info). Dragging one moves them all; the panel then offers Align left, Center across, Align right, Align top, Center up and down, Align bottom, Duplicate selected layers and Clear selection.
+- **Preview players** shows the table with 2, 3 or 4 players. With more than one opponent, each opponent gets a seat across the top of the table: their side of the design is shrunk into a slot of its own, side by side, with their player info. Handles show only in the 2-player preview.
 - Snap to a 1%, 2.5% or 5% grid, undo and redo (Ctrl+Z, Ctrl+Y), Discard changes, and Save table. Saving reads the latest rules and replaces only `rules.table`, so other rule changes saved meanwhile are kept.
 
 Positions are percent of a 16:9 table that scales to the window, so a design looks the same on any screen size. In a zone without a card height, cards fit the zone's height.

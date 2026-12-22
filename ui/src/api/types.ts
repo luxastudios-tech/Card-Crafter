@@ -684,6 +684,8 @@ export interface MulliganRules {
   fewerEachTime?: number;
   /** The first mulligan draws a full hand. */
   freeFirst?: boolean;
+  /** bottom: every mulligan draws a full hand, and a player who keeps puts one card on the bottom per mulligan taken. */
+  style?: "shuffle" | "bottom";
 }
 /** Cards moved from each player's deck to a zone before the first turn. */
 export interface OpeningDeal {
@@ -750,6 +752,8 @@ export interface GameRules {
   sound?: SoundRules;
   /** Settings for tags the cards use (color, note), matched by name ignoring case. Missing: no tag has any. */
   tags?: TagInfo[];
+  /** Tokens cease to exist when they leave play. */
+  tokensVanish?: boolean;
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -2088,6 +2092,10 @@ export interface SecondaryDeckRule {
   maxCopies?: number | null;
   /** Counted rules for secondary decks only. */
   custom?: DeckRule[];
+  /** Cards that started in it go back to it instead of to a discard zone. */
+  returnToIt?: boolean;
+  /** How they go back: shuffled in (default) or on the bottom. */
+  returnPlace?: "shuffle" | "bottom";
 }
 
 export type DeckKind = "primary" | "secondary";

@@ -314,6 +314,10 @@ Example: "When the third growth counter is put on this card, draw a card" is the
 
 **Only once** uses it up after one time. Developer moves and setup are never replaced. Log: "Player 2 drew nothing instead.", "X went to Banished instead."
 
+### Tokens ceasing to exist
+
+Rules > Card states and checks > **Tokens** has "Tokens cease to exist when they leave play" (`tokensVanish`, off by default). On, a token that ends up anywhere other than a play zone (a hand, a deck, a discard zone) is removed from the match, with the log note "Name (a token) ceased to exist." Its "leaves zone" and "destroyed" abilities still fire first. Off, tokens stay in their new zone as cards.
+
 ## Gaining control
 
 `cardforge.gain-control` (**Gain control**): target cards are controlled by you (or, with **Who gets control**: your opponent) for a duration or for good. A card in a Play zone moves to the same zone on its new controller's side, without leaving play (no "leaves" or "enters" triggers, its changes stay). When the duration ends it goes back to the player who controlled it before, the same way. A card that leaves play loses the change and goes back to its owner like any card. Log: "Player 1 gained control of X.", "X went back to Player 2." Lua: `cardforge.gainControl(cards, options)`.
