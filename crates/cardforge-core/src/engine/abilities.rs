@@ -72,9 +72,32 @@ fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
     })
 }
 
+/// Whether steps hold a "Move cards" whose controller puts them in order.
+fn orders_cards(steps: &[Step]) -> bool {
+    steps.iter().any(|s| match s {
+        Step::Effect { effect, params, .. } => {
+            effect == "cardforge.move"
+                && params.get("order").and_then(|v| v.as_str()) == Some("chooser")
+        }
+        Step::If {
+            then, otherwise, ..
+        } => orders_cards(then) || orders_cards(otherwise),
+        Step::ForEach { steps, .. } => orders_cards(steps),
+        Step::CoinFlip { heads, tails } => orders_cards(heads) || orders_cards(tails),
+        Step::May {
+            steps, otherwise, ..
+        } => orders_cards(steps) || orders_cards(otherwise),
+        Step::ChooseOne { options, .. } => options.iter().any(|o| orders_cards(&o.steps)),
+    })
+}
+
 /// Most abilities that may resolve because of one command, as a guard
 /// against abilities that keep triggering each other.
 pub const MAX_RESOLUTIONS: usize = 200;
+
+/// How many times ongoing abilities are looked for again, after keywords
+/// they give bring new ones.
+const ONGOING_PASSES: usize = 4;
 
 impl Runner<'_> {
     pub(crate) fn next_entry_id(&mut self) -> u32 {
@@ -96,6 +119,7 @@ impl Runner<'_> {
             }
             self.refresh_ongoing();
             self.expire_while_source();
+            self.sync_control();
             self.state_checks();
             self.collect_triggers();
             self.win_conditions();
@@ -648,6 +672,8 @@ impl Runner<'_> {
         // Cards that can't block are never offered as blockers.
         let may_block =
             |i: &CardInstance| !spec.block || !values::restricted(i, Restriction::Block);
+        let combat_choice = (spec.block || e.ability.combat.is_some())
+            && !self.def.rules.combat.untargetable_stops_attacks;
         let eval = Eval {
             def: self.def,
             s: &self.s,
@@ -668,8 +694,11 @@ impl Runner<'_> {
                 .filter(|i| may_block(i) && eval.matches(i, &spec.filter))
                 // "All that match" is not targeting, so protection from
                 // being targeted does not stop it.
+                // Nor are an attack's and a block's choices, unless the
+                // combat rules say "can't be targeted" stops attacks too.
                 .filter(|i| {
                     spec.chooser == Chooser::All
+                        || combat_choice
                         || !values::protected(i, Protection::Untargetable, Some(e.controller))
                 })
                 .map(|i| TargetValue::Card { instance: i.id })
@@ -1155,6 +1184,21 @@ impl Runner<'_> {
                 self.answer_mulligan(*i);
                 return Ok(());
             }
+            if let Some(rest) = c.key.strip_prefix(super::REPLACE_PREFIX) {
+                let mut parts = rest.split(':').filter_map(|x| x.parse::<usize>().ok());
+                if let (Some(id), Some(from), Some(to)) = (parts.next(), parts.next(), parts.next()) {
+                    let id = id as InstanceId;
+                    let fits = self.fitting_replacements(id, from, to);
+                    if let Some(f) = fits.get(*i) {
+                        let k = f.0;
+                        if let Some(inst) = self.s.instances.get_mut(&id) {
+                            inst.replace_pick = Some(k);
+                        }
+                        self.note(format!("Player {} chose: {label}.", c.player + 1));
+                    }
+                }
+                return Ok(());
+            }
             if let Some(k) = c.key.strip_prefix(super::RESOLVE_PREFIX) {
                 if let Some(top) = self.s.stack.last_mut() {
                     top.decisions.insert(k.to_string(), *i);
@@ -1298,7 +1342,17 @@ impl Runner<'_> {
         // the match goes back to just before the ability resolved, the
         // player answers, and the ability resolves again with the answer
         // (the engine is deterministic, so the same things happen up to it).
-        let asks = asks_while_resolving(&steps, false);
+        // Putting cards in order, and picking between several "instead"
+        // changes on one card, are asked the same way.
+        let asks = asks_while_resolving(&steps, false)
+            || orders_cards(&steps)
+            || self.s.instances.values().any(|i| {
+                i.modifiers
+                    .iter()
+                    .filter(|m| matches!(m.kind, ModKind::Replace { .. }))
+                    .count()
+                    > 1
+            });
         let before = asks.then(|| (self.s.clone(), self.events.len()));
         self.resolving = asks;
         self.exec_steps(&steps, &ex);
@@ -1585,24 +1639,46 @@ impl Runner<'_> {
         for p in self.s.players.iter_mut() {
             p.cost_changes
                 .retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
+            p.replacements
+                .retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
         }
-        let mut work = vec![];
-        for holder in self.s.instances.values() {
-            if !values::any_ability(self.def, holder, |a| {
-                matches!(a.trigger, Trigger::Ongoing { .. })
-            }) {
-                continue;
-            }
-            for h in values::abilities(self.def, holder) {
-                let Trigger::Ongoing { zone } = &h.ability.trigger else {
-                    continue;
-                };
-                if !self.works_in(holder, zone) {
+        // A keyword given by an ongoing ability brings its own ongoing
+        // abilities: further passes run the ones not run yet, until no new
+        // ones appear (at most a few passes).
+        let mut done: std::collections::BTreeSet<(InstanceId, String, String)> = Default::default();
+        for _ in 0..ONGOING_PASSES {
+            let mut work = vec![];
+            for holder in self.s.instances.values() {
+                if !values::any_ability(self.def, holder, |a| {
+                    matches!(a.trigger, Trigger::Ongoing { .. })
+                }) {
                     continue;
                 }
-                work.push((holder.id, holder.controller, h));
+                for h in values::abilities(self.def, holder) {
+                    let Trigger::Ongoing { zone } = &h.ability.trigger else {
+                        continue;
+                    };
+                    if !self.works_in(holder, zone) {
+                        continue;
+                    }
+                    let key = (
+                        holder.id,
+                        h.ability.id.clone(),
+                        serde_json::to_string(&h.params).unwrap_or_default(),
+                    );
+                    if done.insert(key) {
+                        work.push((holder.id, holder.controller, h));
+                    }
+                }
             }
+            if work.is_empty() {
+                break;
+            }
+            self.run_ongoing(work);
         }
+    }
+
+    fn run_ongoing(&mut self, work: Vec<(InstanceId, usize, values::HeldAbility)>) {
         for (holder, controller, h) in work {
             let mut targets = BTreeMap::new();
             let entry = StackEntry {
@@ -1671,6 +1747,10 @@ impl Runner<'_> {
                 Until::WhileSourceIn { source, zone } => zones.get(&source) == Some(&zone),
                 _ => true,
             });
+            p.replacements.retain(|m| match m.until {
+                Until::WhileSourceIn { source, zone } => zones.get(&source) == Some(&zone),
+                _ => true,
+            });
         }
     }
 
@@ -1682,6 +1762,7 @@ impl Runner<'_> {
         }
         for pl in self.s.players.iter_mut() {
             pl.cost_changes.retain(|m| !matches!(m.until, Until::EndOfPhase { turn: t, phase: p } if t == turn && p == phase));
+            pl.replacements.retain(|m| !matches!(m.until, Until::EndOfPhase { turn: t, phase: p } if t == turn && p == phase));
         }
     }
 
@@ -1703,6 +1784,15 @@ impl Runner<'_> {
         }
         for p in self.s.players.iter_mut() {
             p.cost_changes.retain_mut(|m| match &mut m.until {
+                Until::EndOfTurn { turn: t } => *t > turn,
+                Until::EndOfPhase { turn: t, .. } => *t > turn,
+                Until::TurnEnds { remaining } => {
+                    *remaining = remaining.saturating_sub(1);
+                    *remaining > 0
+                }
+                _ => true,
+            });
+            p.replacements.retain_mut(|m| match &mut m.until {
                 Until::EndOfTurn { turn: t } => *t > turn,
                 Until::EndOfPhase { turn: t, .. } => *t > turn,
                 Until::TurnEnds { remaining } => {

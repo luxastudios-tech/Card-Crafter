@@ -51,6 +51,14 @@ pub struct CardInstance {
     /// changes zone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<i64>,
+    /// While a "gain control" change is on the card: who controlled it
+    /// before, to give it back when the change ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control_base: Option<usize>,
+    /// The "instead" change (index in `modifiers`) the card's controller
+    /// picked for its next move, when several fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace_pick: Option<usize>,
 }
 
 /// A change to what a player's next cards cost ("the next card you play
@@ -72,6 +80,33 @@ pub struct PlayerCostChange {
     /// Cards it still applies to; `None`: every card until it ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uses: Option<u32>,
+    pub until: Until,
+    pub origin: ModOrigin,
+}
+
+/// What a player-wide "instead" watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlayerReplaceWhen {
+    /// The player would draw a card.
+    Draw,
+    /// A card the player owns would go to a discard zone, from anywhere.
+    ToDiscard,
+}
+
+/// A player-wide "instead" (`cardforge.replace-player`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerReplacement {
+    pub id: u64,
+    pub when: PlayerReplaceWhen,
+    /// Draw: the top card goes there instead (none: no card is drawn).
+    /// To discard: the card goes there instead (its owner's copy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
+    /// Used up after it replaces once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
     pub until: Until,
     pub origin: ModOrigin,
 }
@@ -157,6 +192,16 @@ pub enum ModKind {
         /// every time damage is dealt).
         #[serde(default)]
         shield: bool,
+        /// "Can't be destroyed" still lets state checks move the card when
+        /// its value is lethal without counting damage (a stat lowered to
+        /// 0 by an effect).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stat_lethal: bool,
+    },
+    /// "Gain control" (`cardforge.gain-control`): the player controls the
+    /// card while the change lasts.
+    Control {
+        player: usize,
     },
     /// "Can't attack" or "can't block" (`cardforge.restrict`).
     Restrict {
@@ -372,6 +417,9 @@ pub struct PlayerState {
     /// Changes to what this player's next cards cost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_changes: Vec<PlayerCostChange>,
+    /// Player-wide "instead" changes (`cardforge.replace-player`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replacements: Vec<PlayerReplacement>,
     /// Uses of abilities with a use limit: "turn:" keys are cleared when a
     /// turn starts, "game:" keys last the whole match.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

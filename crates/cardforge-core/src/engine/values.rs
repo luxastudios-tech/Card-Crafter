@@ -558,6 +558,26 @@ pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usi
     })
 }
 
+/// How a card's "can't be destroyed" protection meets a state check:
+/// `None` without one, otherwise whether it still dies to a lethal value
+/// that does not come from damage ("stat changes still destroy it").
+/// State checks belong to nobody, so "Against" does not matter here.
+pub fn indestructible_for_checks(inst: &CardInstance) -> Option<bool> {
+    let mut found = None;
+    for m in &inst.modifiers {
+        if let ModKind::Protect {
+            protection: Protection::Indestructible,
+            stat_lethal,
+            ..
+        } = &m.kind
+        {
+            // Any protection without the exception wins.
+            found = Some(found.unwrap_or(true) && *stat_lethal);
+        }
+    }
+    found
+}
+
 /// Whether a "can't attack" or "can't block" effect is on the card.
 pub fn restricted(inst: &CardInstance, what: Restriction) -> bool {
     inst.modifiers

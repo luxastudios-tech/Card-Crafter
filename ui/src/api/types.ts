@@ -927,6 +927,8 @@ export interface CombatRules {
   attackCards: boolean;
   attackPlayers: boolean;
   blocking: boolean;
+  /** "Can't be targeted" also stops a card from being attacked or blocking (default off: attacking and blocking are not targeting). */
+  untargetableStopsAttacks?: boolean;
 }
 
 /** on: the resource's own settings; off: not in matches (hidden, costs in it are free); demo: the demo content's settings for it. */

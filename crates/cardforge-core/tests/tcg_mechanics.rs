@@ -1440,3 +1440,389 @@ fn a_leader_can_set_main_and_secondary_deck_rules() {
     )
     .is_err());
 }
+
+// ------------------------------------------------------------ bulk fixes: combat and protection
+
+/// A unit that attacks an enemy unit: both deal damage equal to their Power,
+/// and the defender's strike back is dealt by the defender.
+fn fighter(w: &World, name: &str, health: i64, power: i64, extra: Value) -> String {
+    let mut abilities = vec![json!({
+        "id": "attack", "name": "Attack", "trigger": {"event": "activated"}, "combat": "attackCard",
+        "targets": [{"key": "defender", "filter": {"owner": "opponent", "cardTypeId": w.unit, "zone": "field"}}],
+        "steps": [
+            {"do": "effect", "effect": "cardforge.damage", "target": "defender",
+             "params": {"amount": {"$field": "power", "of": "this"}, "field": "health"}},
+            {"do": "effect", "effect": "cardforge.damage", "target": "this",
+             "params": {"amount": {"$field": "power", "of": "defender"}, "field": "health", "dealtBy": "defender"}}
+        ]
+    })];
+    if let Some(a) = extra.as_array() {
+        abilities.extend(a.iter().cloned());
+    }
+    ability_card(w, &w.unit, name, json!({"health": health, "power": power}), Value::Array(abilities))
+}
+
+fn attack(g: &mut Game, p: usize, id: InstanceId) -> Result<(), String> {
+    g.apply(
+        p,
+        Command::Activate {
+            instance: id,
+            ability: "attack".into(),
+            payment: vec![],
+            pool_payment: Default::default(),
+            x: None,
+        },
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+#[test]
+fn dealt_by_credits_the_strike_back_to_the_defender() {
+    let w = World::new();
+    // Whenever this card deals damage to a card: destroy that card (deathtouch).
+    let deathtouch = json!([{"id": "dt", "trigger": {"event": "dealsDamage", "source": {"who": "this"}, "to": "cards"},
+        "steps": [{"do": "effect", "effect": "cardforge.destroy", "target": "trigger"}]}]);
+    let attacker = fighter(&w, "Brute", 10, 1, json!([]));
+    let viper = fighter(&w, "Viper", 10, 1, deathtouch);
+    let mut g = w.game(&[(&attacker, 1)], &[(&viper, 1)]);
+    let a = fetch(&mut g, 0, &attacker, "field");
+    let v = fetch(&mut g, 1, &viper, "field");
+    attack(&mut g, 0, a).unwrap();
+    assert_eq!(zone_of(&g, a), "grave", "the defender's deathtouch killed the attacker");
+    assert_eq!(zone_of(&g, v), "field", "the attacker has no deathtouch");
+    assert!(g.state().log.iter().any(|e| matches!(&e.event,
+        Event::Damaged { source: Some(s), instance: Some(i), .. } if *s == v && *i == a)));
+}
+
+#[test]
+fn untargetable_cards_can_still_be_attacked_and_block_unless_the_rules_say_so() {
+    let w = World::new();
+    let attacker = fighter(&w, "Brute", 10, 3, json!([]));
+    let ghost = ability_card(
+        &w,
+        &w.unit,
+        "Ghost",
+        json!({"health": 5, "power": 0}),
+        protect("untargetable", json!({})),
+    );
+    let mut g = w.game(&[(&attacker, 1)], &[(&ghost, 1)]);
+    let a = fetch(&mut g, 0, &attacker, "field");
+    let gh = fetch(&mut g, 1, &ghost, "field");
+    attack(&mut g, 0, a).unwrap();
+    assert_eq!(num(&g, gh, "health"), 2, "attacking is not targeting");
+
+    // With the combat switch on, it can't be attacked.
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.combat.untargetable_stops_attacks = true;
+    setup::save_rules(&w.p, &rules).unwrap();
+    let mut g = w.game(&[(&attacker, 1)], &[(&ghost, 1)]);
+    let a = fetch(&mut g, 0, &attacker, "field");
+    let gh = fetch(&mut g, 1, &ghost, "field");
+    let _ = attack(&mut g, 0, a);
+    assert_eq!(num(&g, gh, "health"), 5);
+}
+
+#[test]
+fn indestructible_against_opponents_still_survives_lethal_damage() {
+    let w = World::new();
+    let zap = zap(&w, 5);
+    let wall = ability_card(
+        &w,
+        &w.unit,
+        "Wall",
+        json!({"health": 2}),
+        protect("indestructible", json!({})),
+    );
+    let mut g = w.game(&[(&zap, 1)], &[(&wall, 1)]);
+    let wl = fetch(&mut g, 1, &wall, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(num(&g, wl, "health"), -3);
+    assert_eq!(zone_of(&g, wl), "field", "state checks respect it whatever Against says");
+}
+
+#[test]
+fn indestructible_can_still_die_when_a_stat_change_makes_it_lethal() {
+    let w = World::new();
+    let shrink = w.card(
+        &w.spell,
+        "Shrink",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "v",
+                       "params": {"field": "health", "amount": -2, "duration": {"type": "permanent"}}}]
+        }]}),
+    );
+    let zap = zap(&w, 5);
+    let wall = ability_card(
+        &w,
+        &w.unit,
+        "Wall",
+        json!({"health": 2}),
+        protect("indestructible", json!({"from": "anyone", "statLethal": true})),
+    );
+    // Damage alone does not destroy it.
+    let mut g = w.game(&[(&zap, 1), (&shrink, 1)], &[(&wall, 1)]);
+    let wl = fetch(&mut g, 1, &wall, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(zone_of(&g, wl), "field");
+    // Lowering its Health to 0 does.
+    let s = fetch(&mut g, 0, &shrink, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!(zone_of(&g, wl), "grave");
+}
+
+#[test]
+fn keywords_given_by_ongoing_abilities_run_their_own_ongoing_behavior() {
+    let w = World::new();
+    let hexproof = item(
+        &w.p,
+        SetupKind::Keyword,
+        "Hexproof",
+        json!({"behavior": [{"id": "hex", "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.protect", "params": {"protection": "untargetable"}}]}]}),
+    );
+    // Your other units have Hexproof.
+    let lord = ability_card(
+        &w,
+        &w.unit,
+        "Lord",
+        json!({"health": 3}),
+        json!([{"id": "l", "trigger": {"event": "ongoing"},
+            "targets": [{"key": "mine", "chooser": "all", "count": {"min": 0, "max": 20},
+                         "filter": {"owner": "self", "cardTypeId": w.unit, "zone": "field", "excludeSelf": true}}],
+            "steps": [{"do": "effect", "effect": "cardforge.add-keyword", "target": "mine", "params": {"keyword": hexproof}}]}]),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let zap = zap(&w, 1);
+    let mut g = w.game(&[(&zap, 1)], &[(&lord, 1), (&grunt, 1)]);
+    let l = fetch(&mut g, 1, &lord, "field");
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    // Only the lord could be targeted, so the zap hit it.
+    assert_eq!(num(&g, gr, "health"), 2);
+    assert_eq!(num(&g, l, "health"), 2);
+}
+
+#[test]
+fn excess_damage_can_trample_over_to_the_controller() {
+    let w = World::new();
+    let stomp = w.card(
+        &w.spell,
+        "Stomp",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [
+                {"do": "effect", "effect": "cardforge.damage", "target": "v",
+                 "params": {"amount": 5, "field": "health", "resource": w.life, "excessToController": true}},
+                {"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+                 "params": {"resource": w.mana, "amount": {"$excess": true}}}
+            ]
+        }]}),
+    );
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&stomp, 1)], &[(&grunt, 1)]);
+    fetch(&mut g, 1, &grunt, "field");
+    let s = fetch(&mut g, 0, &stomp, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    assert_eq!(res(&g, 1, &w.life), 17, "3 past lethal hit the controller");
+    assert_eq!(res(&g, 0, &w.mana), 12, "paid 1, then gained the excess 3");
+}
+
+// ------------------------------------------------------------ bulk fixes: control, ordering, "instead"
+
+fn labels_of(g: &Game, p: usize) -> Vec<String> {
+    g.view(Viewer::Player(p))
+        .unwrap()
+        .choice
+        .map(|c| {
+            c.options
+                .into_iter()
+                .filter_map(|o| match o {
+                    view::OptionView::Label { label, .. } => Some(label),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn gaining_control_moves_the_card_and_gives_it_back_when_it_ends() {
+    let w = World::new();
+    let steal = |dur: Value| {
+        w.card(
+            &w.spell,
+            "Steal",
+            json!({"cost": {&w.mana: 1}, "abilities": [{
+                "id": "s", "trigger": {"event": "played"},
+                "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit, "zone": "field"}}],
+                "steps": [{"do": "effect", "effect": "cardforge.gain-control", "target": "v", "params": {"duration": dur}}]
+            }]}),
+        )
+    };
+    let borrow = steal(json!({"type": "endOfTurn"}));
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&borrow, 1)], &[(&grunt, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let b = fetch(&mut g, 0, &borrow, "hand");
+    g.apply(0, Command::play(b, None)).unwrap();
+    assert_eq!(g.state().instances[&gr].controller, 0);
+    assert!(zone(&g, "field", 0).cards.contains(&gr), "it moved to the new controller's side");
+    assert!(notes(&g).iter().any(|n| n == "Player 1 gained control of Grunt."));
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().instances[&gr].controller, 1, "back at the end of the turn");
+    assert!(zone(&g, "field", 1).cards.contains(&gr));
+
+    // For good: it stays until it leaves play, then goes home.
+    let take = steal(json!({"type": "permanent"}));
+    let mut g = w.game(&[(&take, 1)], &[(&grunt, 1)]);
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let t = fetch(&mut g, 0, &take, "hand");
+    g.apply(0, Command::play(t, None)).unwrap();
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!(g.state().instances[&gr].controller, 0);
+}
+
+#[test]
+fn the_controller_can_put_moved_cards_in_any_order() {
+    let w = World::new();
+    let a = w.card(&w.unit, "A", json!({"health": 1}));
+    let b = w.card(&w.unit, "B", json!({"health": 1}));
+    let c = w.card(&w.unit, "C", json!({"health": 1}));
+    let sort = w.card(
+        &w.spell,
+        "Sort",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "s", "trigger": {"event": "played"},
+            "targets": [{"key": "mine", "chooser": "all", "count": {"min": 0, "max": 20}, "filter": {"zone": "hand", "owner": "self", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.move", "target": "mine", "params": {"to": "deck", "order": "chooser"}}]
+        }]}),
+    );
+    let mut g = w.game(&[(&sort, 1), (&a, 1), (&b, 1), (&c, 1)], &[(&a, 1)]);
+    let ia = fetch(&mut g, 0, &a, "hand");
+    let ib = fetch(&mut g, 0, &b, "hand");
+    let ic = fetch(&mut g, 0, &c, "hand");
+    let s = fetch(&mut g, 0, &sort, "hand");
+    g.apply(0, Command::play(s, None)).unwrap();
+    let labels = labels_of(&g, 0);
+    assert_eq!(labels.len(), 3);
+    // Put C on top, then A, then B.
+    let pick = |g: &mut Game, name: &str| {
+        let labels = labels_of(&g, 0);
+        let i = labels.iter().position(|l| l == name).unwrap();
+        g.apply(0, Command::Choose { options: vec![i] }).unwrap();
+    };
+    pick(&mut g, "C");
+    pick(&mut g, "A");
+    let deck = &zone(&g, "deck", 0).cards;
+    assert_eq!(&deck[..3], &[ic, ia, ib]);
+}
+
+#[test]
+fn player_wide_instead_changes_draws_and_discards() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.zones.push(serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap());
+    setup::save_rules(&w.p, &rules).unwrap();
+    let a = w.card(&w.unit, "A", json!({"health": 1}));
+    // While this is in play: your cards go to exile instead of the grave,
+    // and your opponent mills instead of drawing.
+    let warden = ability_card(
+        &w,
+        &w.unit,
+        "Warden",
+        json!({"health": 5}),
+        json!([
+            {"id": "x", "trigger": {"event": "ongoing"},
+             "steps": [{"do": "effect", "effect": "cardforge.replace-player", "target": "controller", "params": {"when": "toDiscard", "instead": "exile"}}]},
+            {"id": "y", "trigger": {"event": "ongoing"},
+             "steps": [{"do": "effect", "effect": "cardforge.replace-player", "target": "opponent", "params": {"when": "draw", "instead": "grave"}}]}
+        ]),
+    );
+    let draw = w.card(
+        &w.spell,
+        "Draw",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "d", "trigger": {"event": "played"},
+            "steps": [{"do": "effect", "effect": "cardforge.draw", "target": "controller", "params": {"count": 1}}]
+        }]}),
+    );
+    let zap = zap(&w, 3);
+    let mut g = w.game(&[(&warden, 1), (&a, 3)], &[(&draw, 1), (&a, 3), (&zap, 1)]);
+    fetch(&mut g, 0, &warden, "field");
+    let d = fetch(&mut g, 1, &draw, "hand");
+    let top = zone(&g, "deck", 1).cards[0];
+    g.apply(1, Command::play(d, None)).unwrap();
+    assert_eq!(zone_of(&g, top), "grave", "milled instead of drawn");
+    assert!(zone(&g, "hand", 1).cards.is_empty());
+    // A card of player 1 that would go to the grave goes to exile.
+    let ia = fetch(&mut g, 0, &a, "hand");
+    g.apply(
+        0,
+        Command::MoveCard { instance: ia, zone: "grave".into(), owner: None, position: Position::Top },
+    )
+    .unwrap();
+    assert_eq!(zone_of(&g, ia), "grave", "developer moves are not replaced");
+    let ia2 = fetch(&mut g, 0, &a, "field");
+    let z = fetch(&mut g, 1, &zap, "hand");
+    g.apply(1, Command::play(z, None)).unwrap();
+    let names = choice_names(&g, 1);
+    let i = names.iter().position(|n| n.as_deref() == Some("A")).unwrap();
+    g.apply(1, Command::Choose { options: vec![i] }).unwrap();
+    assert_eq!(zone_of(&g, ia2), "exile", "destroyed, then exiled instead");
+}
+
+#[test]
+fn the_controller_picks_which_instead_applies_when_several_fit() {
+    let w = World::new();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.zones.push(serde_json::from_value(json!({"id": "exile", "name": "Exile", "role": "other"})).unwrap());
+    setup::save_rules(&w.p, &rules).unwrap();
+    let survivor = ability_card(
+        &w,
+        &w.unit,
+        "Survivor",
+        json!({"health": 1}),
+        json!([
+            {"id": "r1", "trigger": {"event": "ongoing"},
+             "steps": [{"do": "effect", "effect": "cardforge.replace", "params": {"when": "destroyed", "instead": "exile"}}]},
+            {"id": "r2", "trigger": {"event": "ongoing"},
+             "steps": [{"do": "effect", "effect": "cardforge.replace", "params": {"when": "destroyed"}}]}
+        ]),
+    );
+    let zap = zap(&w, 3);
+    let mut g = w.game(&[(&zap, 1)], &[(&survivor, 1)]);
+    let sv = fetch(&mut g, 1, &survivor, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    let c = labels_of(&g, 1);
+    assert_eq!(c.len(), 2, "player 2 picks");
+    let stay = c.iter().position(|l| l.starts_with("Stay")).unwrap();
+    g.apply(1, Command::Choose { options: vec![stay] }).unwrap();
+    assert_eq!(zone_of(&g, sv), "field");
+
+    // From a destroy effect too.
+    let doom = w.card(
+        &w.spell,
+        "Doom",
+        json!({"cost": {&w.mana: 1}, "abilities": [{
+            "id": "d", "trigger": {"event": "played"},
+            "targets": [{"key": "v", "filter": {"owner": "opponent", "cardTypeId": w.unit}}],
+            "steps": [{"do": "effect", "effect": "cardforge.destroy", "target": "v"}]
+        }]}),
+    );
+    let mut g = w.game(&[(&doom, 1)], &[(&survivor, 1)]);
+    let sv = fetch(&mut g, 1, &survivor, "field");
+    let d = fetch(&mut g, 0, &doom, "hand");
+    g.apply(0, Command::play(d, None)).unwrap();
+    let c = labels_of(&g, 1);
+    let exile = c.iter().position(|l| l.contains("Exile")).unwrap();
+    g.apply(1, Command::Choose { options: vec![exile] }).unwrap();
+    assert_eq!(zone_of(&g, sv), "exile");
+}

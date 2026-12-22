@@ -54,6 +54,8 @@ pub(crate) const MULLIGAN_KEY: &str = "__mulligan";
 pub(crate) const ORDER_KEY: &str = "__order";
 /// Prefix of the choice key for a decision asked while an ability resolves.
 pub(crate) const RESOLVE_PREFIX: &str = "__resolve:";
+/// Choosing which "instead" applies to a card moved by a state check.
+pub(crate) const REPLACE_PREFIX: &str = "__replace:";
 /// Most cards a player can start with in their deck.
 pub const MAX_DECK_CARDS: usize = 2_000;
 
@@ -156,6 +158,10 @@ pub(crate) fn leader_stats<'a>(
 }
 
 /// Cards `player` draws each turn: their leader's number, else the rules'.
+fn inst_owner(s: &MatchState, id: InstanceId) -> Option<usize> {
+    s.instances.get(&id).map(|i| i.owner)
+}
+
 pub(crate) fn draw_per_turn(def: &GameDef, s: &MatchState, player: usize) -> u32 {
     leader_stats(def, s, player)
         .and_then(|l| l.draw_per_turn)
@@ -360,6 +366,7 @@ impl Game {
                     outcome: None,
                     plays_this_turn: BTreeMap::new(),
                     cost_changes: vec![],
+                    replacements: vec![],
                     uses: BTreeMap::new(),
                 })
                 .collect(),
@@ -741,6 +748,9 @@ pub(crate) struct Runner<'a> {
     pub(crate) resolving: bool,
     /// A decision reached while resolving that has no answer yet.
     pub(crate) pause: Option<effects::Paused>,
+    /// Damage past lethal dealt by the latest "Deal damage" step of the
+    /// ability resolving now (read by `{"$excess": true}`).
+    pub(crate) last_excess: i64,
 }
 
 impl<'a> Runner<'a> {
@@ -754,6 +764,7 @@ impl<'a> Runner<'a> {
             lua: scripts::LuaHost::default(),
             resolving: false,
             pause: None,
+            last_excess: 0,
         }
     }
 }
@@ -809,18 +820,24 @@ impl Runner<'_> {
     /// Move a card between zones, keeping instance and zone in step.
     /// Apply the first "instead" change on the card that watches for this
     /// move (`cardforge.replace`).
-    fn replacement(&mut self, id: InstanceId, from: usize, to: usize) -> Replaced {
+    /// The "instead" changes on a card that fit a move: (index in its
+    /// modifiers, where it goes instead, once).
+    pub(crate) fn fitting_replacements(
+        &self,
+        id: InstanceId,
+        from: usize,
+        to: usize,
+    ) -> Vec<(usize, Option<String>, bool)> {
         let role = |z: usize| self.def.zone(&self.s.zones[z].zone_id).map(|d| d.role);
         let (fr, tr) = (role(from), role(to));
         let play = Some(ZoneRole::Play);
         let Some(inst) = self.s.instances.get(&id) else {
-            return Replaced::No;
+            return vec![];
         };
-        let found = inst
-            .modifiers
+        inst.modifiers
             .iter()
             .enumerate()
-            .find_map(|(k, m)| match &m.kind {
+            .filter_map(|(k, m)| match &m.kind {
                 ModKind::Replace {
                     when,
                     instead,
@@ -836,7 +853,65 @@ impl Runner<'_> {
                     hit.then(|| (k, instead.clone(), *once))
                 }
                 _ => None,
-            });
+            })
+            .collect()
+    }
+
+    /// Words for an "instead" option.
+    pub(crate) fn replacement_label(&self, instead: &Option<String>) -> String {
+        match instead {
+            Some(z) => format!("Go to {} instead", self.def.zone_name(z)),
+            None => "Stay in play (damage removed, tapped)".into(),
+        }
+    }
+
+    /// Ask a card's controller which "instead" applies, when several fit a
+    /// move from a state check. True when the match now waits for them.
+    pub(crate) fn ask_replacement_choice(&mut self, id: InstanceId, from: usize, to: usize) -> bool {
+        let fits = self.fitting_replacements(id, from, to);
+        let Some(inst) = self.s.instances.get(&id) else {
+            return false;
+        };
+        if fits.len() < 2 || inst.replace_pick.is_some_and(|k| fits.iter().any(|f| f.0 == k)) {
+            return false;
+        }
+        let player = inst.controller;
+        let name = self.public_name(id);
+        let prompt = format!("Several \"instead\" effects apply to {name}. Choose the one that happens.");
+        let labels = fits.iter().map(|f| self.replacement_label(&f.1)).collect();
+        self.s.choice = Some(PendingChoice {
+            player,
+            prompt: prompt.clone(),
+            options: vec![],
+            min: 1,
+            max: 1,
+            key: format!("{REPLACE_PREFIX}{id}:{from}:{to}"),
+            labels,
+            see: false,
+        });
+        self.emit(Event::ChoiceRequested { player, prompt });
+        true
+    }
+
+    /// Move a card between zones, keeping instance and zone in step.
+    /// Apply the "instead" change on the card that watches for this move
+    /// (`cardforge.replace`): the one its controller picked when several
+    /// fit, else the first.
+    fn replacement(&mut self, id: InstanceId, from: usize, to: usize) -> Replaced {
+        let fits = self.fitting_replacements(id, from, to);
+        let Some(inst) = self.s.instances.get(&id) else {
+            return Replaced::No;
+        };
+        let found = match inst.replace_pick {
+            Some(k) => fits.iter().find(|f| f.0 == k).or(fits.first()).cloned(),
+            None => fits.first().cloned(),
+        };
+        if let Some(i) = self.s.instances.get_mut(&id) {
+            i.replace_pick = None;
+        }
+        let Some(inst) = self.s.instances.get(&id) else {
+            return Replaced::No;
+        };
         let Some((k, instead, once)) = found else {
             return Replaced::No;
         };
@@ -887,6 +962,58 @@ impl Runner<'_> {
         }
     }
 
+    /// Give cards to the player a "gain control" change names, and back to
+    /// their earlier controller when the change ends. A card in a play zone
+    /// moves to the same zone of its new controller, without leaving play.
+    pub(crate) fn sync_control(&mut self) {
+        let mut changes: Vec<(InstanceId, usize, bool)> = vec![];
+        for (id, inst) in &self.s.instances {
+            let want = inst.modifiers.iter().rev().find_map(|m| match m.kind {
+                ModKind::Control { player } => Some(player),
+                _ => None,
+            });
+            match (want, inst.control_base) {
+                (Some(p), _) if p != inst.controller => changes.push((*id, p, true)),
+                (None, Some(b)) => changes.push((*id, b, false)),
+                _ => {}
+            }
+        }
+        for (id, player, gained) in changes {
+            let Some(inst) = self.s.instances.get_mut(&id) else {
+                continue;
+            };
+            if gained {
+                if inst.control_base.is_none() {
+                    inst.control_base = Some(inst.controller);
+                }
+            } else {
+                inst.control_base = None;
+            }
+            if inst.controller == player || self.s.players.get(player).is_none() {
+                continue;
+            }
+            inst.controller = player;
+            let from = inst.zone;
+            let zone = &self.s.zones[from];
+            if zone.owner.is_some() && zone.owner != Some(player) {
+                let zone_id = zone.zone_id.clone();
+                if let Some(to) = self.zone_index(&zone_id, Some(player)) {
+                    self.s.zones[from].cards.retain(|c| *c != id);
+                    self.s.zones[to].cards.insert(0, id);
+                    if let Some(i) = self.s.instances.get_mut(&id) {
+                        i.zone = to;
+                    }
+                }
+            }
+            let name = self.public_name(id);
+            self.note(if gained {
+                format!("Player {} gained control of {name}.", player + 1)
+            } else {
+                format!("{name} went back to Player {}.", player + 1)
+            });
+        }
+    }
+
     pub fn move_card(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause) {
         self.move_card_as(id, to, position, cause, false)
     }
@@ -923,6 +1050,28 @@ impl Runner<'_> {
                 Replaced::To(z) => to = z,
             }
         }
+        if from != to
+            && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
+            && self.def.zone(&self.s.zones[to].zone_id).map(|z| z.role) == Some(ZoneRole::Discard)
+        {
+            let owner = inst_owner(&self.s, id);
+            if let Some((k, Some(zone), once)) =
+                owner.and_then(|o| self.player_replacement(o, PlayerReplaceWhen::ToDiscard))
+            {
+                let owner = owner.expect("owner known");
+                if let Some(z) = self.zone_index(&zone, Some(owner)).filter(|z| *z != to) {
+                    if once {
+                        self.s.players[owner].replacements.remove(k);
+                    }
+                    let name = self.public_name(id);
+                    self.note(format!("{name} went to {} instead.", self.def.zone_name(&zone)));
+                    if z == from {
+                        return;
+                    }
+                    to = z;
+                }
+            }
+        }
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
         let at = match position {
@@ -954,6 +1103,7 @@ impl Runner<'_> {
                 }
                 inst.overrides.clear();
                 inst.modifiers.clear();
+                inst.control_base = None;
                 inst.counters.clear();
                 inst.used_this_turn.clear();
                 inst.tapped = false;
@@ -1158,6 +1308,8 @@ impl Runner<'_> {
                     tapped: false,
                     face_down: false,
                     x: None,
+                    control_base: None,
+                    replace_pick: None,
                     copied_from: None,
                 },
             );
@@ -1198,6 +1350,8 @@ impl Runner<'_> {
                         tapped: false,
                         face_down: false,
                         x: None,
+                        control_base: None,
+                        replace_pick: None,
                         copied_from: None,
                     },
                 );
@@ -1237,6 +1391,8 @@ impl Runner<'_> {
                             face_down: false,
                             copied_from: None,
                             x: None,
+                            control_base: None,
+                            replace_pick: None,
                         },
                     );
                     self.s.zones[zone].cards.push(id);
@@ -1909,8 +2065,37 @@ impl Runner<'_> {
                 }
                 return;
             };
+            if let Some((k, instead, once)) = self.player_replacement(player, PlayerReplaceWhen::Draw) {
+                if once {
+                    self.s.players[player].replacements.remove(k);
+                }
+                match instead.and_then(|z| self.zone_index(&z, Some(player)).map(|i| (z, i))) {
+                    Some((z, to)) => {
+                        self.note(format!(
+                            "Player {} put the top card of their {} into their {} instead of drawing it.",
+                            player + 1,
+                            self.def.zone_name(&self.def.deck_zone),
+                            self.def.zone_name(&z)
+                        ));
+                        self.move_card(top, to, Position::Top, MoveCause::Effect);
+                    }
+                    None => self.note(format!("Player {} drew nothing instead.", player + 1)),
+                }
+                continue;
+            }
             self.move_card(top, hand, Position::Bottom, cause);
         }
+    }
+
+    /// The first player-wide "instead" of a player that watches for this.
+    fn player_replacement(
+        &self,
+        player: usize,
+        when: PlayerReplaceWhen,
+    ) -> Option<(usize, Option<String>, bool)> {
+        self.s.players.get(player)?.replacements.iter().enumerate().find_map(|(k, r)| {
+            (r.when == when).then(|| (k, r.instead.clone(), r.once))
+        })
     }
 
     fn lose(&mut self, player: usize, reason: String) {
@@ -2295,8 +2480,16 @@ impl Runner<'_> {
                     if v <= c.at_or_below {
                         let to_discard =
                             self.def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard);
-                        if to_discard && values::protected(inst, Protection::Indestructible, None) {
-                            continue;
+                        if to_discard {
+                            match values::indestructible_for_checks(inst) {
+                                Some(false) => continue,
+                                // Stat changes still destroy it: only when the
+                                // value is lethal with its damage taken away.
+                                Some(true) if self.damage_on(inst, &c.field) + v > c.at_or_below => {
+                                    continue
+                                }
+                                _ => {}
+                            }
                         }
                         if let Some(to) = self.zone_index(&c.move_to, Some(inst.owner)) {
                             if to != inst.zone {
@@ -2310,11 +2503,35 @@ impl Runner<'_> {
             if moves.is_empty() {
                 return;
             }
+            for (id, to) in &moves {
+                let from = self.s.instances[id].zone;
+                if self.ask_replacement_choice(*id, from, *to) {
+                    return;
+                }
+            }
             for (id, to) in moves {
                 self.move_card(id, to, Position::Top, MoveCause::StateCheck);
             }
         }
         self.note("State checks stopped after 100 rounds; check the rules for checks that keep moving cards.");
+    }
+
+    /// The damage on a card's number field: how far its current base value
+    /// is below the printed one.
+    fn damage_on(&self, inst: &CardInstance, field: &str) -> i64 {
+        let base = values::base_value(self.def, inst, field)
+            .as_ref()
+            .and_then(def::number);
+        let printed = self
+            .def
+            .cards
+            .get(&inst.card_id)
+            .and_then(|c| c.values.get(field))
+            .and_then(def::number);
+        match (base, printed) {
+            (Some(b), Some(p)) if b < p => p - b,
+            _ => 0,
+        }
     }
 
     fn win_conditions(&mut self) {

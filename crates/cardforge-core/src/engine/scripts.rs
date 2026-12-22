@@ -910,6 +910,13 @@ fn build_api(
                 None,
             ))
         }),
+        ("gainControl", "cardforge.gain-control", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("playCard", "cardforge.play-card", |lua, a| {
             Ok((
                 cards(a)?,

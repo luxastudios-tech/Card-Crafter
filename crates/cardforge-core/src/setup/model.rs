@@ -729,6 +729,10 @@ pub struct CombatRules {
     /// Targets marked as blockers may be chosen. Off: they are never
     /// chosen, so the attack goes through unblocked.
     pub blocking: bool,
+    /// "Can't be targeted" also stops a card from being attacked or chosen
+    /// to block. Off (default): attacking and blocking are not targeting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub untargetable_stops_attacks: bool,
 }
 
 impl Default for CombatRules {
@@ -737,6 +741,7 @@ impl Default for CombatRules {
             attack_cards: true,
             attack_players: true,
             blocking: true,
+            untargetable_stops_attacks: false,
         }
     }
 }
