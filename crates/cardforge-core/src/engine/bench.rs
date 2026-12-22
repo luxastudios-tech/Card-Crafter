@@ -1160,6 +1160,11 @@ impl Bench {
         Ok((b, stopped))
     }
 
+    /// Notes that came with a match from elsewhere; not saved until changed.
+    pub(crate) fn set_notes(&mut self, notes: Vec<MatchNote>) {
+        self.notes = notes;
+    }
+
     /// A recorded match as the bench match, on the project as it is now. It
     /// stops before a command that is refused; the second value says why.
     pub(crate) fn from_record(

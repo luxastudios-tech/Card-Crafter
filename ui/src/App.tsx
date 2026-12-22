@@ -17,6 +17,7 @@ import { AiOpponents } from "./routes/AiOpponents";
 import { AiOpponentEditor } from "./routes/AiOpponentEditor";
 import { CardTests } from "./routes/CardTests";
 import { CardTestCount, CardTestWatcher } from "./cardtests/CardTestWatcher";
+import { TesterReports } from "./routes/TesterReports";
 import { ScenarioEditor } from "./routes/ScenarioEditor";
 import { Scenarios } from "./routes/Scenarios";
 import { ExportAddon } from "./routes/ExportAddon";
@@ -166,6 +167,7 @@ function Shell() {
               <Route path="/scenarios" element={<Scenarios />} />
               <Route path="/scenarios/:id" element={<ScenarioEditor />} />
               <Route path="/card-tests" element={<CardTests />} />
+              <Route path="/reports" element={<TesterReports />} />
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />

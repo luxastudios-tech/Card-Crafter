@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { autoRun, cardTestApi, failing, runCardTests, setAutoRun, showCardTestsOf, useCardTests, type CardTestResult } from "../cardtests/model";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
+import type { BenchArrival } from "../table/matchTools";
 import { useApp } from "../state/AppContext";
 
 const STATUS: Record<CardTestResult["status"], { label: string; kind: string }> = {
@@ -54,8 +55,8 @@ export function CardTests() {
   const watch = (t: CardTestResult) =>
     attempt(async () => {
       setReplacing(null);
-      await cardTestApi.open(t.file, { type: "developer" });
-      navigate("/bench");
+      const v = await cardTestApi.open(t.file, { type: "developer" });
+      navigate("/bench", { state: { step: 0, message: v.error } satisfies BenchArrival });
     });
   const askWatch = (t: CardTestResult) =>
     attempt(async () => {

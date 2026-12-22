@@ -207,7 +207,7 @@ pub fn differences(def: &GameDef, expected: &Outcomes, got: &Outcomes) -> Vec<St
                     .unwrap_or_else(|| "turn".into())
             )
         };
-        out.push(format!("Ends in {}, not {}.", say(got), say(expected)));
+        out.push(format!("It ends in {}, not {}.", say(got), say(expected)));
     }
     if expected.waiting.is_some() != got.waiting.is_some() {
         out.push(match (&expected.waiting, &got.waiting) {

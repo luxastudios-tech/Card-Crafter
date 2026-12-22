@@ -64,6 +64,9 @@ pub struct PublishRequest {
     pub deck_mode: DeckMode,
     /// A project image shown in the Player's library.
     pub cover_asset_id: Option<String>,
+    /// A version for testers, with a Report button.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
 }
 
 /// Saved in the project so the next publish starts from the last one.
@@ -246,6 +249,11 @@ pub fn check(
         has_key: key.is_some(),
         ..Default::default()
     };
+    if req.tester {
+        c.warnings.push(
+            "this is a tester version: players see a Report button, and the final game needs a higher version number".into(),
+        );
+    }
     let name = req.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         c.errors.push(format!(
@@ -568,6 +576,7 @@ pub fn publish(
             extra: Map::new(),
         },
         decks: req.deck_mode,
+        tester: req.tester,
         cover: None,
         files: BTreeMap::new(),
         extra: Map::new(),

@@ -703,6 +703,18 @@ Placing a card does not play it, so its "when played" abilities do not go off. I
 
 **Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
 
+### Tester feedback
+
+Let friends try your game before it is finished, and get their remarks together with a replay of what happened.
+
+1. On the **Publish** screen, tick **This is a version for testers** and publish. Send the game to your testers as usual.
+2. A tester version shows a **Report** button in the corner. The tester writes what happened and saves a report file, with a replay of the match they are in or have just finished. Nothing is sent by itself: they send you the file, by email or chat for example.
+3. Open **Tester reports** and press **Add reports**. **Watch** opens the match on the test bench at the moment the report was written, with the tester's note beside it. Step back from there to see how it came about. If you changed the game since, the match may go differently, and Homebrew says so.
+
+Mark a report as **Done** once you have dealt with it. A report holds the note, the name the tester typed, the game's version, and the match with both players' decks and names.
+
+Remember to turn the option off for the final version, and give that a higher version number so testers can update to it.
+
 ### Card tests
 
 A **card test** remembers what a card should do, so you notice when a later change breaks it. Play the card on the test bench, or start from a scenario, until it has done what it should, then press **Save as card test**. Say in the name what should happen, and choose the first move that belongs to the test. Everything before that move is kept as a ready board, so tests stay short.

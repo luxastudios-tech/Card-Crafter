@@ -5,7 +5,7 @@
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchView,
@@ -42,7 +42,7 @@ import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../ta
 import { CardHelpBody, hasCardHelp, useCardHover } from "../table/CardHelp";
 import { TableArrows } from "../table/Arrows";
 import { useMatchTools } from "../table/MatchPanel";
-import type { TableHelp } from "../table/matchTools";
+import type { BenchArrival, TableHelp } from "../table/matchTools";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
@@ -994,6 +994,9 @@ export function TestBench() {
   // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
   const [params, setParams] = useSearchParams();
   const watch = params.get("watch") === "1";
+  // A card test or a tester's report was opened here: the step to show, and what to say about it.
+  const location = useLocation();
+  const arrived = useRef(location.state as BenchArrival | null);
   // "Test it" from Scenarios: start on that board at once, or ask for the decks it leaves open.
   const askedScenario = params.get("scenario");
   const [studyOpen, setStudyOpen] = useState(false);
@@ -1022,7 +1025,14 @@ export function TestBench() {
       if (askedScenario) stored.scenario = askedScenario;
       if (!(s.scenarios as Scenario[]).some((x) => x.id === stored.scenario)) stored.scenario = "";
       setSetup(stored);
-      setBench(running);
+      const from = arrived.current;
+      if (from) {
+        arrived.current = null;
+        // Coming back to this screen later should not say it again.
+        setParams({}, { replace: true });
+      }
+      setBench(running && from?.step !== undefined ? await api.testMatchViewAt(from.step, { type: "developer" }) : running);
+      if (from?.message) setError(from.message);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

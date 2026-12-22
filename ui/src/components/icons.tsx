@@ -18,6 +18,7 @@ const PATHS = {
   gift: "M4 10h16v4H4Z M6 14v6h12v-6 M12 10v10 M12 10C10 6 7 6 7 8s3 2 5 2c2 0 5 0 5-2s-3-2-5 2Z",
   shuffle: "M4 7h3c4 0 6 10 10 10h3 M17 14l3 3-3 3 M4 17h3c1.5 0 2.6-1.4 3.6-3 M13.4 10c1-1.6 2.1-3 3.6-3h3 M17 4l3 3-3 3",
   cpu: "M7 7h10v10H7Z M10 10h4v4h-4Z M9 3v4 M15 3v4 M9 17v4 M15 17v4 M3 9h4 M3 15h4 M17 9h4 M17 15h4",
+  message: "M4 5h16v11H11l-5 4v-4H4Z M8 9h8 M8 12h5",
   play: "M7 4v16l13-8Z",
   monitor: "M3 5h18v11H3Z M8 20h8 M12 16v4",
   puzzle: "M5 8h3a2 2 0 1 1 4 0h3v3a2 2 0 1 1 0 4v3h-3a2 2 0 1 0-4 0H5v-3a2 2 0 1 0 0-4Z",

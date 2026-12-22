@@ -8,11 +8,13 @@ use cardforge_core::engine::card_tests::{self, CardTestResult};
 use cardforge_core::engine::coach::CoachTip;
 use cardforge_core::engine::recap::Recap;
 use cardforge_core::engine::Viewer;
+use cardforge_core::feedback::{self, ReportSummary};
 use cardforge_core::project::Project;
 use cardforge_core::setup::model::{SetupItem, SetupKind};
 use cardforge_core::setup::{self, ItemInput};
 use cardforge_core::{CoreError, CoreResult};
 use serde::Deserialize;
+use std::path::PathBuf;
 use tauri::State;
 
 /// Which running match a command is about.
@@ -195,6 +197,44 @@ pub fn open_card_test(state: State<'_, AppState>, file: String, viewer: Viewer) 
     let (mut bench, stopped) = state.with_project(|p| card_tests::open(p, &reg, &file))?;
     let mut view = bench.view_at(0, viewer)?;
     view.error = stopped;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
+}
+
+/// Reports testers sent, newest first.
+#[tauri::command]
+pub fn tester_reports(state: State<'_, AppState>) -> Cmd<Vec<ReportSummary>> {
+    state.with_project(|p| Ok(feedback::list(p)))
+}
+
+/// Read a tester's report file into the project.
+#[tauri::command]
+pub fn add_tester_report(state: State<'_, AppState>, path: PathBuf) -> Cmd<String> {
+    state.with_project(|p| feedback::add(p, &path))
+}
+
+#[tauri::command]
+pub fn set_tester_report_done(state: State<'_, AppState>, file: String, done: bool) -> Cmd<()> {
+    state.with_project(|p| feedback::set_done(p, &file, done))
+}
+
+#[tauri::command]
+pub fn delete_tester_report(state: State<'_, AppState>, file: String) -> Cmd<()> {
+    state.with_project(|p| feedback::delete(p, &file))
+}
+
+/// Open a report's match on the test bench, as the tester left it. The
+/// view's error says when the match goes differently now.
+#[tauri::command]
+pub fn open_tester_report(
+    state: State<'_, AppState>,
+    file: String,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let (bench, changed) = state.with_project(|p| feedback::open(p, &reg, &file))?;
+    let mut view = bench.tools_view(viewer, None)?;
+    view.error = changed;
     *bench_guard(&state) = Some(bench);
     Ok(view)
 }

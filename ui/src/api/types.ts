@@ -2481,6 +2481,8 @@ export interface PublishRequest {
   decks: string[];
   deckMode: DeckMode;
   coverAssetId: string | null;
+  /** A version for testers, with a Report button. */
+  tester?: boolean;
 }
 
 export interface PublishDefaults {

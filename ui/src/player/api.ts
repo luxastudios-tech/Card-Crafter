@@ -19,6 +19,8 @@ export interface InstalledGame {
   packageHash: string;
   deckMode: DeckMode;
   premadeDecks: number;
+  /** A version for testers: reports can be written to the creator. */
+  tester?: boolean;
   cover: string | null;
   publishedAt: string;
   installedAt: string;
@@ -104,6 +106,8 @@ export const playerApi = {
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
   setDeckFoils: (id: string, foils: Record<string, string>) => call<PlayerDeck>("set_deck_foils", { id, foils }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
+  /** `withMatch`: add a replay of the match being played. Returns the file written. */
+  writeReport: (tester: string, note: string, withMatch: boolean, dest: string) => call<string>("write_tester_report", { tester, note, withMatch, dest }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),

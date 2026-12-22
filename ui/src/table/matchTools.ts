@@ -4,6 +4,14 @@ import { useState } from "react";
 import { call } from "../api/client";
 import type { BenchView, MatchCommand, Viewer } from "../api/types";
 
+/** Given to the test bench when another screen opened a match on it. */
+export interface BenchArrival {
+  /** Look back at this step first (left out: the latest). */
+  step?: number;
+  /** Why the match does not go as it was recorded. */
+  message?: string;
+}
+
 /** Which running match a call is about. */
 export type MatchPlace = "bench" | "table";
 

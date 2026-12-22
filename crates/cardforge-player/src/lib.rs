@@ -67,6 +67,7 @@ pub fn run() {
             commands::table_match_reward,
             commands::coach_match,
             commands::match_recap,
+            commands::write_tester_report,
             commands::restart_table_match,
             commands::end_table_match,
         ])

@@ -8,6 +8,7 @@ use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::feedback;
 use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
@@ -533,6 +534,42 @@ pub async fn match_recap(
     tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the recap stopped: {e}")))?
+}
+
+/// Write a report for the creator, in a tester version: the note, and the
+/// match being played when there is one. Returns the file written.
+#[tauri::command]
+pub fn write_tester_report(
+    state: State<'_, PlayerState>,
+    tester: String,
+    note: String,
+    with_match: bool,
+    dest: PathBuf,
+) -> Cmd<PathBuf> {
+    state.with_game(|id, p| {
+        let game = state.library.get(id)?;
+        if !game.tester {
+            return Err(CoreError::Validation(
+                "this is not a tester version of the game".into(),
+            ));
+        }
+        let guard = state.table();
+        let bench = guard
+            .as_ref()
+            .filter(|b| with_match && b.project_id == p.summary().id);
+        feedback::write_report(
+            p,
+            feedback::ReportedGame {
+                id: &game.id,
+                name: &game.name,
+                version: &game.version,
+            },
+            bench,
+            &tester,
+            &note,
+            &dest,
+        )
+    })
 }
 
 /// What the current match earned, once it is finished (games that earn packs).
