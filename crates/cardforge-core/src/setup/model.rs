@@ -12,6 +12,7 @@ pub use super::ability::*;
 pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
 pub use super::sound::SoundRules;
+pub use super::states::{MatchStateDef, StateAdvance, StateEvery, StateValue};
 pub use super::visuals::*;
 
 /// The kinds of setup item that live in their own table.
@@ -607,6 +608,16 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         same_name: bool,
     },
+    /// A match-wide state has a value, or its number compares with `amount`.
+    MatchState {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(default)]
+        comparison: Comparison,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        amount: Option<i64>,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -733,6 +744,9 @@ pub struct GameRules {
     /// Matches do not read them: each user holds its own copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shared_abilities: Vec<Ability>,
+    /// Match-wide states, such as the weather or a threat level.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<MatchStateDef>,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1950,6 +1964,7 @@ impl Default for GameRules {
             tags: vec![],
             tokens_vanish: false,
             shared_abilities: vec![],
+            states: vec![],
         }
     }
 }

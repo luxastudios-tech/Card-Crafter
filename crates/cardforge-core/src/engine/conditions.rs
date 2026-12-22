@@ -45,7 +45,7 @@ pub struct Eval<'a> {
     pub lua: Option<&'a LuaHost>,
 }
 
-fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
+pub(crate) fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
     match cmp {
         Comparison::AtLeast => n >= v,
         Comparison::AtMost => n <= v,
@@ -511,6 +511,21 @@ impl Eval<'_> {
                 });
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
+            Condition::MatchState {
+                state,
+                value,
+                comparison,
+                amount,
+            } => {
+                super::states::is(
+                    self.def,
+                    self.s,
+                    state,
+                    value.as_deref(),
+                    *comparison,
+                    *amount,
+                ) || fail(fails, format!("needs {}", self.describe(c)))
+            }
             Condition::Custom {
                 description,
                 effect_id: None,
@@ -862,6 +877,27 @@ impl Eval<'_> {
                 subj(subject),
                 key.replace('_', " ")
             ),
+            Condition::MatchState {
+                state,
+                value,
+                comparison,
+                amount,
+            } => {
+                let name = super::states::name(self.def, state);
+                match value {
+                    Some(v) => {
+                        let word = super::states::find(self.def, state)
+                            .and_then(|d| d.values.iter().find(|x| x.id == *v))
+                            .map_or(v.as_str(), |x| x.name.as_str());
+                        format!("{name} to be {word}")
+                    }
+                    None => format!(
+                        "{name} to be {} {}",
+                        cmp_words(*comparison),
+                        amount.unwrap_or(0)
+                    ),
+                }
+            }
             Condition::Custom { description, .. } => description.clone(),
         }
     }

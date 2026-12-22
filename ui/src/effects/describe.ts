@@ -4,6 +4,7 @@
 import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, MemoryTest, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
 import { ANY_ELEMENT, colorlessName } from "../api/types";
 import { moreStepText } from "./describeSteps";
+import { stateConditionText, stateName, stateTriggerText } from "./states";
 import { keyWords } from "./stepKinds";
 
 export interface DescribeContext {
@@ -71,6 +72,7 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
     if (o.$damage) return "the damage dealt";
     if (typeof o.$result === "string") return `the ${keyWords(o.$result)} result`;
     if (typeof o.$memory === "string") return `the remembered ${keyWords(o.$memory)}`;
+    if (typeof o.$state === "string") return `the ${stateName(ctx.snap, o.$state)}`;
     if (typeof o.$x === "string") return o.$x === "ability" || o.$x === "this" ? "X" : `${possessive(refText(o.$x, ctx, refs))} X`;
     if (o.$count && typeof o.$count === "object") {
       const f = o.$count as CardFilter;
@@ -221,6 +223,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} is blocked`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
+    case "stateChanged":
+      return stateTriggerText(t, snap);
     case "activated":
       return `${t.fromFaceDown ? "While face down or up, activate" : "Activate"}${t.zone ? ` from the ${zoneName(snap, t.zone)}` : ""}${t.speed === "response" ? " (also in response)" : ""}${t.oncePerTurn ? " (once per turn)" : ""}`;
     case "ongoing":
@@ -301,6 +305,8 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return c.value === undefined ? `this card remembers a ${keyWords(c.key)}` : `the remembered ${keyWords(c.key)} is ${comparison(c.comparison ?? "atLeast", c.value)}`;
     case "matchesMemory":
       return `${subj(c.subject)} ${c.sameName ? "is a copy of" : "matches"} the remembered ${keyWords(c.key)}`;
+    case "matchState":
+      return stateConditionText(c, snap, comparison);
     case "custom":
       return c.description || "a custom condition holds";
   }

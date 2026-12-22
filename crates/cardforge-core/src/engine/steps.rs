@@ -46,7 +46,7 @@ impl Runner<'_> {
     }
 
     /// A number setting of a step: a number, or a reference to one.
-    fn number_of(&self, v: &Value, ex: &Exec) -> i64 {
+    pub(crate) fn number_of(&self, v: &Value, ex: &Exec) -> i64 {
         let mut one = Map::new();
         one.insert("n".into(), v.clone());
         self.resolve_params("", &one, ex)

@@ -1572,7 +1572,7 @@ fn update_tx(
             touched.contains(&r.from.source_id)
                 || (rules_written
                     && (r.from.source_kind == "rules"
-                        || matches!(r.target, Target::Zone(_) | Target::Phase(_))))
+                        || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {
@@ -2115,7 +2115,7 @@ fn remove_attempt(
                 let state = State::load(tx)?;
                 let needed = refs::collect(&state).into_iter().any(|r| {
                     r.from.source_kind != "rules"
-                        && matches!(r.target, Target::Zone(_) | Target::Phase(_))
+                        && r.target.in_rules()
                 });
                 if needed {
                     report.kept.push(

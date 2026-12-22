@@ -119,6 +119,11 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
             &mut out,
         );
     }
+    for d in &state.rules.states {
+        for (place, list) in d.ability_lists() {
+            ability_uses(list, &place, &mut out);
+        }
+    }
     for (item, t) in &state.card_types {
         if let Some(p) = &t.element_payment {
             payment_uses(p, &format!("card type \"{}\"", item.name), &mut out);

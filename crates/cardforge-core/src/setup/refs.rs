@@ -19,6 +19,15 @@ pub enum Target {
     Zone(String),
     Phase(String),
     Asset(String),
+    /// A match-wide state, and one of its values.
+    State(String, Option<String>),
+}
+
+impl Target {
+    /// Defined by the game rules, under a key.
+    pub fn in_rules(&self) -> bool {
+        matches!(self, Target::Zone(_) | Target::Phase(_) | Target::State(..))
+    }
 }
 
 /// The thing holding a reference, described for people.
@@ -233,6 +242,9 @@ impl State {
             Target::Zone(z) => self.rules.zones.iter().any(|x| &x.id == z),
             Target::Phase(p) => self.rules.phases.iter().any(|x| &x.id == p),
             Target::Asset(a) => self.assets.contains(a),
+            Target::State(id, value) => self.rules.states.iter().any(|s| {
+                &s.id == id && value.as_ref().is_none_or(|v| s.position(v).is_some())
+            }),
         }
     }
 
@@ -242,6 +254,12 @@ impl State {
             Target::Zone(z) => format!("zone \"{z}\" is not defined in the game rules"),
             Target::Phase(p) => format!("phase \"{p}\" is not defined in the game rules"),
             Target::Asset(a) => format!("asset {a} is missing from the project"),
+            Target::State(id, None) => {
+                format!("match state \"{id}\" is not defined in the game rules")
+            }
+            Target::State(id, Some(v)) => {
+                format!("match state \"{id}\" with the value \"{v}\" is not defined in the game rules")
+            }
         }
     }
 }
@@ -665,6 +683,23 @@ pub fn collect(s: &State) -> Vec<Ref> {
             &|detail| usage("sharedAbility", &a.id, &a.name, detail, true),
             &mut out,
         );
+    }
+    for d in &s.rules.states {
+        for (place, list) in d.ability_lists() {
+            abilities_refs(
+                list,
+                &|detail| {
+                    usage(
+                        "rules",
+                        "rules",
+                        "Game rules",
+                        format!("{place}, {detail}"),
+                        true,
+                    )
+                },
+                &mut out,
+            );
+        }
     }
     for pack in &s.rules.packs.packs {
         let detail = format!("card pack \"{}\"", pack.name);

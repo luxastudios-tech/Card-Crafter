@@ -24,7 +24,7 @@ use crate::project::Project;
 use crate::scripting::Sandbox;
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::{GameRules, SetupKind};
-use crate::setup::refs::{self, kind_code, State, Target};
+use crate::setup::refs::{self, kind_code, State};
 use crate::setup::{list_items, load_rules_row, templates, validate};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -1238,12 +1238,12 @@ fn install_tx(
             touched.iter().any(|(k, id)| r.from.is(*k, id))
                 || (rules_written
                     && (r.from.source_kind == "rules"
-                        || matches!(r.target, Target::Zone(_) | Target::Phase(_))))
+                        || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {
             let msg = match &r.target {
-                Target::Zone(_) | Target::Phase(_) if rules_written => {
+                t if t.in_rules() && rules_written => {
                     format!(
                         "{}: {} (the addon's rules would remove it)",
                         r.from.describe(),

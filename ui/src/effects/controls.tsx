@@ -113,6 +113,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
   };
   const fields = numberFieldOptions(snap, COMPARABLE_KINDS);
   const cards = useCardOptions();
+  const inState = useAbilityNames().state;
   return (
     <div className="row wrap">
       <Pick label="Card" value={value.cardId ?? ""} empty="Any card" options={cards} disabled={disabled} onChange={(cardId) => set({ cardId })} />
@@ -190,7 +191,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         />
       </label>
       <MemoryTestPick value={value.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
-      {allowSelf && (
+      {allowSelf && !inState && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
           Not this card
@@ -272,7 +273,7 @@ export function useCardOptions(): Option[] {
 }
 
 /** Where a value comes from: a fixed value, a keyword value, a card's value, counters, X or a count of cards. */
-type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage" | "result" | "memory";
+type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage" | "result" | "memory" | "state";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -294,6 +295,7 @@ function modeOf(v: unknown): ValueMode {
     if ("$damage" in v) return "damage";
     if ("$result" in v) return "result";
     if ("$memory" in v) return "memory";
+    if ("$state" in v) return "state";
   }
   return "fixed";
 }
@@ -310,6 +312,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
   const canRef = param.kind === "integer" || param.kind === "number" || param.kind === "text";
   const mode = modeOf(value);
   const names = useAbilityNames();
+  const stateChoices = (snap.rules.states ?? []).map((s) => ({ value: s.id, label: s.name }));
   const canRemember = param.kind === "integer" || param.kind === "number" || param.kind === "element" || param.kind === "cardType";
   const kwNumber = (scope.keywordParams ?? []).filter((p) => (param.kind === "text" ? true : p.kind === "number"));
 
@@ -358,6 +361,8 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
     input = <Pick label={`${label}: result`} value={(value as { $result: string }).$result} options={nameOptions(names.results)} disabled={disabled} onChange={($result) => onChange({ $result })} />;
   } else if (mode === "memory") {
     input = <Pick label={`${label}: what this card remembers as`} value={(value as { $memory: string }).$memory} options={nameOptions(names.memory)} disabled={disabled} onChange={($memory) => onChange({ $memory })} />;
+  } else if (mode === "state") {
+    input = <Pick label={`${label}: match state`} value={(value as { $state: string }).$state} options={stateChoices} disabled={disabled} onChange={($state) => onChange({ $state })} />;
   } else if (mode === "damage") {
     input = <span className="small muted">{label}: the damage dealt in the event that set this off (&quot;deals damage&quot; or &quot;is dealt damage&quot;)</span>;
   } else if (mode === "excess") {
@@ -521,6 +526,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
               else if (m === "excess") onChange({ $excess: true });
               else if (m === "damage") onChange({ $damage: true });
               else if (m === "result") onChange({ $result: names.results[0] ?? "" });
+              else if (m === "state") onChange({ $state: stateChoices[0]?.value ?? "" });
               else if (m === "memory") onChange({ $memory: names.memory[0] ?? "" });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
@@ -535,6 +541,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
             {param.kind !== "text" && <option value="damage">The damage dealt (what set this off)</option>}
             {(names.results.length > 0 || mode === "result") && <option value="result">A result (dice, table, repeat)</option>}
             {param.kind !== "text" && (names.memory.length > 0 || mode === "memory") && <option value="memory">What this card remembers</option>}
+            {param.kind !== "text" && (stateChoices.length > 0 || mode === "state") && <option value="state">A match state</option>}
           </select>
         </label>
       )}

@@ -8,6 +8,7 @@ export function innerSteps(s: Step): Step[][] {
     case "effect":
     case "rollDice":
     case "remember":
+    case "setState":
       return [];
     case "if":
       return [s.then, s.else ?? []];

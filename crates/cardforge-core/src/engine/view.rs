@@ -68,6 +68,27 @@ pub struct MatchView {
     /// What waits for a later moment ("at the start of your next turn").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub later: Vec<LaterView>,
+    /// The match-wide states, in the order of the game rules.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<StateView>,
+}
+
+/// A match-wide state as it is now.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateView {
+    pub id: String,
+    pub name: String,
+    /// The value it has, for a state with a list of values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// The position of the value (from 0), or the number.
+    pub number: i64,
+    /// "Rain" or "5".
+    pub text: String,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 /// Steps of an ability that wait for a later moment.
@@ -516,6 +537,29 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .map(|i| i.card_id.clone()),
                     ability: w.entry.ability.name.clone(),
                     when: super::steps::later_words(def, &w.when, w.entry.controller),
+                }
+            })
+            .collect(),
+        states: super::states::now(def, s)
+            .map(|(d, n)| {
+                let value = d.at(n);
+                let words = [Some(&d.description), value.map(|v| &v.description)];
+                StateView {
+                    id: d.id.clone(),
+                    name: d.name.clone(),
+                    value: value.map(|v| v.id.clone()),
+                    number: n,
+                    text: super::states::value_name(def, &d.id, n),
+                    description: words
+                        .into_iter()
+                        .flatten()
+                        .map(|w| w.trim())
+                        .filter(|w| !w.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    color: value
+                        .and_then(|v| v.color.clone())
+                        .or_else(|| d.color.clone()),
                 }
             })
             .collect(),
@@ -1253,6 +1297,15 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 format!("; the result is {total}{plus}")
             };
             format!("{} rolled {dice}: {shown}{end}.", player(*p))
+        }
+        Event::StateChanged { state, from, to } => {
+            let name = super::states::name(def, state);
+            let to_text = super::states::value_name(def, state, *to);
+            if super::states::find(def, state).is_some_and(|d| d.is_number()) {
+                format!("{name} went from {from} to {to_text}.")
+            } else {
+                format!("{name} is now {to_text}.")
+            }
         }
         Event::TableDrawn { label, .. } => format!("The random table gave \"{label}\"."),
         Event::ChoiceRequested { player: p, prompt } => {

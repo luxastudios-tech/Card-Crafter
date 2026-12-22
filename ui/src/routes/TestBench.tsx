@@ -2,6 +2,7 @@
 // rules and cards. Pick a list of cards for each player, start, then act for
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
+import { StatesBar } from "../table/states";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
@@ -837,6 +838,7 @@ const COMMAND_WORDS: Record<string, string> = {
   shuffle: "Shuffle",
   adjustResource: "Change a resource",
   adjustPool: "Change a pool",
+  setState: "Change a match state",
   setValue: "Set a value",
 };
 
@@ -1513,6 +1515,12 @@ export function TestBench() {
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
           <ComputerStudy table={bench} open={studyOpen || undefined} />
+          {!!view.states?.length && (
+            <section className="panel" aria-label="Match states">
+              <h3>Match states</h3>
+              <StatesBar view={view} act={act} />
+            </section>
+          )}
           <section className="panel" aria-label="Waiting to resolve">
             <h3>Waiting to resolve</h3>
             {view.stack.length === 0 ? (

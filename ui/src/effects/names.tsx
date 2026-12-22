@@ -9,6 +9,8 @@ import { keyWords } from "./stepKinds";
 export interface AbilityNames {
   results: string[];
   memory: string[];
+  /** The abilities belong to a match-wide state: there is no "this card". */
+  state?: boolean;
 }
 
 export const AbilityNamesContext = createContext<AbilityNames>({ results: [], memory: [] });

@@ -3,6 +3,7 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
+import { StatesBar } from "../table/states";
 import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -614,6 +615,7 @@ export function PlayTable({
           Enlarge on hover
         </label>
       </div>
+      <StatesBar view={view} />
       {developer && (
         <div className="table-bar table-dev" role="group" aria-label="Developer testing">
           <span>Acting as</span>

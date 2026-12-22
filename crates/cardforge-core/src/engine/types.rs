@@ -380,6 +380,10 @@ pub enum AbilityOrigin {
     CardType {
         card_type: String,
     },
+    /// An ability of a match-wide state.
+    State {
+        state: String,
+    },
 }
 
 /// An ability waiting to resolve.
@@ -619,6 +623,9 @@ pub struct MatchState {
     /// Steps that wait for a later moment, in the order they were made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scheduled: Vec<Scheduled>,
+    /// Match-wide states by id: the position of the value, or the number.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub states: BTreeMap<String, i64>,
 }
 
 impl MatchState {
@@ -662,6 +669,7 @@ impl MatchState {
             mulligan,
             handicaps,
             scheduled,
+            states,
         } = self;
         let unscanned = (*scanned).min(log.len());
         MatchState {
@@ -698,6 +706,7 @@ impl MatchState {
             mulligan: mulligan.clone(),
             handicaps: handicaps.clone(),
             scheduled: scheduled.clone(),
+            states: states.clone(),
         }
     }
 }
@@ -852,6 +861,12 @@ pub enum Command {
         state: crate::setup::model::CardStateKind,
         value: bool,
     },
+    /// Developer: change a match-wide state (the position of a value, or
+    /// a number).
+    SetState {
+        state: String,
+        value: i64,
+    },
     /// Developer: change a card's value in play (`null` restores the printed value).
     #[serde(rename_all = "camelCase")]
     SetValue {
@@ -884,6 +899,7 @@ impl Command {
                 | Command::Shuffle { .. }
                 | Command::AdjustResource { .. }
                 | Command::AdjustPool { .. }
+                | Command::SetState { .. }
                 | Command::SetValue { .. }
                 | Command::SetCardState { .. }
         )
@@ -897,6 +913,8 @@ impl Command {
 pub enum Event {
     #[serde(rename_all = "camelCase")]
     MatchStarted { first_player: usize },
+    /// A match-wide state changed (positions of its values, or numbers).
+    StateChanged { state: String, from: i64, to: i64 },
     #[serde(rename_all = "camelCase")]
     TurnStarted { player: usize, turn: u32 },
     #[serde(rename_all = "camelCase")]

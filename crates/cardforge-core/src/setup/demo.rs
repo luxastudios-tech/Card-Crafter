@@ -199,10 +199,7 @@ fn remove_tx(tx: &Transaction<'_>) -> CoreResult<RemovalReport> {
         let state = super::refs::State::load(tx)?;
         let needs_rules = super::refs::collect(&state).into_iter().any(|r| {
             r.from.source_kind != "rules"
-                && matches!(
-                    r.target,
-                    super::refs::Target::Zone(_) | super::refs::Target::Phase(_)
-                )
+                && r.target.in_rules()
         });
         if !needs_rules {
             tx.execute("DELETE FROM game_rules WHERE id = 1", [])?;

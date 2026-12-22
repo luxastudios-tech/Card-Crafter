@@ -29,6 +29,8 @@ const MAX_LONG_TEXT: usize = 5000;
 pub enum AbilityHome<'a> {
     Card,
     Keyword(&'a [KeywordParam]),
+    /// A match-wide state: there is no card behind it.
+    State,
 }
 
 fn is_uuid(s: &str) -> bool {
@@ -88,6 +90,9 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         ));
     }
     let ongoing = matches!(a.trigger, Trigger::Ongoing { .. });
+    if matches!(home, AbilityHome::State) {
+        crate::setup::states::ability_fits(a)?;
+    }
     trigger(&a.trigger)?;
     if let Some(z) = &a.works_in {
         if matches!(
@@ -290,6 +295,7 @@ fn trigger(t: &Trigger) -> Result<(), String> {
             }
         }
         Trigger::ResourceChanged { resource_id, .. } => need_uuid(resource_id, "resource")?,
+        Trigger::StateChanged { state, value, .. } => state_key(state, value)?,
         Trigger::CounterChanged { name, .. } if name.chars().count() > 40 => {
             return Err("a counter name can be at most 40 characters".into());
         }
@@ -367,7 +373,8 @@ struct Scope<'a> {
 
 impl Scope<'_> {
     fn subject_ok(&self, s: &str, in_each: bool) -> bool {
-        matches!(s, REF_THIS | REF_TRIGGER)
+        (s == REF_THIS && !matches!(self.home, AbilityHome::State))
+            || s == REF_TRIGGER
             || (s == REF_EACH && in_each)
             || self.keys.contains(s)
             || remembered_ref(s)
@@ -583,6 +590,17 @@ fn validate_condition(
             memory_key(key)?;
             if !matches!(ctx, Ctx::Ability(..) | Ctx::Filter(..)) {
                 return Err("only an ability's card can remember something".into());
+            }
+        }
+        Condition::MatchState {
+            state,
+            value,
+            amount,
+            ..
+        } => {
+            state_key(state, value)?;
+            if value.is_some() == amount.is_some() {
+                return Err("a state is checked for a value or for a number".into());
             }
         }
         Condition::Custom {
@@ -838,9 +856,29 @@ fn steps(
                 };
                 steps(inner, scope, later, depth + 1, count, seen)?;
             }
+            Step::SetState { state, change } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot change a match state".into());
+                }
+                let value = match change {
+                    StateChange::Value { value } => Some(value.clone()),
+                    _ => None,
+                };
+                state_key(state, &value)?;
+                match change {
+                    StateChange::Number { value } | StateChange::Add { amount: value } => {
+                        param_value(ParamKind::Integer, value, &[], None, scope, in_each)
+                            .map_err(|e| format!("the match state: {e}"))?;
+                    }
+                    _ => {}
+                }
+            }
             Step::Remember { key, what } => {
                 if scope.ongoing {
                     return Err("ongoing abilities cannot remember things".into());
+                }
+                if matches!(scope.home, AbilityHome::State) {
+                    return Err("a state is not a card, so it cannot remember things".into());
                 }
                 memory_key(key)?;
                 remember_what(what, scope, in_each).map_err(|e| format!("\"remember\": {e}"))?;
@@ -848,6 +886,14 @@ fn steps(
         }
     }
     Ok(())
+}
+
+fn state_key(state: &str, value: &Option<String>) -> Result<(), String> {
+    if is_slug(state) && value.as_ref().is_none_or(|v| is_slug(v)) {
+        Ok(())
+    } else {
+        Err("pick a match state".into())
+    }
 }
 
 /// A step target naming what the ability's card remembers.
@@ -973,6 +1019,15 @@ fn effect_step(
     if let (Some(_), Targets::None) = (target, info.targets) {
         return Err(format!("{} does not act on cards or players", info.name));
     }
+    if matches!(scope.home, AbilityHome::State)
+        && info.targets != Targets::None
+        && target.unwrap_or(info.default_target()) == REF_THIS
+    {
+        return Err(format!(
+            "{}: a state is not a card; choose what it acts on",
+            info.name
+        ));
+    }
     if let Some(t) = target {
         let known = scope.keys.contains(t)
             || matches!(
@@ -1034,7 +1089,7 @@ fn param_value(
             return match scope.home {
                 AbilityHome::Keyword(params) if params.iter().any(|p| p.key == key) => Ok(()),
                 AbilityHome::Keyword(_) => Err(format!("the keyword has no parameter \"{key}\"")),
-                AbilityHome::Card => {
+                AbilityHome::Card | AbilityHome::State => {
                     Err("only keyword behaviors can use keyword parameters".into())
                 }
             };
@@ -1128,6 +1183,12 @@ fn param_value(
                 );
             }
             return memory_key(key.as_str().unwrap_or_default());
+        }
+        if let Some(id) = o.get(STATE_REF) {
+            if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
+                return Err("only numbers can come from a match state".into());
+            }
+            return state_key(id.as_str().unwrap_or_default(), &None);
         }
         if let Some(of) = o.get(crate::setup::ability::X_REF) {
             if !matches!(kind, ParamKind::Integer | ParamKind::Text) {
@@ -1308,6 +1369,11 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
                 push(out, "materials zone", Target::Zone(to.clone()));
             }
         }
+        Condition::MatchState { state, value, .. } => push(
+            out,
+            "match state condition",
+            Target::State(state.clone(), value.clone()),
+        ),
         Condition::ValueCompare { .. }
         | Condition::HasTag { .. }
         | Condition::Counters { .. }
@@ -1334,6 +1400,11 @@ pub fn ability_refs(a: &Ability) -> Vec<AbilityRef> {
         Trigger::PhaseStarts { phase, .. } => {
             push(&mut out, "trigger phase", Target::Phase(phase.clone()))
         }
+        Trigger::StateChanged { state, value, .. } => push(
+            &mut out,
+            "trigger state",
+            Target::State(state.clone(), value.clone()),
+        ),
         Trigger::ResourceChanged { resource_id, .. } => push(
             &mut out,
             "trigger resource",
@@ -1418,6 +1489,9 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
             if let Some(f) = crate::setup::ability::count_filter(v) {
                 filter_refs(&f, "counted amount", out);
             }
+            if let Some(id) = v.get(STATE_REF).and_then(|s| s.as_str()) {
+                push(out, "amount", Target::State(id.into(), None));
+            }
         }
         match s {
             Step::Effect { effect, params, .. } => {
@@ -1472,6 +1546,17 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                         Target::Item(SetupKind::Element, e.clone()),
                     );
                 }
+            }
+            Step::SetState { state, change } => {
+                let value = match change {
+                    StateChange::Value { value } => Some(value.clone()),
+                    _ => None,
+                };
+                push(
+                    out,
+                    "match state to change",
+                    Target::State(state.clone(), value),
+                );
             }
             Step::Later { when, .. } => {
                 if let Some(p) = &when.phase {

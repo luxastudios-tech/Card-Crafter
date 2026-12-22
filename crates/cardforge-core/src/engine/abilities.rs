@@ -14,6 +14,7 @@ use super::effects::Exec;
 use super::payment::PayInput;
 use super::types::*;
 use super::values::{self, HeldAbility};
+use super::states::is_stand_in;
 use super::{rng, Runner};
 use crate::setup::model::*;
 use std::collections::BTreeMap;
@@ -214,6 +215,8 @@ impl Runner<'_> {
             return false;
         };
         let who = match f.who {
+            // For a state, "you" is the player the event is about.
+            _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
             SourceWho::Mine => x.controller == holder.controller,
             SourceWho::Opponents => x.controller != holder.controller,
@@ -239,6 +242,7 @@ impl Runner<'_> {
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
         match w {
+            _ if is_stand_in(holder) => player == holder.controller,
             Owner::Mine => player == holder.controller,
             Owner::Opponent => player != holder.controller,
             Owner::Any => true,
@@ -250,7 +254,7 @@ impl Runner<'_> {
     fn triggers_for(
         &self,
         e: &Event,
-    ) -> Vec<(InstanceId, HeldAbility, Option<InstanceId>, Option<usize>)> {
+    ) -> Vec<(CardInstance, HeldAbility, Option<InstanceId>, Option<usize>)> {
         let mut out = vec![];
         for holder in self.s.instances.values() {
             // Most cards have nothing that this event sets off: skip them
@@ -262,7 +266,23 @@ impl Runner<'_> {
             }
             for h in values::abilities(self.def, holder) {
                 if let Some((card, player)) = self.trigger_about(holder, &h.ability, e) {
-                    out.push((holder.id, h, card, player));
+                    out.push((holder.clone(), h, card, player));
+                }
+            }
+        }
+        if self.has_states() {
+            let n = self.s.players.len();
+            for (mut holder, h) in self.state_abilities() {
+                // "You" is the one player the event is about.
+                let about = (0..n)
+                    .map(|k| (self.s.active_player + k) % n)
+                    .filter(|p| self.s.players[*p].outcome.is_none())
+                    .find_map(|p| {
+                        holder.controller = p;
+                        self.trigger_about(&holder, &h.ability, e)
+                    });
+                if let Some((card, player)) = about {
+                    out.push((holder, h, card, player));
                 }
             }
         }
@@ -550,9 +570,28 @@ impl Runner<'_> {
             ) if resource_id == resource && self.whose(holder, *whose, *player) => {
                 about = Some((None, Some(*player)));
             }
+            (
+                Trigger::StateChanged {
+                    state,
+                    value,
+                    reaches,
+                },
+                Event::StateChanged { state: s, from, to },
+            ) => {
+                let d = super::states::find(self.def, s)?;
+                let fits = state == s
+                    && value.as_ref().is_none_or(|v| d.position(v) == Some(*to))
+                    && reaches.is_none_or(|n| from < &n && to >= &n);
+                if fits {
+                    about = Some((None, Some(self.s.active_player)));
+                }
+            }
             _ => {}
         }
         let (card, player) = about?;
+        if is_stand_in(holder) {
+            return Some((card, player));
+        }
         // A card's abilities about itself work wherever it is; the rest
         // only while it is in a play zone (or the zone the ability names,
         // such as a leader zone).
@@ -569,7 +608,7 @@ impl Runner<'_> {
             LimitPer::Turn => "turn",
             LimitPer::Game => "game",
         };
-        Some(if l.by_name {
+        Some(if l.by_name || is_stand_in(inst) {
             format!("{per}:{}/{}", inst.card_id, a.id)
         } else {
             format!("{per}:#{}/{}", inst.id, a.id)
@@ -623,11 +662,12 @@ impl Runner<'_> {
             };
             self.due_later(&event, &mut found);
             for (holder, h, card, player) in self.triggers_for(&event) {
-                let controller = self.s.instances[&holder].controller;
+                let controller = holder.controller;
+                let source = (!is_stand_in(&holder)).then_some(holder.id);
                 if let Some(c) = &h.ability.condition {
                     let ctx = Ctx {
                         controller,
-                        this: Some(holder),
+                        this: source,
                         trigger: card,
                         ..Default::default()
                     };
@@ -642,19 +682,18 @@ impl Runner<'_> {
                         continue;
                     }
                 }
-                let holder_inst = self.s.instances[&holder].clone();
                 if self
-                    .limit_reached(controller, &holder_inst, &h.ability)
+                    .limit_reached(controller, &holder, &h.ability)
                     .is_some()
                 {
                     continue;
                 }
-                self.count_use(controller, &holder_inst, &h.ability);
+                self.count_use(controller, &holder, &h.ability);
                 let id = self.next_entry_id();
                 found.push(StackEntry {
                     id,
                     controller,
-                    source: Some(holder),
+                    source,
                     origin: h.origin,
                     ability: h.ability,
                     params: h.params,
@@ -1185,6 +1224,7 @@ impl Runner<'_> {
         }
         match &e.origin {
             AbilityOrigin::Keyword { keyword } => self.def.keyword_name(keyword),
+            AbilityOrigin::State { state } => super::states::name(self.def, state),
             AbilityOrigin::Card | AbilityOrigin::CardType { .. } => e
                 .source
                 .and_then(|s| self.s.instances.get(&s))
@@ -1826,7 +1866,17 @@ impl Runner<'_> {
                         serde_json::to_string(&h.params).unwrap_or_default(),
                     );
                     if done.insert(key) {
-                        work.push((holder.id, holder.controller, h));
+                        work.push((Some(holder.id), holder.controller, h));
+                    }
+                }
+            }
+            if self.has_states() {
+                for (holder, h) in self.state_abilities() {
+                    let a = &h.ability;
+                    let fits = matches!(a.trigger, Trigger::Ongoing { .. })
+                        && (kind == OngoingKind::Other || ongoing_kind(&a.steps) == kind);
+                    if fits && done.insert((holder.id, holder.card_id, a.id.clone())) {
+                        work.push((None, holder.controller, h));
                     }
                 }
             }
@@ -1837,13 +1887,13 @@ impl Runner<'_> {
         }
     }
 
-    fn run_ongoing(&mut self, work: Vec<(InstanceId, usize, values::HeldAbility)>) {
+    fn run_ongoing(&mut self, work: Vec<(Option<InstanceId>, usize, values::HeldAbility)>) {
         for (holder, controller, h) in work {
             let mut targets = BTreeMap::new();
             let entry = StackEntry {
                 id: 0,
                 controller,
-                source: Some(holder),
+                source: holder,
                 origin: h.origin.clone(),
                 ability: h.ability.clone(),
                 params: h.params.clone(),
@@ -1866,7 +1916,7 @@ impl Runner<'_> {
                     s: &self.s,
                     ctx: Ctx {
                         controller,
-                        this: Some(holder),
+                        this: holder,
                         targets: Some(&targets),
                         ..Default::default()
                     },
@@ -1879,7 +1929,7 @@ impl Runner<'_> {
             }
             let ex = Exec {
                 controller,
-                source: Some(holder),
+                source: holder,
                 trigger_card: None,
                 trigger_player: None,
                 trigger_amount: None,

@@ -1087,6 +1087,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     table_theme(&r.table.theme)?;
     table(&r.table, r)?;
     shared_abilities(&r.shared_abilities)?;
+    super::states::validate(&r.states).map_err(bad)?;
     if r.resource_modes.len() > 200 {
         return Err(bad("the rules can set at most 200 resources' modes"));
     }

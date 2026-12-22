@@ -26,6 +26,7 @@ import {
 } from "./controls";
 import { DiceStep, LaterStep, RememberStep, RepeatStep, TableStep } from "./MoreSteps";
 import { AbilityNamesContext, MemoryTestPick, useAbilityNames } from "./names";
+import { defaultStateStep, defaultStateTrigger, hasStates, StateStep, StateTriggerFields } from "./states";
 import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./stepKinds";
 import { LibraryDialog } from "./LibraryDialog";
 import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
@@ -68,6 +69,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "blocks", label: "When a card blocks" },
   { value: "blocked", label: "When a card's attack is blocked" },
   { value: "resourceChanged", label: "When a resource changes" },
+  { value: "stateChanged", label: "When a match state changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
 ];
@@ -100,6 +102,8 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
       return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
+    case "stateChanged":
+      return defaultStateTrigger(snap);
     case "activated":
       return { event, oncePerTurn: false, zone: play };
     case "ongoing":
@@ -124,6 +128,7 @@ function triggerAboutItself(t: Trigger): boolean {
 
 function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter | undefined; onChange: (s: SourceFilter) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const v = value ?? { who: "this" };
+  const inState = useAbilityNames().state;
   const set = (p: Partial<SourceFilter>) => {
     const next: SourceFilter = { ...v, ...p };
     for (const k of Object.keys(next) as (keyof SourceFilter)[]) if (!next[k]) delete next[k];
@@ -131,7 +136,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />
+      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -141,15 +146,25 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
             Tag or subtype
             <input value={v.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" title="A word in one of the card's tag fields, such as a subtype (Treasure)" onChange={(e) => set({ tag: e.target.value })} />
           </label>
-          <MemoryTestPick value={v.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
+          {!inState && <MemoryTestPick value={v.memory} disabled={disabled} onChange={(memory) => set({ memory })} />}
         </>
       )}
     </>
   );
 }
 
+/** The same trigger for a match-wide state: about any card, on anyone's turn. */
+export function forState(t: Trigger): Trigger {
+  const next = { ...t } as Trigger & { source?: SourceFilter; whose?: string; zone?: string | null };
+  if ("source" in next) next.source = { ...next.source, who: "any" };
+  if ("whose" in next) next.whose = "any";
+  if (next.event === "ongoing") next.zone = null;
+  return next as Trigger;
+}
+
 export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trigger; onChange: (t: Trigger) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const zones = zoneOptions(snap);
+  const inState = useAbilityNames().state;
   let extra = null;
   switch (value.event) {
     case "played":
@@ -284,13 +299,19 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
         </>
       );
       break;
+    case "stateChanged":
+      extra = <StateTriggerFields value={value} snap={snap} disabled={disabled} onChange={onChange} />;
+      break;
     case "ongoing":
-      extra = <Pick label="While in zone" value={value.zone ?? ""} empty="Any play zone" options={zones} disabled={disabled} onChange={(z) => onChange({ ...value, zone: z || null })} />;
+      extra = inState ? null : <Pick label="While in zone" value={value.zone ?? ""} empty="Any play zone" options={zones} disabled={disabled} onChange={(z) => onChange({ ...value, zone: z || null })} />;
       break;
   }
+  // Match states are offered once the game has some, and a state is not a
+  // card that a player could use.
+  const offered = TRIGGERS.filter((t) => t.value === value.event || ((t.value !== "stateChanged" || hasStates(snap)) && (t.value !== "activated" || !inState)));
   return (
     <div className="row wrap">
-      <Pick label="Trigger" value={value.event} options={TRIGGERS} disabled={disabled} onChange={(e) => onChange(defaultTrigger(e as Trigger["event"], snap))} />
+      <Pick label="Trigger" value={value.event} options={offered} disabled={disabled} onChange={(e) => onChange(inState ? forState(defaultTrigger(e as Trigger["event"], snap)) : defaultTrigger(e as Trigger["event"], snap))} />
       {extra}
     </div>
   );
@@ -455,6 +476,8 @@ interface StepScope {
   newKey: (prefix: string) => string;
   /** What this card's abilities remember. */
   memory: string[];
+  /** The ability is a match-wide state's: there is no "this card". */
+  state?: boolean;
 }
 
 const NEW_TARGET = "__new_target";
@@ -462,7 +485,7 @@ const NEW_TARGET = "__new_target";
 function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayers" | "none"): Option[] {
   const remembered = scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }));
   const cards: Option[] = [
-    { value: "this", label: "This card" },
+    ...(scope.state ? [] : [{ value: "this", label: "This card" }]),
     { value: "trigger", label: "The card that triggered it" },
     ...(scope.inEach ? [{ value: "each", label: "Each one (for each)" }] : []),
     ...scope.targets.filter((t) => t.kind !== "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
@@ -496,6 +519,7 @@ function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "repeat") return { do: "repeat", times: 2, steps: [] };
   if (kind === "later") return { do: "later", when: { event: "turnStarts", whose: "self" }, steps: [] };
   if (kind === "remember") return { do: "remember", key: scope.memory[0] ?? "chosen", what: scope.targets.length ? { kind: "targets", of: scope.targets[0].key } : { kind: "element" } };
+  if (kind === "setState") return defaultStateStep(scope.snap);
   if (kind === "coinFlip") return { do: "coinFlip", heads: [], tails: [] };
   if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
   if (kind === "chooseOne")
@@ -520,7 +544,8 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
       : [
           { value: "repeat", label: "Repeat steps" },
           { value: "later", label: "Do something later" },
-          { value: "remember", label: "Remember something" },
+          ...(scope.state ? [] : [{ value: "remember", label: "Remember something" }]),
+          ...(hasStates(scope.snap) || step.do === "setState" ? [{ value: "setState", label: "Change a match state" }] : []),
           { value: "coinFlip", label: "Flip a coin" },
           { value: "rollDice", label: "Roll dice" },
           { value: "randomTable", label: "Draw from a random table" },
@@ -553,7 +578,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
             <Pick
               label="On"
               value={step.target ?? ""}
-              empty={info.targets === "players" ? "You (default)" : "This card (default)"}
+              empty={info.targets === "players" ? "You (default)" : scope.state ? "Pick what it acts on" : "This card (default)"}
               options={[
                 ...onOptions,
                 ...(scope.ongoing || info.targets === "players" || scope.targets.length >= 8 ? [] : [{ value: NEW_TARGET, label: "Other cards… (adds a target in Choose)" }]),
@@ -675,6 +700,8 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
     body = <RepeatStep step={step} onChange={onChange} subjects={refOptions(scope, "cards")} {...more} />;
   } else if (step.do === "later") {
     body = <LaterStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "setState") {
+    body = <StateStep step={step} onChange={onChange} scope={pscope} disabled={disabled} />;
   } else if (step.do === "remember") {
     body = <RememberStep step={step} onChange={onChange} refs={refOptions(scope, "cardsOrPlayers")} {...more} />;
   } else {
@@ -849,8 +876,9 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
   };
   // This ability's own names, and what the card's other abilities remember.
   const outer = useAbilityNames();
-  const names = { results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
-  const scope: StepScope = { memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
+  const inState = outer.state;
+  const names = { state: inState, results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
+  const scope: StepScope = { state: inState, memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (
@@ -876,7 +904,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
             })
           }
         />
-        {value.trigger.event !== "activated" && value.trigger.event !== "ongoing" && !triggerAboutItself(value.trigger) && (
+        {value.trigger.event !== "activated" && value.trigger.event !== "ongoing" && !inState && !triggerAboutItself(value.trigger) && (
           <Pick
             label="Works while this card is in"
             value={value.worksIn ?? ""}
@@ -902,10 +930,10 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
             {value.limit && (
               <>
                 <Num label="Times" value={value.limit.count ?? 1} min={1} max={99} disabled={disabled} onChange={(count) => onChange({ ...value, limit: { ...value.limit, count: Math.max(1, Math.min(99, count)) } })} />
-                <label className="check">
+                {!inState && <label className="check">
                   <input type="checkbox" checked={!!value.limit.byName} disabled={disabled} onChange={(e) => onChange({ ...value, limit: { ...value.limit, byName: e.target.checked || undefined } })} />
                   Shared by every copy of the card
-                </label>
+                </label>}
               </>
             )}
           </div>
@@ -950,7 +978,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       <fieldset className="ability-block">
         <legend>Do</legend>
         <StepsEditor steps={value.steps} scope={scope} disabled={disabled} onChange={(steps) => commit({ ...latest.current, steps })} />
-        {value.trigger.event !== "ongoing" && (
+        {value.trigger.event !== "ongoing" && !inState && (
           <label className="check">
             <input type="checkbox" checked={!!value.tapAfter} disabled={disabled} onChange={(e) => onChange({ ...value, tapAfter: e.target.checked || undefined })} />
             Then tap this card (after it resolves, even if it was not paid as a cost)
@@ -994,7 +1022,8 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
   };
   const toggle = (what: "copy" | "shared") => setAdding(adding === what ? null : what);
   const ctx: DescribeContext = useMemo(() => ({ snap, library: lib.effects, params: keywordParams, cardNames: Object.fromEntries(cards.map((c) => [c.value, c.label])) }), [snap, lib.effects, keywordParams, cards]);
-  const names = useMemo(() => ({ results: [], memory: memoryKeys(value) }), [value]);
+  const inState = useAbilityNames().state;
+  const names = useMemo(() => ({ state: inState, results: [], memory: memoryKeys(value) }), [value, inState]);
   return (
     <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-list" role="group" aria-label={label}>
@@ -1019,7 +1048,7 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
               <button type="button" className="link" disabled={disabled} onClick={() => onChange([...value.slice(0, i + 1), { ...unlinked(structuredClone(a)), id: newId(), name: a.name ? `${a.name} copy` : "" }, ...value.slice(i + 1)])}>
                 Duplicate
               </button>
-              {!original && (
+              {!original && !inState && (
                 <button type="button" className="link" disabled={disabled} title="Use this ability on many cards and edit it in one place" onClick={() => setSharing(a)}>
                   Share…
                 </button>
@@ -1039,13 +1068,15 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
           type="button"
           disabled={disabled || value.length >= 20}
           onClick={() => {
-            const a = newAbility();
+            const a = inState ? { ...newAbility(), trigger: forState({ event: "turnStarts", whose: "self" }) } : newAbility();
             onChange([...value, a]);
             setOpen(a.id);
           }}
         >
           Add ability
         </button>{" "}
+        {!inState && (
+          <>
         <button type="button" disabled={disabled || value.length >= 20} onClick={() => setAdding("library")}>
           Ability library…
         </button>{" "}
@@ -1055,6 +1086,8 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
         <button type="button" aria-expanded={adding === "copy"} disabled={disabled || value.length >= 20} onClick={() => toggle("copy")}>
           Copy ability from…
         </button>
+          </>
+        )}
       </div>
       {adding === "library" && <LibraryDialog snap={snap} ctx={ctx} cards={cards} onClose={() => setAdding(null)} onAdd={(a) => add({ ...a, id: newId() })} />}
       {adding === "shared" && <UseSharedAbility list={shared} ctx={ctx} onCancel={() => setAdding(null)} onUse={(a) => add(linkedCopy(a, newId()))} />}

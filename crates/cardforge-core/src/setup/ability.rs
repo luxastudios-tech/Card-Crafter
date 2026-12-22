@@ -249,6 +249,15 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A match-wide state changes: to any value, to one value, or (a
+    /// number) up to `reaches` or past it.
+    StateChanged {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reaches: Option<i64>,
+    },
     /// A player uses it. Works while the card is in `zone` (default: any Play zone).
     #[serde(rename_all = "camelCase")]
     Activated {
@@ -619,6 +628,24 @@ pub enum Step {
     /// The ability's card remembers something under a name, for its later
     /// abilities, until it comes into play again.
     Remember { key: String, what: RememberWhat },
+    /// Change a match-wide state.
+    SetState { state: String, change: StateChange },
+}
+
+/// How a step changes a match-wide state.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum StateChange {
+    /// To this value.
+    Value { value: String },
+    /// To the next value in the list (after the last comes the first).
+    Next,
+    /// To a random value.
+    Random,
+    /// To this number.
+    Number { value: Value },
+    /// Add to (or take from) the number.
+    Add { amount: Value },
 }
 
 fn value_one() -> Value {
@@ -753,7 +780,10 @@ impl Step {
     /// The lists of steps inside this step, in order.
     pub fn inner(&self) -> Vec<&[Step]> {
         match self {
-            Step::Effect { .. } | Step::RollDice { .. } | Step::Remember { .. } => vec![],
+            Step::Effect { .. }
+            | Step::RollDice { .. }
+            | Step::Remember { .. }
+            | Step::SetState { .. } => vec![],
             Step::If {
                 then, otherwise, ..
             } => vec![then, otherwise],
@@ -780,6 +810,10 @@ impl Step {
             Step::Repeat { times, .. } => times.iter().collect(),
             Step::Remember {
                 what: RememberWhat::Value { value },
+                ..
+            }
+            | Step::SetState {
+                change: StateChange::Number { value } | StateChange::Add { amount: value },
                 ..
             } => vec![value],
             _ => vec![],
@@ -816,6 +850,9 @@ pub const RESULT_REF: &str = "$result";
 /// Something the ability's card remembers: `{"$memory": "<key>"}` (a
 /// number, an element or a card type).
 pub const MEMORY_REF: &str = "$memory";
+/// The number of a match-wide state (or the position of its value, from 1):
+/// `{"$state": "<id>"}`.
+pub const STATE_REF: &str = "$state";
 /// Prefix of a step target naming remembered cards or players:
 /// `memory:<key>`.
 pub const MEMORY_TARGET: &str = "memory:";

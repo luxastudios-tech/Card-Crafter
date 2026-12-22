@@ -495,6 +495,8 @@ export type Trigger =
   /** A card's attack is blocked; "trigger" is the blocking card. */
   | { event: "blocked"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
+  /** A match-wide state changes (to a value, or a number going up to `reaches`). */
+  | { event: "stateChanged"; state: string; value?: string; reaches?: number }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
 
@@ -555,7 +557,34 @@ export type Step =
   | { do: "randomTable"; key?: string; rows: TableRow[] }
   | { do: "repeat"; key?: string; times?: unknown; until?: Condition; checkFirst?: boolean; ask?: boolean; max?: number; steps: Step[] }
   | { do: "later"; when: LaterMoment; steps: Step[] }
-  | { do: "remember"; key: string; what: RememberWhat };
+  | { do: "remember"; key: string; what: RememberWhat }
+  | { do: "setState"; state: string; change: StateChange };
+
+/** How a step changes a match-wide state. */
+export type StateChange = { kind: "value"; value: string } | { kind: "next" } | { kind: "random" } | { kind: "number"; value: unknown } | { kind: "add"; amount: unknown };
+
+/** Something about the whole match that stays until it changes: one of `values`, or (without them) a number. */
+export interface MatchStateDef {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  values?: StateValue[];
+  /** The position of the value it starts as, or the number. */
+  start?: number;
+  min?: number;
+  max?: number;
+  advance?: { every: "turn" | "round"; by?: number };
+  abilities?: Ability[];
+}
+export interface StateValue {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  /** Work only while the state has this value. */
+  abilities?: Ability[];
+}
 
 export interface TableRow {
   label: string;
@@ -666,6 +695,8 @@ export type Condition =
   /** The ability's card remembers something under this name (with a value: a number that compares with it). */
   | { type: "remembers"; key: string; comparison?: Comparison; value?: number }
   | { type: "matchesMemory"; subject?: string; key: string; sameName?: boolean }
+  /** A match-wide state has this value, or its number compares with `amount`. */
+  | { type: "matchState"; state: string; value?: string; comparison?: Comparison; amount?: number }
   | { type: "placeOn"; filter: CardFilter }
   /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
   | { type: "materials"; filter: CardFilter; count: number; to?: string }
@@ -801,6 +832,8 @@ export interface GameRules {
   tokensVanish?: boolean;
   /** Abilities kept once and used by many cards. */
   sharedAbilities?: Ability[];
+  /** Match-wide states, such as the weather or a threat level. */
+  states?: MatchStateDef[];
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -1817,6 +1850,8 @@ export interface MatchView {
   mulligan?: number;
   /** Steps waiting for a later moment. */
   later?: { id: number; controller: number; source: number | null; cardId: string | null; ability: string; when: string }[];
+  /** Match-wide states as they are now. `number`: the position of the value, or the number. */
+  states?: { id: string; name: string; value?: string; number: number; text: string; description: string; color?: string }[];
 }
 export interface BenchView {
   view: MatchView;
@@ -1940,6 +1975,7 @@ export type MatchCommand =
   | { type: "adjustResource"; player: number; resource: string; amount: number }
   | { type: "adjustPool"; player: number; element: string; amount: number }
   | { type: "setValue"; instance: number; field: string; value: unknown }
+  | { type: "setState"; state: string; value: number }
   | { type: "setCardState"; instance: number; state: "tapped" | "faceDown" | "flipped"; value: boolean };
 
 // ---- Addons (.cfaddon packages) ----

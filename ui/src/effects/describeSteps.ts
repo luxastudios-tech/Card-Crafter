@@ -2,9 +2,10 @@
 // "remember" steps.
 import type { LaterMoment, Step } from "../api/types";
 import { conditionText, elementName, phaseName, refText, typeName, valueText, whose, type DescribeContext } from "./describe";
+import { stateStepText } from "./states";
 import { keyWords } from "./stepKinds";
 
-type More = Extract<Step, { do: "rollDice" | "randomTable" | "repeat" | "later" | "remember" }>;
+type More = Extract<Step, { do: "rollDice" | "randomTable" | "repeat" | "later" | "remember" | "setState" }>;
 
 const NTH = ["next", "second", "third", "fourth", "fifth"];
 
@@ -49,6 +50,8 @@ export function moreStepText(s: More, ctx: DescribeContext, refs: Record<string,
     }
     case "later":
       return `${laterText(s.when, ctx)}, ${steps(s.steps)}`;
+    case "setState":
+      return stateStepText(s, ctx.snap, (v) => valueText(v, ctx, refs));
     case "remember": {
       const as = ` as this card's ${keyWords(s.key)}`;
       const w = s.what;

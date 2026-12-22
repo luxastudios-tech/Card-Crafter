@@ -252,6 +252,7 @@ impl Runner<'_> {
                 Step::Repeat { .. } => self.repeat(step, ex),
                 Step::Later { when, steps } => self.do_later(when, steps, ex),
                 Step::Remember { key, what } => self.remember(key, what, ex),
+                Step::SetState { state, change } => self.state_step(state, change, ex),
             }
         }
     }
@@ -339,6 +340,11 @@ impl Runner<'_> {
                         }
                         _ => None,
                     }
+                }
+                Some(o) if o.contains_key(STATE_REF) => {
+                    let id = o.get(STATE_REF).and_then(|k| k.as_str());
+                    let n = id.and_then(|id| super::states::number(self.def, &self.s, id));
+                    Some(Value::from(n.unwrap_or(0)))
                 }
                 Some(o) if o.contains_key(X_REF) => {
                     let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);

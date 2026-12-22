@@ -20,6 +20,7 @@ import {
   type ParamScope,
 } from "../effects/controls";
 import { useEffectLibrary } from "../effects/library";
+import { defaultStateCondition, hasStates, StateConditionFields } from "../effects/states";
 import { nameOptions, useAbilityNames } from "../effects/names";
 
 type CondType = Condition["type"];
@@ -47,6 +48,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   result: "A result (dice, table, repeat)",
   remembers: "This card remembers something",
   matchesMemory: "A card matches what this card remembers",
+  matchState: "A match state (weather, threat)",
   custom: "Custom (described, optionally checked by an effect)",
 };
 
@@ -106,6 +108,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, key: "" };
     case "matchesMemory":
       return { type, key: "" };
+    case "matchState":
+      return defaultStateCondition(snap);
     case "custom":
       return { type, description: "", effectId: null };
   }
@@ -347,6 +351,9 @@ export function ConditionEditor({
         </div>
       );
       break;
+    case "matchState":
+      body = <StateConditionFields value={value} snap={snap} disabled={disabled} onChange={onChange} />;
+      break;
     case "phaseIs":
       body = <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />;
       break;
@@ -441,7 +448,8 @@ export function ConditionEditor({
 
   // Results and memories are offered once the ability has some.
   const extra: CondType[] = mode === "ability" ? [...(names.results.length ? (["result"] as const) : []), ...(names.memory.length ? (["remembers", "matchesMemory"] as const) : [])] : [];
-  const offered = [...MODE_TYPES[mode], ...extra];
+  // Match states are offered once the game has some.
+  const offered = [...MODE_TYPES[mode], ...extra, ...(hasStates(snap) ? (["matchState"] as const) : [])];
   const startCondition = (t: CondType): Condition => {
     const c = withSubject(defaultCondition(t, snap), subjects);
     if (c.type === "result") return { ...c, key: names.results[0] ?? "" };

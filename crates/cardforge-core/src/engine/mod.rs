@@ -25,7 +25,8 @@ pub mod quick;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
-pub(crate) mod steps;
+pub(crate) mod states;
+mod steps;
 pub mod talk;
 mod types;
 pub mod values;
@@ -403,6 +404,7 @@ impl Game {
             leaders: vec![],
             mulligan: None,
             scheduled: vec![],
+            states: states::at_start(&def),
             handicaps: if setup
                 .seats
                 .iter()
@@ -1915,11 +1917,12 @@ impl Runner<'_> {
             p.plays_this_turn.clear();
             p.uses.retain(|k, _| !k.starts_with("turn:"));
         }
-        self.s.active_player = player;
+        let before = std::mem::replace(&mut self.s.active_player, player);
         self.emit(Event::TurnStarted {
             player,
             turn: self.s.turn,
         });
+        self.advance_states(before);
         if let Some(h) = self.turn_handicap(player) {
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
@@ -2609,6 +2612,15 @@ impl Runner<'_> {
             } => {
                 self.instance(*instance)?;
                 self.set_card_state(*instance, *state, *value);
+                Ok(())
+            }
+            Command::SetState { state, value } => {
+                if states::find(self.def, state).is_none() {
+                    return Err(EngineError::Invalid(format!(
+                        "match state \"{state}\" is not part of this game"
+                    )));
+                }
+                self.change_state(state, *value);
                 Ok(())
             }
             Command::SetValue {
