@@ -16,6 +16,8 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   collection: "Collection",
   profile: "Profile",
   stats: "Statistics",
+  goals: "Achievements and quests",
+  looks: "Looks",
   settings: "Settings",
   credits: "Credits",
   quit: "Quit the game",

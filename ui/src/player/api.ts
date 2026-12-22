@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
 import type { CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
@@ -60,6 +61,8 @@ export interface PlayerDeck extends Deck {
   missingCards: number;
   /** The foil shown for each card: card id -> foil kind id (own decks only). */
   foils?: Record<string, string>;
+  /** Its box, sleeves, card back and playmat. */
+  style?: DeckStyle;
 }
 
 export interface PlayerDeckImport {
@@ -112,6 +115,10 @@ export const playerApi = {
   buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
   craft: (action: CraftAction) => call<CraftOutcome>("craft", { action }),
   stats: () => call<PlayerStats>("player_stats"),
+  progress: () => call<ProgressView>("player_progress"),
+  takeNews: () => call<News[]>("take_progress_news"),
+  buyLook: (lookId: string) => call<ProgressView>("buy_look", { lookId }),
+  setDeckStyle: (id: string, style: DeckStyle) => call<PlayerDeck>("set_deck_style", { id, style }),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),

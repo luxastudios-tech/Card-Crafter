@@ -243,7 +243,7 @@ export function CardPacks() {
       </section>
 
       <Section title="Shop">
-        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
+        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
       </Section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>
@@ -380,7 +380,7 @@ export function CardPacks() {
             </Section>
 
             <Section title="Cost">
-              <PackPrice pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+              <PackPrice others={snap.rules.progression?.currencies} pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
             </Section>
 
             <Section title="Guaranteed pulls">

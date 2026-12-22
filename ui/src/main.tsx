@@ -5,6 +5,7 @@ import { api } from "./api/client";
 import "./fonts";
 import "./styles.css";
 import "./styles/progression.css";
+import "./styles/goals.css";
 import "./styles/motion.css";
 import "./styles/looks.css";
 

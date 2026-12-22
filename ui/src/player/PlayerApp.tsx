@@ -1,6 +1,6 @@
 // Homebrew Player: a game library, and for each game its decks and the
 // table. A standalone export opens straight into its own game.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
@@ -13,6 +13,10 @@ import { PlayerLimited } from "./PlayerLimited";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
+import { NewsToasts } from "../progression/NewsToasts";
+import { frontFor, hasGoals, hasLooks } from "../progression/goals";
+import type { ProgressView } from "../progression/goalTypes";
+import { PlayerRewards } from "./PlayerRewards";
 import { amount, pointsName } from "../packs/ShopSettings";
 
 /** What a finished match earned, in words (games that earn pack points or have a shop). */
@@ -191,64 +195,79 @@ interface FrontData {
   cards: Card[];
   profile: PlayerProfile;
   ownership: CardOwnership[] | null;
+  progress: ProgressView | null;
 }
+
+const takeNews = () => playerApi.takeNews();
 
 /** The game's own front end (rules.frontEnd), with the Player's screens behind its buttons. */
 function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean }) {
   const g = opened.game;
-  const front = data.snap.rules.frontEnd!;
+  // What the player earns shows in the profile and the settings.
+  const [progress, setProgress] = useState(data.progress);
+  const front = useMemo(() => frontFor(data.snap.rules, data.snap.rules.frontEnd!, progress), [data.snap, progress]);
+  const cardMap = useMemo(() => new Map(data.cards.map((c) => [c.id, c])), [data.cards]);
+  const news = useCallback(async () => {
+    const got = await takeNews();
+    if (got.length) void playerApi.progress().then(setProgress, () => undefined);
+    return got;
+  }, []);
   const [profile, setProfile] = useState(data.profile);
   const [ownership, setOwnership] = useState(data.ownership);
   return (
-    <FrontEndShell
-      front={front}
-      snap={data.snap}
-      cards={data.cards}
-      gameName={g.name}
-      gameKey={opened.summary.id}
-      profile={profile}
-      saveProfile={async (p) => {
-        const saved = await playerApi.saveProfile(p);
-        setProfile(saved);
-        return saved;
-      }}
-      ownership={ownership}
-      onQuit={() => void playerApi.quit()}
-      corner={
-        !standalone && (
-          <button type="button" className="small" onClick={onBack}>
-            ← Library
-          </button>
-        )
-      }
-      renderBuiltIn={(page, action) => {
-        if (page === "play")
-          return (
-            <PlayTable
-              key={`${opened.summary.id}-${JSON.stringify(action)}`}
-              projectId={opened.summary.id}
-              player
-              header={<span />}
-              afterMatch={async () => {
-                const t = await rewardText();
-                if (data.snap.rules.packs?.enabled) void playerApi.packStatus().then((s) => setOwnership(s.cards)).catch(() => undefined);
-                return t;
-              }}
-              preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
-              defaultName={profile.name}
-            />
-          );
-        if (page === "stats") return <PlayerStatsScreen />;
-        if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
-        if (page === "packs")
-          return (
-            <PlayerPacks
-              onChange={(s) => setOwnership(s.cards)}
-            />
-          );
-        return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
-      }}
-    />
+    <>
+      <FrontEndShell
+        front={front}
+        snap={data.snap}
+        cards={data.cards}
+        gameName={g.name}
+        gameKey={opened.summary.id}
+        profile={profile}
+        saveProfile={async (p) => {
+          const saved = await playerApi.saveProfile(p);
+          setProfile(saved);
+          return saved;
+        }}
+        ownership={ownership}
+        onQuit={() => void playerApi.quit()}
+        corner={
+          !standalone && (
+            <button type="button" className="small" onClick={onBack}>
+              ← Library
+            </button>
+          )
+        }
+        renderBuiltIn={(page, action) => {
+          if (page === "play")
+            return (
+              <PlayTable
+                key={`${opened.summary.id}-${JSON.stringify(action)}`}
+                projectId={opened.summary.id}
+                player
+                header={<span />}
+                afterMatch={async () => {
+                  const t = await rewardText();
+                  if (data.snap.rules.packs?.enabled) void playerApi.packStatus().then((s) => setOwnership(s.cards)).catch(() => undefined);
+                  return t;
+                }}
+                preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
+                defaultName={profile.name}
+              />
+            );
+          if (page === "stats") return <PlayerStatsScreen />;
+          if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
+          if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "packs")
+            return (
+              <PlayerPacks
+                onChange={(s) => setOwnership(s.cards)}
+              />
+            );
+          return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
+        }}
+      />
+      {data.snap.rules.progression && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
+    </>
   );
 }
 
@@ -276,7 +295,9 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "credits">("play");
+  /** The game, when it has currencies, looks, achievements or quests. */
+  const [rewards, setRewards] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
@@ -294,10 +315,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
-          const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
-          setFront({ snap: s, cards, profile, ownership: status ? status.cards : null });
+          const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression ? playerApi.progress().catch(() => null) : Promise.resolve(null), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
+          setFront({ snap: s, cards, profile, ownership: status ? status.cards : null, progress });
         } else {
           setFront(null);
+          if (s.rules.progression) setRewards({ snap: s, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) });
           void loadCredits(s).then(setCredits, () => setCredits(null));
         }
       } catch {
@@ -338,6 +360,16 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Sealed &amp; draft
           </button>
         )}
+        {rewards && hasGoals(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "goals"} onClick={() => setTab("goals")}>
+            Achievements
+          </button>
+        )}
+        {rewards && hasLooks(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "looks"} onClick={() => setTab("looks")}>
+            Looks
+          </button>
+        )}
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
           Statistics
         </button>
@@ -360,6 +392,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerPacks />
           ) : tab === "stats" ? (
             <PlayerStatsScreen />
+          ) : tab === "goals" || tab === "looks" ? (
+            <PlayerRewards key={tab} page={tab} gameKey={opened.summary.id} />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "limited" ? (
@@ -374,6 +408,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
           )}
         </>
       )}
+      {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>
   );
 }

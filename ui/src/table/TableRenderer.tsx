@@ -3,6 +3,7 @@
 // the Homebrew Player all draw through this file, the way cards all draw
 // through render/CardFace. Presentation only: it never decides what a
 // player may see; it draws the view the engine sent.
+import { BackArt, DeckBoxArt, matStyle, useDress } from "../progression/lookArt";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
@@ -85,12 +86,10 @@ export interface PlayAsk {
   materials: boolean;
 }
 
-export function CardBack({ layout, label }: { layout: TableLayout | undefined; label?: string }) {
-  return layout?.cardBackAssetId ? (
-    <img className="table-back" src={assetUrl(layout.cardBackAssetId)} alt={label ?? "Card back"} draggable={false} />
-  ) : (
-    <span className="table-back table-back-plain" role="img" aria-label={label ?? "Card back"} />
-  );
+/** `owner`: whose card it is; their deck's own back and sleeves are used. */
+export function CardBack({ layout, label, owner }: { layout: TableLayout | undefined; label?: string; owner?: number | null }) {
+  const dress = useDress(owner);
+  return <BackArt back={dress?.back ?? layout?.cardBackAssetId} sleeve={dress?.sleeve} label={label ?? "Card back"} />;
 }
 
 // ------------------------------------------------------------ dragging
@@ -183,7 +182,8 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   const hz = ctx.hoverZoom;
   const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
-  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
+  const sleeve = useDress(c.owner)?.sleeve;
+  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : "", sleeve ? "sleeved" : ""].join(" ");
   const name = cardName(c);
   const foilOf = useFoilLookup();
   const foil = face && foilOf ? foilOf(c.cardId, c.owner) : undefined;
@@ -192,6 +192,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
       <button
         type="button"
         className={cls}
+        style={sleeve ? ({ "--sleeve": sleeve } as CSSProperties) : undefined}
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
@@ -210,7 +211,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           if (!drag.justDragged.current) ctx.onSelect(c);
         }}
       >
-        {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        {c.hidden ? <CardBack layout={ctx.layout} owner={c.owner} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} owner={c.owner} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
         {(c.faceDown && !c.hidden) || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
@@ -239,8 +240,10 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
 
 export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"][number]; ctx: TableCtx; style?: CSSProperties }) {
   const { view } = ctx;
+  const box = useDress(player.index)?.box;
   return (
     <div className="table-side-head" style={style} data-player={player.index}>
+      {box && <DeckBoxArt look={box} size={24} label={`Deck box: ${box.name}`} />}
       <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
@@ -402,10 +405,10 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
           ) : (
             ownDraw ? (
               <button type="button" className="table-draw" onClick={drawNow} aria-label={`Draw from ${label}`} title="Click to draw">
-                <CardBack layout={ctx.layout} label={`${label}: ${z.count} face-down cards`} />
+                <CardBack layout={ctx.layout} owner={z.owner} label={`${label}: ${z.count} face-down cards`} />
               </button>
             ) : (
-              <CardBack layout={ctx.layout} label={`${label}: ${z.count} face-down cards`} />
+              <CardBack layout={ctx.layout} owner={z.owner} label={`${label}: ${z.count} face-down cards`} />
             )
           )}
         </div>
@@ -413,7 +416,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
         <ul className={`table-cards ${display}${z.owner !== null && z.owner !== ctx.seat ? " far" : ""}`} aria-label={`${z.count} face-down cards`}>
           {Array.from({ length: Math.min(z.count, 12) }, (_, i) => (
             <li key={i} className="table-slot" style={display === "hand" ? handSlotStyle(i, Math.min(z.count, 12), zl?.spread) : undefined}>
-              <CardBack layout={ctx.layout} />
+              <CardBack layout={ctx.layout} owner={z.owner} />
             </li>
           ))}
         </ul>
@@ -432,6 +435,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
 
 export function Side({ player, zones, ctx, far }: { player: MatchView["players"][number]; zones: MatchZoneView[]; ctx: TableCtx; far: boolean }) {
   const { view } = ctx;
+  const mat = useDress(player.index)?.mat;
   const area = (a: Exclude<TableArea, "auto">) => zones.filter((z) => zoneArea(z, ctx.layout) === a);
   const edge = area("edge");
   const header = <PlayerInfo player={player} ctx={ctx} />;
@@ -445,7 +449,7 @@ export function Side({ player, zones, ctx, far }: { player: MatchView["players"]
   return (
     <section className={`table-side${far ? " far" : " near"}${view.activePlayer === player.index ? " active" : ""}`} aria-label={`${playerName(player.index)}'s side`}>
       {far ? edgeRow : header}
-      <div className="table-mat">
+      <div className={mat ? "table-mat own-mat" : "table-mat"} style={mat ? matStyle(mat) : undefined}>
         <div className="table-main">
           {area("main").map((z) => (
             <TableZone key={z.zone} z={z} ctx={ctx} />
@@ -616,6 +620,12 @@ export function StackList({ view }: { view: MatchView }) {
   );
 }
 
+/** A player's own playmat on their half of a free table, over the table's own pictures. */
+function HalfMat({ player, far }: { player: number; far?: boolean }) {
+  const mat = useDress(player)?.mat;
+  return mat ? <div className={`table-half-mat ${far ? "far" : "near"}`} style={matStyle(mat)} aria-hidden /> : null;
+}
+
 /** A free layout: a 16:9 table with zones, layers and player info where the creator put them. */
 function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   const { view, seat, layout } = ctx;
@@ -634,6 +644,8 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
     <div className="table-free">
       <div className="table-stage" aria-label="Table">
         <Layers layout={layout} opponents={order.length} />
+        {others.length === 1 && <HalfMat player={others[0].index} far />}
+        <HalfMat player={me.index} />
         {placed.map(({ z, b }) => (
           // Cards fit the box's height unless the zone sets a card size.
           <div key={`${z.zone}-${z.owner}`} className="table-slot-box" style={{ ...boxStyle(b), ["--card-h" as string]: `max(5cqh, min(24cqh, calc(${b.h}cqh - 26px)))` }}>

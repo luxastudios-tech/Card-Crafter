@@ -1,6 +1,7 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
 
 import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
+import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
 
 export interface CoreError {
@@ -754,6 +755,8 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** More currencies, looks to unlock, achievements and quests. Missing: none. */
+  progression?: ProgressionRules;
   /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
   combat?: CombatRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
@@ -844,6 +847,8 @@ export type FrontAction =
   | { type: "collection" }
   | { type: "profile" }
   | { type: "stats" }
+  | { type: "goals" }
+  | { type: "looks" }
   | { type: "settings" }
   | { type: "credits" }
   | { type: "quit" };
@@ -1003,6 +1008,8 @@ export interface Currency {
 export interface ShopDeck {
   deckId: string;
   price: number;
+  /** What it is paid in: one of the game's other currencies; missing: the shop's. */
+  currency?: string;
 }
 
 export interface ShopRules {
@@ -1128,6 +1135,8 @@ export interface CardPack {
   pointCost?: number | null;
   /** Price in the shop's currency; missing: not sold there. */
   price?: number | null;
+  /** What `price` is paid in: one of the game's other currencies; missing: the shop's. */
+  priceCurrency?: string;
   /** Rarities the pack promises, in each pack or within a number of packs. */
   guarantees?: PullGuarantee[];
 }
@@ -1661,6 +1670,8 @@ export interface MatchPlayerView {
   outcome: MatchOutcome | null;
   /** The seat's name from the match setup. */
   name?: string;
+  /** How the seat's deck looks. */
+  style?: DeckStyle;
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
@@ -1909,7 +1920,7 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string; ai?: AiLevel }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel; style?: DeckStyle }[];
   /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
   opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
@@ -2549,6 +2560,10 @@ export interface PackStatus {
   guarantees?: GuaranteeStatus[];
   /** Games with crafting: the player's material and each card's amounts. */
   crafting?: CraftStatus;
+  /** The game's other currencies. */
+  money?: Money[];
+  /** Pack id -> packs from rewards, to open at no cost. */
+  granted?: Record<string, number>;
 }
 
 export interface ShopDeckView {
@@ -2556,13 +2571,14 @@ export interface ShopDeckView {
   name: string;
   description: string;
   price: number;
+  currency?: string;
   cardCount: number;
   coverCardId: string | null;
   cardIds: string[];
   bought: boolean;
 }
 
-export type PackPayment = "points" | "currency";
+export type PackPayment = "points" | "currency" | "granted";
 
 export interface DeckPurchase {
   deckId: string;

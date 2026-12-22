@@ -3,6 +3,9 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
+import { DressProvider, dressOf } from "../progression/lookArt";
+import { deckStyleOf } from "../progression/goals";
+import { newsMayHaveCome } from "../progression/NewsToasts";
 import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -164,6 +167,7 @@ export function PlayTable({
     let live = true;
     afterMatch()
       .then((t) => {
+        if (live) newsMayHaveCome();
         if (live && t) setAfterText({ seed: seedNow, text: t });
       })
       .catch(() => undefined);
@@ -316,9 +320,9 @@ export function PlayTable({
         setRevealed(true);
         const who = seatsForStart(["", setup.computer], s.aiOpponents as SetupItem<OpponentData>[]);
         const level = who.levels[1];
-        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}) }));
+        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}), ...deckStyleOf(ds[i], s.rules) }));
         return conn.start(
-          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
+          { decks: decksIds, leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.style) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
           { type: "player", player: 0 },
         );
       });
@@ -665,7 +669,9 @@ export function PlayTable({
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
           <FoilContext.Provider value={foilLookup}>
-            <TableSurface ctx={ctx} />
+            <DressProvider dresses={view.players.map((p) => dressOf(snap.rules, p.style))}>
+              <TableSurface ctx={ctx} />
+            </DressProvider>
           </FoilContext.Provider>
           {centerChoice && choice && (
             <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>

@@ -18,6 +18,7 @@ import { AiOpponentEditor } from "./routes/AiOpponentEditor";
 import { ExportAddon } from "./routes/ExportAddon";
 import { Publish } from "./routes/Publish";
 import { TestBench } from "./routes/TestBench";
+import { Rewards } from "./routes/Rewards";
 import { PackTest } from "./routes/PackTest";
 import { LimitedTest } from "./routes/LimitedTest";
 import { GameTable } from "./routes/GameTable";
@@ -161,6 +162,7 @@ function Shell() {
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />
+              <Route path="/rewards" element={<Rewards />} />
               <Route path="/pack-test" element={<PackTest />} />
               <Route path="/limited-test" element={<LimitedTest />} />
               <Route path="/game" element={<GameTable />} />

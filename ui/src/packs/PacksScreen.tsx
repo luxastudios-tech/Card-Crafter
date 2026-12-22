@@ -83,8 +83,14 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
   const rate = (n: number) => (plainPacks ? String(n) : pointText(n));
   const earnText = earn ? [earn.perWin > 0 && `${rate(earn.perWin)} per win`, earn.perLoss > 0 && `${rate(earn.perLoss)} per loss`, (earn.perMatch ?? 0) > 0 && `${rate(earn.perMatch!)} per finished match`].filter(Boolean).join(", ") : "";
   const shop = rules.shop?.enabled && status.currency != null ? rules.shop : null;
-  const money = status.currency ?? 0;
-  const moneyText = (n: number) => (shop ? amount(n, shop.currency.name, shop.currency.icon) : String(n));
+  /** What the player has of a currency: the shop's, or one of the game's others. */
+  const purse = (currency?: string) => (currency ? status.money?.find((m) => m.id === currency) : { ...shop?.currency, amount: status.currency ?? 0 });
+  const money = (currency?: string) => purse(currency)?.amount ?? 0;
+  const moneyText = (n: number, currency?: string) => {
+    const m = purse(currency);
+    return m?.name ? amount(n, m.name, m.icon) : String(n);
+  };
+  const granted = (p: CardPack) => Math.min(MAX_OPEN_AT_ONCE, status.granted?.[p.id] ?? 0);
   /** Pack points one pack costs; null: not for points. */
   const pointCost = (p: CardPack) => (p.pointCost === undefined ? 1 : p.pointCost);
   /** Most of this pack the player can open at once with points (or freely). */
@@ -93,8 +99,8 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
     const c = pointCost(p);
     return c === null ? 0 : Math.min(MAX_OPEN_AT_ONCE, Math.floor(left / c));
   };
-  const mostWithMoney = (p: CardPack) => (shop && p.price != null ? (p.price === 0 ? MAX_OPEN_AT_ONCE : Math.min(MAX_OPEN_AT_ONCE, Math.floor(money / p.price))) : 0);
-  const most = (p: CardPack) => Math.max(mostWithPoints(p), mostWithMoney(p));
+  const mostWithMoney = (p: CardPack) => (shop && p.price != null ? (p.price === 0 ? MAX_OPEN_AT_ONCE : Math.min(MAX_OPEN_AT_ONCE, Math.floor(money(p.priceCurrency) / p.price))) : 0);
+  const most = (p: CardPack) => Math.max(mostWithPoints(p), mostWithMoney(p), granted(p));
   const howMany = (p: CardPack) => Math.max(1, Math.min(qty[p.id] ?? 1, Math.max(1, most(p))));
   const canOpen = (p: CardPack) => most(p) > 0;
   const start = (p: CardPack, pay: PackPayment) => {
@@ -127,7 +133,12 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
         )}
         {shop && p.price != null && (
           <button type="button" aria-label={`Buy ${p.name}`} disabled={mostWithMoney(p) < n} onClick={() => start(p, "currency")}>
-            Buy for {moneyText(p.price * n)}
+            Buy for {moneyText(p.price * n, p.priceCurrency)}
+          </button>
+        )}
+        {granted(p) > 0 && (
+          <button type="button" className="primary" aria-label={`Open ${p.name} from rewards`} disabled={granted(p) < n} onClick={() => start(p, "granted")}>
+            Open {n > 1 ? `${n} ` : ""}from rewards ({status.granted![p.id]} left)
           </button>
         )}
       </>
@@ -158,7 +169,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
         ))}
       </ul>
     );
-  const balances = (left !== null || shop) && (
+  const balances = (left !== null || shop || (status.money?.length ?? 0) > 0) && (
     <div className="row wrap balances" aria-label="Your balances">
       {left !== null && (
         <span className="badge balance">
@@ -168,10 +179,16 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
       )}
       {shop && (
         <span className="badge balance">
-          {shop.currency.name}: <strong>{money}</strong>
+          {shop.currency.name}: <strong>{money()}</strong>
           {shop.currency.icon ? ` ${shop.currency.icon}` : ""}
         </span>
       )}
+      {status.money?.map((m) => (
+        <span key={m.id} className="badge balance">
+          {m.name}: <strong>{m.amount}</strong>
+          {m.icon ? ` ${m.icon}` : ""}
+        </span>
+      ))}
     </div>
   );
   const buy = async (d: ShopDeckView) => {
@@ -255,8 +272,8 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
                   {d.bought ? (
                     <span className="badge good">Owned</span>
                   ) : (
-                    <button type="button" className="primary" aria-label={`Buy ${d.name}`} disabled={!buyDeck || buying || money < d.price} onClick={() => void buy(d)}>
-                      Buy for {moneyText(d.price)}
+                    <button type="button" className="primary" aria-label={`Buy ${d.name}`} disabled={!buyDeck || buying || money(d.currency) < d.price} onClick={() => void buy(d)}>
+                      Buy for {moneyText(d.price, d.currency)}
                     </button>
                   )}
                 </li>
@@ -399,7 +416,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
             rarityOf={(id) => rarityLook(opening.pack, byId.get(id), snap)}
             renderCard={(id, foil) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" foil={foil} /> : null)}
             onDone={() => setOpening(null)}
-            onAgain={(opening.pay === "currency" ? mostWithMoney(opening.pack) : mostWithPoints(opening.pack)) >= opening.count ? () => setRound((r) => r + 1) : undefined}
+            onAgain={(opening.pay === "granted" ? granted(opening.pack) : opening.pay === "currency" ? mostWithMoney(opening.pack) : mostWithPoints(opening.pack)) >= opening.count ? () => setRound((r) => r + 1) : undefined}
           />
         </div>
       )}

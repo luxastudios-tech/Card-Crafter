@@ -2,6 +2,7 @@
 // earned by playing and spent on packs; the shop's currency is earned the
 // same way and spent on packs that have a price and on premade decks.
 import type { CardPack, Currency, Deck, PackEarning, ShopRules } from "../api/types";
+import type { GameCurrency } from "../progression/goalTypes";
 import { Check, NumberInput } from "../setup/controls";
 
 export const NO_EARNING: PackEarning = { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 };
@@ -86,7 +87,25 @@ export function PointsSettings({ value, onChange, disabled }: { value: PackEarni
   );
 }
 
-export function ShopSettings({ value, decks, onChange, disabled }: { value: ShopRules; decks: Deck[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
+/** Which currency a price is in; shown only in games with more than the shop's. */
+export function PriceCurrency({ label, value, shop, others = [], onChange, disabled }: { label: string; value?: string; shop: ShopRules; others?: GameCurrency[]; onChange: (id: string | undefined) => void; disabled?: boolean }) {
+  if (!others.length) return null;
+  return (
+    <label>
+      {label}
+      <select value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">{shop.currency.name || "The shop's currency"}</option>
+        {others.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.currency.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function ShopSettings({ value, decks, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; /** The game's other currencies. */ others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
   const c = value.currency;
   const setC = (patch: Partial<Currency>) => onChange({ ...value, currency: { ...c, ...patch } });
   const num = (key: "starting" | "perWin" | "perLoss" | "perMatch" | "minTurns", label: string, max: number) => (
@@ -146,6 +165,16 @@ export function ShopSettings({ value, decks, onChange, disabled }: { value: Shop
                         onChange={(v) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { ...x, price: clamp(v, MAX_PRICE) } : x)) })}
                       />
                     )}
+                    {price !== undefined && (
+                      <PriceCurrency
+                        label={`Currency of ${d.name}`}
+                        value={listed.find((x) => x.deckId === d.id)?.currency}
+                        shop={value}
+                        others={others}
+                        disabled={disabled}
+                        onChange={(currency) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { deckId: x.deckId, price: x.price, ...(currency ? { currency } : {}) } : x)) })}
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -158,7 +187,7 @@ export function ShopSettings({ value, decks, onChange, disabled }: { value: Shop
 }
 
 /** One pack's cost in pack points and its price in the shop. */
-export function PackPrice({ pack, earning, shop, onChange, disabled }: { pack: CardPack; earning: PackEarning; shop: ShopRules; onChange: (p: CardPack) => void; disabled?: boolean }) {
+export function PackPrice({ pack, earning, shop, others, onChange, disabled }: { pack: CardPack; earning: PackEarning; shop: ShopRules; others?: GameCurrency[]; onChange: (p: CardPack) => void; disabled?: boolean }) {
   const points = pack.pointCost === undefined ? 1 : pack.pointCost;
   const setPoints = (v: number | null) => {
     const next = { ...pack };
@@ -168,7 +197,10 @@ export function PackPrice({ pack, earning, shop, onChange, disabled }: { pack: C
   };
   const setPrice = (v: number | null) => {
     const next = { ...pack };
-    if (v === null) delete next.price;
+    if (v === null) {
+      delete next.price;
+      delete next.priceCurrency;
+    }
     else next.price = v;
     onChange(next);
   };
@@ -183,8 +215,22 @@ export function PackPrice({ pack, earning, shop, onChange, disabled }: { pack: C
       )}
       {shop.enabled && (
         <>
-          <Check label={`Sold in the shop for ${shop.currency.name || "the currency"}`} checked={pack.price != null} disabled={disabled} onChange={(on) => setPrice(on ? 100 : null)} />
-          {pack.price != null && <NumberInput label={`Price in ${shop.currency.name || "the currency"}`} value={pack.price} min={0} max={MAX_PRICE} disabled={disabled} onChange={(v) => setPrice(clamp(v, MAX_PRICE))} />}
+          <Check label={others?.length ? "Sold in the shop" : `Sold in the shop for ${shop.currency.name || "the currency"}`} checked={pack.price != null} disabled={disabled} onChange={(on) => setPrice(on ? 100 : null)} />
+          {pack.price != null && (
+            <PriceCurrency
+              label="Paid in"
+              value={pack.priceCurrency}
+              shop={shop}
+              others={others}
+              disabled={disabled}
+              onChange={(id) => {
+                const next = { ...pack, priceCurrency: id };
+                if (!id) delete next.priceCurrency;
+                onChange(next);
+              }}
+            />
+          )}
+          {pack.price != null && <NumberInput label={others?.length ? "Price" : `Price in ${shop.currency.name || "the currency"}`} value={pack.price} min={0} max={MAX_PRICE} disabled={disabled} onChange={(v) => setPrice(clamp(v, MAX_PRICE))} />}
         </>
       )}
       {earning.enabled && points === null && !(shop.enabled && pack.price != null) && <p className="small danger-text">Players have no way to get this pack.</p>}

@@ -468,6 +468,10 @@ pub enum Action {
     Profile,
     /// The player's record: wins, losses, decks and favorite cards.
     Stats,
+    /// Achievements and quests.
+    Goals,
+    /// Looks the player has and can get, and their decks' looks.
+    Looks,
     Settings,
     /// Who made the game's pictures, sounds and fonts.
     Credits,

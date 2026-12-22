@@ -13,7 +13,8 @@ import { ColorInput } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
-import { FrontEndShell } from "../frontend/FrontEndShell";
+import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
+import { RewardsPreview } from "./Rewards";
 import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
@@ -908,7 +909,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "stats"; action: FrontAction }) {
+function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontAction }) {
+  if (page === "goals" || page === "looks") return <RewardsPreview page={page} />;
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
   const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =

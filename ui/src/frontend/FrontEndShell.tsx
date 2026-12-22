@@ -18,7 +18,10 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "settings" | "credits";
+
+/** Pages the Player draws itself. */
+export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
 
 /** `key`: one visit to a page; it stays the same while the page is on its way out. */
 type Page = ({ type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction }) & { key: number };
@@ -42,6 +45,8 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   collection: "Collection",
   profile: "Profile",
   stats: "Statistics",
+  goals: "Achievements and quests",
+  looks: "Looks",
   settings: "Settings",
   credits: "Credits",
 };
@@ -57,7 +62,7 @@ export interface ShellProps {
   saveProfile: (p: PlayerProfile) => Promise<PlayerProfile>;
   ownership: CardOwnership[] | null;
   /** Play, Decks and Open packs: the program's own screens. */
-  renderBuiltIn: (page: "play" | "decks" | "packs" | "limited" | "stats", action: FrontAction, back: () => void) => ReactNode;
+  renderBuiltIn: (page: PlayerPage, action: FrontAction, back: () => void) => ReactNode;
   onQuit?: () => void;
   /** Drawn in the top left corner over every page (the Player's way back to its library). */
   corner?: ReactNode;
@@ -112,6 +117,8 @@ export function FrontEndShell(props: ShellProps) {
       case "collection":
       case "profile":
       case "stats":
+      case "goals":
+      case "looks":
       case "settings":
       case "credits":
         go({ type: "builtin", page: a.type, action: a });
