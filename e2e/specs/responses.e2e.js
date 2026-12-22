@@ -68,6 +68,7 @@ describe("CardForge responding", () => {
   it("turns responding on in Rules and makes Spells Response speed", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     // The dialog can re-render as it opens; look its parts up fresh each time.
     const nameInput = await $('[role="dialog"] input');

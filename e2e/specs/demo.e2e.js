@@ -58,6 +58,7 @@ describe("CardForge demo game", () => {
   it("comes with ten valid decks, each led by a Legendary", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

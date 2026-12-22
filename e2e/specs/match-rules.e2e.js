@@ -77,6 +77,7 @@ describe("CardForge match setup rules", () => {
   it("sets mulligans, a bonus, an opening deal, words and a turn limit in Rules", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

@@ -68,6 +68,7 @@ describe("CardForge game table", () => {
   it("sets the table's look in Game setup", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

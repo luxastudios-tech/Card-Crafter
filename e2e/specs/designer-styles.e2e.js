@@ -48,6 +48,7 @@ describe("CardForge designer styles", () => {
   it("creates a template from the Ornate frame style and makes it Unit's default", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     // The Projects screen can re-render while it settles; find the elements again if so.
     await browser.waitUntil(
       async () => {

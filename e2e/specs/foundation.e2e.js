@@ -76,6 +76,7 @@ describe("CardForge foundation", () => {
 
   it("creates a project with its own folder and database", async () => {
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const dialog = await $('[role="dialog"]');
     await dialog.$("input").setValue("E2E Game");

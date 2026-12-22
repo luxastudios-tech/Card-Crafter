@@ -56,6 +56,7 @@ describe("CardForge leader rule", () => {
   it("edits the demo's leader rule in Rules", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

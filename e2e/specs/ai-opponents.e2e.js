@@ -77,6 +77,7 @@ describe("CardForge AI Opponents", () => {
   it("builds a Super Healer opponent", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await click("New project");
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

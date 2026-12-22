@@ -58,6 +58,7 @@ describe("CardForge templates", () => {
   it("creates a project whose demo cards are drawn with their templates", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     const dialog = await $('[role="dialog"]');
     await dialog.$("input").setValue("Template Game");

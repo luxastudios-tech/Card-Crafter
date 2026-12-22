@@ -48,6 +48,7 @@ describe("CardForge test bench", () => {
   it("starts a match from two demo decks", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await (await $("button=New project")).click();
     // The dialog can re-render as it opens; look its parts up fresh each time.
     const nameInput = await $('[role="dialog"] input');

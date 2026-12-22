@@ -50,6 +50,7 @@ describe("CardForge pack test", () => {
   it("opens every pack into a pretend collection", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

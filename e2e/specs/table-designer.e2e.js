@@ -65,6 +65,7 @@ describe("CardForge table designer", () => {
   it("designs a table from a preset", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();

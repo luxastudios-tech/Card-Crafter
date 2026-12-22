@@ -57,6 +57,7 @@ describe("CardForge publishing", () => {
   it("publishes the demo game as a signed file", async () => {
     await heading("Welcome to CardForge");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const nameInput = await $('[role="dialog"] input');
     await nameInput.waitForDisplayed();
