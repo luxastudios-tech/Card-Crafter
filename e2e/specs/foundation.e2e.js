@@ -82,7 +82,7 @@ describe("Homebrew foundation", () => {
     await dialog.$("input").setValue("E2E Game");
     await dialog.$("button=Create project").click();
     await heading("E2E Game");
-    const root = path.join(dataRoot, "Documents", "Homebrew", "Projects", "E2E Game");
+    const root = path.join(dataRoot, "Documents", "CardForge", "Projects", "E2E Game");
     assert.ok(fs.existsSync(path.join(root, "project.json")), "project.json written");
     assert.ok(fs.existsSync(path.join(root, "database", "game.db")), "independent database created");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "project.json"), "utf8"));
