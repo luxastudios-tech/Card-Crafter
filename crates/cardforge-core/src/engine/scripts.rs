@@ -926,7 +926,11 @@ fn build_api(
         }),
         ("negate", "cardforge.negate", |lua, a| {
             // Options: { whose = "opponent" | "any", cardType = id, moveTo = zone }.
-            Ok((vec![], table_map(lua, a.front().unwrap_or(&LuaValue::Nil))?, None))
+            Ok((
+                vec![],
+                table_map(lua, a.front().unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
         }),
         ("attach", "cardforge.attach", |_, a| {
             let mut onto = vec![];

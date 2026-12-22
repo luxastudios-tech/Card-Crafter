@@ -223,9 +223,9 @@ impl Runner<'_> {
             && f.keyword_id
                 .as_ref()
                 .is_none_or(|k| values::has_keyword(self.def, x, k))
-            && f.tag.as_ref().is_none_or(|t| {
-                values::has_tag(self.def, x, t.trim())
-            })
+            && f.tag
+                .as_ref()
+                .is_none_or(|t| values::has_tag(self.def, x, t.trim()))
     }
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
@@ -1193,7 +1193,8 @@ impl Runner<'_> {
             }
             if let Some(rest) = c.key.strip_prefix(super::REPLACE_PREFIX) {
                 let mut parts = rest.split(':').filter_map(|x| x.parse::<usize>().ok());
-                if let (Some(id), Some(from), Some(to)) = (parts.next(), parts.next(), parts.next()) {
+                if let (Some(id), Some(from), Some(to)) = (parts.next(), parts.next(), parts.next())
+                {
                     let id = id as InstanceId;
                     let fits = self.fitting_replacements(id, from, to);
                     if let Some(f) = fits.get(*i) {

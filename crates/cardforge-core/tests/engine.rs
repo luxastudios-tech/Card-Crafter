@@ -1409,7 +1409,7 @@ fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) -> Result<(),
             ability: ability.into(),
             payment: vec![],
             pool_payment: Default::default(),
-         x: None,
+            x: None,
         },
     )
     .map(|_| ())
@@ -2480,11 +2480,18 @@ fn demo_guard_must_be_attacked_first() {
     // The Guard is the only Unit offered, so it is picked: it takes 1 damage.
     while let Some(c) = g.state().choice.clone() {
         assert!(
-            c.options.iter().all(|o| *o != TargetValue::Card { instance: pebble }),
+            c.options
+                .iter()
+                .all(|o| *o != TargetValue::Card { instance: pebble }),
             "the Golem without Guard is not offered"
         );
-        g.apply(c.player, Command::Choose { options: vec![0] }).unwrap();
+        g.apply(c.player, Command::Choose { options: vec![0] })
+            .unwrap();
     }
     assert_eq!(value(&g, moss, "health"), 2, "1 damage to the 1/3 Guard");
-    assert_eq!(value(&g, pebble, "health"), 2, "the other Golem is untouched");
+    assert_eq!(
+        value(&g, pebble, "health"),
+        2,
+        "the other Golem is untouched"
+    );
 }

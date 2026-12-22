@@ -311,7 +311,9 @@ impl Runner<'_> {
                         .and_then(|i| values::number_value(self.def, i, field))
                         .map(Value::from)
                 }
-                Some(o) if o.contains_key(crate::setup::ability::EXCESS_REF) => Some(Value::from(self.last_excess)),
+                Some(o) if o.contains_key(crate::setup::ability::EXCESS_REF) => {
+                    Some(Value::from(self.last_excess))
+                }
                 Some(o) if o.contains_key(X_REF) => {
                     let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);
                     let paid = ex.decisions.get(X_DECISION).map(|n| *n as i64);
@@ -585,7 +587,9 @@ impl Runner<'_> {
                 self.pause = Some(Paused {
                     key,
                     player,
-                    prompt: format!("Several \"instead\" effects apply to {name}. Choose the one that happens."),
+                    prompt: format!(
+                        "Several \"instead\" effects apply to {name}. Choose the one that happens."
+                    ),
                     labels: fits.iter().map(|f| self.replacement_label(&f.1)).collect(),
                 });
                 true
@@ -629,7 +633,10 @@ impl Runner<'_> {
                 } else {
                     self.damage_source(p, ex)
                 };
-                let trample = !heal && p.get("excessToController").and_then(|v| v.as_bool()).unwrap_or(false);
+                let trample = !heal
+                    && p.get("excessToController")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
                 if !heal {
                     self.last_excess = 0;
                 }
@@ -689,7 +696,8 @@ impl Runner<'_> {
                                 if self.s.players[pl].outcome.is_some() {
                                     continue;
                                 }
-                                let have = self.s.players[pl].resources.get(&r).copied().unwrap_or(0);
+                                let have =
+                                    self.s.players[pl].resources.get(&r).copied().unwrap_or(0);
                                 self.set_resource(pl, &r, have.saturating_sub(n));
                                 self.emit_damage(source, None, Some(pl), n);
                             }
@@ -1376,7 +1384,9 @@ impl Runner<'_> {
                         && amount > 0
                         && p.get("shield").and_then(|v| v.as_bool()).unwrap_or(false),
                     stat_lethal: protection == Protection::Indestructible
-                        && p.get("statLethal").and_then(|v| v.as_bool()).unwrap_or(false),
+                        && p.get("statLethal")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                 };
                 for c in cards {
                     self.add_modifier(c, kind.clone(), p, ex);
@@ -1562,13 +1572,21 @@ impl Runner<'_> {
         let Some(name) = text(p.get("dealtBy")) else {
             return (ex.source, ex.controller);
         };
-        let card = self.resolve_ref(&name, ex).into_iter().find_map(|t| match t {
-            TargetValue::Card { instance } => Some(instance),
-            TargetValue::Player { .. } => None,
-        });
+        let card = self
+            .resolve_ref(&name, ex)
+            .into_iter()
+            .find_map(|t| match t {
+                TargetValue::Card { instance } => Some(instance),
+                TargetValue::Player { .. } => None,
+            });
         match card {
             Some(c) => {
-                let by = self.s.instances.get(&c).map(|i| i.controller).unwrap_or(ex.controller);
+                let by = self
+                    .s
+                    .instances
+                    .get(&c)
+                    .map(|i| i.controller)
+                    .unwrap_or(ex.controller);
                 (Some(c), by)
             }
             None => (ex.source, ex.controller),

@@ -736,7 +736,10 @@ fn pin_back_template(
         (Some(t), Some((bt, Some(v)))) if &bt == t => Some(v),
         (Some(t), _) => super::templates::latest_version(tx, t)?,
     };
-    values.insert(CARD_BACK_KEY.into(), serde_json::to_value(b).unwrap_or_default());
+    values.insert(
+        CARD_BACK_KEY.into(),
+        serde_json::to_value(b).unwrap_or_default(),
+    );
     Ok(())
 }
 
@@ -764,7 +767,8 @@ fn check_back(state: &State, front: &CardTypeData, v: &Value) -> Result<Value, V
     }
     // Values for fields the back's type does not have (after the front's
     // type changed) are dropped rather than blocking the save.
-    b.values.retain(|k, _| back_ty.fields.iter().any(|f| &f.id == k));
+    b.values
+        .retain(|k, _| back_ty.fields.iter().any(|f| &f.id == k));
     let require = b.mode == BackMode::Face;
     match check_values_opts(state, back_ty, &b.values, false, require) {
         Ok(vals) => b.values = vals,
@@ -965,7 +969,8 @@ fn save_inner(
                 || k == CARD_VISUALS_KEY
                 || k == CARD_LEADER_KEY
                 || k == CARD_BACK_KEY
-                || is_empty_value(Some(v)) {
+                || is_empty_value(Some(v))
+            {
                 continue;
             }
             let label = old_ty
@@ -1022,7 +1027,13 @@ fn save_inner(
         (Some(t), _) => super::templates::latest_version(tx, t)?,
     };
     let mut values = values;
-    pin_back_template(tx, state, &input.card_type_id, existing.as_ref(), &mut values)?;
+    pin_back_template(
+        tx,
+        state,
+        &input.card_type_id,
+        existing.as_ref(),
+        &mut values,
+    )?;
     let layout = match &input.layout {
         Some(l) => check_layout(l)?,
         None => existing
@@ -1395,7 +1406,12 @@ pub fn trash_impact(project: &Project, ids: &[String]) -> CoreResult<TrashImpact
     drop(conn);
     for d in crate::decks::list(project.db())? {
         for id in ids {
-            let copies: u32 = d.cards.iter().filter(|e| &e.card_id == id).map(|e| e.count).sum();
+            let copies: u32 = d
+                .cards
+                .iter()
+                .filter(|e| &e.card_id == id)
+                .map(|e| e.count)
+                .sum();
             let leader = d.leader_id.as_deref() == Some(id.as_str());
             if copies > 0 || leader {
                 out.decks.push(DeckUse {
@@ -1422,17 +1438,29 @@ pub fn trash_impact(project: &Project, ids: &[String]) -> CoreResult<TrashImpact
     };
     // Other cards that stay (cards in the trash and the cards going there
     // do not count).
-    for c in all.iter().filter(|c| c.deleted_at.is_none() && !wanted.contains(c.id.as_str())) {
-        note(&Value::Object(c.values.clone()).to_string(), format!("card \"{}\"", c.name));
+    for c in all
+        .iter()
+        .filter(|c| c.deleted_at.is_none() && !wanted.contains(c.id.as_str()))
+    {
+        note(
+            &Value::Object(c.values.clone()).to_string(),
+            format!("card \"{}\"", c.name),
+        );
     }
     let conn = project.db().conn();
     for kind in SetupKind::ALL {
         for item in super::list_items(&conn, kind)? {
-            note(&item.data.to_string(), format!("{} \"{}\"", kind.label(), item.name));
+            note(
+                &item.data.to_string(),
+                format!("{} \"{}\"", kind.label(), item.name),
+            );
         }
     }
     if let Some(rules) = super::load_rules_row(&conn)? {
-        note(&serde_json::to_string(&rules).unwrap_or_default(), "the game rules".into());
+        note(
+            &serde_json::to_string(&rules).unwrap_or_default(),
+            "the game rules".into(),
+        );
     }
     Ok(out)
 }

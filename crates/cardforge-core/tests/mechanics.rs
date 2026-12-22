@@ -674,7 +674,7 @@ fn element_pools_fill_and_pay_costs() {
                 payment: vec![],
                 pool_payment: split,
                 face_down: false,
-             x: None,
+                x: None,
             },
         )
         .unwrap_err()
@@ -690,7 +690,7 @@ fn element_pools_fill_and_pay_costs() {
             payment: vec![],
             pool_payment: BTreeMap::from([(w.water.clone(), 1)]),
             face_down: false,
-         x: None,
+            x: None,
         },
     )
     .unwrap();
@@ -747,9 +747,17 @@ fn sacrifice_pays_by_level() {
     assert!(err.contains("choose cards from your Field"), "{err}");
     // The actions list offers the card, with the cards that may pay for it.
     let acts = g.view(Viewer::Player(0)).unwrap().actions.unwrap();
-    let listed = acts.play.iter().find(|p| p.instance == t).expect("Titan is listed");
+    let listed = acts
+        .play
+        .iter()
+        .find(|p| p.instance == t)
+        .expect("Titan is listed");
     assert_eq!(listed.zones, vec!["field".to_string()]);
-    assert_eq!(listed.pay_with, { let mut v = vec![s1, k]; v.sort(); v });
+    assert_eq!(listed.pay_with, {
+        let mut v = vec![s1, k];
+        v.sort();
+        v
+    });
     assert!(listed.onto.is_empty());
     let err = g
         .check_play_with(0, t, None, None, &[s1])
@@ -776,7 +784,7 @@ fn sacrifice_pays_by_level() {
             payment: vec![k],
             pool_payment: BTreeMap::new(),
             face_down: false,
-         x: None,
+            x: None,
         },
     )
     .unwrap();
@@ -842,7 +850,11 @@ fn evolution_with_attached_energy() {
     g.apply(0, Command::play(e, None)).unwrap();
     // Now it can be played on the Hatchling: the actions list says so.
     let acts = g.view(Viewer::Player(0)).unwrap().actions.unwrap();
-    let listed = acts.play.iter().find(|p| p.instance == d).expect("Dragon is listed");
+    let listed = acts
+        .play
+        .iter()
+        .find(|p| p.instance == d)
+        .expect("Dragon is listed");
     assert_eq!(listed.onto, vec![h]);
     assert!(listed.pay_with.is_empty());
     assert_eq!(
@@ -872,7 +884,7 @@ fn evolution_with_attached_energy() {
             payment: vec![],
             pool_payment: BTreeMap::new(),
             face_down: false,
-         x: None,
+            x: None,
         },
     )
     .unwrap();
@@ -965,7 +977,7 @@ fn activated_abilities_cost_and_limit() {
         ability: "ping".into(),
         payment: vec![],
         pool_payment: BTreeMap::new(),
-     x: None,
+        x: None,
     };
     assert!(g
         .apply(0, act(p))
@@ -996,7 +1008,8 @@ fn activated_abilities_cost_and_limit() {
                 instance: p,
                 ability: "nope".into(),
                 payment: vec![],
-                pool_payment: BTreeMap::new(), x: None
+                pool_payment: BTreeMap::new(),
+                x: None
             }
         )
         .is_err());
@@ -1326,7 +1339,7 @@ fn go_to_phase_skips_ahead_or_ends_the_turn() {
         ability: a.into(),
         payment: vec![],
         pool_payment: BTreeMap::new(),
-     x: None,
+        x: None,
     };
     g.apply(0, act("to-end")).unwrap();
     assert_eq!(g.state().phase, 2);
@@ -1441,7 +1454,7 @@ fn coin_flips_are_seeded_and_take_one_branch() {
                 ability: "flip".into(),
                 payment: vec![],
                 pool_payment: BTreeMap::new(),
-             x: None,
+                x: None,
             },
         )
         .unwrap();
@@ -1484,7 +1497,7 @@ fn tapping_costs_filters_and_untapping_each_turn() {
         ability: id.into(),
         payment: vec![],
         pool_payment: BTreeMap::new(),
-     x: None,
+        x: None,
     };
     g.apply(0, act("shoot")).unwrap();
     assert!(g.state().instances[&a].tapped);
@@ -1536,7 +1549,7 @@ fn face_down_cards_are_hidden_and_silent_until_turned_up() {
             payment: vec![],
             pool_payment: BTreeMap::new(),
             face_down: true,
-         x: None,
+            x: None,
         },
     )
     .unwrap();
@@ -1688,7 +1701,11 @@ fn x_is_chosen_when_played_and_sets_costs_and_stats() {
         "Hydra",
         json!({"cost": {&w.mana: "X"}, "power": "X", "health": "X", "xv": {"source": "choose", "max": 8}}),
     );
-    let ooze = w.card(&w.unit, "Ooze", json!({"ecost": {&w.earth: "X"}, "power": "X", "health": 1}));
+    let ooze = w.card(
+        &w.unit,
+        "Ooze",
+        json!({"ecost": {&w.earth: "X"}, "power": "X", "health": 1}),
+    );
     let mut g = w.game(&[(&hydra, 1), (&ooze, 1)], &[(&hydra, 1)]);
     let h = fetch(&mut g, 0, &hydra, "hand");
     let o = fetch(&mut g, 0, &ooze, "hand");
@@ -1698,14 +1715,25 @@ fn x_is_chosen_when_played_and_sets_costs_and_stats() {
     assert_eq!(playable_x(&g, 0, h), Some((0, 8)));
     // Earth is paid with Mana: X Earth, at most 10 with 10 Mana.
     assert_eq!(playable_x(&g, 0, o), Some((0, 10)));
-    assert!(g.apply(0, play_x(h, 9)).unwrap_err().to_string().contains("X must be from 0 to 8"));
+    assert!(g
+        .apply(0, play_x(h, 9))
+        .unwrap_err()
+        .to_string()
+        .contains("X must be from 0 to 8"));
     g.apply(0, play_x(h, 4)).unwrap();
     assert_eq!(res(&g, 0, &w.mana), 6);
     assert_eq!((num(&g, h, "power"), num(&g, h, "health")), (4, 4));
     let view = g.view(Viewer::Player(1)).unwrap();
-    let card = view.zones.iter().flat_map(|z| z.cards.iter().flatten()).find(|c| c.instance == h).unwrap();
+    let card = view
+        .zones
+        .iter()
+        .flat_map(|z| z.cards.iter().flatten())
+        .find(|c| c.instance == h)
+        .unwrap();
     assert_eq!((card.x, card.values["power"].clone()), (Some(4), json!(4)));
-    assert!(notes(&g).iter().any(|n| n.contains("Hydra is played with X = 4")));
+    assert!(notes(&g)
+        .iter()
+        .any(|n| n.contains("Hydra is played with X = 4")));
     // Too much to pay is refused with the cost in words.
     assert_eq!(playable_x(&g, 0, o), Some((0, 6)));
     assert!(g.apply(0, play_x(o, 7)).is_err());
@@ -1713,7 +1741,16 @@ fn x_is_chosen_when_played_and_sets_costs_and_stats() {
     assert_eq!(res(&g, 0, &w.mana), 0);
     assert_eq!(num(&g, o, "power"), 6);
     // Leaving play forgets X.
-    g.apply(0, Command::MoveCard { instance: h, zone: "hand".into(), owner: None, position: Position::Top }).unwrap();
+    g.apply(
+        0,
+        Command::MoveCard {
+            instance: h,
+            zone: "hand".into(),
+            owner: None,
+            position: Position::Top,
+        },
+    )
+    .unwrap();
     assert_eq!(g.state().instances[&h].x, None);
 }
 
@@ -1743,12 +1780,20 @@ fn x_can_be_counted_when_played_and_used_by_abilities() {
     // Counted X is not the player's to pick.
     assert_eq!(playable_x(&g, 0, l), None);
     g.apply(0, Command::play(l, None)).unwrap();
-    assert_eq!((num(&g, l, "power"), num(&g, l, "health")), (2, 2), "two other Units when played");
+    assert_eq!(
+        (num(&g, l, "power"), num(&g, l, "health")),
+        (2, 2),
+        "two other Units when played"
+    );
     let hand = zone(&g, "hand", 0).cards.len();
     g.apply(0, play_x(b, 3)).unwrap();
     assert_eq!(res(&g, 0, &w.mana), 7, "3 Earth paid with Mana");
     assert_eq!(res(&g, 1, &w.life), 17, "X damage");
-    assert_eq!(zone(&g, "hand", 0).cards.len(), hand - 1 + 3, "drew one per Unit (3)");
+    assert_eq!(
+        zone(&g, "hand", 0).cards.len(),
+        hand - 1 + 3,
+        "drew one per Unit (3)"
+    );
 }
 
 #[test]
@@ -1763,8 +1808,16 @@ fn costs_change_by_counts_for_the_next_card_and_for_every_element() {
             "steps": [{"do": "effect", "effect": "cardforge.modify-cost", "params": {"amount": {"$count": {"owner": "self", "tag": "Pirate"}}, "element": w.earth}}]
         }]}),
     );
-    let pirate = w.card(&w.unit, "Deckhand", json!({"health": 1, "tags": ["Pirate"]}));
-    let ship = w.card(&w.unit, "Galleon", json!({"health": 5, "ecost": {&w.earth: 4}, "kw": [booty]}));
+    let pirate = w.card(
+        &w.unit,
+        "Deckhand",
+        json!({"health": 1, "tags": ["Pirate"]}),
+    );
+    let ship = w.card(
+        &w.unit,
+        "Galleon",
+        json!({"health": 5, "ecost": {&w.earth: 4}, "kw": [booty]}),
+    );
     let coupon = w.card(
         &w.spell,
         "Coupon",
@@ -1773,13 +1826,24 @@ fn costs_change_by_counts_for_the_next_card_and_for_every_element() {
             "steps": [{"do": "effect", "effect": "cardforge.modify-cost", "params": {"amount": 2, "element": "all", "duration": {"type": "endOfTurn"}}, "target": "controller"}]
         }]}),
     );
-    let rock = w.card(&w.unit, "Rock", json!({"health": 1, "ecost": {&w.earth: 3}}));
-    let mut g = w.game(&[(&pirate, 2), (&ship, 1), (&coupon, 1), (&rock, 2)], &[(&pirate, 1)]);
+    let rock = w.card(
+        &w.unit,
+        "Rock",
+        json!({"health": 1, "ecost": {&w.earth: 3}}),
+    );
+    let mut g = w.game(
+        &[(&pirate, 2), (&ship, 1), (&coupon, 1), (&rock, 2)],
+        &[(&pirate, 1)],
+    );
     let s = fetch(&mut g, 0, &ship, "hand");
     assert_eq!(g.check_play(0, s, None).unwrap().payments[&w.mana], 4);
     fetch(&mut g, 0, &pirate, "field");
     fetch(&mut g, 0, &pirate, "field");
-    assert_eq!(g.check_play(0, s, None).unwrap().payments[&w.mana], 2, "one less Earth per Pirate");
+    assert_eq!(
+        g.check_play(0, s, None).unwrap().payments[&w.mana],
+        2,
+        "one less Earth per Pirate"
+    );
     // Cost can be compared like a stat.
     assert_eq!(num(&g, s, "ecost"), 2);
     // "The next card you play costs 2 less of every element", used once.
@@ -1790,7 +1854,10 @@ fn costs_change_by_counts_for_the_next_card_and_for_every_element() {
     assert_eq!(g.state().players[0].cost_changes.len(), 1);
     assert_eq!(g.check_play(0, r1, None).unwrap().payments[&w.mana], 1);
     g.apply(0, Command::play(r1, None)).unwrap();
-    assert!(g.state().players[0].cost_changes.is_empty(), "used up by one card");
+    assert!(
+        g.state().players[0].cost_changes.is_empty(),
+        "used up by one card"
+    );
     assert_eq!(g.check_play(0, r2, None).unwrap().payments[&w.mana], 3);
 }
 
@@ -1809,9 +1876,21 @@ fn abilities_can_cost_x() {
     let mut g = w.game(&[(&well, 10)], &[(&well, 1)]);
     let id = fetch(&mut g, 0, &well, "field");
     let v = g.view(Viewer::Player(0)).unwrap();
-    let a = v.actions.unwrap().activate.into_iter().find(|a| a.instance == id).unwrap();
+    let a = v
+        .actions
+        .unwrap()
+        .activate
+        .into_iter()
+        .find(|a| a.instance == id)
+        .unwrap();
     assert_eq!(a.x.map(|r| (r.min, r.max)), Some((0, 5)));
-    let act = |x| Command::Activate { instance: id, ability: "wish".into(), payment: vec![], pool_payment: BTreeMap::new(), x: Some(x) };
+    let act = |x| Command::Activate {
+        instance: id,
+        ability: "wish".into(),
+        payment: vec![],
+        pool_payment: BTreeMap::new(),
+        x: Some(x),
+    };
     assert!(g.apply(0, act(6)).is_err());
     let hand = zone(&g, "hand", 0).cards.len();
     g.apply(0, act(3)).unwrap();
@@ -1823,9 +1902,17 @@ fn abilities_can_cost_x() {
 fn x_values_and_counts_are_validated() {
     let w = World::new();
     let bad = |values: Value| {
-        cards::save(&w.p, CardInput::values_only(None, w.unit.clone(), "Bad".into(), values.as_object().cloned().unwrap()))
-            .unwrap_err()
-            .to_string()
+        cards::save(
+            &w.p,
+            CardInput::values_only(
+                None,
+                w.unit.clone(),
+                "Bad".into(),
+                values.as_object().cloned().unwrap(),
+            ),
+        )
+        .unwrap_err()
+        .to_string()
     };
     assert!(bad(json!({"power": "Y"})).contains("number or X"));
     assert!(bad(json!({"xv": {"source": "resource"}})).contains("needs a resource"));
@@ -1850,26 +1937,52 @@ fn keywords_can_lift_the_deck_copy_limit() {
         json!({"parameters": [{"key": "copies", "label": "Copies", "kind": "number", "default": 20}],
                "deckCopies": {"param": "copies"}}),
     );
-    let endless = item(&w.p, SetupKind::Keyword, "Endless", json!({"deckCopies": {}}));
+    let endless = item(
+        &w.p,
+        SetupKind::Keyword,
+        "Endless",
+        json!({"deckCopies": {}}),
+    );
     let rat = w.card(&w.unit, "Rat", json!({"rules": "{Swarm 12}"}));
     let mouse = w.card(&w.unit, "Mouse", json!({"kw": [swarm]}));
     let ant = w.card(&w.unit, "Ant", json!({"kw": [endless]}));
     let plain = w.card(&w.unit, "Plain", json!({}));
     let state = State::load(&w.p.db().conn()).unwrap();
     let check = |id: &str, n: u32| {
-        cardforge_core::decks::check(&state, &[cardforge_core::decks::DeckEntry { card_id: id.into(), count: n }], None)
-            .problems
-            .iter()
-            .any(|p| p.message.contains("at most"))
+        cardforge_core::decks::check(
+            &state,
+            &[cardforge_core::decks::DeckEntry {
+                card_id: id.into(),
+                count: n,
+            }],
+            None,
+        )
+        .problems
+        .iter()
+        .any(|p| p.message.contains("at most"))
     };
     assert!(!check(&rat, 12) && check(&rat, 13), "the card's value");
-    assert!(!check(&mouse, 20) && check(&mouse, 21), "the keyword's default");
+    assert!(
+        !check(&mouse, 20) && check(&mouse, 21),
+        "the keyword's default"
+    );
     assert!(!check(&ant, 60), "no limit");
-    assert!(check(&plain, 5), "the game's limit still applies to other cards");
+    assert!(
+        check(&plain, 5),
+        "the game's limit still applies to other cards"
+    );
     // The value must be a number value of the keyword.
-    let err = setup::save_item(&w.p, SetupKind::Keyword, ItemInput { id: None, name: "Broken".into(), data: json!({"deckCopies": {"param": "nope"}}) })
-        .unwrap_err()
-        .to_string();
+    let err = setup::save_item(
+        &w.p,
+        SetupKind::Keyword,
+        ItemInput {
+            id: None,
+            name: "Broken".into(),
+            data: json!({"deckCopies": {"param": "nope"}}),
+        },
+    )
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("no number value"));
 }
 
@@ -2049,7 +2162,6 @@ fn choice_options_say_which_zone_a_card_is_in() {
         }
     }
 }
-
 
 #[test]
 fn tokens_set_off_their_own_played_and_enters_zone_abilities() {

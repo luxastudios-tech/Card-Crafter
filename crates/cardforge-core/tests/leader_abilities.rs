@@ -512,16 +512,30 @@ fn tag_filters_match_supertype_and_choice_fields() {
         "Gilded idol",
         json!({"supertype": "Treasure", "subtypes": ["Treasure"]}),
     );
-    let sup = w.card(&w.unit, "Old crown", json!({"supertype": "Legendary Treasure"}));
+    let sup = w.card(
+        &w.unit,
+        "Old crown",
+        json!({"supertype": "Legendary Treasure"}),
+    );
     let choice = w.card(&w.unit, "Chest", json!({"kind": "Treasure"}));
-    let junk = w.card(&w.unit, "Bent nail", json!({"supertype": "Treasured", "kind": "Junk"}));
+    let junk = w.card(
+        &w.unit,
+        "Bent nail",
+        json!({"supertype": "Treasured", "kind": "Junk"}),
+    );
     let mut g = Game::new(
         w.def(),
         MatchSetup {
             secondary: vec![],
             seed: 5,
             decks: vec![
-                vec![watcher.clone(), both.clone(), sup.clone(), choice.clone(), junk.clone()],
+                vec![
+                    watcher.clone(),
+                    both.clone(),
+                    sup.clone(),
+                    choice.clone(),
+                    junk.clone(),
+                ],
                 vec![junk.clone()],
             ],
             first_player: Some(0),

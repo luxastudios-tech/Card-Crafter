@@ -2540,7 +2540,14 @@ export interface Recipe {
   customAbilityPoints: number;
   tags: { field: string; values: GenTagValue[] };
   setId: string | null;
-  names: { mode: "words" | "numbered" | string; first: GenWordList[]; last: GenWordList[] };
+  names: { mode: "words" | "numbered" | string; first: GenWordList[]; last: GenWordList[]; epithets?: GenWordList[]; patterns?: boolean };
+  variety?: GenVariety;
+}
+export interface GenVariety {
+  roles: boolean;
+  triggers: boolean;
+  targets: boolean;
+  spread: boolean;
 }
 export interface GenSlot {
   cardTypeId: string;
@@ -2548,6 +2555,7 @@ export interface GenSlot {
   cost: number;
   elementIds: string[];
   needsAbility: boolean;
+  role?: string;
 }
 export interface GenPointLine {
   label: string;

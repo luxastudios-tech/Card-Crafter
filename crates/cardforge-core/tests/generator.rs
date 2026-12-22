@@ -634,3 +634,114 @@ fn five_hundred_cards_preview_quickly() {
     };
     assert!(ms < limit, "{ms} ms");
 }
+
+fn ability_triggers(cards: &[gen::GeneratedCard]) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for c in cards {
+        if let Some(Value::Array(a)) = c.values.get("abilities") {
+            for ab in a {
+                let ev = ab["trigger"]["event"].as_str().unwrap_or("").to_string();
+                *out.entry(ev).or_insert(0) += 1;
+            }
+        }
+    }
+    out
+}
+
+fn simple_patterns() -> Vec<AbilityRule> {
+    gen::PATTERNS
+        .iter()
+        .filter(|p| **p != "custom")
+        .map(|p| AbilityRule {
+            pattern: p.to_string(),
+            weight: 1.0,
+            amount: Range { min: 1, max: 2 },
+            target: if *p == "damage" {
+                "card".into()
+            } else {
+                String::new()
+            },
+            ..Default::default()
+        })
+        .collect()
+}
+
+#[test]
+fn variety_mixes_roles_triggers_targets_and_names() {
+    let d = Demo::new();
+    let mut r = d.recipe();
+    r.count = 60;
+    r.abilities_per_card = Range { min: 1, max: 1 };
+    r.abilities = simple_patterns();
+    let p = gen::preview(d.p.db(), &r, Some(5)).unwrap();
+    for c in &p.cards {
+        assert!(c.problems.is_empty(), "{}: {:?}", c.name, c.problems);
+    }
+    // Cards with stats get roles, spread over the batch.
+    let roles: std::collections::HashSet<&str> =
+        p.cards.iter().map(|c| c.slot.role.as_str()).filter(|r| !r.is_empty()).collect();
+    assert!(roles.len() >= 5, "{roles:?}");
+    // Abilities happen at more moments than "when played".
+    let triggers = ability_triggers(&p.cards);
+    assert!(triggers.len() >= 4, "{triggers:?}");
+    let played = triggers.get("played").copied().unwrap_or(0);
+    let total: usize = triggers.values().sum();
+    assert!(played * 10 < total * 7, "{triggers:?}");
+    // Texts say so.
+    let texts: Vec<String> = p
+        .cards
+        .iter()
+        .filter_map(|c| c.values.get("text").and_then(|v| v.as_str()).map(String::from))
+        .collect();
+    assert!(texts.iter().any(|t| t.starts_with("At the start of your turn")), "{texts:?}");
+    // Aggressive cards lean to Attack, defenders to Health.
+    let avg = |role: &str, field: &str| {
+        let v: Vec<f64> = p
+            .cards
+            .iter()
+            .filter(|c| c.slot.role == role)
+            .filter_map(|c| c.values.get(field).and_then(|v| v.as_f64()))
+            .collect();
+        v.iter().sum::<f64>() / v.len().max(1) as f64
+    };
+    let lean = |role: &str| avg(role, "attack") - avg(role, "health");
+    assert!(lean("aggressive") > lean("defender"), "{} {}", lean("aggressive"), lean("defender"));
+    // They all save.
+    let rep = gen::create(&d.p, "variety", p.seed, &p.cards).unwrap();
+    assert_eq!(rep.created, 60, "{:?}", rep.skipped);
+
+    // Name shapes: endings appear with the starter lists.
+    let mut r2 = gen::default_recipe(d.p.db()).unwrap();
+    r2.count = 60;
+    let p2 = gen::preview(d.p.db(), &r2, Some(3)).unwrap();
+    assert!(
+        p2.cards.iter().any(|c| c.name.contains(" of ") || c.name.contains(", the ")),
+        "{:?}",
+        p2.cards.iter().map(|c| &c.name).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn variety_switched_off_keeps_played_abilities_and_plain_names() {
+    let d = Demo::new();
+    let mut r = d.recipe();
+    r.count = 40;
+    r.abilities_per_card = Range { min: 1, max: 1 };
+    r.abilities = simple_patterns();
+    r.variety = gen::VarietyRule {
+        roles: false,
+        triggers: false,
+        targets: false,
+        spread: false,
+    };
+    r.names.patterns = false;
+    let p = gen::preview(d.p.db(), &r, Some(5)).unwrap();
+    let triggers = ability_triggers(&p.cards);
+    for k in triggers.keys() {
+        assert!(
+            ["played", "activated", "destroyed"].contains(&k.as_str()),
+            "{triggers:?}"
+        );
+    }
+    assert!(p.cards.iter().all(|c| c.slot.role.is_empty()));
+}

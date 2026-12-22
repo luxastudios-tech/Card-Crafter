@@ -867,17 +867,27 @@ impl Runner<'_> {
 
     /// Ask a card's controller which "instead" applies, when several fit a
     /// move from a state check. True when the match now waits for them.
-    pub(crate) fn ask_replacement_choice(&mut self, id: InstanceId, from: usize, to: usize) -> bool {
+    pub(crate) fn ask_replacement_choice(
+        &mut self,
+        id: InstanceId,
+        from: usize,
+        to: usize,
+    ) -> bool {
         let fits = self.fitting_replacements(id, from, to);
         let Some(inst) = self.s.instances.get(&id) else {
             return false;
         };
-        if fits.len() < 2 || inst.replace_pick.is_some_and(|k| fits.iter().any(|f| f.0 == k)) {
+        if fits.len() < 2
+            || inst
+                .replace_pick
+                .is_some_and(|k| fits.iter().any(|f| f.0 == k))
+        {
             return false;
         }
         let player = inst.controller;
         let name = self.public_name(id);
-        let prompt = format!("Several \"instead\" effects apply to {name}. Choose the one that happens.");
+        let prompt =
+            format!("Several \"instead\" effects apply to {name}. Choose the one that happens.");
         let labels = fits.iter().map(|f| self.replacement_label(&f.1)).collect();
         self.s.choice = Some(PendingChoice {
             player,
@@ -1086,7 +1096,10 @@ impl Runner<'_> {
                         self.s.players[owner].replacements.remove(k);
                     }
                     let name = self.public_name(id);
-                    self.note(format!("{name} went to {} instead.", self.def.zone_name(&zone)));
+                    self.note(format!(
+                        "{name} went to {} instead.",
+                        self.def.zone_name(&zone)
+                    ));
                     if z == from {
                         return;
                     }
@@ -1101,7 +1114,10 @@ impl Runner<'_> {
             && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
             && self.def.zone(&self.s.zones[to].zone_id).map(|z| z.role) == Some(ZoneRole::Discard)
         {
-            if let (Some(rule), Some(inst)) = (self.def.rules.deck.secondary.as_ref(), self.s.instances.get(&id)) {
+            if let (Some(rule), Some(inst)) = (
+                self.def.rules.deck.secondary.as_ref(),
+                self.s.instances.get(&id),
+            ) {
                 if rule.return_to_it && inst.from_secondary {
                     if let Some(z) = self.zone_index(&rule.zone, Some(inst.owner)) {
                         if z != from {
@@ -1604,13 +1620,15 @@ impl Runner<'_> {
                 max - taken,
                 if max == 1 { "" } else { "s" },
             )
-        } else { format!(
+        } else {
+            format!(
             "Keep this hand, or shuffle it into the {} and draw {next} card{}? ({} of {max} mulligan{} left)",
             self.def.zone_name(&self.def.deck_zone),
             if next == 1 { "" } else { "s" },
             max - taken,
             if max == 1 { "" } else { "s" },
-        ) };
+        )
+        };
         self.s.choice = Some(PendingChoice {
             player: m.player,
             prompt: prompt.clone(),
@@ -1688,7 +1706,11 @@ impl Runner<'_> {
         let hand_len = self
             .zone_index(&self.def.hand_zone, Some(p))
             .map_or(0, |h| self.s.zones[h].cards.len() as u32);
-        let left = if self.bottom_mulligan() { m.taken[p].min(hand_len) } else { 0 };
+        let left = if self.bottom_mulligan() {
+            m.taken[p].min(hand_len)
+        } else {
+            0
+        };
         if left == 0 {
             self.next_mulligan_player();
             return;
@@ -1744,7 +1766,11 @@ impl Runner<'_> {
         };
         if let Some(&id) = self.s.zones[hand].cards.get(index) {
             self.move_card(id, deck, Position::Bottom, MoveCause::Setup);
-            self.note(format!("Player {} puts a card on the bottom of their {}.", p + 1, self.def.zone_name(&self.def.deck_zone)));
+            self.note(format!(
+                "Player {} puts a card on the bottom of their {}.",
+                p + 1,
+                self.def.zone_name(&self.def.deck_zone)
+            ));
         }
         m.bottom_left = m.bottom_left.saturating_sub(1);
         let done = m.bottom_left == 0 || self.s.zones[hand].cards.is_empty();
@@ -2230,7 +2256,9 @@ impl Runner<'_> {
                 }
                 return;
             };
-            if let Some((k, instead, once)) = self.player_replacement(player, PlayerReplaceWhen::Draw) {
+            if let Some((k, instead, once)) =
+                self.player_replacement(player, PlayerReplaceWhen::Draw)
+            {
                 if once {
                     self.s.players[player].replacements.remove(k);
                 }
@@ -2258,9 +2286,13 @@ impl Runner<'_> {
         player: usize,
         when: PlayerReplaceWhen,
     ) -> Option<(usize, Option<String>, bool)> {
-        self.s.players.get(player)?.replacements.iter().enumerate().find_map(|(k, r)| {
-            (r.when == when).then(|| (k, r.instead.clone(), r.once))
-        })
+        self.s
+            .players
+            .get(player)?
+            .replacements
+            .iter()
+            .enumerate()
+            .find_map(|(k, r)| (r.when == when).then(|| (k, r.instead.clone(), r.once)))
     }
 
     fn lose(&mut self, player: usize, reason: String) {
@@ -2650,7 +2682,9 @@ impl Runner<'_> {
                                 Some(false) => continue,
                                 // Stat changes still destroy it: only when the
                                 // value is lethal with its damage taken away.
-                                Some(true) if self.damage_on(inst, &c.field) + v > c.at_or_below => {
+                                Some(true)
+                                    if self.damage_on(inst, &c.field) + v > c.at_or_below =>
+                                {
                                     continue
                                 }
                                 _ => {}

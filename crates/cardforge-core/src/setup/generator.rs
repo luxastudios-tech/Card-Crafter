@@ -274,6 +274,12 @@ pub struct NameRule {
     pub first: Vec<WordList>,
     /// Last words by card type ("Hound", "Bolt").
     pub last: Vec<WordList>,
+    /// Endings by element ("of Cinders", "the Unbroken"); empty = none.
+    pub epithets: Vec<WordList>,
+    /// Mix name shapes: "Ember Hound", "Hound of Cinders", "Ember Hound,
+    /// the Unbroken" and "The Ember Hound" for the rarest cards. Off: always
+    /// first word + last word.
+    pub patterns: bool,
 }
 
 impl Default for NameRule {
@@ -282,9 +288,55 @@ impl Default for NameRule {
             mode: "words".into(),
             first: vec![],
             last: vec![],
+            epithets: vec![],
+            patterns: true,
         }
     }
 }
+
+/// What keeps a batch from feeling like one card twenty times.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VarietyRule {
+    /// Give each card with stats a role (aggressive, defender, utility,
+    /// value, finisher or balanced) that shapes its stats, keywords and
+    /// abilities.
+    pub roles: bool,
+    /// Abilities on cards that stay in play may also happen when the card
+    /// attacks, at the start of your turn, once per turn on demand, when
+    /// one of your cards enters play, or when it is destroyed.
+    pub triggers: bool,
+    /// Damage and buffs may aim at all enemies, any card, one of your cards
+    /// or the card itself, not only one enemy card or all your others.
+    pub targets: bool,
+    /// Make repeats less likely: an ability, trigger or keyword the batch
+    /// already used is picked less often.
+    pub spread: bool,
+}
+
+impl Default for VarietyRule {
+    fn default() -> Self {
+        VarietyRule {
+            roles: true,
+            triggers: true,
+            targets: true,
+            spread: true,
+        }
+    }
+}
+
+/// A card's role in the batch.
+pub const ROLES: &[&str] = &[
+    "balanced",
+    "aggressive",
+    "defender",
+    "utility",
+    "value",
+    "finisher",
+];
+
+/// Shares of each role in a batch, in `ROLES` order.
+const ROLE_WEIGHTS: &[f64] = &[2.0, 2.0, 2.0, 1.5, 1.5, 1.0];
 
 /// Everything the generator is asked to make.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -321,6 +373,7 @@ pub struct Recipe {
     pub tags: TagRule,
     pub set_id: Option<String>,
     pub names: NameRule,
+    pub variety: VarietyRule,
 }
 
 impl Default for Recipe {
@@ -349,6 +402,7 @@ impl Default for Recipe {
             tags: TagRule::default(),
             set_id: None,
             names: NameRule::default(),
+            variety: VarietyRule::default(),
         }
     }
 }
@@ -365,6 +419,9 @@ pub struct Slot {
     pub cost: i64,
     pub element_ids: Vec<String>,
     pub needs_ability: bool,
+    /// The card's role (see `ROLES`); empty = none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub role: String,
 }
 
 /// One line of a card's points: what it got and what it cost.
@@ -466,7 +523,14 @@ pub fn reroll(
     let mut names: HashSet<String> = gen.existing_names.clone();
     names.extend(taken.iter().map(|n| n.to_lowercase()));
     let mut warn = Warnings::default();
-    Ok(gen.fill(slot, &mut r, &mut names, 0, &mut warn))
+    Ok(gen.fill(
+        slot,
+        &mut r,
+        &mut names,
+        0,
+        &mut warn,
+        &mut Spread::default(),
+    ))
 }
 
 fn random_seed() -> u64 {
@@ -488,6 +552,129 @@ impl Warnings {
         if self.seen.insert(s.clone()) {
             self.list.push(s);
         }
+    }
+}
+
+/// What the batch has used so far, so repeats can be made less likely.
+#[derive(Default)]
+struct Spread {
+    used: HashMap<String, usize>,
+}
+
+impl Spread {
+    fn add(&mut self, key: String) {
+        *self.used.entry(key).or_insert(0) += 1;
+    }
+    /// A weight factor: 1 for something new, less for each earlier use.
+    fn factor(&self, on: bool, key: &str, strength: f64) -> f64 {
+        if !on {
+            return 1.0;
+        }
+        let n = self.used.get(key).copied().unwrap_or(0) as f64;
+        1.0 / (1.0 + strength * n)
+    }
+}
+
+/// When a generated ability happens and what it aims at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Form {
+    /// `played`, `attacks`, `turnStart`, `activated`, `allyEnters` or
+    /// `destroyed`.
+    trigger: &'static str,
+    /// Damage to cards: `one`, `all` or `any`. Buffs: `allies`, `ally` or
+    /// `self`. Others: `default`.
+    target: &'static str,
+}
+
+impl Form {
+    /// Price factor: abilities that can happen again cost more.
+    fn factor(&self) -> f64 {
+        let t = match self.trigger {
+            "attacks" => 1.25,
+            "turnStart" => 1.6,
+            "activated" => 1.35,
+            "allyEnters" => 1.25,
+            "destroyed" => 0.8,
+            _ => 1.0,
+        };
+        let g = match self.target {
+            "all" => 2.0,
+            "any" => 0.9,
+            "self" => 0.8,
+            _ => 1.0,
+        };
+        t * g
+    }
+}
+
+/// Patterns that may happen on more than "when played".
+const REPEATABLE: &[&str] = &["damage", "heal", "draw", "discard", "gain", "buff"];
+
+/// Name hints that a keyword suits an aggressive card or a defensive one.
+const AGGRESSIVE_WORDS: &[&str] = &[
+    "swift",
+    "haste",
+    "charge",
+    "rush",
+    "trample",
+    "strike",
+    "deathtouch",
+    "fury",
+    "frenzy",
+    "berserk",
+    "pierc",
+    "rally",
+    "lifelink",
+    "flying",
+    "quick",
+    "menace",
+    "rage",
+];
+const DEFENSIVE_WORDS: &[&str] = &[
+    "defender",
+    "taunt",
+    "guard",
+    "shield",
+    "armor",
+    "armour",
+    "ward",
+    "hexproof",
+    "indestructible",
+    "reach",
+    "barrier",
+    "sturdy",
+    "regenerat",
+    "vigilan",
+    "protect",
+    "wall",
+];
+
+fn role_pattern_weight(role: &str, pattern: &str) -> f64 {
+    match (role, pattern) {
+        ("aggressive", "damage") => 2.5,
+        ("aggressive", "buff") => 2.0,
+        ("defender", "heal") => 2.5,
+        ("defender", "gain" | "destroy") => 1.5,
+        ("utility", "draw" | "discard" | "destroy") => 2.0,
+        ("value", "draw" | "gain" | "sacrificeDraw") => 2.0,
+        ("value", "deathDamage") => 2.5,
+        ("finisher", "damage" | "destroy") => 2.0,
+        ("finisher", "buff") => 1.5,
+        _ => 1.0,
+    }
+}
+
+fn role_keyword_weight(role: &str, keyword_name: &str) -> f64 {
+    let n = keyword_name.to_lowercase();
+    let agg = AGGRESSIVE_WORDS.iter().any(|w| n.contains(w));
+    let def = DEFENSIVE_WORDS.iter().any(|w| n.contains(w));
+    match role {
+        "aggressive" if agg => 2.5,
+        "aggressive" if def => 0.5,
+        "defender" if def => 2.5,
+        "defender" if agg => 0.5,
+        "finisher" if agg => 1.8,
+        _ => 1.0,
     }
 }
 
@@ -874,8 +1061,9 @@ impl<'a> Generator<'a> {
         let slots = self.plan(&mut r, &mut warn);
         let mut names = self.existing_names.clone();
         let mut cards = Vec::with_capacity(slots.len());
+        let mut spread = Spread::default();
         for (i, s) in slots.iter().enumerate() {
-            cards.push(self.fill(s, &mut r, &mut names, i, &mut warn));
+            cards.push(self.fill(s, &mut r, &mut names, i, &mut warn, &mut spread));
         }
         self.check_unmet(&cards, &mut warn);
         let summary = summarize(&cards);
@@ -957,6 +1145,7 @@ impl<'a> Generator<'a> {
             };
             rng::shuffle(r, &mut costs);
             let elements = self.plan_elements(&w.id, n, r, warn);
+            let roles = self.plan_roles(&w.id, &costs, r);
             for i in 0..n {
                 slots.push(Slot {
                     card_type_id: w.id.clone(),
@@ -964,6 +1153,7 @@ impl<'a> Generator<'a> {
                     cost: costs[i],
                     element_ids: elements[i].clone(),
                     needs_ability: false,
+                    role: roles[i].clone(),
                 });
             }
         }
@@ -1005,6 +1195,40 @@ impl<'a> Generator<'a> {
             .collect();
         slots.sort_by_key(|s| pos.get(s.card_type_id.as_str()).copied().unwrap_or(0));
         slots
+    }
+
+    /// Roles for the cards of one type, by `ROLE_WEIGHTS` as exact counts.
+    /// Finishers go to the most expensive cards. Types with no stats to
+    /// shape get no role.
+    fn plan_roles(&self, type_id: &str, costs: &[i64], r: &mut u64) -> Vec<String> {
+        let n = costs.len();
+        let ty = self.ty(type_id);
+        let has_stats = self
+            .stats_for(ty)
+            .iter()
+            .any(|(s, _)| s.role == StatRole::Strength);
+        if !self.recipe.variety.roles || !has_stats {
+            return vec![String::new(); n];
+        }
+        let counts = split(n, ROLE_WEIGHTS);
+        let finishers = counts[ROLES.len() - 1];
+        let mut rest: Vec<String> = vec![];
+        for (k, c) in counts.iter().enumerate().take(ROLES.len() - 1) {
+            rest.extend(std::iter::repeat_n(ROLES[k].to_string(), *c));
+        }
+        rng::shuffle(r, &mut rest);
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(costs[i]));
+        let mut out = vec![String::new(); n];
+        let mut rest = rest.into_iter();
+        for (k, i) in order.into_iter().enumerate() {
+            out[i] = if k < finishers {
+                "finisher".to_string()
+            } else {
+                rest.next().unwrap_or_default()
+            };
+        }
+        out
     }
 
     fn plan_elements(
@@ -1112,8 +1336,15 @@ impl<'a> Generator<'a> {
         names: &mut HashSet<String>,
         index: usize,
         warn: &mut Warnings,
+        spread: &mut Spread,
     ) -> GeneratedCard {
         let ty = self.ty(&slot.card_type_id);
+        let role = if self.recipe.variety.roles {
+            slot.role.as_str()
+        } else {
+            ""
+        };
+        let spread_on = self.recipe.variety.spread;
         let rate = self.rates.get(&slot.card_type_id).copied().unwrap_or(Rate {
             base: 1.0,
             per_cost: 2.0,
@@ -1169,7 +1400,14 @@ impl<'a> Generator<'a> {
             if strength.is_empty() {
                 lo = lo.max(1); // nothing else to spend points on
             }
-            let want = between(r, Range::new(lo, hi.max(lo))).max(0) as usize;
+            let want = match role {
+                // Cards built around what they do take at least one.
+                "utility" | "value" => between(r, Range::new(lo.max(hi.min(1)), hi.max(lo))),
+                // Cards built around their stats take as few as allowed.
+                "aggressive" | "defender" => lo,
+                _ => between(r, Range::new(lo, hi.max(lo))),
+            }
+            .max(0) as usize;
             let statless = strength.is_empty();
             let mut used: HashSet<usize> = HashSet::new();
             let mut tries = 0;
@@ -1193,17 +1431,24 @@ impl<'a> Generator<'a> {
                             && self.pattern_ready(a).is_ok()
                     })
                     .collect();
-                let Some(k) =
-                    pick_weighted(r, &pool.iter().map(|p| p.1.weight).collect::<Vec<_>>())
-                else {
+                let weights: Vec<f64> = pool
+                    .iter()
+                    .map(|(_, a)| {
+                        a.weight
+                            * role_pattern_weight(role, &a.pattern)
+                            * spread.factor(spread_on, &format!("p:{}", a.pattern), 0.5)
+                    })
+                    .collect();
+                let Some(k) = pick_weighted(r, &weights) else {
                     break;
                 };
                 let (i, rule) = pool[k];
                 used.insert(i);
+                let form = self.pick_form(rule, slot, role, statless, r, spread);
                 // The biggest amount the points allow, within the range.
                 let room = (left - floor).max(0.0);
                 let (amin, amax) = rule.amount.ordered();
-                let price = |a: i64| self.ability_price(rule, a);
+                let price = |a: i64| self.ability_price(rule, a) * form.factor();
                 let mut amount = if statless {
                     amax.max(1)
                 } else {
@@ -1216,8 +1461,11 @@ impl<'a> Generator<'a> {
                 if p > room && !(strength.is_empty() && abilities.is_empty()) {
                     continue;
                 }
-                match self.build_ability(rule, amount, slot, r) {
+                match self.build_ability(rule, amount, slot, r, form) {
                     Ok((ab, text)) => {
+                        spread.add(format!("p:{}", rule.pattern));
+                        spread.add(format!("t:{}", form.trigger));
+                        spread.add(format!("pt:{}:{}", rule.pattern, form.trigger));
                         left -= p;
                         lines.push(PointLine {
                             label: text.clone(),
@@ -1258,9 +1506,18 @@ impl<'a> Generator<'a> {
                             && (kw_field.is_some() || k.card_type_ids.contains(&slot.card_type_id))
                     })
                     .collect();
-                let Some(k) =
-                    pick_weighted(r, &pool.iter().map(|p| p.1.weight).collect::<Vec<_>>())
-                else {
+                let weights: Vec<f64> = pool
+                    .iter()
+                    .map(|(_, k)| {
+                        k.weight
+                            * role_keyword_weight(
+                                role,
+                                &self.name(SetupKind::Keyword, &k.keyword_id),
+                            )
+                            * spread.factor(spread_on, &format!("k:{}", k.keyword_id), 0.35)
+                    })
+                    .collect();
+                let Some(k) = pick_weighted(r, &weights) else {
                     break;
                 };
                 let (i, rule) = pool[k];
@@ -1279,6 +1536,7 @@ impl<'a> Generator<'a> {
                     continue;
                 }
                 left -= p;
+                spread.add(format!("k:{}", rule.keyword_id));
                 let kname = self.name(SetupKind::Keyword, &rule.keyword_id);
                 let shown = match value {
                     Some(v) => format!("{kname} {v}"),
@@ -1323,14 +1581,41 @@ impl<'a> Generator<'a> {
                 }
             }
         }
+        let t = &self.recipe.ability_targets;
+        let first_strength = strength.first().map(|(s, _)| s.field.clone());
+        let last_strength = strength.last().map(|(s, _)| s.field.clone());
+        let offense = t
+            .buff_field
+            .clone()
+            .filter(|f| strength.iter().any(|(s, _)| &s.field == f))
+            .or(first_strength);
+        let defense = t
+            .damage_field
+            .clone()
+            .filter(|f| strength.iter().any(|(s, _)| &s.field == f) && Some(f) != offense.as_ref())
+            .or(last_strength.filter(|f| Some(f) != offense.as_ref()));
+        let role_lean = |field: &str| -> f64 {
+            let off = offense.as_deref() == Some(field);
+            let def = defense.as_deref() == Some(field);
+            match role {
+                "aggressive" if off => 4.0,
+                "aggressive" if def => 0.5,
+                "defender" if def => 4.0,
+                "defender" if off => 0.4,
+                "finisher" if off => 2.0,
+                _ => 1.0,
+            }
+        };
         let lean = |field: &str| -> f64 {
-            1.0 + self
-                .recipe
-                .stat_leans
-                .iter()
-                .filter(|l| l.field == field && slot.element_ids.contains(&l.element_id))
-                .map(|l| l.weight.clamp(0.0, 3.0))
-                .sum::<f64>()
+            role_lean(field)
+                * (1.0
+                    + self
+                        .recipe
+                        .stat_leans
+                        .iter()
+                        .filter(|l| l.field == field && slot.element_ids.contains(&l.element_id))
+                        .map(|l| l.weight.clamp(0.0, 3.0))
+                        .sum::<f64>())
         };
         loop {
             let open: Vec<usize> = stat_values
@@ -1349,7 +1634,18 @@ impl<'a> Generator<'a> {
             if open.is_empty() {
                 break;
             }
-            let w: Vec<f64> = open.iter().map(|&i| lean(&stat_values[i].0)).collect();
+            let w: Vec<f64> = open
+                .iter()
+                .map(|&i| {
+                    let base = lean(&stat_values[i].0);
+                    if role == "balanced" {
+                        // Even stats: the lowest one is the likeliest.
+                        base / (1.0 + stat_values[i].2.max(0) as f64)
+                    } else {
+                        base
+                    }
+                })
+                .collect();
             let i = open[pick_weighted(r, &w).unwrap_or(0)];
             stat_values[i].2 += 1;
             left -= stat_values[i].3;
@@ -1598,7 +1894,38 @@ impl<'a> Generator<'a> {
                     .trim()
                     .to_string()
             };
-            format!("{a} {b}").trim().to_string()
+            let plain = format!("{a} {b}").trim().to_string();
+            if self.recipe.names.patterns {
+                let mut ends = list(&self.recipe.names.epithets, &first_el);
+                for e in slot.element_ids.iter().skip(1) {
+                    ends.extend(list(&self.recipe.names.epithets, e));
+                }
+                let rarest = self.recipe.rarities.len() >= 3
+                    && slot.rarity_id.is_some()
+                    && slot.rarity_id.as_ref() == self.recipe.rarities.last().map(|w| &w.id);
+                let end = if ends.is_empty() {
+                    String::new()
+                } else {
+                    ends[rng::below(r, ends.len() as u64) as usize]
+                        .trim()
+                        .to_string()
+                };
+                let of = end.to_lowercase().starts_with("of ");
+                let shapes = [
+                    5.0,
+                    if of { 2.0 } else { 0.0 },
+                    if !end.is_empty() && !of { 1.5 } else { 0.0 },
+                    if rarest && !a.is_empty() { 2.0 } else { 0.0 },
+                ];
+                match pick_weighted(r, &shapes) {
+                    Some(1) => format!("{b} {end}"),
+                    Some(2) => format!("{plain}, {end}"),
+                    Some(3) => format!("The {plain}"),
+                    _ => plain,
+                }
+            } else {
+                plain
+            }
         };
         let base: String = base.chars().take(52).collect();
         let base = base.trim().to_string();
@@ -1698,6 +2025,107 @@ impl<'a> Generator<'a> {
         }
     }
 
+    /// When an ability happens and what it aims at: "when played" and the
+    /// rule's own target unless the recipe's variety allows more.
+    fn pick_form(
+        &self,
+        a: &AbilityRule,
+        slot: &Slot,
+        role: &str,
+        statless: bool,
+        r: &mut u64,
+        spread: &Spread,
+    ) -> Form {
+        let v = &self.recipe.variety;
+        let on = v.spread;
+        let t = &self.recipe.ability_targets;
+        let has_type = t
+            .card_type_id
+            .as_ref()
+            .is_some_and(|id| self.state.card_type(id).is_some());
+        let mut trigger = "played";
+        if v.triggers && !statless && REPEATABLE.contains(&a.pattern.as_str()) {
+            let ty = self.ty(&slot.card_type_id);
+            let can_attack = ty.abilities.iter().any(|x| x.combat.is_some());
+            let bias = |name: &str| -> f64 {
+                match (role, name) {
+                    ("aggressive", "attacks") => 3.0,
+                    ("defender", "turnStart" | "destroyed") => 2.0,
+                    ("utility", "activated") => 3.0,
+                    ("value", "allyEnters") => 2.5,
+                    ("value", "played") => 1.5,
+                    ("finisher", "played") => 2.0,
+                    ("finisher", "attacks") => 1.5,
+                    _ => 1.0,
+                }
+            };
+            let options: Vec<(&'static str, f64)> = [
+                ("played", 4.0),
+                ("attacks", if can_attack { 2.0 } else { 0.0 }),
+                ("turnStart", 1.5),
+                ("activated", 1.5),
+                (
+                    "allyEnters",
+                    if has_type && self.play_zone.is_some() {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                ),
+                ("destroyed", 1.0),
+            ]
+            .into_iter()
+            .map(|(name, w)| {
+                let w = w
+                    * bias(name)
+                    * spread.factor(on, &format!("t:{name}"), 0.3)
+                    * spread.factor(on, &format!("pt:{}:{name}", a.pattern), 0.7);
+                (name, w)
+            })
+            .collect();
+            if let Some(k) = pick_weighted(r, &options.iter().map(|o| o.1).collect::<Vec<_>>()) {
+                trigger = options[k].0;
+            }
+        }
+        let mut target = "default";
+        if v.targets {
+            let options: Vec<(&'static str, f64)> = match a.pattern.as_str() {
+                "damage" if a.target != "player" => vec![
+                    ("one", 4.0),
+                    ("all", if role == "finisher" { 2.4 } else { 1.2 }),
+                    ("any", 1.0),
+                ],
+                "buff" => vec![
+                    ("allies", 3.0),
+                    ("ally", if has_type { 2.0 } else { 0.0 }),
+                    (
+                        "self",
+                        if statless || trigger == "destroyed" {
+                            0.0
+                        } else {
+                            1.5
+                        },
+                    ),
+                ],
+                _ => vec![],
+            };
+            if let Some(k) = pick_weighted(r, &options.iter().map(|o| o.1).collect::<Vec<_>>()) {
+                target = options[k].0;
+            }
+        } else if a.pattern == "damage" && a.target != "player" {
+            target = "one";
+        } else if a.pattern == "buff" {
+            target = "allies";
+        }
+        if target == "default" && a.pattern == "damage" && a.target != "player" {
+            target = "one";
+        }
+        if target == "default" && a.pattern == "buff" {
+            target = "allies";
+        }
+        Form { trigger, target }
+    }
+
     /// Build an ability and its card text.
     fn build_ability(
         &self,
@@ -1705,6 +2133,7 @@ impl<'a> Generator<'a> {
         n: i64,
         slot: &Slot,
         r: &mut u64,
+        form: Form,
     ) -> Result<(Value, String), String> {
         self.pattern_ready(a)?;
         let t = &self.recipe.ability_targets;
@@ -1718,7 +2147,20 @@ impl<'a> Generator<'a> {
         };
         let player_res = t.player_resource_id.clone().unwrap_or_default();
         let res_name = |id: &str| self.name(SetupKind::Resource, id);
-        let played = json!({"event": "played", "source": {"who": "this"}});
+        let played = match form.trigger {
+            "attacks" => json!({"event": "attacks", "source": {"who": "this"}}),
+            "turnStart" => json!({"event": "turnStarts", "whose": "self"}),
+            "activated" => json!({"event": "activated", "oncePerTurn": true}),
+            "allyEnters" => {
+                let mut src = json!({"who": "mine"});
+                if !ty_id.is_empty() {
+                    src["cardTypeId"] = json!(ty_id);
+                }
+                json!({"event": "entersZone", "zone": zone, "source": src})
+            }
+            "destroyed" => json!({"event": "destroyed", "source": {"who": "this"}}),
+            _ => json!({"event": "played", "source": {"who": "this"}}),
+        };
         let enemy = |key: &str, prompt: &str| {
             json!({"key": key, "kind": "card",
                    "filter": {"zone": zone, "owner": "opponent", "cardTypeId": ty_id},
@@ -1737,16 +2179,20 @@ impl<'a> Generator<'a> {
                    "params": {"amount": amount, "resource": player_res}})
         };
         let is_spell = self.stats_for(self.ty(&slot.card_type_id)).is_empty();
-        let when = |s: &str| {
-            if is_spell {
+        let when = |s: &str| match form.trigger {
+            "attacks" => format!("Whenever this attacks, {s}"),
+            "turnStart" => format!("At the start of your turn, {s}"),
+            "activated" => format!("Once per turn: {s}"),
+            "allyEnters" => format!("Whenever a {ty_name} enters play under your control, {s}"),
+            "destroyed" => format!("When this is destroyed, {s}"),
+            _ if is_spell => {
                 // One-time cards: their text is what they do.
                 let mut c = s.chars();
                 c.next()
                     .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
                     .unwrap_or_default()
-            } else {
-                format!("When played, {s}")
             }
+            _ => format!("When played, {s}"),
         };
         let (mut ab, text) = match a.pattern.as_str() {
             "damage" if a.target == "player" => (
@@ -1755,12 +2201,36 @@ impl<'a> Generator<'a> {
             ),
             "damage" => {
                 let field = t.damage_field.clone().unwrap_or_default();
+                let (target, words) = match form.target {
+                    "all" => {
+                        let mut f = json!({"zone": zone, "owner": "opponent"});
+                        if !ty_id.is_empty() {
+                            f["cardTypeId"] = json!(ty_id);
+                        }
+                        (
+                            json!({"key": "victim", "kind": "card", "filter": f,
+                                   "count": {"min": 0, "max": 20}, "chooser": "all"}),
+                            format!("deal {n} damage to each enemy {ty_name}."),
+                        )
+                    }
+                    "any" => {
+                        let mut tg = enemy("victim", &format!("Choose a {ty_name}"));
+                        if let Some(f) = tg["filter"].as_object_mut() {
+                            f.remove("owner");
+                        }
+                        (tg, format!("deal {n} damage to any {ty_name}."))
+                    }
+                    _ => (
+                        enemy("victim", &format!("Choose an enemy {ty_name}")),
+                        format!("deal {n} damage to an enemy {ty_name}."),
+                    ),
+                };
                 (
                     json!({"trigger": played,
-                           "targets": [enemy("victim", &format!("Choose an enemy {ty_name}"))],
+                           "targets": [target],
                            "steps": [{"do": "effect", "effect": "cardforge.damage", "target": "victim",
                                       "params": {"amount": n, "field": field}}]}),
-                    when(&format!("deal {n} damage to an enemy {ty_name}.")),
+                    when(&words),
                 )
             }
             "heal" => (
@@ -1791,14 +2261,32 @@ impl<'a> Generator<'a> {
                 if !ty_id.is_empty() {
                     filter["cardTypeId"] = json!(ty_id);
                 }
-                (
-                    json!({"trigger": played,
-                           "targets": [{"key": "allies", "kind": "card", "filter": filter,
-                                        "count": {"min": 0, "max": 20}, "chooser": "all"}],
-                           "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "allies",
-                                      "params": {"field": field, "amount": n, "duration": {"type": "endOfTurn"}}}]}),
-                    when(&format!("your other {ty_name}s get +{n} {label} this turn.")),
-                )
+                match form.target {
+                    "self" => (
+                        json!({"trigger": played,
+                               "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "this",
+                                          "params": {"field": field, "amount": n, "duration": {"type": "permanent"}}}]}),
+                        when(&format!("this gets +{n} {label}.")),
+                    ),
+                    "ally" => (
+                        json!({"trigger": played,
+                               "targets": [mine("ally", &format!("Choose a {ty_name} of yours"), !is_spell)],
+                               "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "ally",
+                                          "params": {"field": field, "amount": n, "duration": {"type": "permanent"}}}]}),
+                        when(&format!(
+                            "{} of yours gets +{n} {label}.",
+                            if is_spell { format!("a {ty_name}") } else { format!("another {ty_name}") }
+                        )),
+                    ),
+                    _ => (
+                        json!({"trigger": played,
+                               "targets": [{"key": "allies", "kind": "card", "filter": filter,
+                                            "count": {"min": 0, "max": 20}, "chooser": "all"}],
+                               "steps": [{"do": "effect", "effect": "cardforge.modify-value", "target": "allies",
+                                          "params": {"field": field, "amount": n, "duration": {"type": "endOfTurn"}}}]}),
+                        when(&format!("your other {ty_name}s get +{n} {label} this turn.")),
+                    ),
+                }
             }
             "gain" => {
                 let res = t.gain_resource_id.clone().unwrap_or_default();
@@ -2329,25 +2817,87 @@ pub fn undo_batch(project: &Project, batch_id: &str, include_edited: bool) -> Co
 fn starter_first(element: &str) -> &'static [&'static str] {
     match element.to_lowercase().as_str() {
         "fire" => &[
-            "Ember", "Cinder", "Blaze", "Ash", "Flame", "Scorch", "Pyre", "Kindled",
+            "Ember", "Cinder", "Blaze", "Ash", "Flame", "Scorch", "Pyre", "Kindled", "Molten",
+            "Smolder", "Searing", "Forge",
         ],
         "water" => &[
-            "Tide", "Brine", "Coral", "Mist", "Ripple", "Deep", "Frost", "Rain",
+            "Tide", "Brine", "Coral", "Mist", "Ripple", "Deep", "Frost", "Rain", "Pearl", "Surf",
+            "Kelp", "Glacial",
         ],
         "earth" => &[
-            "Stone", "Moss", "Granite", "Root", "Iron", "Clay", "Boulder", "Thorn",
+            "Stone", "Moss", "Granite", "Root", "Iron", "Clay", "Boulder", "Thorn", "Quartz",
+            "Bramble", "Loam", "Basalt",
         ],
         "air" => &[
-            "Gale", "Sky", "Zephyr", "Storm", "Cloud", "Feather", "Gust", "Wind",
+            "Gale", "Sky", "Zephyr", "Storm", "Cloud", "Feather", "Gust", "Wind", "Thunder",
+            "Squall", "Soaring", "Breeze",
         ],
         "shadow" => &[
-            "Grave", "Dusk", "Hollow", "Gloom", "Bone", "Veil", "Night", "Wraith",
+            "Grave", "Dusk", "Hollow", "Gloom", "Bone", "Veil", "Night", "Wraith", "Crypt",
+            "Raven", "Ashen", "Umbral",
         ],
         "light" => &[
-            "Dawn", "Radiant", "Sun", "Gilded", "Halo", "Bright", "Holy", "Glimmer",
+            "Dawn", "Radiant", "Sun", "Gilded", "Halo", "Bright", "Holy", "Glimmer", "Solar",
+            "Lumen", "Blessed", "Shining",
         ],
         "arcane" => &[
-            "Rune", "Astral", "Mystic", "Ley", "Prism", "Hex", "Sigil", "Aether",
+            "Rune", "Astral", "Mystic", "Ley", "Prism", "Hex", "Sigil", "Aether", "Arcane",
+            "Glyph", "Void", "Riddle",
+        ],
+        _ => &[],
+    }
+}
+
+fn starter_epithets(element: &str) -> &'static [&'static str] {
+    match element.to_lowercase().as_str() {
+        "fire" => &[
+            "of Cinders",
+            "of the Pyre",
+            "the Unquenched",
+            "of the Burning Road",
+            "the Kindler",
+        ],
+        "water" => &[
+            "of the Deep",
+            "of Tides",
+            "the Drowned",
+            "of the Still Lake",
+            "the Tidecaller",
+        ],
+        "earth" => &[
+            "of the Mountain",
+            "of Roots",
+            "the Unmoved",
+            "of the Old Stone",
+            "the Rooted",
+        ],
+        "air" => &[
+            "of the High Winds",
+            "of Storms",
+            "the Untethered",
+            "of the Open Sky",
+            "the Swift",
+        ],
+        "shadow" => &[
+            "of the Grave",
+            "of Dusk",
+            "the Forgotten",
+            "of the Hollow Hour",
+            "the Hungering",
+        ],
+        "light" => &[
+            "of Dawn",
+            "of the Bright Hall",
+            "the Radiant",
+            "of the First Sun",
+            "the Faithful",
+        ],
+        "arcane" => &[
+            "of Runes",
+            "of the Ley",
+            "the Unbound",
+            "of the Sealed Book",
+            "the Learned",
         ],
         _ => &[],
     }
@@ -2357,13 +2907,32 @@ fn starter_last(card_type: &str) -> &'static [&'static str] {
     match card_type.to_lowercase().as_str() {
         "unit" | "creature" | "monster" => &[
             "Hound", "Warden", "Imp", "Knight", "Drake", "Golem", "Stalker", "Sentinel", "Scout",
-            "Brute", "Seer", "Wisp",
+            "Brute", "Seer", "Wisp", "Hermit", "Raider", "Shaman", "Colossus", "Familiar",
+            "Duelist", "Behemoth", "Acolyte", "Wyrm", "Ranger", "Tinkerer", "Champion",
         ],
         "spell" | "instant" | "sorcery" => &[
-            "Bolt", "Surge", "Ward", "Blessing", "Rite", "Storm", "Pact", "Burst", "Call", "Touch",
+            "Bolt",
+            "Surge",
+            "Ward",
+            "Blessing",
+            "Rite",
+            "Storm",
+            "Pact",
+            "Burst",
+            "Call",
+            "Touch",
+            "Ritual",
+            "Whisper",
+            "Edict",
+            "Gambit",
+            "Revelation",
+            "Ruin",
+            "Lesson",
+            "Omen",
         ],
         "artifact" | "equipment" | "item" => &[
-            "Blade", "Amulet", "Lantern", "Idol", "Shield", "Crown", "Totem", "Relic",
+            "Blade", "Amulet", "Lantern", "Idol", "Shield", "Crown", "Totem", "Relic", "Compass",
+            "Gauntlet", "Chalice", "Banner",
         ],
         "land" => &[
             "Crag", "Grotto", "Hollow", "Peak", "Meadow", "Ruins", "Vale", "Shore",
@@ -2536,10 +3105,46 @@ pub fn default_recipe(db: &Database) -> CoreResult<Recipe> {
     }
     r.names.first.push(WordList {
         key: String::new(),
-        words: ["Wild", "Ancient", "Lost", "Silent", "Brave", "Grim"]
-            .iter()
-            .map(|w| w.to_string())
-            .collect(),
+        words: [
+            "Wild",
+            "Ancient",
+            "Lost",
+            "Silent",
+            "Brave",
+            "Grim",
+            "Hidden",
+            "Elder",
+            "Restless",
+            "Wandering",
+            "Iron",
+            "Hollow",
+        ]
+        .iter()
+        .map(|w| w.to_string())
+        .collect(),
+    });
+    for (i, _) in &state.elements {
+        let words = starter_epithets(&i.name);
+        if !words.is_empty() {
+            r.names.epithets.push(WordList {
+                key: i.id.clone(),
+                words: words.iter().map(|w| w.to_string()).collect(),
+            });
+        }
+    }
+    r.names.epithets.push(WordList {
+        key: String::new(),
+        words: [
+            "the Unbroken",
+            "the Wanderer",
+            "of the Old Ways",
+            "of Many Roads",
+            "the Patient",
+            "of the Last Watch",
+        ]
+        .iter()
+        .map(|w| w.to_string())
+        .collect(),
     });
     for (i, _) in &state.card_types {
         let words = starter_last(&i.name);
