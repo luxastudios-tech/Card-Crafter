@@ -5,6 +5,8 @@
 //! the project's own rules (`GameRules.deck`, card type copy limits and the
 //! creator's custom deck rules); nothing here assumes one game.
 
+pub mod versions;
+
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{atomic_write, now_iso};
@@ -271,6 +273,7 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
         secondary,
     })
     .unwrap_or_default();
+    let before = existing.clone();
     let now = now_iso();
     let id = match existing {
         // Editing a demo deck makes it the user's own.
@@ -308,7 +311,9 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
         &format!("decks:{id}"),
         &serde_json::json!({ "name": name }),
     )?;
-    get_tx(tx, &id)?.ok_or_else(|| CoreError::NotFound(id))
+    let saved = get_tx(tx, &id)?.ok_or_else(|| CoreError::NotFound(id))?;
+    versions::record(tx, before.as_ref(), &saved)?;
+    Ok(saved)
 }
 
 /// Create or update a deck. Decks may be saved while they break the game's

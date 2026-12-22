@@ -10,6 +10,14 @@ import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } fro
 import { formatFieldValue } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { DeckStatsPanel } from "./DeckStats";
+import { DeckPictureDialog } from "../decks/DeckPictureDialog";
+import { DeckTextDialog } from "../decks/DeckTextDialog";
+import { DeckVersionsDialog } from "../decks/DeckVersionsDialog";
+import { SampleHands } from "../decks/SampleHands";
+import { NO_COLLECTION_FILTERS, anyFilter, passes, type CollectionFilters } from "../decks/filters";
+import { tagsInUse } from "../setup/tags";
+import { SaveImagesDialog } from "../studio/SaveImagesDialog";
+import { termFor } from "../table/terms";
 
 interface Draft {
   id: string | null;
@@ -23,6 +31,28 @@ interface Draft {
 const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary" };
 const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary" });
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The different cards of a deck, its leader first, for saving as images. */
+function deckImageScope(d: Draft, cards: Map<string, Card>) {
+  const ids = [...new Set([...(d.leaderId ? [d.leaderId] : []), ...d.cards.map((e) => e.cardId)])];
+  const list = ids.map((id) => cards.get(id)).filter((c): c is Card => !!c);
+  return { id: "deck", label: "Every card of this deck, once", count: list.length, cards: list };
+}
+
+/** One of the collection's filters; left out when the game has nothing to pick. */
+function FilterSelect({ label, all, value, items, onChange }: { label: string; all: string; value: string; items: { id: string; name: string }[]; onChange: (v: string) => void }) {
+  if (items.length === 0 && !value) return null;
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{all}</option>
+      {items.map((i) => (
+        <option key={i.id} value={i.id}>
+          {i.name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** The secondary deck built together with the open main deck. */
 interface PairDraft {
@@ -108,13 +138,14 @@ export function DeckBuilder() {
   const [savedPair, setSavedPair] = useState<PairDraft | null>(null);
   const [pairReport, setPairReport] = useState<DeckReport | null>(null);
   // Kept for the project between visits, so the search does not need typing again.
-  const [filters, setFilters, clearFilters] = useStoredFilters(project ? `deck-filters:${project.summary.id}` : null, { search: "", typeId: "", elementId: "", fitsLeader: false });
+  const [filters, setFilters, clearFilters] = useStoredFilters<CollectionFilters>(project ? `deck-filters:${project.summary.id}` : null, NO_COLLECTION_FILTERS);
   const { search, typeId, elementId, fitsLeader } = filters;
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [tool, setTool] = useState<"hands" | "text" | "versions" | "picture" | "images" | null>(null);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -200,6 +231,7 @@ export function DeckBuilder() {
 
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const tags = useMemo(() => (snap ? tagsInUse(cards, snap).filter((t) => t.cards > 0) : []), [cards, snap]);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -358,7 +390,8 @@ export function DeckBuilder() {
       (!words || c.name.toLowerCase().includes(words)) &&
       (!typeId || c.cardTypeId === typeId) &&
       (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)) &&
-      (!fitsLeader || !canFilterLeader || fits(c)),
+      (!fitsLeader || !canFilterLeader || fits(c)) &&
+      passes(c, typeOf.get(c.cardTypeId), filters, snap),
   );
   const leaderCard = draft?.leaderId ? cardById.get(draft.leaderId) : undefined;
   const leaderProblems = (report?.problems ?? []).filter((p) => p.kind === "leader");
@@ -456,7 +489,19 @@ export function DeckBuilder() {
                     Only cards that fit the {leaderLabel}
                   </label>
                 )}
-                {(search || typeId || elementId || fitsLeader) && (
+                <FilterSelect label="Keyword filter" all="Any keyword" value={filters.keywordId} items={snap.keywords} onChange={(keywordId) => setFilters({ keywordId })} />
+                <FilterSelect label="Rarity filter" all="Any rarity" value={filters.rarityId} items={snap.rarities} onChange={(rarityId) => setFilters({ rarityId })} />
+                <FilterSelect label="Set filter" all={`Any ${termFor(snap.rules.terms, "cardSet").toLowerCase()}`} value={filters.setId} items={snap.cardSets ?? []} onChange={(setId) => setFilters({ setId })} />
+                <FilterSelect label="Tag filter" all="Any tag" value={filters.tag} items={tags.map((t) => ({ id: t.name, name: t.name }))} onChange={(tag) => setFilters({ tag })} />
+                {snap.cardTypes.some((t) => t.data.fields.some((f) => f.kind === "cost" || f.kind === "elementCost")) && (
+                  <span className="cost-range">
+                    Cost
+                    <input type="number" min={0} aria-label="Lowest cost" placeholder="any" value={filters.minCost} onChange={(e) => setFilters({ minCost: e.target.value })} />
+                    to
+                    <input type="number" min={0} aria-label="Highest cost" placeholder="any" value={filters.maxCost} onChange={(e) => setFilters({ maxCost: e.target.value })} />
+                  </span>
+                )}
+                {anyFilter(filters) && (
                   <button type="button" className="link small" onClick={clearFilters} title="Filters are kept for this project until cleared">
                     Clear filters
                   </button>
@@ -549,6 +594,25 @@ export function DeckBuilder() {
                   Print sheets
                 </button>
                 {dirty && <span className="muted small">Unsaved changes</span>}
+              </div>
+              <div className="row wrap" role="group" aria-label="Deck tools">
+                <button type="button" onClick={() => setTool("hands")} disabled={draft.cards.length === 0} title="Deal opening hands from this deck and see the odds by turn">
+                  Sample hands
+                </button>
+                <button type="button" onClick={() => setTool("text")} title="Copy the deck as a plain list, or paste one">
+                  Deck as text
+                </button>
+                {draft.id && (
+                  <button type="button" onClick={() => setTool("versions")} title="Earlier saves of this deck, to compare and put back">
+                    Versions
+                  </button>
+                )}
+                <button type="button" onClick={() => setTool("picture")} disabled={draft.cards.length === 0} title="One picture with every card, its copies and the cost curve">
+                  Deck picture
+                </button>
+                <button type="button" onClick={() => setTool("images")} disabled={draft.cards.length === 0 && !draft.leaderId} title="Each card of the deck as its own PNG picture">
+                  Card images
+                </button>
               </div>
 
               {leaderRule && (
@@ -699,6 +763,57 @@ export function DeckBuilder() {
           danger
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+      {tool === "hands" && draft && <SampleHands entries={draft.cards} leader={leaderRule ? leaderCard : undefined} cards={cardById} snap={snap} onClose={() => setTool(null)} />}
+      {tool === "text" && draft && (
+        <DeckTextDialog
+          deck={draft}
+          cards={cards}
+          snap={snap}
+          leaderLabel={leaderRule ? leaderLabel : null}
+          onClose={() => setTool(null)}
+          onUse={(list, leaderId, message) => {
+            setTool(null);
+            setDraft({ ...draft, cards: list, leaderId });
+            setNotice(message);
+          }}
+        />
+      )}
+      {tool === "versions" && draft?.id && (
+        <DeckVersionsDialog
+          deck={{ id: draft.id, cards: draft.cards, leaderId: draft.leaderId }}
+          cards={cardById}
+          dirty={dirty}
+          readOnly={project.readOnly}
+          onClose={() => setTool(null)}
+          onRestored={(d, message) => {
+            setTool(null);
+            setSaved(toDraft(d));
+            setDraft(toDraft(d));
+            setNotice(message);
+            void refreshDecks();
+          }}
+        />
+      )}
+      {tool === "picture" && draft && (
+        <DeckPictureDialog
+          name={draft.name}
+          entries={draft.cards}
+          leaderId={leaderRule ? draft.leaderId : null}
+          leaderLabel={leaderLabel}
+          cards={cardById}
+          snap={snap}
+          onClose={() => setTool(null)}
+          onDone={(m) => (setTool(null), setNotice(m))}
+        />
+      )}
+      {tool === "images" && draft && (
+        <SaveImagesDialog
+          snap={snap}
+          scopes={[deckImageScope(draft, cardById)]}
+          onClose={() => setTool(null)}
+          onDone={(m) => (setTool(null), setNotice(m))}
         />
       )}
       {printing && draft && (

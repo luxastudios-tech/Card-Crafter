@@ -118,6 +118,7 @@ const CHANGES_CARDS = new Set([
   "delete_cards_forever",
   "empty_card_trash",
   "import_cards",
+  "find_replace_cards",
   "apply_template_version",
   "create_project",
   "create_project_from_addon",
@@ -146,7 +147,8 @@ export function cardsChanged(): void {
   for (const fn of [...cardListeners]) fn();
 }
 
-const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+/** Calls a command of the Rust side. Features keep their own calls in their folder and use this. */
+export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
   return result;

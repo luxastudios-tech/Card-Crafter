@@ -51,6 +51,10 @@ The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **
 
 **Getting started guide.** The first time you open Homebrew, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
 
+**Quick open.** Press **Ctrl+K** anywhere (or click **Quick open** at the top of the sidebar) and type a few letters of a name to go straight to a card, deck, template, screen or anything in Game setup. Words can also say what it is ("fire deck"), and first letters work ("es" finds Ember Scout). The arrow keys choose, **Enter** opens and **Esc** closes.
+
+**Help.** Press **F1** (or click **Help** at the bottom of the sidebar) to read this guide beside your work. It opens at the part about the screen you are on, follows you as you move, and has a search. It works without internet.
+
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
 ---
@@ -432,6 +436,13 @@ In the editor you can also:
 - **Duplicate** the card;
 - use the **Effects** tab to choose this card's animations.
 
+### Your own notes, and where a card is used
+
+At the bottom of a saved card's **Overview** tab:
+
+- **Where this card is used** lists every deck, card pack, ability, keyword and setting that holds or names the card, with links.
+- **Private notes** holds your notes and a to-do list for the card. They save by themselves, only you see them, and they are never part of a published game, an addon or a card file. In the library, cards with a note are marked, and the **Notes** filter finds them.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:
@@ -452,8 +463,11 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 
 - **List** and **grid** views. The grid shows every card drawn with its template.
 - **Search** covers names and all text on the card.
-- **Filters** by type, element, rarity, keyword and one field (for example "attack at least 3"), and **sort** by any field.
+- **Filters** by type, element, rarity, set, keyword and private notes, and **sort** by any field. **Add a field filter** as often as you need ("attack at least 3" and "text is empty"); a card has to pass all of them.
+- **Saved searches** keeps the filters and sort order you set under a name, in the project, so you can come back to them in one click.
 - Tick cards to **duplicate**, **bulk edit** (set, clear, add to or remove from one field on many cards), **export** or **move to trash** them together.
+- **Find and replace…** changes a word in card names and text on many cards at once. **Show matches** lists every change first; untick the ones you don't want, then **Replace**. With cards ticked, it can look at only those.
+- **Save images…** saves the ticked cards, the cards you filtered, or all of them as PNG pictures in a folder, one file per card, at full, half or quarter size.
 - **Trash** keeps deleted cards until you restore them or empty it.
 
 ### Importing and exporting cards
@@ -543,12 +557,22 @@ More detail: [mechanics.md](mechanics.md).
 ### Building a deck
 
 1. Open **Deck Builder** and click **New deck**.
-2. On the left is your **collection**, with search and type and element filters. Click **+** to add a copy.
+2. On the left is your **collection**, with search and filters for card type, element, keyword, rarity, set, tag and cost. Click **+** to add a copy.
 3. On the right is the **deck**, grouped by card type, with − and + for copies.
 4. A box shows the deck size, each custom rule's count and every problem, updated as you go. Cards involved in a problem are marked.
 5. **Save deck**.
 
 A deck that breaks the rules can still be saved, so you can keep unfinished decks. It just cannot be used in a normal match.
+
+### Deck tools
+
+Under the deck's buttons:
+
+- **Sample hands** deals opening hands from the deck with your game's own hand size, mulligans and draws. **Next turn** draws on. The table below shows how likely it is to have a card, or any card of a type or cost, by each turn.
+- **Deck as text** shows the deck as a plain list ("3 Ember Scout") to copy into a message. Paste another list over it to build that deck, or add it to this one. Lines that name no card of your game are pointed out.
+- **Versions** lists earlier saves of the deck. Pick one to see what changed since, give it a note, or **put it back**. The deck as it was before goes in the list too, so nothing is lost. Versions with a note always stay; of the others, the newest 100 do.
+- **Deck picture** makes one image with every card, its number of copies and the cost curve.
+- **Card images** saves each card of the deck as its own PNG picture.
 
 ### Leaders
 

@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod commands_studio;
 mod protocol;
 mod state;
 
@@ -187,6 +188,15 @@ pub fn run() {
             commands::restore_template_version,
             commands::asset_data_url,
             commands::write_png,
+            commands_studio::card_notes,
+            commands_studio::save_card_notes,
+            commands_studio::studio_document,
+            commands_studio::save_studio_document,
+            commands_studio::card_where_used,
+            commands_studio::find_replace_cards,
+            commands_studio::deck_versions,
+            commands_studio::note_deck_version,
+            commands_studio::restore_deck_version,
             commands::reveal,
             commands::log_frontend_error,
         ])

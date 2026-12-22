@@ -152,7 +152,7 @@ export function deckPrintList(
   return { items, skipped };
 }
 
-async function loadImage(svg: string): Promise<HTMLImageElement> {
+export async function loadImage(svg: string): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
     const img = new Image();
@@ -165,7 +165,7 @@ async function loadImage(svg: string): Promise<HTMLImageElement> {
   }
 }
 
-const safeName = (s: string) => (s.trim() || "deck").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
+export const safeName = (s: string) => (s.trim() || "deck").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
 
 /**
  * Draw the sheets and write them into `folder` as

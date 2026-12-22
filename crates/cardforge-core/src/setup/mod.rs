@@ -26,6 +26,7 @@ pub mod opponents;
 pub mod refs;
 pub mod ruleset;
 pub mod sound;
+pub mod studio;
 pub mod templates;
 pub(crate) mod validate;
 pub mod visuals;

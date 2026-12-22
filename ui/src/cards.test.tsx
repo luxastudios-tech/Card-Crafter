@@ -87,6 +87,7 @@ describe("card library", () => {
     await screen.findByRole("table", { name: "Cards" });
     await user.type(screen.getByLabelText("Search"), "fire");
     await user.selectOptions(screen.getByLabelText("Element"), "Water");
+    await user.click(screen.getByRole("button", { name: "Add a field filter" }));
     await user.selectOptions(screen.getByLabelText("Field"), "attack");
     await user.type(screen.getByLabelText("Value"), "2");
     await user.selectOptions(screen.getByLabelText("Sort by"), "Attack");
