@@ -81,6 +81,7 @@ pub struct SettingsPatch {
     projects_directory: Option<PathBuf>,
     custom_effects_directory: Option<PathBuf>,
     addon_library_directory: Option<PathBuf>,
+    frames_directory: Option<PathBuf>,
     theme: Option<Theme>,
     backup_on_open: Option<bool>,
     backups_keep: Option<u32>,
@@ -93,6 +94,7 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         &patch.projects_directory,
         &patch.custom_effects_directory,
         &patch.addon_library_directory,
+        &patch.frames_directory,
     ]
     .into_iter()
     .flatten()
@@ -121,6 +123,9 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         }
         if let Some(v) = patch.addon_library_directory {
             c.addon_library_directory = v;
+        }
+        if let Some(v) = patch.frames_directory {
+            c.frames_directory = v;
         }
         if let Some(v) = patch.theme {
             c.ui.theme = v;
@@ -864,6 +869,7 @@ pub enum RevealTarget {
     ProjectsDirectory,
     CustomEffects,
     AddonLibrary,
+    Frames,
     Logs,
     Config,
 }
@@ -877,6 +883,7 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
         RevealTarget::ProjectsDirectory => state.config().projects_directory.clone(),
         RevealTarget::CustomEffects => state.config().custom_effects_directory.clone(),
         RevealTarget::AddonLibrary => state.config().addon_library_directory.clone(),
+        RevealTarget::Frames => state.config().frames_directory.clone(),
         RevealTarget::Logs => state.paths.log_dir.clone(),
         RevealTarget::Config => state.paths.config_dir.clone(),
     };

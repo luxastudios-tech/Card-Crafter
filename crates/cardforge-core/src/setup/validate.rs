@@ -379,6 +379,17 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
             }
         }
         crop(&c.crop, &what)?;
+        if let Some(s) = &c.symbols {
+            if !(1..=MAX_SYMBOLS).contains(&s.max) {
+                return Err(bad(format!(
+                    "{what}: the most symbols must be between 1 and {MAX_SYMBOLS}"
+                )));
+            }
+            number(s.gap, 0.0, 2.0, &format!("{what}: space between symbols"))?;
+            if let Some(p) = &s.empty {
+                paint(p, &what)?;
+            }
+        }
         if c.show_when.len() > 10 {
             return Err(bad(format!("{what}: at most 10 show rules")));
         }

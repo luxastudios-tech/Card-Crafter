@@ -13,6 +13,7 @@
 
 use super::manifest::{AddonManifest, AddonType, CONTENT_FORMAT};
 use super::package::{EntryKind, Package, CARDS_FILE, SETUP_FILE};
+use crate::assets::AssetCredit;
 use crate::db::Database;
 use crate::effects::usage;
 use crate::error::CoreResult;
@@ -57,6 +58,29 @@ pub struct SetupFile {
     /// Only `game` addons may bring rules.
     #[serde(default)]
     pub rules: Option<GameRules>,
+    /// Who made the package's pictures, sounds and fonts, by path. Older
+    /// Homebrew versions ignore it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub credits: BTreeMap<String, AssetCredit>,
+}
+
+/// Fill in the credits the package brings, for assets that have none yet
+/// (a credit the creator wrote in the project is never replaced).
+pub(crate) fn apply_credits(
+    tx: &Transaction<'_>,
+    credits: &BTreeMap<String, AssetCredit>,
+    ids: &HashMap<String, String>,
+) -> CoreResult<()> {
+    for (path, credit) in credits {
+        let (Some(id), Some(json)) = (ids.get(path), AssetCredit::to_column(Some(credit))?) else {
+            continue;
+        };
+        tx.execute(
+            "UPDATE assets SET credit = ?2 WHERE id = ?1 AND credit IS NULL",
+            params![id, json],
+        )?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,6 +294,7 @@ pub fn parse(pkg: &Package) -> Result<(SetupFile, CardsFile), Vec<String>> {
             format_version: 1,
             items: vec![],
             rules: None,
+            credits: BTreeMap::new(),
         },
         Some(t) => match parse_json(t, SETUP_FILE, &mut errors) {
             Some(s) => s,
@@ -348,6 +373,12 @@ pub fn check(pkg: &Package) -> ContentReport {
         }
         if !seen.insert(key.as_str()) {
             r.errors.push(format!("key \"{key}\" is used twice"));
+        }
+    }
+
+    for (path, credit) in &setup.credits {
+        if let Err(e) = credit.cleaned() {
+            r.errors.push(format!("credit of {path}: {e}"));
         }
     }
 

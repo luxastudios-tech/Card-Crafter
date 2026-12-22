@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod look_commands;
 mod match_commands;
 mod protocol;
 mod state;
@@ -42,6 +43,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
+            look_commands::set_asset_credit,
+            look_commands::list_frames,
+            look_commands::save_frame,
+            look_commands::use_frame,
+            look_commands::rename_frame,
+            look_commands::remove_frame,
+            look_commands::write_export,
+            look_commands::printed_slips,
+            look_commands::mark_slips_printed,
             commands::get_config,
             commands::update_settings,
             commands::list_projects,

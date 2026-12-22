@@ -40,7 +40,8 @@ fn new_database_gets_latest_schema() {
             "0009_ai_opponents".to_string(),
             "0010_card_sets".to_string(),
             "0011_sound_assets".to_string(),
-            "0012_card_generator".to_string()
+            "0012_card_generator".to_string(),
+            "0013_asset_credits".to_string(),
         ]
     );
     assert!(
@@ -250,7 +251,8 @@ fn sound_assets_migration_keeps_existing_assets() {
         report.applied,
         vec![
             "0011_sound_assets".to_string(),
-            "0012_card_generator".to_string()
+            "0012_card_generator".to_string(),
+            "0013_asset_credits".to_string(),
         ]
     );
     let conn = db.conn();

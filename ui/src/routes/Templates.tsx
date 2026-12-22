@@ -6,7 +6,10 @@ import type { SetupItem, SetupSnapshot, TemplateData } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { screenCtx } from "../render/CardFace";
 import { CardSvg } from "../render/CardSvg";
-import { FRAME_STYLES, SIZE_PRESETS, emptyTemplate, sampleCard, starterLayout, type FrameStyle } from "../templates/model";
+import { FRAME_STYLES, SIZE_PRESETS, emptyTemplate, normalizeTemplate, sampleCard, starterLayout, type FrameStyle } from "../templates/model";
+import { FrameLibraryDialog, FramePreview, SaveFrameDialog, useFrameLibrary } from "../templates/FrameLibrary";
+import { fitFrame } from "../templates/frames";
+import { looksApi } from "../api/looks";
 import { useApp } from "../state/AppContext";
 
 function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; onClose: () => void; onCreated: (id: string) => void }) {
@@ -15,20 +18,30 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
   const [start, setStart] = useState<string>(snap.cardTypes[0] ? `type:${snap.cardTypes[0].id}` : "blank");
   const [setDefault, setSetDefault] = useState(false);
   const [style, setStyle] = useState<FrameStyle>("classic");
+  /** File name of one of the creator's own frames, instead of a built-in style. */
+  const [mine, setMine] = useState<string | null>(null);
+  const { library } = useFrameLibrary();
+  const frame = library?.frames.find((f) => f.file === mine);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const preset = SIZE_PRESETS.find((p) => p.id === size)!;
   const ty = start.startsWith("type:") ? snap.cardTypes.find((t) => `type:${t.id}` === start) : undefined;
 
   async function create() {
     setError(null);
+    setBusy(true);
     try {
-      const data = emptyTemplate(preset.width, preset.height);
-      if (ty) data.components = starterLayout(ty, preset.width, preset.height, style);
+      let data = emptyTemplate(preset.width, preset.height);
+      if (frame) {
+        const own = normalizeTemplate(await looksApi.useFrame(frame.file));
+        data = ty ? fitFrame(own, frame.fields, ty).data : own;
+      } else if (ty) data.components = starterLayout(ty, preset.width, preset.height, style);
       const out = await api.saveSetupItem("template", { id: null, name: name.trim(), data });
       if (ty && setDefault) await api.saveSetupItem("cardType", { id: ty.id, name: ty.name, data: { ...ty.data, templateId: out.id } });
       onCreated(out.id);
     } catch (e) {
       setError(errorMessage(e));
+      setBusy(false);
     }
   }
 
@@ -40,13 +53,18 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
       </label>
       <label>
         Card size
-        <select aria-label="Card size" value={size} onChange={(e) => setSize(e.target.value)}>
+        <select aria-label="Card size" value={size} disabled={!!frame} onChange={(e) => setSize(e.target.value)}>
           {SIZE_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
             </option>
           ))}
         </select>
+        {frame && (
+          <small className="muted">
+            Your frame keeps its own size: {frame.data.width} × {frame.data.height}.
+          </small>
+        )}
       </label>
       <label>
         Start from
@@ -68,11 +86,11 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
                 key={fs.id}
                 type="button"
                 role="radio"
-                aria-checked={style === fs.id}
+                aria-checked={!frame && style === fs.id}
                 aria-label={fs.label}
                 title={fs.help}
-                className={`frame-style${style === fs.id ? " selected" : ""}`}
-                onClick={() => setStyle(fs.id)}
+                className={`frame-style${!frame && style === fs.id ? " selected" : ""}`}
+                onClick={() => (setStyle(fs.id), setMine(null))}
               >
                 <CardSvg
                   template={{ ...emptyTemplate(preset.width, preset.height), components: starterLayout(ty, preset.width, preset.height, fs.id) }}
@@ -87,6 +105,28 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
           </div>
         </fieldset>
       )}
+      {!!library?.frames.length && (
+        <fieldset>
+          <legend>My frames</legend>
+          <div className="frame-styles" role="radiogroup" aria-label="My frames">
+            {library.frames.map((f) => (
+              <button
+                key={f.file}
+                type="button"
+                role="radio"
+                aria-checked={mine === f.file}
+                aria-label={f.name}
+                className={`frame-style${mine === f.file ? " selected" : ""}`}
+                onClick={() => setMine(mine === f.file ? null : f.file)}
+              >
+                <FramePreview frame={f} ty={ty} snap={snap} />
+                <span>{f.name}</span>
+              </button>
+            ))}
+          </div>
+          {frame && ty && <FrameFit unmatched={fitFrame(normalizeTemplate(frame.data), frame.fields, ty).unmatched} typeName={ty.name} />}
+        </fieldset>
+      )}
       {ty && (
         <label className="check">
           <input type="checkbox" checked={setDefault} onChange={(e) => setSetDefault(e.target.checked)} />
@@ -96,11 +136,21 @@ function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; 
       {error && <Notice kind="error">{error}</Notice>}
       <div className="modal-actions">
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!name.trim()} onClick={() => void create()}>
+        <button className="primary" disabled={!name.trim() || busy} onClick={() => void create()}>
           Create and open
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** What happens to a frame's layers that show something this card type does not have. */
+function FrameFit({ unmatched, typeName }: { unmatched: string[]; typeName: string }) {
+  if (!unmatched.length) return null;
+  return (
+    <p className="muted small">
+      {typeName} has no field for {unmatched.join(", ")}. {unmatched.length === 1 ? "That layer starts" : "Those layers start"} hidden; pick a field for {unmatched.length === 1 ? "it" : "them"} in the designer.
+    </p>
   );
 }
 
@@ -111,6 +161,8 @@ export function Templates() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<SetupItem<TemplateData> | null>(null);
+  const [framing, setFraming] = useState<SetupItem<TemplateData> | null>(null);
+  const [managing, setManaging] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -156,9 +208,12 @@ export function Templates() {
         title="Templates"
         subtitle="Card layouts. Each card type has a default template, and each card can pick another one."
         actions={
-          <button className="primary" disabled={readOnly} onClick={() => setCreating(true)}>
-            New template
-          </button>
+          <>
+            <button onClick={() => setManaging(true)}>My frames</button>
+            <button className="primary" disabled={readOnly} onClick={() => setCreating(true)}>
+              New template
+            </button>
+          </>
         }
       />
       {error && (
@@ -196,10 +251,13 @@ export function Templates() {
                   </small>
                   {info && info.outdatedCount > 0 && <small className="warning-text">{info.outdatedCount} on an older version</small>}
                   {t.isDemo && <small className="badge">Demo</small>}
-                  <div className="row">
+                  <div className="row wrap">
                     <button onClick={() => navigate(`/templates/${t.id}`)}>Edit</button>
                     <button disabled={readOnly} onClick={() => void duplicate(t)}>
                       Duplicate
+                    </button>
+                    <button onClick={() => setFraming(t)} title="Keep this layout to start new templates from, in any project">
+                      Save as frame
                     </button>
                     <button className="danger-text" disabled={readOnly} onClick={() => setDeleting(t)}>
                       Delete
@@ -212,6 +270,20 @@ export function Templates() {
         </ul>
       )}
       {creating && <NewTemplateDialog snap={snap} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/templates/${id}`)} />}
+      {managing && <FrameLibraryDialog snap={snap} onClose={() => setManaging(false)} />}
+      {framing && (
+        <SaveFrameDialog
+          data={framing.data}
+          name={framing.name}
+          templateId={framing.id}
+          snap={snap}
+          onClose={() => setFraming(null)}
+          onSaved={(n) => {
+            setFraming(null);
+            setMessage(`Saved "${n}" to My frames. New templates in any project can start from it.`);
+          }}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.name}"?`}
