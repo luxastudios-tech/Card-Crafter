@@ -572,7 +572,7 @@ export function FrontEndStudio() {
               </div>
             )}
           </div>
-          <aside className="panel designer-properties">{properties}</aside>
+          {properties && <aside className="panel designer-properties">{properties}</aside>}
         </div>
       </>
     );

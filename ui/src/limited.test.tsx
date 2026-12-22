@@ -154,6 +154,10 @@ describe("sealed and draft test (studio)", () => {
     go("#/limited-test");
     expect(await screen.findByRole("heading", { name: "Sealed & draft test" })).toBeInTheDocument();
     expect(screen.getByText(/Draft with 3 computer drafters: 2 rounds/)).toBeInTheDocument();
+    // A refusal is shown in the engine's words.
+    mockApi.testLimitedStart.mockRejectedValueOnce({ code: "refused", message: "a draft pack has no cards" });
+    await user.click(screen.getByRole("button", { name: "Start a draft" }));
+    expect(await screen.findByText("a draft pack has no cards")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start a draft" }));
     expect(mockApi.testLimitedStart).toHaveBeenCalledWith("draft");
     expect(await screen.findByText("Draft: round 1 of 2, pick 1")).toBeInTheDocument();

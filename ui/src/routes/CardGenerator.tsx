@@ -512,8 +512,9 @@ export function CardGenerator() {
                       checked={variety[key]}
                       onChange={(e) => set({ variety: { ...variety, [key]: e.target.checked } })}
                     />
-                    {label}
-                    <small className="muted"> {help}</small>
+                    <span>
+                      {label} <small className="muted">{help}</small>
+                    </span>
                   </label>
                 ))}
                 <p className="muted small">Abilities that can happen again cost more points; the budget rules stay the same.</p>

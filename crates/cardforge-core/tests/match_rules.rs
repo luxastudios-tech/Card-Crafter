@@ -413,3 +413,28 @@ fn bottom_mulligans_draw_a_full_hand_then_put_cards_on_the_bottom() {
     let again = Game::replay(f.def(), g.record()).unwrap();
     assert_eq!(again.state_hash(), g.state_hash());
 }
+
+#[test]
+fn running_out_of_time_puts_random_cards_on_the_bottom_without_naming_them() {
+    let f = Fixture::new();
+    f.edit_rules(|r| {
+        r.setup.mulligan = Some(MulliganRules {
+            max: 1,
+            style: MulliganStyle::Bottom,
+            ..Default::default()
+        })
+    });
+    let mut g = f.start();
+    g.apply(0, Command::Choose { options: vec![1] }).unwrap();
+    assert_eq!(g.state().choice.as_ref().unwrap().labels.len(), 7);
+    g.apply(0, Command::TimeOut).unwrap();
+    assert_eq!(zone(&g, "hand", 0).cards.len(), 6);
+    let log = g.view(Viewer::Player(1)).unwrap().log;
+    let line = log
+        .iter()
+        .map(|l| l.text.as_str())
+        .find(|t| t.contains("ran out of time"))
+        .expect("the time-out is in the log");
+    assert!(line.contains("a random choice was made"), "{line}");
+    assert!(!line.contains("Ember Scout"), "{line}");
+}

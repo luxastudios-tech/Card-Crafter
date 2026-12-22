@@ -157,11 +157,11 @@ pub(crate) fn leader_stats<'a>(
     def.leader_stats.get(&inst.card_id)
 }
 
-/// Cards `player` draws each turn: their leader's number, else the rules'.
 fn inst_owner(s: &MatchState, id: InstanceId) -> Option<usize> {
     s.instances.get(&id).map(|i| i.owner)
 }
 
+/// Cards `player` draws each turn: their leader's number, else the rules'.
 pub(crate) fn draw_per_turn(def: &GameDef, s: &MatchState, player: usize) -> u32 {
     leader_stats(def, s, player)
         .and_then(|l| l.draw_per_turn)
@@ -817,9 +817,6 @@ impl Runner<'_> {
             .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))
     }
 
-    /// Move a card between zones, keeping instance and zone in step.
-    /// Apply the first "instead" change on the card that watches for this
-    /// move (`cardforge.replace`).
     /// The "instead" changes on a card that fit a move: (index in its
     /// modifiers, where it goes instead, once).
     pub(crate) fn fitting_replacements(
@@ -903,7 +900,6 @@ impl Runner<'_> {
         true
     }
 
-    /// Move a card between zones, keeping instance and zone in step.
     /// Apply the "instead" change on the card that watches for this move
     /// (`cardforge.replace`): the one its controller picked when several
     /// fit, else the first.
@@ -972,17 +968,34 @@ impl Runner<'_> {
         }
     }
 
-    /// With "tokens cease to exist": tokens outside play are removed from
-    /// the match (after their "leaves" abilities have triggered).
+    /// With "tokens cease to exist": tokens that left play are removed from
+    /// the match, once every ability about them (such as "when this is
+    /// destroyed") has resolved. Tokens made straight into another zone (a
+    /// hand, a deck) have not left play, so they stay.
     pub(crate) fn remove_vanished_tokens(&mut self) {
         if !self.def.rules.tokens_vanish {
             return;
         }
+        let waiting = |id: InstanceId| {
+            self.s
+                .stack
+                .iter()
+                .chain(&self.s.pending_triggers)
+                .chain(&self.s.building)
+                .any(|e| {
+                    e.source == Some(id)
+                        || e.trigger_card == Some(id)
+                        || e.targets
+                            .values()
+                            .flatten()
+                            .any(|t| *t == TargetValue::Card { instance: id })
+                })
+        };
         let gone: Vec<InstanceId> = self
             .s
             .instances
             .values()
-            .filter(|i| i.token && !self.is_play_zone(i.zone))
+            .filter(|i| i.token && i.left_play && !self.is_play_zone(i.zone) && !waiting(i.id))
             .map(|i| i.id)
             .collect();
         for id in gone {
@@ -1026,14 +1039,33 @@ impl Runner<'_> {
             }
             inst.controller = player;
             let from = inst.zone;
+            // An attached card stays on its card, wherever that is.
+            let attached = inst.attached_to.is_some();
             let zone = &self.s.zones[from];
-            if zone.owner.is_some() && zone.owner != Some(player) {
+            if !attached && zone.owner.is_some() && zone.owner != Some(player) {
                 let zone_id = zone.zone_id.clone();
                 if let Some(to) = self.zone_index(&zone_id, Some(player)) {
-                    self.s.zones[from].cards.retain(|c| *c != id);
-                    self.s.zones[to].cards.insert(0, id);
-                    if let Some(i) = self.s.instances.get_mut(&id) {
-                        i.zone = to;
+                    // Cards attached to it come along (their own controller
+                    // stays the same).
+                    let mut moving = vec![id];
+                    let mut k = 0;
+                    while k < moving.len() {
+                        let host = moving[k];
+                        moving.extend(
+                            self.s
+                                .instances
+                                .values()
+                                .filter(|i| i.attached_to == Some(host) && i.zone == from)
+                                .map(|i| i.id),
+                        );
+                        k += 1;
+                    }
+                    self.s.zones[from].cards.retain(|c| !moving.contains(c));
+                    for (at, c) in moving.into_iter().enumerate() {
+                        self.s.zones[to].cards.insert(at, c);
+                        if let Some(i) = self.s.instances.get_mut(&c) {
+                            i.zone = to;
+                        }
                     }
                 }
             }
@@ -1046,6 +1078,7 @@ impl Runner<'_> {
         }
     }
 
+    /// Move a card between zones, keeping instance and zone in step.
     pub fn move_card(&mut self, id: InstanceId, to: usize, position: Position, cause: MoveCause) {
         self.move_card_as(id, to, position, cause, false)
     }
@@ -1063,6 +1096,11 @@ impl Runner<'_> {
             return;
         };
         let from = inst.zone;
+        // A token that ceased to exist stays where it is until it is
+        // removed: nothing brings it back.
+        if self.def.rules.tokens_vanish && inst.left_play && from != to {
+            return;
+        }
         let mut to = to;
         if from != to
             && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
@@ -1138,6 +1176,10 @@ impl Runner<'_> {
             Some(crate::setup::model::ReturnPlace::Shuffle) => Position::Random,
             None => position,
         };
+        // A card that moves on its own comes off the card it was attached to.
+        if from != to && cause != MoveCause::Attached {
+            self.detach(id);
+        }
         self.s.zones[from].cards.retain(|c| *c != id);
         let len = self.s.zones[to].cards.len();
         let at = match position {
@@ -1148,8 +1190,13 @@ impl Runner<'_> {
         self.s.zones[to].cards.insert(at, id);
         // A card that goes to a player's own zone outside play (their hand,
         // deck or discard) is theirs again, such as a stolen spell that
-        // was played and went to its owner's discard.
-        let keeper = self.s.zones[to].owner.filter(|_| !self.is_play_zone(to));
+        // was played and went to its owner's discard. A card that goes into
+        // play on a player's side is that player's too, unless it only
+        // follows the card it is attached to.
+        let keeper = self.s.zones[to]
+            .owner
+            .filter(|_| cause != MoveCause::Attached || !self.is_play_zone(to));
+        let leaves_play = self.is_play_zone(from) && !self.is_play_zone(to);
         let card_id = {
             let inst = self.s.instances.get_mut(&id).expect("instance exists");
             inst.zone = to;
@@ -1170,6 +1217,7 @@ impl Runner<'_> {
                 inst.overrides.clear();
                 inst.modifiers.clear();
                 inst.control_base = None;
+                inst.left_play = inst.token && leaves_play;
                 inst.counters.clear();
                 inst.used_this_turn.clear();
                 inst.tapped = false;
@@ -1205,6 +1253,12 @@ impl Runner<'_> {
                 self.detach(a);
             }
             self.move_card(a, to, Position::Bottom, MoveCause::Attached);
+            // A card that could not follow (a leader that never leaves its
+            // zone, an "instead" effect) comes off.
+            let here = self.s.instances.get(&id).map(|i| i.zone);
+            if self.s.instances.get(&a).map(|i| i.zone) != here {
+                self.detach(a);
+            }
         }
     }
 
@@ -1376,6 +1430,7 @@ impl Runner<'_> {
                     x: None,
                     control_base: None,
                     replace_pick: None,
+                    left_play: false,
                     from_secondary: false,
                     copied_from: None,
                 },
@@ -1419,6 +1474,7 @@ impl Runner<'_> {
                         x: None,
                         control_base: None,
                         replace_pick: None,
+                        left_play: false,
                         from_secondary: false,
                         copied_from: None,
                     },
@@ -1461,6 +1517,7 @@ impl Runner<'_> {
                             x: None,
                             control_base: None,
                             replace_pick: None,
+                            left_play: false,
                             from_secondary: true,
                         },
                     );

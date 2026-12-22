@@ -488,6 +488,19 @@ impl Bench {
         tries.push((Command::Pass, "passes".into()));
         tries.push((Command::EndTurn, "ends the turn".into()));
         tries.push((Command::NextPhase, "moves on".into()));
+        // Over the hand limit nothing else is allowed at the end of a turn.
+        let hand = &self.game.def().hand_zone;
+        if let Some(instance) = s
+            .zones
+            .iter()
+            .find(|z| z.zone_id == *hand && z.owner == Some(d.player))
+            .and_then(|z| z.cards.last().copied())
+        {
+            tries.push((
+                Command::Discard { instance },
+                "has too many cards in hand".into(),
+            ));
+        }
         let weighed: Vec<String> = d
             .weighed
             .iter()

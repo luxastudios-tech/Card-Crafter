@@ -228,6 +228,7 @@ describe("Homebrew Player: card packs", () => {
     const deck = { deckId: "d1", name: "Fire Starter", description: "", price: 50, cardCount: 40, coverCardId: id("Fireball"), cardIds: [id("Fireball"), id("Ember Scout")], bought: false };
     const status = { ...statusOf({}), currency: 60, shopDecks: [deck] };
     mockPlayer.packStatus.mockResolvedValue(status);
+    mockPlayer.buyDeck.mockRejectedValueOnce({ code: "refused", message: "that deck is not for sale" });
     mockPlayer.buyDeck.mockResolvedValue({
       deckId: "d1",
       cards: [
@@ -239,6 +240,8 @@ describe("Homebrew Player: card packs", () => {
     render(<PlayerApp />);
     await user.click(await screen.findByRole("button", { name: "Open packs" }));
     await user.click(await screen.findByRole("button", { name: "Buy Fire Starter" }));
+    expect(await screen.findByText("that deck is not for sale")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Buy Fire Starter" }));
     expect(mockPlayer.buyDeck).toHaveBeenCalledWith("d1");
     const opening = await screen.findByRole("dialog", { name: "Opening Fire Starter" });
     expect(within(opening).getByRole("button", { name: "Done" })).toBeDisabled();

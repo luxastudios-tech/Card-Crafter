@@ -59,6 +59,10 @@ pub struct CardInstance {
     /// picked for its next move, when several fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace_pick: Option<usize>,
+    /// A token that has left play: with "tokens cease to exist" it can't
+    /// move again, and is removed once nothing waiting refers to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left_play: bool,
     /// Started the match in its owner's secondary deck.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_secondary: bool,

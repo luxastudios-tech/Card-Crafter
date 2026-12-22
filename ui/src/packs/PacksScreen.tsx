@@ -4,7 +4,7 @@
 // pack test shows it with a pretend one, so both look and work the same.
 import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";
-import { assetUrl } from "../api/client";
+import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus, SetupSnapshot, ShopDeckView } from "../api/types";
 import { Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
@@ -30,6 +30,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
   const [opening, setOpening] = useState<{ pack: CardPack; count: number; pay: PackPayment } | null>(null);
   const [carousel, setCarousel] = useState(false);
   const [deckOpening, setDeckOpening] = useState<{ deck: ShopDeckView; cards: DeckCardView[] } | null>(null);
+  const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
   /** How many of each pack to open at once, by pack id. */
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -134,14 +135,17 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
     </div>
   );
   const buy = async (d: ShopDeckView) => {
-    if (!buyDeck) return;
+    if (!buyDeck || buying) return;
+    setBuying(true);
     setBuyError(null);
     try {
       const r = await buyDeck(d.deckId);
       playEvent(snap.rules.sound, "packOpen");
       setDeckOpening({ deck: d, cards: r.cards.map((c) => ({ cardId: c.cardId, isNew: c.new })) });
     } catch (e) {
-      setBuyError(e instanceof Error ? e.message : String(e));
+      setBuyError(errorMessage(e));
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -210,7 +214,7 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, collectio
                   {d.bought ? (
                     <span className="badge good">Owned</span>
                   ) : (
-                    <button type="button" className="primary" aria-label={`Buy ${d.name}`} disabled={!buyDeck || money < d.price} onClick={() => void buy(d)}>
+                    <button type="button" className="primary" aria-label={`Buy ${d.name}`} disabled={!buyDeck || buying || money < d.price} onClick={() => void buy(d)}>
                       Buy for {moneyText(d.price)}
                     </button>
                   )}

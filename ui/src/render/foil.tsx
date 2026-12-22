@@ -29,14 +29,15 @@ export function FoilLayer({ template, foil, uid, assetHref }: { template: Templa
   const moving = look.speed > 0 && !reducedMotion();
   const dur = `${look.speed}s`;
   const windows = artWindows(template);
-  // Rainbow stops, repeated so the sweep wraps smoothly.
+  // Rainbow stops, repeated so the sweep wraps smoothly. It moves one whole
+  // gradient along its own direction, so it neither stands still nor jumps.
   const stops = [...colors, ...colors, colors[0]];
   const sweep = (
     <linearGradient id={id("sweep")} x1={v.x1} y1={v.y1} x2={v.x2} y2={v.y2} spreadMethod="repeat" gradientUnits="objectBoundingBox">
       {stops.map((c, i) => (
         <stop key={i} offset={i / (stops.length - 1)} stopColor={c} />
       ))}
-      {moving && <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="1 1" dur={dur} repeatCount="indefinite" />}
+      {moving && <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to={`${v.x2 - v.x1} ${v.y2 - v.y1}`} dur={dur} repeatCount="indefinite" />}
     </linearGradient>
   );
   const spacing = Math.max(6, Math.round(Math.min(W, H) / 40));

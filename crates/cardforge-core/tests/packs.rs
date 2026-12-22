@@ -774,6 +774,25 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
     assert!(lib
         .set_deck_foils(&g.id, &project, "not-a-deck", &pick)
         .is_err());
+    // Taking the card out of the deck forgets its foil.
+    let saved = lib
+        .save_deck(
+            &g.id,
+            &project,
+            DeckInput {
+                id: Some(deck.deck.id.clone()),
+                name: "Shiny".into(),
+                cards: vec![DeckEntry {
+                    card_id: other.clone(),
+                    count: 1,
+                }],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(saved.foils.is_empty());
+    lib.set_deck_foils(&g.id, &project, &deck.deck.id, &saved.foils)
+        .unwrap();
 }
 
 /// Play a match on the table that lasts until turn 3, and end it with

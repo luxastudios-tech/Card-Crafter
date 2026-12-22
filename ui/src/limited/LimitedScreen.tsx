@@ -5,6 +5,7 @@
 // Every rule (what is in a pack, what the computers pick, which decks are
 // valid) is decided by the engine; this screen only shows and asks.
 import { useMemo, useState } from "react";
+import { errorMessage } from "../api/client";
 import type { AiLevel, Card, DeckEntry, LimitedMode, LimitedView, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardSides, useCardHover } from "../cards/CardHover";
@@ -77,7 +78,7 @@ export function LimitedScreen({ snap, cards, view, backend, onView }: LimitedScr
       const v = await f();
       if (v !== undefined) onView(v);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

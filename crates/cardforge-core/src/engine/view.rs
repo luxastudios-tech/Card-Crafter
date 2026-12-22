@@ -466,8 +466,10 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
 
 /// Whether the viewer may see a card where it is now. A face-down card is
 /// seen only by its controller (and the developer view).
+/// A card that is not in the match any more (a token that ceased to exist)
+/// was last seen leaving play, so it keeps its name in the log.
 pub(crate) fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
-    s.instances.get(&id).is_some_and(|i| {
+    s.instances.get(&id).is_none_or(|i| {
         can_see(def, &s.zones[i.zone], viewer, Some(i.controller))
             && (!i.face_down || knows_face_down(viewer, Some(i.controller)))
     })
@@ -701,10 +703,7 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
             to,
             ..
         } => {
-            let visible = instance
-                .and_then(|i| s.instances.get(&i))
-                .is_some_and(|i| can_see(def, &s.zones[i.zone], viewer, Some(i.controller)));
-            if visible {
+            if instance.is_some_and(|id| visible(def, s, id, viewer)) {
                 e.clone()
             } else {
                 Event::ValueChanged {
@@ -1145,12 +1144,15 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             player: p,
             to,
             ..
-        } => format!(
-            "{} got a {} token in {}.",
-            player(*p),
-            card(card_id),
-            def.zone_name(&to.zone)
-        ),
+        } => match card_id {
+            Some(_) => format!(
+                "{} got a {} token in {}.",
+                player(*p),
+                card(card_id),
+                def.zone_name(&to.zone)
+            ),
+            None => format!("{} got a token in {}.", player(*p), def.zone_name(&to.zone)),
+        },
         Event::CardsRevealed {
             player: p,
             card_ids,

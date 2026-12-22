@@ -1,0 +1,930 @@
+//! Soak test: random matches with random (valid) abilities and random rule
+//! switches, checked after every command. It looks for crashes, stuck
+//! matches, broken board state, hidden cards that leak into a view, action
+//! lists that disagree with the engine, and replays that diverge.
+//!
+//! A small run is part of the normal tests. For a long hunt:
+//! `SOAK_MATCHES=20000 SOAK_SEED=1 cargo test --release --test soak -- --nocapture`
+
+use cardforge_core::effects::catalog::{builtins, EffectInfo, ParamInfo, ParamKind, Targets};
+use cardforge_core::effects::{validate_abilities, AbilityHome};
+use cardforge_core::engine::ai::{AiLevel, AiPlayer};
+use cardforge_core::engine::*;
+use cardforge_core::project::Project;
+use cardforge_core::setup::ability::Ability;
+use cardforge_core::setup::demo;
+use cardforge_core::setup::model::*;
+use cardforge_core::setup::refs::State;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Small deterministic generator (splitmix64).
+struct R(u64);
+
+impl R {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+    fn pick<'a, T>(&mut self, list: &'a [T]) -> &'a T {
+        &list[self.below(list.len())]
+    }
+}
+
+struct World {
+    def: GameDef,
+    zones: Vec<String>,
+    phases: Vec<String>,
+    elements: Vec<String>,
+    resources: Vec<String>,
+    keywords: Vec<String>,
+    types: Vec<String>,
+    cards: Vec<String>,
+}
+
+const FIELDS: [&str; 2] = ["attack", "health"];
+
+impl World {
+    fn new() -> World {
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project::create(dir.path(), "Soak", "").unwrap();
+        demo::add(&project).unwrap();
+        let state = State::load(&project.db().conn()).unwrap();
+        let mut def = GameDef::from_state(&state).unwrap();
+        let mut zone = |v: Value| {
+            def.rules.zones.push(serde_json::from_value(v).unwrap());
+        };
+        zone(json!({"id": "exile", "name": "Exile", "role": "other"}));
+        zone(json!({"id": "extra", "name": "Extra", "role": "other", "visibility": "owner"}));
+        zone(json!({"id": "arena", "name": "Arena", "role": "play", "shared": true}));
+        let mut cards: Vec<String> = def.cards.keys().cloned().collect();
+        cards.sort();
+        let mut types: Vec<String> = def.card_types.keys().cloned().collect();
+        types.sort();
+        World {
+            zones: def.rules.zones.iter().map(|z| z.id.clone()).collect(),
+            phases: def.phase_ids(),
+            elements: def.elements.iter().map(|e| e.0.clone()).collect(),
+            resources: def.resources.iter().map(|r| r.id.clone()).collect(),
+            keywords: def.keywords.iter().map(|k| k.0.clone()).collect(),
+            types,
+            cards,
+            def,
+        }
+    }
+
+    fn owner(&self, r: &mut R) -> &'static str {
+        r.pick(&["self", "opponent", "any"])
+    }
+
+    fn filter(&self, r: &mut R, earlier: &[String], depth: usize) -> Value {
+        let mut f = Map::new();
+        f.insert("owner".into(), json!(self.owner(r)));
+        if r.chance(35) {
+            f.insert("zone".into(), json!(r.pick(&self.zones)));
+        }
+        if r.chance(15) {
+            f.insert("cardTypeId".into(), json!(r.pick(&self.types)));
+        }
+        if r.chance(8) {
+            f.insert("keywordId".into(), json!(r.pick(&self.keywords)));
+        }
+        if r.chance(8) {
+            f.insert("elementId".into(), json!(r.pick(&self.elements)));
+        }
+        if r.chance(10) {
+            f.insert(
+                "field".into(),
+                json!({"field": r.pick(&FIELDS), "comparison": "atLeast", "value": r.below(4)}),
+            );
+        }
+        if r.chance(20) {
+            f.insert("excludeSelf".into(), json!(true));
+        }
+        if r.chance(8) {
+            f.insert("tapped".into(), json!(r.chance(50)));
+        }
+        if r.chance(5) {
+            f.insert("faceDown".into(), json!(r.chance(50)));
+        }
+        if r.chance(12) {
+            f.insert("top".into(), json!(1 + r.below(4)));
+        }
+        if !earlier.is_empty() && r.chance(30) {
+            f.insert("exclude".into(), json!([r.pick(earlier)]));
+        }
+        if depth == 0 && r.chance(10) {
+            f.insert("condition".into(), self.condition(r, "candidate", 1));
+        }
+        Value::Object(f)
+    }
+
+    fn condition(&self, r: &mut R, subject: &str, depth: usize) -> Value {
+        let cmp = *r.pick(&["atLeast", "atMost", "exactly"]);
+        match r.below(if depth > 1 { 9 } else { 12 }) {
+            0 => {
+                json!({"type": "resourceAtLeast", "resourceId": r.pick(&self.resources), "amount": r.below(6)})
+            }
+            1 => {
+                json!({"type": "cardCount", "zone": r.pick(&self.zones), "owner": self.owner(r), "comparison": cmp, "count": r.below(4)})
+            }
+            2 => {
+                json!({"type": "valueCompare", "subject": subject, "field": r.pick(&FIELDS), "comparison": cmp, "value": r.below(4)})
+            }
+            3 => {
+                json!({"type": "hasKeyword", "subject": subject, "keywordId": r.pick(&self.keywords)})
+            }
+            4 => json!({"type": "inZone", "subject": subject, "zone": r.pick(&self.zones)}),
+            5 => json!({"type": "turnOf", "owner": self.owner(r)}),
+            6 => json!({"type": "phaseIs", "phase": r.pick(&self.phases)}),
+            7 => {
+                json!({"type": "counters", "subject": subject, "name": "mark", "comparison": cmp, "count": r.below(3)})
+            }
+            8 => {
+                json!({"type": "cardState", "subject": subject, "state": "tapped", "value": r.chance(50)})
+            }
+            9 => json!({"type": "not", "condition": self.condition(r, subject, depth + 1)}),
+            _ => json!({"type": *r.pick(&["all", "any"]), "conditions": [
+                self.condition(r, subject, depth + 1), self.condition(r, subject, depth + 1)]}),
+        }
+    }
+
+    fn source(&self, r: &mut R) -> Value {
+        json!({"who": *r.pick(&["this", "this", "mine", "opponents", "any"])})
+    }
+
+    fn trigger(&self, r: &mut R) -> Value {
+        let mut t = match r.below(22) {
+            0..=2 => json!({"event": "played"}),
+            3 => json!({"event": "entersZone", "zone": r.pick(&self.zones)}),
+            4 => json!({"event": "leavesZone", "zone": r.pick(&self.zones)}),
+            5 => json!({"event": "drawn"}),
+            6 => json!({"event": "destroyed"}),
+            7 => json!({"event": "valueChanged", "field": r.pick(&FIELDS)}),
+            8 => json!({"event": "counterChanged"}),
+            9 => json!({"event": "dealsDamage"}),
+            10 => json!({"event": "damaged"}),
+            11 => json!({"event": "attacks"}),
+            12 => json!({"event": "blocks"}),
+            13 => json!({"event": "blocked"}),
+            14 => return json!({"event": "turnStarts", "whose": self.owner(r)}),
+            15 => return json!({"event": "turnEnds", "whose": self.owner(r)}),
+            16 => {
+                return json!({"event": "phaseStarts", "phase": r.pick(&self.phases), "whose": self.owner(r)})
+            }
+            17 => {
+                return json!({"event": "resourceChanged", "resourceId": r.pick(&self.resources), "whose": self.owner(r)})
+            }
+            18 | 19 => {
+                return json!({"event": "activated", "oncePerTurn": r.chance(70), "speed": *r.pick(&["normal", "response"])})
+            }
+            _ => return json!({"event": "ongoing"}),
+        };
+        t["source"] = self.source(r);
+        t
+    }
+
+    fn number(&self, r: &mut R, refs: &[String]) -> Value {
+        match r.below(12) {
+            0 => json!({"$field": r.pick(&FIELDS), "of": r.pick(refs)}),
+            1 => json!({"$count": self.filter(r, &[], 1)}),
+            2 => json!({"$excess": true}),
+            3 => json!({"$damage": true}),
+            4 => json!({"$counters": "mark", "of": r.pick(refs)}),
+            _ => json!(r.below(5)),
+        }
+    }
+
+    fn param(&self, r: &mut R, e: &EffectInfo, p: &ParamInfo, refs: &[String]) -> Option<Value> {
+        let need = matches!(p.key, "field" | "resource")
+            && (e.id.ends_with("damage") || e.id.ends_with("heal"));
+        if !p.required && !need && r.chance(45) {
+            return None;
+        }
+        Some(match p.kind {
+            ParamKind::Integer => {
+                if p.min == Some(1) || p.key == "count" || p.key == "uses" {
+                    json!(1 + r.below(3))
+                } else if p.min.is_none() && r.chance(40) {
+                    json!(-(r.below(4) as i64))
+                } else {
+                    self.number(r, refs)
+                }
+            }
+            ParamKind::Boolean => json!(r.chance(60)),
+            ParamKind::Text => json!("mark"),
+            ParamKind::Choice => json!(r.pick(&p.options)),
+            ParamKind::Field => json!(r.pick(&FIELDS)),
+            ParamKind::Zone => json!(r.pick(&self.zones)),
+            ParamKind::Resource => json!(r.pick(&self.resources)),
+            ParamKind::Element => json!(r.pick(&self.elements)),
+            ParamKind::Keyword => json!(r.pick(&self.keywords)),
+            ParamKind::Card => json!(r.pick(&self.cards)),
+            ParamKind::CardType => json!(r.pick(&self.types)),
+            ParamKind::Duration => match r.below(5) {
+                0 => json!({"type": "permanent"}),
+                1 => json!({"type": "endOfPhase"}),
+                2 => json!({"type": "turns", "turns": 1 + r.below(3)}),
+                3 => json!({"type": "whileSourceInZone"}),
+                _ => json!({"type": "endOfTurn"}),
+            },
+            ParamKind::KeywordValues => return None,
+            ParamKind::TargetRef => json!(r.pick(refs)),
+            ParamKind::Phase => json!(r.pick(&self.phases)),
+        })
+    }
+
+    fn effect(&self, r: &mut R, ongoing: bool, cards: &[String], players: &[String]) -> Value {
+        let list: Vec<&EffectInfo> = builtins()
+            .iter()
+            .filter(|e| !ongoing || e.modifier)
+            .collect();
+        let e = *r.pick(&list);
+        let mut params = Map::new();
+        for p in &e.params {
+            if let Some(v) = self.param(r, e, p, cards) {
+                params.insert(p.key.into(), v);
+            }
+        }
+        if ongoing {
+            params.remove("duration");
+        }
+        let mut s = json!({"do": "effect", "effect": e.id, "params": params});
+        let target = match e.targets {
+            Targets::Cards => Some(r.pick(cards)),
+            Targets::Players => Some(r.pick(players)),
+            Targets::CardsOrPlayers if r.chance(60) => Some(r.pick(cards)),
+            Targets::CardsOrPlayers => Some(r.pick(players)),
+            Targets::None => None,
+        };
+        if let Some(t) = target {
+            s["target"] = json!(t);
+        }
+        s
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn steps(
+        &self,
+        r: &mut R,
+        ongoing: bool,
+        cards: &[String],
+        players: &[String],
+        depth: usize,
+        n: &mut usize,
+    ) -> Value {
+        let count = 1 + r.below(3);
+        let out: Vec<Value> = (0..count)
+            .map(|_| {
+                if depth >= 2 || r.chance(65) {
+                    return self.effect(r, ongoing, cards, players);
+                }
+                *n += 1;
+                let key = format!("k{n}");
+                match r.below(if ongoing { 2 } else { 5 }) {
+                    0 => json!({"do": "if", "condition": self.condition(r, "this", 0),
+                        "then": self.steps(r, ongoing, cards, players, depth + 1, n),
+                        "else": self.steps(r, ongoing, cards, players, depth + 1, n)}),
+                    1 => {
+                        let t = r.pick(cards).clone();
+                        let mut inner = cards.to_vec();
+                        inner.push("each".into());
+                        json!({"do": "forEach", "target": t,
+                            "steps": self.steps(r, ongoing, &inner, players, depth + 1, n)})
+                    }
+                    2 => json!({"do": "may", "key": key,
+                        "steps": self.steps(r, ongoing, cards, players, depth + 1, n),
+                        "else": self.steps(r, ongoing, cards, players, depth + 1, n)}),
+                    3 => json!({"do": "coinFlip",
+                        "heads": self.steps(r, ongoing, cards, players, depth + 1, n),
+                        "tails": self.steps(r, ongoing, cards, players, depth + 1, n)}),
+                    _ => json!({"do": "chooseOne", "key": key,
+                        "chooser": *r.pick(&["controller", "opponent", "random"]),
+                        "options": [
+                            {"label": "One", "steps": self.steps(r, ongoing, cards, players, depth + 1, n)},
+                            {"label": "Two", "steps": self.steps(r, ongoing, cards, players, depth + 1, n)}]}),
+                }
+            })
+            .collect();
+        json!(out)
+    }
+
+    fn ability(&self, r: &mut R, id: usize) -> Value {
+        let trigger = self.trigger(r);
+        let event = trigger["event"].as_str().unwrap().to_string();
+        let ongoing = event == "ongoing";
+        let (mut cards, mut players) = (
+            vec!["this".to_string()],
+            vec!["controller".to_string(), "opponent".to_string()],
+        );
+        if !ongoing {
+            cards.push("trigger".into());
+        }
+        let mut targets = vec![];
+        let mut keys: Vec<String> = vec![];
+        for k in 0..r.below(3) {
+            let key = format!("t{k}");
+            if r.chance(20) {
+                targets.push(
+                    json!({"key": key, "kind": "player", "player": self.owner(r),
+                    "chooser": if ongoing { "all" } else { "controller" }}),
+                );
+                players.push(key.clone());
+                players.push(key);
+                continue;
+            }
+            let chooser = if ongoing {
+                "all"
+            } else {
+                *r.pick(&["controller", "controller", "opponent", "random", "all"])
+            };
+            let min = r.below(3);
+            let mut t = json!({"key": key, "filter": self.filter(r, &keys, 0), "chooser": chooser,
+                "count": {"min": min, "max": (min + r.below(3)).max(1)}});
+            if matches!(chooser, "controller" | "opponent") && r.chance(30) {
+                t["see"] = json!(true);
+            }
+            targets.push(t);
+            cards.push(key.clone());
+            cards.push(key.clone());
+            keys.push(key);
+        }
+        let mut n = 0;
+        let mut a = json!({"abilityVersion": 1, "id": format!("soak-{id}"), "name": format!("Soak {id}"),
+            "trigger": trigger, "targets": targets,
+            "steps": self.steps(r, ongoing, &cards, &players, 0, &mut n)});
+        if event == "activated" && r.chance(60) {
+            a["cost"] = json!({"tap": true});
+        } else if event != "activated" && !ongoing && r.chance(85) {
+            a["limit"] = json!({"per": "turn", "count": 1 + r.below(2)});
+        }
+        if r.chance(15) {
+            a["condition"] = self.condition(r, "this", 0);
+        }
+        a
+    }
+
+    /// The demo game with random rule switches and random abilities on some
+    /// of its cards and keywords.
+    fn game(&self, r: &mut R) -> GameDef {
+        let mut def = self.def.clone();
+        let rules = &mut def.rules;
+        rules.tokens_vanish = r.chance(50);
+        rules.combat.untargetable_stops_attacks = r.chance(30);
+        rules.turn.order_triggers = r.chance(40);
+        rules.setup.starting_hand = 3 + r.below(5) as u32;
+        if r.chance(50) {
+            rules.setup.mulligan = Some(
+                serde_json::from_value(json!({"max": 1 + r.below(3), "fewerEachTime": r.below(2),
+                    "style": *r.pick(&["shuffle", "bottom"])}))
+                .unwrap(),
+            );
+        }
+        if r.chance(50) {
+            rules.turn.responses = serde_json::from_value(json!({"enabled": true,
+                "resolve": *r.pick(&["oneAtATime", "wholeChain"]), "autoPass": r.chance(50)}))
+            .unwrap();
+            for p in rules.phases.iter_mut() {
+                p.response_window = r.chance(40);
+            }
+        }
+        if r.chance(60) {
+            rules.deck.secondary = Some(
+                serde_json::from_value(json!({"primaryLabel": "Main", "label": "Extra",
+                    "zone": "extra", "playable": r.chance(60), "returnToIt": r.chance(70),
+                    "returnPlace": *r.pick(&["shuffle", "bottom"])}))
+                .unwrap(),
+            );
+        }
+        if let Some(l) = rules.deck.leader.as_mut() {
+            l.stays = r.chance(30);
+        }
+        if r.chance(25) {
+            for z in rules.zones.iter_mut().filter(|z| z.id == "field") {
+                z.max_cards = None;
+            }
+        }
+        let mut id = 0;
+        let units: Vec<String> = self.cards.clone();
+        for c in &units {
+            if !r.chance(30) {
+                continue;
+            }
+            let mut list = def.card_abilities.get(c).cloned().unwrap_or_default();
+            for _ in 0..1 + r.below(2) {
+                id += 1;
+                if let Some(a) = valid(self.ability(r, id), AbilityHome::Card) {
+                    list.push(a);
+                }
+            }
+            def.card_abilities.insert(c.clone(), list);
+        }
+        for (_, _, data) in def.keywords.iter_mut() {
+            if r.chance(35) {
+                id += 1;
+                if let Some(a) = valid(self.ability(r, id), AbilityHome::Keyword(&[])) {
+                    data.behavior = Some(vec![a]);
+                }
+            }
+        }
+        // Cards that cost nothing keep the board busy.
+        let costs: Vec<String> = def
+            .card_types
+            .values()
+            .flat_map(|(_, t)| t.fields.iter())
+            .filter(|f| f.kind == FieldKind::ElementCost)
+            .map(|f| f.id.clone())
+            .collect();
+        for c in &units {
+            if r.chance(60) {
+                if let Some(card) = def.cards.get_mut(c) {
+                    for k in &costs {
+                        card.values.remove(k);
+                    }
+                }
+            }
+        }
+        def
+    }
+}
+
+fn valid(v: Value, home: AbilityHome<'_>) -> Option<Ability> {
+    let a: Ability = serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"));
+    match validate_abilities(std::slice::from_ref(&a), home) {
+        Ok(()) => Some(a),
+        Err(e) => {
+            if std::env::var("SOAK_SHOW_INVALID").is_ok() {
+                eprintln!("invalid: {e}");
+            }
+            None
+        }
+    }
+}
+
+/// The board is in one piece.
+fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
+    let mut seen: BTreeMap<u32, usize> = BTreeMap::new();
+    for (z, zone) in s.zones.iter().enumerate() {
+        for c in &zone.cards {
+            let i = s
+                .instances
+                .get(c)
+                .ok_or_else(|| format!("zone {} lists missing card {c}", zone.zone_id))?;
+            if i.zone != z {
+                return Err(format!(
+                    "card {c} is listed in {} but says it is elsewhere",
+                    zone.zone_id
+                ));
+            }
+            if seen.insert(*c, z).is_some() {
+                return Err(format!("card {c} is in two places"));
+            }
+        }
+    }
+    for (id, i) in &s.instances {
+        if !seen.contains_key(id) {
+            return Err(format!("card {id} is in no zone"));
+        }
+        if !def.cards.contains_key(&i.card_id) {
+            return Err(format!("card {id} is an unknown card"));
+        }
+        if let Some(host) = i.attached_to {
+            let h = s
+                .instances
+                .get(&host)
+                .ok_or_else(|| format!("card {id} is attached to missing card {host}"))?;
+            if h.zone != i.zone {
+                return Err(format!("card {id} is not in the zone of its host {host}"));
+            }
+            let mut at = Some(host);
+            let mut hops = 0;
+            while let Some(x) = at {
+                hops += 1;
+                if hops > 50 {
+                    return Err(format!("card {id} is attached in a circle"));
+                }
+                at = s.instances.get(&x).and_then(|i| i.attached_to);
+            }
+        }
+        let zone = &s.zones[i.zone];
+        let play = def.zone(&zone.zone_id).map(|z| z.role) == Some(ZoneRole::Play);
+        let waiting = s.choice.is_some() || !s.stack.is_empty();
+        if def.rules.tokens_vanish && i.left_play && !play && !waiting {
+            return Err(format!("token {id} is still in {}", zone.zone_id));
+        }
+        if i.attached_to.is_none() && zone.owner.is_some_and(|o| o != i.controller) {
+            return Err(format!(
+                "card {id} in Player {:?}'s {} is controlled by Player {}",
+                zone.owner,
+                zone.zone_id,
+                i.controller + 1
+            ));
+        }
+    }
+    for (p, pl) in s.players.iter().enumerate() {
+        for (rid, v) in &pl.resources {
+            if let Some(res) = def.resource(rid) {
+                if *v < res.data.min_value || res.data.max_value.is_some_and(|m| *v > m) {
+                    return Err(format!("Player {} has {v} {}", p + 1, res.name));
+                }
+            }
+        }
+    }
+    if let Some(c) = &s.choice {
+        let n = if c.labels.is_empty() {
+            c.options.len()
+        } else {
+            c.labels.len()
+        };
+        if c.min > c.max || c.min as usize > n || n == 0 {
+            return Err(format!(
+                "a choice that cannot be answered: \"{}\" {}..{} of {n}",
+                c.prompt, c.min, c.max
+            ));
+        }
+        if s.status != Status::Playing {
+            return Err("a choice is open after the match ended".into());
+        }
+    }
+    Ok(())
+}
+
+/// `p`'s view stays the same whatever the cards `p` may not see are.
+fn check_hidden(def: &GameDef, g: &Game, p: usize) -> Result<(), String> {
+    let v = serde_json::to_value(g.view(Viewer::Player(p)).map_err(|e| e.to_string())?).unwrap();
+    // Choice options shown to somebody else.
+    if let Some(c) = &g.state().choice {
+        if c.player != p
+            && !v["choice"]["options"]
+                .as_array()
+                .is_none_or(|o| o.is_empty())
+        {
+            return Err(format!(
+                "Player {} sees the other player's options: {}",
+                p + 1,
+                v["choice"]
+            ));
+        }
+    }
+    // Cards in a zone the viewer cannot see never carry their name.
+    let s = g.state();
+    for (z, zone) in s.zones.iter().enumerate() {
+        let Some(d) = def.zone(&zone.zone_id) else {
+            continue;
+        };
+        let hidden = match d.visibility {
+            Visibility::Public => false,
+            Visibility::Owner => zone.owner.is_some_and(|o| o != p),
+            Visibility::Hidden => true,
+        };
+        if !hidden {
+            continue;
+        }
+        if let Some(cards) = v["zones"][z]["cards"].as_array() {
+            if cards.iter().any(|c| c["cardId"].is_string()) {
+                return Err(format!("Player {} sees a card in {}", p + 1, zone.zone_id));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
+    let s = g.state();
+    if let Some(c) = &s.choice {
+        if r.chance(10) {
+            return Command::TimeOut;
+        }
+        let n = if c.labels.is_empty() {
+            c.options.len()
+        } else {
+            c.labels.len()
+        };
+        let k = c.min as usize + r.below((c.max.min(n as u32) - c.min) as usize + 1);
+        let mut all: Vec<usize> = (0..n).collect();
+        for i in (1..all.len()).rev() {
+            all.swap(i, r.below(i + 1));
+        }
+        all.truncate(k);
+        return Command::Choose { options: all };
+    }
+    let v = g.view(Viewer::Player(p)).unwrap();
+    let a = v.actions.unwrap();
+    let mut list: Vec<Command> = vec![];
+    for c in &a.play {
+        for z in &c.zones {
+            let mut cmd = Command::play(c.instance, Some(z.clone()));
+            if let Command::PlayCard {
+                onto, face_down, ..
+            } = &mut cmd
+            {
+                *onto = c.onto.first().copied();
+                *face_down = c.face == PlayFace::Down;
+            }
+            if c.pay_with.is_empty() {
+                list.push(cmd.clone());
+                list.push(cmd);
+            }
+        }
+    }
+    for x in &a.activate {
+        list.push(Command::Activate {
+            instance: x.instance,
+            ability: x.ability.clone(),
+            payment: vec![],
+            pool_payment: BTreeMap::new(),
+            x: None,
+        });
+    }
+    for i in &a.reveal {
+        list.push(Command::Reveal { instance: *i });
+    }
+    if a.pass {
+        list.push(Command::Pass);
+    }
+    if a.draw {
+        list.push(Command::DrawCard);
+    }
+    if a.next_phase {
+        list.push(Command::NextPhase);
+    }
+    if a.end_turn && r.chance(30) {
+        list.push(Command::EndTurn);
+    }
+    if list.is_empty() {
+        // Over the hand limit: only discarding is left.
+        if let Some(z) = s
+            .zones
+            .iter()
+            .find(|z| z.zone_id == "hand" && z.owner == Some(p))
+        {
+            if let Some(c) = z.cards.first() {
+                return Command::Discard { instance: *c };
+            }
+        }
+        return Command::NextPhase;
+    }
+    r.pick(&list).clone()
+}
+
+fn actor(s: &MatchState) -> usize {
+    if let Some(c) = &s.choice {
+        return c.player;
+    }
+    if let Some(p) = &s.priority {
+        return p.player;
+    }
+    s.active_player
+}
+
+fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
+    let mut r = R(seed.wrapping_mul(0x1000_0001));
+    let def = Arc::new(w.game(&mut r));
+    let decks = demo::decks();
+    let two = [r.below(decks.len()), r.below(decks.len())];
+    let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
+    let setup = MatchSetup {
+        seed,
+        decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
+        first_player: None,
+        developer_mode: false,
+        seats: vec![],
+        always_ask: r.chance(20),
+        leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
+        secondary: if def.rules.deck.secondary.is_some() {
+            vec![extra(&mut r), extra(&mut r)]
+        } else {
+            vec![]
+        },
+    };
+    let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
+    let mut done = 0;
+    for n in 0..max {
+        if g.state().status != Status::Playing {
+            break;
+        }
+        let p = actor(g.state());
+        let cmd = random_command(&g, p, &mut r);
+        let t = std::time::Instant::now();
+        g.apply(p, cmd.clone()).map_err(|e| {
+            format!(
+                "command {n}: Player {} was offered {cmd:?}, but it was refused: {e}",
+                p + 1
+            )
+        })?;
+        let took = t.elapsed();
+        if took.as_millis() > 3_000 {
+            return Err(format!("command {n} took {took:?}: {cmd:?}"));
+        }
+        let ctx = |e: String| {
+            if std::env::var("SOAK_LOG").is_ok() {
+                let v = g.view(Viewer::Player(p)).unwrap();
+                for l in v.log.iter().rev().take(40).rev() {
+                    println!("  {} | {:?}", l.text, l.event);
+                }
+            }
+            format!("command {n} {cmd:?}: {e}")
+        };
+        check_state(&def, g.state()).map_err(ctx)?;
+        if n % 6 == 0 && g.state().status == Status::Playing {
+            for q in 0..2 {
+                check_hidden(&def, &g, q).map_err(ctx)?;
+            }
+        }
+        done = n + 1;
+    }
+    let text = serde_json::to_string(g.state()).unwrap();
+    let back: MatchState = serde_json::from_str(&text).map_err(|e| format!("reading back: {e}"))?;
+    if &back != g.state() {
+        return Err("the saved state reads back differently".into());
+    }
+    let again = Game::replay(def, g.record()).map_err(|e| format!("replay: {e}"))?;
+    if again.state_hash() != g.state_hash() {
+        return Err("the replay ended differently".into());
+    }
+    Ok(done)
+}
+
+fn env(name: &str, or: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(or)
+}
+
+/// Run `play` for many seeds at once and report every kind of problem.
+fn hunt(matches: u64, play: impl Fn(&World, u64) -> Result<usize, String> + Sync) {
+    let matches = env("SOAK_MATCHES", matches);
+    let first = env("SOAK_SEED", 1);
+    // Says which matches start and end, to find one that never does.
+    let trace = std::env::var("SOAK_TRACE").is_ok();
+    let (started, seconds) = (std::time::Instant::now(), env("SOAK_SECONDS", 600));
+    let w = World::new();
+    let next = std::sync::atomic::AtomicU64::new(first);
+    let bad = std::sync::Mutex::new(BTreeMap::<String, (u64, String, usize)>::new());
+    let total = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| loop {
+                let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if seed >= first + matches || started.elapsed().as_secs() > seconds {
+                    break;
+                }
+                if trace {
+                    println!("start {seed}");
+                }
+                let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| play(&w, seed)));
+                if trace {
+                    println!("end {seed}");
+                }
+                let e = match out {
+                    Ok(Ok(n)) => {
+                        total.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+                        continue;
+                    }
+                    Ok(Err(e)) => e,
+                    Err(p) => format!(
+                        "crash: {}",
+                        p.downcast_ref::<String>()
+                            .cloned()
+                            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                            .unwrap_or_default()
+                    ),
+                };
+                // Group problems by their words, without numbers.
+                let key: String = e
+                    .rsplit("}: ")
+                    .next()
+                    .unwrap_or(&e)
+                    .chars()
+                    .filter(|c| !c.is_ascii_digit())
+                    .take(90)
+                    .collect();
+                println!("[seed {seed}] {e}");
+                let mut b = bad.lock().unwrap();
+                b.entry(key).or_insert((seed, e, 0)).2 += 1;
+            });
+        }
+    });
+    let bad = bad.into_inner().unwrap();
+    println!(
+        "{matches} matches, {} commands, {} kinds of problem",
+        total.load(std::sync::atomic::Ordering::Relaxed),
+        bad.len()
+    );
+    let report: Vec<String> = bad
+        .values()
+        .map(|(seed, e, n)| format!("[{n}x, seed {seed}] {e}"))
+        .collect();
+    assert!(report.is_empty(), "{}", report.join("\n"));
+}
+
+#[test]
+fn random_matches_hold_together() {
+    let max = env("SOAK_COMMANDS", 120) as usize;
+    hunt(24, |w, seed| soak_match(w, seed, max));
+}
+
+/// Two computer players on the demo decks, with random rule switches and,
+/// in every other match, random abilities.
+fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
+    let mut r = R(seed.wrapping_mul(0x2000_0003));
+    let mut def = w.game(&mut r);
+    if seed.is_multiple_of(2) {
+        // The plain demo cards, on the changed rules.
+        def.cards = w.def.cards.clone();
+        def.card_abilities = w.def.card_abilities.clone();
+        def.keywords = w.def.keywords.clone();
+    }
+    let def = Arc::new(def);
+    let decks = demo::decks();
+    let two = [
+        (seed / 2) as usize % decks.len(),
+        (seed / 2 + 1 + seed / 20) as usize % decks.len(),
+    ];
+    let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
+    let setup = MatchSetup {
+        seed,
+        decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
+        first_player: None,
+        developer_mode: false,
+        seats: vec![],
+        always_ask: false,
+        leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
+        secondary: if def.rules.deck.secondary.is_some() {
+            vec![extra(&mut r), extra(&mut r)]
+        } else {
+            vec![]
+        },
+    };
+    let ais: Vec<AiPlayer> = (0..2)
+        .map(|p| {
+            let level = if r.chance(70) {
+                AiLevel::Normal
+            } else {
+                AiLevel::Easy
+            };
+            AiPlayer::new(&def, p, level, &setup.decks).hurried()
+        })
+        .collect();
+    let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
+    let (mut turn, mut in_turn) = (0, 0);
+    for n in 0..max {
+        let s = g.state();
+        if s.status != Status::Playing {
+            return Ok(n);
+        }
+        if s.turn != turn {
+            (turn, in_turn) = (s.turn, 0);
+        }
+        in_turn += 1;
+        // Random abilities can make endless loops worth taking (a real
+        // match stops the computer then); the demo cards can't.
+        if in_turn > 150 && seed % 2 == 1 {
+            return Ok(n);
+        }
+        if in_turn > 150 {
+            return Err(format!(
+                "command {n}: the computer keeps acting on turn {turn}"
+            ));
+        }
+        let ai = ais
+            .iter()
+            .find(|a| a.to_act(s))
+            .ok_or_else(|| format!("command {n}: nobody has to act"))?;
+        let t = std::time::Instant::now();
+        let mv = ai
+            .choose(&g)
+            .ok_or_else(|| format!("command {n}: the computer has no move"))?;
+        if t.elapsed().as_secs() > 60 {
+            return Err(format!("command {n}: thinking took {:?}", t.elapsed()));
+        }
+        g.apply(ai.player, mv.command.clone()).map_err(|e| {
+            format!(
+                "command {n}: the computer's {:?} was refused: {e}",
+                mv.command
+            )
+        })?;
+        check_state(&def, g.state()).map_err(|e| format!("command {n} {:?}: {e}", mv.command))?;
+    }
+    if env("SOAK_UNFINISHED", 0) == 1 {
+        return Err(format!("still going after {max} commands"));
+    }
+    Ok(max)
+}
+
+#[test]
+fn computer_matches_hold_together() {
+    let max = env("SOAK_COMMANDS", 60) as usize;
+    hunt(4, |w, seed| computer_match(w, seed, max));
+}

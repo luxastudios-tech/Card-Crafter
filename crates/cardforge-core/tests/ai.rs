@@ -1250,3 +1250,31 @@ fn the_ai_puts_its_least_useful_card_on_the_bottom_after_a_bottom_mulligan() {
         .as_ref()
         .is_none_or(|m| m.player != 0 || m.bottom_left == 0));
 }
+
+#[test]
+fn the_ai_discards_instead_of_giving_up_when_its_hand_is_too_big() {
+    let f = Fixture::demo();
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    rules.turn.max_hand_size = Some(1);
+    setup::save_rules(&f.project, &rules).unwrap();
+    let def = f.def();
+    let mut s = demo_setup(4, 0, 1);
+    s.first_player = Some(0);
+    let mut g = Game::new(def.clone(), s.clone()).unwrap();
+    let ai = computer(&def, 0, Who::Normal, &s.decks);
+    let mut discards = 0;
+    for _ in 0..60 {
+        if g.state().active_player != 0 || g.state().status != Status::Playing {
+            break;
+        }
+        assert!(ai.to_act(g.state()));
+        let mv = ai.choose(&g).expect("the AI has a move");
+        assert!(!matches!(mv.command, Command::Concede));
+        discards += matches!(mv.command, Command::Discard { .. }) as usize;
+        g.apply(0, mv.command.clone())
+            .unwrap_or_else(|e| panic!("{:?} was refused: {e}", mv.command));
+    }
+    assert!(discards > 0, "it had to discard");
+    assert_eq!(g.state().status, Status::Playing);
+    assert_ne!(g.state().active_player, 0, "its turn ended");
+}

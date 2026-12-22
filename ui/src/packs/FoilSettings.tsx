@@ -154,7 +154,8 @@ export function PackFoils({ chance, kinds, all, onChange, disabled }: { chance: 
             key={f.id}
             label={f.name}
             checked={allowed.includes(f.id)}
-            disabled={disabled}
+            // None ticked would mean every kind; a pack with no foils has chance 0.
+            disabled={disabled || (allowed.length === 1 && allowed[0] === f.id)}
             onChange={(on) => {
               const next = on ? [...allowed, f.id] : allowed.filter((x) => x !== f.id);
               // Every kind ticked is the same as none listed.

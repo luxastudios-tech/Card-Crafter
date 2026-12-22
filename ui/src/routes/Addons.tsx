@@ -511,31 +511,33 @@ export function Addons() {
                     {a.edited > 0 && <span className="muted"> ({a.edited} changed by you)</span>}
                   </td>
                   <td>{formatDate(a.installedAt)}</td>
-                  <td className="row">
-                    {a.id === DEMO_ADDON_ID ? (
-                      <Link to="/setup" className="small">
-                        Update or remove it in Game setup
-                      </Link>
-                    ) : (
-                      <>
-                        {newer(a) && (
-                          <button
-                            className="primary"
-                            disabled={busy || project.readOnly}
-                            aria-label={`Update ${a.name} to ${newer(a)!.manifest!.version}`}
-                            onClick={() => void chooseUpdate(a, newer(a)!.path)}
-                          >
-                            Update to {newer(a)!.manifest!.version}
+                  <td>
+                    <div className="actions">
+                      {a.id === DEMO_ADDON_ID ? (
+                        <Link to="/setup" className="small">
+                          Update or remove it in Game setup
+                        </Link>
+                      ) : (
+                        <>
+                          {newer(a) && (
+                            <button
+                              className="primary"
+                              disabled={busy || project.readOnly}
+                              aria-label={`Update ${a.name} to ${newer(a)!.manifest!.version}`}
+                              onClick={() => void chooseUpdate(a, newer(a)!.path)}
+                            >
+                              Update to {newer(a)!.manifest!.version}
+                            </button>
+                          )}
+                          <button disabled={busy || project.readOnly} aria-label={`Update ${a.name}`} onClick={() => void chooseUpdate(a)}>
+                            Update…
                           </button>
-                        )}
-                        <button disabled={busy || project.readOnly} aria-label={`Update ${a.name}`} onClick={() => void chooseUpdate(a)}>
-                          Update…
-                        </button>
-                        <button disabled={busy || project.readOnly} aria-label={`Remove ${a.name}`} onClick={() => void chooseRemove(a)}>
-                          Remove…
-                        </button>
-                      </>
-                    )}
+                          <button disabled={busy || project.readOnly} aria-label={`Remove ${a.name}`} onClick={() => void chooseRemove(a)}>
+                            Remove…
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

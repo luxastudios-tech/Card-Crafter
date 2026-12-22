@@ -91,6 +91,48 @@ fn orders_cards(steps: &[Step]) -> bool {
     })
 }
 
+/// What an ongoing ability changes, in the order they are worked out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum OngoingKind {
+    /// Who controls cards.
+    Control,
+    /// Which keywords cards have.
+    Keywords,
+    Other,
+}
+
+fn ongoing_kind(steps: &[Step]) -> OngoingKind {
+    steps
+        .iter()
+        .map(|s| match s {
+            Step::Effect { effect, .. } => match effect.as_str() {
+                "cardforge.gain-control" => OngoingKind::Control,
+                "cardforge.add-keyword" | "cardforge.remove-keyword" => OngoingKind::Keywords,
+                _ => OngoingKind::Other,
+            },
+            Step::If {
+                then, otherwise, ..
+            }
+            | Step::May {
+                steps: then,
+                otherwise,
+                ..
+            }
+            | Step::CoinFlip {
+                heads: then,
+                tails: otherwise,
+            } => ongoing_kind(then).min(ongoing_kind(otherwise)),
+            Step::ForEach { steps, .. } => ongoing_kind(steps),
+            Step::ChooseOne { options, .. } => options
+                .iter()
+                .map(|o| ongoing_kind(&o.steps))
+                .min()
+                .unwrap_or(OngoingKind::Other),
+        })
+        .min()
+        .unwrap_or(OngoingKind::Other)
+}
+
 /// Most abilities that may resolve because of one command, as a guard
 /// against abilities that keep triggering each other.
 pub const MAX_RESOLUTIONS: usize = 200;
@@ -684,18 +726,20 @@ impl Runner<'_> {
         // Cards that can't block are never offered as blockers.
         // An attacker that "can't be blocked" (except by cards with a
         // keyword, such as Flying) narrows the blockers too.
-        let evasion: Option<Option<String>> = if spec.block {
-            e.source
-                .and_then(|s| self.s.instances.get(&s))
-                .and_then(|a| {
-                    a.modifiers.iter().find_map(|m| match &m.kind {
+        let evasion: Vec<Option<String>> = e
+            .source
+            .filter(|_| spec.block)
+            .and_then(|s| self.s.instances.get(&s))
+            .map(|a| {
+                a.modifiers
+                    .iter()
+                    .filter_map(|m| match &m.kind {
                         ModKind::Evasion { unless_keyword } => Some(unless_keyword.clone()),
                         _ => None,
                     })
-                })
-        } else {
-            None
-        };
+                    .collect()
+            })
+            .unwrap_or_default();
         let may_block = |i: &CardInstance| {
             if !spec.block {
                 return true;
@@ -703,11 +747,12 @@ impl Runner<'_> {
             if values::restricted(i, Restriction::Block) {
                 return false;
             }
-            match &evasion {
-                None => true,
-                Some(None) => false,
-                Some(Some(k)) => values::has_keyword(self.def, i, k),
-            }
+            // With several, a blocker has to get past each of them.
+            evasion.iter().all(|unless| {
+                unless
+                    .as_ref()
+                    .is_some_and(|k| values::has_keyword(self.def, i, k))
+            })
         };
         let combat_choice = (spec.block || e.ability.combat.is_some())
             && !self.def.rules.combat.untargetable_stops_attacks;
@@ -1193,7 +1238,6 @@ impl Runner<'_> {
         });
     }
 
-    /// Answer the pending choice.
     /// The chooser ran out of time: answer the pending choice for them.
     pub(crate) fn time_out(&mut self, player: usize) -> Result<(), EngineError> {
         let Some(c) = self.s.choice.clone() else {
@@ -1209,17 +1253,28 @@ impl Runner<'_> {
         }
         let (picks, what) = if !c.labels.is_empty() {
             let may = c.labels.len() == 2 && c.labels[0] == "Yes" && c.labels[1] == "No";
-            let i = if c.key == super::MULLIGAN_KEY {
+            // Keep or mulligan; putting cards on the bottom afterwards uses
+            // the same key, and is a pick like any other.
+            let keep = c.key == super::MULLIGAN_KEY
+                && self.s.mulligan.as_ref().is_some_and(|m| m.bottom_left == 0);
+            // These options name cards the other players may not see.
+            let secret = c.key == super::MULLIGAN_KEY
+                || c.key
+                    .strip_prefix(super::RESOLVE_PREFIX)
+                    .is_some_and(|k| k.starts_with("order:"));
+            let i = if keep {
                 0
             } else if may {
                 1
             } else {
                 super::rng::below(&mut self.s.rng, c.labels.len() as u64) as usize
             };
-            let what = if c.key == super::MULLIGAN_KEY {
+            let what = if keep {
                 "kept their hand".to_string()
             } else if may {
                 "skipped it".to_string()
+            } else if secret {
+                "a random choice was made".to_string()
             } else {
                 format!("\"{}\" was picked at random", c.labels[i])
             };
@@ -1241,6 +1296,7 @@ impl Runner<'_> {
         self.choose(c.player, &picks)
     }
 
+    /// Answer the pending choice.
     pub(crate) fn choose(&mut self, player: usize, picks: &[usize]) -> Result<(), EngineError> {
         let Some(c) = self.s.choice.clone() else {
             return Err(EngineError::Invalid(
@@ -1441,6 +1497,7 @@ impl Runner<'_> {
             });
         let before = asks.then(|| (self.s.clone(), self.events.len()));
         self.resolving = asks;
+        self.last_excess = 0;
         self.exec_steps(&steps, &ex);
         self.resolving = false;
         if let (Some(p), Some((state, events))) = (self.pause.take(), before) {
@@ -1729,23 +1786,59 @@ impl Runner<'_> {
             p.replacements
                 .retain(|m| !matches!(m.origin, ModOrigin::Ongoing { .. }));
         }
-        // A keyword given by an ongoing ability brings its own ongoing
-        // abilities: further passes run the ones not run yet, until no new
-        // ones appear (at most a few passes).
-        let mut done: std::collections::BTreeSet<(InstanceId, String, String)> = Default::default();
+        // Abilities that change who controls cards run first, with every
+        // card back with the player it would be with without them, so "you
+        // control all enemy Units" keeps the Units it took. Then the ones
+        // that change keywords, so what the others see does not depend on
+        // the order the cards came into the match in.
+        let taken: Vec<(InstanceId, usize)> = self
+            .s
+            .instances
+            .values_mut()
+            .filter(|i| {
+                !i.modifiers
+                    .iter()
+                    .any(|m| matches!(m.kind, ModKind::Control { .. }))
+            })
+            .filter_map(|i| {
+                let base = i.control_base?;
+                Some((i.id, std::mem::replace(&mut i.controller, base)))
+            })
+            .collect();
+        let mut done = Default::default();
+        self.ongoing_passes(OngoingKind::Control, &mut done);
+        for (id, controller) in taken {
+            if let Some(i) = self.s.instances.get_mut(&id) {
+                i.controller = controller;
+            }
+        }
+        self.ongoing_passes(OngoingKind::Keywords, &mut done);
+        self.ongoing_passes(OngoingKind::Other, &mut done);
+    }
+
+    /// Run the ongoing abilities of one kind. A keyword given by an ongoing
+    /// ability brings its own ongoing abilities: further passes run the ones
+    /// not run yet, until no new ones appear (at most a few passes).
+    fn ongoing_passes(
+        &mut self,
+        kind: OngoingKind,
+        done: &mut std::collections::BTreeSet<(InstanceId, String, String)>,
+    ) {
         for _ in 0..ONGOING_PASSES {
             let mut work = vec![];
             for holder in self.s.instances.values() {
-                if !values::any_ability(self.def, holder, |a| {
+                let fits = |a: &Ability| {
                     matches!(a.trigger, Trigger::Ongoing { .. })
-                }) {
+                        && (kind == OngoingKind::Other || ongoing_kind(&a.steps) == kind)
+                };
+                if !values::any_ability(self.def, holder, fits) {
                     continue;
                 }
                 for h in values::abilities(self.def, holder) {
                     let Trigger::Ongoing { zone } = &h.ability.trigger else {
                         continue;
                     };
-                    if !self.works_in(holder, zone) {
+                    if !fits(&h.ability) || !self.works_in(holder, zone) {
                         continue;
                     }
                     let key = (
