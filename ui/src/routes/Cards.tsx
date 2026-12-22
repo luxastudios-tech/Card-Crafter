@@ -131,6 +131,18 @@ export function Cards() {
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
   const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || batchId || needsAbility || query.fieldFilters);
+  const clearFilters = () => {
+    setSearch("");
+    setTypeId("");
+    setElementId("");
+    setRarityId("");
+    setSetId("");
+    setKeywordId("");
+    setBatchId("");
+    setNeedsAbility(false);
+    setFilterField("");
+    setFilterValue("");
+  };
 
   async function duplicateSelected() {
     try {
@@ -218,6 +230,11 @@ export function Cards() {
           )}
         </div>
         <div className="row wrap">
+          {filtersActive && (
+            <button className="link filters-clear" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
           <label>
             Field
             <select value={filterField} onChange={(e) => setFilterField(e.target.value)}>

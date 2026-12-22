@@ -1,7 +1,10 @@
 import { HashRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/ui";
-import { NAV_ITEMS } from "./nav";
+import { NAV_GROUPS, NAV_ITEMS, type NavItem } from "./nav";
+import { Icon } from "./components/icons";
+import { api } from "./api/client";
+import type { Theme } from "./api/types";
 import { CardEditor } from "./routes/CardEditor";
 import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
@@ -30,46 +33,92 @@ import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
 import { GuidePanel } from "./guide/GuidePanel";
 
+const QUICK_THEMES: { id: Theme; label: string }[] = [
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+  { id: "homebrew", label: "Homebrew" },
+];
+
+function ThemeSwitch() {
+  const { config, setConfig } = useApp();
+  const current = config?.ui.theme;
+  async function pick(theme: Theme) {
+    try {
+      setConfig(await api.updateSettings({ theme }));
+    } catch {
+      // Settings › Appearance shows errors; the switch just stays as it was.
+    }
+  }
+  return (
+    <div className="theme-switch" role="group" aria-label="Color theme">
+      {QUICK_THEMES.map((t) => (
+        <button key={t.id} type="button" aria-pressed={current === t.id} onClick={() => void pick(t.id)}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function NavItemLink({ item }: { item: NavItem }) {
+  return (
+    <li>
+      <NavLink to={item.path} end={item.path === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+        <Icon name={item.icon} />
+        {item.label}
+      </NavLink>
+    </li>
+  );
+}
+
 function Sidebar() {
   const { project } = useApp();
+  const visible = NAV_ITEMS.filter((item) => item.available && !(item.requiresProject && !project));
   return (
     <nav className="sidebar" aria-label="Main">
       <div className="brand">
-        <span className="brand-mark" aria-hidden>
-          ◆
+        <span className="brand-mark">
+          <Icon name="book" size={24} />
         </span>
         CardForge
       </div>
-      <ul>
-        {NAV_ITEMS.map((item) => {
-          const blockedByProject = item.requiresProject && !project;
-          if (!item.available) {
-            return (
-              <li key={item.id}>
-                <span className="nav-link disabled" title={`Planned for Phase ${item.phase}`} aria-disabled="true">
-                  {item.label}
-                  <small>Phase {item.phase}</small>
-                </span>
-              </li>
-            );
-          }
-          if (blockedByProject) return null;
-          return (
-            <li key={item.id}>
-              <NavLink to={item.path} end={item.path === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-                {item.label}
-              </NavLink>
-            </li>
-          );
-        })}
-      </ul>
       {project && (
-        <div className="sidebar-project" title={project.summary.path}>
-          <small className="muted">Open project</small>
-          <strong>{project.summary.name}</strong>
-          {project.readOnly && <small className="badge warning">Read-only</small>}
-        </div>
+        <NavLink to="/projects" className="sidebar-project" title={`${project.summary.path}\nSwitch project`}>
+          <span className="sidebar-project-text">
+            <small>Open project</small>
+            <strong>{project.summary.name}</strong>
+            {project.readOnly && <small className="badge warning">Read-only</small>}
+          </span>
+          <Icon name="swap" />
+          <span className="sr-only">, switch project</span>
+        </NavLink>
       )}
+      {NAV_GROUPS.map((group) => {
+        const items = visible.filter((i) => i.group === group.id);
+        if (items.length === 0) return null;
+        if (group.id === "end") {
+          return (
+            <div key={group.id} className="sidebar-end">
+              <ThemeSwitch />
+              <ul>
+                {items.map((item) => (
+                  <NavItemLink key={item.id} item={item} />
+                ))}
+              </ul>
+            </div>
+          );
+        }
+        return (
+          <div key={group.id} className="nav-group">
+            {group.label && <span className="nav-group-label" id={`nav-${group.id}`}>{group.label}</span>}
+            <ul aria-labelledby={group.label ? `nav-${group.id}` : undefined}>
+              {items.map((item) => (
+                <NavItemLink key={item.id} item={item} />
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </nav>
   );
 }

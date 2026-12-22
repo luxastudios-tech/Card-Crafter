@@ -33,3 +33,9 @@ Game tables (`rules.table.theme`), front ends (`rules.frontEnd`) and card templa
 ## Fonts
 
 IBM Plex Sans (interface) and Fraunces (headings) ship inside the app through the `@fontsource/ibm-plex-sans` and `@fontsource/fraunces` packages, imported in `ui/src/fonts.ts`. Both are under the SIL Open Font License.
+
+## Sidebar
+
+The sidebar lists `NAV_ITEMS` from `ui/src/nav.ts` under their group: no heading for Home, Projects and Current project, then **Design**, **Play and test** and **Share**, with Settings pinned at the bottom. Each item has an icon from `ui/src/components/icons.tsx`; icons are decoration, so links keep their plain names (tests and screen readers find them by name).
+
+When a project is open, a box at the top shows its name and links to Projects to switch. A Light, Dark, Homebrew switch at the bottom changes the theme straight away and saves it like Settings › Appearance. Picking System is done in Settings.

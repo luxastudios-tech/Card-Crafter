@@ -101,6 +101,24 @@ describe("card library", () => {
     });
   });
 
+  it("clears every filter with one link", async () => {
+    const user = userEvent.setup();
+    go("#/cards");
+    await screen.findByRole("table", { name: "Cards" });
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await user.type(screen.getByLabelText("Search"), "fire");
+    await user.selectOptions(screen.getByLabelText("Element"), "Water");
+    await user.click(await screen.findByRole("button", { name: "Clear filters" }));
+    expect(screen.getByLabelText("Search")).toHaveValue("");
+    expect(screen.getByLabelText("Element")).toHaveValue("");
+    await waitFor(() => {
+      const q: CardQuery = mockApi.queryCards.mock.lastCall![0];
+      expect(q.search ?? "").toBe("");
+      expect(q.elementIds ?? []).toEqual([]);
+    });
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
   it("switches to the grid view and remembers it", async () => {
     const user = userEvent.setup();
     go("#/cards");
