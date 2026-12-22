@@ -910,6 +910,13 @@ fn build_api(
                 None,
             ))
         }),
+        ("trample", "cardforge.trample", |lua, a| {
+            Ok((
+                cards(a)?,
+                table_map(lua, a.get(1).unwrap_or(&LuaValue::Nil))?,
+                None,
+            ))
+        }),
         ("gainControl", "cardforge.gain-control", |lua, a| {
             Ok((
                 cards(a)?,
@@ -1176,6 +1183,7 @@ impl Runner<'_> {
                 source: ctx.source,
                 trigger_card: ctx.trigger_card,
                 trigger_player: ctx.trigger_player,
+                trigger_amount: None,
                 targets: groups,
                 params: Map::new(),
                 each: None,

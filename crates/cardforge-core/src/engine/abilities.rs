@@ -608,6 +608,10 @@ impl Runner<'_> {
         while self.s.scanned < self.s.log.len() {
             let event = self.s.log[self.s.scanned].event.clone();
             self.s.scanned += 1;
+            let amount = match &event {
+                Event::Damaged { amount, .. } => Some(*amount),
+                _ => None,
+            };
             for (holder, h, card, player) in self.triggers_for(&event) {
                 let controller = self.s.instances[&holder].controller;
                 if let Some(c) = &h.ability.condition {
@@ -646,6 +650,7 @@ impl Runner<'_> {
                     params: h.params,
                     trigger_card: card,
                     trigger_player: player,
+                    trigger_amount: amount,
                     targets: BTreeMap::new(),
                     after_play: None,
                     decisions: BTreeMap::new(),
@@ -677,8 +682,33 @@ impl Runner<'_> {
             return vec![];
         }
         // Cards that can't block are never offered as blockers.
-        let may_block =
-            |i: &CardInstance| !spec.block || !values::restricted(i, Restriction::Block);
+        // An attacker that "can't be blocked" (except by cards with a
+        // keyword, such as Flying) narrows the blockers too.
+        let evasion: Option<Option<String>> = if spec.block {
+            e.source
+                .and_then(|s| self.s.instances.get(&s))
+                .and_then(|a| {
+                    a.modifiers.iter().find_map(|m| match &m.kind {
+                        ModKind::Evasion { unless_keyword } => Some(unless_keyword.clone()),
+                        _ => None,
+                    })
+                })
+        } else {
+            None
+        };
+        let may_block = |i: &CardInstance| {
+            if !spec.block {
+                return true;
+            }
+            if values::restricted(i, Restriction::Block) {
+                return false;
+            }
+            match &evasion {
+                None => true,
+                Some(None) => false,
+                Some(Some(k)) => values::has_keyword(self.def, i, k),
+            }
+        };
         let combat_choice = (spec.block || e.ability.combat.is_some())
             && !self.def.rules.combat.untargetable_stops_attacks;
         let eval = Eval {
@@ -1337,6 +1367,7 @@ impl Runner<'_> {
             source: e.source,
             trigger_card: e.trigger_card,
             trigger_player: e.trigger_player,
+            trigger_amount: e.trigger_amount,
             targets: e.targets.clone(),
             params: e.params.clone(),
             each: None,
@@ -1565,6 +1596,7 @@ impl Runner<'_> {
             params: h.params.clone(),
             trigger_card: None,
             trigger_player: Some(player),
+            trigger_amount: None,
             targets: BTreeMap::new(),
             after_play: None,
             decisions: BTreeMap::new(),
@@ -1698,6 +1730,7 @@ impl Runner<'_> {
                 params: h.params.clone(),
                 trigger_card: None,
                 trigger_player: None,
+                trigger_amount: None,
                 targets: BTreeMap::new(),
                 after_play: None,
                 decisions: BTreeMap::new(),
@@ -1729,6 +1762,7 @@ impl Runner<'_> {
                 source: Some(holder),
                 trigger_card: None,
                 trigger_player: None,
+                trigger_amount: None,
                 targets,
                 params: h.params.clone(),
                 each: None,

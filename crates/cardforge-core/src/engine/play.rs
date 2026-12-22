@@ -440,6 +440,7 @@ impl Runner<'_> {
                 params: Default::default(),
                 trigger_card: Some(id),
                 trigger_player: Some(player),
+                trigger_amount: None,
                 targets: BTreeMap::new(),
                 after_play: Some(zone),
                 decisions: BTreeMap::new(),

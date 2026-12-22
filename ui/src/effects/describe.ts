@@ -66,6 +66,7 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
       return `${possessive(refText(of, ctx, refs))} ${fieldLabel(ctx.snap, o.$field)}`;
     }
     if (o.$excess) return "the excess damage";
+    if (o.$damage) return "the damage dealt";
     if (typeof o.$x === "string") return o.$x === "ability" || o.$x === "this" ? "X" : `${possessive(refText(o.$x, ctx, refs))} X`;
     if (o.$count && typeof o.$count === "object") {
       const f = o.$count as CardFilter;
@@ -487,7 +488,13 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     case "cardforge.gain-control":
       return `${p.to === "opponent" ? "your opponent gains" : "gain"} control of ${t}${dur}`;
     case "cardforge.restrict":
+      if (p.what === "beBlocked") {
+        const k = typeof p.unlessKeyword === "string" && p.unlessKeyword ? snap.keywords.find((x) => x.id === p.unlessKeyword)?.name ?? "a keyword" : null;
+        return `${t} can't be blocked${k ? ` except by cards with ${k}` : ""}${dur}`;
+      }
       return `${t} can't ${p.what === "block" ? "block" : "attack"}${dur}`;
+    case "cardforge.trample":
+      return `damage ${t} deal${/^(this card|one |it$)/.test(t) ? "s" : ""} past lethal to a card also hits its controller's ${resourceName(snap, String(p.resource ?? ""))}${dur}`;
     case "cardforge.counter": {
       const n = Number(p.amount);
       return n < 0 ? `remove ${-n} ${p.name} counter${n === -1 ? "" : "s"} from ${t}` : `put ${v("amount")} ${p.name} counter${n === 1 ? "" : "s"} on ${t}`;

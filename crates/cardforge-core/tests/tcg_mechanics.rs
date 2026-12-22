@@ -1978,3 +1978,37 @@ fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
     g.apply(1, Command::play(z, None)).unwrap();
     assert_eq!(zone_of(&g, gr), "grave");
 }
+
+// ------------------------------------------------------------ common keywords: trample, lifelink
+
+#[test]
+fn a_trampling_card_hits_the_controller_with_excess_combat_damage() {
+    let w = World::new();
+    let trample = json!([{"id": "tr", "trigger": {"event": "ongoing"},
+        "steps": [{"do": "effect", "effect": "cardforge.trample", "params": {"resource": w.life}}]}]);
+    let rhino = fighter(&w, "Rhino", 10, 5, trample);
+    let grunt = fighter(&w, "Grunt", 2, 0, json!([]));
+    let mut g = w.game(&[(&rhino, 1)], &[(&grunt, 1)]);
+    let r = fetch(&mut g, 0, &rhino, "field");
+    let gr = fetch(&mut g, 1, &grunt, "field");
+    let life = res(&g, 1, &w.life);
+    attack(&mut g, 0, r).unwrap();
+    assert_eq!(zone_of(&g, gr), "grave");
+    assert_eq!(res(&g, 1, &w.life), life - 3, "3 past lethal went through");
+}
+
+#[test]
+fn lifelink_heals_by_the_damage_dealt() {
+    let w = World::new();
+    let lifelink = json!([{"id": "ll", "trigger": {"event": "dealsDamage", "source": {"who": "this"}},
+        "steps": [{"do": "effect", "effect": "cardforge.heal", "target": "controller",
+                   "params": {"resource": w.life, "amount": {"$damage": true}, "cap": false}}]}]);
+    let cleric = fighter(&w, "Cleric", 10, 3, lifelink);
+    let wall = fighter(&w, "Wall", 10, 0, json!([]));
+    let mut g = w.game(&[(&cleric, 1)], &[(&wall, 1)]);
+    let c = fetch(&mut g, 0, &cleric, "field");
+    fetch(&mut g, 1, &wall, "field");
+    let life = res(&g, 0, &w.life);
+    attack(&mut g, 0, c).unwrap();
+    assert_eq!(res(&g, 0, &w.life), life + 3);
+}

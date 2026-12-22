@@ -171,7 +171,7 @@ The demo's Unit type marks "Attack a Unit", "Attack the player" and its blocker 
 
 A blocker target with a "Up to" above 1 lets several cards block one attack; each is a separate `blocked` and `blocks` event, and the ability's steps decide how the damage is shared.
 
-**Can't attack, can't block.** `cardforge.restrict` (`what`: `attack` or `block`, with a duration, or always in an ongoing ability) stops target cards from using their attack abilities (they are not offered and cannot be used) or from being offered in blocker targets. A keyword such as "Defender" is a keyword whose behavior is an ongoing `restrict` on this card.
+**Can't attack, can't block.** `cardforge.restrict` (`what`: `attack` or `block`, with a duration, or always in an ongoing ability) stops target cards from using their attack abilities (they are not offered and cannot be used) or from being offered in blocker targets. A keyword such as "Defender" is a keyword whose behavior is an ongoing `restrict` on this card. With `what: "beBlocked"` the card can't be blocked when it attacks: its attack's blocker targets offer nothing, or, with **Can't be blocked: except by cards with this keyword** (`unlessKeyword`), only cards with that keyword. A Flying keyword is an ongoing `restrict` with `beBlocked` and its own keyword as the exception.
 
 ## Tapped and face-down cards
 
@@ -224,7 +224,8 @@ Thirty-six official effects, each described by the same kind of manifest a custo
 | `cardforge.gain-control` | Gain control of cards for a duration or for good (see [Gaining control](#gaining-control)) |
 | `cardforge.playable` | Let cards be played from the zone they are in, for a duration or always (ongoing), optionally sending them to another zone once played (see [Playing from other zones](#playing-from-other-zones)) |
 | `cardforge.mill`, `cardforge.reveal` | Move the top cards of a zone (default: deck) of target players to another zone (default: discard), one at a time; show target cards to every player (see [Looking at and searching zones](#looking-at-and-searching-zones)) |
-| `cardforge.restrict` | Target cards can't attack or can't block, for a duration (see [Attacks and blockers](#attacks-and-blockers)) |
+| `cardforge.restrict` | Target cards can't attack, can't block or can't be blocked (optionally except by cards with a keyword), for a duration (see [Attacks and blockers](#attacks-and-blockers)) |
+| `cardforge.trample` | While it lasts, damage target cards deal past lethal to a card also hits that card's controller's resource (see [Damage source and excess damage](#damage-source-and-excess-damage)) |
 | `cardforge.protect` | Protect cards for a duration: can't be targeted, can't be destroyed, or take less damage (see [Protection](#protection)) |
 | `cardforge.go-to-phase` | Once everything waiting to resolve has resolved, move the current turn forward to a later phase (the phases between are skipped: they do not start, draw or generate resources), or with no phase end the turn. A phase that is not ahead, or a turn that is already ending, leaves a note and does nothing |
 | `cardforge.extra-turn` | Target players take an extra turn (or `count` turns) after this one. Extra turns are taken in the order they were given, before turns pass on as usual; a player who has left the match is skipped |
@@ -369,6 +370,26 @@ Several protections add up: two "1 less damage" abilities make each hit 2 lower.
 
 - **Dealt by** (`dealtBy`, a target name such as `defender`, `trigger` or `each`): the card the damage comes from, instead of the ability's card. It decides which card "deals damage" (the `dealsDamage` and `damaged` triggers), element strengths, and whose protection "Against opponents" applies to. The demo's Units strike back this way, so a keyword such as Deathtouch ("whenever this deals damage to a card, destroy it") works for the defender too.
 - **Excess damage**: the damage past lethal (what is left after bringing the card's field to the highest "at or below" of the state checks on that field, 0 without one). With **Damage past lethal hits its controller** (`excessToController`, trample) the step's **player resource** takes it from the damaged card's controller. A later step can use it as a number: **From: The excess damage** (`{"$excess": true}`, the excess of the latest Deal damage step).
+
+- **Excess damage goes through** (`cardforge.trample`, a Trample keyword's ongoing behavior): every hit the card deals is treated as if it had "Damage past lethal hits its controller", on the effect's resource (or, when the hit names none, such as combat damage to a card's Health, on the resource the effect names). Lua: `cardforge.trample(cards, options)`.
+- **The damage dealt** (`{"$damage": true}`): in an ability set off by "deals damage" or "is dealt damage", the amount of that damage (after weakness, resistance and prevention). A Lifelink keyword heals its controller by it.
+
+## Common keywords
+
+Game Setup > Keywords > **Start from a common keyword** adds a ready-made keyword whose behavior is built from the built-in effects, so it works in matches right away and stays editable like any other keyword:
+
+| Keyword | Behavior |
+| --- | --- |
+| Hexproof | Ongoing `protect`: can't be targeted, against opponents |
+| Indestructible | Ongoing `protect`: can't be destroyed, against anyone |
+| Deathtouch | When this deals damage to a card: destroy that card (`trigger`) |
+| Trample | Ongoing `trample` on the resource named like life or health (else the first resource) |
+| Lifelink | When this deals damage: its controller heals by `$damage` on that resource |
+| Defender | Ongoing `restrict`: can't attack |
+| Flying | Ongoing `restrict`: can't be blocked except by cards with Flying (the keyword names itself once saved) |
+| Unblockable | Ongoing `restrict`: can't be blocked |
+
+A name that is already taken gets a number ("Trample 2"). First strike is not offered: combat is built from each game's attack abilities, so which side deals damage first is decided by the order of those abilities' steps.
 
 ## Resolution
 

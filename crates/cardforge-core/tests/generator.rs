@@ -678,8 +678,12 @@ fn variety_mixes_roles_triggers_targets_and_names() {
         assert!(c.problems.is_empty(), "{}: {:?}", c.name, c.problems);
     }
     // Cards with stats get roles, spread over the batch.
-    let roles: std::collections::HashSet<&str> =
-        p.cards.iter().map(|c| c.slot.role.as_str()).filter(|r| !r.is_empty()).collect();
+    let roles: std::collections::HashSet<&str> = p
+        .cards
+        .iter()
+        .map(|c| c.slot.role.as_str())
+        .filter(|r| !r.is_empty())
+        .collect();
     assert!(roles.len() >= 5, "{roles:?}");
     // Abilities happen at more moments than "when played".
     let triggers = ability_triggers(&p.cards);
@@ -691,9 +695,19 @@ fn variety_mixes_roles_triggers_targets_and_names() {
     let texts: Vec<String> = p
         .cards
         .iter()
-        .filter_map(|c| c.values.get("text").and_then(|v| v.as_str()).map(String::from))
+        .filter_map(|c| {
+            c.values
+                .get("text")
+                .and_then(|v| v.as_str())
+                .map(String::from)
+        })
         .collect();
-    assert!(texts.iter().any(|t| t.starts_with("At the start of your turn")), "{texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("At the start of your turn")),
+        "{texts:?}"
+    );
     // Aggressive cards lean to Attack, defenders to Health.
     let avg = |role: &str, field: &str| {
         let v: Vec<f64> = p
@@ -705,7 +719,12 @@ fn variety_mixes_roles_triggers_targets_and_names() {
         v.iter().sum::<f64>() / v.len().max(1) as f64
     };
     let lean = |role: &str| avg(role, "attack") - avg(role, "health");
-    assert!(lean("aggressive") > lean("defender"), "{} {}", lean("aggressive"), lean("defender"));
+    assert!(
+        lean("aggressive") > lean("defender"),
+        "{} {}",
+        lean("aggressive"),
+        lean("defender")
+    );
     // They all save.
     let rep = gen::create(&d.p, "variety", p.seed, &p.cards).unwrap();
     assert_eq!(rep.created, 60, "{:?}", rep.skipped);
@@ -715,7 +734,9 @@ fn variety_mixes_roles_triggers_targets_and_names() {
     r2.count = 60;
     let p2 = gen::preview(d.p.db(), &r2, Some(3)).unwrap();
     assert!(
-        p2.cards.iter().any(|c| c.name.contains(" of ") || c.name.contains(", the ")),
+        p2.cards
+            .iter()
+            .any(|c| c.name.contains(" of ") || c.name.contains(", the ")),
         "{:?}",
         p2.cards.iter().map(|c| &c.name).collect::<Vec<_>>()
     );

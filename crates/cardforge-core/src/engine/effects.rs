@@ -18,6 +18,8 @@ pub struct Exec {
     pub source: Option<InstanceId>,
     pub trigger_card: Option<InstanceId>,
     pub trigger_player: Option<usize>,
+    /// The damage dealt in the event that set this off (`$damage`).
+    pub trigger_amount: Option<i64>,
     pub targets: BTreeMap<String, Vec<TargetValue>>,
     /// Keyword parameter values.
     pub params: Map<String, Value>,
@@ -313,6 +315,9 @@ impl Runner<'_> {
                 }
                 Some(o) if o.contains_key(crate::setup::ability::EXCESS_REF) => {
                     Some(Value::from(self.last_excess))
+                }
+                Some(o) if o.contains_key(crate::setup::ability::DAMAGE_REF) => {
+                    Some(Value::from(ex.trigger_amount.unwrap_or(0)))
                 }
                 Some(o) if o.contains_key(X_REF) => {
                     let of = o.get(X_REF).and_then(|f| f.as_str()).unwrap_or(REF_THIS);
@@ -633,10 +638,25 @@ impl Runner<'_> {
                 } else {
                     self.damage_source(p, ex)
                 };
-                let trample = !heal
+                let mut trample = !heal
                     && p.get("excessToController")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
+                // A card with "excess damage goes through" (trample)
+                // tramples with every hit, onto its resource.
+                let card_trample = if heal {
+                    None
+                } else {
+                    source.and_then(|s| self.s.instances.get(&s)).and_then(|i| {
+                        i.modifiers.iter().find_map(|m| match &m.kind {
+                            ModKind::Trample { resource } => Some(resource.clone()),
+                            _ => None,
+                        })
+                    })
+                };
+                if card_trample.is_some() {
+                    trample = true;
+                }
                 if !heal {
                     self.last_excess = 0;
                 }
@@ -681,7 +701,10 @@ impl Runner<'_> {
                     }
                     None => {}
                 }
-                match text(p.get("resource")) {
+                // A trampling card with no resource on the step uses its own.
+                let resource = text(p.get("resource"))
+                    .or_else(|| card_trample.clone().filter(|_| !excess_hits.is_empty()));
+                match resource {
                     Some(r) => {
                         for pl in &players {
                             let have = self.s.players[*pl].resources.get(&r).copied().unwrap_or(0);
@@ -1402,12 +1425,34 @@ impl Runner<'_> {
                 }
             }
             "cardforge.restrict" => {
-                let what = match text(p.get("what")).as_deref() {
-                    Some("block") => Restriction::Block,
-                    _ => Restriction::Attack,
+                let kind = match text(p.get("what")).as_deref() {
+                    Some("block") => ModKind::Restrict {
+                        what: Restriction::Block,
+                    },
+                    Some("beBlocked") => ModKind::Evasion {
+                        unless_keyword: text(p.get("unlessKeyword")),
+                    },
+                    _ => ModKind::Restrict {
+                        what: Restriction::Attack,
+                    },
                 };
                 for c in cards {
-                    self.add_modifier(c, ModKind::Restrict { what }, p, ex);
+                    self.add_modifier(c, kind.clone(), p, ex);
+                }
+            }
+            "cardforge.trample" => {
+                let Some(resource) = text(p.get("resource")) else {
+                    return;
+                };
+                for c in cards {
+                    self.add_modifier(
+                        c,
+                        ModKind::Trample {
+                            resource: resource.clone(),
+                        },
+                        p,
+                        ex,
+                    );
                 }
             }
             "cardforge.counter" => {
