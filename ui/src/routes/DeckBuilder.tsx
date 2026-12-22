@@ -5,6 +5,7 @@ import { dialogs } from "../api/dialogs";
 import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
 import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
+import { TabletopSimDialog } from "../components/TabletopSimDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } from "../cards/CardHover";
 import { formatFieldValue } from "../setup/format";
@@ -115,6 +116,7 @@ export function DeckBuilder() {
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [tabletop, setTabletop] = useState(false);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -548,6 +550,9 @@ export function DeckBuilder() {
                 <button type="button" onClick={() => setPrinting(true)} disabled={busy || (draft.cards.length === 0 && !draft.leaderId)} title="Save every card at real size on printable PNG pages">
                   Print sheets
                 </button>
+                <button type="button" onClick={() => setTabletop(true)} disabled={busy || (draft.cards.length === 0 && !draft.leaderId)} title="Save the deck as card sheets for Tabletop Simulator">
+                  Tabletop Simulator
+                </button>
                 {dirty && <span className="muted small">Unsaved changes</span>}
               </div>
 
@@ -701,8 +706,23 @@ export function DeckBuilder() {
           onCancel={() => setConfirmDelete(false)}
         />
       )}
+      {tabletop && draft && (
+        <TabletopSimDialog
+          deckName={draft.name || "Deck"}
+          entries={draft.cards}
+          leaderId={draft.leaderId}
+          cards={cardById}
+          snap={snap}
+          onClose={() => setTabletop(false)}
+          onDone={(m) => {
+            setTabletop(false);
+            setNotice(m);
+          }}
+        />
+      )}
       {printing && draft && (
         <PrintSheetDialog
+          studio
           deckName={draft.name || "Deck"}
           entries={draft.cards}
           leaderId={draft.leaderId}

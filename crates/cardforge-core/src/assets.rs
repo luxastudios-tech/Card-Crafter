@@ -200,6 +200,79 @@ pub struct Asset {
     pub size_bytes: u64,
     pub mime: String,
     pub imported_at: String,
+    /// Who made it, when the creator filled that in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<AssetCredit>,
+    /// For a touched-up picture: what it was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited: Option<AssetEdit>,
+}
+
+/// Who made an asset, where it came from and how it may be used.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssetCredit {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub artist: String,
+    /// A web address, book or store page.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub license: String,
+}
+
+pub const MAX_ARTIST: usize = 100;
+pub const MAX_SOURCE: usize = 500;
+pub const MAX_CREDIT_LICENSE: usize = 200;
+
+impl AssetCredit {
+    pub fn is_empty(&self) -> bool {
+        self.artist.is_empty() && self.source.is_empty() && self.license.is_empty()
+    }
+
+    /// Trimmed, and checked for length and line breaks. `None` when empty.
+    pub fn cleaned(&self) -> CoreResult<Option<AssetCredit>> {
+        let one = |v: &str, max: usize, what: &str| -> CoreResult<String> {
+            let v = v.trim();
+            if v.chars().count() > max {
+                return Err(CoreError::Validation(format!(
+                    "the {what} can be at most {max} characters"
+                )));
+            }
+            if v.chars().any(char::is_control) {
+                return Err(CoreError::Validation(format!(
+                    "the {what} must be a single line of text"
+                )));
+            }
+            Ok(v.to_string())
+        };
+        let c = AssetCredit {
+            artist: one(&self.artist, MAX_ARTIST, "artist")?,
+            source: one(&self.source, MAX_SOURCE, "source")?,
+            license: one(&self.license, MAX_CREDIT_LICENSE, "license")?,
+        };
+        Ok((!c.is_empty()).then_some(c))
+    }
+
+    /// The stored form: checked JSON, or `None` when there is nothing to store.
+    pub fn to_column(credit: Option<&AssetCredit>) -> CoreResult<Option<String>> {
+        Ok(match credit {
+            None => None,
+            Some(c) => c
+                .cleaned()?
+                .map(|c| serde_json::to_string(&c).unwrap_or_default()),
+        })
+    }
+}
+
+/// How a touched-up picture was made: the asset it came from, and the edits
+/// (a document of the touch-up screen, kept as it is).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetEdit {
+    pub from: String,
+    #[serde(default)]
+    pub edits: serde_json::Value,
 }
 
 impl Asset {
@@ -214,8 +287,19 @@ impl Asset {
             size_bytes: r.get::<_, i64>("size_bytes")? as u64,
             mime: r.get("mime")?,
             imported_at: r.get("imported_at")?,
+            credit: json_column(r, "credit")?,
+            edited: json_column(r, "edited")?,
         })
     }
+}
+
+/// An optional JSON column; a value this version cannot read counts as empty.
+fn json_column<T: serde::de::DeserializeOwned>(
+    r: &Row<'_>,
+    name: &str,
+) -> rusqlite::Result<Option<T>> {
+    let v: Option<String> = r.get(name)?;
+    Ok(v.and_then(|v| serde_json::from_str(&v).ok()))
 }
 
 /// What to do when a different file with the same name already exists.
@@ -347,6 +431,8 @@ pub fn import(
         size_bytes: meta.len(),
         mime: ftype.mime().into(),
         imported_at: now.clone(),
+        credit: None,
+        edited: None,
     };
     let insert = project.db().with_transaction(|tx| {
         tx.execute(
@@ -372,6 +458,34 @@ pub fn import(
     }
     tracing::info!(id = %asset.id, path = %asset.relative_path, "asset imported");
     Ok(ImportOutcome::Imported { asset })
+}
+
+/// Import a file held in memory (from a frame file, or a picture edited in
+/// the app) under a file name, with the same checks as [`import`].
+pub fn import_bytes(
+    project: &Project,
+    file_name: &str,
+    bytes: &[u8],
+    kind: AssetKind,
+    opts: ImportOptions,
+) -> CoreResult<ImportOutcome> {
+    ensure_writable(project)?;
+    let name = Path::new(file_name)
+        .file_name()
+        .map(|n| crate::fsutil::safe_folder_name(&n.to_string_lossy()))
+        .unwrap_or_else(|| "asset".into());
+    // `import` reads files, so the bytes pass through a folder of their own.
+    let dir = project
+        .root()
+        .join(".cardforge")
+        .join(format!("incoming-{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir_all(&dir).at(&dir)?;
+    let src = dir.join(name);
+    let out = fs::write(&src, bytes)
+        .at(&src)
+        .and_then(|()| import(project, &src, kind, opts));
+    let _ = fs::remove_dir_all(&dir);
+    out
 }
 
 fn normalized_file_name(original: &str, t: FileType) -> String {
@@ -420,6 +534,25 @@ pub fn list(project: &Project) -> CoreResult<Vec<Asset>> {
         .query_map([], Asset::from_row)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows)
+}
+
+/// Set (or, with an empty credit, clear) who made each of these assets.
+/// All of them change, or none.
+pub fn set_credit(project: &Project, ids: &[String], credit: &AssetCredit) -> CoreResult<usize> {
+    ensure_writable(project)?;
+    let stored = AssetCredit::to_column(Some(credit))?;
+    project.db().with_transaction(|tx| {
+        for id in ids {
+            let n = tx.execute(
+                "UPDATE assets SET credit = ?2, updated_at = ?3 WHERE id = ?1",
+                params![id, stored, now_iso()],
+            )?;
+            if n == 0 {
+                return Err(CoreError::NotFound(format!("asset {id}")));
+            }
+        }
+        Ok(ids.len())
+    })
 }
 
 /// Resolve a stored relative path to an absolute path, refusing anything that
@@ -597,6 +730,8 @@ pub fn adopt(project: &Project, relative: &str) -> CoreResult<Asset> {
         size_bytes: meta.len(),
         mime: ftype.mime().into(),
         imported_at: now.clone(),
+        credit: None,
+        edited: None,
     };
     project.db().with_transaction(|tx| {
         tx.execute(

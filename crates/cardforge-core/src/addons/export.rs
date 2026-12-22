@@ -1120,11 +1120,22 @@ fn build(
     } else {
         None
     };
+    let mut credits = BTreeMap::new();
+    for a in &plan.assets {
+        let stored: Option<String> =
+            conn.query_row("SELECT credit FROM assets WHERE id = ?1", [&a.id], |r| {
+                r.get(0)
+            })?;
+        if let Some(c) = stored.and_then(|c| serde_json::from_str(&c).ok()) {
+            credits.insert(a.path.clone(), c);
+        }
+    }
     let setup = SetupFile {
         format: SETUP_FORMAT.into(),
         format_version: 1,
         items: content_items,
         rules,
+        credits,
     };
     let mut content_cards = vec![];
     for (c, planned) in cards.iter().zip(&plan.cards) {

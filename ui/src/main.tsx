@@ -4,6 +4,7 @@ import { App } from "./App";
 import { api } from "./api/client";
 import "./fonts";
 import "./styles.css";
+import "./styles/looks.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));
 window.addEventListener("unhandledrejection", (e) =>
