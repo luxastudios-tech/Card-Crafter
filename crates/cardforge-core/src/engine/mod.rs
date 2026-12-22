@@ -2320,7 +2320,10 @@ impl Runner<'_> {
 
     fn command(&mut self, player: usize, command: &Command) -> Result<(), EngineError> {
         if let Some(c) = &self.s.choice {
-            if !matches!(command, Command::Choose { .. } | Command::Concede) {
+            if !matches!(
+                command,
+                Command::Choose { .. } | Command::TimeOut | Command::Concede
+            ) {
                 return Err(EngineError::Invalid(format!(
                     "waiting for Player {} to choose: {}",
                     c.player + 1,
@@ -2335,6 +2338,7 @@ impl Runner<'_> {
                     | Command::PlayCard { .. }
                     | Command::Activate { .. }
                     | Command::Choose { .. }
+                    | Command::TimeOut
                     | Command::Concede
             ) && !command.is_developer()
             {
@@ -2485,6 +2489,7 @@ impl Runner<'_> {
                 Ok(())
             }
             Command::Choose { options } => self.choose(player, options),
+            Command::TimeOut => self.time_out(player),
             Command::Discard { instance } => {
                 self.own_turn(player)?;
                 let inst = self.instance(*instance)?.clone();

@@ -402,7 +402,7 @@ After every action the engine repeats, until nothing is left:
 5. Check win conditions.
 6. Then one step: choose the next target group of the ability being prepared, put the next queued ability on the **stack**, or resolve the top of the stack (last in, first out). Because the active player's abilities go on first, the other players' resolve first.
 
-When a player must choose targets, the match waits: only `Choose { options }` (indexes into the offered options) and `Concede` are accepted. Only the chooser's view lists the options; cards the chooser may not see are offered by number only.
+When a player must choose targets, the match waits: only `Choose { options }` (indexes into the offered options) and `Concede` are accepted. `TimeOut` answers for a chooser who ran out of time: a "you may" is declined, a mulligan kept, an optional pick (minimum 0) left empty, and anything else (a required target, "choose one", a trigger order) answered with random valid options from the match's random stream. The log notes "Player N ran out of time on \"<prompt>\": …". The time limit is `turn.decisionSeconds` (Rules > Turns, default 5, 0: none, at most 300); the screen counts it down and sends `TimeOut`, and the test bench and the table can switch the timer off for a match. Only the chooser's view lists the options; cards the chooser may not see are offered by number only.
 
 When an ability resolves, chosen targets that no longer qualify are dropped; if all of them are gone, the ability does nothing ("fizzles"). "All matching" targets are looked up again at resolution.
 

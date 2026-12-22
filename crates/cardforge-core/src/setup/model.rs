@@ -2036,6 +2036,18 @@ pub struct TurnRules {
     /// picks the order they resolve in (off: the order the cards are in).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub order_triggers: bool,
+    /// Seconds a player has to answer a decision before it is answered for
+    /// them (a "you may" declined, an optional pick skipped, anything else
+    /// picked at random). 0: no time limit. Tables may turn the timer off.
+    #[serde(skip_serializing_if = "is_default_decision_seconds")]
+    pub decision_seconds: u32,
+}
+
+pub const DEFAULT_DECISION_SECONDS: u32 = 5;
+pub const MAX_DECISION_SECONDS: u32 = 300;
+
+fn is_default_decision_seconds(n: &u32) -> bool {
+    *n == DEFAULT_DECISION_SECONDS
 }
 
 fn is_true(b: &bool) -> bool {
@@ -2067,6 +2079,7 @@ impl Default for TurnRules {
             untap_each_turn: true,
             responses: ResponseRules::default(),
             order_triggers: false,
+            decision_seconds: DEFAULT_DECISION_SECONDS,
         }
     }
 }

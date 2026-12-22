@@ -1194,6 +1194,53 @@ impl Runner<'_> {
     }
 
     /// Answer the pending choice.
+    /// The chooser ran out of time: answer the pending choice for them.
+    pub(crate) fn time_out(&mut self, player: usize) -> Result<(), EngineError> {
+        let Some(c) = self.s.choice.clone() else {
+            return Err(EngineError::Invalid(
+                "there is nothing to choose right now".into(),
+            ));
+        };
+        if player != c.player && !self.s.developer_mode {
+            return Err(EngineError::Invalid(format!(
+                "Player {} has to make this choice",
+                c.player + 1
+            )));
+        }
+        let (picks, what) = if !c.labels.is_empty() {
+            let may = c.labels.len() == 2 && c.labels[0] == "Yes" && c.labels[1] == "No";
+            let i = if c.key == super::MULLIGAN_KEY {
+                0
+            } else if may {
+                1
+            } else {
+                super::rng::below(&mut self.s.rng, c.labels.len() as u64) as usize
+            };
+            let what = if c.key == super::MULLIGAN_KEY {
+                "kept their hand".to_string()
+            } else if may {
+                "skipped it".to_string()
+            } else {
+                format!("\"{}\" was picked at random", c.labels[i])
+            };
+            (vec![i], what)
+        } else if c.min == 0 || c.options.is_empty() {
+            (vec![], "skipped it".to_string())
+        } else {
+            let mut all: Vec<usize> = (0..c.options.len()).collect();
+            super::rng::shuffle(&mut self.s.rng, &mut all);
+            all.truncate(c.min as usize);
+            all.sort_unstable();
+            (all, "a random choice was made".to_string())
+        };
+        self.note(format!(
+            "Player {} ran out of time on \"{}\": {what}.",
+            c.player + 1,
+            c.prompt
+        ));
+        self.choose(c.player, &picks)
+    }
+
     pub(crate) fn choose(&mut self, player: usize, picks: &[usize]) -> Result<(), EngineError> {
         let Some(c) = self.s.choice.clone() else {
             return Err(EngineError::Invalid(

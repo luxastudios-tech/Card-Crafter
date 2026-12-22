@@ -724,6 +724,10 @@ pub enum Command {
     Choose {
         options: Vec<usize>,
     },
+    /// The chooser ran out of time on the pending choice: a "you may" is
+    /// declined, a mulligan kept, an optional pick left empty, and anything
+    /// else answered with a random valid option. Logged.
+    TimeOut,
     /// Discard from hand while it is over the maximum hand size.
     #[serde(rename_all = "camelCase")]
     Discard {

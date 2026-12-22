@@ -1125,6 +1125,12 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             "starting hand and cards drawn per turn can be at most 100",
         ));
     }
+    if r.turn.decision_seconds > super::model::MAX_DECISION_SECONDS {
+        return Err(bad(format!(
+            "the decision timer can be at most {} seconds",
+            super::model::MAX_DECISION_SECONDS
+        )));
+    }
     if let Some(max) = r.deck.max_size {
         if max < r.deck.min_size {
             return Err(bad("the maximum deck size is below the minimum"));

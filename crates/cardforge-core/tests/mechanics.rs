@@ -2220,3 +2220,60 @@ fn tokens_set_off_their_own_played_and_enters_zone_abilities() {
         "making a token is not playing a card"
     );
 }
+
+#[test]
+fn running_out_of_time_declines_a_may_and_picks_a_required_target_at_random() {
+    let w = World::new();
+    let charm = w.card(
+        &w.unit,
+        "Charm",
+        json!({"abilities": [{
+            "id": "charm",
+            "trigger": {"event": "played"},
+            "steps": [{"do": "chooseOne", "key": "mode", "prompt": "Pick a blessing", "options": [
+                {"label": "Strength", "steps": [
+                    {"do": "may", "key": "extra", "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "strength", "amount": 1}}]}
+                ]},
+                {"label": "Wisdom", "steps": [
+                    {"do": "may", "key": "extra2", "steps": [{"do": "effect", "effect": "cardforge.counter", "params": {"name": "wisdom", "amount": 1}}]}
+                ]}
+            ]}]
+        }]}),
+    );
+    let zap = zap(&w, 3);
+    let grunt = w.card(&w.unit, "Grunt", json!({"health": 2}));
+    let mut g = w.game(&[(&charm, 1), (&zap, 1)], &[(&grunt, 2)]);
+    let a = fetch(&mut g, 0, &charm, "hand");
+    g.apply(0, Command::play(a, None)).unwrap();
+    // A "choose one" is answered at random, then its "you may" is declined.
+    g.apply(0, Command::TimeOut).unwrap();
+    assert_eq!(labels(&g), vec!["Yes", "No"]);
+    g.apply(0, Command::TimeOut).unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(
+        counter(&g, a, "strength") + counter(&g, a, "wisdom"),
+        0,
+        "the \"you may\" was declined"
+    );
+    let n = notes(&g);
+    assert!(
+        n.iter()
+            .any(|t| t.starts_with("Player 1 ran out of time on \"Pick a blessing\": \"")),
+        "{n:?}"
+    );
+    assert!(n.iter().any(|t| t.ends_with(": skipped it.")), "{n:?}");
+
+    // A required target is picked for them.
+    let g1 = fetch(&mut g, 1, &grunt, "field");
+    let g2 = fetch(&mut g, 1, &grunt, "field");
+    let z = fetch(&mut g, 0, &zap, "hand");
+    g.apply(0, Command::play(z, None)).unwrap();
+    assert_eq!(g.state().choice.as_ref().unwrap().min, 1);
+    g.apply(0, Command::TimeOut).unwrap();
+    assert!(g.state().choice.is_none());
+    assert!(
+        [g1, g2].iter().any(|i| zone_of(&g, *i) != "field"),
+        "one grunt was zapped"
+    );
+    assert!(g.apply(0, Command::TimeOut).is_err(), "nothing to answer");
+}
