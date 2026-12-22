@@ -15,6 +15,8 @@ import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
 import { AiOpponents } from "./routes/AiOpponents";
 import { AiOpponentEditor } from "./routes/AiOpponentEditor";
+import { CardTests } from "./routes/CardTests";
+import { CardTestCount, CardTestWatcher } from "./cardtests/CardTestWatcher";
 import { ScenarioEditor } from "./routes/ScenarioEditor";
 import { Scenarios } from "./routes/Scenarios";
 import { ExportAddon } from "./routes/ExportAddon";
@@ -68,6 +70,7 @@ function NavItemLink({ item }: { item: NavItem }) {
       <NavLink to={item.path} end={item.path === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
         <Icon name={item.icon} />
         {item.label}
+        {item.id === "card-tests" && <CardTestCount />}
       </NavLink>
     </li>
   );
@@ -162,6 +165,7 @@ function Shell() {
               <Route path="/opponents/:id" element={<AiOpponentEditor />} />
               <Route path="/scenarios" element={<Scenarios />} />
               <Route path="/scenarios/:id" element={<ScenarioEditor />} />
+              <Route path="/card-tests" element={<CardTests />} />
               <Route path="/addons" element={<Addons />} />
               <Route path="/addons/export" element={<ExportAddon />} />
               <Route path="/bench" element={<TestBench />} />
@@ -179,6 +183,7 @@ function Shell() {
       </main>
       {!loading && !startupError && (
         <ErrorBoundary>
+          <CardTestWatcher />
           <GuidePanel />
         </ErrorBoundary>
       )}

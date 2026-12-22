@@ -16,6 +16,7 @@ pub mod actions;
 pub mod ai;
 pub mod bench;
 pub mod board;
+pub mod card_tests;
 pub mod coach;
 mod conditions;
 mod def;

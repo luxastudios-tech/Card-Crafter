@@ -405,7 +405,7 @@ pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<Proje
     backup::import_project(&archive, &dir, &ids)
 }
 
-fn registry(state: &AppState) -> Cmd<Registry> {
+pub(crate) fn registry(state: &AppState) -> Cmd<Registry> {
     let mut sources = vec![(EffectSource::Official, state.paths.official_effects.clone())];
     if let Some(p) = state.project().as_ref() {
         sources.push((EffectSource::Project, p.root().join("effects")));
@@ -464,7 +464,7 @@ pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> 
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView, ReplaySummary};
 use cardforge_core::engine::{Command, Viewer};
 
-fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.bench.lock().unwrap_or_else(|p| p.into_inner())
 }
 

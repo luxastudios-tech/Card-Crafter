@@ -115,8 +115,11 @@ impl Runner<'_> {
         for (n, c) in d.cards.iter().enumerate() {
             let zone = self.player_zone(&c.zone, c.player)?;
             for _ in 0..c.copies {
-                let id = self.s.next_instance;
-                self.s.next_instance += 1;
+                let id = match (d.numbers, c.key) {
+                    (Some(_), Some(k)) => k,
+                    _ => self.s.next_instance,
+                };
+                self.s.next_instance = self.s.next_instance.max(id.saturating_add(1));
                 self.s.instances.insert(id, placed_card(c, id, zone));
                 let at = next.entry(zone).or_default();
                 self.s.zones[zone].cards.insert(*at, id);
@@ -129,6 +132,10 @@ impl Runner<'_> {
                 }
                 placed.push((n, id));
             }
+        }
+        if let Some(n) = d.numbers {
+            self.s.next_instance = self.s.next_instance.max(n.instance);
+            self.s.next_id = self.s.next_id.max(n.id);
         }
         // Attached cards sit in their host's zone, whatever theirs says.
         for (n, id) in &placed {
@@ -325,6 +332,16 @@ fn placed_card(c: &ScenarioCard, id: InstanceId, zone: usize) -> CardInstance {
 /// something is waiting (a choice, a response, an ability), because a
 /// scenario starts at a quiet moment.
 pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
+    let mut d = capture_numbered(def, s)?;
+    d.numbers = None;
+    tidy_keys(&mut d.cards, s);
+    crate::setup::scenario::validate(&d)?;
+    Ok(d)
+}
+
+/// Like [`capture`], with every card keeping its number, so commands of the
+/// match can go on from it.
+pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
     if s.mulligan.is_some() {
         return Err("finish the opening hands first, then save the board".into());
     }
@@ -380,7 +397,6 @@ pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
             cards.push(c);
         }
     }
-    tidy_keys(&mut cards, s);
     let d = ScenarioData {
         description: String::new(),
         turn: s.turn.max(1),
@@ -417,6 +433,10 @@ pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
             .collect(),
         cards,
         scratch: s.scratch.clone(),
+        numbers: Some(crate::setup::scenario::Numbers {
+            instance: s.next_instance,
+            id: s.next_id,
+        }),
     };
     crate::setup::scenario::validate(&d)?;
     Ok(d)

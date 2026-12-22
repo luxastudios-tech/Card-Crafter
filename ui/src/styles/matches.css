@@ -57,3 +57,8 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 .scenario-picker .scenario-card { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 4px; background: none; text-align: center; }
 .scenario-picker .scenario-card:hover, .scenario-picker .scenario-card:focus-visible { outline: 2px solid var(--accent); }
 .scenario-deck { max-height: 420px; overflow: auto; }
+
+/* ------------------------------------------------------------ card tests */
+.card-test-changes { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.card-test-toast { position: fixed; z-index: 80; right: 20px; bottom: 20px; width: min(380px, 90vw); display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--bad); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35); }
+.nav-link .badge { margin-left: auto; background: #c0392b; color: #fff; font-weight: 600; }

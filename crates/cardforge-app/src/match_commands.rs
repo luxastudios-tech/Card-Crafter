@@ -1,9 +1,10 @@
 //! Tauri commands for matches and testing that work on either running match:
 //! the test bench's or the game table's.
 
-use crate::commands::{with_bench, with_table, Cmd};
+use crate::commands::{bench_guard, registry, with_bench, with_table, Cmd};
 use crate::state::AppState;
 use cardforge_core::engine::bench::{Bench, BenchView};
+use cardforge_core::engine::card_tests::{self, CardTestResult};
 use cardforge_core::engine::coach::CoachTip;
 use cardforge_core::engine::Viewer;
 use cardforge_core::project::Project;
@@ -128,4 +129,61 @@ pub fn save_match_as_scenario(
             },
         )
     })
+}
+
+/// Save moves `from`..`to` of the running match as a card test (`to` none:
+/// to the end). Returns its file name.
+#[tauri::command]
+pub fn save_card_test(
+    state: State<'_, AppState>,
+    place: MatchPlace,
+    name: String,
+    from: usize,
+    to: Option<usize>,
+) -> Cmd<String> {
+    with_match(&state, place, |b, p| {
+        card_tests::save(p, b, &name, from, to)
+    })
+}
+
+/// Run the project's card tests (or one) on the game as it is now, off the
+/// main thread.
+#[tauri::command]
+pub async fn run_card_tests(
+    state: State<'_, AppState>,
+    file: Option<String>,
+) -> Cmd<Vec<CardTestResult>> {
+    let reg = registry(&state)?;
+    let run = state.with_project(|p| Ok(card_tests::prepare(p, &reg, file.as_deref())))?;
+    tauri::async_runtime::spawn_blocking(move || run.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the card tests stopped: {e}")))
+}
+
+/// Expect a test's result as it is now from now on.
+#[tauri::command]
+pub fn accept_card_test(state: State<'_, AppState>, file: String) -> Cmd<()> {
+    let reg = registry(&state)?;
+    state.with_project(|p| card_tests::accept(p, &reg, &file))
+}
+
+#[tauri::command]
+pub fn rename_card_test(state: State<'_, AppState>, file: String, name: String) -> Cmd<()> {
+    state.with_project(|p| card_tests::rename(p, &file, &name))
+}
+
+#[tauri::command]
+pub fn delete_card_test(state: State<'_, AppState>, file: String) -> Cmd<()> {
+    state.with_project(|p| card_tests::delete(p, &file))
+}
+
+/// Open a card test on the test bench at its first step, to watch it.
+#[tauri::command]
+pub fn open_card_test(state: State<'_, AppState>, file: String, viewer: Viewer) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let (mut bench, stopped) = state.with_project(|p| card_tests::open(p, &reg, &file))?;
+    let mut view = bench.view_at(0, viewer)?;
+    view.error = stopped;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
 }

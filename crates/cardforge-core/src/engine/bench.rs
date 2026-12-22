@@ -1154,10 +1154,23 @@ impl Bench {
         file: &str,
     ) -> CoreResult<(Bench, Option<String>)> {
         let replay: ReplayFile = crate::fsutil::read_json(&replay_path(project, file)?)?;
+        let (mut b, stopped) = Bench::from_record(project, registry, replay.record)?;
+        b.notes = replay.notes;
+        b.notes_file = Some((file.to_string(), false));
+        Ok((b, stopped))
+    }
+
+    /// A recorded match as the bench match, on the project as it is now. It
+    /// stops before a command that is refused; the second value says why.
+    pub(crate) fn from_record(
+        project: &Project,
+        registry: &Registry,
+        record: MatchRecord,
+    ) -> CoreResult<(Bench, Option<String>)> {
         let def = game_def(project, registry)?;
         // Watching shows both sides, also of a match played with hidden
         // hands; every command it accepted is accepted here too.
-        let mut setup = replay.record.setup.clone();
+        let mut setup = record.setup;
         setup.developer_mode = true;
         let mut game = Game::new(def, setup).map_err(|e| {
             CoreError::Other(format!(
@@ -1166,8 +1179,8 @@ impl Bench {
         })?;
         let mut marks = vec![game.state().log.len() as u32];
         let mut stopped = None;
-        let total = replay.record.commands.len();
-        for (i, c) in replay.record.commands.into_iter().enumerate() {
+        let total = record.commands.len();
+        for (i, c) in record.commands.into_iter().enumerate() {
             if let Err(e) = game.apply(c.player, c.command) {
                 stopped = Some(format!(
                     "The replay stops after step {i} of {total}: step {} is refused now ({e}). The cards or rules changed since it was saved.",
@@ -1179,8 +1192,6 @@ impl Bench {
         }
         let mut b = Bench::with_game(project, game);
         b.marks = marks;
-        b.notes = replay.notes;
-        b.notes_file = Some((file.to_string(), false));
         b.update_report();
         Ok((b, stopped))
     }

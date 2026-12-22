@@ -47,6 +47,7 @@ import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
+import { SaveCardTest } from "../cardtests/SaveCardTest";
 import { bringsDeck, scenarioApi, uniqueName, whenText, type Scenario } from "../scenarios/model";
 
 interface SavedSetup {
@@ -984,6 +985,7 @@ export function TestBench() {
   const [deleting, setDeleting] = useState<ReplaySummary | null>(null);
   /** The name being typed for "Save replay", or null when the form is closed. */
   const [scenarioName, setScenarioName] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
   const [replayName, setReplayName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -1449,6 +1451,9 @@ export function TestBench() {
             <button type="button" disabled={busy || project.readOnly} title="Keep the board as it is on screen, to start other matches from it" onClick={() => setScenarioName(scenarioName === null ? uniqueName(`Turn ${view.turn}, ${view.phase.name}`, snap.scenarios.map((x) => x.name)) : null)}>
               Save as scenario
             </button>
+            <button type="button" disabled={busy || project.readOnly || (bench.tools?.step ?? history.length) === 0} title="Remember what these moves do, and be told when a change to the game makes them do something else" onClick={() => setTesting(!testing)}>
+              Save as card test
+            </button>
             <button type="button" disabled={busy} title="Same cards and seed, with the project as it is now" onClick={() => void restart()}>
               Restart
             </button>
@@ -1560,6 +1565,21 @@ export function TestBench() {
           </button>
           <span className="muted small">Keeps every card where it is, with its values, counters and changes, and the turn and phase.</span>
         </form>
+      )}
+      {testing && bench.tools && (
+        <SaveCardTest
+          key={bench.tools.step ?? history.length}
+          to={bench.tools.step ?? history.length}
+          steps={history.map((h, i) => {
+            const { action, detail } = stepLabel(bench.tools!, i, view);
+            return { kind: h.kind, text: detail ?? `${playerName(h.player)}: ${action}` };
+          })}
+          onClose={() => setTesting(false)}
+          onSaved={(name) => {
+            setTesting(false);
+            setSaved(`Saved the card test “${name}”. It runs by itself after every change; find it in Card tests.`);
+          }}
+        />
       )}
       {saved && <Notice kind="success">{saved}</Notice>}
       {lookingBack && (

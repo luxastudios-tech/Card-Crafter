@@ -694,6 +694,20 @@ Placing a card does not play it, so its "when played" abilities do not go off. I
 
 **Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
 
+### Card tests
+
+A **card test** remembers what a card should do, so you notice when a later change breaks it. Play the card on the test bench, or start from a scenario, until it has done what it should, then press **Save as card test**. Say in the name what should happen, and choose the first move that belongs to the test. Everything before that move is kept as a ready board, so tests stay short.
+
+Homebrew plays every test again by itself after each change to your cards, abilities or rules. When one ends differently, a message appears and **Card tests** in the sidebar shows a number. The screen lists what changed in words, such as "Tide Warden (Player 2) has Health 9, not 4." Then:
+
+- Fix the card, and the test turns good again by itself.
+- Or press **Accept new result** when the change was what you wanted.
+- **Watch** opens the test on the test bench, to go through it move by move.
+
+A test compares the turn and phase, each player's resources, where every card is, and the values, counters, keywords and state of the cards in play. Renaming a card or adding a field to a card type does not count as a change. If a move is no longer allowed, the test says which one and why.
+
+Turn off **Run after every change** to run tests only with **Run all now**. After editing a custom effect's files outside Homebrew, press **Run all now**. Card tests are kept in your project and are never part of a published game or an addon.
+
 ### Computer opponents of your own
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).

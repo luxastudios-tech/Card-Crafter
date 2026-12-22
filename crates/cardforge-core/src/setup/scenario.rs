@@ -43,6 +43,18 @@ pub struct ScenarioData {
     /// Values custom effects kept (`cardforge.state`), from a saved board.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub scratch: BTreeMap<String, Value>,
+    /// Set for a board taken from the middle of a match whose later moves
+    /// are played on it (card tests): every card keeps its number, its `key`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub numbers: Option<Numbers>,
+}
+
+/// The next numbers the match would have given out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Numbers {
+    pub instance: u32,
+    pub id: u64,
 }
 
 impl Default for ScenarioData {
@@ -55,6 +67,7 @@ impl Default for ScenarioData {
             players: vec![],
             cards: vec![],
             scratch: BTreeMap::new(),
+            numbers: None,
         }
     }
 }
@@ -247,6 +260,9 @@ pub fn validate(d: &ScenarioData) -> Result<(), String> {
         return Err(format!(
             "a scenario can place at most {MAX_SCENARIO_CARDS} cards"
         ));
+    }
+    if d.numbers.is_some() && d.cards.iter().any(|c| c.key.is_none()) {
+        return Err("every card needs its number".into());
     }
     let mut hosts: HashMap<u32, Option<u32>> = HashMap::new();
     let mut leaders = HashSet::new();
