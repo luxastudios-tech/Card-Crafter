@@ -31,6 +31,7 @@
   --good: #2e7d4f;
   --warn: #9a6200;
   --bad: #b3382c;
+  --bad-text: #ffffff;
   --shadow: 0 1px 2px rgba(20, 24, 20, 0.06), 0 4px 14px rgba(20, 24, 20, 0.06);
   --overlay: rgba(14, 18, 15, 0.5);
   --radius: 8px;
@@ -68,6 +69,7 @@
     --good: #6cc08d;
     --warn: #e0a64a;
     --bad: #ef7d70;
+    --bad-text: #2a0f0b;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
     --overlay: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
@@ -97,6 +99,7 @@
   --good: #6cc08d;
   --warn: #e0a64a;
   --bad: #ef7d70;
+  --bad-text: #2a0f0b;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
   --overlay: rgba(0, 0, 0, 0.6);
 }
@@ -175,7 +178,7 @@ code, .mono { font-family: Consolas, "Cascadia Mono", monospace; }
 .theme-switch button:hover:not(:disabled) { background: var(--sidebar-hover); }
 .theme-switch button[aria-pressed="true"] { background: var(--brand-mark); color: #1f2a20; font-weight: 600; }
 
-.content { overflow-y: auto; padding: 28px 40px 44px; display: flex; flex-direction: column; gap: 16px; }
+.content { --pad-top: 28px; --pad-side: 40px; --pad-bottom: 44px; overflow-y: auto; padding: var(--pad-top) var(--pad-side) var(--pad-bottom); display: flex; flex-direction: column; gap: 16px; }
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .page-header p { overflow-wrap: anywhere; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -193,7 +196,7 @@ button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accen
 button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 button.action { background: var(--action); border-color: var(--action); color: var(--action-text); font-weight: 600; }
-button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+button.danger { background: var(--bad); border-color: var(--bad); color: var(--bad-text); }
 button.link { background: none; border: none; padding: 0 2px; color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 a { color: var(--link); text-underline-offset: 2px; }
 input, select, textarea { background: var(--input-bg); border: 1px solid var(--border-strong); border-radius: var(--radius-small); padding: 6px 8px; }
@@ -276,7 +279,7 @@ button.icon { padding: 2px 6px; font-size: 12px; }
 /* Card management */
 .filters { gap: 10px; }
 .segmented { display: inline-flex; }
-.segmented button { border-radius: 0; }
+.segmented button { border-radius: 0; transition: none; }
 .segmented button:first-child { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
@@ -457,7 +460,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   --t-zone-border: var(--table-zone-border, rgba(255, 255, 255, 0.22));
   --t-text: var(--table-text, #eef3ee);
   --t-accent: var(--table-accent, #ffc440);
-  display: flex; flex-direction: column; gap: 10px; min-height: 100vh; margin: -24px -32px -40px; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; min-height: 100vh; margin: calc(-1 * var(--pad-top, 0px)) calc(-1 * var(--pad-side, 0px)) calc(-1 * var(--pad-bottom, 0px)); padding: 14px;
   background-color: var(--t-bg);
   background-image: var(--table-bg-image, none);
   background-size: var(--table-bg-size, cover);
@@ -580,9 +583,9 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 @media (max-width: 1000px) { .table-editor { grid-template-columns: 1fr; } }
 .table-preview { min-height: 0; margin: 0; padding: 10px; border-radius: 10px; gap: 8px; }
 .table-preview .table-zone { min-height: 48px; }
-.game-table button:not(.table-card) { color: var(--text); }
-.game-table button.primary { color: var(--accent-text); }
-.game-table .table-side-head .badge.good { background: var(--t-accent); color: #1b1b1b; }
+.game-table button:not(.table-card, .primary, .danger, .link, [aria-pressed="true"]) { color: var(--text); }
+.game-table .table-side-head .badge.good, .table-card-badges .badge.good { background: var(--t-accent); color: #1b1b1b; }
+.table-bar .muted { color: inherit; opacity: 0.75; }
 
 /* Free table layout (designed in the table designer) */
 .table-layout.panel-left { grid-template-columns: 320px minmax(0, 1fr); }
@@ -641,7 +644,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .format-buttons input[type="color"] { width: 28px; height: 24px; padding: 0; border: none; background: none; }
 
 /* Homebrew Player */
-.player-content { max-width: none; padding: 20px 28px; }
+.player-content { --pad-top: 20px; --pad-side: 28px; --pad-bottom: 20px; max-width: none; }
 .player-library { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
 .player-library li { display: flex; gap: 14px; align-items: flex-start; }
 .player-library h3 { margin: 0; }
@@ -722,11 +725,13 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .collection-grid .locked { filter: grayscale(1) brightness(.45); }
 .collection-cell { position: relative; }
-.collection-cell .badge { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); }
+.collection-cell .badge { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap; background-color: var(--panel); box-shadow: 0 0 0 1px var(--border-strong); }
 .pack-overlay { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 40%, rgba(40,40,70,.97), rgba(5,5,12,.99)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; overflow: auto; }
 .pack-overlay h2 { margin: 0; color: #fff; }
 .pack-overlay > p, .pack-opener > p { color: #fff; }
 .pack-overlay .muted { color: rgba(255,255,255,.7); }
+/* The overlay's text is white; controls keep the theme's own text color on their own background. */
+.pack-overlay button:not([class]), .pack-overlay select { color: var(--text); }
 /* ---------------------------------------------------------- visual effects */
 .vfx-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 1000; overflow: hidden; }
 .vfx-piece { position: fixed; pointer-events: none; display: flex; align-items: center; justify-content: center; line-height: 1; will-change: transform, opacity; }
@@ -959,7 +964,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .front-page .front-menubar .front-button, .front-page-head .front-button { --fb-size: 14px; --fb-radius: 6px; height: 34px; width: auto; flex: 0 0 auto; padding: 0 14px; }
 .front-page-head { align-items: center; gap: 12px; }
 .front-page-head h2 { margin: 0; }
-.front-page-body { padding: 12px; color: var(--front-text); }
+.front-page-body { --pad-top: 12px; --pad-side: 12px; --pad-bottom: 12px; padding: 12px; color: var(--front-text); }
 .front-page-body .panel, .front-page-body .notice { color: var(--text); }
 .front-collection-tools { align-items: center; }
 .front-completion { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -995,7 +1000,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 
 /* Table look extras (rules.table.theme and zone frame images) */
 .game-table .table-bar { background: var(--table-bar, rgba(0, 0, 0, 0.35)); }
-.game-table .table-bar button:not(.primary) { background-color: var(--table-button, revert-layer); color: var(--table-button-text, var(--text)); }
+.game-table .table-bar button:not(.primary, [aria-pressed="true"]) { background-color: var(--table-button, var(--panel)); color: var(--table-button-text, var(--text)); }
 .game-table.button-images .table-bar button { background-image: var(--table-button-image); background-size: 100% 100%; background-color: transparent; border-color: transparent; color: var(--table-button-text, #fff); }
 .game-table .table-side-head { background: var(--table-info, transparent); border-radius: 8px; padding: var(--table-info-pad, 0); }
 .table-zone.role-hand::before { background-color: var(--table-hand, var(--zone-fill, var(--t-zone))); background-image: var(--table-hand-image, none); background-size: cover; background-position: center; }
