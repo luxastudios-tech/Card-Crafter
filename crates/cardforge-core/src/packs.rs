@@ -454,6 +454,12 @@ pub struct PackStatus {
     /// Games with crafting: the player's material and each card's amounts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crafting: Option<CraftStatus>,
+    /// The game's other currencies.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub money: Vec<crate::progress::Money>,
+    /// Pack id -> packs from rewards, to open at no cost.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub granted: BTreeMap<String, u32>,
 }
 
 /// A deck for sale, as the shop shows it.
@@ -464,6 +470,9 @@ pub struct ShopDeckView {
     pub name: String,
     pub description: String,
     pub price: u32,
+    /// The currency of `price`; empty: the shop's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub currency: String,
     /// Cards in the deck, counting copies.
     pub card_count: u32,
     /// The card shown on the deck box: its leader, else its first card.
@@ -616,6 +625,8 @@ pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
         shop_decks: vec![],
         guarantees: guarantee_status(state, &collection.holdings()),
         crafting: crafting::status(state, &collection.holdings()),
+        money: vec![],
+        granted: Default::default(),
     }
 }
 

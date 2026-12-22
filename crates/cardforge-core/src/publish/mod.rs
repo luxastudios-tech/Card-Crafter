@@ -522,7 +522,13 @@ pub fn publish(
             cards,
             leader,
             kind: deck.kind,
-            id: Some(deck.id),
+            // Demo decks share ids with other demo content. The rules name
+            // such a deck by that content's key once exported, so it goes by
+            // the same key here.
+            id: Some(match built.keys.iter().find(|(_, id, _)| *id == deck.id) {
+                Some((_, _, key)) => key.clone(),
+                None => deck.id,
+            }),
         });
     }
 
@@ -697,14 +703,20 @@ pub fn install_game(
                 },
             )?;
             if let Some(old) = &d.id {
-                shop_ids.insert(old.clone(), deck.id.clone());
+                let named = ids.iter().find(|((_, key), _)| key == old);
+                let named = named.map_or(old, |(_, id)| id).clone();
+                shop_ids.insert(named, deck.id.clone());
             }
             deck_ids.push(deck.id);
         }
-        // The shop names decks by the publisher's ids: point it at the
+        // The shop and the decks' looks name decks by the publisher's ids: point it at the
         // installed decks, and drop decks the game did not include.
         let mut rules = crate::setup::get_rules(project.db())?;
-        if !rules.packs.shop.decks.is_empty() {
+        if !rules.packs.shop.decks.is_empty() || !rules.progression.deck_styles.is_empty() {
+            rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
+                .into_iter()
+                .filter_map(|(old, style)| Some((shop_ids.get(&old)?.clone(), style)))
+                .collect();
             rules
                 .packs
                 .shop

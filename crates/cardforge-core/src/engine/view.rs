@@ -169,6 +169,9 @@ pub struct PlayerView {
     /// The seat's name from the match setup, if one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// How the seat's deck looks, if it has a look of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::setup::goals::DeckStyle>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -333,6 +336,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 pools: named(&p.pools, def.pools()),
                 outcome: p.outcome.clone(),
                 name: None,
+                style: None,
             })
             .collect(),
         zones: s

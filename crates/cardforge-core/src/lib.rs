@@ -21,6 +21,7 @@ pub mod images;
 pub mod limited;
 pub mod packs;
 pub mod player;
+pub mod progress;
 pub mod project;
 pub mod publish;
 pub mod scripting;

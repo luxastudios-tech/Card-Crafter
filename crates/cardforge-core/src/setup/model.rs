@@ -5,6 +5,7 @@
 //! rules of a particular game: the structures only describe what a game
 //! creator configured. Unknown fields are rejected so typos are caught.
 
+use super::goals::ProgressionRules;
 use super::progression::{CraftRules, PullGuarantee};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -704,6 +705,26 @@ pub struct GameRules {
     /// zone they went to, as cards).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tokens_vanish: bool,
+    /// More currencies, looks to unlock, achievements and quests for players
+    /// of the published game.
+    #[serde(skip_serializing_if = "ProgressionRules::is_default")]
+    pub progression: ProgressionRules,
+}
+
+impl GameRules {
+    /// A currency the game uses: "" is the shop's, else one of
+    /// `progression.currencies`.
+    pub fn currency(&self, id: &str) -> Option<&Currency> {
+        if id.is_empty() {
+            (self.packs.enabled && self.packs.shop.enabled).then_some(&self.packs.shop.currency)
+        } else {
+            self.progression
+                .currencies
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| &c.currency)
+        }
+    }
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1105,6 +1126,9 @@ impl Default for Currency {
 pub struct ShopDeck {
     pub deck_id: String,
     pub price: u32,
+    /// What `price` is paid in, as on a card pack.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub currency: String,
 }
 
 /// Most a price or a balance setting can be.
@@ -1200,6 +1224,10 @@ pub struct CardPack {
     /// Price of one pack in the shop's currency; `None`: not sold there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<u32>,
+    /// What `price` is paid in: one of the game's other currencies. Empty:
+    /// the shop's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub price_currency: String,
     /// Rarities the pack promises, in each pack or within a number of packs.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub guarantees: Vec<PullGuarantee>,
@@ -1232,6 +1260,7 @@ impl Default for CardPack {
             foil_kinds: vec![],
             point_cost: Some(1),
             price: None,
+            price_currency: String::new(),
             guarantees: vec![],
         }
     }
@@ -1943,6 +1972,7 @@ impl Default for GameRules {
             sound: SoundRules::default(),
             tags: vec![],
             tokens_vanish: false,
+            progression: ProgressionRules::default(),
         }
     }
 }

@@ -1332,6 +1332,14 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
     packs(&r.packs)?;
+    super::goals::check(r).map_err(bad)?;
+    for id in (r.packs.packs.iter().map(|p| &p.price_currency))
+        .chain(r.packs.shop.decks.iter().map(|d| &d.currency))
+    {
+        if !id.is_empty() && r.currency(id).is_none() {
+            return Err(bad("a price uses a currency that is not in the game"));
+        }
+    }
     super::sound::validate(&r.sound).map_err(bad)?;
     if r.element_damage.len() > 20 {
         return Err(bad("a game can have at most 20 element damage rules"));

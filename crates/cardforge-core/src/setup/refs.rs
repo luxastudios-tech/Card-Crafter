@@ -719,6 +719,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Asset(a.to_string()),
         });
     }
+    for (what, a) in s.rules.progression.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for g in s.rules.progression.goals() {
+        for (kind, id) in g.setup_ids() {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("goal \"{}\"", g.name),
+                    true,
+                ),
+                target: Target::Item(kind, id.to_string()),
+            });
+        }
+    }
     for (what, a) in s.rules.sound.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),

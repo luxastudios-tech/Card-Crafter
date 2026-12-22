@@ -115,6 +115,10 @@ pub struct Seat {
     /// shown in the log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handicap: Option<crate::setup::opponents::Handicap>,
+    /// How this seat's deck looks (box, sleeves, card back, playmat). Only
+    /// for the screen; the engine ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::setup::goals::DeckStyle>,
 }
 
 /// Whether `index` is the phase in which the turn's cards are drawn.
@@ -495,6 +499,7 @@ impl Game {
             if !seat.name.is_empty() {
                 p.name = Some(seat.name.clone());
             }
+            p.style = seat.style.clone();
         }
         if let Viewer::Player(p) = viewer {
             v.actions = Some(actions::available(&self.def, &self.state, p));

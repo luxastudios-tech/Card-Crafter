@@ -28,10 +28,12 @@ use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
 use crate::packs;
 pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
+use crate::progress::Happening;
 use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
 use crate::scripting::Sandbox;
+use crate::setup::goals::DeckStyle;
 use crate::setup::refs::State;
 use crate::stats::{MatchFacts, PlayerStats};
 use serde::{Deserialize, Serialize};
@@ -46,7 +48,7 @@ const MAX_DECK_NAME: usize = 80;
 const MAX_PROFILE_NAME: usize = 40;
 const PROFILE_FILE: &str = "profile.json";
 
-fn refuse(msg: impl Into<String>) -> CoreError {
+pub(crate) fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
 }
 
@@ -110,50 +112,70 @@ struct StoredDeck {
     /// The foil the player shows for each card, by card key -> foil kind id.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     foils: std::collections::BTreeMap<String, String>,
+    /// Box, sleeves, card back and playmat, by look id.
+    #[serde(default, skip_serializing_if = "DeckStyle::is_empty")]
+    style: DeckStyle,
     created_at: String,
     updated_at: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct DeckStore {
+pub(crate) struct DeckStore {
     #[serde(default)]
     decks: Vec<StoredDeck>,
+    /// How the player dressed premade decks, by deck name.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    premade_styles: std::collections::BTreeMap<String, DeckStyle>,
+}
+
+impl DeckStore {
+    pub(crate) fn set_style(&mut self, deck: &PlayerDeck, style: &DeckStyle) {
+        if deck.premade {
+            self.premade_styles
+                .insert(deck.deck.name.clone(), style.clone());
+        } else if let Some(d) = self.decks.iter_mut().find(|d| d.id == deck.deck.id) {
+            d.style = style.clone();
+        }
+    }
 }
 
 /// Cards a player has pulled from packs, by card key, so they survive updates.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CollectionStore {
+pub(crate) struct CollectionStore {
     #[serde(default)]
-    cards: std::collections::BTreeMap<String, u32>,
+    pub(crate) cards: std::collections::BTreeMap<String, u32>,
     /// Foil copies (counted in `cards` too), by card key then foil kind id.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    foils: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
+    pub(crate) foils: std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>,
     #[serde(default)]
-    packs_opened: u64,
+    pub(crate) packs_opened: u64,
     /// Earned packs not opened yet (games that earn packs). Missing until
     /// the player first sees the Packs screen, when the starting packs are given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    packs_to_open: Option<u64>,
+    pub(crate) packs_to_open: Option<u64>,
     /// Matches that already earned packs, by match seed (the newest last),
     /// so a match pays out once even after a restart or resume.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    rewarded: Vec<RewardRecord>,
+    pub(crate) rewarded: Vec<RewardRecord>,
     /// Money in the shop's currency. Missing until the player first sees
     /// the shop or the Packs screen, when the starting amount is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    currency: Option<u64>,
+    pub(crate) currency: Option<u64>,
     /// Shop decks bought, by deck name (installed deck ids change with
     /// each install).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    bought_decks: Vec<String>,
+    pub(crate) bought_decks: Vec<String>,
     /// Pack id -> guarantee id -> packs opened since it last came true.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    guarantees: std::collections::BTreeMap<String, packs::PackCounters>,
+    pub(crate) guarantees: std::collections::BTreeMap<String, packs::PackCounters>,
     /// The crafting material.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
-    dust: u64,
+    pub(crate) dust: u64,
+    /// Other currencies, looks, titles, achievements and quests.
+    #[serde(default, skip_serializing_if = "crate::progress::ProgressStore::is_empty")]
+    pub(crate) progress: crate::progress::ProgressStore,
 }
 
 fn is_zero_u64(n: &u64) -> bool {
@@ -162,7 +184,7 @@ fn is_zero_u64(n: &u64) -> bool {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-struct RewardRecord {
+pub(crate) struct RewardRecord {
     key: String,
     packs: u32,
     won: bool,
@@ -224,8 +246,10 @@ pub enum PackPayment {
     /// Pack points (free when the game does not earn pack points).
     #[default]
     Points,
-    /// The shop's currency, at the pack's price.
+    /// The pack's price, in its currency.
     Currency,
+    /// A pack the player was given as a reward.
+    Granted,
 }
 
 /// A deck the player can pick: premade decks are read-only.
@@ -241,6 +265,10 @@ pub struct PlayerDeck {
     /// own decks only.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub foils: std::collections::BTreeMap<String, String>,
+    /// Its box, sleeves, card back and playmat: the player's choice, or the
+    /// creator's for a premade deck.
+    #[serde(skip_serializing_if = "DeckStyle::is_empty")]
+    pub style: DeckStyle,
 }
 
 /// What importing a deck file into the Player did.
@@ -396,7 +424,7 @@ impl Library {
             .join(format!("{}.json", folder_name(id)?)))
     }
 
-    fn collection_file(&self, id: &str) -> CoreResult<PathBuf> {
+    pub(crate) fn collection_file(&self, id: &str) -> CoreResult<PathBuf> {
         Ok(self
             .root
             .join("collections")
@@ -591,7 +619,7 @@ impl Library {
 
     // -------------------------------------------------------------- decks
 
-    fn load_decks(&self, id: &str) -> CoreResult<DeckStore> {
+    pub(crate) fn load_decks(&self, id: &str) -> CoreResult<DeckStore> {
         let p = self.decks_file(id)?;
         if !p.exists() {
             return Ok(DeckStore::default());
@@ -599,12 +627,12 @@ impl Library {
         read_json(&p)
     }
 
-    fn save_decks(&self, id: &str, store: &DeckStore) -> CoreResult<()> {
+    pub(crate) fn save_decks(&self, id: &str, store: &DeckStore) -> CoreResult<()> {
         write_json_atomic(&self.decks_file(id)?, store)
     }
 
     /// Card key -> card id in the installed game, and back.
-    fn card_maps(
+    pub(crate) fn card_maps(
         project: &Project,
         game_id: &str,
     ) -> CoreResult<(HashMap<String, String>, HashMap<String, String>)> {
@@ -656,7 +684,8 @@ impl Library {
         let (cards, _) = Self::key_maps(project, game_id, "card")?;
         let (assets, _) = Self::key_maps(project, game_id, "asset")?;
         let state = State::load(&project.db().conn())?;
-        let o = &state.rules.front_end.profile;
+        let rules = self.offered(game_id, &state)?;
+        let o = &rules.front_end.profile;
         let mut out = PlayerProfile {
             name: store.name,
             ..Default::default()
@@ -700,7 +729,7 @@ impl Library {
         };
         let p = check_profile(
             input,
-            &state.rules,
+            &self.offered(game_id, &state)?,
             &|c| card_keys.contains_key(c),
             owned.as_ref(),
         )
@@ -728,7 +757,7 @@ impl Library {
 
     // -------------------------------------------------------------- packs
 
-    fn load_collection(&self, id: &str) -> CoreResult<CollectionStore> {
+    pub(crate) fn load_collection(&self, id: &str) -> CoreResult<CollectionStore> {
         let p = self.collection_file(id)?;
         if !p.exists() {
             return Ok(CollectionStore::default());
@@ -796,6 +825,7 @@ impl Library {
                     name: d.name.clone(),
                     description: d.description.clone(),
                     price: item.price,
+                    currency: item.currency.clone(),
                     card_count: d.cards.iter().map(|e| e.count).sum(),
                     cover_card_id: d
                         .leader_id
@@ -821,6 +851,8 @@ impl Library {
                 vec![]
             },
             crafting: crafting::status(&state, &owned),
+            money: store.money(&state.rules),
+            granted: store.progress.packs.clone(),
         })
     }
 
@@ -869,6 +901,8 @@ impl Library {
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut store = self.load_collection(game_id)?;
         Self::store_holdings(&mut store, &by_id, &owned);
+        let made = u32::from(matches!(action, CraftAction::Make { .. }));
+        crate::progress::happened(&state, &mut store, &by_id, &Happening::Crafted(made));
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         // A deck cannot go on showing a foil the player no longer has.
         let mut decks = self.load_decks(game_id)?;
@@ -917,13 +951,12 @@ impl Library {
         if store.bought_decks.contains(&deck.name) {
             return Err(refuse(format!("you already have \"{}\"", deck.name)));
         }
-        let have = store.currency.unwrap_or(shop.currency.starting as u64);
-        if have < item.price as u64 {
-            return Err(refuse(format!(
-                "\"{}\" costs {} {}; you have {have}",
-                deck.name, item.price, shop.currency.name
-            )));
-        }
+        store.pay(
+            &state.rules,
+            &item.currency,
+            item.price as u64,
+            &format!("\"{}\"", deck.name),
+        )?;
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut cards = vec![];
         let mut entries = deck.cards.clone();
@@ -949,8 +982,8 @@ impl Library {
                 pulled: now,
             });
         }
-        store.currency = Some(have - item.price as u64);
         store.bought_decks.push(deck.name.clone());
+        crate::progress::happened(&state, &mut store, &by_id, &Happening::Cards);
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(DeckPurchase {
             deck_id: deck_id.to_string(),
@@ -1054,6 +1087,9 @@ impl Library {
             // A damaged record must not cost the player their reward.
             if let Err(e) = self.count_match(game_id, project, &f) {
                 tracing::warn!("could not add the match to the player's record: {e}");
+            }
+            if let Err(e) = self.progress_match(game_id, project, &f) {
+                tracing::warn!("could not count the match for the player's goals: {e}");
             }
         }
         self.reward_match(game_id, project, game)
@@ -1240,20 +1276,21 @@ impl Library {
                 let Some(each) = pack.price else {
                     return Err(refuse(format!("\"{}\" is not sold in the shop", pack.name)));
                 };
-                let need = each as u64 * count as u64;
-                let have = self
-                    .load_collection(game_id)?
-                    .currency
-                    .unwrap_or(rules.shop.currency.starting as u64);
-                if have < need {
-                    return Err(refuse(format!(
-                        "this costs {need} {}; you have {have}",
-                        rules.shop.currency.name
-                    )));
-                }
-                (0, need)
+                (0, each as u64 * count as u64)
             }
+            PackPayment::Granted => (0, 0),
         };
+        // Refused before anything is pulled, and paid on what is saved below.
+        let settle = |store: &mut CollectionStore| -> CoreResult<()> {
+            if pay == PackPayment::Granted {
+                store.take_granted(pack_id, count)?;
+            }
+            if pay == PackPayment::Currency {
+                store.pay(&state.rules, &pack.price_currency, money, "this")?;
+            }
+            Ok(())
+        };
+        settle(&mut self.load_collection(game_id)?)?;
         let (_, by_id) = Self::card_maps(project, game_id)?;
         let mut owned = self.holdings(game_id, project)?;
         let opened = packs::open_into(&state, pack_id, count, &mut owned)?;
@@ -1267,12 +1304,8 @@ impl Library {
                 .unwrap_or(state.rules.packs.earning.starting_packs as u64);
             store.packs_to_open = Some(have - points);
         }
-        if money > 0 {
-            let have = store
-                .currency
-                .unwrap_or(state.rules.packs.shop.currency.starting as u64);
-            store.currency = Some(have - money);
-        }
+        settle(&mut store)?;
+        crate::progress::happened(&state, &mut store, &by_id, &Happening::Opened(count));
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(PackOpening {
             pack_id: pack_id.to_string(),
@@ -1434,7 +1467,10 @@ impl Library {
     /// Premade decks first, then the player's own, by name. Decks the shop
     /// sells are left out until the player buys them.
     pub fn decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
-        let packs = State::load(&project.db().conn())?.rules.packs;
+        let rules = State::load(&project.db().conn())?.rules;
+        let packs = rules.packs;
+        let looks = rules.progression;
+        let stored = self.load_decks(game_id)?;
         let mut shop = packs.shop;
         shop.enabled &= packs.enabled;
         let bought = if shop.enabled {
@@ -1450,6 +1486,12 @@ impl Library {
                     || bought.contains(&d.name)
             })
             .map(|deck| PlayerDeck {
+                style: stored
+                    .premade_styles
+                    .get(&deck.name)
+                    .or_else(|| looks.deck_styles.get(&deck.id))
+                    .cloned()
+                    .unwrap_or_default(),
                 deck,
                 premade: true,
                 missing_cards: 0,
@@ -1458,8 +1500,7 @@ impl Library {
             .collect();
         if self.get(game_id)?.deck_mode == DeckMode::Builder {
             let (by_key, _) = Self::card_maps(project, game_id)?;
-            let mut own: Vec<PlayerDeck> = self
-                .load_decks(game_id)?
+            let mut own: Vec<PlayerDeck> = stored
                 .decks
                 .into_iter()
                 .map(|d| {
@@ -1500,6 +1541,7 @@ impl Library {
                         },
                         premade: false,
                         missing_cards: missing,
+                        style: d.style,
                         foils: d
                             .foils
                             .iter()
@@ -1511,6 +1553,11 @@ impl Library {
                 .collect();
             own.sort_by_key(|a| a.deck.name.to_lowercase());
             out.extend(own);
+        }
+        // Looks an update took out of the game are simply not worn.
+        for d in &mut out {
+            d.style
+                .retain(|kind, id| looks.look(id).is_some_and(|l| l.kind == kind));
         }
         Ok(out)
     }
@@ -1596,6 +1643,7 @@ impl Library {
                     leader,
                     kind: input.kind,
                     foils: Default::default(),
+                    style: DeckStyle::default(),
                     created_at: now.clone(),
                     updated_at: now,
                 });

@@ -841,6 +841,7 @@ fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
         decks: vec![ShopDeck {
             deck_id: sold.id.clone(),
             price: 50,
+            currency: String::new(),
         }],
     };
     setup::save_rules(&p, &rules).unwrap();

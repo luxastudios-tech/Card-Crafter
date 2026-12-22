@@ -3,6 +3,9 @@
 
 use crate::state::PlayerState;
 use cardforge_core::crafting::{CraftAction, CraftOutcome};
+use cardforge_core::player::PlayerDeck;
+use cardforge_core::progress::{News, ProgressView};
+use cardforge_core::setup::goals::DeckStyle;
 use cardforge_core::stats::PlayerStats;
 use cardforge_core::CoreError;
 use tauri::State;
@@ -23,4 +26,31 @@ pub fn player_stats(state: State<'_, PlayerState>) -> Cmd<PlayerStats> {
 #[tauri::command]
 pub fn clear_player_stats(state: State<'_, PlayerState>) -> Cmd<()> {
     state.with_game(|game, _| state.library.clear_stats(game))
+}
+
+/// Money, looks, achievements and quests.
+#[tauri::command]
+pub fn player_progress(state: State<'_, PlayerState>) -> Cmd<ProgressView> {
+    state.with_game(|game, p| state.library.progress(game, p))
+}
+
+/// What the player was given since the last call.
+#[tauri::command]
+pub fn take_progress_news(state: State<'_, PlayerState>) -> Cmd<Vec<News>> {
+    state.with_game(|game, _| state.library.take_news(game))
+}
+
+#[tauri::command]
+pub fn buy_look(state: State<'_, PlayerState>, look_id: String) -> Cmd<ProgressView> {
+    state.with_game(|game, p| state.library.buy_look(game, p, &look_id))
+}
+
+/// Choose a deck's box, sleeves, card back and playmat.
+#[tauri::command]
+pub fn set_deck_style(
+    state: State<'_, PlayerState>,
+    id: String,
+    style: DeckStyle,
+) -> Cmd<PlayerDeck> {
+    state.with_game(|game, p| state.library.set_deck_style(game, p, &id, &style))
 }

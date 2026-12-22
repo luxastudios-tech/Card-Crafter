@@ -20,6 +20,7 @@ pub mod cards;
 pub mod demo;
 pub mod frontend;
 pub mod generator;
+pub mod goals;
 pub mod leader;
 pub mod model;
 pub mod opponents;

@@ -21,3 +21,13 @@ pub fn test_craft(
         packs::test_craft(&refs::State::load(&p.db().conn())?, &collection, &action)
     })
 }
+
+/// What a new player sees of currencies, looks, achievements and quests.
+#[tauri::command]
+pub fn sample_progress(state: State<'_, AppState>) -> Cmd<cardforge_core::progress::ProgressView> {
+    state.with_project(|p| {
+        Ok(cardforge_core::progress::sample(&refs::State::load(
+            &p.db().conn(),
+        )?))
+    })
+}
