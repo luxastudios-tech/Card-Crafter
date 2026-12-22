@@ -43,7 +43,7 @@ beforeEach(() => {
 describe("application shell", () => {
   it("starts on Home and lists recent projects", async () => {
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Welcome to CardForge" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome to Homebrew" })).toBeInTheDocument();
     const recent = screen.getByRole("list", { name: "Recent projects" });
     expect(within(recent).getByText("Alpha")).toBeInTheDocument();
   });
@@ -51,7 +51,7 @@ describe("application shell", () => {
   it("navigates between Home, Projects and Settings", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     await user.click(within(nav).getByRole("link", { name: "Projects" }));
     expect(await screen.findByRole("heading", { name: "Projects" })).toBeInTheDocument();
@@ -59,12 +59,12 @@ describe("application shell", () => {
     await user.click(within(nav).getByRole("link", { name: "Settings" }));
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
     await user.click(within(nav).getByRole("link", { name: "Home" }));
-    expect(await screen.findByRole("heading", { name: "Welcome to CardForge" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome to Homebrew" })).toBeInTheDocument();
   });
 
   it("shows no disabled placeholder sections", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(nav.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0);
   });
@@ -72,7 +72,7 @@ describe("application shell", () => {
   it("groups the sidebar into sections once a project is open", async () => {
     mockApi.currentProject.mockResolvedValue(projectView);
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     const design = within(nav).getByRole("list", { name: "Design" });
     expect(within(design).getByRole("link", { name: "Cards" })).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe("application shell", () => {
     const user = userEvent.setup();
     mockApi.updateSettings.mockResolvedValue({ ...config, ui: { ...config.ui, theme: "homebrew" } });
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     const sw = screen.getByRole("group", { name: "Color theme" });
     await user.click(within(sw).getByRole("button", { name: "Homebrew" }));
     expect(mockApi.updateSettings).toHaveBeenCalledWith({ theme: "homebrew" });
@@ -97,7 +97,7 @@ describe("application shell", () => {
 
   it("hides the project section until a project is open", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "Welcome to CardForge" });
+    await screen.findByRole("heading", { name: "Welcome to Homebrew" });
     expect(screen.queryByRole("link", { name: "Current project" })).toBeNull();
   });
 

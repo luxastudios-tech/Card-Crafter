@@ -3,7 +3,7 @@
 // box, power box), a duel-monster frame (emblem, cost row, square art, text
 // box with stats under a rule) and a creature frame (big health number,
 // silver art window, cost-and-power line). The names, shapes and ornaments are
-// CardForge's own.
+// Homebrew's own.
 //
 // Every part that a genre would color by the card's color uses the card's
 // element colors: solid parts use "All element colors" (so a two-element card

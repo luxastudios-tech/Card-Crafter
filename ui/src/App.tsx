@@ -80,7 +80,7 @@ function Sidebar() {
         <span className="brand-mark">
           <Icon name="book" size={24} />
         </span>
-        CardForge
+        Homebrew
       </div>
       {project && (
         <NavLink to="/projects" className="sidebar-project" title={`${project.summary.path}\nSwitch project`}>
@@ -132,7 +132,7 @@ function Shell() {
         {loading && <p className="muted">Loading…</p>}
         {startupError && (
           <Notice kind="error">
-            CardForge could not reach its core: {startupError}{" "}
+            Homebrew could not reach its core: {startupError}{" "}
             <button className="link" onClick={() => void refresh()}>
               Retry
             </button>

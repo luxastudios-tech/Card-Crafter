@@ -1,6 +1,6 @@
 # Visual effects (animations)
 
-Visual effects are the animations the test bench, Game Studio and CardForge Player show when a card is played, when an ability does something, and when a card is destroyed. A fireball can fly from the card that cast it to the card it hits, a heal can glow on its target, and a destroyed unit can shatter.
+Visual effects are the animations the test bench, Game Studio and Homebrew Player show when a card is played, when an ability does something, and when a card is destroyed. A fireball can fly from the card that cast it to the card it hits, a heal can glow on its target, and a destroyed unit can shatter.
 
 They are only for show. They never change what happens in a match, and turning them off changes nothing about the game.
 

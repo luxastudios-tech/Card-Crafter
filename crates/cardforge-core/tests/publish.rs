@@ -430,12 +430,12 @@ fn a_newer_format_asks_for_a_newer_cardforge() {
         let bytes = resign(&p.bytes, k, |m| f(m));
         let e = message(game::read_bytes(&bytes).unwrap_err());
         assert!(
-            e.contains("newer CardForge") && e.contains(what),
+            e.contains("newer Homebrew") && e.contains(what),
             "{what}: {e}"
         );
     }
     let e = message(game::read_bytes(b"not a zip").unwrap_err());
-    assert!(e.contains("not a CardForge game"), "{e}");
+    assert!(e.contains("not a Homebrew game"), "{e}");
 }
 
 #[test]

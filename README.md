@@ -1,6 +1,6 @@
-# CardForge
+# Homebrew
 
-CardForge is a desktop studio for designing and playtesting your own trading card games. It runs offline, and each game lives in its own portable project folder.
+Homebrew is a desktop studio for designing and playtesting your own trading card games. It runs offline, and each game lives in its own portable project folder.
 
 **Status:** Phase 1 (Foundation), Phase A (Game Configuration), Phase B (Card Management), the Template Designer and Phase 5 (Mechanics) are built: the app shell, project system, database, assets, configuration, effect discovery, a Lua sandbox proof of concept, a Windows installer, game setup (card types, elements, resources, keywords, summoning requirements, rarities and rules) with optional demo content, and a card editor and library with search, filters, bulk edit, trash, JSON/CSV import and export, and a visual card template designer with frame styles, gradients, shadows, badge shapes, uploaded icon shapes, multi-select, groups, copy and paste, versions, per-card adjustments, element colors, multi-element cards, element costs and PNG export. The mechanics engine runs abilities built in a visual editor (triggers, conditions, targets, steps, keyword behaviors), custom Lua effects (actions, conditions, payments) in a sandbox, and a test bench where both sides of a match can be played with three ready-made demo decks. The Deck Builder comes next, once approved.
 
@@ -8,9 +8,9 @@ CardForge is a desktop studio for designing and playtesting your own trading car
 
 1. Download `CardForge_x.y.z_x64-setup.exe` from the latest CI run (Actions, then **CardForge-windows-installer**) or a release.
 2. Run it. It installs for your user only, so no admin rights are needed. Windows SmartScreen may warn because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
-3. Start CardForge, open **Projects**, and click **New project**.
+3. Start Homebrew, open **Projects**, and click **New project**.
 
-Your projects are stored in `Documents\CardForge\Projects`. Settings and logs are stored in `%APPDATA%\com.cardforge.app`. Updating or uninstalling CardForge never touches either location.
+Your projects are stored in `Documents\CardForge\Projects`. Settings and logs are stored in `%APPDATA%\com.cardforge.app`. Updating or uninstalling Homebrew never touches either location.
 
 ## Developing
 
@@ -18,7 +18,7 @@ Requirements: Rust (stable), Node.js 22, and on Windows the WebView2 runtime (pr
 
 ```bash
 npm run setup        # installs the Tauri CLI and ui/ dependencies
-npm run dev          # launches CardForge with hot reload
+npm run dev          # launches Homebrew with hot reload
 npm test             # Rust core tests + UI tests
 npm run build        # release build + Windows installer (target/release/bundle/nsis)
 ```
@@ -57,7 +57,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
-| CardForge Player and standalone game zips | [docs/player.md](docs/player.md) |
+| Homebrew Player and standalone game zips | [docs/player.md](docs/player.md) |
 | Card packs (unlocking cards by opening packs in published games) | [docs/card-packs.md](docs/card-packs.md) |
 | Lua scripting API and security (technical) | [docs/scripting.md](docs/scripting.md) |
 | Development, testing, packaging | [docs/development.md](docs/development.md) |
@@ -66,6 +66,6 @@ docs/                   documentation (start with docs/architecture.md)
 
 ## License
 
-CardForge's source code is **all rights reserved** (source-available). You can read it and use official releases to make and play your own games, but you can't copy or redistribute the code without permission. See [LICENSE](LICENSE).
+Homebrew's source code is **all rights reserved** (source-available). You can read it and use official releases to make and play your own games, but you can't copy or redistribute the code without permission. See [LICENSE](LICENSE).
 
-Anything you make with CardForge, such as games, cards, templates, artwork, decks, addons and custom Lua effects, belongs to you. The license makes no claim on it.
+Anything you make with Homebrew, such as games, cards, templates, artwork, decks, addons and custom Lua effects, belongs to you. The license makes no claim on it.

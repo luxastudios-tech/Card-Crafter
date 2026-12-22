@@ -204,7 +204,7 @@ fn classify(parts: &[&str]) -> Result<Slot, String> {
         ["content", "setup.json"] => Slot::Fixed(EntryKind::Setup),
         ["content", "cards.json"] => Slot::Fixed(EntryKind::Cards),
         ["content", "decks.json"] => {
-            return Err("content/decks.json is reserved for decks, which this CardForge cannot import yet (they arrive with the Deck Builder)".into())
+            return Err("content/decks.json is reserved for decks, which this Homebrew cannot import yet (they arrive with the Deck Builder)".into())
         }
         ["assets", kind, _file] => match *kind {
             "artwork" => Slot::Asset(AssetKind::Artwork),
@@ -277,7 +277,7 @@ fn read_from<R: Read + Seek>(
     limits: Limits,
 ) -> CoreResult<Package> {
     let mut zip = zip::ZipArchive::new(reader)
-        .map_err(|_| refuse("this file is not a CardForge addon (it is not a zip file)"))?;
+        .map_err(|_| refuse("this file is not a Homebrew addon (it is not a zip file)"))?;
     if zip.len() > limits.max_files {
         return Err(refuse(format!(
             "the addon holds {} files; the limit is {}",
@@ -431,7 +431,7 @@ fn read_from<R: Read + Seek>(
 
     let raw = texts
         .get(MANIFEST_FILE)
-        .ok_or_else(|| refuse("this file has no addon.json, so it is not a CardForge addon"))?;
+        .ok_or_else(|| refuse("this file has no addon.json, so it is not a Homebrew addon"))?;
     let manifest = manifest::parse(raw.as_bytes()).map_err(refuse)?;
 
     // Every file is listed with its hash, and every listed file is present.

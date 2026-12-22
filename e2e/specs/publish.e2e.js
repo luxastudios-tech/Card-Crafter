@@ -49,13 +49,13 @@ const setValue = (el, value) =>
     value,
   );
 
-describe("CardForge publishing", () => {
+describe("Homebrew publishing", () => {
   before(async () => {
     await browser.setWindowSize(1400, 1000);
   });
 
   it("publishes the demo game as a signed file", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await press(await $("button=New project"));
@@ -120,10 +120,10 @@ describe("CardForge publishing", () => {
   });
 
   it("packs the published game as a standalone zip", async () => {
-    // The Player is found next to CardForge in a development build.
+    // The Player is found next to Homebrew in a development build.
     const sa = (await invoke("standalone_info", {})).ok;
     if (!sa.available) {
-      console.log("CardForge Player is not built next to CardForge; skipping the standalone pack");
+      console.log("Homebrew Player is not built next to Homebrew; skipping the standalone pack");
       return;
     }
     const section = await $('[aria-label="Standalone game"]');

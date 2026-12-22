@@ -6,10 +6,10 @@
 | Visual effects | Animations play only on cards and players that are on screen; a card in a hidden or scrolled-away zone is skipped | Nothing about the match changes | None planned |
 | Installer | Not code-signed | SmartScreen warning on first run | Add signing before public distribution (Phase 9) |
 | Standalone games | The packed Player needs the WebView2 runtime, which a standalone zip cannot install | Windows 10 and 11 include it; older Windows asks for Microsoft's WebView2 runtime | Offer an installer-style export if needed |
-| Standalone games | Not code-signed, like CardForge | SmartScreen warns on first run of the unpacked program | Sign both programs before public distribution (Phase 9) |
-| Standalone games | CardForge packs the Player for the system it runs on (Windows makes Windows zips) | No Linux or macOS zips from Windows | Ship other Players with CardForge if wanted |
-| CardForge Player | During a match only the table shows; the Decks tab and the library come back with New match | One extra click | Add a menu during matches if wanted |
-| CardForge Player | All standalone games share one Player data folder, so each game's decks are kept by game id | Two unrelated games with the same id would share decks; ids are author-prefixed and fixed per publisher | None planned |
+| Standalone games | Not code-signed, like Homebrew | SmartScreen warns on first run of the unpacked program | Sign both programs before public distribution (Phase 9) |
+| Standalone games | Homebrew packs the Player for the system it runs on (Windows makes Windows zips) | No Linux or macOS zips from Windows | Ship other Players with Homebrew if wanted |
+| Homebrew Player | During a match only the table shows; the Decks tab and the library come back with New match | One extra click | Add a menu during matches if wanted |
+| Homebrew Player | All standalone games share one Player data folder, so each game's decks are kept by game id | Two unrelated games with the same id would share decks; ids are author-prefixed and fixed per publisher | None planned |
 | Installer | WebView2 bootstrapper needs internet if WebView2 is missing | Only affects PCs without WebView2 (rare on Windows 10 and 11) | Offer an offline-installer variant if needed |
 | Lua | Wall-clock and instruction limits are checked between VM instructions; a single long C call (for example `table.concat` on a huge table) can overrun 250 ms slightly | Bounded by the 16 MB memory limit | Revisit with the real engine in Phase 5 |
 | Lua | Pattern functions limit subject size (8 KB) and repetition operators (2) | Rare legitimate patterns may be refused | Tune limits when real effects exist |
@@ -18,7 +18,7 @@
 | End-to-end tests | Native file dialogs cannot be driven by WebDriver; asset import is tested by calling the same command the button uses | The dialog wiring itself is covered only by manual testing | Manual checklist |
 | Projects | Renaming a project changes its display name, not its folder name | Folder and name can differ | By design (identity is the UUID) |
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
-| Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older CardForge | Add a restore button if users need to downgrade |
+| Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older Homebrew | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
 | Engine | The common keyword picker has no First strike | Combat is built from each game's attack abilities, so damage order lives in their steps | Add a combat damage order setting if games need it |
 | Engine | Custom win conditions described only in words are not run | The rule is kept but never ends a match | Use "A player wins or loses when a condition is met", which runs any condition, including a custom Lua condition effect |
@@ -48,7 +48,7 @@
 | Templates | The demo game does not use element costs (it uses resource costs) | Try element cost by adding an "Element cost" field to a card type and a Cost component to its template | Add an example if wanted |
 | Templates | Gradient colors are solid; there is no transparency inside a gradient | Use the component's opacity for see-through panels | Add color transparency if needed |
 | Templates | Letter spacing is in pixels and does not shrink with shrink-to-fit | Small at most sizes | Scale with the text size if needed |
-| Templates | Copy and paste between templates uses CardForge's own clipboard, not the system clipboard | Cannot paste layers into other programs | By design |
+| Templates | Copy and paste between templates uses Homebrew's own clipboard, not the system clipboard | Cannot paste layers into other programs | By design |
 | Templates | Rotated components rotate around their center and are hit-tested by their unrotated box in the designer | Selecting a rotated layer near its corners can miss; use the Layers list | Rotated hit-testing if needed |
 | Cards | The library offers one field filter at a time | Combine with type, element, rarity, keyword and search filters | Add more if needed |
 | Cards | Search matches word prefixes, not parts of words (searching "pup" finds "Pup" but "up" does not) | Expected FTS5 behavior | None planned |
@@ -62,7 +62,7 @@
 | Addons | There is no example addon to download yet | Export one from any project (for example one with the demo content) | Milestone 6 (an original example addon) |
 | Addons | Any text value in addon content that equals an item key exactly is treated as a reference | A description that is exactly `element.fire` would be read as a reference | Keys look like `kind.name`, so clashes are unlikely; revisit if it happens |
 | Addons | The author named in an addon is not verified | An addon could claim to be by someone else; its scripts are still sandboxed | Signing with public distribution (Phase 9) |
-| Publish | CardForge Player, which opens `.cfgame` files, is not built yet | Published files can be checked and installed by the core (tests do this) | Milestone 5 |
+| Publish | Homebrew Player, which opens `.cfgame` files, is not built yet | Published files can be checked and installed by the core (tests do this) | Milestone 5 |
 | Publish | A published game's whole content is held in memory while it is checked | Fine for typical games; a game with gigabytes of art would need a lot of memory | Stream the inner package if needed |
 | Publish | The `.exe` of a standalone export will not be code-signed | Windows SmartScreen warns when friends run it | Phase 9 |
 | Engine | Automatic tapping (pool payment, "Tap cards for what the pool is missing") only uses abilities that just tap the card to add a fixed amount to their own pool; lands with a condition, a target, another cost or several steps are tapped by hand | Such lands work as before | Widen the check if a game needs it |

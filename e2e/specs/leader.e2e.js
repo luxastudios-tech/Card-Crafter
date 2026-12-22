@@ -48,13 +48,13 @@ async function click(el) {
 }
 const PYRA = "cf0de007-0000-4000-8000-000000000013";
 
-describe("CardForge leader rule", () => {
+describe("Homebrew leader rule", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("edits the demo's leader rule in Rules", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await (await $("button=New project")).click();

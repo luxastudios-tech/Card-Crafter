@@ -69,13 +69,13 @@ async function setField(label, value) {
   assert.equal(await f.getValue(), want, `${label} shows ${want}`);
 }
 
-describe("CardForge AI Opponents", () => {
+describe("Homebrew AI Opponents", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("builds a Super Healer opponent", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await click("New project");

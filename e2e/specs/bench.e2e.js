@@ -40,13 +40,13 @@ const invoke = (cmd, args) =>
   );
 const FLAME_IMP = "cf0de007-0000-4000-8000-000000000009";
 
-describe("CardForge test bench", () => {
+describe("Homebrew test bench", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("starts a match from two demo decks", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await (await $("button=New project")).click();

@@ -789,7 +789,7 @@ fn import_rejects_wrong_files() {
     assert!(card_io::import(&d.p, &f, CardImportOptions::default())
         .unwrap_err()
         .to_string()
-        .contains("not a CardForge card file"));
+        .contains("not a Homebrew card file"));
     let c = d._dir.path().join("x.csv");
     std::fs::write(&c, "title,kind\nA,Unit\n").unwrap();
     assert!(card_io::import(&d.p, &c, CardImportOptions::default())

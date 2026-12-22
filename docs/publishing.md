@@ -1,14 +1,14 @@
 # Publishing games
 
 Publishing turns a project into a signed, read-only `.cfgame` file that
-CardForge Player opens without any editor. The author keeps editing the
+Homebrew Player opens without any editor. The author keeps editing the
 original project and publishes again for a new version. Core module:
 `cardforge-core::publish`. Screen: **Publish** in the sidebar.
 
 ## The publisher key
 
 - An Ed25519 key pair, made the first time the person publishes, stored at
-  `<CardForge config folder>/publisher/key.json`, outside every project.
+  `<Homebrew config folder>/publisher/key.json`, outside every project.
   All of a person's games share one identity.
 - It carries the publisher name shown in published games. The name can be
   changed; the key cannot.
@@ -26,7 +26,7 @@ A zip with exactly these files:
 
 | File | What |
 |---|---|
-| `game.json` | Manifest: game id, name, version, description, publisher name and public key, publish time, compatibility (minimum CardForge version, content format, rules engine version, scripting API), deck mode, cover path, and the SHA-256 of every other file |
+| `game.json` | Manifest: game id, name, version, description, publisher name and public key, publish time, compatibility (minimum Homebrew version, content format, rules engine version, scripting API), deck mode, cover path, and the SHA-256 of every other file |
 | `game.sig` | Ed25519 signature of the exact bytes of `game.json` |
 | `content/game.cfaddon` | The whole game as a complete `game` addon (rules, every setup item, every card, the published template versions, referenced assets and the custom Lua effects in use), built by the addon exporter with every item copied in, so nothing depends on another addon |
 | `content/decks.json` | The premade decks the author picked, naming cards by their addon keys |
@@ -64,7 +64,7 @@ before anything is written. An existing file is never overwritten.
 
 - anything that is not a zip, has files outside the layout, or exceeds the
   size limits;
-- a package made by a newer CardForge (game format, content format, rules
+- a package made by a newer Homebrew (game format, content format, rules
   engine version or minimum app version), checked before anything else;
 - a missing or wrong signature, or any file whose hash differs from
   `game.json`: "this game was modified after it was published";
@@ -75,7 +75,7 @@ The game content then goes through every check of the addon reader.
 
 `publish::install_game` installs a verified package into a fresh project
 (game content with cards, layout adjustments, premade decks), which is what
-CardForge Player plays. The Player's library, its update rules and
+Homebrew Player plays. The Player's library, its update rules and
 standalone zips are described in [player.md](player.md).
 
 `publish::check_update` decides whether a newer package may replace an

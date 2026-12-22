@@ -51,7 +51,7 @@ Missing standard folders are recreated when a project is opened, and reported to
 | `name` | 1 to 120 characters. |
 | `createdAt`, `modifiedAt` | RFC 3339 UTC. |
 | `compatibility.minAppVersion` | Semver. If newer than the running app, the project opens read-only. |
-| `extensions` | `{ id, version, bundled }` per custom effect the project uses, kept up to date by CardForge (see [extensions.md](extensions.md)). `bundled` is true when the effect lives in the project's own `effects` folder. |
+| `extensions` | `{ id, version, bundled }` per custom effect the project uses, kept up to date by Homebrew (see [extensions.md](extensions.md)). `bundled` is true when the effect lives in the project's own `effects` folder. |
 | other fields | Preserved untouched on save, so a newer app's additions survive an older app. |
 
 The `meta` table in `game.db` repeats the project id. Opening fails if the two disagree, which catches a database copied from another project.
@@ -60,7 +60,7 @@ The `meta` table in `game.db` repeats the project id. Opening fails if the two d
 
 1. Read `project.json`. If it is damaged, fall back to `project.json.bak` and rewrite the main file.
 2. Validate it. A newer format or `minAppVersion` opens the project read-only with the reason shown.
-3. Take the lock: an OS file lock on `.cardforge/lock`. A second CardForge window gets a clear "locked" error. The OS releases the lock if CardForge crashes, so stale locks never block a project.
+3. Take the lock: an OS file lock on `.cardforge/lock`. A second Homebrew window gets a clear "locked" error. The OS releases the lock if Homebrew crashes, so stale locks never block a project.
 4. Recreate missing standard folders.
 5. Open the database, back it up if a migration is needed, then migrate.
 6. Run `PRAGMA quick_check` and compare the database's project id with the manifest.

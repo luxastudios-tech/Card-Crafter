@@ -1,12 +1,12 @@
-# CardForge user guide
+# Homebrew user guide
 
-This guide walks through making a trading card game in CardForge from an empty project to a game your friends can play. It is written for game creators, not programmers. Every step uses CardForge's visual editors; Lua scripting is optional and has its own guide, [Writing custom effects in Lua](lua-guide.md).
+This guide walks through making a trading card game in Homebrew from an empty project to a game your friends can play. It is written for game creators, not programmers. Every step uses Homebrew's visual editors; Lua scripting is optional and has its own guide, [Writing custom effects in Lua](lua-guide.md).
 
 The other files in `docs/` describe how each part works in technical detail. This guide links to them where you might want more.
 
 ## Contents
 
-1. [How CardForge thinks about a game](#1-how-cardforge-thinks-about-a-game)
+1. [How Homebrew thinks about a game](#1-how-cardforge-thinks-about-a-game)
 2. [Projects](#2-projects)
 3. [Game setup: the building blocks](#3-game-setup-the-building-blocks)
 4. [Elements](#4-elements)
@@ -24,15 +24,15 @@ The other files in `docs/` describe how each part works in technical detail. Thi
 16. [Playing in Game Studio](#16-playing-in-game-studio)
 17. [Addons: sharing parts of a game](#17-addons-sharing-parts-of-a-game)
 18. [Publishing a finished game](#18-publishing-a-finished-game)
-19. [CardForge Player](#19-cardforge-player)
+19. [Homebrew Player](#19-cardforge-player)
 20. [Where your files live](#20-where-your-files-live)
 21. [A checklist for a new game](#21-a-checklist-for-a-new-game)
 
 ---
 
-## 1. How CardForge thinks about a game
+## 1. How Homebrew thinks about a game
 
-CardForge knows nothing about any particular card game. It does not assume mana, creatures, attacking, or even turns with phases. Everything a game has, you define:
+Homebrew knows nothing about any particular card game. It does not assume mana, creatures, attacking, or even turns with phases. Everything a game has, you define:
 
 | You define | Examples |
 | --- | --- |
@@ -45,11 +45,11 @@ CardForge knows nothing about any particular card game. It does not assume mana,
 | **Templates** | What each card type looks like |
 | **Abilities** | "When this card is played, deal 3 damage to an enemy Unit" |
 
-You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. CardForge refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
+You build these in roughly that order, because each layer uses the one before it: cards need card types, card types need fields and templates, abilities name elements and zones, and so on. You can go back and change anything later. Homebrew refuses changes that would break something (for example deleting an element that cards still use) and tells you what uses it.
 
 The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **Effects**, **Card packs**, **Deck Builder**, **Addons**, **Test bench**, **Pack test**, **Sealed & draft test**, **Game Studio**, **Publish**.
 
-**Getting started guide.** The first time you open CardForge, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
+**Getting started guide.** The first time you open Homebrew, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
 
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
@@ -57,7 +57,7 @@ The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **
 
 ## 2. Projects
 
-Each game is a **project**: a folder of its own with a database, its artwork and its custom effects. Projects never share data, and making a game never changes CardForge itself.
+Each game is a **project**: a folder of its own with a database, its artwork and its custom effects. Projects never share data, and making a game never changes Homebrew itself.
 
 ### Creating a project
 
@@ -75,11 +75,11 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 **Current project** in the sidebar shows the open project's details and its tools:
 
 - **Export…** writes a `.cfproj` file: the whole project in one file, including cards and decks, for moving to another computer or keeping as an archive. **Import .cfproj…** on the Projects screen opens one.
-- **Back up now** saves a copy inside the project's `backups` folder. CardForge also backs up automatically each time a project is opened (you can change how many it keeps in **Settings**). **Restore…** puts a backup back, and first saves the current state so a restore can be undone.
-- **Assets** holds the project's images and fonts. Every image picker in CardForge also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
+- **Back up now** saves a copy inside the project's `backups` folder. Homebrew also backs up automatically each time a project is opened (you can change how many it keeps in **Settings**). **Restore…** puts a backup back, and first saves the current state so a restore can be undone.
+- **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
-Only one CardForge window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
+Only one Homebrew window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
 
 More detail: [project-format.md](project-format.md), [assets.md](assets.md).
 
@@ -91,9 +91,9 @@ More detail: [project-format.md](project-format.md), [assets.md](assets.md).
 
 Things to know before you start:
 
-- **References are checked.** If a card type names a zone that does not exist, the save is refused and the message says why. If you try to delete an element that cards use, CardForge lists the cards instead. A small check at the top of the screen reports any problems in the setup.
+- **References are checked.** If a card type names a zone that does not exist, the save is refused and the message says why. If you try to delete an element that cards use, Homebrew lists the cards instead. A small check at the top of the screen reports any problems in the setup.
 - **Demo content** can be added to an existing project with **Add demo content**, and removed with **Remove demo content**. Removing only deletes demo items your own content does not use, and tells you what it kept.
-- **Newer demo content.** When a CardForge release comes with newer demo content, Game setup offers **Update demo content…** for projects that have the demo. It is optional: choose **Not now** to hide the note. The update shows what will change before anything does, and only updates demo items you haven't edited; anything you changed or deleted is left as it is.
+- **Newer demo content.** When a Homebrew release comes with newer demo content, Game setup offers **Update demo content…** for projects that have the demo. It is optional: choose **Not now** to hide the note. The update shows what will change before anything does, and only updates demo items you haven't edited; anything you changed or deleted is left as it is.
 - **Rule sets.** **Export rule set** saves all of the setup (not the cards) to a file, and **Import rule set** brings one into another project. This is a one-time copy. If you want something you can update later, use an [addon](#17-addons-sharing-parts-of-a-game) instead.
 
 More detail: [game-setup.md](game-setup.md).
@@ -117,7 +117,7 @@ Cards can have one element or several. When a card has several, the **first** on
 
 ## 5. Resources
 
-Resources are numbers each player has. Health is a resource. So are energy, gold, action points and victory points. CardForge does not assume any of them.
+Resources are numbers each player has. Health is a resource. So are energy, gold, action points and victory points. Homebrew does not assume any of them.
 
 Each resource has:
 
@@ -237,7 +237,7 @@ Not every game uses summoning. If yours does not, leave this tab empty.
 - **Element costs** (shown once the game has elements);
 - **Table**.
 
-Click a section's title to open or close it. A closed section shows a one-line summary of its current settings, such as "2 players · 7-card hand · draw 1 a turn". **Expand all** opens every section, and CardForge remembers which sections you left open. Each setting is described below.
+Click a section's title to open or close it. A closed section shows a one-line summary of its current settings, such as "2 players · 7-card hand · draw 1 a turn". **Expand all** opens every section, and Homebrew remembers which sections you left open. Each setting is described below.
 
 ### Players and turns
 
@@ -446,7 +446,7 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 
 **Game setup → Visual effects** holds the animations: a fireball that flies to its target, a heal that glows, a shatter when a unit dies. Start from a preset and change the layers, colors, glyph, size and timing; **Preview** plays it. Card types pick the defaults (played, destroyed, per action), and each card's **Effects** tab can change them, change their color, size or speed, or turn one off. The **Animations** checkbox on the test bench and in Game Studio turns them all off. Details: [visual-effects.md](visual-effects.md).
 
-**Game setup → Rules → Sound and music** picks a sound for match and front end events (a card played, an attack, damage, cards drawn, a pack opened, a button pressed and more) and the menu and battle music, each with its own volume. **Upload sound…** in any picker imports an MP3, OGG, WAV or FLAC file. Players set their own volumes under **Settings → Sound** (or the game's Settings screen in CardForge Player), and the **Sound** checkbox on the table bar turns sound off. Details: [sound.md](sound.md).
+**Game setup → Rules → Sound and music** picks a sound for match and front end events (a card played, an attack, damage, cards drawn, a pack opened, a button pressed and more) and the menu and battle music, each with its own volume. **Upload sound…** in any picker imports an MP3, OGG, WAV or FLAC file. Players set their own volumes under **Settings → Sound** (or the game's Settings screen in Homebrew Player), and the **Sound** checkbox on the table bar turns sound off. Details: [sound.md](sound.md).
 
 ### The library
 
@@ -458,7 +458,7 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 
 ### Importing and exporting cards
 
-Cards export to JSON (for moving between CardForge projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.
+Cards export to JSON (for moving between Homebrew projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.
 
 More detail: [cards.md](cards.md).
 
@@ -466,7 +466,7 @@ More detail: [cards.md](cards.md).
 
 ## 12. Abilities and effects
 
-Abilities are what cards do. They are structured data built in a visual editor, never free text that CardForge would have to guess at, so the engine always knows exactly what a card means.
+Abilities are what cards do. They are structured data built in a visual editor, never free text that Homebrew would have to guess at, so the engine always knows exactly what a card means.
 
 Abilities live in two places:
 
@@ -556,7 +556,7 @@ In games with a leader rule, click **★** next to a card in the collection to m
 
 ### Sharing and printing decks
 
-- **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in CardForge Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
+- **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in Homebrew Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
 - **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page".
 
 Players have the same Export, Import deck and Print sheets buttons on the Decks screen of a published game.
@@ -597,7 +597,7 @@ them. Their decks can only use cards they have unlocked, and premade decks
 with locked cards cannot be played until those cards are unlocked. In a game
 that earns packs, the Packs screen shows how many packs the player has to
 open, and the end of each match says what it earned. Player 1's result counts:
-in a hotseat match, that is whoever sits as Player 1. CardForge's own Deck
+in a hotseat match, that is whoever sits as Player 1. Homebrew's own Deck
 Builder and test bench always use every card.
 
 ### Sealed and draft
@@ -722,7 +722,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 - **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
-Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close CardForge and resume it later.
+Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
 
 ---
 
@@ -756,11 +756,11 @@ Every installed item remembers which addon it came from. **Update…** with a ne
 
 1. Give it an id like `yourname.game-name` (fixed after the first export, so updates can be matched), a name, a version and a kind.
 2. Choose what goes in. Everything a chosen item needs is added automatically, and the screen says why.
-3. CardForge builds the file, then checks it exactly as someone installing it would, before writing anything.
+3. Homebrew builds the file, then checks it exactly as someone installing it would, before writing anything.
 
 ### The addon library
 
-`Documents\CardForge\Addons\` is a shelf for `.cfaddon` files. **Addons > Library** lists them with their status and offers **Install** or **Update to this**. When an addon depends on another addon, CardForge installs the dependency from the library first.
+`Documents\CardForge\Addons\` is a shelf for `.cfaddon` files. **Addons > Library** lists them with their status and offers **Install** or **Update to this**. When an addon depends on another addon, Homebrew installs the dependency from the library first.
 
 Addons carry data and sandboxed Lua only. Nothing in an addon can read your files, use the network or run programs.
 
@@ -770,7 +770,7 @@ More detail: [addons.md](addons.md).
 
 ## 18. Publishing a finished game
 
-**Publish** turns your project into a signed, read-only `.cfgame` file that people play with **CardForge Player**, without the editor. You keep editing your project and publish again for each new version.
+**Publish** turns your project into a signed, read-only `.cfgame` file that people play with **Homebrew Player**, without the editor. You keep editing your project and publish again for each new version.
 
 ### Before your first publish
 
@@ -790,7 +790,7 @@ The first time, enter a **publisher name** (your name or studio) and click **Mak
 
 A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
 
-**Standalone game.** A `.cfgame` file on its own needs CardForge Player to open it. To give people something they can just run, use the **Standalone game** section at the bottom of Publish: **Pack the version just published…** (or **Pack a published game…** for an older file) saves `YourGame-1.0.0-windows.zip`. Inside is `YourGame.exe` with the game. Friends unzip it and run the program: no installer, no CardForge, no internet. Their decks are kept when they unzip a newer version, and a newer zip is accepted only if you signed it.
+**Standalone game.** A `.cfgame` file on its own needs Homebrew Player to open it. To give people something they can just run, use the **Standalone game** section at the bottom of Publish: **Pack the version just published…** (or **Pack a published game…** for an older file) saves `YourGame-1.0.0-windows.zip`. Inside is `YourGame.exe` with the game. Friends unzip it and run the program: no installer, no Homebrew, no internet. Their decks are kept when they unzip a newer version, and a newer zip is accepted only if you signed it.
 
 **What a signature does and does not do.** It proves who made the file and that nobody changed it. It does not hide the contents: someone determined can still look at the card data and art inside.
 
@@ -798,20 +798,20 @@ More detail: [publishing.md](publishing.md).
 
 ---
 
-## 19. CardForge Player
+## 19. Homebrew Player
 
-CardForge Player is a small separate program for playing published games. It has no editors and cannot open or change projects.
+Homebrew Player is a small separate program for playing published games. It has no editors and cannot open or change projects.
 
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
 - **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).
 
-A standalone game zip opens straight into its game: the program inside is CardForge Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
+A standalone game zip opens straight into its game: the program inside is Homebrew Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
 
 ### Designing what players see (Front End)
 
-The **Front End** tab on the left designs the screens players see in CardForge Player, from the home screen to the menus. Tick **Show this front end in CardForge Player** and save; until then the Player shows its standard screens.
+The **Front End** tab on the left designs the screens players see in Homebrew Player, from the home screen to the menus. Tick **Show this front end in Homebrew Player** and save; until then the Player shows its standard screens.
 
 - **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings or quit.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
@@ -833,9 +833,9 @@ The player's name, avatar, title and favorite card are kept outside the game, so
 | Addon library | `Documents\CardForge\Addons\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
-| CardForge Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
+| Homebrew Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
 
-All of these folders can be changed in **Settings > Folders**. Updating or uninstalling CardForge never touches them. **Settings > About** shows the exact paths on your computer.
+All of these folders can be changed in **Settings > Folders**. Updating or uninstalling Homebrew never touches them. **Settings > About** shows the exact paths on your computer.
 
 Inside a project folder, `assets\` holds artwork and fonts, `effects\` holds custom effects that travel with the project, `exports\` holds addons and published games you made, and `backups\` holds backups.
 

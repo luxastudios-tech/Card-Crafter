@@ -104,7 +104,7 @@ Player 2, played by the built-in computer at Easy or Normal. It refuses while
 the player's deck breaks the rules. The decks come from the event in the
 core, never from the screen.
 
-## CardForge Player
+## Homebrew Player
 
 Games with sealed or draft on get **Sealed & draft** next to Play and Decks
 (and a "Sealed and draft" action for front end buttons). One event at a time:
@@ -125,7 +125,7 @@ updates of the game (cards that are gone are dropped). Commands:
 A match against a rival is an ordinary match, so it earns packs in games that
 earn packs, like any other.
 
-## In CardForge
+## In Homebrew
 
 - **Card packs, Sealed and draft**: the settings above, saved with the other
   pack settings.
@@ -155,7 +155,7 @@ earn packs, like any other.
   keeping to their elements; deck checks against the pool, free cards and
   copy limits; rival decks with and without a leader rule and matches
   starting; dropping cards that are gone; and a published game's event in
-  CardForge Player, stored by key.
+  Homebrew Player, stored by key.
 - `ui/src/limited.test.tsx`: the settings on the Card packs tab, the studio
   test screen (drafting, building, playing a rival), and the shared screen.
 - `ui/src/playerLimited.test.tsx`: the Player's Sealed & draft section.

@@ -12,66 +12,66 @@ export const dialogs = {
     return Array.isArray(r) ? r : [r];
   },
   async pickProjectArchive(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Import project", filters: [{ name: "CardForge project", extensions: ["cfproj"] }] });
+    const r = await open({ multiple: false, title: "Import project", filters: [{ name: "Homebrew project", extensions: ["cfproj"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveProjectArchive(defaultName: string): Promise<string | null> {
-    return save({ title: "Export project", defaultPath: defaultName, filters: [{ name: "CardForge project", extensions: ["cfproj"] }] });
+    return save({ title: "Export project", defaultPath: defaultName, filters: [{ name: "Homebrew project", extensions: ["cfproj"] }] });
   },
   async pickCardFile(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import cards", filters: [{ name: "Card files", extensions: ["json", "csv"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveCardFile(defaultName: string, format: "json" | "csv"): Promise<string | null> {
-    const filters = format === "csv" ? [{ name: "CSV spreadsheet", extensions: ["csv"] }] : [{ name: "CardForge cards", extensions: ["json"] }];
+    const filters = format === "csv" ? [{ name: "CSV spreadsheet", extensions: ["csv"] }] : [{ name: "Homebrew cards", extensions: ["json"] }];
     return save({ title: "Export cards", defaultPath: defaultName, filters });
   },
   async savePng(defaultName: string): Promise<string | null> {
     return save({ title: "Save card image", defaultPath: defaultName, filters: [{ name: "PNG image", extensions: ["png"] }] });
   },
   async pickDeckFile(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Import deck", filters: [{ name: "CardForge deck", extensions: ["cfdeck", "json"] }] });
+    const r = await open({ multiple: false, title: "Import deck", filters: [{ name: "Homebrew deck", extensions: ["cfdeck", "json"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveDeckFile(defaultName: string): Promise<string | null> {
-    return save({ title: "Export deck", defaultPath: defaultName, filters: [{ name: "CardForge deck", extensions: ["cfdeck"] }] });
+    return save({ title: "Export deck", defaultPath: defaultName, filters: [{ name: "Homebrew deck", extensions: ["cfdeck"] }] });
   },
   async pickRecipe(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Import recipe", filters: [{ name: "CardForge recipe", extensions: ["cfrecipe", "json"] }] });
+    const r = await open({ multiple: false, title: "Import recipe", filters: [{ name: "Homebrew recipe", extensions: ["cfrecipe", "json"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveRecipe(defaultName: string): Promise<string | null> {
-    return save({ title: "Export recipe", defaultPath: defaultName, filters: [{ name: "CardForge recipe", extensions: ["cfrecipe"] }] });
+    return save({ title: "Export recipe", defaultPath: defaultName, filters: [{ name: "Homebrew recipe", extensions: ["cfrecipe"] }] });
   },
   async pickRuleset(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
+    const r = await open({ multiple: false, title: "Import rule set", filters: [{ name: "Homebrew rule set", extensions: ["json"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveRuleset(defaultName: string): Promise<string | null> {
-    return save({ title: "Export rule set", defaultPath: defaultName, filters: [{ name: "CardForge rule set", extensions: ["json"] }] });
+    return save({ title: "Export rule set", defaultPath: defaultName, filters: [{ name: "Homebrew rule set", extensions: ["json"] }] });
   },
   async pickAddon(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Choose an addon", filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
+    const r = await open({ multiple: false, title: "Choose an addon", filters: [{ name: "Homebrew addon", extensions: ["cfaddon"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveAddon(defaultName: string): Promise<string | null> {
-    return save({ title: "Export addon", defaultPath: defaultName, filters: [{ name: "CardForge addon", extensions: ["cfaddon"] }] });
+    return save({ title: "Export addon", defaultPath: defaultName, filters: [{ name: "Homebrew addon", extensions: ["cfaddon"] }] });
   },
   async saveGame(defaultName: string): Promise<string | null> {
-    return save({ title: "Publish game", defaultPath: defaultName, filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
+    return save({ title: "Publish game", defaultPath: defaultName, filters: [{ name: "Homebrew game", extensions: ["cfgame"] }] });
   },
   async pickGame(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Pick a published game", filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
+    const r = await open({ multiple: false, title: "Pick a published game", filters: [{ name: "Homebrew game", extensions: ["cfgame"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveStandalone(defaultName: string): Promise<string | null> {
     return save({ title: "Save standalone game", defaultPath: defaultName, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
   },
   async saveKeyBackup(defaultName: string): Promise<string | null> {
-    return save({ title: "Back up publisher key", defaultPath: defaultName, filters: [{ name: "CardForge publisher key", extensions: ["cfkey"] }] });
+    return save({ title: "Back up publisher key", defaultPath: defaultName, filters: [{ name: "Homebrew publisher key", extensions: ["cfkey"] }] });
   },
   async pickKeyBackup(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Restore publisher key", filters: [{ name: "CardForge publisher key", extensions: ["cfkey"] }] });
+    const r = await open({ multiple: false, title: "Restore publisher key", filters: [{ name: "Homebrew publisher key", extensions: ["cfkey"] }] });
     return typeof r === "string" ? r : null;
   },
 };

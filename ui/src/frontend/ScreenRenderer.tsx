@@ -1,6 +1,6 @@
 // The front end renderer: draws one screen of the game's front end
 // (`rules.frontEnd`) from its data. The Front End designer's canvas, the
-// preview in CardForge and CardForge Player all draw through this file, the
+// preview in Homebrew and Homebrew Player all draw through this file, the
 // way cards draw through render/CardFace and tables through TableRenderer.
 // Buttons call `host.run`; the renderer never talks to Tauri itself.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -82,7 +82,7 @@ export function useFrontFonts(theme: FrontTheme | undefined) {
   }, [key]);
 }
 
-/** Text with CardForge's card text formatting (bold, italic, colors, fonts, inline icons). */
+/** Text with Homebrew's card text formatting (bold, italic, colors, fonts, inline icons). */
 export function FormattedText({ text, snap }: { text: string; snap: SetupSnapshot }) {
   const fonts = parseMarkup(text)
     .map((r) => r.font)

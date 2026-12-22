@@ -246,7 +246,7 @@ export function compareVersions(a: string, b: string): number {
   return x.pre < y.pre ? -1 : 1;
 }
 
-const STATUS_LABEL = { valid: "Ready", incompatible: "Needs a newer CardForge", invalid: "Cannot be used" } as const;
+const STATUS_LABEL = { valid: "Ready", incompatible: "Needs a newer Homebrew", invalid: "Cannot be used" } as const;
 
 function LibraryTab({
   library,

@@ -1,6 +1,6 @@
 // Pack test: open the project's card packs the way a player of the published
 // game would, with a pretend collection that starts from the cards unlocked
-// by default. Packs are opened by the same engine code as CardForge Player;
+// by default. Packs are opened by the same engine code as Homebrew Player;
 // the collection lives only on this screen (and in this browser's storage,
 // so it survives switching screens) and never changes the project.
 import { useCallback, useEffect, useState } from "react";

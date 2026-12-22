@@ -1,4 +1,4 @@
-// The Front End tab: design what players see around the match in CardForge
+// The Front End tab: design what players see around the match in Homebrew
 // Player (home screen, menus, extra pages, theme, collection, profile,
 // settings and extra table looks). The canvas is the real screen renderer;
 // handles on top move and resize the selected block. Saves `rules.frontEnd`
@@ -223,7 +223,7 @@ export function FrontEndStudio() {
       const s = await load();
       if (s) setDoc(s.rules.frontEnd ?? {});
       setDirty(false);
-      setStatus({ kind: "success", text: doc.enabled ? "Front end saved. CardForge Player shows it in the next published version." : "Front end saved. Turn it on to show it in CardForge Player." });
+      setStatus({ kind: "success", text: doc.enabled ? "Front end saved. Homebrew Player shows it in the next published version." : "Front end saved. Turn it on to show it in Homebrew Player." });
     } catch (e) {
       setStatus({ kind: "error", text: errorMessage(e) });
     }
@@ -793,7 +793,7 @@ export function FrontEndStudio() {
     body = (
       <div className="stack">
         <p className="muted small">
-          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. Play, Decks and Open packs open CardForge's own screens in CardForge Player.
+          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. Play, Decks and Open packs open Homebrew's own screens in Homebrew Player.
           {dirty ? " The preview shows your unsaved changes." : ""}
         </p>
         {(doc.screens ?? []).length === 0 ? (
@@ -815,7 +815,7 @@ export function FrontEndStudio() {
               ownership={ownership}
               renderBuiltIn={(page, action) => <BuiltInStandIn page={page} action={action} />}
               music={false}
-              onQuit={() => setStatus({ kind: "success", text: "Quit closes CardForge Player. The preview stays open." })}
+              onQuit={() => setStatus({ kind: "success", text: "Quit closes Homebrew Player. The preview stays open." })}
             />
           </div>
         )}
@@ -827,7 +827,7 @@ export function FrontEndStudio() {
     <div className="stack front-studio">
       <PageHeader
         title="Front End"
-        subtitle="Design what players see around the match in CardForge Player: the home screen, menus, extra pages, the look, the collection, profiles and table looks."
+        subtitle="Design what players see around the match in Homebrew Player: the home screen, menus, extra pages, the look, the collection, profiles and table looks."
         actions={
           <div className="row wrap">
             <button type="button" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">
@@ -858,7 +858,7 @@ export function FrontEndStudio() {
       {error && <Notice kind="error">{error}</Notice>}
       <label className="check">
         <input type="checkbox" checked={!!doc.enabled} onChange={(e) => commit({ ...doc, enabled: e.target.checked })} />
-        Show this front end in CardForge Player (off: the Player's plain screens)
+        Show this front end in Homebrew Player (off: the Player's plain screens)
       </label>
       {doc.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Start from a preset or add a home screen before saving.</Notice>}
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
@@ -907,7 +907,7 @@ function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "
           : "the card packs to open";
   return (
     <div className="stack">
-      <p>In CardForge Player this opens {what}, in your theme.</p>
+      <p>In Homebrew Player this opens {what}, in your theme.</p>
       <p>
         <Link to={where.to}>Try it in {where.name}</Link>
       </p>

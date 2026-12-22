@@ -1,6 +1,6 @@
 // Sealed & draft test: run the game's sealed and draft events the way a
 // player of the published game would. The engine opens the packs, runs the
-// computer drafters and checks the deck, as in CardForge Player; the event
+// computer drafters and checks the deck, as in Homebrew Player; the event
 // lives only on this screen (and in this browser's storage, so it survives
 // switching screens) and never changes the project.
 import { useCallback, useEffect, useState } from "react";

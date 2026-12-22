@@ -1810,7 +1810,7 @@ pub fn standalone_info(app: tauri::AppHandle) -> StandaloneInfo {
 pub fn standalone_zip_name(app: tauri::AppHandle, game_file: PathBuf) -> Cmd<String> {
     let exe = player_exe(&app).ok_or_else(|| {
         CoreError::Validation(
-            "CardForge Player is not installed with this copy of CardForge".into(),
+            "Homebrew Player is not installed with this copy of Homebrew".into(),
         )
     })?;
     let g = publish::game::read(&game_file)?;
@@ -1832,7 +1832,7 @@ pub async fn export_standalone(
 ) -> Cmd<publish::standalone::StandaloneResult> {
     let exe = player_exe(&app).ok_or_else(|| {
         CoreError::Validation(
-            "CardForge Player is not installed with this copy of CardForge".into(),
+            "Homebrew Player is not installed with this copy of Homebrew".into(),
         )
     })?;
     let effects = state.paths.official_effects.clone();

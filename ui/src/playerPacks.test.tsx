@@ -90,7 +90,7 @@ beforeEach(() => {
   mockApi.logFrontendError.mockResolvedValue(undefined);
 });
 
-describe("CardForge Player: card packs", () => {
+describe("Homebrew Player: card packs", () => {
   it("has no Packs section when the game does not use packs", async () => {
     mockApi.getSetup.mockResolvedValue(snapWithPacks(false));
     render(<PlayerApp />);

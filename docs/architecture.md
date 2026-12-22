@@ -1,6 +1,6 @@
 # Architecture
 
-CardForge has three layers. The React interface only displays data and calls commands. The Tauri shell owns the window and turns those commands into calls on the core. The headless Rust core owns every file, the database, and the Lua sandbox.
+Homebrew has three layers. The React interface only displays data and calls commands. The Tauri shell owns the window and turns those commands into calls on the core. The headless Rust core owns every file, the database, and the Lua sandbox.
 
 ```
 React + TypeScript UI  (ui/)
@@ -16,7 +16,7 @@ cardforge-core         (crates/cardforge-core)  no Tauri, no UI dependencies
 User data on disk: config.json, project folders (project.json + game.db + assets/), CustomEffects/
 ```
 
-CardForge Player (`crates/cardforge-player`, `ui/player.html`) is a second
+Homebrew Player (`crates/cardforge-player`, `ui/player.html`) is a second
 Tauri shell over the same core. It plays published games and cannot change
 projects; see [player.md](player.md).
 
@@ -33,8 +33,8 @@ projects; see [player.md](player.md).
 | Module | Responsibility | Docs |
 | --- | --- | --- |
 | `addons` | `.cfaddon` packages: manifest, safe reader, checks, install with conflict choices and preview, export with stable keys, three-way updates and removal, dependencies and the addon library, provenance, the demo as an official addon | [addons.md](addons.md) |
-| `publish` | Signed `.cfgame` packages: publisher key (Ed25519) with backup and restore, pre-publish checks, the signed package format and its reader, installing a published game into a fresh project, update rules, standalone zips with CardForge Player | [publishing.md](publishing.md) |
-| `player` | CardForge Player's library: install, update and remove published games, players' decks by card key, finding a game bundled next to the program | [player.md](player.md) |
+| `publish` | Signed `.cfgame` packages: publisher key (Ed25519) with backup and restore, pre-publish checks, the signed package format and its reader, installing a published game into a fresh project, update rules, standalone zips with Homebrew Player | [publishing.md](publishing.md) |
+| `player` | Homebrew Player's library: install, update and remove published games, players' decks by card key, finding a game bundled next to the program | [player.md](player.md) |
 | `limited` | Sealed and draft events from the game's packs: sealed pools, pick-and-pass drafting against computer drafters, deck checks against the pool, rival decks and matches | [limited.md](limited.md) |
 | `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |
 | `project` | Create, open, save, duplicate, list and validate projects; single-writer lock | [project-format.md](project-format.md) |

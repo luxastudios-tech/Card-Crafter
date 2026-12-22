@@ -566,7 +566,7 @@ fn ruleset_rejects_foreign_or_newer_files() {
     assert!(ruleset::read_file(&path)
         .unwrap_err()
         .to_string()
-        .contains("not a CardForge rule set"));
+        .contains("not a Homebrew rule set"));
     std::fs::write(
         &path,
         r#"{"format": "cardforge.ruleset", "formatVersion": 99}"#,

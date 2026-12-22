@@ -60,13 +60,13 @@ const setValue = (el, value, proto = "HTMLInputElement") =>
 const side = (n) => $(`section[aria-label="Player ${n}'s side"]`);
 const inHand = (view, p, instance) => view.zones.find((z) => z.zone === "hand" && z.owner === p).cards.some((c) => c.instance === instance);
 
-describe("CardForge game table", () => {
+describe("Homebrew game table", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("sets the table's look in Game setup", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await press(await $("button=New project"));

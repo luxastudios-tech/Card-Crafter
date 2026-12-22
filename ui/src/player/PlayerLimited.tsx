@@ -1,5 +1,5 @@
 // The Player's Sealed & draft screen: the player's current event, stored by
-// CardForge Player, and matches against its rivals.
+// Homebrew Player, and matches against its rivals.
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, LimitedView, SetupSnapshot } from "../api/types";

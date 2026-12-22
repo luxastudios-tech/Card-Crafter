@@ -34,7 +34,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
 
   return (
     <div className="stack">
-      <p className="muted small">How the table looks when the game is played. Everything is optional: leave a field empty to use CardForge's own look.</p>
+      <p className="muted small">How the table looks when the game is played. Everything is optional: leave a field empty to use Homebrew's own look.</p>
       <div className="row wrap">
         <div className="segmented" role="group" aria-label="Table layout">
           <button type="button" aria-pressed={table.mode !== "free"} disabled={disabled} onClick={() => set({ mode: "auto" })}>
@@ -92,7 +92,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
           <div className="row wrap">
             <label>
               Font
-              <input aria-label="Table font" placeholder="CardForge's font" maxLength={60} value={theme.fontFamily ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontFamily: e.target.value })} />
+              <input aria-label="Table font" placeholder="Homebrew's font" maxLength={60} value={theme.fontFamily ?? ""} disabled={disabled} onChange={(e) => setTheme({ fontFamily: e.target.value })} />
             </label>
             <label>
               Font file

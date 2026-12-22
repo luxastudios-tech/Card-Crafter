@@ -1,4 +1,4 @@
-// CardForge Player as a standalone export: it opens straight into its own
+// Homebrew Player as a standalone export: it opens straight into its own
 // game, plays a hotseat match, keeps a player's deck, and takes an update only
 // from the same publisher.
 import assert from "node:assert/strict";
@@ -34,7 +34,7 @@ const setValue = (el, value) =>
 const games = () => process.env.E2E_PLAYER_GAMES;
 const side = (n) => $(`section[aria-label="Hand of Player ${n}"]`);
 
-describe("CardForge Player", () => {
+describe("Homebrew Player", () => {
   before(async () => {
     await browser.setWindowSize(1400, 1000);
   });

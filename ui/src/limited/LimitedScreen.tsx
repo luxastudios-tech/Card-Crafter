@@ -1,6 +1,6 @@
 // Sealed and draft: the screen a player sees. Start an event, draft cards
 // pick by pick, build a deck from the pool, and play the computer rivals.
-// CardForge Player shows it with the player's stored event; the studio's
+// Homebrew Player shows it with the player's stored event; the studio's
 // Sealed & draft test shows it with a pretend one, so both work the same.
 // Every rule (what is in a pack, what the computers pick, which decks are
 // valid) is decided by the engine; this screen only shows and asks.

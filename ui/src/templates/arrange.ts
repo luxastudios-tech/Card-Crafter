@@ -118,7 +118,7 @@ export function readClipboard(): Component[] | null {
   try {
     const raw = JSON.parse(localStorage.getItem(CLIPBOARD_KEY) ?? "null");
     if (raw?.format !== "cardforge.components" || !Array.isArray(raw.components)) return null;
-    // Fill any missing settings (copied from an older CardForge).
+    // Fill any missing settings (copied from an older Homebrew).
     return normalizeTemplate({ components: raw.components }).components;
   } catch {
     return null;

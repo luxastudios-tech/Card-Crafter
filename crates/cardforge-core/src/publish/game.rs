@@ -258,15 +258,15 @@ struct HeadCompat {
 
 fn newer(needs: &str) -> CoreError {
     refuse(format!(
-        "this game was published with a newer CardForge ({needs}); update CardForge Player to play it"
+        "this game was published with a newer Homebrew ({needs}); update Homebrew Player to play it"
     ))
 }
 
 fn check_head(raw: &[u8]) -> CoreResult<()> {
     let h: Head = serde_json::from_slice(raw)
-        .map_err(|_| refuse("this file is not a CardForge game (game.json is not valid)"))?;
+        .map_err(|_| refuse("this file is not a Homebrew game (game.json is not valid)"))?;
     if h.format.as_deref() != Some(GAME_FORMAT) {
-        return Err(refuse("this file is not a CardForge game"));
+        return Err(refuse("this file is not a Homebrew game"));
     }
     if h.format_version.unwrap_or(0) > GAME_FORMAT_VERSION {
         return Err(newer(&format!(
@@ -312,9 +312,9 @@ fn allowed(name: &str) -> Option<u64> {
 /// the layout and anything over its size limit (counted on the bytes read).
 fn read_files<R: Read + Seek>(r: R) -> CoreResult<BTreeMap<String, Vec<u8>>> {
     let mut zip = zip::ZipArchive::new(r)
-        .map_err(|_| refuse("this file is not a CardForge game (it is not a zip file)"))?;
+        .map_err(|_| refuse("this file is not a Homebrew game (it is not a zip file)"))?;
     if zip.len() > 16 {
-        return Err(refuse("this file is not a CardForge game (too many files)"));
+        return Err(refuse("this file is not a Homebrew game (too many files)"));
     }
     let mut out = BTreeMap::new();
     let mut seen = HashSet::new();
@@ -334,7 +334,7 @@ fn read_files<R: Read + Seek>(r: R) -> CoreResult<BTreeMap<String, Vec<u8>>> {
         }
         let Some(cap) = allowed(&name) else {
             return Err(refuse(format!(
-                "\"{name}\" is not part of the CardForge game format"
+                "\"{name}\" is not part of the Homebrew game format"
             )));
         };
         if !seen.insert(name.to_lowercase()) {
@@ -377,7 +377,7 @@ fn read_from<R: Read + Seek>(r: R) -> CoreResult<VerifiedGame> {
     let mut files = read_files(r)?;
     let raw = files
         .remove(MANIFEST_FILE)
-        .ok_or_else(|| refuse("this file is not a CardForge game (it has no game.json)"))?;
+        .ok_or_else(|| refuse("this file is not a Homebrew game (it has no game.json)"))?;
     check_head(&raw)?;
 
     let sig_raw = files

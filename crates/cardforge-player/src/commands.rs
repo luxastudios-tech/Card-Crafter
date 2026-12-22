@@ -173,7 +173,7 @@ pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
 pub fn close_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>) {
     *state.table() = None;
     *state.game() = None;
-    let _ = window.set_title("CardForge Player");
+    let _ = window.set_title("Homebrew Player");
 }
 
 // ---------------------------------------------------- the open game's data

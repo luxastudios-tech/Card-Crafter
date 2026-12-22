@@ -43,13 +43,13 @@ async function click(text) {
   await b.click();
 }
 
-describe("CardForge test bench tools", () => {
+describe("Homebrew test bench tools", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("shows deck stats in the Deck Builder", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await (await $("button=New project")).click();

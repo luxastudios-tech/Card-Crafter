@@ -73,7 +73,7 @@ pub fn validate_abilities(list: &[Ability], home: AbilityHome<'_>) -> Result<(),
 
 pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String> {
     if a.ability_version != ABILITY_VERSION {
-        return Err(format!("ability format version {} is not supported (this CardForge reads version {ABILITY_VERSION})", a.ability_version));
+        return Err(format!("ability format version {} is not supported (this Homebrew reads version {ABILITY_VERSION})", a.ability_version));
     }
     if a.id.trim().is_empty() || a.id.len() > 64 {
         return Err("an ability needs an id of 1 to 64 characters".into());

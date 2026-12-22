@@ -65,7 +65,7 @@ beforeEach(() => {
   mockPlayer.close.mockResolvedValue(undefined);
 });
 
-describe("CardForge Player", () => {
+describe("Homebrew Player", () => {
   it("lists installed games and opens one at the table", async () => {
     const user = userEvent.setup();
     mockPlayer.open.mockResolvedValue(opened());

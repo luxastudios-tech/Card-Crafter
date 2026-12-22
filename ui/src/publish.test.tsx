@@ -217,7 +217,7 @@ describe("publish", () => {
     expect(await screen.findByText(/signature does not match/)).toBeInTheDocument();
   });
 
-  it("says when CardForge Player did not come with this copy", async () => {
+  it("says when Homebrew Player did not come with this copy", async () => {
     mockApi.standaloneInfo.mockResolvedValue({ available: false, platform: null, playerPath: null });
     await openPublish();
     expect(await screen.findByText(/standalone games can't be packed here/)).toBeInTheDocument();

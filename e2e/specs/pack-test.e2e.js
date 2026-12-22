@@ -42,13 +42,13 @@ const invoke = (cmd, args) =>
   );
 const summary = () => browser.execute(() => document.querySelector('[aria-label="Collection summary"]')?.textContent ?? "");
 
-describe("CardForge pack test", () => {
+describe("Homebrew pack test", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("opens every pack into a pretend collection", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await press(await $("button=New project"));

@@ -1,6 +1,6 @@
 # Extensions (custom effects)
 
-An effect is a folder with an `effect.json` manifest and a Lua entry file. CardForge discovers, validates and lists effects (the **Effects** screen and Settings, **Effect extensions**); valid effects appear in the visual ability editor with a form built from their parameters.
+An effect is a folder with an `effect.json` manifest and a Lua entry file. Homebrew discovers, validates and lists effects (the **Effects** screen and Settings, **Effect extensions**); valid effects appear in the visual ability editor with a form built from their parameters.
 
 A complete example to copy is in [`examples/effects/chain-lightning`](../examples/effects/chain-lightning): drop the folder into the custom effects folder, press **Reload** on the Effects screen, add it to a card's ability and play the card on the Test bench. Its README walks through each step.
 
@@ -17,7 +17,7 @@ Only direct subfolders are scanned. Symlinks and folders starting with `.` are i
 ## Installing an effect
 
 1. Copy the effect folder (for example `chain-lightning/` containing `effect.json` and `main.lua`) into the custom effects folder. **Settings, Folders, Show** opens it.
-2. In **Settings, Effect extensions**, click **Reload**. Restarting CardForge also works.
+2. In **Settings, Effect extensions**, click **Reload**. Restarting Homebrew also works.
 3. Check its status. Invalid effects stay listed with the exact reason.
 
 ## effect.json
@@ -86,7 +86,7 @@ When a custom effect is adopted into the official library, the official manifest
 
 ## Projects that use custom effects
 
-CardForge finds every place a project uses a custom effect: steps of card abilities and keyword behaviors, custom summoning requirements and conditions, and custom payment methods. It records each effect's id, version and source in the project database (`extension_refs`) and in `project.json` (`extensions`), so a shared project lists what it needs.
+Homebrew finds every place a project uses a custom effect: steps of card abilities and keyword behaviors, custom summoning requirements and conditions, and custom payment methods. It records each effect's id, version and source in the project database (`extension_refs`) and in `project.json` (`extensions`), so a shared project lists what it needs.
 
 The **Effects** screen shows this list. The report (`custom_effect_report`) also lists warnings, which never stop the project from opening:
 

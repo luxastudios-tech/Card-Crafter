@@ -1,4 +1,4 @@
-// CardForge Player's own commands. The game table and card screens use the
+// Homebrew Player's own commands. The game table and card screens use the
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -116,6 +116,6 @@ export const playerApi = {
 };
 
 export async function pickGameFile(): Promise<string | null> {
-  const r = await open({ multiple: false, title: "Open a game", filters: [{ name: "CardForge game", extensions: ["cfgame"] }] });
+  const r = await open({ multiple: false, title: "Open a game", filters: [{ name: "Homebrew game", extensions: ["cfgame"] }] });
   return typeof r === "string" ? r : null;
 }

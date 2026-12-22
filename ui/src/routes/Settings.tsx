@@ -34,7 +34,7 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Saved automatically to your settings file, outside the CardForge install folder." />
+      <PageHeader title="Settings" subtitle="Saved automatically to your settings file, outside the Homebrew install folder." />
       {error && <Notice kind="error">{error}</Notice>}
       {saved && (
         <Notice kind="success" onDismiss={() => setSaved(false)}>
@@ -171,7 +171,7 @@ function ExtensionsPanel() {
   return (
     <Section title="Effect extensions" actions={<button onClick={() => void load()}>Reload</button>}>
       <p className="muted small">
-        CardForge checks official effects, effects bundled in the open project, and your custom effects folder. Effects are validated here; the Effects
+        Homebrew checks official effects, effects bundled in the open project, and your custom effects folder. Effects are validated here; the Effects
         screen of an open project shows them in detail.
       </p>
       {error && <Notice kind="error">{error}</Notice>}

@@ -55,7 +55,7 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(cards);
 });
 
-describe("CardForge Player with a designed front end", () => {
+describe("Homebrew Player with a designed front end", () => {
   it("opens on the creator's home screen and plays against the computer", async () => {
     const user = userEvent.setup();
     render(<PlayerApp />);

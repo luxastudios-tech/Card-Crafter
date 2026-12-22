@@ -367,7 +367,7 @@ export function GameSetup() {
       )}
       {demoUpdate?.available && !demoSnoozed && !readOnly && (
         <Notice kind="info" onDismiss={demoNotNow}>
-          This version of CardForge has newer demo content ({demoUpdate.changes} {demoUpdate.changes === 1 ? "change" : "changes"}). Updating is optional
+          This version of Homebrew has newer demo content ({demoUpdate.changes} {demoUpdate.changes === 1 ? "change" : "changes"}). Updating is optional
           and only changes demo items you haven&apos;t edited.{" "}
           <button className="link" onClick={() => void reviewDemoUpdate()}>
             Review the update…
@@ -435,7 +435,7 @@ export function GameSetup() {
           message={
             <p>
               Every demo item, card and deck becomes ordinary content of this project, including the ones you haven&apos;t changed. They lose the Demo
-              mark, so Remove demo content will no longer remove them and demo updates in later versions of CardForge will no longer change them.
+              mark, so Remove demo content will no longer remove them and demo updates in later versions of Homebrew will no longer change them.
             </p>
           }
           onConfirm={() => void keepDemo()}

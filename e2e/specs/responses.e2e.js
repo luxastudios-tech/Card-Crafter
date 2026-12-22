@@ -60,13 +60,13 @@ async function passUntil(done, what) {
   assert.ok(await done(), what);
 }
 
-describe("CardForge responding", () => {
+describe("Homebrew responding", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
   });
 
   it("turns responding on in Rules and makes Spells Response speed", async () => {
-    await heading("Welcome to CardForge");
+    await heading("Welcome to Homebrew");
     await nav("Projects");
     await heading("Projects");
     await press(await $("button=New project"));

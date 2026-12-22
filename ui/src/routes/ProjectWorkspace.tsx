@@ -51,7 +51,7 @@ export function ProjectWorkspace() {
       {error && <Notice kind="error">{error}</Notice>}
       {project.readOnly && (
         <Notice kind="warning">
-          Opened read-only: {report.readOnlyReason}. Nothing in this project can be changed with this version of CardForge.
+          Opened read-only: {report.readOnlyReason}. Nothing in this project can be changed with this version of Homebrew.
         </Notice>
       )}
       {report.manifestRestoredFromBackup && (
@@ -239,7 +239,7 @@ function AssetsPanel() {
         <Notice kind={scan.missing.length || scan.changed.length ? "warning" : "success"} onDismiss={() => setScan(null)}>
           {scan.missing.length === 0 && scan.changed.length === 0 && scan.untracked.length === 0 && "All asset files are present and unchanged."}
           {scan.missing.length > 0 && <div>Missing files: {scan.missing.map((a) => a.relativePath).join(", ")}</div>}
-          {scan.changed.length > 0 && <div>Changed outside CardForge: {scan.changed.map((a) => a.relativePath).join(", ")}</div>}
+          {scan.changed.length > 0 && <div>Changed outside Homebrew: {scan.changed.map((a) => a.relativePath).join(", ")}</div>}
           {scan.untracked.length > 0 && (
             <div>
               Files not yet registered:

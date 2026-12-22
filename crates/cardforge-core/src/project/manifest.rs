@@ -118,8 +118,8 @@ impl ProjectManifest {
         let app = semver::Version::parse(APP_VERSION).expect("crate version is semver");
         if min > app {
             return Err(CoreError::TooNew {
-                required: format!("CardForge {min}"),
-                current: format!("CardForge {app}"),
+                required: format!("Homebrew {min}"),
+                current: format!("Homebrew {app}"),
             });
         }
         Ok(())

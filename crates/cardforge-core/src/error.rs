@@ -24,10 +24,10 @@ pub enum CoreError {
     NotFound(String),
     #[error("already exists: {0}")]
     AlreadyExists(String),
-    #[error("project is locked by another CardForge window: {0}")]
+    #[error("project is locked by another Homebrew window: {0}")]
     Locked(PathBuf),
     #[error(
-        "project was saved by a newer CardForge (needs {required}); this version is {current}"
+        "project was saved by a newer Homebrew (needs {required}); this version is {current}"
     )]
     TooNew { required: String, current: String },
     #[error("unsupported file type: {0}")]
