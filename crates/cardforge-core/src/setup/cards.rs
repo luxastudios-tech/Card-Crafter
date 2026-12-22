@@ -55,7 +55,7 @@ pub fn get(db: &Database, id: &str) -> CoreResult<Card> {
     get_tx(&db.conn(), id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))
 }
 
-fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
+pub(crate) fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
     Ok(conn
         .query_row(
             &format!("SELECT {COLUMNS} FROM cards WHERE id = ?1"),

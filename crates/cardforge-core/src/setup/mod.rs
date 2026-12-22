@@ -14,6 +14,7 @@
 //!   rolled back with a readable message.
 
 pub mod ability;
+pub mod artwork;
 pub mod back;
 pub mod card_io;
 pub mod cards;

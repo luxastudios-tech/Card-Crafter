@@ -118,6 +118,8 @@ const CHANGES_CARDS = new Set([
   "delete_cards_forever",
   "empty_card_trash",
   "import_cards",
+  "apply_artwork",
+  "set_card_images",
   "apply_template_version",
   "create_project",
   "create_project_from_addon",

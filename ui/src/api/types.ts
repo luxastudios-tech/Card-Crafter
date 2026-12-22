@@ -113,6 +113,8 @@ export interface Asset {
   importedAt: string;
   /** Who made it; missing until the creator writes it down. */
   credit?: AssetCredit;
+  /** Set on a picture touched up in the app: the picture it was made from, and how. */
+  edited?: { from: string; edits: unknown };
 }
 
 /** Who made an asset, where it came from and how it may be used. */
