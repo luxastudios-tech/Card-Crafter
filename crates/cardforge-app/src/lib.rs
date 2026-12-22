@@ -209,6 +209,9 @@ pub fn run() {
             commands_studio::deck_versions,
             commands_studio::note_deck_version,
             commands_studio::restore_deck_version,
+            commands_studio::card_history,
+            commands_studio::note_card_state,
+            commands_studio::restore_card_state,
             commands::reveal,
             commands::log_frontend_error,
         ])

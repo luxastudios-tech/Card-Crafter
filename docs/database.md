@@ -157,6 +157,15 @@ deck_versions(id, deck_id, note, data JSON, created_at)
 
 Things only the creator sees. `cards.studio` holds the private notes and to-dos of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
 
+## Schema version 15 (card history)
+
+```
+card_history(id, card_id, note, saved_at, card_type_id, name, data, parked,
+             template_id, template_version, layout)
+```
+
+What a card was before each change, one row for each save that changed it; the card's own row holds its newest state. Triggers on `cards` write the rows, so every way of changing a card is covered without calling anything, and remove them when the card is deleted for good. The newest 100 of a card are kept, plus every one with a note. A write to a card that leaves `updated_at` as it is counts as part of the save before it, so code that changes a card on its own must set `updated_at`. Read and restored by `setup::history`; never part of card files, rule sets, addons or published games. Full DDL: [`0015_card_history.sql`](../crates/cardforge-core/migrations/0015_card_history.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

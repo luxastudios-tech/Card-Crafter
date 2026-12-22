@@ -119,6 +119,7 @@ const CHANGES_CARDS = new Set([
   "empty_card_trash",
   "import_cards",
   "find_replace_cards",
+  "restore_card_state",
   "import_card_sheet",
   "apply_template_version",
   "create_project",

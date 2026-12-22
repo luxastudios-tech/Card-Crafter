@@ -449,6 +449,17 @@ At the bottom of a saved card's **Overview** tab:
 - **Where this card is used** lists every deck, card pack, ability, keyword and setting that holds or names the card, with links.
 - **Private notes** holds your notes and a to-do list for the card. They save by themselves, only you see them, and they are never part of a published game, an addon or a card file. In the library, cards with a note are marked, and the **Notes** filter finds them.
 
+### A card's history
+
+Every time a card changes, Homebrew keeps what it was, whether you changed it in the editor, with a bulk edit, an import, find and replace or a template update. Open a card and choose **History** to:
+
+- see each earlier save, with what the next save changed;
+- look at one beside the card as it is now, with a list of the differences;
+- give one a name, such as "Before the buff";
+- **put one back**. What the card was before that joins the history too, so nothing is lost.
+
+The newest 100 saves of a card are kept, plus every one you named. Only you see the history: it is never part of a published game, an addon or a card file. Putting a card back needs what it used to be there: if a rarity or keyword it had is deleted, Homebrew says so and changes nothing. History starts with the first change after the update that added it, and a card deleted for good takes its history with it.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:

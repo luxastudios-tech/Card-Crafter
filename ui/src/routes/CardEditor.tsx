@@ -13,6 +13,7 @@ import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
 import { Notice, PageHeader } from "../components/ui";
+import { CardHistoryDialog } from "../cards/CardHistoryDialog";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { formatFieldValue, nameOf } from "../setup/format";
@@ -100,6 +101,7 @@ export function CardEditor() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const trashIds = useMemo(() => (card ? [card.id] : []), [card]);
   const [templateChoice, setTemplateChoice] = useState<string | null>(null);
   const [layout, setLayout] = useState<Record<string, LayoutOverride>>({});
@@ -242,6 +244,20 @@ export function CardEditor() {
     await api.saveRules({ ...fresh.rules, packs: { ...packs, lockedCards } });
   }
 
+  /** The form as the card was saved. */
+  function show(c: Card) {
+    setCard(c);
+    setTypeId(c.cardTypeId);
+    setName(c.name);
+    setValues(c.values);
+    if (c.values[CARD_LEADER_KEY] !== undefined) setLeaderOn(true);
+    setParked(c.parked ?? {});
+    setTemplateChoice(c.templateId);
+    setLayout(c.layout ?? {});
+    setDropped([]);
+    setTouched(false);
+  }
+
   async function save(e: FormEvent | null, then: "stay" | "new") {
     e?.preventDefault();
     setError(null);
@@ -267,14 +283,7 @@ export function CardEditor() {
       } else if (isNew) {
         navigate(`/cards/${out.id}`, { replace: true });
       } else {
-        setCard(out);
-        setValues(out.values);
-        if (out.values[CARD_LEADER_KEY] !== undefined) setLeaderOn(true);
-        setParked(out.parked ?? {});
-        setTemplateChoice(out.templateId);
-        setLayout(out.layout ?? {});
-        setDropped([]);
-        setTouched(false);
+        show(out);
         setSaved("Saved.");
       }
     } catch (err) {
@@ -444,6 +453,7 @@ export function CardEditor() {
         actions={
           card && (
             <>
+              <button onClick={() => setShowHistory(true)}>History</button>
               <button onClick={() => void duplicate()} disabled={project.readOnly || !!card.deletedAt}>
                 Duplicate
               </button>
@@ -641,6 +651,24 @@ export function CardEditor() {
         </div>
         </div>
       </form>
+      {showHistory && card && (
+        <CardHistoryDialog
+          card={card}
+          snap={snap}
+          assets={assets}
+          dirty={dirty}
+          readOnly={readOnly}
+          onClose={() => setShowHistory(false)}
+          onRestored={(c, message) => {
+            show(c);
+            setLeaderOn(c.values[CARD_LEADER_KEY] !== undefined);
+            setSide("front");
+            setError(null);
+            setSaved(message);
+            setShowHistory(false);
+          }}
+        />
+      )}
       {confirmTrash && (
         <TrashCardsDialog ids={trashIds} title={`Move "${card?.name}" to the trash?`} onCancel={() => setConfirmTrash(false)} onDone={() => navigate("/cards")} />
       )}

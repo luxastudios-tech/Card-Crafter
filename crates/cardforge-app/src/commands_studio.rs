@@ -4,6 +4,8 @@
 use crate::state::AppState;
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
+use cardforge_core::setup::history::{self, CardState};
+use cardforge_core::setup::model::Card;
 use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
 use cardforge_core::setup::studio::{
     self, CardNotes, ChangeRef, FindReplace, FindReplaceReport, UsePlace,
@@ -100,4 +102,24 @@ pub fn import_card_sheet(
         ));
     }
     state.with_project(|p| sheet::import_sheet(p, &file, &options))
+}
+
+#[tauri::command]
+pub fn card_history(state: State<'_, AppState>, id: String) -> Cmd<Vec<CardState>> {
+    state.with_project(|p| history::list(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn note_card_state(
+    state: State<'_, AppState>,
+    id: String,
+    entry: i64,
+    note: String,
+) -> Cmd<()> {
+    state.with_project(|p| history::set_note(p, &id, entry, &note))
+}
+
+#[tauri::command]
+pub fn restore_card_state(state: State<'_, AppState>, id: String, entry: i64) -> Cmd<Card> {
+    state.with_project(|p| history::restore(p, &id, entry))
 }

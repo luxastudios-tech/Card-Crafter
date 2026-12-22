@@ -91,3 +91,9 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .print-thumb { flex: 0 0 44px; }
 .print-preview { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .print-preview figure { margin: 0; }
+
+/* Card history */
+.modal:has(.card-history) { width: min(980px, 95vw); }
+.history-faces { display: flex; flex-wrap: wrap; gap: 16px; }
+.history-faces figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.card-history td { overflow-wrap: anywhere; }

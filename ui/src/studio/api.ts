@@ -1,7 +1,7 @@
 // Calls for the creator's own tools: card notes, saved searches, where a card
 // is used, find and replace, and deck versions.
 import { call } from "../api/client";
-import type { CardImportReport, Deck, DeckEntry } from "../api/types";
+import type { Card, CardImportReport, Deck, DeckEntry } from "../api/types";
 
 export interface Todo {
   text: string;
@@ -57,6 +57,14 @@ export interface DeckVersion {
   leaderId: string | null;
 }
 
+/** A card as it was after an earlier save. */
+export interface CardState {
+  id: number;
+  note: string;
+  savedAt: string;
+  card: Card;
+}
+
 export interface SheetPreview {
   /** Names of the workbook's sheets; one empty name for a text file. */
   sheets: string[];
@@ -88,6 +96,10 @@ export const studioApi = {
   findReplace: (query: FindReplaceQuery, only: ChangeRef[] | null, commit: boolean) => call<FindReplaceReport>("find_replace_cards", { query, only, commit }),
   readSheet: (file: string, sheet: number, headerRow: number | null) => call<SheetPreview>("read_card_sheet", { file, sheet, headerRow }),
   importSheet: (file: string, options: SheetImport, confirmed: boolean) => call<CardImportReport>("import_card_sheet", { file, options, confirmed }),
+  /** Newest first; the card as it is now is not in the list. */
+  cardHistory: (id: string) => call<CardState[]>("card_history", { id }),
+  noteCardState: (id: string, entry: number, note: string) => call<void>("note_card_state", { id, entry, note }),
+  restoreCardState: (id: string, entry: number) => call<Card>("restore_card_state", { id, entry }),
   deckVersions: (deckId: string) => call<DeckVersion[]>("deck_versions", { deckId }),
   /** Without a version the note goes on the deck as it is now. */
   noteDeckVersion: (deckId: string, version: number | null, note: string) => call<void>("note_deck_version", { deckId, version, note }),
