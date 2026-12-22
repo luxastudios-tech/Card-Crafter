@@ -723,7 +723,7 @@ export interface GameRules {
   setup: SetupRules;
   /** `drawPhase`: phase id of the turn's draw; missing or empty means the first phase. */
   /** `drawMode` manual: the active player draws up to `drawPerTurn` themselves in the draw phase; `drawRequired` (default true) draws what is left when the phase ends. */
-  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean; orderTriggers?: boolean };
+  turn: { drawPerTurn: number; maxHandSize: number | null; drawPhase?: string; untapEachTurn?: boolean; responses?: ResponseRules; drawMode?: DrawMode; drawRequired?: boolean; orderTriggers?: boolean; decisionSeconds?: number };
   winConditions: WinCondition[];
   deck: DeckRules;
   /** Checked by the engine after every action. */
@@ -951,6 +951,57 @@ export interface PackRules {
   earning?: PackEarning;
   /** Sealed and draft events made from the packs. */
   limited?: LimitedRules;
+  /** Foil kinds cards can come out as (chances are per pack). */
+  foils?: FoilKind[];
+  /** The shop: a currency players earn and spend on packs and premade decks. */
+  shop?: ShopRules;
+}
+
+export interface Currency {
+  name: string;
+  /** A short symbol (an emoji or up to 4 letters). */
+  icon?: string;
+  starting: number;
+  perWin: number;
+  perLoss: number;
+  /** For every finished match, on top of the win or loss amount. */
+  perMatch: number;
+  minTurns: number;
+}
+
+export interface ShopDeck {
+  deckId: string;
+  price: number;
+}
+
+export interface ShopRules {
+  enabled: boolean;
+  currency: Currency;
+  /** Premade decks for sale; hidden from players until bought. */
+  decks?: ShopDeck[];
+}
+
+export type FoilArea = "art" | "full" | "frame";
+export type FoilPattern = "rainbow" | "sparkle" | "lines" | "holo";
+export interface FoilLook {
+  pattern: FoilPattern;
+  /** 1 to 6 colors. */
+  colors: string[];
+  /** 0 to 1. */
+  intensity: number;
+  /** Degrees. */
+  angle: number;
+  /** Seconds per sweep; 0: still. */
+  speed: number;
+  textureAssetId?: string | null;
+}
+/** A kind of foil a pulled card can be. Foil belongs to the copy a player owns. */
+export interface FoilKind {
+  id: string;
+  name: string;
+  area: FoilArea;
+  weight: number;
+  look: FoilLook;
 }
 
 /** Sealed and draft (`rules.packs.limited`). Work whether or not packs unlock cards. */
@@ -1006,15 +1057,23 @@ export interface LimitedTest {
   view: LimitedView;
 }
 
+/** Pack points: earned by playing, spent on packs (1 per pack unless the pack says otherwise). */
 export interface PackEarning {
   enabled: boolean;
+  /** Points a new player gets. */
   startingPacks: number;
   /** For a match Player 1 wins. */
   perWin: number;
   /** For a finished match Player 1 does not win. */
   perLoss: number;
+  /** For every finished match, on top of the win or loss amount. */
+  perMatch?: number;
   /** A match must reach this turn to earn anything. */
   minTurns: number;
+  /** What players see the points called; empty: "Pack points". */
+  name?: string;
+  /** A short symbol (an emoji or up to 4 letters). */
+  icon?: string;
 }
 
 export interface CardPack {
@@ -1030,6 +1089,14 @@ export interface CardPack {
   /** Draw from every card of this set instead of `cards`. */
   setId?: string | null;
   look: PackLook;
+  /** Percent chance (0 to 100) that each pulled card is a foil. */
+  foilChance?: number;
+  /** Foil kind ids this pack gives; empty or missing: every kind. */
+  foilKinds?: string[];
+  /** Pack points one pack costs; missing: 1; null: not for points (shop only). */
+  pointCost?: number | null;
+  /** Price in the shop's currency; missing: not sold there. */
+  price?: number | null;
 }
 
 export interface PackLook {
@@ -1813,6 +1880,7 @@ export type MatchCommand =
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }
+  | { type: "timeOut" }
   | { type: "discard"; instance: number }
   | { type: "concede" }
   | { type: "draw"; player: number; count: number }
@@ -2407,8 +2475,10 @@ export interface PublishResult {
 
 export interface CardOwnership {
   cardId: string;
-  /** Copies pulled from packs. */
+  /** Copies pulled from packs (foils included). */
   pulled: number;
+  /** Of those, foil copies by foil kind id. */
+  foils?: Record<string, number>;
   /** Copies the player may use; null: as many as the deck rules allow. */
   allowed: number | null;
 }
@@ -2417,16 +2487,48 @@ export interface PackStatus {
   enabled: boolean;
   packsOpened: number;
   cards: CardOwnership[];
-  /** Earned packs waiting to be opened; null when packs are opened freely. */
+  /** Pack points the player has; null when packs are opened freely. */
   packsToOpen?: number | null;
   earning?: PackEarning;
+  /** Money in the shop's currency; missing without a shop. */
+  currency?: number | null;
+  /** Shop decks bought, by deck id. */
+  boughtDecks?: string[];
+  /** The decks the shop sells. */
+  shopDecks?: ShopDeckView[];
 }
 
+export interface ShopDeckView {
+  deckId: string;
+  name: string;
+  description: string;
+  price: number;
+  cardCount: number;
+  coverCardId: string | null;
+  cardIds: string[];
+  bought: boolean;
+}
+
+export type PackPayment = "points" | "currency";
+
+export interface DeckPurchase {
+  deckId: string;
+  cards: PulledCard[];
+  status: PackStatus;
+}
+
+export interface PulledCard {
+  cardId: string;
+  new: boolean;
+  pulled: number;
+  /** The foil kind this copy came out as. */
+  foil?: string | null;
+}
 export interface PackOpening {
   packId: string;
-  cards: { cardId: string; new: boolean; pulled: number }[];
+  cards: PulledCard[];
   /** The same cards, pack by pack. */
-  packs: { cardId: string; new: boolean; pulled: number }[][];
+  packs: PulledCard[][];
   status: PackStatus;
 }
 
@@ -2434,6 +2536,8 @@ export interface PackOpening {
 export interface TestCollection {
   /** Copies pulled, by card id. */
   cards: Record<string, number>;
+  /** Foil copies, by card id then foil kind id. */
+  foils?: Record<string, Record<string, number>>;
   packsOpened: number;
 }
 
@@ -2540,7 +2644,14 @@ export interface Recipe {
   customAbilityPoints: number;
   tags: { field: string; values: GenTagValue[] };
   setId: string | null;
-  names: { mode: "words" | "numbered" | string; first: GenWordList[]; last: GenWordList[] };
+  names: { mode: "words" | "numbered" | string; first: GenWordList[]; last: GenWordList[]; epithets?: GenWordList[]; patterns?: boolean };
+  variety?: GenVariety;
+}
+export interface GenVariety {
+  roles: boolean;
+  triggers: boolean;
+  targets: boolean;
+  spread: boolean;
 }
 export interface GenSlot {
   cardTypeId: string;
@@ -2548,6 +2659,7 @@ export interface GenSlot {
   cost: number;
   elementIds: string[];
   needsAbility: boolean;
+  role?: string;
 }
 export interface GenPointLine {
   label: string;

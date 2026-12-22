@@ -11,7 +11,7 @@ use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
 use crate::setup::cards::refs_of_kind;
 use crate::setup::model::{
-    Card, CardPack, CollectionMode, FieldKind, PackRules, DEFAULT_RARITY_WEIGHT,
+    Card, CardPack, CollectionMode, FieldKind, FoilKind, PackRules, DEFAULT_RARITY_WEIGHT,
 };
 use crate::setup::refs::State;
 use serde::{Deserialize, Serialize};
@@ -127,6 +127,44 @@ pub fn pull(state: &State, pack: &CardPack, seed: u64) -> CoreResult<Vec<String>
     Ok(out)
 }
 
+/// Which pulled cards come out foil, and as which kind (`None`: normal).
+/// Uses its own stream of the seed, so the cards pulled stay the same
+/// whether or not a pack has foils.
+pub fn roll_foils(
+    rules: &PackRules,
+    pack: &CardPack,
+    cards: usize,
+    seed: u64,
+) -> Vec<Option<String>> {
+    let kinds: Vec<&FoilKind> = rules
+        .foils
+        .iter()
+        .filter(|f| f.weight > 0 && (pack.foil_kinds.is_empty() || pack.foil_kinds.contains(&f.id)))
+        .collect();
+    if kinds.is_empty() || pack.foil_chance <= 0.0 {
+        return vec![None; cards];
+    }
+    let mut r = rng::seed(seed ^ 0x5f01_1c4a_7d3e_0b29);
+    let total: u64 = kinds.iter().map(|k| k.weight as u64).sum();
+    (0..cards)
+        .map(|_| {
+            // Chances in hundredths of a percent.
+            let roll = rng::below(&mut r, 10_000) as f64;
+            if roll >= pack.foil_chance * 100.0 {
+                return None;
+            }
+            let mut pick = rng::below(&mut r, total);
+            for k in &kinds {
+                if pick < k.weight as u64 {
+                    return Some(k.id.clone());
+                }
+                pick -= k.weight as u64;
+            }
+            None
+        })
+        .collect()
+}
+
 /// A fresh random seed for an opening.
 pub fn random_seed() -> u64 {
     let mut b = [0u8; 8];
@@ -204,13 +242,23 @@ pub fn deck_problems(
 #[serde(rename_all = "camelCase")]
 pub struct CardOwnership {
     pub card_id: String,
-    /// Copies pulled from packs.
+    /// Copies pulled from packs (foils included).
     pub pulled: u32,
+    /// Of those, foil copies by foil kind id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub foils: BTreeMap<String, u32>,
     /// Copies the player may use; `None`: as many as the deck rules allow.
     pub allowed: Option<u32>,
 }
 
-pub fn ownership(state: &State, pulled: &HashMap<String, u32>) -> Vec<CardOwnership> {
+/// Foil copies a player owns: card id -> foil kind id -> copies.
+pub type FoilCopies = HashMap<String, BTreeMap<String, u32>>;
+
+pub fn ownership(
+    state: &State,
+    pulled: &HashMap<String, u32>,
+    foils: &FoilCopies,
+) -> Vec<CardOwnership> {
     state
         .cards
         .iter()
@@ -219,6 +267,7 @@ pub fn ownership(state: &State, pulled: &HashMap<String, u32>) -> Vec<CardOwners
             let n = pulled.get(&c.id).copied().unwrap_or(0);
             CardOwnership {
                 card_id: c.id.clone(),
+                foils: foils.get(&c.id).cloned().unwrap_or_default(),
                 pulled: n,
                 allowed: allowed_copies(&state.rules.packs, &c.id, n),
             }
@@ -238,6 +287,33 @@ pub struct PackStatus {
     pub packs_to_open: Option<u64>,
     /// The game's earning settings (default when packs are opened freely).
     pub earning: crate::setup::model::PackEarning,
+    /// The player's money in the shop's currency; `None` without a shop
+    /// (and in the pack test).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency: Option<u64>,
+    /// Shop decks the player bought, by deck id in the installed game.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bought_decks: Vec<String>,
+    /// The decks the shop sells, in its order (games with a shop).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shop_decks: Vec<ShopDeckView>,
+}
+
+/// A deck for sale, as the shop shows it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShopDeckView {
+    pub deck_id: String,
+    pub name: String,
+    pub description: String,
+    pub price: u32,
+    /// Cards in the deck, counting copies.
+    pub card_count: u32,
+    /// The card shown on the deck box: its leader, else its first card.
+    pub cover_card_id: Option<String>,
+    /// Each card of the deck once.
+    pub card_ids: Vec<String>,
+    pub bought: bool,
 }
 
 /// One card out of an opened pack.
@@ -245,6 +321,9 @@ pub struct PackStatus {
 #[serde(rename_all = "camelCase")]
 pub struct PulledCard {
     pub card_id: String,
+    /// The foil kind this copy came out as; `None`: a normal copy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foil: Option<String>,
     /// The player could not use this card before.
     pub new: bool,
     /// Copies pulled so far, this one included.
@@ -270,27 +349,42 @@ pub fn open_into(
     pack_id: &str,
     count: u32,
     pulled: &mut HashMap<String, u32>,
+    foils: &mut FoilCopies,
 ) -> CoreResult<Vec<Vec<PulledCard>>> {
     if !(1..=MAX_OPEN_AT_ONCE).contains(&count) {
         return Err(refuse(format!(
             "open 1 to {MAX_OPEN_AT_ONCE} packs at a time"
         )));
     }
+    let rules = &state.rules.packs;
     let mut pulls = vec![];
     for _ in 0..count {
-        pulls.push(open(state, pack_id, random_seed())?);
+        let seed = random_seed();
+        let ids = open(state, pack_id, seed)?;
+        let pack = rules.packs.iter().find(|p| p.id == pack_id);
+        let shine = pack
+            .map(|p| roll_foils(rules, p, ids.len(), seed))
+            .unwrap_or_else(|| vec![None; ids.len()]);
+        pulls.push(ids.into_iter().zip(shine).collect::<Vec<_>>());
     }
-    let rules = &state.rules.packs;
     Ok(pulls
         .into_iter()
         .map(|ids| {
             ids.into_iter()
-                .map(|id| {
+                .map(|(id, foil)| {
                     let n = pulled.entry(id.clone()).or_default();
                     let before = allowed_copies(rules, &id, *n);
                     *n = n.saturating_add(1);
+                    if let Some(k) = &foil {
+                        *foils
+                            .entry(id.clone())
+                            .or_default()
+                            .entry(k.clone())
+                            .or_default() += 1;
+                    }
                     PulledCard {
                         card_id: id,
+                        foil,
                         new: before == Some(0),
                         pulled: *n,
                     }
@@ -308,6 +402,9 @@ pub struct TestCollection {
     /// Copies pulled, by card id.
     #[serde(default)]
     pub cards: HashMap<String, u32>,
+    /// Foil copies, by card id then foil kind id.
+    #[serde(default)]
+    pub foils: FoilCopies,
     #[serde(default)]
     pub packs_opened: u64,
 }
@@ -317,9 +414,12 @@ pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
     PackStatus {
         enabled: state.rules.packs.enabled,
         packs_opened: collection.packs_opened,
-        cards: ownership(state, &collection.cards),
+        cards: ownership(state, &collection.cards, &collection.foils),
         packs_to_open: None,
         earning: state.rules.packs.earning.clone(),
+        currency: None,
+        bought_decks: vec![],
+        shop_decks: vec![],
     }
 }
 
@@ -332,7 +432,7 @@ pub fn test_open(
     count: u32,
 ) -> CoreResult<PackOpening> {
     let mut next = collection.clone();
-    let packs = open_into(state, pack_id, count, &mut next.cards)?;
+    let packs = open_into(state, pack_id, count, &mut next.cards, &mut next.foils)?;
     next.packs_opened += count as u64;
     Ok(PackOpening {
         pack_id: pack_id.to_string(),

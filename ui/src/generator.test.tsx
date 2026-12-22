@@ -187,12 +187,14 @@ describe("card generator", () => {
     const name = screen.getByLabelText("Recipe name");
     await user.clear(name);
     await user.type(name, "Fire commons");
+    await user.click(screen.getByRole("checkbox", { name: /Mix when abilities happen/ }));
     await user.click(screen.getByRole("button", { name: "Save recipe" }));
     await screen.findByText('Saved the recipe "Fire commons".');
     const saved = mockApi.generatorSaveRecipe.mock.calls[0][1] as Recipe;
     expect(saved.name).toBe("Fire commons");
     expect(saved.power.slider).toBeGreaterThan(0);
     expect(saved.abilities.map((a) => a.pattern)).toEqual(["damage", "draw"]);
+    expect(saved.variety).toEqual({ roles: true, triggers: false, targets: true, spread: true });
   });
 
   it("lists batches and undoes one into the trash", async () => {

@@ -270,7 +270,7 @@ export function useCardOptions(): Option[] {
 }
 
 /** Where a value comes from: a fixed value, a keyword value, a card's value, counters, X or a count of cards. */
-type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess";
+type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -289,6 +289,7 @@ function modeOf(v: unknown): ValueMode {
     if ("$count" in v) return "count";
     if ("$counters" in v) return "counters";
     if ("$excess" in v) return "excess";
+    if ("$damage" in v) return "damage";
   }
   return "fixed";
 }
@@ -347,6 +348,8 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
         onChange={($x) => onChange({ $x })}
       />
     );
+  } else if (mode === "damage") {
+    input = <span className="small muted">{label}: the damage dealt in the event that set this off (&quot;deals damage&quot; or &quot;is dealt damage&quot;)</span>;
   } else if (mode === "excess") {
     input = <span className="small muted">{label}: the damage past lethal dealt by the last &quot;Deal damage&quot; step</span>;
   } else if (mode === "count") {
@@ -500,6 +503,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
               else if (m === "count") onChange({ $count: { owner: "self" } });
               else if (m === "counters") onChange({ $counters: "counter", of: "this" });
               else if (m === "excess") onChange({ $excess: true });
+              else if (m === "damage") onChange({ $damage: true });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
@@ -510,6 +514,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
             {param.kind !== "text" && <option value="count">A number of cards</option>}
             {param.kind !== "text" && <option value="counters">Counters on a card</option>}
             {param.kind !== "text" && <option value="excess">The excess damage</option>}
+            {param.kind !== "text" && <option value="damage">The damage dealt (what set this off)</option>}
           </select>
         </label>
       )}
@@ -538,6 +543,9 @@ const CHOICE_LABELS: Record<string, string> = {
   "order.chooser": "you choose the order",
   "to.controller": "you",
   "to.opponent": "your opponent",
+  "what.attack": "Attack",
+  "what.block": "Block",
+  "what.beBlocked": "Be blocked",
 };
 
 export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {

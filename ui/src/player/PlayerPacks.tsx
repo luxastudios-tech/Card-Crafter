@@ -40,11 +40,17 @@ export function PlayerPacks({ onChange }: { onChange?: (s: PackStatus) => void }
         snap={snap}
         cards={cards}
         status={status}
-        openPacks={async (packId, count) => {
-          const o = await playerApi.openPack(packId, count);
+        openPacks={async (packId, count, pay) => {
+          const o = await playerApi.openPack(packId, count, pay);
           setStatus(o.status);
           onChange?.(o.status);
           return o;
+        }}
+        buyDeck={async (deckId) => {
+          const r = await playerApi.buyDeck(deckId);
+          setStatus(r.status);
+          onChange?.(r.status);
+          return r;
         }}
       />
     </>

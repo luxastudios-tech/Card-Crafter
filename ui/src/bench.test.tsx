@@ -323,6 +323,16 @@ describe("test bench match", () => {
     expect(mockApi.testMatchCommand).toHaveBeenLastCalledWith(0, { type: "choose", options: [1] }, { type: "developer" });
   });
 
+  it("shows decisions in the middle of the screen, without a timer when the bench switched it off", async () => {
+    localStorage.setItem(`bench-setup:${projectView.summary.id}`, JSON.stringify({ timer: false }));
+    const choice = { player: 0, prompt: "Pick one", min: 1, max: 1, options: [{ type: "label" as const, index: 0, label: "Yes" }] };
+    mockApi.testMatchView.mockResolvedValue(bench(matchView({ choice })));
+    go();
+    const dialog = await screen.findByRole("dialog", { name: "Choice" });
+    expect(within(dialog).getByRole("region", { name: "Choice" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("timer")).toBeNull();
+  });
+
   it("picks from the opponent's hand by clicking their cards fanned out face down", async () => {
     const user = userEvent.setup();
     const hidden = (instance: number) => ({ type: "card" as const, instance, cardId: null, name: null, zone: { zone: "hand", owner: 1 } });

@@ -8,6 +8,7 @@ import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
 import { elementIds } from "../render/resolve";
+import { CardFace } from "../render/CardFace";
 import { DeckBadge } from "../routes/DeckBuilder";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
@@ -154,7 +155,24 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     }
   }
 
-  const deckList = (d: { cards: DeckEntry[]; leaderId?: string | null }) => (
+  const foilKinds = snap.rules.packs?.foils ?? [];
+  const ownedFoils = (cardId: string) => {
+    const mine = owned?.cards.find((o) => o.cardId === cardId)?.foils ?? {};
+    return foilKinds.filter((f) => (mine[f.id] ?? 0) > 0);
+  };
+  async function chooseFoil(d: PlayerDeck, cardId: string, kind: string) {
+    const next = { ...(d.foils ?? {}) };
+    if (kind) next[cardId] = kind;
+    else delete next[cardId];
+    try {
+      const saved = await playerApi.setDeckFoils(d.id, next);
+      setDecks((all) => all.map((x) => (x.id === saved.id ? saved : x)));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const deckList = (d: { cards: DeckEntry[]; leaderId?: string | null }, foilDeck?: PlayerDeck) => (
     <ul className="deck-cards">
       {snap.rules.deck.leader && d.leaderId && (
         <li {...zoom.hover(byId.get(d.leaderId))}>
@@ -163,13 +181,26 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
           </button>
         </li>
       )}
-      {d.cards.map((e) => (
-        <li key={e.cardId} {...zoom.hover(byId.get(e.cardId))}>
-          <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
-            {e.count} × {byId.get(e.cardId)?.name ?? "Unknown card"}
-          </button>
-        </li>
-      ))}
+      {d.cards.map((e) => {
+        const shiny = foilDeck ? ownedFoils(e.cardId) : [];
+        return (
+          <li key={e.cardId} {...zoom.hover(byId.get(e.cardId))}>
+            <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
+              {e.count} × {byId.get(e.cardId)?.name ?? "Unknown card"}
+            </button>
+            {foilDeck && shiny.length > 0 && (
+              <select className="small" aria-label={`Foil for ${byId.get(e.cardId)?.name ?? "card"}`} value={foilDeck.foils?.[e.cardId] ?? ""} onChange={(ev) => void chooseFoil(foilDeck, e.cardId, ev.target.value)}>
+                <option value="">Normal</option>
+                {shiny.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 
@@ -361,8 +392,8 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   ))}
                 </ul>
               )}
-              {deckList(current)}
-              {preview && byId.get(preview) && <CardSides card={byId.get(preview)!} snap={snap} width={220} />}
+              {deckList(current, current.premade ? undefined : current)}
+              {preview && byId.get(preview) && (current.foils?.[preview] ? <CardFace card={byId.get(preview)!} snap={snap} width={220} foil={foilKinds.find((f) => f.id === current.foils![preview])} /> : <CardSides card={byId.get(preview)!} snap={snap} width={220} />)}
             </>
           ) : (
             <p className="muted">Pick a deck to see its cards.</p>

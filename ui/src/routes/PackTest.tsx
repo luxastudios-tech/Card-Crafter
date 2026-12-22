@@ -24,7 +24,14 @@ export function loadTestCollection(projectId: string): TestCollection {
     for (const [id, n] of Object.entries(v.cards ?? {})) {
       if (typeof n === "number" && n > 0) cards[id] = Math.floor(n);
     }
-    return { cards, packsOpened: typeof v.packsOpened === "number" && v.packsOpened > 0 ? Math.floor(v.packsOpened) : 0 };
+    const foils: Record<string, Record<string, number>> = {};
+    for (const [id, kinds] of Object.entries(v.foils ?? {})) {
+      if (!kinds || typeof kinds !== "object") continue;
+      const clean: Record<string, number> = {};
+      for (const [k, n] of Object.entries(kinds)) if (typeof n === "number" && n > 0) clean[k] = Math.floor(n);
+      if (Object.keys(clean).length) foils[id] = clean;
+    }
+    return { cards, ...(Object.keys(foils).length ? { foils } : {}), packsOpened: typeof v.packsOpened === "number" && v.packsOpened > 0 ? Math.floor(v.packsOpened) : 0 };
   } catch {
     return EMPTY;
   }
@@ -142,7 +149,12 @@ export function PackTest() {
             openPacks={async (packId, count) => {
               const o = await api.testOpenPacks(collection, packId, count);
               const next: TestCollection = { cards: { ...collection.cards }, packsOpened: collection.packsOpened + count };
-              for (const c of o.cards) next.cards[c.cardId] = c.pulled;
+              const foils = { ...(collection.foils ?? {}) };
+              for (const c of o.cards) {
+                next.cards[c.cardId] = c.pulled;
+                if (c.foil) foils[c.cardId] = { ...(foils[c.cardId] ?? {}), [c.foil]: (foils[c.cardId]?.[c.foil] ?? 0) + 1 };
+              }
+              if (Object.keys(foils).length) next.foils = foils;
               update(next);
               setStatus(o.status);
               return o;

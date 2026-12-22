@@ -1409,7 +1409,7 @@ fn activate(g: &mut Game, p: usize, id: InstanceId, ability: &str) -> Result<(),
             ability: ability.into(),
             payment: vec![],
             pool_payment: Default::default(),
-         x: None,
+            x: None,
         },
     )
     .map(|_| ())
@@ -2447,6 +2447,55 @@ fn attack_and_block_triggers_and_restrictions() {
     let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
     assert!(activate(&mut g, 0, scout, ATTACK_PLAYER).is_err());
     assert!(activate(&mut g, 0, scout, ATTACK_UNIT).is_err());
+
+    // "Can't be blocked", optionally except by cards with a keyword.
+    let evade = |unless: Option<&str>| {
+        let mut params = json!({"what": "beBlocked"});
+        if let Some(k) = unless {
+            params["unlessKeyword"] = json!(k);
+        }
+        ability(json!({
+            "abilityVersion": 1, "id": "evade", "name": "Evade",
+            "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.restrict", "params": params, "target": "this"}]
+        }))
+    };
+    let some_keyword = def.keywords[0].0.clone();
+    let blocker_offered = |a: Ability, give_golem: bool| {
+        let mut d = (*def).clone();
+        d.card_abilities
+            .entry(EMBER_SCOUT.into())
+            .or_default()
+            .push(a);
+        if give_golem {
+            let k = some_keyword.clone();
+            d.card_abilities
+                .entry(PEBBLE_GOLEM.into())
+                .or_default()
+                .push(ability(json!({
+                    "abilityVersion": 1, "id": "kw", "name": "Has it",
+                    "trigger": {"event": "ongoing"},
+                    "steps": [{"do": "effect", "effect": "cardforge.add-keyword", "params": {"keyword": k}, "target": "this"}]
+                })));
+        }
+        let mut g = start(&Arc::new(d));
+        let scout = from_deck(&mut g, 0, EMBER_SCOUT, "field");
+        from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
+        activate(&mut g, 0, scout, ATTACK_PLAYER).unwrap();
+        g.state().choice.is_some()
+    };
+    assert!(
+        !blocker_offered(evade(None), false),
+        "can't be blocked at all"
+    );
+    assert!(
+        !blocker_offered(evade(Some(&some_keyword)), false),
+        "only cards with the keyword may block"
+    );
+    assert!(
+        blocker_offered(evade(Some(&some_keyword)), true),
+        "a card with the keyword may block"
+    );
 }
 
 #[test]
@@ -2480,11 +2529,18 @@ fn demo_guard_must_be_attacked_first() {
     // The Guard is the only Unit offered, so it is picked: it takes 1 damage.
     while let Some(c) = g.state().choice.clone() {
         assert!(
-            c.options.iter().all(|o| *o != TargetValue::Card { instance: pebble }),
+            c.options
+                .iter()
+                .all(|o| *o != TargetValue::Card { instance: pebble }),
             "the Golem without Guard is not offered"
         );
-        g.apply(c.player, Command::Choose { options: vec![0] }).unwrap();
+        g.apply(c.player, Command::Choose { options: vec![0] })
+            .unwrap();
     }
     assert_eq!(value(&g, moss, "health"), 2, "1 damage to the 1/3 Guard");
-    assert_eq!(value(&g, pebble, "health"), 2, "the other Golem is untouched");
+    assert_eq!(
+        value(&g, pebble, "health"),
+        2,
+        "the other Golem is untouched"
+    );
 }

@@ -29,7 +29,14 @@ use std::path::{Path, PathBuf};
 pub const MANIFEST_FILE: &str = "project.json";
 pub const MANIFEST_BACKUP_FILE: &str = "project.json.bak";
 pub const DATABASE_FILE: &str = "database/game.db";
-pub const ASSET_KINDS: [&str; 6] = ["artwork", "icons", "backgrounds", "fonts", "sounds", "other"];
+pub const ASSET_KINDS: [&str; 6] = [
+    "artwork",
+    "icons",
+    "backgrounds",
+    "fonts",
+    "sounds",
+    "other",
+];
 
 /// Directories every project has. Missing ones are recreated on open.
 pub fn standard_dirs() -> Vec<String> {

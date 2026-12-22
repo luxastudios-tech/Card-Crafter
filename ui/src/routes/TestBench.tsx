@@ -2,6 +2,7 @@
 // rules and cards. Pick a list of cards for each player, start, then act for
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
+import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -54,9 +55,11 @@ interface SavedSetup {
   computer: [SeatChoice, SeatChoice];
   /** Saved secondary deck ids (games with a secondary deck rule); empty: none. */
   secondaryIds: [string, string];
+  /** Decisions have the rules' time limit (off: no limit). */
+  timer: boolean;
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""] };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -67,7 +70,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false };
   } catch {
     return EMPTY_SETUP;
   }
@@ -823,6 +826,7 @@ const COMMAND_WORDS: Record<string, string> = {
   drawCard: "Draw",
   reveal: "Reveal",
   choose: "Choose",
+  timeOut: "Ran out of time",
   discard: "Discard",
   concede: "Concede",
   draw: "Draw (developer)",
@@ -1240,6 +1244,12 @@ export function TestBench() {
               <input type="checkbox" checked={setup.allowInvalid} onChange={(e) => saveSetup({ ...setup, allowInvalid: e.target.checked })} />
               Allow decks that break the rules (testing)
             </label>
+            {decisionSeconds(snap) > 0 && (
+              <label className="check" title="When time runs out, a &quot;you may&quot; is declined, an optional pick is skipped, and anything else is picked at random">
+                <input type="checkbox" checked={setup.timer} onChange={(e) => saveSetup({ ...setup, timer: e.target.checked })} />
+                Decision timer ({decisionSeconds(snap)} seconds)
+              </label>
+            )}
             {[0, 1].map((i) => (
               <OpponentPicker
                 key={i}
@@ -1450,7 +1460,19 @@ export function TestBench() {
       {finished && <LossReportPanel table={bench} />}
       {bench.error && <Notice kind="error">{bench.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
-      {view.choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />}
+      {view.choice && (bench.ai?.some((a) => a.player === view.choice!.player) ? (
+        <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />
+      ) : (
+        <DecisionOverlay
+          title="Choice"
+          seconds={setup.timer && view.choice.options.length > 0 ? decisionSeconds(snap) : 0}
+          paused={busy || lookingBack}
+          decisionKey={`${view.version}:${view.choice.prompt}`}
+          onTimeout={() => act({ type: "timeOut" }, view.choice!.player)}
+        >
+          <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} />
+        </DecisionOverlay>
+      ))}
       {!view.choice && view.priority && (
         <div className="panel bench-choice" role="region" aria-label="Respond">
           <p>

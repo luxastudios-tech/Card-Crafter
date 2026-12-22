@@ -371,9 +371,16 @@ impl Runner<'_> {
             i.x = plan.x;
         }
         if let Some(x) = plan.x {
-            let name = self.s.instances.get(&id).map(|i| self.def.card_name(&i.card_id));
+            let name = self
+                .s
+                .instances
+                .get(&id)
+                .map(|i| self.def.card_name(&i.card_id));
             if !face_down {
-                self.note(format!("{} is played with X = {x}", name.unwrap_or_default()));
+                self.note(format!(
+                    "{} is played with X = {x}",
+                    name.unwrap_or_default()
+                ));
             }
         }
         if let Some(onto) = plan.onto {
@@ -433,6 +440,7 @@ impl Runner<'_> {
                 params: Default::default(),
                 trigger_card: Some(id),
                 trigger_player: Some(player),
+                trigger_amount: None,
                 targets: BTreeMap::new(),
                 after_play: Some(zone),
                 decisions: BTreeMap::new(),
@@ -566,7 +574,11 @@ impl Runner<'_> {
         p.cost_changes
             .iter()
             .filter(|c| c.uses.is_some())
-            .filter(|c| c.card_type.as_deref().is_none_or(|t| t == card.card_type_id))
+            .filter(|c| {
+                c.card_type
+                    .as_deref()
+                    .is_none_or(|t| t == card.card_type_id)
+            })
             .filter(|c| match (&c.resource, &c.element) {
                 (_, Some(e)) if e == ALL_ELEMENTS => !elements.is_empty(),
                 (_, Some(e)) => c.amount > 0 || elements.iter().any(|(k, _)| k == e),

@@ -463,6 +463,24 @@ pub fn publish(
         .map(|(_, id, key)| (id.as_str(), key.as_str()))
         .collect();
 
+    // Decks sold in the shop must be among the premade decks.
+    {
+        let rules = crate::setup::get_rules(project.db())?;
+        if rules.packs.shop.enabled {
+            for s in &rules.packs.shop.decks {
+                // A deck deleted since it was listed is simply not sold.
+                if !req.decks.contains(&s.deck_id) {
+                    let Ok(name) = decks::get(project.db(), &s.deck_id).map(|d| d.name) else {
+                        continue;
+                    };
+                    return Err(refuse(format!(
+                        "the shop sells \"{name}\", but it is not one of the premade decks to publish; include it, or take it out of the shop"
+                    )));
+                }
+            }
+        }
+    }
+
     // Premade decks, by card key.
     let mut published = vec![];
     let mut seen = std::collections::HashSet::new();
@@ -504,6 +522,7 @@ pub fn publish(
             cards,
             leader,
             kind: deck.kind,
+            id: Some(deck.id),
         });
     }
 
@@ -656,6 +675,7 @@ pub fn install_game(
             )?;
         }
         let mut deck_ids = vec![];
+        let mut shop_ids: HashMap<String, String> = HashMap::new();
         for d in &game.decks {
             let mut entries = vec![];
             for c in &d.cards {
@@ -676,7 +696,27 @@ pub fn install_game(
                     secondary_id: None,
                 },
             )?;
+            if let Some(old) = &d.id {
+                shop_ids.insert(old.clone(), deck.id.clone());
+            }
             deck_ids.push(deck.id);
+        }
+        // The shop names decks by the publisher's ids: point it at the
+        // installed decks, and drop decks the game did not include.
+        let mut rules = crate::setup::get_rules(project.db())?;
+        if !rules.packs.shop.decks.is_empty() {
+            rules
+                .packs
+                .shop
+                .decks
+                .retain_mut(|s| match shop_ids.get(&s.deck_id) {
+                    Some(id) => {
+                        s.deck_id = id.clone();
+                        true
+                    }
+                    None => false,
+                });
+            crate::setup::save_rules(&project, &rules)?;
         }
         Ok(deck_ids)
     })();

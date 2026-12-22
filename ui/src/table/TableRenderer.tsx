@@ -8,6 +8,7 @@ import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
+import { useFoilLookup } from "../render/foil";
 import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
@@ -184,6 +185,8 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
+  const foilOf = useFoilLookup();
+  const foil = face && foilOf ? foilOf(c.cardId, c.owner) : undefined;
   return (
     <li className="table-slot" style={slotStyle}>
       <button
@@ -207,7 +210,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           if (!drag.justDragged.current) ctx.onSelect(c);
         }}
       >
-        {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+        {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
         {(c.faceDown && !c.hidden) || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">

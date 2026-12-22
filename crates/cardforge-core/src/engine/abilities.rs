@@ -223,9 +223,9 @@ impl Runner<'_> {
             && f.keyword_id
                 .as_ref()
                 .is_none_or(|k| values::has_keyword(self.def, x, k))
-            && f.tag.as_ref().is_none_or(|t| {
-                values::has_tag(self.def, x, t.trim())
-            })
+            && f.tag
+                .as_ref()
+                .is_none_or(|t| values::has_tag(self.def, x, t.trim()))
     }
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
@@ -608,6 +608,10 @@ impl Runner<'_> {
         while self.s.scanned < self.s.log.len() {
             let event = self.s.log[self.s.scanned].event.clone();
             self.s.scanned += 1;
+            let amount = match &event {
+                Event::Damaged { amount, .. } => Some(*amount),
+                _ => None,
+            };
             for (holder, h, card, player) in self.triggers_for(&event) {
                 let controller = self.s.instances[&holder].controller;
                 if let Some(c) = &h.ability.condition {
@@ -646,6 +650,7 @@ impl Runner<'_> {
                     params: h.params,
                     trigger_card: card,
                     trigger_player: player,
+                    trigger_amount: amount,
                     targets: BTreeMap::new(),
                     after_play: None,
                     decisions: BTreeMap::new(),
@@ -677,8 +682,33 @@ impl Runner<'_> {
             return vec![];
         }
         // Cards that can't block are never offered as blockers.
-        let may_block =
-            |i: &CardInstance| !spec.block || !values::restricted(i, Restriction::Block);
+        // An attacker that "can't be blocked" (except by cards with a
+        // keyword, such as Flying) narrows the blockers too.
+        let evasion: Option<Option<String>> = if spec.block {
+            e.source
+                .and_then(|s| self.s.instances.get(&s))
+                .and_then(|a| {
+                    a.modifiers.iter().find_map(|m| match &m.kind {
+                        ModKind::Evasion { unless_keyword } => Some(unless_keyword.clone()),
+                        _ => None,
+                    })
+                })
+        } else {
+            None
+        };
+        let may_block = |i: &CardInstance| {
+            if !spec.block {
+                return true;
+            }
+            if values::restricted(i, Restriction::Block) {
+                return false;
+            }
+            match &evasion {
+                None => true,
+                Some(None) => false,
+                Some(Some(k)) => values::has_keyword(self.def, i, k),
+            }
+        };
         let combat_choice = (spec.block || e.ability.combat.is_some())
             && !self.def.rules.combat.untargetable_stops_attacks;
         let eval = Eval {
@@ -1164,6 +1194,53 @@ impl Runner<'_> {
     }
 
     /// Answer the pending choice.
+    /// The chooser ran out of time: answer the pending choice for them.
+    pub(crate) fn time_out(&mut self, player: usize) -> Result<(), EngineError> {
+        let Some(c) = self.s.choice.clone() else {
+            return Err(EngineError::Invalid(
+                "there is nothing to choose right now".into(),
+            ));
+        };
+        if player != c.player && !self.s.developer_mode {
+            return Err(EngineError::Invalid(format!(
+                "Player {} has to make this choice",
+                c.player + 1
+            )));
+        }
+        let (picks, what) = if !c.labels.is_empty() {
+            let may = c.labels.len() == 2 && c.labels[0] == "Yes" && c.labels[1] == "No";
+            let i = if c.key == super::MULLIGAN_KEY {
+                0
+            } else if may {
+                1
+            } else {
+                super::rng::below(&mut self.s.rng, c.labels.len() as u64) as usize
+            };
+            let what = if c.key == super::MULLIGAN_KEY {
+                "kept their hand".to_string()
+            } else if may {
+                "skipped it".to_string()
+            } else {
+                format!("\"{}\" was picked at random", c.labels[i])
+            };
+            (vec![i], what)
+        } else if c.min == 0 || c.options.is_empty() {
+            (vec![], "skipped it".to_string())
+        } else {
+            let mut all: Vec<usize> = (0..c.options.len()).collect();
+            super::rng::shuffle(&mut self.s.rng, &mut all);
+            all.truncate(c.min as usize);
+            all.sort_unstable();
+            (all, "a random choice was made".to_string())
+        };
+        self.note(format!(
+            "Player {} ran out of time on \"{}\": {what}.",
+            c.player + 1,
+            c.prompt
+        ));
+        self.choose(c.player, &picks)
+    }
+
     pub(crate) fn choose(&mut self, player: usize, picks: &[usize]) -> Result<(), EngineError> {
         let Some(c) = self.s.choice.clone() else {
             return Err(EngineError::Invalid(
@@ -1193,7 +1270,8 @@ impl Runner<'_> {
             }
             if let Some(rest) = c.key.strip_prefix(super::REPLACE_PREFIX) {
                 let mut parts = rest.split(':').filter_map(|x| x.parse::<usize>().ok());
-                if let (Some(id), Some(from), Some(to)) = (parts.next(), parts.next(), parts.next()) {
+                if let (Some(id), Some(from), Some(to)) = (parts.next(), parts.next(), parts.next())
+                {
                     let id = id as InstanceId;
                     let fits = self.fitting_replacements(id, from, to);
                     if let Some(f) = fits.get(*i) {
@@ -1336,6 +1414,7 @@ impl Runner<'_> {
             source: e.source,
             trigger_card: e.trigger_card,
             trigger_player: e.trigger_player,
+            trigger_amount: e.trigger_amount,
             targets: e.targets.clone(),
             params: e.params.clone(),
             each: None,
@@ -1564,6 +1643,7 @@ impl Runner<'_> {
             params: h.params.clone(),
             trigger_card: None,
             trigger_player: Some(player),
+            trigger_amount: None,
             targets: BTreeMap::new(),
             after_play: None,
             decisions: BTreeMap::new(),
@@ -1697,6 +1777,7 @@ impl Runner<'_> {
                 params: h.params.clone(),
                 trigger_card: None,
                 trigger_player: None,
+                trigger_amount: None,
                 targets: BTreeMap::new(),
                 after_play: None,
                 decisions: BTreeMap::new(),
@@ -1728,6 +1809,7 @@ impl Runner<'_> {
                 source: Some(holder),
                 trigger_card: None,
                 trigger_player: None,
+                trigger_amount: None,
                 targets,
                 params: h.params.clone(),
                 each: None,

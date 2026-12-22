@@ -26,6 +26,16 @@ import { useEffectLibrary } from "../effects/library";
 import { CardFace } from "../render/CardFace";
 import { useApp } from "../state/AppContext";
 
+const DEFAULT_VARIETY = { roles: true, triggers: true, targets: true, spread: true };
+const ROLE_LABELS: Record<string, string> = {
+  balanced: "Balanced",
+  aggressive: "Aggressive",
+  defender: "Defender",
+  utility: "Utility",
+  value: "Value",
+  finisher: "Finisher",
+};
+
 type Tab = "basics" | "elements" | "keywords" | "abilities" | "stats" | "power" | "names";
 const TABS: { id: Tab; label: string }[] = [
   { id: "basics", label: "Basics" },
@@ -249,6 +259,7 @@ export function CardGenerator() {
     );
 
   const set = (patch: Partial<Recipe>) => setRecipe({ ...recipe, ...patch });
+  const variety = recipe.variety ?? DEFAULT_VARIETY;
   const numberFields = (() => {
     const seen = new Map<string, string>();
     snap.cardTypes.forEach((t) => t.data.fields.forEach((f) => f.kind === "number" && !seen.has(f.id) && seen.set(f.id, f.label)));
@@ -485,6 +496,28 @@ export function CardGenerator() {
                   </select>
                 </label>
               )}
+              <fieldset>
+                <legend>Variety</legend>
+                {(
+                  [
+                    ["roles", "Give cards roles", "Each card with stats is aggressive, a defender, utility, value, a finisher or balanced, which shapes its stats, keywords and abilities."],
+                    ["triggers", "Mix when abilities happen", "Cards that stay in play may act when they attack, at the start of your turn, once per turn on demand, when your cards enter play or when destroyed, not only when played."],
+                    ["targets", "Mix what abilities aim at", "Damage may hit each enemy or any card; buffs may go to one card for good or to the card itself."],
+                    ["spread", "Avoid repeats in a batch", "An ability, moment or keyword the batch already used is picked less often."],
+                  ] as const
+                ).map(([key, label, help]) => (
+                  <label key={key} className="check">
+                    <input
+                      type="checkbox"
+                      checked={variety[key]}
+                      onChange={(e) => set({ variety: { ...variety, [key]: e.target.checked } })}
+                    />
+                    {label}
+                    <small className="muted"> {help}</small>
+                  </label>
+                ))}
+                <p className="muted small">Abilities that can happen again cost more points; the budget rules stay the same.</p>
+              </fieldset>
               <label>
                 Seed
                 <input className="narrow-wide" value={seedText} placeholder="Random" onChange={(e) => setSeedText(e.target.value.replace(/[^0-9]/g, ""))} />
@@ -1008,6 +1041,23 @@ export function CardGenerator() {
                     lists={recipe.names.last}
                     onChange={(last) => set({ names: { ...recipe.names, last } })}
                   />
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={recipe.names.patterns ?? true}
+                      onChange={(e) => set({ names: { ...recipe.names, patterns: e.target.checked } })}
+                    />
+                    Mix name shapes
+                    <small className="muted"> "Ember Hound", "Hound of Cinders", "Ember Hound, the Kindler", and "The Ember Hound" for the rarest cards.</small>
+                  </label>
+                  {(recipe.names.patterns ?? true) && (
+                    <WordLists
+                      title='Endings, by element (start with "of" or "the")'
+                      keys={[...snap.elements, { id: "", name: "Any element" }]}
+                      lists={recipe.names.epithets ?? []}
+                      onChange={(epithets) => set({ names: { ...recipe.names, epithets } })}
+                    />
+                  )}
                 </>
               )}
               <fieldset>
@@ -1083,6 +1133,7 @@ export function CardGenerator() {
                         {c.spent + c.reserved} of {c.budget} points
                         {c.flag && <span className={`badge ${c.flag === "over" ? "warning" : ""}`}>{c.flag === "over" ? "Over budget" : "Under budget"}</span>}
                         {c.slot.needsAbility && <span className="badge">Needs ability</span>}
+                        {c.slot.role && <span className="badge">{ROLE_LABELS[c.slot.role] ?? c.slot.role}</span>}
                       </small>
                       {c.problems.length > 0 && <small className="danger-text">Can't be created: {c.problems.join("; ")}</small>}
                     </div>

@@ -16,7 +16,8 @@ A recipe is one JSON document (`setup::generator::Recipe`). Every part is option
 | Abilities | Simple ability patterns (see below) and custom abilities with a point price |
 | Stats and cost | Cost range and curve shape (flat, low, middle, high or custom), cost resource, and each number field as a strength, a drawback or a fixed value, with min and max |
 | Power and rarity | The power slider (-3 to +3, applied to stats, cost or both), base and per-cost budget, variety, hybrid bonus, rarity spread with a bonus per rarity, and whether to calibrate from the project's own cards |
-| Names and tags | Editable word lists (first words by element, last words by card type) or numbered names, and a tag to add |
+| Names and tags | Editable word lists (first words by element, last words by card type, endings by element) or numbered names, whether to mix name shapes, and a tag to add |
+| Variety (Basics tab) | Four switches, all on by default: roles, mixed triggers, mixed targets and avoiding repeats (see [Variety](#variety)) |
 
 Counts are exact: types, rarities, costs and hybrid shares are split with the largest-remainder method, so 20 cards at 60/30/10 are always 12, 6 and 2.
 
@@ -30,6 +31,17 @@ Counts are exact: types, rarities, costs and hybrid shares are split with the la
 With **calibrate** on and at least 8 non-generated cards in the project, base and per-cost come from a straight-line fit of those cards' stat totals against their cost, so generated cards match the creator's own power level.
 
 The same recipe and seed always give the same cards.
+
+## Variety
+
+Four switches on the Basics tab (`variety` in the recipe) keep a batch from feeling like one card with small changes. They change what a card spends its points on, never how many points it has.
+
+- **Roles** (`roles`). Each card with strength stats gets a role, as exact counts over the batch: balanced, aggressive, defender, utility, value and finisher (shares 2 : 2 : 2 : 1.5 : 1.5 : 1). Finishers go to the most expensive cards. Aggressive cards put most stat points in the stat buffs raise (Attack), defenders in the stat damage lowers (Health), balanced cards keep their stats even, and finishers lean to Attack. Utility and value cards take at least one ability when the recipe allows one; aggressive cards and defenders take as few as allowed and spend the rest on stats. Roles also favor fitting patterns (aggressive: damage and buffs; defender: healing; utility: draw, discard and destroy; value: draw, gain and death damage) and, going by the keyword's name, fitting keywords (an aggressive card favors names like Trample or Swift, a defender names like Guard or Hexproof). The preview shows each card's role as a badge.
+- **Mixed triggers** (`triggers`). On cards that stay in play, damage, heal, draw, discard, gain and buff abilities may happen when the card attacks (only for card types with an attack ability), at the start of your turn, once per turn on demand, whenever a card of the targeted type enters play under your control, or when the card is destroyed, as well as when it is played. Abilities that can happen again cost more: attacks ×1.25, start of turn ×1.6, once per turn ×1.35, enters play ×1.25; when destroyed ×0.8.
+- **Mixed targets** (`targets`). Damage to cards may hit one enemy card, each enemy card (×2 points) or any card (×0.9). Buffs may go to all your other cards this turn, one of your cards for good, or the card itself for good (×0.8).
+- **Avoid repeats** (`spread`). A pattern, trigger, pattern with trigger, or keyword the batch already used is picked less often each time it is used.
+
+With **Mix name shapes** (`names.patterns`, on by default) names come as "Ember Hound", "Hound of Cinders" (an ending starting with "of"), "Ember Hound, the Kindler" (an ending starting with "the") or, for the rarest rarity when the recipe has three or more, "The Ember Hound". Endings come from the **Endings, by element** lists (`names.epithets`); the starter recipe fills them for elements with common names and adds an "any element" list.
 
 ## Simple abilities
 
@@ -68,4 +80,4 @@ Recipes are saved in the project (`generator_recipes` table) and are not part of
 
 ## Tests
 
-`crates/cardforge-core/tests/generator.rs` covers seeds, exact shares, hybrids, the slider, rarity and calibration, keywords, simple and copied abilities, notes, filters and undo, name clashes, rerolls, recipe save/export/import, refused recipes and 500-card previews. `ui/src/generator.test.tsx` covers the screen.
+`crates/cardforge-core/tests/generator.rs` covers seeds, exact shares, hybrids, the slider, rarity and calibration, keywords, simple and copied abilities, notes, filters and undo, name clashes, rerolls, variety (roles spread over the batch, more than one trigger, aggressive cards leaning to Attack, name endings, and the switches turned off), recipe save/export/import, refused recipes and 500-card previews. `ui/src/generator.test.tsx` covers the screen.

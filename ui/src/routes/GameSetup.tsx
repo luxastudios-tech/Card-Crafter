@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
+import { CommonKeywordPicker } from "../setup/commonKeywords";
 import { dialogs } from "../api/dialogs";
 import type { Asset, DemoUpdateCheck, RulesetImportOptions, RulesetImportReport, RulesetPreview, SetupItem, SetupKind, SetupSnapshot, UpdatePlan, Usage } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
@@ -110,6 +111,7 @@ const KINDS: KindConfig[] = [
     items: (s) => s.keywords,
     empty: () => emptyKeyword(),
     Editor: KeywordEditor,
+    Extra: CommonKeywordPicker,
     summary: (i) => (i.data as { reminderText: string }).reminderText,
   },
   {

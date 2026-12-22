@@ -109,7 +109,8 @@ pub(crate) fn sacrifice_pool(
     if total <= 0 {
         return (vec![], 0);
     }
-    let crate::setup::ability::ElementPayment::Sacrifice { from_zone, .. } = def.element_payment(card)
+    let crate::setup::ability::ElementPayment::Sacrifice { from_zone, .. } =
+        def.element_payment(card)
     else {
         return (vec![], 0);
     };
@@ -118,8 +119,16 @@ pub(crate) fn sacrifice_pool(
     let mut pool: Vec<InstanceId> = s
         .instances
         .values()
-        .filter(|i| i.controller == player && i.attached_to.is_none() && s.zones[i.zone].zone_id == from_zone)
-        .filter(|i| any || values::elements(def, i).iter().any(|e| wanted.contains(e.as_str())))
+        .filter(|i| {
+            i.controller == player
+                && i.attached_to.is_none()
+                && s.zones[i.zone].zone_id == from_zone
+        })
+        .filter(|i| {
+            any || values::elements(def, i)
+                .iter()
+                .any(|e| wanted.contains(e.as_str()))
+        })
         .map(|i| i.id)
         .collect();
     pool.sort_unstable();
@@ -232,7 +241,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
             if works(def, s, player, &cmd) {
                 let x = h.ability.cost.x.as_ref().map(|xc| {
                     let lo = xc.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
-                    let hi = xc.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+                    let hi = xc
+                        .max
+                        .unwrap_or(crate::setup::model::MAX_X)
+                        .clamp(lo, crate::setup::model::MAX_X);
                     let max = largest_x(lo, hi, |v| {
                         let c = Command::Activate {
                             instance: inst.id,
@@ -259,9 +271,19 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
 }
 
 /// The play command for a card with a picked "on top of" card and payment.
-fn play_with(id: InstanceId, zone: &str, onto: Option<InstanceId>, payment: &[InstanceId]) -> Command {
+fn play_with(
+    id: InstanceId,
+    zone: &str,
+    onto: Option<InstanceId>,
+    payment: &[InstanceId],
+) -> Command {
     let mut c = Command::play(id, Some(zone.to_string()));
-    if let Command::PlayCard { onto: o, payment: p, .. } = &mut c {
+    if let Command::PlayCard {
+        onto: o,
+        payment: p,
+        ..
+    } = &mut c
+    {
         *o = onto;
         *p = payment.to_vec();
     }
@@ -271,8 +293,16 @@ fn play_with(id: InstanceId, zone: &str, onto: Option<InstanceId>, payment: &[In
 /// Whether and how `player` may play card `id` now. Plays without picks are
 /// tried first; cards that need an "on top of" card or picked payment cards
 /// are then tried with the likely picks (each a real trial run).
-pub(crate) fn playable(def: &GameDef, s: &MatchState, player: usize, id: InstanceId) -> Option<PlayableCard> {
-    let card = s.instances.get(&id).and_then(|i| def.cards.get(&i.card_id))?;
+pub(crate) fn playable(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+    id: InstanceId,
+) -> Option<PlayableCard> {
+    let card = s
+        .instances
+        .get(&id)
+        .and_then(|i| def.cards.get(&i.card_id))?;
     let all_zones = def.play_zones(card);
     let mut zones: Vec<String> = all_zones
         .iter()
@@ -290,10 +320,12 @@ pub(crate) fn playable(def: &GameDef, s: &MatchState, player: usize, id: Instanc
         if ontos.is_empty() && pays.is_empty() {
             return None;
         }
-        let onto_choices: Vec<Option<InstanceId>> =
-            std::iter::once(None).chain(ontos.iter().copied().map(Some)).collect();
-        let pay_choices: Vec<&[InstanceId]> =
-            std::iter::once(&[][..]).chain(pays.iter().map(|p| p.as_slice())).collect();
+        let onto_choices: Vec<Option<InstanceId>> = std::iter::once(None)
+            .chain(ontos.iter().copied().map(Some))
+            .collect();
+        let pay_choices: Vec<&[InstanceId]> = std::iter::once(&[][..])
+            .chain(pays.iter().map(|p| p.as_slice()))
+            .collect();
         for z in &all_zones {
             let mut zone_ok = false;
             for onto in &onto_choices {
@@ -336,7 +368,10 @@ pub(crate) fn playable(def: &GameDef, s: &MatchState, player: usize, id: Instanc
         .filter(|r| r.source == crate::setup::model::XSource::Choose)
         .map(|r| {
             let lo = r.min.unwrap_or(0).clamp(0, crate::setup::model::MAX_X);
-            let hi = r.max.unwrap_or(crate::setup::model::MAX_X).clamp(lo, crate::setup::model::MAX_X);
+            let hi = r
+                .max
+                .unwrap_or(crate::setup::model::MAX_X)
+                .clamp(lo, crate::setup::model::MAX_X);
             let zone = zones[0].clone();
             let max = largest_x(lo, hi, |v| {
                 let mut c = play_with(id, &zone, picks.0, &picks.1);
@@ -361,7 +396,12 @@ pub(crate) fn playable(def: &GameDef, s: &MatchState, player: usize, id: Instanc
 /// For a play or an ability use with an X the player picks: the command
 /// with the largest X that works now (the computer opponent pays as much
 /// as it can). Other commands come back unchanged.
-pub(crate) fn with_most_x(def: &GameDef, s: &MatchState, player: usize, mut cmd: Command) -> Command {
+pub(crate) fn with_most_x(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+    mut cmd: Command,
+) -> Command {
     use crate::setup::model::{XSource, MAX_X};
     let range = match &cmd {
         Command::PlayCard { instance, .. } => s

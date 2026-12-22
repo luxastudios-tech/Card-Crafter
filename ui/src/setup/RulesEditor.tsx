@@ -188,6 +188,23 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               />
               When several of a player's abilities trigger at once, that player picks the order they resolve in
             </label>
+            <label>
+              Seconds to answer a decision (0: no limit)
+              <input
+                type="number"
+                min={0}
+                max={300}
+                aria-label="Seconds to answer a decision"
+                value={rules.turn.decisionSeconds ?? 5}
+                disabled={disabled}
+                onChange={(e) => {
+                  const n = Math.max(0, Math.min(300, Math.round(Number(e.target.value) || 0)));
+                  const { decisionSeconds: _, ...rest } = rules.turn;
+                  set({ turn: n === 5 ? rest : { ...rest, decisionSeconds: n } });
+                }}
+              />
+            </label>
+            <p className="muted small">When time runs out, a "you may" is declined, an optional pick is skipped, and anything else is picked at random. The game log says so. The test bench and the table can switch the timer off before a match.</p>
           </fieldset>
 
           <fieldset>

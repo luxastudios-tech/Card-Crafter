@@ -194,6 +194,29 @@ describe("table designer screen", () => {
     await waitFor(() => expect(leftOf("Select Hand (yours)")).toBeCloseTo(leftOf("Select Field (yours)")));
   });
 
+  it("selects every piece a box dragged over empty space touches", async () => {
+    const user = userEvent.setup();
+    go();
+    await screen.findByRole("heading", { name: "Table designer" });
+    await user.selectOptions(screen.getByLabelText("Start from a preset"), "classic");
+    const hand = await screen.findByRole("button", { name: "Select Hand (yours)" });
+    const stage = hand.closest(".table-stage") as HTMLElement;
+    stage.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, toJSON: () => ({}) });
+    const overlay = stage.querySelector(".designer-overlay") as HTMLElement;
+    // Drag across the whole stage: everything is selected.
+    fireEvent.pointerDown(overlay, { clientX: 0, clientY: 0, pointerId: 2 });
+    fireEvent.pointerMove(overlay, { clientX: 1000, clientY: 500, pointerId: 2 });
+    expect(stage.querySelector(".designer-marquee")).not.toBeNull();
+    fireEvent.pointerUp(overlay, { clientX: 1000, clientY: 500, pointerId: 2 });
+    const all = overlay.querySelectorAll(".designer-handle").length;
+    expect(await screen.findByRole("heading", { name: `${all} pieces selected` })).toBeInTheDocument();
+    expect(stage.querySelector(".designer-marquee")).toBeNull();
+    // A plain click on empty space clears it.
+    fireEvent.pointerDown(overlay, { clientX: 5, clientY: 5, pointerId: 2 });
+    fireEvent.pointerUp(overlay, { clientX: 5, clientY: 5, pointerId: 2 });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /pieces selected/ })).toBeNull());
+  });
+
   it("previews three and four player seats", async () => {
     const user = userEvent.setup();
     go();
