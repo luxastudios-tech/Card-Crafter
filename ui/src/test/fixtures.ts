@@ -16,6 +16,7 @@ export const config: AppConfig = {
   projectsDirectory: "C:/Users/me/Documents/CardForge/Projects",
   customEffectsDirectory: "C:/Users/me/Documents/CardForge/CustomEffects",
   addonLibraryDirectory: "C:/Users/me/Documents/CardForge/Addons",
+  framesDirectory: "C:/Users/me/Documents/CardForge/Frames",
   recentProjects: [{ id: "p1", path: "C:/Projects/Alpha", name: "Alpha", openedAt: "2026-12-01T10:00:00Z" }],
   ui: { theme: "system", window: { width: 1280, height: 800, maximized: false } },
   backups: { onOpen: true, keep: 10 },

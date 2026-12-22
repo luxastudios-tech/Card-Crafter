@@ -1,4 +1,4 @@
--- Schema version 13: things only the creator sees.
+-- Schema version 14: things only the creator sees.
 --   * `cards.studio`: the creator's private notes and to-dos on a card.
 --     NULL for a card without any. Like `generated`, it is not a card field:
 --     templates, decks, card files, addons, published games and the engine

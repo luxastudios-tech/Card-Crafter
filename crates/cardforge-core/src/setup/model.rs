@@ -2656,7 +2656,37 @@ pub enum ComponentKind {
     /// icon is drawn as a silhouette in that color (for example the card's
     /// rarity color).
     SetSymbol,
+    /// A number field drawn as repeated symbols: four stars for Level 4. The
+    /// symbol is the component's shape, fill, border and icon.
+    Symbols,
 }
+
+/// How a `Symbols` component repeats its symbol.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct SymbolStyle {
+    /// Most symbols drawn; a larger number shows one symbol and the number.
+    pub max: u32,
+    /// Also draw the symbols up to `max` that the number does not reach, in
+    /// this color (3 of 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub empty: Option<Paint>,
+    /// Space between symbols, as a part of their size.
+    pub gap: f64,
+}
+
+impl Default for SymbolStyle {
+    fn default() -> Self {
+        Self {
+            max: 10,
+            empty: None,
+            gap: 0.15,
+        }
+    }
+}
+
+/// Most symbols one component can draw.
+pub const MAX_SYMBOLS: u32 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -2871,6 +2901,9 @@ pub struct Component {
     /// silhouette instead of the shape (the shape is the fallback).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub rarity_icon: bool,
+    /// Symbols: how the number is drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<SymbolStyle>,
 }
 
 /// How a cost component draws an amount such as 3 Fire.
@@ -2926,6 +2959,7 @@ impl Default for Component {
             field: None,
             cost_style: CostStyle::Auto,
             rarity_icon: false,
+            symbols: None,
         }
     }
 }

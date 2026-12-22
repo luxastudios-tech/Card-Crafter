@@ -86,8 +86,13 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 13,
+        name: "asset_credits",
+        sql: include_str!("../../migrations/0013_asset_credits.sql"),
+    },
+    Migration {
+        version: 14,
         name: "studio_notes",
-        sql: include_str!("../../migrations/0013_studio_notes.sql"),
+        sql: include_str!("../../migrations/0014_studio_notes.sql"),
     },
 ];
 

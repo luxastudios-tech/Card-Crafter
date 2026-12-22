@@ -2,7 +2,7 @@
 // with its number of copies.
 import type { Card, DeckEntry, SetupSnapshot } from "../api/types";
 import { cardSvgMarkup } from "../render/exportPng";
-import { loadImage } from "../render/printSheet";
+import { loadSvg } from "../render/printSheet";
 import { templateForCard } from "../render/resolve";
 import { CURVE_CAP, costOf, deckStats } from "../routes/DeckStats";
 
@@ -58,7 +58,7 @@ export async function drawDeckPicture(name: string, items: PictureCard[], entrie
   const drawn: { item: PictureCard; img: HTMLImageElement | null; ratio: number }[] = [];
   for (const item of items) {
     const t = templateForCard(item.card, snap)?.data;
-    const img = t ? await loadImage(await cardSvgMarkup(t, item.card, snap)).catch(() => null) : null;
+    const img = t ? await loadSvg(await cardSvgMarkup(t, item.card, snap)).catch(() => null) : null;
     drawn.push({ item, img, ratio: t ? t.width / t.height : 5 / 7 });
   }
   // Tiles have the shape most cards have; others are fitted inside.

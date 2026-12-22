@@ -4,7 +4,7 @@ import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Card, DeckEntry, SetupSnapshot } from "../api/types";
 import { Modal, Notice } from "../components/ui";
-import { safeName } from "../render/printSheet";
+import { safeName } from "../render/files";
 import { drawDeckPicture, pictureCards } from "./deckPicture";
 
 export function DeckPictureDialog({ name, entries, leaderId, leaderLabel, cards, snap, onClose, onDone }: { name: string; entries: DeckEntry[]; leaderId: string | null; leaderLabel: string; cards: Map<string, Card>; snap: SetupSnapshot; onClose: () => void; onDone: (message: string) => void }) {

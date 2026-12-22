@@ -39,10 +39,10 @@ export function Section({ title, actions, children }: { title: string; actions?:
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers often pass a new function each time they draw. Only opening the
+  // window moves the focus, or typing in it would lose the field.
   const close = useRef(onClose);
   close.current = onClose;
-  // Once, when the dialog opens: later renders must not take the focus back
-  // from the box someone is typing in.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);

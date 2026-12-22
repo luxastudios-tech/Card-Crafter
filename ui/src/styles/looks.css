@@ -1,0 +1,20 @@
+/* Card looks, artwork and printing (frame library, credits, print dialogs). */
+.frame-library { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; max-height: 56vh; overflow: auto; }
+.frame-library > li { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; }
+.frame-library-face { background: var(--bg); border-radius: 6px; padding: 6px; display: flex; justify-content: center; }
+.frame-library-face svg { max-height: 200px; width: auto; max-width: 100%; }
+.modal:has(.frame-library), .modal:has(.credits-dialog) { width: min(760px, 94vw); }
+
+.credits-list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.credits-list > li { padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.credits-list > li:last-child { border-bottom: 0; }
+.credits-list label { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.credits-list .grow { min-width: 0; overflow-wrap: anywhere; }
+.credits-list .grow small { display: block; }
+.credits-thumb { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--bg); border-radius: 6px; overflow: hidden; }
+.credits-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.credits-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+
+.game-credits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; }
+.game-credits h3 { margin: 0 0 4px; }
+.game-credits p { margin: 0 0 4px; overflow-wrap: anywhere; }

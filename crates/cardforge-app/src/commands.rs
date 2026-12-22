@@ -81,6 +81,7 @@ pub struct SettingsPatch {
     projects_directory: Option<PathBuf>,
     custom_effects_directory: Option<PathBuf>,
     addon_library_directory: Option<PathBuf>,
+    frames_directory: Option<PathBuf>,
     theme: Option<Theme>,
     backup_on_open: Option<bool>,
     backups_keep: Option<u32>,
@@ -93,6 +94,7 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         &patch.projects_directory,
         &patch.custom_effects_directory,
         &patch.addon_library_directory,
+        &patch.frames_directory,
     ]
     .into_iter()
     .flatten()
@@ -121,6 +123,9 @@ pub fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Cmd<
         }
         if let Some(v) = patch.addon_library_directory {
             c.addon_library_directory = v;
+        }
+        if let Some(v) = patch.frames_directory {
+            c.frames_directory = v;
         }
         if let Some(v) = patch.theme {
             c.ui.theme = v;
@@ -864,6 +869,7 @@ pub enum RevealTarget {
     ProjectsDirectory,
     CustomEffects,
     AddonLibrary,
+    Frames,
     Logs,
     Config,
 }
@@ -877,6 +883,7 @@ pub fn reveal(app: tauri::AppHandle, state: State<'_, AppState>, target: RevealT
         RevealTarget::ProjectsDirectory => state.config().projects_directory.clone(),
         RevealTarget::CustomEffects => state.config().custom_effects_directory.clone(),
         RevealTarget::AddonLibrary => state.config().addon_library_directory.clone(),
+        RevealTarget::Frames => state.config().frames_directory.clone(),
         RevealTarget::Logs => state.paths.log_dir.clone(),
         RevealTarget::Config => state.paths.config_dir.clone(),
     };
@@ -1608,7 +1615,9 @@ pub fn generator_import_recipe(
     state.with_project(|p| {
         let meta = std::fs::metadata(&file).map_err(|e| CoreError::io(&file, e))?;
         if meta.len() > 5_000_000 {
-            return Err(CoreError::Validation("this recipe file is too large".into()));
+            return Err(CoreError::Validation(
+                "this recipe file is too large".into(),
+            ));
         }
         let text = std::fs::read_to_string(&file).map_err(|e| CoreError::io(&file, e))?;
         setup::generator::import_recipe(p.db(), &text)
@@ -1809,9 +1818,7 @@ pub fn standalone_info(app: tauri::AppHandle) -> StandaloneInfo {
 #[tauri::command]
 pub fn standalone_zip_name(app: tauri::AppHandle, game_file: PathBuf) -> Cmd<String> {
     let exe = player_exe(&app).ok_or_else(|| {
-        CoreError::Validation(
-            "Homebrew Player is not installed with this copy of Homebrew".into(),
-        )
+        CoreError::Validation("Homebrew Player is not installed with this copy of Homebrew".into())
     })?;
     let g = publish::game::read(&game_file)?;
     Ok(publish::standalone::default_zip_name(
@@ -1831,9 +1838,7 @@ pub async fn export_standalone(
     dest_file: PathBuf,
 ) -> Cmd<publish::standalone::StandaloneResult> {
     let exe = player_exe(&app).ok_or_else(|| {
-        CoreError::Validation(
-            "Homebrew Player is not installed with this copy of Homebrew".into(),
-        )
+        CoreError::Validation("Homebrew Player is not installed with this copy of Homebrew".into())
     })?;
     let effects = state.paths.official_effects.clone();
     tauri::async_runtime::spawn_blocking(move || {
