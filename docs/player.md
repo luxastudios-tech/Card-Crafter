@@ -36,6 +36,9 @@ cardforge-core         player::Library, publish, engine
 - **Statistics**: the player's record in the game (below). A designed front
   end shows it where the creator adds a Statistics button.
 
+- **Achievements** and **Looks**: goals, quests, and the looks a player has or
+  can get, in games that have them (see [rewards.md](rewards.md)).
+
 ## Statistics
 
 `Library::match_ended` runs after every table command, the computer's moves
@@ -64,7 +67,7 @@ games/<game id>/game.cfgame      the installed file, unchanged
 games/<game id>/cover.<ext>      its cover, if any
 games/<game id>/project/         the game installed as a project (engine and renderer read it)
 decks/<game id>.json             the player's own decks, by card key
-collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md)
+collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md), and rewards (see rewards.md)
 stats/<game id>.json             the player's record: matches, streaks, decks, opponents, cards played
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
@@ -136,7 +139,7 @@ file, so a damaged game or a missing Player never leaves a zip behind.
 | `npm run dev:player` | The Player with hot reload |
 | `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
 | `npm run build:installer` | Release Player, then the Homebrew installer with the Player inside |
-| `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip |
+| `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--rewards] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip; `--rewards` adds a currency, looks, an achievement and quests |
 
 Build the Player with the Tauri CLI (`tauri build`), not plain `cargo
 build`: a plain cargo build loads the UI from the dev server and shows a
@@ -152,7 +155,8 @@ blank window when run on its own.
 - `e2e/specs/player/player.e2e.js` (`npm run test:player` in `e2e/`): the
   real Player as a standalone export: opens into its game, plays a hotseat
   match with the other hand hidden, builds a deck, and takes an update only
-  from the same publisher while keeping the deck.
+  from the same publisher while keeping the deck, then earns a reward and
+  dresses the deck.
 - `scripts/windows-standalone-check.ps1` (CI, Windows): unpacks and runs a
   standalone zip built with the release Player, updates it from a newer zip
   while keeping a deck, and refuses a zip signed by another key.

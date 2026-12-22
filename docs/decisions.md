@@ -207,3 +207,8 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | Repeating symbols are a new component kind (`symbols`) that repeats the component's own shape or icon | Reuses fills, borders, icons and shadows; the existing Cost component keeps its behaviour |
 | 2026-12-22 | Playtest slips are compared by a fingerprint of their printed text, kept in the project's meta table (`print.slips`) | Only a change the reader would see asks for a reprint; artwork changes do not |
 | 2026-12-22 | Tabletop Simulator decks are written as JPEG sheets of at most 4096 pixels a side plus a saved object pointing at the local files | Works offline and shows the deck at once; its Cloud Manager uploads the images for online play |
+| 2026-12-22 | More currencies, looks, achievements and quests are one optional part of the game rules (`rules.progression`); the id `""` means the shop's own currency | Existing games and players' balances stay as they are, and prices and rewards name any currency the same way |
+| 2026-12-22 | Rewards are given at once when a goal is reached, saved in the same file as the collection | Nothing to claim or lose, and a reward can never be saved without the progress that earned it |
+| 2026-12-22 | Quests follow the player's own clock; turning it back brings no new ones | Works offline; a player who turns the clock forward only cheats themselves |
+| 2026-12-22 | A deck's look travels with the match seat and the engine ignores it | Both players see it, now and later online, without touching rules or replays |
+| 2026-12-22 | A standalone game opens the installed copy when its own is older, if both are from the same publisher | An old shortcut or zip used to stop at the library with an error |

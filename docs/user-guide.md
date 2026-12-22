@@ -639,6 +639,19 @@ will (Build it for me fills a deck automatically), and a Play button next to
 each rival starts a match in Game Studio. In the published game, **Sealed &
 draft** sits next to Play and Decks. More detail: [limited.md](limited.md).
 
+### Rewards
+
+The **Rewards** tab gives players of your published game something to reach for. Use only the parts you want; nothing shows until you add it.
+
+- **Achievements**: goals a player reaches once. Choose what to do (win, finish or win matches in a row, play certain cards, deal damage, open packs, collect or craft cards) and how many. Under **Only some matches** you can ask for a deck with only certain cards, such as "win with only Water cards", a certain opponent, or a quick win. Homebrew writes the goal out as a sentence so you can check it. Tick **Secret until reached** to keep one as a surprise.
+- **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
+- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
+- **Looks**: avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
+- **Currencies**: more currencies next to the shop's, each with its own name, icon and match earnings. A pack or a deck in the shop can be sold for any of them.
+- **As a player** shows the pages the way players see them.
+
+In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests** and **Looks**. More detail: [rewards.md](rewards.md).
+
 ### Sharing decks
 
 **Export** writes a `.cfdeck` file; **Import deck** reads one. Cards are matched by id, then by name, so a deck can move between two copies of the same game.
