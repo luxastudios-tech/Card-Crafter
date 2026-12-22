@@ -503,6 +503,27 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
     })
 }
 
+/// Ask the computer for a suggested move, in games whose creator allows it.
+#[tauri::command]
+pub async fn coach_match(
+    state: State<'_, PlayerState>,
+    player: usize,
+) -> Cmd<Option<cardforge_core::engine::coach::CoachTip>> {
+    let job = with_table(&state, |b, _, _| {
+        if !b.game().def().rules.table.coach {
+            return Err(CoreError::Validation("this game has no coach".into()));
+        }
+        Ok(b.coach_job(player))
+    })?;
+    let Some(job) = job else {
+        return Ok(None);
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the coach stopped: {e}")))?;
+    with_table(&state, |b, _, _| b.coach_tip(decision).map(Some))
+}
+
 /// What the current match earned, once it is finished (games that earn packs).
 #[tauri::command]
 pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {

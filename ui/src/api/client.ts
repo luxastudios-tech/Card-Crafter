@@ -146,7 +146,8 @@ export function cardsChanged(): void {
   for (const fn of [...cardListeners]) fn();
 }
 
-const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+/** Runs an app command. Features keep their own calls in their folder. */
+export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
   return result;

@@ -96,6 +96,9 @@ pub struct StackView {
 #[serde(rename_all = "camelCase")]
 pub struct TargetView {
     pub key: String,
+    /// The cards blocking this attack, not what it is aimed at.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
     pub values: Vec<OptionView>,
 }
 
@@ -108,6 +111,9 @@ pub struct ChoiceView {
     pub max: u32,
     /// Empty for viewers other than the chooser.
     pub options: Vec<OptionView>,
+    /// The card whose ability asks, when the viewer may see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<InstanceId>,
 }
 
 /// A card or player in a choice or target list. Cards the viewer may not
@@ -197,6 +203,9 @@ pub struct CardView {
     pub values: Map<String, Value>,
     /// Field keys whose value differs from the printed card.
     pub changed: Vec<String>,
+    /// How each changed number was reached.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub explain: Vec<super::explain::ValueExplain>,
     /// Keywords right now, with their values.
     pub keywords: Vec<KeywordView>,
     pub counters: std::collections::BTreeMap<String, i64>,
@@ -351,6 +360,9 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         } else {
                             let mut v = card_view(def, i);
                             v.leader = s.leaders.contains(&Some(i.id));
+                            if with_log {
+                                v.explain = super::explain::explain(def, s, i, &v.changed, viewer);
+                            }
                             v
                         }
                     })
@@ -391,6 +403,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .iter()
                         .map(|(k, v)| TargetView {
                             key: k.clone(),
+                            block: e.ability.targets.iter().any(|t| t.key == *k && t.block),
                             values: v
                                 .iter()
                                 .map(|t| option_view(def, s, t, viewer, false))
@@ -409,6 +422,11 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             prompt: c.prompt.clone(),
             min: c.min,
             max: c.max,
+            source: s
+                .building
+                .as_ref()
+                .and_then(|e| e.source)
+                .filter(|id| s.instances.contains_key(id) && visible(def, s, *id, viewer)),
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
                 if c.labels.is_empty() {
                     c.options
@@ -528,6 +546,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         controller: i.controller,
         values: Map::new(),
         changed: vec![],
+        explain: vec![],
         keywords: vec![],
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -606,6 +625,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         controller: i.controller,
         values,
         changed,
+        explain: vec![],
         keywords,
         counters: i.counters.clone(),
         attached_to: i.attached_to,

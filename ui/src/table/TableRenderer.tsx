@@ -9,7 +9,8 @@ import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { useFoilLookup } from "../render/foil";
-import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
+import { AmountView, ElementChips, handSlotStyle } from "./battle";
+import { useCardHover } from "./CardHelp";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
@@ -181,10 +182,12 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   // A flipped card whose creator chose "the game's card back until enlarged".
   const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
   const hz = ctx.hoverZoom;
-  const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
-  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
+  const canAct = !!ctx.playable?.has(c.instance);
+  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", canAct ? "can-act" : "", ctx.coached?.has(c.instance) ? "coached" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
+  const still = ctx.dragging === null;
+  const zoom = useCardHover({ c, card: face, other: sides?.other, snap: ctx.snap, zoom: hz, enlarge: still && (!!hz?.allZones || role === "hand"), explain: still && !!ctx.help?.explain, name });
   const foilOf = useFoilLookup();
   const foil = face && foilOf ? foilOf(c.cardId, c.owner) : undefined;
   return (
@@ -195,6 +198,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
+        aria-description={canAct ? "Can be played or used now" : undefined}
         title={hz ? undefined : name}
         data-draggable={draggable || undefined}
         draggable={false}
@@ -231,7 +235,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         </div>
       )}
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
+      {zoom.drawn}
     </li>
   );
 }

@@ -657,6 +657,21 @@ A computer player moves on its own, and a status line shows its last move. **Pau
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 
+### Help while you play
+
+These work on the test bench and at the game table in Game Studio. **Match help** in the bar turns each kind on or off; your choice is kept on this computer. Players of a published game have the same switches.
+
+- **What can be played**: cards that can be played, or have an ability that can be used right now, glow. On the test bench with **See everything** on, it shows what the player who must act can do. In a card's details, abilities that can be used now are outlined.
+- **Arrows**: a red arrow runs from an attacker or an ability to each card or player it targets, a blue one from a blocker to the attacker, and a dashed yellow one to the cards you are picking. When something happens at once, its arrow shows for a moment.
+- **Keywords and numbers explained**: rest the pointer on a card to see, beside it, what each of its keywords means (its reminder text, or its description when it has none) and how each changed number was reached, such as "2 printed, +1 from Tide Warden until the end of the turn, −2 damage from Fireball". The card details panel shows the same. A card you may not see is never named.
+- **Suggest a move** asks the computer what it would do in the player's place, with a short reason, and marks the cards it means. **Do it** plays the move; nothing happens until you press it. The coach knows only what that player can see. Published games have this button only when you tick **Let players of the published game ask the computer to suggest a move** in Game setup > Rules > Table > Battle screen.
+
+### Playtest notes
+
+Press **N** during a match (or **Add note**) to write a note about this exact moment, such as "this card came down too early". The computer and the decision timer wait while you write; Ctrl+Enter saves. **Playtest notes** lists them: click one on the test bench to see the board as it was then, and **Back to now** to return.
+
+The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
+
 ### Computer opponents of your own
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
@@ -722,7 +737,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 - **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
 
-Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
+Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later. The highlights, arrows, explanations, suggested moves and notes from [Help while you play](#help-while-you-play) work here too.
 
 ---
 

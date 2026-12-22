@@ -1399,6 +1399,10 @@ pub struct TableLayout {
     /// show in a box in the middle of the table, not only in the side panel.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub center_popups: bool,
+    /// Battle screen in the published game: players may ask the computer
+    /// for a suggested move.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub coach: bool,
 }
 
 /// Enlarge a card when the pointer rests on it.

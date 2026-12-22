@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod match_commands;
 mod protocol;
 mod state;
 
@@ -103,6 +104,9 @@ pub fn run() {
             commands::list_test_replays,
             commands::delete_test_replay,
             commands::open_test_replay,
+            match_commands::coach_match,
+            match_commands::add_match_note,
+            match_commands::edit_match_note,
             commands::start_table_match,
             commands::table_match_view,
             commands::table_match_command,

@@ -145,6 +145,11 @@ pub struct Bench {
     report: Option<super::report::LossReport>,
     /// Work out loss reports (off for background checks).
     reports: bool,
+    /// Playtest notes pinned to steps of this match, in step order.
+    notes: Vec<MatchNote>,
+    /// The replay the notes are kept in, and whether it was made only to
+    /// keep them (then it goes when the last note does).
+    notes_file: Option<(String, bool)>,
 }
 
 /// Most talk lines a view carries (the latest).
@@ -173,7 +178,23 @@ pub struct AiDecision {
     weighed: Vec<(Command, f64)>,
 }
 
+impl AiDecision {
+    /// Who decided, on which version of the match, what, and why.
+    pub(crate) fn into_parts(self) -> (usize, usize, Command, String) {
+        (self.player, self.version, self.command, self.reason)
+    }
+}
+
 impl AiJob {
+    pub(crate) fn for_player(ai: AiPlayer, game: &Game) -> AiJob {
+        AiJob {
+            ai,
+            def: game.def_arc(),
+            state: game.state().clone(),
+            version: game.record().commands.len(),
+        }
+    }
+
     /// Think. Takes from a moment to several seconds depending on the level.
     pub fn run(&self) -> AiDecision {
         let (command, reason, weighed) = match self.ai.choose_in(&self.def, &self.state) {
@@ -233,6 +254,23 @@ pub struct BenchTools {
     pub step: Option<usize>,
 }
 
+/// A playtest note, pinned to a step of a match.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchNote {
+    pub id: u32,
+    /// Commands played when it was written.
+    pub step: usize,
+    /// The turn it was then, to name the note by.
+    pub turn: u32,
+    pub text: String,
+}
+
+/// Longest playtest note, in characters.
+pub const MAX_NOTE: usize = 2_000;
+/// Most notes on one match.
+pub const MAX_NOTES: usize = 500;
+
 /// A saved replay of a test bench match.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -240,6 +278,9 @@ pub struct ReplayFile {
     pub format: u32,
     pub name: String,
     pub saved_at: String,
+    /// Playtest notes, in step order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<MatchNote>,
     pub record: MatchRecord,
 }
 
@@ -253,6 +294,13 @@ pub struct ReplaySummary {
     pub saved_at: String,
     pub commands: usize,
     pub seed: u64,
+    /// How many playtest notes it carries.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub notes: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 const REPLAY_FORMAT: u32 = 1;
@@ -293,6 +341,13 @@ pub struct BenchView {
     /// Developer matches only: why the computer lost, once it has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai_report: Option<super::report::LossReport>,
+    /// Playtest notes on this match, in step order.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub notes: Vec<MatchNote>,
+    /// Developer view only: what the player who must act can do now, to
+    /// highlight it (a player's own view has it in `view.actions`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hints: Option<super::actions::Actions>,
     /// Undo and history (test bench only; the game table leaves it out).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<BenchTools>,
@@ -337,6 +392,8 @@ impl Bench {
             ai_moves: vec![],
             report: None,
             reports: true,
+            notes: vec![],
+            notes_file: None,
         };
         b.marks = vec![b.log_len(); b.game.record().commands.len() + 1];
         b.study();
@@ -445,13 +502,7 @@ impl Bench {
     /// any lock) and send back with [`Bench::ai_apply`]. `None` when no
     /// computer player has to act.
     pub fn ai_job(&self) -> Option<AiJob> {
-        let ai = self.ai_to_act()?.clone();
-        Some(AiJob {
-            ai,
-            def: self.game.def_arc(),
-            state: self.game.state().clone(),
-            version: self.game.record().commands.len(),
-        })
+        Some(AiJob::for_player(self.ai_to_act()?.clone(), &self.game))
     }
 
     fn log_len(&self) -> u32 {
@@ -620,6 +671,9 @@ impl Bench {
         self.forget_after(0);
         self.redo.clear();
         self.past = None;
+        // A new match: the notes stay with the replay of the old one.
+        self.notes.clear();
+        self.notes_file = None;
         Ok(())
     }
 
@@ -656,6 +710,11 @@ impl Bench {
                 .report
                 .clone()
                 .filter(|_| self.game.state().developer_mode),
+            notes: self.notes.clone(),
+            hints: (viewer == Viewer::Developer && self.reports && self.ai_to_act().is_none())
+                .then(|| {
+                    super::actions::available(self.game.def(), self.game.state(), self.to_act())
+                }),
             tools: None,
         })
     }
@@ -716,6 +775,10 @@ impl Bench {
         self.game = game;
         self.marks = marks;
         self.forget_after(len - steps);
+        // Notes on moments that were taken back stay, at the new end.
+        for n in &mut self.notes {
+            n.step = n.step.min(len - steps);
+        }
         self.past = None;
         self.ai_note = None;
         self.ai_weighed.clear();
@@ -775,6 +838,8 @@ impl Bench {
             ai_pause_ms: None,
             ai_talk: vec![],
             ai_report: None,
+            notes: self.notes.clone(),
+            hints: None,
             tools: Some(self.tools(Some(step))),
         })
     }
@@ -784,24 +849,160 @@ impl Bench {
         project.root().join("matches").join("replays")
     }
 
-    /// Save the match so far as a replay. Returns its file name.
-    pub fn save_replay(&self, project: &Project, name: &str) -> CoreResult<String> {
+    /// Save the match so far as a replay. Returns its file name. A replay
+    /// that was only made to keep this match's notes becomes this one.
+    pub fn save_replay(&mut self, project: &Project, name: &str) -> CoreResult<String> {
         let name = name.trim();
         if name.is_empty() {
             return Err(CoreError::Validation("give the replay a name".into()));
         }
+        let reuse = self.notes_file.take_if(|(_, only_notes)| *only_notes);
+        let file = match reuse {
+            Some((f, _)) => f,
+            None => new_replay_file(project),
+        };
+        self.write_replay(project, &file, name, self.game.record().clone())?;
+        if !self.notes.is_empty() {
+            self.notes_file = Some((file.clone(), false));
+        }
+        Ok(file)
+    }
+
+    fn write_replay(
+        &self,
+        project: &Project,
+        file: &str,
+        name: &str,
+        record: MatchRecord,
+    ) -> CoreResult<()> {
         let dir = Self::replays_dir(project);
         std::fs::create_dir_all(&dir)
             .map_err(|e| CoreError::Other(format!("cannot save the replay: {e}")))?;
-        let file = format!("{}.json", crate::fsutil::now_stamp());
         let replay = ReplayFile {
             format: REPLAY_FORMAT,
             name: name.chars().take(80).collect(),
             saved_at: crate::fsutil::now_iso(),
-            record: self.game.record().clone(),
+            notes: self.notes.clone(),
+            record,
         };
-        crate::fsutil::write_json_atomic(&dir.join(&file), &replay)?;
-        Ok(file)
+        crate::fsutil::write_json_atomic(&dir.join(file), &replay)?;
+        Ok(())
+    }
+
+    /// Playtest notes on this match, in step order.
+    pub fn notes(&self) -> &[MatchNote] {
+        &self.notes
+    }
+
+    /// Pin a note to a step of the match (none: now) and save it with the
+    /// match's moves, so it survives the match. `name` names the replay the
+    /// first note makes.
+    pub fn add_note(
+        &mut self,
+        project: &Project,
+        step: Option<usize>,
+        text: &str,
+        name: &str,
+    ) -> CoreResult<()> {
+        let text = note_text(text)?;
+        if self.notes.len() >= MAX_NOTES {
+            return Err(CoreError::Validation(format!(
+                "a match can have at most {MAX_NOTES} notes"
+            )));
+        }
+        let len = self.game.record().commands.len();
+        let step = step.unwrap_or(len).min(len);
+        let turn = if step == len {
+            self.game.state().turn
+        } else {
+            match &self.past {
+                Some(p) if p.record().commands.len() == step => p.state().turn,
+                _ => self.rebuilt(step)?.0.state().turn,
+            }
+        };
+        let before = self.notes.clone();
+        let id = self.notes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
+        let at = self.notes.partition_point(|n| n.step <= step);
+        self.notes.insert(
+            at,
+            MatchNote {
+                id,
+                step,
+                turn,
+                text,
+            },
+        );
+        self.keep_notes(project, name, before)
+    }
+
+    /// Reword a note, or remove it (no text).
+    pub fn edit_note(&mut self, project: &Project, id: u32, text: Option<&str>) -> CoreResult<()> {
+        let at = self
+            .notes
+            .iter()
+            .position(|n| n.id == id)
+            .ok_or_else(|| CoreError::NotFound("that note no longer exists".into()))?;
+        let before = self.notes.clone();
+        match text {
+            Some(t) => self.notes[at].text = note_text(t)?,
+            None => {
+                self.notes.remove(at);
+            }
+        }
+        self.keep_notes(project, "", before)
+    }
+
+    /// Write the notes to their replay; when that fails, nothing changes.
+    fn keep_notes(
+        &mut self,
+        project: &Project,
+        name: &str,
+        before: Vec<MatchNote>,
+    ) -> CoreResult<()> {
+        let r = self.write_notes(project, name);
+        if r.is_err() {
+            self.notes = before;
+        }
+        r
+    }
+
+    fn write_notes(&mut self, project: &Project, name: &str) -> CoreResult<()> {
+        let mut record = self.game.record().clone();
+        if let Some((file, only_notes)) = self.notes_file.clone() {
+            let path = replay_path(project, &file)?;
+            if only_notes && self.notes.is_empty() {
+                let _ = std::fs::remove_file(path);
+                self.notes_file = None;
+                return Ok(());
+            }
+            // Deleted meanwhile, or no longer readable: start a new file.
+            if let Ok(saved) = crate::fsutil::read_json::<ReplayFile>(&path) {
+                let old = &saved.record.commands;
+                let n = old.len().min(record.commands.len());
+                let same = old[..n] == record.commands[..n];
+                if same || only_notes {
+                    // Never shorten a replay: it may hold steps this match
+                    // could not play again.
+                    if same && old.len() > record.commands.len() {
+                        record = saved.record;
+                    } else if same {
+                        record.setup = saved.record.setup;
+                    }
+                    return self.write_replay(project, &file, &saved.name, record);
+                }
+            }
+        }
+        if self.notes.is_empty() {
+            return Ok(());
+        }
+        let file = new_replay_file(project);
+        let name = match name.trim() {
+            "" => "Playtest notes",
+            n => n,
+        };
+        self.write_replay(project, &file, name, record)?;
+        self.notes_file = Some((file, true));
+        Ok(())
     }
 
     /// The project's saved replays, newest first. Unreadable files are left out.
@@ -821,6 +1022,7 @@ impl Bench {
                     saved_at: r.saved_at,
                     commands: r.record.commands.len(),
                     seed: r.record.setup.seed,
+                    notes: r.notes.len(),
                 })
             })
             .collect();
@@ -844,7 +1046,11 @@ impl Bench {
     ) -> CoreResult<(Bench, Option<String>)> {
         let replay: ReplayFile = crate::fsutil::read_json(&replay_path(project, file)?)?;
         let def = game_def(project, registry)?;
-        let mut game = Game::new(def, replay.record.setup.clone()).map_err(|e| {
+        // Watching shows both sides, also of a match played with hidden
+        // hands; every command it accepted is accepted here too.
+        let mut setup = replay.record.setup.clone();
+        setup.developer_mode = true;
+        let mut game = Game::new(def, setup).map_err(|e| {
             CoreError::Other(format!(
                 "the replay cannot start because the game changed since it was saved ({e})"
             ))
@@ -864,6 +1070,8 @@ impl Bench {
         }
         let mut b = Bench::with_game(project, game);
         b.marks = marks;
+        b.notes = replay.notes;
+        b.notes_file = Some((file.to_string(), false));
         b.update_report();
         Ok((b, stopped))
     }
@@ -1041,6 +1249,27 @@ fn command_kind(c: &Command) -> String {
         Ok(serde_json::Value::String(s)) => s,
         _ => "command".into(),
     }
+}
+
+/// A free file name for a new replay (two in one second get different names).
+fn new_replay_file(project: &Project) -> String {
+    let stamp = crate::fsutil::now_stamp();
+    let dir = Bench::replays_dir(project);
+    let mut file = format!("{stamp}.json");
+    let mut n = 2;
+    while dir.join(&file).exists() {
+        file = format!("{stamp}-{n}.json");
+        n += 1;
+    }
+    file
+}
+
+fn note_text(text: &str) -> CoreResult<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(CoreError::Validation("write something in the note".into()));
+    }
+    Ok(text.chars().take(MAX_NOTE).collect())
 }
 
 /// The path of a replay file, refusing anything but a plain `name.json`

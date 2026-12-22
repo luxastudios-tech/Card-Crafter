@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
 
-type Cmd<T> = Result<T, CoreError>;
+pub(crate) type Cmd<T> = Result<T, CoreError>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -464,7 +464,7 @@ fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
 }
 
 /// Run `f` on the bench match of the open project.
-fn with_bench<T>(
+pub(crate) fn with_bench<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -624,7 +624,7 @@ fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn with_table<T>(
+pub(crate) fn with_table<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -1608,7 +1608,9 @@ pub fn generator_import_recipe(
     state.with_project(|p| {
         let meta = std::fs::metadata(&file).map_err(|e| CoreError::io(&file, e))?;
         if meta.len() > 5_000_000 {
-            return Err(CoreError::Validation("this recipe file is too large".into()));
+            return Err(CoreError::Validation(
+                "this recipe file is too large".into(),
+            ));
         }
         let text = std::fs::read_to_string(&file).map_err(|e| CoreError::io(&file, e))?;
         setup::generator::import_recipe(p.db(), &text)
@@ -1809,9 +1811,7 @@ pub fn standalone_info(app: tauri::AppHandle) -> StandaloneInfo {
 #[tauri::command]
 pub fn standalone_zip_name(app: tauri::AppHandle, game_file: PathBuf) -> Cmd<String> {
     let exe = player_exe(&app).ok_or_else(|| {
-        CoreError::Validation(
-            "Homebrew Player is not installed with this copy of Homebrew".into(),
-        )
+        CoreError::Validation("Homebrew Player is not installed with this copy of Homebrew".into())
     })?;
     let g = publish::game::read(&game_file)?;
     Ok(publish::standalone::default_zip_name(
@@ -1831,9 +1831,7 @@ pub async fn export_standalone(
     dest_file: PathBuf,
 ) -> Cmd<publish::standalone::StandaloneResult> {
     let exe = player_exe(&app).ok_or_else(|| {
-        CoreError::Validation(
-            "Homebrew Player is not installed with this copy of Homebrew".into(),
-        )
+        CoreError::Validation("Homebrew Player is not installed with this copy of Homebrew".into())
     })?;
     let effects = state.paths.official_effects.clone();
     tauri::async_runtime::spawn_blocking(move || {

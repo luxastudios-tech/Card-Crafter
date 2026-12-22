@@ -1,0 +1,47 @@
+/* Tools around a match: arrows, highlights, card help, the coach, notes.
+   Used by the test bench, the game table and the published game. */
+
+/* ------------------------------------------------------------ arrows */
+.bench-layout { position: relative; }
+.table-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 45; }
+.table-arrow { --arrow: #e8503a; }
+.table-arrow.block { --arrow: #3f8fe0; }
+.table-arrow.pick { --arrow: #e0a52a; }
+.table-arrow-line { fill: none; stroke: var(--arrow); stroke-width: 5; stroke-linecap: round; }
+.table-arrow-edge { fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 8; stroke-linecap: round; }
+.table-arrow.pick .table-arrow-line { stroke-dasharray: 10 9; }
+.table-arrow-head.target { fill: #e8503a; }
+.table-arrow-head.block { fill: #3f8fe0; }
+.table-arrow-head.pick { fill: #e0a52a; }
+.table-arrow.brief { animation: table-arrow-fade 1.7s ease-out both; }
+@keyframes table-arrow-fade { 0% { opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .table-arrow.brief { animation: none; } }
+
+/* ------------------------------------------------------------ what can be played, the coach's cards */
+.table-card.can-act:not(.selected, .choosable, .picked) { box-shadow: 0 0 0 2px var(--t-accent, var(--accent)), 0 0 12px 3px color-mix(in srgb, var(--t-accent, var(--accent)) 60%, transparent); }
+.bench-card.can-act:not(.selected, .choosable, .picked) { box-shadow: 0 0 0 2px var(--accent), 0 0 10px 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.table-card.coached, .bench-card.coached { outline: 3px solid #e0a52a; outline-offset: 2px; animation: match-coach-pulse 1.3s ease-in-out infinite alternate; }
+@keyframes match-coach-pulse { to { outline-offset: 6px; } }
+@media (prefers-reduced-motion: reduce) { .table-card.coached, .bench-card.coached { animation: none; } }
+button.can-use { box-shadow: 0 0 0 2px var(--accent); }
+
+/* ------------------------------------------------------------ card help */
+.card-help { position: fixed; z-index: 901; pointer-events: none; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 16px); overflow: hidden; padding: 10px 12px; border-radius: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-family: var(--font-body); font-size: 13px; line-height: 1.4; }
+.card-help-item { display: flex; flex-direction: column; gap: 2px; }
+.card-help-item ul { margin: 0; }
+.bench-inspector .card-help-item { font-size: 13px; padding-bottom: 6px; }
+
+/* ------------------------------------------------------------ bar, tip and notes */
+.match-help { position: relative; }
+.match-help > summary { cursor: pointer; padding: 4px 6px; border-radius: var(--radius-small); user-select: none; }
+.match-help-menu { position: absolute; z-index: 62; top: calc(100% + 4px); right: 0; min-width: 260px; max-width: 80vw; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--panel); color: var(--text); border: 1px solid var(--border-strong); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-family: var(--font-body); font-size: 13px; }
+.match-tip { position: relative; z-index: 61; flex-direction: row; flex-wrap: wrap; padding: 10px 14px; align-items: center; gap: 8px; border-left: 4px solid #e0a52a; }
+.match-note-form { position: fixed; z-index: 70; left: 50%; bottom: 20px; transform: translateX(-50%); width: min(520px, 92vw); border: 2px solid var(--accent); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45); }
+.match-note-form textarea { width: 100%; resize: vertical; }
+.match-notes { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow: auto; }
+.match-notes p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.match-notes li.current { border-left: 3px solid var(--accent); padding-left: 8px; }
+.match-notes .link + .link { margin-left: 10px; }
+
+/* A table taller than the window keeps its background to the end. */
+.game-table:not(.tdesigner-canvas) { flex-shrink: 0; }

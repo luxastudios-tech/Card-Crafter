@@ -1,0 +1,104 @@
+//! Tauri commands for matches and testing that work on either running match:
+//! the test bench's or the game table's.
+
+use crate::commands::{with_bench, with_table, Cmd};
+use crate::state::AppState;
+use cardforge_core::engine::bench::{Bench, BenchView};
+use cardforge_core::engine::coach::CoachTip;
+use cardforge_core::engine::Viewer;
+use cardforge_core::project::Project;
+use cardforge_core::{CoreError, CoreResult};
+use serde::Deserialize;
+use tauri::State;
+
+/// Which running match a command is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MatchPlace {
+    Bench,
+    Table,
+}
+
+fn with_match<T>(
+    state: &AppState,
+    place: MatchPlace,
+    f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
+) -> CoreResult<T> {
+    match place {
+        MatchPlace::Bench => with_bench(state, f),
+        MatchPlace::Table => with_table(state, f),
+    }
+}
+
+/// The match as the screen shows it: the bench also gets its tools.
+fn shown(b: &Bench, place: MatchPlace, viewer: Viewer) -> CoreResult<BenchView> {
+    match place {
+        MatchPlace::Bench => b.tools_view(viewer, None),
+        MatchPlace::Table => b.view(viewer, None),
+    }
+}
+
+/// Ask the computer what it would do in a player's place. Thinking runs off
+/// the main thread; the match does not change.
+#[tauri::command]
+pub async fn coach_match(
+    state: State<'_, AppState>,
+    place: MatchPlace,
+    player: usize,
+) -> Cmd<Option<CoachTip>> {
+    let Some(job) = with_match(&state, place, |b, _| Ok(b.coach_job(player)))? else {
+        return Ok(None);
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the coach stopped: {e}")))?;
+    with_match(&state, place, |b, _| b.coach_tip(decision).map(Some))
+}
+
+/// The match after its notes changed: the step the bench is looking back at
+/// (`at`), else as it is now.
+fn after_notes(
+    b: &mut Bench,
+    place: MatchPlace,
+    at: Option<usize>,
+    viewer: Viewer,
+) -> CoreResult<BenchView> {
+    match (place, at) {
+        (MatchPlace::Bench, Some(step)) => b.view_at(step, viewer),
+        _ => shown(b, place, viewer),
+    }
+}
+
+/// Pin a playtest note to a step of the match (none: now). `name` names the
+/// replay the first note is kept in.
+#[tauri::command]
+pub fn add_match_note(
+    state: State<'_, AppState>,
+    place: MatchPlace,
+    step: Option<usize>,
+    text: String,
+    name: String,
+    at: Option<usize>,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    with_match(&state, place, |b, p| {
+        b.add_note(p, step, &text, &name)?;
+        after_notes(b, place, at, viewer)
+    })
+}
+
+/// Reword a playtest note, or remove it (no text).
+#[tauri::command]
+pub fn edit_match_note(
+    state: State<'_, AppState>,
+    place: MatchPlace,
+    id: u32,
+    text: Option<String>,
+    at: Option<usize>,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    with_match(&state, place, |b, p| {
+        b.edit_note(p, id, text.as_deref())?;
+        after_notes(b, place, at, viewer)
+    })
+}

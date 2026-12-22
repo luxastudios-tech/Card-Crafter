@@ -58,6 +58,8 @@ import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
+import { TableArrows } from "../table/Arrows";
+import { useMatchTools } from "../table/MatchTools";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 
 type Mode = "hotseat" | "test";
@@ -256,8 +258,29 @@ export function PlayTable({
     })();
   }, [seat, seeAll]);
 
+  const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, table?.view.version));
+  // Hotseat: the device must change hands before anything private is shown.
+  // Against the computer the person keeps the device: no hand-over.
+  const handOver = !!table && !developer && !isOver && humanSeat(table) === null && (table.toAct !== seat || !revealed);
+  const tools = useMatchTools({
+    place: "table",
+    table,
+    viewer,
+    busy,
+    player: developer && table ? table.toAct : seat,
+    coach: !player || !!snap?.rules.table?.coach,
+    notes: !player,
+    covered: handOver,
+    noteName: () => {
+      const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
+      return `${names.length === 2 ? `${names[0]} vs ${names[1]}` : "Match"}, playtest notes`;
+    },
+    onView: setTable,
+    act,
+  });
+
   // The computer moves on its own whenever it has to act.
-  useComputerTurns(table, busy, false, () => void run(() => conn.aiStep(viewer)));
+  useComputerTurns(table, busy, tools.paused, () => void run(() => conn.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -461,11 +484,6 @@ export function PlayTable({
 
   const view = table.view;
   const finished = view.status.type === "finished" ? view.status : null;
-  // Hotseat: the device must change hands before anything private is shown.
-  // Against the computer the person keeps the device: no hand-over.
-  const vsComputer = humanSeat(table) !== null;
-  const handOver = !developer && !finished && !vsComputer && (table.toAct !== seat || !revealed);
-  const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, view.version));
   // Foils a player chose for their deck's cards (Homebrew Player decks).
   const foilKinds = snap.rules.packs?.foils ?? [];
   const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
@@ -485,6 +503,10 @@ export function PlayTable({
     layout,
     hoverZoom: effectiveHoverZoom(layout, hoverZoomOn),
     act,
+    help: tools.help,
+    playable: tools.playable,
+    usable: tools.usable,
+    coached: tools.coached,
     dragging,
     setDragging,
     askPlay: setPlayAsk,
@@ -613,6 +635,7 @@ export function PlayTable({
           />
           Enlarge on hover
         </label>
+        {tools.bar}
       </div>
       {developer && (
         <div className="table-bar table-dev" role="group" aria-label="Developer testing">
@@ -651,6 +674,7 @@ export function PlayTable({
       {table.error && !handOver && <Notice kind="error">{table.error}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
 
+      {tools.panel}
       {handOver ? (
         <WaitingScreen
           mode="handover"
@@ -667,8 +691,9 @@ export function PlayTable({
           <FoilContext.Provider value={foilLookup}>
             <TableSurface ctx={ctx} />
           </FoilContext.Provider>
+          {tools.help.arrows && <TableArrows root={tableRef} view={view} picked={choice ? picked : null} />}
           {centerChoice && choice && (
-            <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
+            <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy || tools.paused} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
               {choicePanel}
             </DecisionOverlay>
           )}
@@ -692,6 +717,7 @@ export function PlayTable({
             {!popup && prompts}
             {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it. Drag a card from your hand onto a zone to play it.</p>}
             <ComputerStudy table={table} />
+            {tools.list}
             <MatchLog view={view} talk={table.aiTalk} />
           </aside>
         </div>

@@ -37,7 +37,11 @@ import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
-import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
+import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { CardHelpBody, hasCardHelp, useCardHover } from "../table/CardHelp";
+import { TableArrows } from "../table/Arrows";
+import { useMatchTools } from "../table/MatchTools";
+import type { TableHelp } from "../table/matchTools";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
@@ -254,6 +258,14 @@ export interface Ctx {
   onSelect: (c: MatchCardView) => void;
   /** Enlarge on hover as it is in effect (see `effectiveHoverZoom`); missing: off. */
   hoverZoom?: HoverZoom;
+  /** Help the viewer turned on (see `table/MatchTools`); missing: none. */
+  help?: TableHelp;
+  /** Cards that can be played or used now, to highlight. */
+  playable?: Set<number>;
+  /** Abilities that can be used now, as `card:ability`. */
+  usable?: Set<string>;
+  /** Cards the coach's suggestion is about. */
+  coached?: Set<number>;
 }
 
 /** A card's name, or how a face-down card the viewer may not see is called. */
@@ -268,9 +280,10 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
   const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
-  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
+  const canAct = !!ctx.playable?.has(c.instance);
+  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", canAct ? "can-act" : "", ctx.coached?.has(c.instance) ? "coached" : "", c.tapped ? "tapped" : ""].join(" ");
   const name = cardName(c);
-  const zoom = useHoverZoom(ctx.hoverZoom, !!face && (!!ctx.hoverZoom?.allZones || role === "hand"));
+  const zoom = useCardHover({ c, card: face, other: sides?.other, snap: ctx.snap, zoom: ctx.hoverZoom, enlarge: !!ctx.hoverZoom?.allZones || role === "hand", explain: !!ctx.help?.explain, name });
   return (
     <li>
       <button
@@ -278,6 +291,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         className={cls}
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
+        aria-description={canAct ? "Can be played or used now" : undefined}
         aria-pressed={ctx.selected === c.instance}
         onClick={() => ctx.onSelect(c)}
         onMouseEnter={(e) => zoom.enter(e.currentTarget)}
@@ -309,7 +323,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
           {c.token && <span className="badge">token</span>}
         </span>
       </button>
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
+      {zoom.drawn}
     </li>
   );
 }
@@ -373,6 +387,7 @@ function hasMaterials(c: Condition | undefined): boolean {
 
 export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
+  const unexplained = c.changed.filter((k) => !c.explain?.some((e) => e.field === k));
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
   const printed = matchSides(c.cardId, ctx.cards, snap).face;
   const ty = snap.cardTypes.find((t) => t.id === c.cardTypeId);
@@ -463,10 +478,16 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           ))}
         </p>
       )}
-      {c.changed.length > 0 && (
+      {hasCardHelp(c) && (
+        <details open className="card-help-list">
+          <summary className="small">What its keywords and numbers mean</summary>
+          <CardHelpBody c={c} snap={snap} />
+        </details>
+      )}
+      {unexplained.length > 0 && (
         <p className="small">
           Changed this match:{" "}
-          {c.changed.map((k) => (
+          {unexplained.map((k) => (
             <span key={k} className="mono">
               {(ty?.data.fields.find((f) => f.id === k)?.label ?? k) + " " + JSON.stringify(c.values[k] ?? null) + "  "}
             </span>
@@ -603,6 +624,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               <button
                 key={a.id}
                 type="button"
+                className={ctx.usable?.has(`${c.instance}:${a.id}`) ? "can-use" : undefined}
                 disabled={a.oncePerTurn && a.usedThisTurn}
                 title={a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
                 onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment, ...(abilityX(a) !== null ? { x: abilityX(a) } : {}) }, c.controller)}
@@ -915,7 +937,8 @@ function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySumm
           <li key={r.file} className="row wrap">
             <strong className="grow">{r.name}</strong>
             <span className="muted small">
-              {r.commands} {r.commands === 1 ? "step" : "steps"} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
+              {r.commands} {r.commands === 1 ? "step" : "steps"}
+              {r.notes ? ` · ${r.notes} ${r.notes === 1 ? "note" : "notes"}` : ""} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
             </span>
             <button type="button" disabled={busy} onClick={() => onOpen(r)} aria-label={`Watch ${r.name}`}>
               Watch
@@ -1041,7 +1064,34 @@ export function TestBench() {
     };
   }, [seat, developerView]);
 
-  useComputerTurns(bench, busy, aiPaused, () => void run(() => benchConnection.aiStep(viewer)));
+  const lookingBack = bench?.tools?.step !== undefined;
+  const act = (cmd: MatchCommand, player?: number) => {
+    if (lookingBack) {
+      setError("You are looking back at an earlier step. Go back to now, or continue from here, to act.");
+      return;
+    }
+    void run(() => benchConnection.send(player ?? seat, cmd, viewer));
+  };
+  const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
+  const matchName = () => {
+    const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
+    return names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
+  };
+  const tools = useMatchTools({
+    place: "bench",
+    table: bench,
+    viewer,
+    busy,
+    player: bench?.toAct ?? seat,
+    coach: true,
+    notes: true,
+    noteName: () => `${matchName()}, playtest notes`,
+    onView: setBench,
+    act,
+    onJump: (step) => void lookAt(step),
+  });
+
+  useComputerTurns(bench, busy, aiPaused || tools.paused, () => void run(() => benchConnection.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const benchRef = useRef<HTMLDivElement>(null);
@@ -1113,14 +1163,6 @@ export function TestBench() {
       setWarnings(report.warnings);
       return benchConnection.restart(viewer);
     });
-  const lookingBack = bench?.tools?.step !== undefined;
-  const act = (cmd: MatchCommand, player?: number) => {
-    if (lookingBack) {
-      setError("You are looking back at an earlier step. Go back to now, or continue from here, to act.");
-      return;
-    }
-    void run(() => benchConnection.send(player ?? seat, cmd, viewer));
-  };
   const endMatch = () =>
     run(async () => {
       await benchConnection.end();
@@ -1130,7 +1172,6 @@ export function TestBench() {
   const history = bench?.tools?.history ?? [];
   const undo = (steps = 1) => run(() => api.testMatchUndo(steps, viewer));
   const redo = () => run(() => api.testMatchRedo(viewer));
-  const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
   const openReplay = (r: ReplaySummary) => run(() => api.openTestReplay(r.file, viewer));
   const deleteReplay = async (r: ReplaySummary) => {
     setDeleting(null);
@@ -1141,11 +1182,7 @@ export function TestBench() {
       setError(errorMessage(e));
     }
   };
-  const defaultReplayName = () => {
-    const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
-    const vs = names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
-    return `${vs}, turn ${bench?.view.turn ?? 0}`;
-  };
+  const defaultReplayName = () => `${matchName()}, turn ${bench?.view.turn ?? 0}`;
   keys.current =
     bench && !busy
       ? {
@@ -1300,6 +1337,10 @@ export function TestBench() {
     selected,
     hoverZoom: effectiveHoverZoom(snap.rules.table, hoverZoomOn),
     choosing: view.choice ? picked : null,
+    help: tools.help,
+    playable: tools.playable,
+    usable: tools.usable,
+    coached: tools.coached,
     onSelect: (c) => {
       if (view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance)) {
         const next = new Set(picked);
@@ -1402,6 +1443,7 @@ export function TestBench() {
           />
           Enlarge on hover
         </label>
+        {tools.bar}
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
@@ -1413,6 +1455,7 @@ export function TestBench() {
         </div>
       </div>
       {warningBox}
+      {tools.panel}
       <ComputerStatus table={bench} busy={busy} name={playerName} failed={!!error} onRetry={() => void run(() => benchConnection.aiStep(viewer))} />
       {replayName !== null && (
         <form
@@ -1466,7 +1509,7 @@ export function TestBench() {
         <DecisionOverlay
           title="Choice"
           seconds={setup.timer && view.choice.options.length > 0 ? decisionSeconds(snap) : 0}
-          paused={busy || lookingBack}
+          paused={busy || lookingBack || tools.paused}
           decisionKey={`${view.version}:${view.choice.prompt}`}
           onTimeout={() => act({ type: "timeOut" }, view.choice!.player)}
         >
@@ -1488,6 +1531,7 @@ export function TestBench() {
       )}
 
       <div className="bench-layout" ref={benchRef}>
+        {tools.help.arrows && <TableArrows root={benchRef} view={view} picked={view.choice ? picked : null} />}
         <div className="stack">
           {[...view.players].reverse().map((p) => (
             <PlayerPanel key={p.index} p={p} view={view} act={act}>
@@ -1531,6 +1575,7 @@ export function TestBench() {
             )}
           </section>
           {bench.tools && <HistoryPanel tools={bench.tools} view={view} busy={busy} lookAt={(n) => void lookAt(n)} />}
+          {tools.list}
           <MatchLog view={view} talk={bench.aiTalk} />
         </div>
       </div>

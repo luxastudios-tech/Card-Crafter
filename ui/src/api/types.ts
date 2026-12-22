@@ -1230,6 +1230,8 @@ export interface TableLayout {
   amounts?: Record<string, AmountLook>;
   /** Battle screen: choices, "may respond" prompts and the match result in a box in the middle of the table. */
   centerPopups?: boolean;
+  /** In the published game, players may ask the computer for a suggested move. */
+  coach?: boolean;
 }
 
 export interface StateCheck {
@@ -1658,6 +1660,25 @@ export interface ActivatedView {
   /** "Pay X": the player picks X when using it. */
   xCost?: XCost;
 }
+/** How one changed value on a card was reached (`engine::explain`). */
+export interface ValueExplain {
+  /** Field key, or `$cost` for the card's whole cost. */
+  field: string;
+  label: string;
+  printed: unknown;
+  now: unknown;
+  parts: ExplainPart[];
+}
+export interface ExplainPart {
+  kind: "damage" | "change" | "set" | "add" | "x";
+  amount?: number;
+  value?: unknown;
+  /** Names of the cards that did it, when the viewer may know them. */
+  from?: string[];
+  /** The card itself did it. */
+  own?: boolean;
+  lasts?: "phase" | "turn" | "turns" | "whileThere";
+}
 export interface MatchCardView {
   instance: number;
   cardId: string;
@@ -1667,6 +1688,8 @@ export interface MatchCardView {
   controller: number;
   values: Record<string, unknown>;
   changed: string[];
+  /** How each changed number was reached; missing when nothing changed. */
+  explain?: ValueExplain[];
   keywords: MatchKeywordView[];
   counters: Record<string, number>;
   attachedTo: number | null;
@@ -1706,6 +1729,8 @@ export interface MatchChoiceView {
   min: number;
   max: number;
   options: OptionView[];
+  /** The card whose ability asks, when the viewer may see it. */
+  source?: number;
 }
 export interface MatchStackView {
   id: number;
@@ -1714,7 +1739,8 @@ export interface MatchStackView {
   cardId: string | null;
   ability: string;
   text: string;
-  targets: { key: string; values: OptionView[] }[];
+  /** `block`: the cards blocking this attack, not what it is aimed at. */
+  targets: { key: string; values: OptionView[]; block?: boolean }[];
   respondsTo: number | null;
   answered: boolean;
 }
@@ -1789,8 +1815,20 @@ export interface BenchView {
   aiTalk?: TalkLine[];
   /** Developer test matches only: why the computer lost, once it has. */
   aiReport?: LossReport;
+  /** Playtest notes on this match, in step order. */
+  notes?: MatchNote[];
+  /** Developer view only: what the player who must act can do now. */
+  hints?: MatchActions;
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
+}
+/** A playtest note, pinned to a step of a match. */
+export interface MatchNote {
+  id: number;
+  /** Commands played when it was written. */
+  step: number;
+  turn: number;
+  text: string;
 }
 /** Why a computer player lost a developer test match. */
 export interface LossReport {
@@ -1852,6 +1890,8 @@ export interface ReplaySummary {
   savedAt: string;
   commands: number;
   seed: number;
+  /** How many playtest notes it carries. */
+  notes?: number;
 }
 export interface BenchSetup {
   decks: string[][];
