@@ -6,14 +6,15 @@ use cardforge_core::engine::bench::{Bench, BenchSetup};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::packs;
-use cardforge_core::player::Library;
+use cardforge_core::player::{Library, PackPayment};
 use cardforge_core::project::Project;
 use cardforge_core::publish::game::DeckMode;
 use cardforge_core::publish::key::PublisherKey;
 use cardforge_core::publish::{self, PublishRequest};
 use cardforge_core::scripting::{Limits as LuaLimits, Sandbox};
 use cardforge_core::setup::model::{
-    CardPack, CollectionMode, FoilArea, FoilKind, GameRules, PackEarning,
+    CardPack, CollectionMode, Currency, FoilArea, FoilKind, GameRules, PackEarning, ShopDeck,
+    ShopRules,
 };
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
@@ -410,6 +411,7 @@ fn publish_earning() -> Published {
         per_win: 2,
         per_loss: 1,
         min_turns: 3,
+        ..Default::default()
     };
     setup::save_rules(&p, &rules).unwrap();
     let key = PublisherKey::generate("Test Studio").unwrap();
@@ -535,8 +537,8 @@ fn earning_settings_are_validated_and_free_games_ignore_rewards() {
     let mut rules = setup::get_rules(p.db()).unwrap();
     rules.packs.enabled = true;
     rules.packs.earning.enabled = true;
-    rules.packs.earning.per_win = 101;
-    assert!(message(setup::save_rules(&p, &rules).unwrap_err()).contains("0 to 100"));
+    rules.packs.earning.per_win = 10_001;
+    assert!(message(setup::save_rules(&p, &rules).unwrap_err()).contains("0 to 10000"));
     rules.packs.earning = PackEarning::default();
     setup::save_rules(&p, &rules).unwrap();
     let json = serde_json::to_string(&setup::get_rules(p.db()).unwrap()).unwrap();
@@ -772,4 +774,191 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
     assert!(lib
         .set_deck_foils(&g.id, &project, "not-a-deck", &pick)
         .is_err());
+}
+
+/// Play a match on the table that lasts until turn 3, and end it with
+/// Player 1 winning or losing.
+fn finish_match(project: &Project, seed: u64, win: bool) -> Bench {
+    let mut b = table(project, seed);
+    for _ in 0..3 {
+        let p = b.game().state().active_player;
+        b.apply(p, Command::EndTurn, Viewer::Player(p)).unwrap();
+    }
+    let p = b.game().state().active_player;
+    b.apply(if win { 1 } else { 0 }, Command::Concede, Viewer::Player(p))
+        .unwrap();
+    b
+}
+
+#[test]
+fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
+    let (dir, mut p) = demo_project();
+    enable_packs(&p, CollectionMode::Copies);
+    let all_decks = decks::list(p.db()).unwrap();
+    assert!(all_decks.len() >= 2);
+    let sold = all_decks[1].clone();
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.packs.earning = PackEarning {
+        enabled: true,
+        starting_packs: 2,
+        per_win: 2,
+        min_turns: 3,
+        name: "Tokens".into(),
+        ..Default::default()
+    };
+    rules.packs.packs[0].point_cost = Some(2);
+    rules.packs.packs[0].price = Some(40);
+    rules.packs.shop = ShopRules {
+        enabled: true,
+        currency: Currency {
+            name: "Gold".into(),
+            icon: "G".into(),
+            starting: 50,
+            per_win: 30,
+            per_loss: 5,
+            per_match: 5,
+            min_turns: 3,
+        },
+        decks: vec![ShopDeck {
+            deck_id: sold.id.clone(),
+            price: 50,
+        }],
+    };
+    setup::save_rules(&p, &rules).unwrap();
+    // A pack can't cost 0 points, and the shop's deck must be published.
+    let mut bad = rules.clone();
+    bad.packs.packs[0].point_cost = Some(0);
+    assert!(setup::save_rules(&p, &bad).is_err());
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let mut req: PublishRequest = publish::defaults(&p).unwrap().request;
+    req.version = "1.0.0".into();
+    req.deck_mode = DeckMode::Builder;
+    let reg = registry(&p);
+    for d in [&all_decks[0].id, &sold.id] {
+        if !req.decks.contains(d) {
+            req.decks.push(d.clone());
+        }
+    }
+    let mut without = req.clone();
+    without.decks.retain(|d| d != &sold.id);
+    let err = publish::publish(&mut p, &reg, &sandbox(), &key, &without, None).unwrap_err();
+    assert!(message(err).contains("not one of the premade decks"));
+    let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
+        .unwrap()
+        .path;
+    let _keep = dir;
+
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&file, &sandbox()).unwrap();
+    let project = lib.open(&g.id).unwrap();
+
+    // A new player: starting points and money; the sold deck is hidden.
+    let st = lib.pack_status(&g.id, &project).unwrap();
+    assert_eq!((st.packs_to_open, st.currency), (Some(2), Some(50)));
+    assert!(st.bought_decks.is_empty());
+    assert_eq!(st.shop_decks.len(), 1);
+    assert_eq!(
+        (
+            st.shop_decks[0].name.as_str(),
+            st.shop_decks[0].price,
+            st.shop_decks[0].bought
+        ),
+        (sold.name.as_str(), 50, false)
+    );
+    let names = |lib: &Library| -> Vec<String> {
+        lib.decks(&g.id, &project)
+            .unwrap()
+            .into_iter()
+            .filter(|d| d.premade)
+            .map(|d| d.deck.name)
+            .collect()
+    };
+    assert!(!names(&lib).contains(&sold.name));
+    let installed_sold = decks::list(project.db())
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == sold.name)
+        .unwrap()
+        .id;
+    let shop = setup::get_rules(project.db()).unwrap().packs.shop;
+    assert_eq!(
+        shop.decks[0].deck_id, installed_sold,
+        "the shop names the installed deck"
+    );
+
+    // The pack costs 2 points, or 40 Gold.
+    let o = lib.open_packs(&g.id, &project, PACK, 1).unwrap();
+    assert_eq!(o.status.packs_to_open, Some(0));
+    assert!(
+        message(lib.open_packs(&g.id, &project, PACK, 1).unwrap_err()).contains("costs 2 Tokens")
+    );
+    let o = lib
+        .open_packs_paying(&g.id, &project, PACK, 1, PackPayment::Currency)
+        .unwrap();
+    assert_eq!(o.status.currency, Some(10));
+    assert!(message(
+        lib.open_packs_paying(&g.id, &project, PACK, 1, PackPayment::Currency)
+            .unwrap_err()
+    )
+    .contains("costs 40 Gold"));
+
+    // Matches earn both: a win 2 points and 30 + 5 Gold, a loss 5 + 5 Gold.
+    let b = finish_match(&project, 21, true);
+    let r = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!((r.packs, r.currency, r.currency_total), (2, 35, Some(45)));
+    let again = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.currency_total, Some(45), "a match pays out once");
+    assert!(
+        message(lib.buy_deck(&g.id, &project, &installed_sold).unwrap_err())
+            .contains("costs 50 Gold")
+    );
+    let b = finish_match(&project, 22, false);
+    let r = lib
+        .reward_match(&g.id, &project, b.game())
+        .unwrap()
+        .unwrap();
+    assert_eq!((r.packs, r.currency, r.currency_total), (0, 10, Some(55)));
+
+    // Buying the deck: it shows among the player's decks, with its cards.
+    let other = decks::list(project.db())
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name != sold.name)
+        .unwrap()
+        .id;
+    assert!(message(lib.buy_deck(&g.id, &project, &other).unwrap_err()).contains("not for sale"));
+    let before = lib.pulled(&g.id, &project).unwrap();
+    let bought = lib.buy_deck(&g.id, &project, &installed_sold).unwrap();
+    assert_eq!(bought.status.currency, Some(5));
+    assert_eq!(bought.status.bought_decks, vec![installed_sold.clone()]);
+    assert!(bought.status.shop_decks[0].bought);
+    assert!(names(&lib).contains(&sold.name));
+    let after = lib.pulled(&g.id, &project).unwrap();
+    let deck = decks::get(project.db(), &installed_sold).unwrap();
+    for e in &deck.cards {
+        assert_eq!(
+            after.get(&e.card_id).copied().unwrap_or(0),
+            before.get(&e.card_id).copied().unwrap_or(0) + e.count
+        );
+    }
+    assert_eq!(
+        bought.cards.len(),
+        deck.cards.len()
+            + usize::from(
+                deck.leader_id
+                    .as_ref()
+                    .is_some_and(|l| !deck.cards.iter().any(|e| &e.card_id == l))
+            )
+    );
+    assert!(
+        message(lib.buy_deck(&g.id, &project, &installed_sold).unwrap_err())
+            .contains("already have")
+    );
 }

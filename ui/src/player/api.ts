@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, LimitedMode, LimitedView, PackOpening, PackStatus, PlayerProfile } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -68,12 +68,18 @@ export interface PlayerDeckImport {
   otherSource?: string;
 }
 
-/** What a finished match earned (games that earn packs). */
+/** What a finished match earned (games that earn pack points or have a shop). */
 export interface MatchReward {
+  /** Pack points earned. */
   packs: number;
   won: boolean;
+  /** Pack points the player has now. */
   packsToOpen: number;
   note?: string;
+  /** The shop's currency earned. */
+  currency?: number;
+  /** Money the player has now; missing without a shop. */
+  currencyTotal?: number | null;
 }
 
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
@@ -101,7 +107,8 @@ export const playerApi = {
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
-  openPack: (packId: string, count = 1) => call<PackOpening>("open_pack", { packId, count }),
+  openPack: (packId: string, count = 1, pay: PackPayment = "points") => call<PackOpening>("open_pack", { packId, count, pay }),
+  buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),
   saveProfile: (profile: PlayerProfile) => call<PlayerProfile>("save_profile", { profile }),

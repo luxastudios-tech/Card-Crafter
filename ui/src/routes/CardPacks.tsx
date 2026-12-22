@@ -5,13 +5,14 @@ import { playEvent } from "../audio/player";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
-import type { Asset, Card, CardPack, CollectionMode, PackEarning, PackRules, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardPack, CollectionMode, Deck, PackRules, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
 import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
 import { FoilSettings, PackFoils } from "../packs/FoilSettings";
+import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings, tidyEarning, tidyShop } from "../packs/ShopSettings";
 import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateOpen } from "../packs/model";
 import { CardFace } from "../render/CardFace";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
@@ -29,17 +30,16 @@ function tidy(p: PackRules): PackRules {
   if (p.collection && p.collection !== "unlock") out.collection = p.collection;
   if (p.lockedCards?.length) out.lockedCards = p.lockedCards;
   if (p.packs?.length) out.packs = p.packs;
-  const e = p.earning;
-  if (e && (e.enabled || e.startingPacks || e.perWin || e.perLoss || e.minTurns)) out.earning = e;
+  const e = tidyEarning(p.earning);
+  if (e) out.earning = e;
   const limited = tidyLimited(p.limited);
   if (limited) out.limited = limited;
   if (p.foils?.length) out.foils = p.foils;
+  const shop = tidyShop(p.shop);
+  if (shop) out.shop = shop;
   return out;
 }
 
-const NO_EARNING: PackEarning = { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 };
-/** Suggested numbers when earning is first turned on. */
-const FIRST_EARNING: PackEarning = { enabled: true, startingPacks: 3, perWin: 1, perLoss: 0, minTurns: 3 };
 
 const same = (a: PackRules, b: PackRules) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
 
@@ -102,6 +102,7 @@ export function CardPacks() {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [decks, setDecks] = useState<Deck[]>([]);
   const [draft, setDraft] = useState<PackRules>({ enabled: false });
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -114,10 +115,11 @@ export function CardPacks() {
   useAssetsRefresh(setAssets);
 
   const load = useCallback(async (keepDraft = false) => {
-    const [s, c, a] = await Promise.all([api.getSetup(), api.listCards({}), api.listAssets()]);
+    const [s, c, a, d] = await Promise.all([api.getSetup(), api.listCards({}), api.listAssets(), Promise.resolve().then(() => api.listDecks()).catch(() => [] as Deck[])]);
     setSnap(s);
     setCards(c);
     setAssets(a);
+    setDecks(d);
     if (!keepDraft) setDraft(packRules(s));
     return s;
   }, []);
@@ -232,12 +234,12 @@ export function CardPacks() {
             <option value="copies">{MODE_TEXT.copies}</option>
           </select>
         </label>
-        <EarningSettings
-          value={draft.earning ?? NO_EARNING}
-          disabled={readOnly}
-          onChange={(earning) => setDraft({ ...draft, earning })}
-        />
+        <PointsSettings value={draft.earning ?? NO_EARNING} disabled={readOnly} onChange={(earning) => setDraft({ ...draft, earning })} />
       </section>
+
+      <Section title="Shop">
+        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
+      </Section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>
         <Section
@@ -370,6 +372,10 @@ export function CardPacks() {
                   )}
                 </div>
               </div>
+            </Section>
+
+            <Section title="Cost">
+              <PackPrice pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
             </Section>
 
             <Section title="Foils in this pack">
@@ -629,38 +635,3 @@ export function CardPacks() {
 }
 
 /** How players get packs: open freely, or earn them by playing matches. */
-function EarningSettings({ value, onChange, disabled }: { value: PackEarning; onChange: (e: PackEarning) => void; disabled?: boolean }) {
-  const num = (key: keyof Omit<PackEarning, "enabled">, label: string, max: number) => (
-    <NumberInput label={label} value={value[key]} min={0} max={max} disabled={disabled} onChange={(v) => onChange({ ...value, [key]: Math.max(0, Math.min(max, v ?? 0)) })} />
-  );
-  const fresh = !value.enabled && !value.startingPacks && !value.perWin && !value.perLoss && !value.minTurns;
-  return (
-    <div className="stack tight" role="group" aria-label="Getting packs">
-      <label>
-        How players get packs
-        <select
-          aria-label="How players get packs"
-          value={value.enabled ? "earned" : "free"}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value === "earned" ? (fresh ? FIRST_EARNING : { ...value, enabled: true }) : { ...value, enabled: false })}
-        >
-          <option value="free">They open packs whenever they like</option>
-          <option value="earned">They earn packs by playing matches</option>
-        </select>
-      </label>
-      {value.enabled && (
-        <>
-          <div className="row wrap">
-            {num("startingPacks", "Packs a new player gets", 100)}
-            {num("perWin", "Packs per win", 100)}
-            {num("perLoss", "Packs per loss", 100)}
-            {num("minTurns", "Matches earn from turn", 1000)}
-          </div>
-          <p className="small muted">
-            Earned packs can be spent on any pack. Player 1&apos;s result counts: in a hotseat match that is whoever sits as Player 1. A match pays out once, also after a restart, and a match that ends before the turn above earns nothing, so conceding at once earns nothing. Turns count every player&apos;s turns.
-          </p>
-        </>
-      )}
-    </div>
-  );
-}

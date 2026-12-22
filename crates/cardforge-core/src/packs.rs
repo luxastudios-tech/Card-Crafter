@@ -287,6 +287,33 @@ pub struct PackStatus {
     pub packs_to_open: Option<u64>,
     /// The game's earning settings (default when packs are opened freely).
     pub earning: crate::setup::model::PackEarning,
+    /// The player's money in the shop's currency; `None` without a shop
+    /// (and in the pack test).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency: Option<u64>,
+    /// Shop decks the player bought, by deck id in the installed game.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bought_decks: Vec<String>,
+    /// The decks the shop sells, in its order (games with a shop).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shop_decks: Vec<ShopDeckView>,
+}
+
+/// A deck for sale, as the shop shows it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShopDeckView {
+    pub deck_id: String,
+    pub name: String,
+    pub description: String,
+    pub price: u32,
+    /// Cards in the deck, counting copies.
+    pub card_count: u32,
+    /// The card shown on the deck box: its leader, else its first card.
+    pub cover_card_id: Option<String>,
+    /// Each card of the deck once.
+    pub card_ids: Vec<String>,
+    pub bought: bool,
 }
 
 /// One card out of an opened pack.
@@ -390,6 +417,9 @@ pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
         cards: ownership(state, &collection.cards, &collection.foils),
         packs_to_open: None,
         earning: state.rules.packs.earning.clone(),
+        currency: None,
+        bought_decks: vec![],
+        shop_decks: vec![],
     }
 }
 

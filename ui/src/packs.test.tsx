@@ -13,6 +13,7 @@ const mockApi = vi.hoisted(() => ({
   getSetup: vi.fn(),
   listCards: vi.fn(),
   listAssets: vi.fn(),
+  listDecks: vi.fn(),
   saveRules: vi.fn(),
   getCard: vi.fn(),
   saveCard: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("./api/client", async (orig) => {
 import { App } from "./App";
 
 const cards = demoCards();
+const starter = { id: "0b5e8a52-1111-4c2e-9a00-000000000001", name: "Starter deck", description: "", isDemo: false, cards: [], createdAt: "", updatedAt: "" };
 let stored: SetupSnapshot;
 
 beforeEach(() => {
@@ -39,6 +41,7 @@ beforeEach(() => {
   mockApi.getSetup.mockImplementation(async () => structuredClone(stored));
   mockApi.listCards.mockResolvedValue(cards);
   mockApi.listAssets.mockResolvedValue([]);
+  mockApi.listDecks.mockResolvedValue([starter]);
   mockApi.saveRules.mockImplementation(async (rules: GameRules) => {
     stored = { ...stored, rules };
     return rules;
@@ -114,10 +117,10 @@ describe("card packs (studio)", () => {
     go("#/packs");
     const how = await screen.findByLabelText("How players get packs");
     expect(how).toHaveValue("free");
-    await user.selectOptions(how, "They earn packs by playing matches");
+    await user.selectOptions(how, "They earn pack points by playing matches");
     // Suggested numbers to start from.
-    expect(screen.getByLabelText("Packs a new player gets")).toHaveValue(3);
-    const perLoss = screen.getByLabelText("Packs per loss");
+    expect(screen.getByLabelText("Points a new player gets")).toHaveValue(3);
+    const perLoss = screen.getByLabelText("Points per loss");
     await user.clear(perLoss);
     await user.type(perLoss, "1");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -203,6 +206,48 @@ describe("card packs (studio)", () => {
     ]);
     expect(saved.packs![0].foilChance).toBe(10);
     expect(saved.packs![0].foilKinds).toEqual([saved.foils![0].id]);
+  });
+});
+
+describe("card packs: pack points and the shop", () => {
+  it("names the points, prices packs and sells premade decks", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true } } };
+    go("#/packs");
+    await user.selectOptions(await screen.findByLabelText("How players get packs"), "They earn pack points by playing matches");
+    await user.type(screen.getByLabelText("Name of the points"), "Tokens");
+    await user.click(screen.getByRole("checkbox", { name: "Players have a shop" }));
+    const name = screen.getByLabelText("Currency name");
+    await user.clear(name);
+    await user.type(name, "Gold");
+    await user.type(screen.getByLabelText("Currency symbol"), "G");
+    await user.click(screen.getByRole("checkbox", { name: "Sell Starter deck" }));
+    const price = screen.getByLabelText("Price of Starter deck");
+    await user.clear(price);
+    await user.type(price, "250");
+    await user.click(screen.getByRole("button", { name: "New pack" }));
+    const cost = screen.getByRole("group", { name: "Pack cost" });
+    fireEvent.change(within(cost).getByLabelText("Tokens per pack"), { target: { value: "3" } });
+    await user.click(within(cost).getByRole("checkbox", { name: "Sold in the shop for Gold" }));
+    const packPrice = within(cost).getByLabelText("Price in Gold");
+    await user.clear(packPrice);
+    await user.type(packPrice, "40");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    const saved = lastPacks();
+    expect(saved.earning?.name).toBe("Tokens");
+    expect(saved.shop).toEqual({ enabled: true, currency: { name: "Gold", icon: "G", starting: 0, perWin: 100, perLoss: 0, perMatch: 0, minTurns: 3 }, decks: [{ deckId: starter.id, price: 250 }] });
+    expect(saved.packs![0].pointCost).toBe(3);
+    expect(saved.packs![0].price).toBe(40);
+  });
+
+  it("warns about a pack players can never get", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true, earning: { enabled: true, startingPacks: 1, perWin: 1, perLoss: 0, minTurns: 0 } } } };
+    go("#/packs");
+    await user.click(await screen.findByRole("button", { name: "New pack" }));
+    await user.click(within(screen.getByRole("group", { name: "Pack cost" })).getByRole("checkbox", { name: "Can be opened with pack points" }));
+    expect(screen.getByText("Players have no way to get this pack.")).toBeInTheDocument();
   });
 });
 

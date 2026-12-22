@@ -47,6 +47,7 @@ pub fn run() {
             commands::set_deck_foils,
             commands::pack_status,
             commands::open_pack,
+            commands::buy_deck,
             commands::limited_event,
             commands::limited_start,
             commands::limited_pick,

@@ -20,6 +20,7 @@ const mockPlayer = vi.hoisted(() => ({
   deleteDeck: vi.fn(),
   packStatus: vi.fn(),
   openPack: vi.fn(),
+  buyDeck: vi.fn(),
 }));
 vi.mock("./player/api", () => ({ playerApi: mockPlayer, pickGameFile: vi.fn() }));
 const mockApi = vi.hoisted(() => ({ getSetup: vi.fn(), listCards: vi.fn(), checkDeck: vi.fn(), logFrontendError: vi.fn() }));
@@ -116,7 +117,7 @@ describe("CardForge Player: card packs", () => {
     stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 380, right: 240, bottom: 380, x: 0, y: 0, toJSON: () => ({}) });
     fireEvent.pointerDown(stage, { clientX: 220, pointerId: 3 });
     fireEvent.pointerMove(stage, { clientX: 20, pointerId: 3 });
-    await waitFor(() => expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 1));
+    await waitFor(() => expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 1, "points"));
     const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
     await user.click(within(contents).getByRole("button", { name: "Flip card 1" }));
     expect(within(contents).getByText("New!")).toBeInTheDocument();
@@ -138,7 +139,7 @@ describe("CardForge Player: card packs", () => {
     const dialog = screen.getByRole("dialog", { name: "Opening Embers" });
     expect(within(dialog).getByText("× 5")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Tear open all 5" }));
-    expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 5);
+    expect(mockPlayer.openPack).toHaveBeenCalledWith("p1", 5, "points");
     const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
     expect(within(contents).getAllByRole("button", { name: /Flip card/ })).toHaveLength(5);
     expect(within(contents).getByLabelText("Pack 5")).toBeInTheDocument();
@@ -179,6 +180,100 @@ describe("CardForge Player: card packs", () => {
     await user.click(await screen.findByRole("button", { name: "Open packs" }));
     expect(await screen.findByLabelText("Earned packs")).toHaveTextContent("You have 2 packs to open. Play matches to earn more (2 per win, 1 per loss, from turn 3).");
     expect(within(screen.getByLabelText("How many Embers packs")).getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("spends named pack points, buys packs with the shop's currency, and sells decks that open on screen", async () => {
+    const user = userEvent.setup();
+    const snap = snapWithPacks();
+    const embers = snap.rules.packs!.packs![0];
+    const tides = { ...embers, id: "p2", name: "Tides", pointCost: null, price: 40 };
+    snap.rules.packs!.packs = [{ ...embers, pointCost: 2, price: 30 }, tides];
+    snap.rules.packs!.earning = { enabled: true, startingPacks: 3, perWin: 2, perLoss: 0, minTurns: 3, name: "Tokens", icon: "T" };
+    snap.rules.packs!.shop = { enabled: true, currency: { name: "Gold", icon: "", starting: 50, perWin: 30, perLoss: 0, perMatch: 0, minTurns: 3 } };
+    mockApi.getSetup.mockResolvedValue(snap);
+    const deck = { deckId: "d1", name: "Fire Starter", description: "Burn them down", price: 50, cardCount: 40, coverCardId: id("Fireball"), cardIds: [id("Fireball"), id("Ember Scout")], bought: false };
+    const status = { ...statusOf({}), packsToOpen: 3, earning: snap.rules.packs!.earning, currency: 50, shopDecks: [deck] };
+    mockPlayer.packStatus.mockResolvedValue(status);
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    const bal = (await screen.findAllByLabelText("Your balances"))[0];
+    expect(bal).toHaveTextContent("Tokens: 3 T");
+    expect(bal).toHaveTextContent("Gold: 50");
+    expect(screen.getByLabelText("Earned packs")).toHaveTextContent("You have 3 T.");
+    // Embers costs 2 points (one at a time with 3) or 30 Gold; Tides only 40 Gold.
+    expect(screen.getByRole("button", { name: "Open Embers" })).toHaveTextContent("Open pack (2 T)");
+    expect(screen.getByRole("button", { name: "Buy Embers" })).toHaveTextContent("Buy for 30 Gold");
+    expect(screen.queryByRole("button", { name: "Open Tides" })).toBeNull();
+    const pulled = [{ cardId: id("Fireball"), new: true, pulled: 1 }];
+    mockPlayer.openPack.mockResolvedValue({ packId: "p2", cards: pulled, packs: [pulled], status: { ...status, currency: 10 } });
+    await user.click(screen.getByRole("button", { name: "Buy Tides" }));
+    const dialog = screen.getByRole("dialog", { name: "Opening Tides" });
+    const stage = within(dialog).getByLabelText("Drag across the top of the pack to open it");
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 380, right: 240, bottom: 380, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(stage, { clientX: 220, pointerId: 3 });
+    fireEvent.pointerMove(stage, { clientX: 20, pointerId: 3 });
+    await waitFor(() => expect(mockPlayer.openPack).toHaveBeenCalledWith("p2", 1, "currency"));
+    const contents = await within(dialog).findByLabelText("Pack contents", {}, { timeout: 3000 });
+    await user.click(within(contents).getByRole("button", { name: "Done" }));
+    // 10 Gold left: the deck can't be bought.
+    const shop = screen.getByRole("list", { name: "Decks for sale" });
+    expect(within(shop).getByRole("button", { name: "Buy Fire Starter" })).toBeDisabled();
+  }, 15000);
+
+  it("buys a deck and opens it card by card", async () => {
+    const user = userEvent.setup();
+    const snap = snapWithPacks();
+    snap.rules.packs!.shop = { enabled: true, currency: { name: "Gold", icon: "", starting: 50, perWin: 30, perLoss: 0, perMatch: 0, minTurns: 3 } };
+    mockApi.getSetup.mockResolvedValue(snap);
+    const deck = { deckId: "d1", name: "Fire Starter", description: "", price: 50, cardCount: 40, coverCardId: id("Fireball"), cardIds: [id("Fireball"), id("Ember Scout")], bought: false };
+    const status = { ...statusOf({}), currency: 60, shopDecks: [deck] };
+    mockPlayer.packStatus.mockResolvedValue(status);
+    mockPlayer.buyDeck.mockResolvedValue({
+      deckId: "d1",
+      cards: [
+        { cardId: id("Fireball"), new: true, pulled: 3 },
+        { cardId: id("Ember Scout"), new: true, pulled: 2 },
+      ],
+      status: { ...statusOf({ [id("Fireball")]: 3, [id("Ember Scout")]: 2 }), currency: 10, shopDecks: [{ ...deck, bought: true }], boughtDecks: ["d1"] },
+    });
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    await user.click(await screen.findByRole("button", { name: "Buy Fire Starter" }));
+    expect(mockPlayer.buyDeck).toHaveBeenCalledWith("d1");
+    const opening = await screen.findByRole("dialog", { name: "Opening Fire Starter" });
+    expect(within(opening).getByRole("button", { name: "Done" })).toBeDisabled();
+    await user.click(within(opening).getByRole("button", { name: "Open the deck box" }));
+    const fan = within(opening).getByRole("list", { name: "Deck contents" });
+    await user.click(fan);
+    expect(within(opening).getAllByText("New")).toHaveLength(2);
+    expect(within(opening).getByText(/2 different cards, 2 new to you/)).toBeInTheDocument();
+    await user.click(within(opening).getByRole("button", { name: "Done" }));
+    expect(screen.getByText("Owned")).toBeInTheDocument();
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length} of ${cards.length} cards unlocked`);
+  });
+
+  it("spins through the packs in a full-screen carousel", async () => {
+    const user = userEvent.setup();
+    const snap = snapWithPacks();
+    const embers = snap.rules.packs!.packs![0];
+    snap.rules.packs!.packs = [embers, { ...embers, id: "p2", name: "Tides" }, { ...embers, id: "p3", name: "Stones" }];
+    mockApi.getSetup.mockResolvedValue(snap);
+    render(<PlayerApp />);
+    await user.click(await screen.findByRole("button", { name: "Open packs" }));
+    await user.click(await screen.findByRole("button", { name: "Spin through packs" }));
+    const ring = screen.getByRole("dialog", { name: "Choose a pack" });
+    const front = () => within(ring).getByLabelText("Pack in front");
+    expect(within(front()).getByRole("heading", { name: "Embers" })).toBeInTheDocument();
+    await user.click(within(ring).getByRole("button", { name: "Next pack" }));
+    expect(within(front()).getByRole("heading", { name: "Tides" })).toBeInTheDocument();
+    fireEvent.keyDown(ring, { key: "ArrowLeft" });
+    fireEvent.keyDown(ring, { key: "ArrowLeft" });
+    expect(within(front()).getByRole("heading", { name: "Stones" })).toBeInTheDocument();
+    await user.click(within(ring).getByRole("button", { name: "Show Embers" }));
+    expect(within(front()).getByRole("heading", { name: "Embers" })).toBeInTheDocument();
+    // Opening from the carousel uses the same pack opening.
+    await user.click(within(front()).getByRole("button", { name: "Open Embers" }));
+    expect(screen.getByRole("dialog", { name: "Opening Embers" })).toBeInTheDocument();
   });
 
   it("cannot open a pack with none earned", async () => {

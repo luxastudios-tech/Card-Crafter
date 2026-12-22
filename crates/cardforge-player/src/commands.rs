@@ -266,12 +266,26 @@ pub fn open_pack(
     state: State<'_, PlayerState>,
     pack_id: String,
     count: Option<u32>,
+    pay: Option<cardforge_core::player::PackPayment>,
 ) -> Cmd<PackOpening> {
     state.with_game(|game, p| {
-        state
-            .library
-            .open_packs(game, p, &pack_id, count.unwrap_or(1))
+        state.library.open_packs_paying(
+            game,
+            p,
+            &pack_id,
+            count.unwrap_or(1),
+            pay.unwrap_or_default(),
+        )
     })
+}
+
+/// Buy a premade deck from the game's shop.
+#[tauri::command]
+pub fn buy_deck(
+    state: State<'_, PlayerState>,
+    deck_id: String,
+) -> Cmd<cardforge_core::player::DeckPurchase> {
+    state.with_game(|game, p| state.library.buy_deck(game, p, &deck_id))
 }
 
 // ------------------------------------------------------- sealed and draft

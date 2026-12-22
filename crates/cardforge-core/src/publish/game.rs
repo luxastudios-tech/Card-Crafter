@@ -137,6 +137,10 @@ pub struct PublishedDeck {
     /// Primary or secondary deck (older games' decks are primary).
     #[serde(default, skip_serializing_if = "crate::decks::DeckKind::is_primary")]
     pub kind: crate::decks::DeckKind,
+    /// The deck's id in the publisher's project, so the shop's deck list
+    /// (which names decks by that id) can find it once installed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -822,6 +822,9 @@ pub struct PackRules {
     /// Foil kinds cards can come out as (chances are set per pack).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub foils: Vec<FoilKind>,
+    /// The shop: a currency for packs and premade decks.
+    #[serde(skip_serializing_if = "ShopRules::is_default")]
+    pub shop: ShopRules,
 }
 
 /// Most foil kinds a game can have.
@@ -1010,22 +1013,100 @@ impl LimitedDeckRules {
     }
 }
 
-/// Players earn packs by playing instead of opening them freely. Earned
-/// packs are a count the player spends on any pack of the game.
+/// Players earn pack points by playing instead of opening packs freely.
+/// Each pack costs pack points (1 unless the pack says otherwise), so a
+/// player's points are the packs they can open: older games' "packs to
+/// open" are pack points at 1 point a pack.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct PackEarning {
     pub enabled: bool,
-    /// Packs a new player gets.
+    /// Points a new player gets.
     pub starting_packs: u32,
-    /// Packs for a match Player 1 wins.
+    /// Points for a match Player 1 wins.
     pub per_win: u32,
-    /// Packs for a finished match Player 1 does not win.
+    /// Points for a finished match Player 1 does not win.
     pub per_loss: u32,
+    /// Points for every finished match, won or not (on top of the above).
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub per_match: u32,
     /// A match must reach this turn (counting every player's turns) to
     /// earn anything, so conceding at once earns nothing.
     pub min_turns: u32,
+    /// What players see the points called; empty: "Pack points".
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A short symbol shown with the amount (an emoji or up to 4 letters).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
 }
+
+/// The game's shop (published games): a currency players earn by playing
+/// and spend on packs (each pack sets its own price, or is not sold) and on
+/// premade decks, which stay hidden from the player until bought.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ShopRules {
+    pub enabled: bool,
+    pub currency: Currency,
+    /// Premade decks for sale, in the order they are shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decks: Vec<ShopDeck>,
+}
+
+impl ShopRules {
+    pub fn is_default(&self) -> bool {
+        *self == ShopRules::default()
+    }
+}
+
+/// The shop's currency and how players earn it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Currency {
+    pub name: String,
+    /// A short symbol shown with the amount (an emoji or up to 4 letters).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    /// What a new player has.
+    pub starting: u32,
+    /// For a match Player 1 wins.
+    pub per_win: u32,
+    /// For a finished match Player 1 does not win.
+    pub per_loss: u32,
+    /// For every finished match, won or not (on top of the above).
+    pub per_match: u32,
+    /// A match must reach this turn to earn anything.
+    pub min_turns: u32,
+}
+
+impl Default for Currency {
+    fn default() -> Self {
+        Self {
+            name: "Coins".into(),
+            icon: String::new(),
+            starting: 0,
+            per_win: 100,
+            per_loss: 0,
+            per_match: 0,
+            min_turns: 3,
+        }
+    }
+}
+
+/// A premade deck for sale. Buying it gives the player the deck and its
+/// cards.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ShopDeck {
+    pub deck_id: String,
+    pub price: u32,
+}
+
+/// Most a price or a balance setting can be.
+pub const MAX_PRICE: u32 = 1_000_000;
+/// Most decks the shop can sell.
+pub const MAX_SHOP_DECKS: usize = 100;
 
 impl PackEarning {
     pub fn is_default(&self) -> bool {
@@ -1092,6 +1173,17 @@ pub struct CardPack {
     /// Foil kinds this pack can give (ids); empty: every kind.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub foil_kinds: Vec<String>,
+    /// Pack points one pack costs (games that earn pack points); `None`:
+    /// it cannot be opened with points, only bought in the shop.
+    #[serde(skip_serializing_if = "is_one_point")]
+    pub point_cost: Option<u32>,
+    /// Price of one pack in the shop's currency; `None`: not sold there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<u32>,
+}
+
+fn is_one_point(p: &Option<u32>) -> bool {
+    *p == Some(1)
 }
 
 fn is_zero_f64(v: &f64) -> bool {
@@ -1115,6 +1207,8 @@ impl Default for CardPack {
             look: PackLook::default(),
             foil_chance: 0.0,
             foil_kinds: vec![],
+            point_cost: Some(1),
+            price: None,
         }
     }
 }

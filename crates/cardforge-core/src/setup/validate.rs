@@ -1371,8 +1371,9 @@ fn tags(list: &[TagInfo]) -> CoreResult<()> {
 pub const MAX_PACKS: usize = 50;
 pub const MAX_CARDS_PER_PACK: u32 = 30;
 const MAX_PACK_POOL: usize = 5000;
-/// Most packs a player can be given at the start or for one match.
-pub const MAX_EARNED: u32 = 100;
+/// Most pack points a player can be given at the start or for one match,
+/// and most points one pack can cost.
+pub const MAX_EARNED: u32 = 10_000;
 
 fn packs(p: &PackRules) -> CoreResult<()> {
     if p.packs.len() > MAX_PACKS {
@@ -1386,10 +1387,17 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         )));
     }
     let e = &p.earning;
-    if e.starting_packs > MAX_EARNED || e.per_win > MAX_EARNED || e.per_loss > MAX_EARNED {
+    if [e.starting_packs, e.per_win, e.per_loss, e.per_match]
+        .iter()
+        .any(|n| *n > MAX_EARNED)
+    {
         return Err(bad(format!(
-            "earned packs: starting packs and packs per match are 0 to {MAX_EARNED}"
+            "pack points: starting points and points per match are 0 to {MAX_EARNED}"
         )));
+    }
+    text(&e.name, MAX_NAME, "the pack points' name")?;
+    if e.icon.chars().count() > 4 {
+        return Err(bad("the pack points' symbol is at most 4 characters"));
     }
     if e.min_turns > 1000 {
         return Err(bad(
@@ -1450,8 +1458,17 @@ fn packs(p: &PackRules) -> CoreResult<()> {
                 )));
             }
         }
+        if pack.point_cost.is_some_and(|n| n == 0 || n > MAX_EARNED) {
+            return Err(bad(format!(
+                "{what}: a pack costs 1 to {MAX_EARNED} pack points"
+            )));
+        }
+        if pack.price.is_some_and(|n| n > MAX_PRICE) {
+            return Err(bad(format!("{what}: a price is 0 to {MAX_PRICE}")));
+        }
     }
     foils(&p.foils)?;
+    shop(&p.shop)?;
     limited(&p.limited, &ids)
 }
 
@@ -1459,6 +1476,46 @@ fn packs(p: &PackRules) -> CoreResult<()> {
 pub const MAX_SEALED_PACKS: u32 = 30;
 pub const MAX_DRAFT_ROUNDS: usize = 6;
 pub const MAX_DRAFT_SEATS: u32 = 8;
+
+fn shop(s: &ShopRules) -> CoreResult<()> {
+    let c = &s.currency;
+    if s.enabled && c.name.trim().is_empty() {
+        return Err(bad("the shop's currency needs a name"));
+    }
+    text(&c.name, MAX_NAME, "the currency's name")?;
+    if c.icon.chars().count() > 4 {
+        return Err(bad("the currency's symbol is at most 4 characters"));
+    }
+    if [c.starting, c.per_win, c.per_loss, c.per_match]
+        .iter()
+        .any(|n| *n > MAX_PRICE)
+    {
+        return Err(bad(format!(
+            "the currency: starting amount and amounts per match are 0 to {MAX_PRICE}"
+        )));
+    }
+    if c.min_turns > 1000 {
+        return Err(bad(
+            "the currency: the turn a match must reach is 0 to 1000",
+        ));
+    }
+    if s.decks.len() > MAX_SHOP_DECKS {
+        return Err(bad(format!(
+            "the shop sells at most {MAX_SHOP_DECKS} decks"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for d in &s.decks {
+        uuid(&d.deck_id)?;
+        if !seen.insert(d.deck_id.as_str()) {
+            return Err(bad("the shop lists a deck twice"));
+        }
+        if d.price > MAX_PRICE {
+            return Err(bad(format!("a deck's price is 0 to {MAX_PRICE}")));
+        }
+    }
+    Ok(())
+}
 
 fn foils(kinds: &[FoilKind]) -> CoreResult<()> {
     if kinds.len() > MAX_FOIL_KINDS {

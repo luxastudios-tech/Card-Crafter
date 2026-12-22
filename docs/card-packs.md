@@ -28,17 +28,27 @@ key is written, so older rules stay byte for byte the same.
     "cards": ["<card id>"],        // what the pack can hold
     "rarityWeights": { "<rarity id>": 20 },  // missing rarities weigh 10
     "noDuplicates": true,
+    "pointCost": 2,                // pack points per pack; missing: 1; null: not for points
+    "price": 40,                   // price in the shop's currency; missing: not sold there
     "look": { "color": "#c92a2a", "color2": "#f08c00", "textColor": "#ffffff",
               "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true,
               "effects": true,                       // missing: on
               "specialRarities": ["<rarity id>"] }   // a big reveal for these
   }],
-  "earning": {                     // missing: packs are opened freely
+  "earning": {                     // pack points; missing: packs are opened freely
     "enabled": true,
-    "startingPacks": 3,            // 0 to 100, given the first time the Packs screen opens
-    "perWin": 1,                   // 0 to 100, for a match Player 1 wins
-    "perLoss": 0,                  // 0 to 100, for a finished match Player 1 does not win
-    "minTurns": 3                  // 0 to 1000: the turn a match must reach to earn anything
+    "startingPacks": 3,            // 0 to 10000, given the first time the Packs screen opens
+    "perWin": 1,                   // 0 to 10000, for a match Player 1 wins
+    "perLoss": 0,                  // 0 to 10000, for a finished match Player 1 does not win
+    "perMatch": 0,                 // 0 to 10000, for every finished match, on top
+    "minTurns": 3,                 // 0 to 1000: the turn a match must reach to earn anything
+    "name": "Tokens", "icon": "T"  // optional: what players see the points called
+  },
+  "shop": {                        // missing: no shop
+    "enabled": true,
+    "currency": { "name": "Gold", "icon": "🪙", "starting": 0,
+                  "perWin": 100, "perLoss": 0, "perMatch": 0, "minTurns": 3 },  // amounts 0 to 1000000
+    "decks": [{ "deckId": "<deck id>", "price": 500 }]  // premade decks for sale, up to 100
   }
 }
 ```
@@ -118,21 +128,68 @@ generator. With `noDuplicates` a card leaves the pool once drawn, so a pack
 can come out short when it holds fewer cards than it pulls. A rarity weight
 of 0 never comes out. The Player opens with a fresh random seed.
 
-## Earning packs
+## Pack points (earning packs)
 
-With `earning.enabled`, players earn packs by playing instead of opening them
-freely. Earned packs are one count, spent on any pack of the game.
+With `earning.enabled`, players earn **pack points** by playing instead of
+opening packs freely, and spend them on packs: each pack costs `pointCost`
+points (1 when missing), or cannot be opened with points at all
+(`pointCost: null`, shop only). Older games' "packs to open" are pack points
+at 1 point a pack, so nothing needs migrating; while every pack costs 1 and
+the points have no name of their own, players still see "packs to open".
 
 - `Library::pack_status` gives a new player `startingPacks` the first time and
-  reports `packsToOpen` (`null` when packs are opened freely).
-- `Library::open_packs` refuses to open more packs than the player has, and
-  takes them off the count.
+  reports `packsToOpen` (the points; `null` when packs are opened freely).
+- `Library::open_packs` (and `open_packs_paying` with `PackPayment::Points`)
+  refuses to spend more points than the player has, and takes them off.
 - `Library::reward_match` pays a finished match: `perWin` when Player 1
-  (seat 0) is among the winners, otherwise `perLoss`, and nothing when the
-  match ended before turn `minTurns` (turns count every player's turns). It
-  is keyed by the match seed and remembered (the last 200), so a match pays
-  once, also after a restart (same seed) or a resume. An unfinished match or
-  a game that opens packs freely gives `None`.
+  (seat 0) is among the winners, otherwise `perLoss`, plus `perMatch` either
+  way, and nothing when the match ended before turn `minTurns` (turns count
+  every player's turns). It is keyed by the match seed and remembered (the
+  last 200), so a match pays once, also after a restart (same seed) or a
+  resume. An unfinished match, or a game with neither pack points nor a
+  shop, gives `None`.
+
+## The shop
+
+With `shop.enabled` (and card packs on), the published game has a
+**currency** players earn the same way (`currency.perWin`, `perLoss`,
+`perMatch`, from turn `minTurns`; `starting` for a new player) and spend:
+
+- **Packs** with a `price`: `open_pack { packId, count, pay: "currency" }`
+  (`Library::open_packs_paying` with `PackPayment::Currency`) pays the price
+  times the count, then opens them like any other pack. A pack can be sold
+  for points, for money, or both; the studio warns about a pack players can
+  never get.
+- **Premade decks** in `shop.decks`: hidden from the player's deck list until
+  bought. `buy_deck { deckId }` (`Library::buy_deck`) takes the price, adds
+  the deck's cards to the collection (each copy counts, so in copies mode
+  the player owns enough to play it; the leader too), and from then on the
+  deck shows among the premade decks. Purchases are kept by deck name in
+  `collections/<game id>.json` (`currency`, `boughtDecks`), because an
+  installed game's deck ids change with each install.
+- `PackStatus` reports `currency`, `boughtDecks` (deck ids) and `shopDecks`
+  (name, description, price, card count, a cover card, bought or not);
+  `MatchReward` reports `currency` and `currencyTotal`.
+- Publishing refuses a shop deck that is not among the premade decks being
+  published (a deck deleted since it was listed is skipped); installing
+  points the shop at the installed decks (`PublishedDeck.id` carries the
+  publisher's deck id for this).
+- The pack test in the studio does not simulate the shop.
+
+## Pack carousel and deck opening
+
+**Spin through packs** on the Packs screen opens a full-screen carousel of
+the game's packs: the one in front is large, two on each side lean away, and
+the arrows, the left and right keys, the mouse wheel or a click on a side
+pack spin it. "Only packs I can open now" (on when any can be opened) hides
+packs the player cannot pay for. The open and buy buttons under the front
+pack are the same as on the screen, and opening plays over the carousel.
+
+Buying a deck opens it on screen: a wobbling deck box with the deck's cover
+card; clicking it fans the deck's cards out face down, and they turn over
+one by one (a click turns the rest), with "New" on cards the player did not
+have. Done is offered once every card is face up. Reduced motion skips the
+box and the turning.
 - The Player calls `reward_match` in the core after every accepted table
   command, so a reward does not depend on the screen; the
   `table_match_reward` command reads the same (idempotent) result to show
@@ -182,7 +239,7 @@ game, like players' decks:
   in the core (`Library::check_match_decks`), so the rule does not depend on
   the screen.
 
-Commands: `pack_status`, `open_pack { packId, count? }` (count 1 to 5, default 1), `table_match_reward`, `set_deck_foils { id, foils }`.
+Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, default 1; pay `"points"`, the default, or `"currency"`), `buy_deck { deckId }`, `table_match_reward`, `set_deck_foils { id, foils }`.
 
 ## In CardForge
 

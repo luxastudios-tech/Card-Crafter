@@ -108,6 +108,8 @@ export function TableDesigner() {
   const [sel, setSelOne] = useState<Selection>(null);
   /** More selected pieces (Shift/Ctrl-click): moved and aligned with `sel`. */
   const [extra, setExtra] = useState<Selection[]>([]);
+  /** The box being dragged over empty space to select pieces, in % of the stage. */
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const setSel = (s: Selection) => {
     setSelOne(s);
     setExtra([]);
@@ -320,8 +322,69 @@ export function TableDesigner() {
   };
 
   const placedZone = (id: string) => !!doc.zones?.[id]?.box;
+  /** Every piece on the stage that can be selected, with its box. */
+  const pieces = (): { s: NonNullable<Selection>; box: TableBox }[] => {
+    const out: { s: NonNullable<Selection>; box: TableBox }[] = [];
+    for (const l of layers) out.push({ s: { type: "layer", id: l.id }, box: l.box });
+    for (const z of zones.filter((z) => placedZone(z.id))) {
+      const near = { type: "zone" as const, id: z.id };
+      const b = boxOf(near, doc);
+      if (b) out.push({ s: near, box: b });
+      if (!z.shared && doc.opponent === "own") {
+        const far = { type: "zone" as const, id: z.id, far: true };
+        const fb = boxOf(far, doc);
+        if (fb) out.push({ s: far, box: fb });
+      }
+    }
+    if (doc.playerInfo) out.push({ s: { type: "info" }, box: doc.playerInfo });
+    return out;
+  };
+  /** Dragging a box over empty space selects every piece it touches. */
+  const boxSelect = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const stage = (e.currentTarget.closest(".table-stage") as HTMLElement | null)?.getBoundingClientRect();
+    if (!stage || stage.width === 0 || stage.height === 0) return setSel(null);
+    const at = (ev: { clientX: number; clientY: number }) => ({ x: ((ev.clientX - stage.left) / stage.width) * 100, y: ((ev.clientY - stage.top) / stage.height) * 100 });
+    const from = at(e);
+    const add = e.shiftKey || e.ctrlKey || e.metaKey;
+    const before = selection;
+    setMarquee({ x0: from.x, y0: from.y, x1: from.x, y1: from.y });
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const el = e.currentTarget;
+    const onMove = (ev: PointerEvent) => {
+      const to = at(ev);
+      setMarquee({ x0: from.x, y0: from.y, x1: to.x, y1: to.y });
+    };
+    const onUp = (ev: PointerEvent) => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      setMarquee(null);
+      const to = at(ev);
+      const [x0, x1] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
+      const [y0, y1] = [Math.min(from.y, to.y), Math.max(from.y, to.y)];
+      // A click (no real drag) empties the selection, as before.
+      if (x1 - x0 < 0.5 && y1 - y0 < 0.5) {
+        if (!add) setSel(null);
+        return;
+      }
+      const hit = pieces()
+        .filter(({ box: b }) => b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0)
+        .map((p) => p.s);
+      const all = add ? [...before, ...hit.filter((h) => !before.some((b) => same(b, h)))] : hit;
+      setSelOne(all[0] ?? null);
+      setExtra(all.slice(1));
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+  };
   const handles = (
-    <div className="designer-overlay" onPointerDown={() => setSel(null)}>
+    <div className="designer-overlay" onPointerDown={boxSelect}>
+      {marquee && (
+        <div
+          className="designer-marquee"
+          aria-hidden
+          style={{ left: `${Math.min(marquee.x0, marquee.x1)}%`, top: `${Math.min(marquee.y0, marquee.y1)}%`, width: `${Math.abs(marquee.x1 - marquee.x0)}%`, height: `${Math.abs(marquee.y1 - marquee.y0)}%` }}
+        />
+      )}
       {layers.map((l) => (
         <Handle key={l.id} box={shown.layers?.find((x) => x.id === l.id)?.box ?? l.box} label={l.name || l.id} selected={isSelected({ type: "layer", id: l.id })} onSelect={(add) => pick({ type: "layer", id: l.id }, add)} onDrag={dragTo({ type: "layer", id: l.id })} />
       ))}
