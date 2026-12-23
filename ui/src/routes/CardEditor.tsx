@@ -1,6 +1,6 @@
 // Create or edit one card. The form is built from the card type's fields.
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
 import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
@@ -83,6 +83,9 @@ export function CardEditor() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const isNew = !id;
+  /** Values another screen gave a new card to start with (the set planner). */
+  const { state } = useLocation();
+  const given = (state as { values?: Values } | null)?.values;
 
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -141,7 +144,7 @@ export function CardEditor() {
           setCard(null);
           setTypeId(t?.id ?? "");
           setName("");
-          setValues(defaults(t));
+          setValues({ ...defaults(t), ...given });
           setLeaderOn(false);
           setParked({});
           setTemplateChoice(null);
@@ -158,7 +161,7 @@ export function CardEditor() {
     return () => {
       cancelled = true;
     };
-  }, [project, id, search, reload]);
+  }, [project, id, search, reload, given]);
 
   const type = snap?.cardTypes.find((t) => t.id === typeId);
   const problems = useMemo(() => {

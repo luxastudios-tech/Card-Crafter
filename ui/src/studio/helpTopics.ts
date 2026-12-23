@@ -69,6 +69,7 @@ const TOPICS: [string, string][] = [
   ["/setup?tab=rules", "Game rules"],
   ["/setup", "Game setup: the building blocks"],
   ["/cards/new", "The card editor"],
+  ["/set-plan", "The set planner"],
   ["/cards/", "The card editor"],
   ["/cards", "The library"],
   ["/templates", "Templates: how cards look"],

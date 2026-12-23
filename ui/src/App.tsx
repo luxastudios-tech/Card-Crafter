@@ -28,6 +28,7 @@ import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
 import { Projects } from "./routes/Projects";
+import { SetPlanner } from "./routes/SetPlanner";
 import { Settings } from "./routes/Settings";
 import { TemplateDesigner } from "./routes/TemplateDesigner";
 import { Templates } from "./routes/Templates";
@@ -174,6 +175,7 @@ function Shell() {
               <Route path="/cards/new" element={<CardEditor />} />
               <Route path="/cards/trash" element={<CardTrash />} />
               <Route path="/cards/generate" element={<CardGenerator />} />
+              <Route path="/set-plan" element={<SetPlanner />} />
               <Route path="/cards/:id" element={<CardEditor />} />
               <Route path="/templates" element={<Templates />} />
               <Route path="/templates/:id" element={<TemplateDesigner />} />

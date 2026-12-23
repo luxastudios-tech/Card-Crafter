@@ -155,7 +155,7 @@ studio_documents(key, data JSON, updated_at)
 deck_versions(id, deck_id, note, data JSON, created_at)
 ```
 
-Things only the creator sees. `cards.studio` holds the private notes, to-dos and board status of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`, `card_board`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
+Things only the creator sees. `cards.studio` holds the private notes, to-dos and board status of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`, `card_board`, `set_plans`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
 
 ## Schema version 15 (card history)
 

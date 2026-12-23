@@ -507,6 +507,16 @@ Choose **Board** beside List and Grid to see your cards in columns by how far al
 
 Like notes, a card's status is only for you and is never published.
 
+### The set planner
+
+**Set planner** in the sidebar helps you plan a set before, or while, you make its cards.
+
+1. Create a plan. It counts every card in the project; pick a card set or a status of the status board to count only those cards.
+2. Add **slots**. A slot says how many cards you want of one kind: a card type, an element, a rarity, a total cost from and to, or any mix of them. "Add many slots" makes one for each element and rarity at once.
+3. Your cards fill the slots by themselves. The planner shows how many are filled, what is still missing, and which cards have no slot. Click a slot's count to see its cards.
+
+A card fills one slot at most. When it fits several, the planner puts it where it fills the most slots. **Make a card** opens a new card with the slot's type, element, rarity and set already filled in. A plan never changes a card, is saved as you type, and is never published.
+
 ### Importing and exporting cards
 
 Cards export to JSON (for moving between Homebrew projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.

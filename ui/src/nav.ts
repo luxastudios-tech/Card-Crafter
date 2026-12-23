@@ -36,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true, group: "start", icon: "overview" },
   { id: "setup", label: "Game setup", path: "/setup", available: true, requiresProject: true, group: "design", icon: "sliders" },
   { id: "cards", label: "Cards", path: "/cards", available: true, requiresProject: true, group: "design", icon: "cards" },
+  { id: "set-plan", label: "Set planner", path: "/set-plan", available: true, requiresProject: true, group: "design", icon: "checklist" },
   { id: "templates", label: "Templates", path: "/templates", available: true, requiresProject: true, group: "design", icon: "layout" },
   { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true, group: "design", icon: "sparkle" },
   { id: "packs", label: "Card packs", path: "/packs", available: true, requiresProject: true, group: "design", icon: "package" },
