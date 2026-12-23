@@ -169,6 +169,39 @@ fn a_team_can_have_its_turn_together() {
 }
 
 #[test]
+fn a_match_states_turn_abilities_are_for_every_member_of_a_shared_turn() {
+    let w = World::new();
+    let c = unit(&w, json!([]));
+    let states = json!([{"id": "supply", "name": "Supply", "start": 3, "min": 0, "max": 9, "abilities": [
+        {"id": "fill", "trigger": {"event": "turnStarts", "whose": "any"}, "steps": [
+            {"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
+             "params": {"resource": w.mana, "mode": "set", "amount": {"$state": "supply"}}}]}]}]);
+    let teams = json!({"seats": [0, 1, 0, 1], "turns": "together"});
+    set_teams(&w, 4, teams, json!({ "states": states })).unwrap();
+    let mut g = table(&w, 4, &c, true);
+    let mana = |g: &Game| [0, 1, 2, 3].map(|p| res(g, p, &w.mana));
+    let had = mana(&g)[1];
+    assert_ne!(had, 3);
+    assert_eq!(mana(&g), [3, had, 3, had]);
+    for p in [0, 2] {
+        g.apply(p, Command::EndTurn).unwrap();
+    }
+    assert_eq!(mana(&g), [3; 4]);
+    check_replay(&g);
+
+    // Turns of their own: only for the player whose turn it is.
+    set_teams(
+        &w,
+        4,
+        json!({"seats": [0, 1, 0, 1]}),
+        json!({ "states": states }),
+    )
+    .unwrap();
+    let g = table(&w, 4, &c, true);
+    assert_eq!(mana(&g), [3, had, had, had]);
+}
+
+#[test]
 fn a_full_hand_never_locks_a_shared_turn() {
     let w = World::new();
     let c = unit(&w, json!([]));
