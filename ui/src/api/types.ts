@@ -2707,6 +2707,15 @@ export interface CardVersion {
   packChance?: number;
 }
 export const CARD_VERSIONS_KEY = "$versions";
+
+/** Rules text written from the card's abilities, stored in its values (or its back side's) under CARD_AUTO_TEXT_KEY. */
+export interface AutoText {
+  /** The long text field that is filled. */
+  field: string;
+  /** List the card's keywords above its abilities. */
+  keywords?: boolean;
+}
+export const CARD_AUTO_TEXT_KEY = "$autoText";
 /**
  * How many copies of a card are which print. A print names a foil kind
  * (`holo`), a version (`v:full`) or both (`v:full+holo`); copies not counted

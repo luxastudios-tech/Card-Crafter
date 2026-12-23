@@ -1,5 +1,6 @@
 //! The rules and ability features built on top of the basic mechanics.
 
+mod auto_text;
 mod boards;
 mod combat;
 mod contests;

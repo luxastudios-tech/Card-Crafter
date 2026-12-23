@@ -1,6 +1,6 @@
 // Calls for shared abilities and the other rules tools.
 import { invoke } from "@tauri-apps/api/core";
-import { cardsChanged } from "../api/client";
+import { cardsChanged, gameChanged } from "../api/client";
 import type { Ability, EffectSource, MatchView } from "../api/types";
 
 export interface SharedUse {
@@ -89,6 +89,8 @@ export interface ScriptTrial {
 const changing = async <T,>(p: Promise<T>): Promise<T> => {
   const r = await p;
   cardsChanged();
+  // The cards with a copy of it changed too.
+  gameChanged();
   return r;
 };
 

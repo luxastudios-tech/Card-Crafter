@@ -18,6 +18,7 @@
 //! The game-wide "card back" image (Rules > Table) is a different thing: the
 //! picture drawn for cards a player may not see.
 
+use super::auto_text::CARD_AUTO_TEXT_KEY;
 use super::model::{Card, CardTypeData};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -129,7 +130,10 @@ pub fn parse(v: &Value) -> Result<CardBack, String> {
             "back side: the name can be at most {MAX_NAME} characters"
         ));
     }
-    if b.values.keys().any(|k| k.starts_with('$')) {
+    if b.values
+        .keys()
+        .any(|k| k.starts_with('$') && k != CARD_AUTO_TEXT_KEY)
+    {
         return Err("back side: its values can't hold card settings such as leader stats".into());
     }
     if b.mode == BackMode::Info && b.card_type_id.is_some() {

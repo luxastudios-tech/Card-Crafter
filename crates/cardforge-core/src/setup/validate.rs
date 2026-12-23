@@ -10,7 +10,7 @@ use std::collections::HashSet;
 const MAX_FORMATS: usize = 20;
 const MAX_NAME: usize = 60;
 const MAX_TEXT: usize = 200;
-const MAX_LONG_TEXT: usize = 5000;
+pub(crate) const MAX_LONG_TEXT: usize = 5000;
 const MAX_FIELDS: usize = 100;
 
 fn bad(msg: impl Into<String>) -> CoreError {

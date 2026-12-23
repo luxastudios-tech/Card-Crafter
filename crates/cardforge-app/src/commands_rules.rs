@@ -8,8 +8,10 @@ use cardforge_core::extensions::authoring::{self, EffectDraft, Places, SaveEffec
 use cardforge_core::extensions::starters::{self, Starter};
 use cardforge_core::extensions::{EffectManifest, EffectSource};
 use cardforge_core::scripting::{Limits, Sandbox};
+use cardforge_core::setup::auto_text::{self, NewText};
 use cardforge_core::setup::linked::{self, SharedChange, SharedUse};
 use cardforge_core::setup::model::Ability;
+use cardforge_core::setup::model::Card;
 use cardforge_core::setup::refs::State as SetupState;
 use cardforge_core::CoreError;
 use serde_json::Value;
@@ -29,6 +31,18 @@ pub fn save_shared_ability(state: State<'_, AppState>, ability: Ability) -> Cmd<
 #[tauri::command]
 pub fn delete_shared_ability(state: State<'_, AppState>, id: String) -> Cmd<SharedChange> {
     state.with_project(|p| linked::delete(p, &id))
+}
+
+/// The cards whose rules text follows their abilities.
+#[tauri::command]
+pub fn auto_text_cards(state: State<'_, AppState>) -> Cmd<Vec<Card>> {
+    state.with_project(|p| auto_text::cards(p))
+}
+
+/// Store the texts that came out different.
+#[tauri::command]
+pub fn save_auto_texts(state: State<'_, AppState>, texts: Vec<NewText>) -> Cmd<usize> {
+    state.with_project(|p| auto_text::save(p, &texts))
 }
 
 #[tauri::command]

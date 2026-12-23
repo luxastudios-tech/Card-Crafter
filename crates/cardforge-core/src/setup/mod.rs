@@ -15,6 +15,7 @@
 
 pub mod ability;
 pub mod artwork;
+pub mod auto_text;
 pub mod back;
 pub mod board;
 pub mod card_io;

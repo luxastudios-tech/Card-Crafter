@@ -11,6 +11,7 @@
 //! caller asked to commit. Rows with problems are never imported; existing
 //! cards are only replaced when the caller chose that.
 
+use super::auto_text::CARD_AUTO_TEXT_KEY;
 use super::back::CARD_BACK_KEY;
 use super::cards::{self, CardInput, CardQuery};
 use super::leader::{LeaderStats, CARD_LEADER_KEY};
@@ -436,6 +437,12 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
     if with_versions {
         header.push(CARD_VERSIONS_KEY.into());
     }
+    let with_auto_text = list
+        .iter()
+        .any(|c| c.values.contains_key(CARD_AUTO_TEXT_KEY));
+    if with_auto_text {
+        header.push(CARD_AUTO_TEXT_KEY.into());
+    }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
         let ty = state.card_type(&c.card_type_id);
@@ -468,6 +475,10 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         if with_versions {
             row.push(versions_cell(c));
+        }
+        if with_auto_text {
+            let cell = c.values.get(CARD_AUTO_TEXT_KEY).map(Value::to_string);
+            row.push(cell.unwrap_or_default());
         }
         w.write_record(&row).map_err(csv_err)?;
     }
@@ -844,6 +855,10 @@ impl Resolver<'_> {
         let ty = self.state.card_type(b.type_id(front_type_id));
         let mut values = Map::new();
         for (k, v) in std::mem::take(&mut b.values) {
+            if k == CARD_AUTO_TEXT_KEY {
+                values.insert(k, v);
+                continue;
+            }
             match ty.and_then(|t| t.fields.iter().find(|f| f.id == k)) {
                 Some(f) => match self.remap_json(f, &v) {
                     Ok(v) => {
@@ -1335,6 +1350,10 @@ fn import_tx(
                     values.insert(k.clone(), v);
                     continue;
                 }
+                if k == CARD_AUTO_TEXT_KEY {
+                    values.insert(k.clone(), v.clone());
+                    continue;
+                }
                 if k == CARD_BACK_KEY {
                     let (v, lost) = resolver.remap_back(v, &type_id);
                     if !lost.is_empty() {
@@ -1400,6 +1419,18 @@ fn import_tx(
                             values.insert(CARD_VISUALS_KEY.into(), v);
                         }
                         Err(e) => errors.push(format!("visual effects: {e}")),
+                    }
+                    continue;
+                }
+                if header == CARD_AUTO_TEXT_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            values.insert(CARD_AUTO_TEXT_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("text written from the abilities: {e}")),
                     }
                     continue;
                 }

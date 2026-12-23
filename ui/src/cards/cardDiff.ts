@@ -1,6 +1,6 @@
 // What differs between two states of a card, in words. Used by the card's
 // history (and anything else that compares cards).
-import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type Card, type FieldDef, type SetupSnapshot } from "../api/types";
+import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type Card, type FieldDef, type SetupSnapshot } from "../api/types";
 import { cardType } from "../render/resolve";
 import { versionsOf } from "../render/versions";
 import { formatFieldValue } from "../setup/format";
@@ -54,6 +54,7 @@ export function cardDifferences(a: Card, b: Card, snap: SetupSnapshot, imageName
   part(CARD_BACK_KEY, "Back side", (v) => (empty(v) || (v as { enabled?: boolean }).enabled === false ? "" : (v as { name?: string }).name || "Yes"));
   part(CARD_VERSIONS_KEY, "Versions", (v) => versionsOf({ [CARD_VERSIONS_KEY]: v }).map((x) => x.name).join(", "));
   part(CARD_LEADER_KEY, `${snap.rules.deck.leader?.label.trim() || "Leader"} stats`, (v) => (empty(v) ? "" : "Set"));
+  part(CARD_AUTO_TEXT_KEY, "Text written from the abilities", (v) => (empty(v) ? "" : "On"));
   part(CARD_VISUALS_KEY, "Visual effects", (v) => (empty(v) ? "" : "Set"));
   if (!same(a.parked ?? {}, b.parked ?? {})) add("Values kept aside", String(Object.keys(a.parked ?? {}).length || ""), String(Object.keys(b.parked ?? {}).length || ""));
   return out;

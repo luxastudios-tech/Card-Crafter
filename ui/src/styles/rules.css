@@ -115,3 +115,6 @@
 /* More than two players: the others sit side by side, smaller, so the table fits. */
 .table-others { display: grid; grid-template-columns: repeat(var(--others, 2), minmax(0, 1fr)); gap: 12px; zoom: 0.68; }
 .table-others .table-side { min-width: 0; }
+
+/* A text written from the abilities. */
+.auto-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.85rem; }
