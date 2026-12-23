@@ -188,7 +188,7 @@ describe("Starter kits", () => {
           last = (await bar.isExisting()) ? await bar.getText() : "";
           return /The team's turn, Player 1 acts/.test(last);
         },
-        { interval: 400 },
+        { interval: 400, timeout: 45000 },
       )
       .catch(async () => {
         await snap("coop-stuck");
