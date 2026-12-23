@@ -1299,7 +1299,8 @@ fn item_data(conn: &Connection, kind: SetupKind, id: &str) -> CoreResult<Value> 
         .map(|mut i| {
             // Saved decks are not part of an addon: the player picks one.
             if kind == SetupKind::Scenario {
-                for p in i.data["players"].as_array_mut().into_iter().flatten() {
+                let players = i.data.get_mut("players").and_then(|p| p.as_array_mut());
+                for p in players.into_iter().flatten() {
                     if let Some(o) = p.as_object_mut() {
                         o.remove("deckId");
                     }
