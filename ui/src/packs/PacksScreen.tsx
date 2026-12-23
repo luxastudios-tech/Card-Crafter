@@ -9,6 +9,7 @@ import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus
 import { notFoundYet } from "../campaigns/model";
 import { ConfirmDialog, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
+import { livePrints, printLook, printName, splitPrint, versionCard, versionsOf } from "../render/versions";
 import { PackArt } from "./PackArt";
 import { PackOpener } from "./PackOpener";
 import { MAX_OPEN_AT_ONCE, packRules, rarityLook } from "./model";
@@ -42,8 +43,8 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const [qty, setQty] = useState<Record<string, number>>({});
   const [round, setRound] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils" | "craft">("all");
-  const [previewFoil, setPreviewFoil] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils" | "versions" | "craft">("all");
+  const [previewPrint, setPreviewPrint] = useState<string | null>(null);
   const [breaking, setBreaking] = useState(false);
   const [craftNote, setCraftNote] = useState<{ bad: boolean; text: string } | null>(null);
 
@@ -62,7 +63,11 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   };
   const foilKinds = rules.foils ?? [];
   const foilById = new Map(foilKinds.map((f) => [f.id, f]));
-  const foilsOf = (id: string) => Object.entries(own.get(id)?.foils ?? {}).filter(([k, n]) => n > 0 && foilById.has(k));
+  /** The foils and other versions the player owns of a card. */
+  const printsOf = (id: string) => livePrints(byId.get(id), own.get(id)?.foils, foilKinds);
+  const hasFoil = (id: string, kind?: string) => printsOf(id).some(([k]) => (kind ? splitPrint(k).foil === kind : splitPrint(k).foil !== null));
+  const hasVersion = (id: string) => printsOf(id).some(([k]) => splitPrint(k).version !== null);
+  const anyVersions = cards.some((c) => versionsOf(c.values).length > 0);
   const total = cards.length;
   const have = cards.filter((c) => unlocked(c.id)).length;
   const crafting = craft && status.crafting ? status.crafting : null;
@@ -73,9 +78,9 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
     return !!crafting && !!o?.makeable && o.costs !== null && o.costs <= crafting.dust;
   };
   const spares = crafting ? sparesWorth(crafting, !!rules.crafting?.anyCopy) : null;
-  const shown = cards.filter((c) => (filter === "craft" ? canMake(c.id) : filter === "foils" ? foilsOf(c.id).length > 0 : filter === "all" || (filter === "unlocked") === unlocked(c.id)));
+  const shown = cards.filter((c) => (filter === "craft" ? canMake(c.id) : filter === "foils" ? hasFoil(c.id) : filter === "versions" ? hasVersion(c.id) : filter === "all" || (filter === "unlocked") === unlocked(c.id)));
   /** Different cards owned in each foil kind. */
-  const foilCounts = foilKinds.map((f) => ({ kind: f, cards: cards.filter((c) => (own.get(c.id)?.foils?.[f.id] ?? 0) > 0).length }));
+  const foilCounts = foilKinds.map((f) => ({ kind: f, cards: cards.filter((c) => hasFoil(c.id, f.id)).length }));
   const imageUrl = (p: CardPack) => (p.look.imageAssetId ? assetUrl(p.look.imageAssetId) : null);
   const copies = rules.collection === "copies";
   /** Pack points the player has; null when packs are opened freely. */
@@ -292,9 +297,9 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
         title={collectionTitle}
         actions={
           <div className="segmented" role="group" aria-label="Show cards">
-            {(["all", "unlocked", "locked", ...(foilKinds.length ? (["foils"] as const) : []), ...(crafting ? (["craft"] as const) : [])] as const).map((f) => (
+            {(["all", "unlocked", "locked", ...(foilKinds.length ? (["foils"] as const) : []), ...(anyVersions ? (["versions"] as const) : []), ...(crafting ? (["craft"] as const) : [])] as const).map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : f === "locked" ? "Locked" : f === "foils" ? "Foils" : "Can make"}
+                {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : f === "locked" ? "Locked" : f === "foils" ? "Foils" : f === "versions" ? "Versions" : "Can make"}
               </button>
             ))}
           </div>
@@ -344,16 +349,16 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
                   aria-label={`${c.name}${open ? "" : " (locked)"}`}
                   onClick={() => {
                     setPreview(c.id);
-                    setPreviewFoil(null);
+                    setPreviewPrint(null);
                   }}
                 >
                   <CardFace card={c} snap={snap} width="100%" className={open ? "" : "locked"} />
                 </button>
                 {!open && <span className="badge">Locked</span>}
                 {open && copies && o && o.allowed !== null && <span className="badge good">× {o.allowed}</span>}
-                {foilsOf(c.id).map(([k, n]) => (
+                {printsOf(c.id).map(([k, n]) => (
                   <span key={k} className="badge foil-badge">
-                    {foilById.get(k)!.name}
+                    {printName(c, k, foilKinds)}
                     {n > 1 ? ` × ${n}` : ""}
                   </span>
                 ))}
@@ -365,21 +370,21 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
 
       {preview && byId.get(preview) && (
         <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
-          <CardFace card={byId.get(preview)!} snap={snap} width={300} foil={previewFoil ? foilById.get(previewFoil) : null} />
+          <CardFace {...printLook(byId.get(preview)!, previewPrint, foilKinds)} snap={snap} width={300} />
           {!unlocked(preview) && <p className="muted">Locked: open packs{crafting && craftable.get(preview)?.makeable ? " or make it" : ""} to get this card.</p>}
-          {foilsOf(preview).length > 0 && (
+          {printsOf(preview).length > 0 && (
             <div className="segmented" role="group" aria-label="Show as">
-              <button type="button" aria-pressed={!previewFoil} onClick={() => setPreviewFoil(null)}>
+              <button type="button" aria-pressed={!previewPrint} onClick={() => setPreviewPrint(null)}>
                 Normal
               </button>
-              {foilsOf(preview).map(([k]) => (
-                <button key={k} type="button" aria-pressed={previewFoil === k} onClick={() => setPreviewFoil(k)}>
-                  {foilById.get(k)!.name}
+              {printsOf(preview).map(([k]) => (
+                <button key={k} type="button" aria-pressed={previewPrint === k} onClick={() => setPreviewPrint(k)}>
+                  {printName(byId.get(preview)!, k, foilKinds)}
                 </button>
               ))}
             </div>
           )}
-          {crafting && <CraftPanel key={preview} card={byId.get(preview)!} craft={crafting} foils={foilById} run={craft!} />}
+          {crafting && <CraftPanel key={preview} card={byId.get(preview)!} craft={crafting} foils={foilKinds} run={craft!} />}
           <button type="button" onClick={() => setPreview(null)}>
             Close
           </button>
@@ -416,10 +421,10 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
             imageUrl={imageUrl(opening.pack)}
             open={async () => {
               const o = await openPacks(opening.pack.id, opening.count, opening.pay);
-              return o.packs.map((cs) => cs.map((c) => ({ cardId: c.cardId, isNew: c.new, foil: c.foil ? (foilById.get(c.foil) ?? null) : null })));
+              return o.packs.map((cs) => cs.map((c) => ({ cardId: c.cardId, isNew: c.new, foil: c.foil ? (foilById.get(c.foil) ?? null) : null, version: c.version ? (versionsOf(byId.get(c.cardId)?.values).find((v) => v.id === c.version) ?? null) : null })));
             }}
-            rarityOf={(id) => rarityLook(opening.pack, byId.get(id), snap)}
-            renderCard={(id, foil) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" foil={foil} /> : null)}
+            rarityOf={(id, version) => rarityLook(opening.pack, byId.has(id) ? versionCard(byId.get(id)!, version ?? undefined) : undefined, snap)}
+            renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} /> : null)}
             onDone={() => setOpening(null)}
             onAgain={(opening.pay === "granted" ? granted(opening.pack) : opening.pay === "currency" ? mostWithMoney(opening.pack) : mostWithPoints(opening.pack)) >= opening.count ? () => setRound((r) => r + 1) : undefined}
           />

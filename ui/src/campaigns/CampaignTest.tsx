@@ -41,7 +41,7 @@ export function CampaignTest({ projectId, campaign, snap, cards, decks, host, at
     // Once, with the journey as it was left.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaign.id]);
-  const options = useMemo(() => decks.map((d) => ({ id: d.id, name: d.name, secondary: d.kind === "secondary" })), [decks]);
+  const options = useMemo(() => decks.map((d) => ({ id: d.id, name: d.name, formatId: d.formatId, secondary: d.kind === "secondary" })), [decks]);
 
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!view) return <p className="muted">Loading…</p>;

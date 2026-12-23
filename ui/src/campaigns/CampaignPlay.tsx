@@ -7,6 +7,7 @@ import type { Card, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice } from "../components/ui";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { LimitedScreen } from "../limited/LimitedScreen";
+import { decksFor, formatName, hasFormats, rulesFor } from "../setup/formats";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import type { Reward } from "../progression/goalTypes";
 import { CampaignMap } from "./CampaignMap";
@@ -22,6 +23,7 @@ export interface CampaignDriver {
 export interface DeckOption {
   id: string;
   name: string;
+  formatId?: string | null;
   secondary?: boolean;
 }
 
@@ -65,9 +67,11 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
   const stop = campaign.stops?.find((s) => s.id === at);
   const does = stop?.does;
   const state = view.stops.find((s) => s.id === at);
-  const main = decks.filter((d) => !d.secondary);
+  const format = state?.format ?? "";
+  const fitting = decksFor(snap.rules, decks, format);
+  const main = fitting.filter((d) => !d.secondary);
   const chosen = main.some((d) => d.id === deck) ? deck : (main[0]?.id ?? "");
-  const secondRule = snap.rules.deck.secondary;
+  const secondRule = rulesFor(snap.rules, format).deck.secondary;
   const brings = does?.type === "battle" && !does.playerDeck && !campaign.ownDeck;
   const shop = does?.type === "shop" ? snap.rules.campaigns?.shops?.find((s) => s.id === does.shop) : undefined;
   // The campaign's deck rules stand where those of sealed decks do.
@@ -104,7 +108,7 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
       <label>
         Your deck{" "}
         <select value={chosen} disabled={busy} onChange={(e) => setDeck(e.target.value)}>
-          {main.length === 0 && <option value="">You have no deck yet</option>}
+          {main.length === 0 && <option value="">You have no {hasFormats(snap.rules) ? `${formatName(snap.rules, format)} deck` : "deck"} yet</option>}
           {main.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -117,7 +121,7 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
           {secondRule.label || "Secondary deck"}{" "}
           <select value={second} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
             <option value="">The one of your deck</option>
-            {decks
+            {fitting
               .filter((d) => d.secondary)
               .map((d) => (
                 <option key={d.id} value={d.id}>

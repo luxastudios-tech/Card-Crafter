@@ -10,7 +10,9 @@ use crate::player::{refuse, Library};
 use crate::project::Project;
 use crate::setup::campaigns::GoesFirst;
 use crate::setup::goals::DeckStyle;
+use crate::setup::model::GameRules;
 use crate::setup::refs::State;
+use crate::setup::versions::Prints;
 
 /// What one side brings to the table, by card id.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -19,20 +21,25 @@ pub(crate) struct Side {
     pub leader: Option<String>,
     pub secondary: Vec<String>,
     pub style: DeckStyle,
+    /// How its copies look.
+    pub prints: Prints,
+    pub secondary_prints: Prints,
+    /// The format the deck is built for, where that has to fit the match.
+    pub format: Option<Option<String>>,
 }
 
 impl Side {
     /// A saved deck; `all`: where its secondary deck is found.
-    pub fn of(state: &State, deck: &Deck, all: &[&Deck], style: DeckStyle) -> Side {
-        let second = deck.secondary_id.as_deref();
+    pub fn of(deck: &Deck, all: &[&Deck], style: DeckStyle) -> Side {
+        let second = (deck.secondary_id.as_deref()).and_then(|id| all.iter().find(|d| d.id == id));
         Side {
             cards: deck.card_ids(),
             leader: deck.leader_id.clone(),
-            secondary: (all.iter())
-                .find(|d| state.rules.deck.secondary.is_some() && Some(d.id.as_str()) == second)
-                .map(|d| d.card_ids())
-                .unwrap_or_default(),
+            secondary: second.map(|d| d.card_ids()).unwrap_or_default(),
             style,
+            prints: deck.prints.clone(),
+            secondary_prints: second.map(|d| d.prints.clone()).unwrap_or_default(),
+            format: Some(deck.format_id.clone()),
         }
     }
 
@@ -41,11 +48,18 @@ impl Side {
         let style = (state.rules.progression.deck_styles.get(&deck.id))
             .cloned()
             .unwrap_or_default();
-        Side::of(state, deck, &all.iter().collect::<Vec<_>>(), style)
+        Side::of(deck, &all.iter().collect::<Vec<_>>(), style)
     }
 }
 
-/// The match, the player in the first seat.
+/// The game's rules, played as one of its formats.
+fn rules_for(state: &State, format: Option<&str>) -> CoreResult<GameRules> {
+    let mut rules = state.rules.clone();
+    rules.use_format(format)?;
+    Ok(rules)
+}
+
+/// The match in a format, the player in the first seat.
 pub(crate) fn versus(
     state: &State,
     mine: Side,
@@ -53,10 +67,12 @@ pub(crate) fn versus(
     level: AiLevel,
     player_name: &str,
     rival_name: &str,
-) -> BenchSetup {
-    let deck = &state.rules.deck;
+    format: Option<String>,
+) -> CoreResult<BenchSetup> {
+    let deck = rules_for(state, format.as_deref())?.deck;
+    let second = deck.secondary.is_some();
     let style = |s: DeckStyle| (!s.is_empty()).then_some(s);
-    BenchSetup {
+    Ok(BenchSetup {
         decks: vec![mine.cards, theirs.cards],
         seed: None,
         first_player: None,
@@ -65,12 +81,24 @@ pub(crate) fn versus(
             Seat {
                 name: player_name.trim().chars().take(40).collect(),
                 style: style(mine.style),
+                prints: mine.prints,
+                secondary_prints: if second {
+                    mine.secondary_prints
+                } else {
+                    Prints::new()
+                },
                 ..Seat::default()
             },
             Seat {
                 name: rival_name.to_string(),
                 ai: Some(level),
                 style: style(theirs.style),
+                prints: theirs.prints,
+                secondary_prints: if second {
+                    theirs.secondary_prints
+                } else {
+                    Prints::new()
+                },
                 ..Seat::default()
             },
         ],
@@ -80,13 +108,14 @@ pub(crate) fn versus(
         } else {
             vec![]
         },
-        secondary: if deck.secondary.is_some() {
+        secondary: if second {
             vec![mine.secondary, theirs.secondary]
         } else {
             vec![]
         },
         opponents: vec![],
-    }
+        format,
+    })
 }
 
 /// A computer rival, as a creator set it down.
@@ -138,7 +167,16 @@ pub(crate) fn against(
     };
     let theirs = Side::premade(state, deck, all);
     let name = rival.shown(state, all);
-    let mut setup = versus(state, mine, theirs, level, player_name, &name);
+    // The rival's deck says which format is played.
+    let format = deck.format_id.clone();
+    if mine.format.as_ref().is_some_and(|f| *f != format) {
+        let named = state.rules.format_name(format.as_deref());
+        return Err(refuse(format!(
+            "this is played with a deck for {}",
+            named.unwrap_or("a format the game no longer has")
+        )));
+    }
+    let mut setup = versus(state, mine, theirs, level, player_name, &name, format)?;
     setup.seed = Some(seed);
     setup.first_player = rival.first.map(|f| usize::from(f == GoesFirst::Opponent));
     if (state.ai_opponents.iter()).any(|(i, _)| i.id == rival.opponent) {
@@ -171,8 +209,11 @@ impl Library {
         if let Some(s) = secondary {
             chosen.secondary_id = Some(s.to_string());
         }
-        let side = Side::of(state, &chosen, &all, own.style.clone());
-        if let Some(rule) = &state.rules.deck.secondary {
+        let side = Side::of(&chosen, &all, own.style.clone());
+        if let Some(rule) = &rules_for(state, own.deck.format_id.as_deref())?
+            .deck
+            .secondary
+        {
             if rule.required && side.secondary.is_empty() {
                 return Err(refuse(format!(
                     "choose the {} deck that goes with it",

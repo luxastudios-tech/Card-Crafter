@@ -75,7 +75,7 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
       snap={data.snap}
       cards={data.cards}
       host={host}
-      decks={data.decks.map((d) => ({ id: d.id, name: d.name, secondary: d.kind === "secondary" }))}
+      decks={data.decks.map((d) => ({ id: d.id, name: d.name, formatId: d.formatId, secondary: d.kind === "secondary" }))}
       onLeave={alone ? undefined : () => setOpen(null)}
       driver={{
         step: (s) => playerApi.campaignStep(campaign.id, s),

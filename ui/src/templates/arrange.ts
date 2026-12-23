@@ -86,7 +86,8 @@ export function withGroup(doc: TemplateData, id: string): string[] {
 export function cloneInto(doc: TemplateData, list: Component[], offset: number): Component[] {
   const work: TemplateData = { ...doc, components: [...doc.components] };
   const groups = new Map<string, string>();
-  return list.map((c) => {
+  const ids = new Map<string, string>();
+  const copies = list.map((c) => {
     let group: string | null = null;
     if (c.group) {
       if (!groups.has(c.group)) {
@@ -99,8 +100,11 @@ export function cloneInto(doc: TemplateData, list: Component[], offset: number):
     }
     const copy: Component = { ...c, id: freshId(work, c.id), x: c.x + offset, y: c.y + offset, locked: false, group };
     work.components.push(copy);
+    ids.set(c.id, copy.id);
     return copy;
   });
+  // A copied growing box makes room among the copies, not among the originals.
+  return copies.map((c) => (c.grow ? { ...c, grow: { ...c.grow, others: (c.grow.others ?? []).flatMap((o) => (ids.has(o.id) ? [{ ...o, id: ids.get(o.id)! }] : [])) } } : c));
 }
 
 const CLIPBOARD_KEY = "cardforge.components-clipboard";

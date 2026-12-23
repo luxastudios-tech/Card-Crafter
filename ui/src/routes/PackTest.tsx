@@ -10,6 +10,7 @@ import type { Card, PackStatus, SetupSnapshot, TestCollection } from "../api/typ
 import { Notice, PageHeader } from "../components/ui";
 import { PacksScreen } from "../packs/PacksScreen";
 import { packRules } from "../packs/model";
+import { printKey } from "../render/versions";
 import { useApp } from "../state/AppContext";
 
 const EMPTY: TestCollection = { cards: {}, packsOpened: 0 };
@@ -165,7 +166,8 @@ export function PackTest() {
               const foils = { ...(collection.foils ?? {}) };
               for (const c of o.cards) {
                 next.cards[c.cardId] = c.pulled;
-                if (c.foil) foils[c.cardId] = { ...(foils[c.cardId] ?? {}), [c.foil]: (foils[c.cardId]?.[c.foil] ?? 0) + 1 };
+                const print = printKey(c.version, c.foil);
+                if (print) foils[c.cardId] = { ...(foils[c.cardId] ?? {}), [print]: (foils[c.cardId]?.[print] ?? 0) + 1 };
               }
               if (Object.keys(foils).length) next.foils = foils;
               if (collection.dust) next.dust = collection.dust;

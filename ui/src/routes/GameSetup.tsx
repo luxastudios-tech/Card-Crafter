@@ -1,7 +1,7 @@
 // Game setup: card types, elements, resources, keywords, summoning
 // requirements, rarities and rules for the open project.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { CommonKeywordPicker } from "../setup/commonKeywords";
 import { dialogs } from "../api/dialogs";
@@ -27,6 +27,7 @@ import {
   type EditorProps,
 } from "../setup/editors";
 import { RulesEditor } from "../setup/RulesEditor";
+import { StyleEditor } from "../setup/StyleEditor";
 import { TagsEditor } from "../setup/TagsEditor";
 import { UpdateWizard } from "../addons/UpdateWizard";
 import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
@@ -34,7 +35,7 @@ import { useApp } from "../state/AppContext";
 import { setsWord, termFor } from "../table/terms";
 import { slugify } from "../setup/format";
 
-type Tab = SetupKind | "tags" | "rules";
+type Tab = SetupKind | "tags" | "style" | "rules";
 
 interface KindConfig {
   kind: SetupKind;
@@ -193,7 +194,16 @@ export function GameSetup() {
   const [assets, setAssets] = useState<Asset[]>([]);
   useAssetsRefresh(setAssets);
   const [version, setVersion] = useState(0);
+  // `?tab=keyword&item=<id>` opens a section, and an item in it.
+  const [params] = useSearchParams();
+  const wantedTab = params.get("tab") as Tab | null;
+  const wantedItem = params.get("item");
+  // Changes on every visit, so asking for the same item again works too.
+  const visit = useLocation().key;
   const [tab, setTab] = useState<Tab>("cardType");
+  useEffect(() => {
+    if (wantedTab && (wantedTab === "tags" || wantedTab === "rules" || KINDS.some((k) => k.kind === wantedTab))) setTab(wantedTab);
+  }, [wantedTab, visit]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmRemoveDemo, setConfirmRemoveDemo] = useState(false);
@@ -400,6 +410,9 @@ export function GameSetup() {
         <button role="tab" aria-selected={tab === "tags"} className={tab === "tags" ? "active" : ""} onClick={() => setTab("tags")}>
           Tags
         </button>
+        <button role="tab" aria-selected={tab === "style"} className={tab === "style" ? "active" : ""} onClick={() => setTab("style")}>
+          Style
+        </button>
         <button role="tab" aria-selected={tab === "rules"} className={tab === "rules" ? "active" : ""} onClick={() => setTab("rules")}>
           Rules
         </button>
@@ -407,6 +420,18 @@ export function GameSetup() {
 
       {!snap && !error && <p className="muted">Loading…</p>}
       {snap && tab === "tags" && <TagsEditor key={version} snap={snap} onSaved={reload} disabled={readOnly} />}
+      {snap && tab === "style" && (
+        <StyleEditor
+          key={version}
+          snap={snap}
+          assets={assets}
+          onSaved={async () => {
+            await reload();
+            setNotice("Style saved. Everything that uses it has changed.");
+          }}
+          disabled={readOnly}
+        />
+      )}
       {snap && tab === "rules" && (
         <section className="panel" role="tabpanel" aria-label="Rules">
           <RulesEditor key={version} snap={snap} assets={assets} onSaved={reload} disabled={readOnly} />
@@ -414,7 +439,7 @@ export function GameSetup() {
       )}
       {snap &&
         KINDS.filter((k) => k.kind === tab).map((k) => (
-          <ItemTab key={`${k.kind}-${version}`} config={named(k, snap)} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
+          <ItemTab key={`${k.kind}-${version}-${wantedTab === k.kind && wantedItem ? visit : ""}`} initial={wantedTab === k.kind ? wantedItem : null} config={named(k, snap)} snap={snap} assets={assets} reload={reload} readOnly={readOnly} />
         ))}
 
       {demoPlan && (
@@ -529,9 +554,9 @@ function ImportModal({
   );
 }
 
-function ItemTab({ config, snap, assets, reload, readOnly }: { config: KindConfig; snap: SetupSnapshot; assets: Asset[]; reload: () => Promise<void>; readOnly: boolean }) {
+function ItemTab({ initial, config, snap, assets, reload, readOnly }: { initial: string | null; config: KindConfig; snap: SetupSnapshot; assets: Asset[]; reload: () => Promise<void>; readOnly: boolean }) {
   const items = config.items(snap);
-  const [selected, setSelected] = useState<string | "new" | null>(items[0]?.id ?? null);
+  const [selected, setSelected] = useState<string | "new" | null>((items.find((i) => i.id === initial) ?? items[0])?.id ?? null);
   const current = selected && selected !== "new" ? items.find((i) => i.id === selected) ?? null : null;
   const [name, setName] = useState(current?.name ?? "");
   const [data, setData] = useState<unknown>(current?.data ?? null);

@@ -6,6 +6,7 @@ import type { Journey, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProgressView } from "../progression/goalTypes";
 import type { CardChanges, CraftAction, CraftOutcome } from "../progression/types";
+import { tellOthers } from "../studio/windows";
 import type {
   GenBatch,
   GenCreateReport,
@@ -122,6 +123,13 @@ const CHANGES_CARDS = new Set([
   "delete_cards_forever",
   "empty_card_trash",
   "import_cards",
+  "apply_artwork",
+  "set_card_images",
+  "find_replace_cards",
+  "save_card_grid",
+  "restore_card_state",
+  "restore_checkpoint_cards",
+  "import_card_sheet",
   "apply_template_version",
   "create_project",
   "create_project_from_addon",
@@ -154,6 +162,7 @@ export function cardsChanged(): void {
 export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
+  tellOthers(cmd, args);
   return result;
 };
 
@@ -219,7 +228,7 @@ export const api = {
   duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
-  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null }),
+  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind, formatId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null, formatId: formatId ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   sampleProgress: () => call<ProgressView>("sample_progress"),

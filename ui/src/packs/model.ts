@@ -1,5 +1,6 @@
 // Card packs: helpers shared by the studio's Card packs screen and the Player.
-import type { Card, CardPack, FoilKind, PackRules, SetupSnapshot } from "../api/types";
+import { versionsOf } from "../render/versions";
+import type { Card, CardPack, CardVersion, FoilKind, PackRules, SetupSnapshot } from "../api/types";
 
 /** Weight of a rarity that has none set (same as the engine). */
 export const DEFAULT_RARITY_WEIGHT = 10;
@@ -143,6 +144,18 @@ export function simulateFoils(pack: CardPack, foils: FoilKind[], count: number):
       pick -= k.weight;
     }
     return kinds[kinds.length - 1];
+  });
+}
+
+/** Versions for a pretend opening: each by its share of the card's pulled copies. */
+export function simulateVersions(ids: string[], cards: Map<string, Card>): (CardVersion | null)[] {
+  return ids.map((id) => {
+    let roll = Math.random() * 100;
+    for (const v of versionsOf(cards.get(id)?.values)) {
+      if (roll < (v.packChance ?? 0)) return v;
+      roll -= v.packChance ?? 0;
+    }
+    return null;
   });
 }
 

@@ -15,7 +15,61 @@ import type {
   SetupSnapshot,
 } from "../api/types";
 import { Modal, Notice } from "../components/ui";
+import { studioApi, type SheetPreview } from "../studio/api";
+import { SheetImportModal } from "../studio/SheetImportModal";
+import { isHomebrewCsv } from "../studio/sheetColumns";
 import { FieldInput } from "./FieldInput";
+
+/** What an import would do, with the rows it can not take. */
+export function ImportPreview({ preview, changed }: { preview: CardImportReport; changed: string }) {
+  return (
+    <div className="stack" aria-label="Import preview">
+      <p>
+        <strong>{preview.total}</strong> cards in the file: <strong>{preview.added}</strong> will be added
+        {preview.replaced > 0 && (
+          <>
+            , <strong>{preview.replaced}</strong> {changed}
+          </>
+        )}
+        {preview.skipped.length > 0 && <>, {preview.skipped.length} already here and kept</>}
+        {preview.problems.length > 0 && (
+          <>
+            , <strong className="error">{preview.problems.length}</strong> have problems and will be skipped
+          </>
+        )}
+        .
+      </p>
+      {preview.problems.length > 0 && (
+        <div className="scroll-box">
+          <table className="table compact">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>Card</th>
+                <th>Problem</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.problems.slice(0, 200).map((p, i) => (
+                <tr key={i}>
+                  <td>{p.row}</td>
+                  <td>{p.name || <span className="muted">(no name)</span>}</td>
+                  <td>{p.message}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {preview.problems.length > 200 && <p className="muted small">…and {preview.problems.length - 200} more.</p>}
+        </div>
+      )}
+      {preview.warnings.map((w, i) => (
+        <Notice key={i} kind="warning">
+          {w}
+        </Notice>
+      ))}
+    </div>
+  );
+}
 
 export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onDone: (r: CardImportReport) => void }) {
   const [file, setFile] = useState<string | null>(null);
@@ -23,9 +77,11 @@ export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onD
   const [preview, setPreview] = useState<CardImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set while the file is a spreadsheet whose columns are chosen by hand. */
+  const [sheet, setSheet] = useState<SheetPreview | null>(null);
 
   useEffect(() => {
-    if (!file) return;
+    if (!file || sheet) return;
     let stale = false;
     setBusy(true);
     setError(null);
@@ -37,12 +93,17 @@ export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onD
     return () => {
       stale = true;
     };
-  }, [file, policy]);
+  }, [file, policy, sheet]);
 
   async function choose() {
     try {
       const f = await dialogs.pickCardFile();
-      if (f) setFile(f);
+      if (!f) return;
+      setError(null);
+      setPreview(null);
+      const read = /\.json$/i.test(f) ? null : await studioApi.readSheet(f, 0, null);
+      setSheet(read && !isHomebrewCsv(read) ? read : null);
+      setFile(f);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -58,18 +119,22 @@ export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onD
     }
   }
 
+  const chooser = (
+    <div className="row">
+      <button onClick={() => void choose()}>{file ? "Choose another file…" : "Choose file…"}</button>
+      {file && <span className="mono small ellipsis">{file}</span>}
+    </div>
+  );
+  if (file && sheet) return <SheetImportModal key={file} file={file} first={sheet} chooser={chooser} chooserError={error} onClose={onClose} onDone={onDone} />;
+
   const importable = (preview?.added ?? 0) + (preview?.replaced ?? 0);
   return (
     <Modal title="Import cards" onClose={onClose}>
       <div className="stack">
         <p className="muted small">
-          Homebrew JSON files keep everything. CSV files need <code>name</code> and <code>type</code> columns; other columns are matched to field keys or labels.
-          Lists are separated with <code>;</code> and costs are written like <code>2 Energy</code>.
+          Homebrew JSON files keep everything. Excel workbooks (also from Google Sheets) and CSV files work too: you choose which column becomes which field.
         </p>
-        <div className="row">
-          <button onClick={() => void choose()}>{file ? "Choose another file…" : "Choose file…"}</button>
-          {file && <span className="mono small ellipsis">{file}</span>}
-        </div>
+        {chooser}
         {file && (
           <label>
             If a card in the file already exists here
@@ -82,52 +147,10 @@ export function ImportCardsModal({ onClose, onDone }: { onClose: () => void; onD
         )}
         {busy && <p className="muted">Checking the file…</p>}
         {preview && !busy && (
-          <div className="stack" aria-label="Import preview">
-            <p>
-              <strong>{preview.total}</strong> cards in the file: <strong>{preview.added}</strong> will be added
-              {preview.replaced > 0 && (
-                <>
-                  , <strong>{preview.replaced}</strong> replaced
-                </>
-              )}
-              {preview.skipped.length > 0 && <>, {preview.skipped.length} already here and kept</>}
-              {preview.problems.length > 0 && (
-                <>
-                  , <strong className="error">{preview.problems.length}</strong> have problems and will be skipped
-                </>
-              )}
-              .
-            </p>
-            {preview.problems.length > 0 && (
-              <div className="scroll-box">
-                <table className="table compact">
-                  <thead>
-                    <tr>
-                      <th>Row</th>
-                      <th>Card</th>
-                      <th>Problem</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.problems.slice(0, 200).map((p, i) => (
-                      <tr key={i}>
-                        <td>{p.row}</td>
-                        <td>{p.name || <span className="muted">(no name)</span>}</td>
-                        <td>{p.message}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {preview.problems.length > 200 && <p className="muted small">…and {preview.problems.length - 200} more.</p>}
-              </div>
-            )}
-            {preview.warnings.map((w, i) => (
-              <Notice key={i} kind="warning">
-                {w}
-              </Notice>
-            ))}
+          <>
+            <ImportPreview preview={preview} changed="replaced" />
             {policy === "replace" && preview.replaced > 0 && <Notice kind="warning">Replacing overwrites your current versions of {preview.replaced} cards.</Notice>}
-          </div>
+          </>
         )}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="modal-actions">
@@ -149,6 +172,7 @@ export function ExportCardsModal({
   projectName,
   onClose,
   onDone,
+  onGallery,
 }: {
   query: CardQuery;
   filteredCount: number;
@@ -157,6 +181,8 @@ export function ExportCardsModal({
   projectName: string;
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Save a website of the cards instead. */
+  onGallery?: () => void;
 }) {
   const [format, setFormat] = useState<CardFileFormat>("json");
   const [scope, setScope] = useState<"all" | "filtered" | "selected">(selected.length ? "selected" : "all");
@@ -202,6 +228,15 @@ export function ExportCardsModal({
             Selected cards ({selected.length})
           </label>
         </fieldset>
+        {onGallery && (
+          <p className="small">
+            To show your cards to others,{" "}
+            <button type="button" className="link" onClick={onGallery}>
+              save a card gallery
+            </button>
+            : a small website with search.
+          </p>
+        )}
         {error && <Notice kind="error">{error}</Notice>}
         <div className="modal-actions">
           <button onClick={onClose}>Cancel</button>

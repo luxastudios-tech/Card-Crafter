@@ -4,12 +4,17 @@ import { cardsCanBeLocked, notFoundYet } from "../campaigns/model";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Card, DeckEntry, DeckKind, DeckReport, SetupSnapshot } from "../api/types";
+import type { Card, DeckEntry, DeckKind, DeckReport, PrintCounts, Prints, SetupSnapshot } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
 import { elementIds } from "../render/resolve";
+import { FormatSelect } from "../setup/FormatSelect";
+import { formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { CardFace } from "../render/CardFace";
+import { PrintPicker } from "../cards/PrintPicker";
+import { allPrints, livePrints, printLook, printName } from "../render/versions";
+import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { DeckBadge } from "../routes/DeckBuilder";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
@@ -22,17 +27,30 @@ interface Draft {
   leaderId: string | null;
   /** Primary or secondary (games with a secondary deck rule). */
   kind?: DeckKind;
+  /** A copied deck's chosen foils and versions. */
+  prints?: Prints;
+  /** The format it is built for (missing: the main one). */
+  formatId?: string | null;
 }
+
+/** The looks to give a copy of a deck: the player's choices, or a premade deck's own. */
+const chosenOnly = (d: PlayerDeck): { prints?: Prints } => {
+  const list = Object.entries(d.prints ?? {}).filter(([id]) => d.premade || d.chosenPrints?.includes(id));
+  return list.length ? { prints: Object.fromEntries(list) } : {};
+};
 
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
 export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps the card search for this game between visits. */ gameId?: string }) {
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<PlayerDeck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  // The game as the open deck's format plays it.
+  const openFormat = draft ? draft.formatId : decks.find((d) => d.id === viewing)?.formatId;
+  const snap = useMemo(() => game && snapFor(game, openFormat), [game, openFormat]);
   const [filters, setFilters, clearFilters] = useStoredFilters(gameId ? `player-deck-filters:${gameId}` : null, { search: "", typeId: "", elementId: "" });
   const { search, typeId, elementId } = filters;
   const [preview, setPreview] = useState<string | null>(null);
@@ -41,6 +59,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState<PlayerDeck | null>(null);
   const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   /** Games with card packs: what the player has unlocked. */
   const [owned, setOwned] = useState<PackStatus | null>(null);
   const zoom = useCardHover(snap);
@@ -49,7 +68,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     try {
       const [s, c, d] = await Promise.all([api.getSetup(), api.listCards({}), playerApi.decks()]);
       setOwned(cardsCanBeLocked(s.rules) ? await playerApi.packStatus() : null);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       setDecks(d);
       const rs = await Promise.all(d.map((x) => api.checkDeck(x.id).catch(() => undefined)));
@@ -88,7 +107,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   const secret = snap ? notFoundYet(snap.rules, owned?.cards) : null;
   const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0 && !secret?.has(c.id)).length : 0;
 
-  if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const setCount = (cardId: string, count: number) => {
     if (!draft) return;
@@ -105,7 +124,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
+      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.prints ? { prints: draft.prints } : {}), ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...(draft.formatId ? { formatId: draft.formatId } : {}) });
       setDraft(null);
       await load();
     } catch (e) {
@@ -158,48 +177,46 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   }
 
   const foilKinds = snap.rules.packs?.foils ?? [];
-  const ownedFoils = (cardId: string) => {
-    const mine = owned?.cards.find((o) => o.cardId === cardId)?.foils ?? {};
-    return foilKinds.filter((f) => (mine[f.id] ?? 0) > 0);
-  };
-  async function chooseFoil(d: PlayerDeck, cardId: string, kind: string) {
-    const next = { ...(d.foils ?? {}) };
-    if (kind) next[cardId] = kind;
-    else delete next[cardId];
+  /** The foils and versions the player can use for a card: what they own, or every version in a game without packs. */
+  const usable = (c: Card) => (owned ? livePrints(c, owned.cards.find((o) => o.cardId === c.id)?.foils, foilKinds).map(([print, max]) => ({ print, max })) : allPrints(c, []).map((print) => ({ print, max: Infinity })));
+  async function choosePrints(d: PlayerDeck, cardId: string, prints: PrintCounts | null) {
     try {
-      const saved = await playerApi.setDeckFoils(d.id, next);
+      const saved = await playerApi.setDeckPrints(d.id, cardId, prints);
       setDecks((all) => all.map((x) => (x.id === saved.id ? saved : x)));
     } catch (e) {
       setError(errorMessage(e));
     }
   }
+  /** What a card's copies in a deck look like: the choice for the player's own decks, words for premade ones. */
+  const looksOf = (d: PlayerDeck, c: Card, count: number) => {
+    if (d.premade) {
+      const list = livePrints(c, d.prints?.[c.id], foilKinds);
+      return list.length ? <span className="muted small">{list.map(([k, n]) => `${n} ${printName(c, k, foilKinds)}`).join(", ")}</span> : null;
+    }
+    const auto = !d.chosenPrints?.includes(c.id);
+    return <PrintPicker card={c} snap={snap} foils={foilKinds} count={count} hover={zoom.hover} options={usable(c)} value={d.prints?.[c.id] ?? {}} automatic={auto && !!owned} onChange={(v) => void choosePrints(d, c.id, v)} onAutomatic={owned ? () => void choosePrints(d, c.id, null) : undefined} />;
+  };
+  /** The looks of a card's copies in a deck, for the big preview: one of each. */
+  const previewLooks = (d: PlayerDeck, c: Card) => livePrints(c, d.prints?.[c.id], foilKinds).map(([k]) => ({ key: k, ...printLook(c, k, foilKinds) }));
 
-  const deckList = (d: { cards: DeckEntry[]; leaderId?: string | null }, foilDeck?: PlayerDeck) => (
+  const deckList = (d: PlayerDeck) => (
     <ul className="deck-cards">
       {snap.rules.deck.leader && d.leaderId && (
         <li {...zoom.hover(byId.get(d.leaderId))}>
           <button type="button" className="link" onClick={() => setPreview(d.leaderId!)}>
             {snap.rules.deck.leader.label || "Leader"}: {byId.get(d.leaderId)?.name ?? "Unknown card"}
           </button>
+          {byId.has(d.leaderId) && !d.cards.some((e) => e.cardId === d.leaderId) && looksOf(d, byId.get(d.leaderId)!, 1)}
         </li>
       )}
       {d.cards.map((e) => {
-        const shiny = foilDeck ? ownedFoils(e.cardId) : [];
+        const c = byId.get(e.cardId);
         return (
-          <li key={e.cardId} {...zoom.hover(byId.get(e.cardId))}>
+          <li key={e.cardId} {...zoom.hover(c)}>
             <button type="button" className="link" onClick={() => setPreview(e.cardId)}>
-              {e.count} × {byId.get(e.cardId)?.name ?? "Unknown card"}
+              {e.count} × {c?.name ?? "Unknown card"}
             </button>
-            {foilDeck && shiny.length > 0 && (
-              <select className="small" aria-label={`Foil for ${byId.get(e.cardId)?.name ?? "card"}`} value={foilDeck.foils?.[e.cardId] ?? ""} onChange={(ev) => void chooseFoil(foilDeck, e.cardId, ev.target.value)}>
-                <option value="">Normal</option>
-                {shiny.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            {c && looksOf(d, c, e.count + (d.leaderId === c.id ? 1 : 0))}
           </li>
         );
       })}
@@ -207,7 +224,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   );
 
   const secondaryRule = snap.rules.deck.secondary;
-  const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
+  const kindLabel = (k: DeckKind | undefined, rule = secondaryRule) => (k === "secondary" ? rule?.label || "Secondary" : rule?.primaryLabel || "Primary");
   const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
 
@@ -221,6 +238,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
             Deck name
             <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
+          <FormatSelect rules={game.rules} value={draft.formatId ?? ""} onChange={(id) => setDraft({ ...draft, formatId: id || null })} />
           {secondaryRule && (
             <label>
               Deck kind
@@ -242,6 +260,9 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
             </span>
           )}
           <span className="spacer" />
+          <button type="button" onClick={() => setFinishing(true)} title="Suggest cards that fill the deck's gaps, up to a legal size">
+            Finish my deck
+          </button>
           <button type="button" className="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
             Save deck
           </button>
@@ -311,6 +332,20 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
           </Section>
           <Section title="Card">{preview && byId.get(preview) ? <CardSides card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it, or rest the pointer on it.</p>}</Section>
         </div>
+        {finishing && (
+          <FinishDeckDialog
+            deck={{ cards: draft.cards, leaderId: leaderRule ? draft.leaderId : null, kind: draft.kind ?? "primary", formatId: draft.formatId ?? null, deckId: draft.id }}
+            cards={byId}
+            snap={snap}
+            suggest={playerApi.finishDeck}
+            hover={zoom.hover}
+            onClose={() => setFinishing(false)}
+            onAdd={(list) => {
+              setFinishing(false);
+              setDraft({ ...draft, cards: list });
+            }}
+          />
+        )}
         {zoom.overlay}
       </div>
     );
@@ -349,19 +384,21 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   {d.name}
                 </button>
                 <span className="muted small">
-                  {size(d.cards)} cards{secondaryRule ? ` · ${kindLabel(d.kind)}` : ""}{d.premade ? " · premade" : ""}
+                  {size(d.cards)} cards{hasFormats(game.rules) || d.formatId ? ` · ${formatName(game.rules, d.formatId)}` : ""}
+                  {rulesFor(game.rules, d.formatId).deck.secondary ? ` · ${kindLabel(d.kind, rulesFor(game.rules, d.formatId).deck.secondary)}` : ""}
+                  {d.premade ? " · premade" : ""}
                   {d.missingCards > 0 ? ` · ${d.missingCards} cards no longer in the game` : ""}
                 </span>
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind })}>
+                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) })}>
                     Copy
                   </button>
                 )}
                 {canBuild && !d.premade && (
                   <>
-                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind })}>
+                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId })}>
                       Edit
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(d)}>
@@ -394,8 +431,18 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   ))}
                 </ul>
               )}
-              {deckList(current, current.premade ? undefined : current)}
-              {preview && byId.get(preview) && (current.foils?.[preview] ? <CardFace card={byId.get(preview)!} snap={snap} width={220} foil={foilKinds.find((f) => f.id === current.foils![preview])} /> : <CardSides card={byId.get(preview)!} snap={snap} width={220} />)}
+              {deckList(current)}
+              {preview && byId.get(preview) && (
+                <div className="print-preview">
+                  <CardSides card={byId.get(preview)!} snap={snap} width={220} />
+                  {previewLooks(current, byId.get(preview)!).map((l) => (
+                    <figure key={l.key}>
+                      <CardFace card={l.card} snap={snap} width={220} foil={l.foil} />
+                      <figcaption className="muted small">{printName(byId.get(preview)!, l.key, foilKinds)}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
             </>
           ) : (
             <p className="muted">Pick a deck to see its cards.</p>

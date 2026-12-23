@@ -39,6 +39,8 @@ fn studio(dir: &Path) -> (Project, String) {
             leader_id: deck.leader_id.clone(),
             kind: deck.kind,
             secondary_id: None,
+            format_id: None,
+            prints: Default::default(),
         },
     )
     .unwrap();
@@ -276,6 +278,40 @@ fn the_studio_tries_any_stop() {
     };
     let t = campaign::test_step(&p, "tide", t.journey, Some(pick)).unwrap();
     assert!(t.view.finished);
+}
+
+#[test]
+fn a_battle_is_played_in_the_format_of_its_deck() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (p, _) = studio(tmp.path());
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.formats = serde_json::from_value(json!([{"id": "quick", "name": "Quick"}])).unwrap();
+    r.campaigns.list[0].own_deck = None;
+    for s in &mut r.campaigns.list[0].stops {
+        s.rewards.iter_mut().for_each(|x| x.stays = false);
+    }
+    r.campaigns.shops[0].items[0].stays = false;
+    setup::save_rules(&p, &r).unwrap();
+    let mut all = decks::list(p.db()).unwrap();
+    let mut crew = all.remove(all.iter().position(|d| d.name == "Pirate crew").unwrap());
+    let input = |d: &decks::Deck| DeckInput {
+        id: Some(d.id.clone()),
+        name: d.name.clone(),
+        description: String::new(),
+        cards: d.cards.clone(),
+        leader_id: d.leader_id.clone(),
+        kind: d.kind,
+        secondary_id: None,
+        format_id: Some("quick".into()),
+        prints: Default::default(),
+    };
+    crew = decks::save(&p, input(&crew)).unwrap();
+    let fight = |id: &str| campaign::test_fight(&p, "tide", Journey::default(), "fight", Some(id));
+    let no = fight(&all[0].id).unwrap_err().to_string();
+    assert!(no.contains("a deck for Quick"), "{no}");
+    let (_, setup) = fight(&crew.id).unwrap();
+    assert_eq!(setup.format.as_deref(), Some("quick"));
+    Bench::start(&p, &registry(), setup).unwrap();
 }
 
 #[test]

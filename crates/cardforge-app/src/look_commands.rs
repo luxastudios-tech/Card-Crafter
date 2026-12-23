@@ -2,9 +2,10 @@
 //! library, and the files the UI draws (print sheets, PDFs, web pages).
 
 use crate::state::AppState;
-use cardforge_core::assets::{self, AssetCredit};
+use cardforge_core::assets::{self, Asset, AssetCredit};
 use cardforge_core::exports;
 use cardforge_core::frames::{self, FrameField, FrameLibrary};
+use cardforge_core::setup::artwork::{self, ArtFolder, ArtPick, ArtReport, ImageChange};
 use cardforge_core::CoreError;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -71,4 +72,41 @@ pub fn printed_slips(state: State<'_, AppState>) -> Cmd<BTreeMap<String, String>
 #[tauri::command]
 pub fn mark_slips_printed(state: State<'_, AppState>, slips: BTreeMap<String, String>) -> Cmd<()> {
     state.with_project(|p| exports::mark_printed(p, slips))
+}
+
+// Reading and writing many or large pictures takes a while, so these run
+// beside the window instead of holding it up (`async`).
+
+/// The pictures in the picked files and folders.
+#[tauri::command(async)]
+pub fn find_artwork(paths: Vec<PathBuf>) -> Cmd<ArtFolder> {
+    artwork::find_pictures(&paths)
+}
+
+#[tauri::command(async)]
+pub fn preview_artwork(path: PathBuf) -> Cmd<String> {
+    artwork::preview(&path)
+}
+
+#[tauri::command(async)]
+pub fn apply_artwork(state: State<'_, AppState>, picks: Vec<ArtPick>) -> Cmd<ArtReport> {
+    state.with_project(|p| artwork::apply(p, &picks))
+}
+
+/// Save a picture edited in the app as a new asset; the original stays.
+#[tauri::command(async)]
+pub fn save_edited_asset(
+    state: State<'_, AppState>,
+    from: String,
+    file_name: String,
+    data: String,
+    edits: serde_json::Value,
+) -> Cmd<Asset> {
+    state.with_project(|p| assets::save_edited(p, &from, &file_name, &data, edits))
+}
+
+/// Set or clear card pictures already in the project (undoes an import).
+#[tauri::command]
+pub fn set_card_images(state: State<'_, AppState>, changes: Vec<ImageChange>) -> Cmd<ArtReport> {
+    state.with_project(|p| artwork::set_images(p, &changes))
 }

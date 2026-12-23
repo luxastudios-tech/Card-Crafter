@@ -1,0 +1,1 @@
+{"name": "My effect", "description": "", "kind": "action", "parameters": [], "targeting": {"kind": "entity", "count": {"min": 0, "max": 99}}, "permissions": ["game.read", "game.modify"]}

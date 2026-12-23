@@ -2,6 +2,7 @@
 // built-in screens (play, decks, packs, collection, profile, settings) in
 // the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
+import { applyStyle } from "../render/gameStyle";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -76,7 +77,8 @@ export interface ShellProps {
 }
 
 export function FrontEndShell(props: ShellProps) {
-  const { front, snap, cards, gameName } = props;
+  const { snap, cards, gameName } = props;
+  const front = applyStyle(props.front, snap.rules.style);
   const first = startScreen(front);
   const [stack, setStack] = useState<Page[]>(first ? [{ type: "screen", id: first.id, key: 0 }] : [{ type: "builtin", page: "play", action: { type: "play" }, key: 0 }]);
   const [leaving, setLeaving] = useState<Leaving | null>(null);

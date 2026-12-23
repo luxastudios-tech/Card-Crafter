@@ -758,15 +758,35 @@ impl Library {
                 let deck = deck.ok_or_else(|| refuse("choose the deck you play"))?;
                 let mine = self.own_side(game, project, &state, deck, secondary)?;
                 let premade = decks::list(project.db())?;
-                let theirs = (premade.iter())
+                // The player's deck says which format is played.
+                let format = mine.format.clone().flatten();
+                let fits: Vec<_> = (premade.iter())
+                    .filter(|d| d.kind == DeckKind::Primary && d.format_id == format)
+                    .filter(|d| !state.rules.campaigns.battle_decks.contains(&d.id))
+                    .collect();
+                let theirs = (fits.iter().copied())
                     .find(|d| d.name == e.deck)
-                    // An update can take a deck away in the middle of a tournament.
-                    .or_else(|| premade.iter().find(|d| d.kind == DeckKind::Primary))
+                    // An update can take a deck away in the middle of a
+                    // tournament, and a deck can be for another format.
+                    .or_else(|| fits.get(rival % fits.len().max(1)).copied())
                     .ok_or_else(|| {
-                        refuse("this game has no premade decks for the rivals to play")
+                        refuse(match state.rules.format_name(format.as_deref()) {
+                            Some(f) if !state.rules.formats.is_empty() => {
+                                format!("the rivals have no {f} decks; choose a deck for another format")
+                            }
+                            _ => "this game has no premade decks for the rivals to play".into(),
+                        })
                     })?;
                 let theirs = Side::premade(&state, theirs, &premade);
-                versus(&state, mine, theirs, level(easy), player_name, &e.name)
+                versus(
+                    &state,
+                    mine,
+                    theirs,
+                    level(easy),
+                    player_name,
+                    &e.name,
+                    format,
+                )?
             }
         };
         setup.seed = t.game_seed();

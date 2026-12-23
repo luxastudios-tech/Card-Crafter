@@ -9,6 +9,8 @@ import "./styles/goals.css";
 import "./styles/campaigns.css";
 import "./styles/runs.css";
 import "./styles/motion.css";
+import "./styles/rules.css";
+import "./styles/studio.css";
 import "./styles/looks.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));

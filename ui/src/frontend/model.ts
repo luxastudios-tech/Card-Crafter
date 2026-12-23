@@ -1,6 +1,7 @@
 // Pure helpers for the game's front end (`rules.frontEnd`): new screens and
 // blocks, presets, action names and the collection's numbers. No React here,
 // so it is easy to test.
+import { applyStyle } from "../render/gameStyle";
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, TableBox, TableLook, TableLayout } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
 import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
@@ -264,9 +265,9 @@ export function completion(entries: CollectionEntry[]): number {
 export function tableLookFor(rules: GameRules, lookId: string | null | undefined): TableLayout | undefined {
   if (lookId) {
     const l = rules.frontEnd?.tableLooks?.find((x) => x.id === lookId);
-    if (l) return l.table;
+    if (l) return applyStyle(l.table, rules.style);
   }
-  return rules.table;
+  return applyStyle(rules.table, rules.style);
 }
 
 export function newTableLook(front: FrontEnd, from: TableLayout | undefined, name: string): TableLook {

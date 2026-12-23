@@ -8,6 +8,8 @@ A deck has an id (UUID), a unique name (ignoring case, 1 to 60 characters), a de
 
 Decks can be created, renamed, duplicated ("Name (copy)", "Name (copy 2)", ...) and deleted. Deleting needs confirmation and writes the deck to the audit log.
 
+`formatId` is the format of the game the deck is built for (`GameRules.formats`, see [engine.md](engine.md#formats)); none is the main one. Duplicating, renaming, restoring a version and the paired secondary deck keep it.
+
 A deck may be saved while it breaks the game's rules, so unfinished decks can be kept. Checking reports the problems.
 
 ## Checking a deck
@@ -26,6 +28,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
 | `locked` | Games with card packs (Homebrew Player): a card the player has not unlocked, or more copies than they own |
+| `format` | The deck is built for a format the game no longer has (it is then checked by the main rules) |
 | `pool` | Sealed and draft: a card the player did not open or pick, or more copies than they have (see [limited.md](limited.md)) |
 
 ### Custom rules
@@ -125,18 +128,20 @@ A deck exports to a JSON file (`.cfdeck`):
   "project": { "id": "6c1f…", "name": "Five Realms" },
   "name": "Fire demo deck",
   "description": "...",
-  "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3 }],
+  "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3, "prints": { "v:3f9a01bc": 1 } }],
   "leader": { "cardId": "cf0de007-...", "key": "pyra-the-undying-flame", "name": "Pyra, the Undying Flame", "count": 1 }
 }
 ```
 
-`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's Homebrew recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the Homebrew project the deck came from; files from the Player have none. `game`, `project`, `key` and `leader` are optional, so older files still import.
+`game` names the published game the deck was made for, and each card then carries its `key` in that game (the stable key the publisher's Homebrew recorded, which survives updates). A project that was never published has no `game` and no keys. `project` names the Homebrew project the deck came from; files from the Player have none. `prints` says how many of the copies are which foil or version ([cards.md](cards.md#versions)). `game`, `project`, `key`, `prints` and `leader` are optional, so older files still import.
 
 Importing creates a new deck. Each entry, and the leader, is matched to a card:
 
 1. by id (the same project, or the same installed copy of a game),
 2. by key, when the file names a game this project published (or has installed as an addon), or the game open in the Player,
 3. by name, ignoring case. Cards in the trash are ignored.
+
+`playFormat` (`id` and `name`) is the format the deck is built for; left out for the main one. Importing looks for the format's id, then its name; when the game has neither, the deck goes to the main format.
 
 So a deck moves both ways between a project and its published game in Homebrew Player, whatever the ids. The result lists entries matched by name, entries with no matching card (left out), and `otherSource`, the name of the game or project the file was made for when it is not this one. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
 
@@ -152,6 +157,16 @@ In Homebrew Player, any deck (premade or the player's own) can be exported, and 
 - The leader comes first, then every copy of every card in deck order. Cards that are gone, have no template or are larger than the page are left out and listed.
 - The sheets are drawn by the same renderer as the editor and the table (`ui/src/render/printSheet.ts`); the core writes the files (`images::write_png_at` with a dpi, which sets the PNG's `pHYs` chunk).
 
+## Deck tools
+
+- **Versions** (`decks::versions`): every save that changes a deck's name, description, cards or leader adds a version, and a deck saved for the first time since versions exist keeps its earlier state too. The newest 100 without a note are kept, and all with one. Putting one back is an ordinary save: the deck keeps its name and its paired deck.
+- **Sample hands** (`ui/src/decks/sampleHand.ts`): uses the starting hand, mulligan, draw and opening deal rules, and the leader's own numbers in games with leader stats. The odds are exact (at least one of N copies among the cards seen) and leave out mulligans and cards that draw more.
+- **Deck as text** (`ui/src/decks/deckText.ts`): reads `3 Name`, `3x Name`, `Name x3` and `Name`, skips headings and comments, and takes `Leader: Name` (or the game's own word). A card's full name wins over a count in it.
+- **Deck picture** (`ui/src/decks/deckPicture.ts`): drawn on a canvas with the shared card renderer.
+
+### Finish my deck
+
+`decks::finish` adds one copy at a time. Each card gets a score from the deck rules with an unmet minimum, how far its card type and cost are from the wanted share, the balance of the deck's elements, its worth to the computer player and the copies already there; the best one is added if `check_kind` finds no new problem with it, else it is closed for good (more cards never lift such a problem). The wanted shares are the average of the game's other valid decks of the same format and kind, or of the cards themselves without any. Equal scores go by name, so the answer is always the same. In the Player, cards beyond what the player owns are not suggested.
 
 ### Low-ink playtest slips
 
@@ -184,3 +199,7 @@ The test bench and the game table pick a saved deck for each player, and show ea
 ## App commands
 
 `list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `save_deck_pair` (a main deck and its paired secondary deck), `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck` and `write_png` with the same names.
+
+## Print-shop files
+
+**Print as: Print-shop files** (`ui/src/render/printShop.ts`) writes a PDF of sheets (US Letter, A4, Tabloid, A3 or SRA3), a PDF with one card per page (with trim and bleed boxes), or a PNG per card. The corners a rounded frame leaves open are filled with the color of the frame beside them, and the edges are mirrored outwards to make the bleed. On sheets the bleeds touch, the block is centered, and cut marks stand only where they do not cross another card. Backs are placed for the chosen turning edge (mirrored left to right, or top to bottom and upside down); a double-sided card gets its own back, others the game's card back. The PDF writer (`ui/src/render/pdf.ts`) stores each different card once as an RGB JPEG at 300 or 600 dpi and draws the marks as lines.

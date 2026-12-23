@@ -149,6 +149,8 @@ export interface StopView {
   state: StopState;
   payAgain?: boolean;
   chosen?: string;
+  /** The format a battle is played in, unless it is the main one. */
+  format?: string;
 }
 
 export interface CampaignView {

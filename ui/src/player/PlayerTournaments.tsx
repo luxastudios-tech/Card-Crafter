@@ -8,6 +8,7 @@ import { LimitedScreen } from "../limited/LimitedScreen";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { TournamentBoard, TournamentChoices, TournamentHistory } from "../progression/TournamentsView";
 import type { TournamentsState } from "../progression/tournamentTypes";
+import { formatName, hasFormats, rulesFor } from "../setup/formats";
 import { playerApi, type PlayerDeck } from "./api";
 
 const LAST_DECK = "homebrew:tournament-deck";
@@ -55,8 +56,10 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
   const rules = snap.rules.progression?.tournaments?.find((t) => t.id === v?.id);
   const name = rules?.name ?? "Tournament";
   const main = decks.filter((d) => d.kind !== "secondary");
-  const secondRule = snap.rules.deck.secondary;
   const chosen = main.some((d) => d.id === deck) ? deck : (main[0]?.id ?? "");
+  // Rivals bring decks for the format the player's deck is built for.
+  const format = main.find((d) => d.id === chosen)?.formatId ?? "";
+  const secondRule = rulesFor(snap.rules, format).deck.secondary;
   const over = v?.place !== undefined;
 
   const play = () =>
@@ -93,6 +96,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
                     {main.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
+                        {hasFormats(snap.rules) ? ` (${formatName(snap.rules, d.formatId)})` : ""}
                       </option>
                     ))}
                   </select>
@@ -103,7 +107,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
                     <select value={second} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
                       <option value="">The one of your deck</option>
                       {decks
-                        .filter((d) => d.kind === "secondary")
+                        .filter((d) => d.kind === "secondary" && (d.formatId ?? "") === format)
                         .map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name}

@@ -26,6 +26,9 @@ pub struct Actions {
     pub concede: bool,
     /// Manual draw: the player may draw a card from their deck now.
     pub draw: bool,
+    /// Cards of markets the player can buy now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buy: Vec<InstanceId>,
     /// Face-down cards the player may turn face up now.
     pub reveal: Vec<InstanceId>,
 }
@@ -206,6 +209,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
     out.next_phase = works(def, s, player, &Command::NextPhase);
     out.end_turn = works(def, s, player, &Command::EndTurn);
     out.draw = works(def, s, player, &Command::DrawCard);
+    out.buy = super::markets::for_sale(def, s)
+        .into_iter()
+        .filter(|id| works(def, s, player, &Command::Buy { instance: *id }))
+        .collect();
     if def.rules.face_down.reveal {
         out.reveal = s
             .instances

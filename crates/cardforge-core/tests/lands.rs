@@ -144,6 +144,7 @@ impl World {
         Game::new(
             def,
             MatchSetup {
+                format: None,
                 secondary: vec![],
                 seed: 3,
                 decks: vec![list(a), list(a)],

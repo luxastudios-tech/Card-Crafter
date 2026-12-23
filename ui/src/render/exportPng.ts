@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { SetupSnapshot, TemplateData } from "../api/types";
 import { CardSvg } from "./CardSvg";
+import { applyStyle } from "./gameStyle";
 import { embeddedFontCss, fontAssets } from "./fonts";
 import { markupIcons } from "./markup";
 import { imageAsset, inlineIcon, rarityIconAsset, type CardLike } from "./resolve";
@@ -48,7 +49,8 @@ async function embed(ids: string[]): Promise<Record<string, string>> {
 }
 
 /** The card as a standalone SVG document with embedded images and fonts. */
-export async function cardSvgMarkup(t: TemplateData, card: CardLike, snap: SetupSnapshot): Promise<string> {
+export async function cardSvgMarkup(designed: TemplateData, card: CardLike, snap: SetupSnapshot): Promise<string> {
+  const t = applyStyle(designed, snap.rules?.style);
   const [images, fonts] = await Promise.all([embed(assetsFor(t, card, snap)), embed(fontAssets(t, card))]);
   if (typeof document !== "undefined" && document.fonts?.ready) await document.fonts.ready;
   const markup = renderToStaticMarkup(
@@ -91,23 +93,29 @@ export async function exportCardPng(t: TemplateData, card: CardLike, snap: Setup
   return api.writePng(dest, png, true);
 }
 
-/** Write several cards into a folder as `<name>.png`, never overwriting. */
+/**
+ * Write several cards into a folder as `<name>.png`, never overwriting.
+ * `onProgress` is told how many are done before each one, and stops the
+ * rest by returning false.
+ */
 export async function exportCardsToFolder(
   items: { template: TemplateData; card: CardLike }[],
   snap: SetupSnapshot,
   folder: string,
+  opts: { scale?: number; onProgress?: (done: number, total: number) => boolean | void } = {},
 ): Promise<{ written: string[]; failed: string[] }> {
   const written: string[] = [];
   const failed: string[] = [];
   const used = new Set<string>();
   const sep = folder.includes("\\") ? "\\" : "/";
-  for (const { template, card } of items) {
+  for (const [done, { template, card }] of items.entries()) {
+    if (opts.onProgress?.(done, items.length) === false) break;
     const base = (card.name || "card").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
     let name = base;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} (${n})`;
     used.add(name.toLowerCase());
     try {
-      const png = await svgToPng(await cardSvgMarkup(template, card, snap), template.width, template.height);
+      const png = await svgToPng(await cardSvgMarkup(template, card, snap), template.width, template.height, opts.scale);
       let path = `${folder}${sep}${name}.png`;
       for (let n = 2; ; n++) {
         try {

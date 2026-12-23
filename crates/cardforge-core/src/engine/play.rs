@@ -436,6 +436,7 @@ impl Runner<'_> {
                     text: String::new(),
                     limit: None,
                     works_in: None,
+                    link: None,
                 },
                 params: Default::default(),
                 trigger_card: Some(id),
@@ -446,6 +447,8 @@ impl Runner<'_> {
                 decisions: BTreeMap::new(),
                 responds_to: None,
                 answered: false,
+                results: BTreeMap::new(),
+                secrets: BTreeMap::new(),
             };
             self.s.stack.push(entry);
         }

@@ -449,6 +449,7 @@ fn fight(
         leader: c.leader.clone(),
         secondary: there(&c.secondary),
         style: c.style.clone(),
+        ..Side::default()
     };
     let rival = Rival {
         name: &foe.name,

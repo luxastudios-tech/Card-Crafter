@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { Asset, ButtonStyle, Card, FrontAction, FrontEnd, MenuItem, PlayMode, SetupSnapshot } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
-import { ColorInput } from "../setup/controls";
+import { useGameStyle } from "../render/gameStyle";
+import { ColorInput, StyleFontOptions } from "../setup/controls";
 import { NumberField } from "../routes/TableDesigner";
 import { ButtonMotionEditor } from "./MotionEditors";
 import { ACTION_LABELS, actionAvailable } from "./model";
@@ -204,12 +205,24 @@ export function MenuItemsEditor({ items, onChange, front, snap }: { items: MenuI
   );
 }
 
-export function FontSelect({ label, value, assets, onChange }: { label: string; value: string | undefined; assets: Asset[]; onChange: (id: string | undefined) => void }) {
+/** `named`: the style font used instead, if any. */
+export function FontSelect({ label, value, named, assets, onChange }: { label: string; value: string | undefined; named?: string; assets: Asset[]; onChange: (id: string | undefined, named: string | undefined) => void }) {
+  const styleFonts = useGameStyle()?.fonts ?? [];
+  const style = styleFonts.find((f) => f.id === named);
   const fonts = assets.filter((a) => a.kind === "fonts");
   return (
     <label>
       {label}
-      <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)}>
+      <select
+        aria-label={label}
+        value={style ? `style:${style.id}` : (value ?? "")}
+        onChange={(e) => {
+          const s = styleFonts.find((f) => `style:${f.id}` === e.target.value);
+          if (s) onChange(s.assetId, s.id);
+          else onChange(e.target.value || undefined, undefined);
+        }}
+      >
+        <StyleFontOptions fonts={styleFonts} />
         <option value="">{fonts.length ? "None" : "None (import a font under Assets)"}</option>
         {fonts.map((a) => (
           <option key={a.id} value={a.id}>

@@ -155,6 +155,9 @@ pub struct StopView {
     /// The option taken at a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<String>,
+    /// The format a battle is played in, unless it is the main one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -307,6 +310,12 @@ pub fn view(
                     pay_again: j.lost.contains(&s.id)
                         && matches!(&s.does, StopKind::Battle { battle } if battle.retry.as_ref().is_some_and(|p| p.amount > 0)),
                     chosen: j.choices.get(&s.id).cloned(),
+                    format: match &s.does {
+                        StopKind::Battle { battle } => (all.iter())
+                            .find(|d| d.id == battle.deck)
+                            .and_then(|d| d.format_id.clone()),
+                        _ => None,
+                    },
                 }
             })
             .collect(),
@@ -508,7 +517,10 @@ fn given_side(
         let d = (all.iter())
             .find(|d| &d.id == id)
             .ok_or_else(|| refuse("the deck for this battle is not in the game"))?;
-        return Ok(Some(Side::premade(state, d, all)));
+        return Ok(Some(Side {
+            format: None,
+            ..Side::premade(state, d, all)
+        }));
     }
     let Some(ev) = own_deck(state, c, j, all) else {
         return Ok(None);

@@ -9,9 +9,10 @@
 //! on the stack, or the top of the stack resolves. This repeats until
 //! nothing is left, a player has to choose, or the match ends.
 
-use super::conditions::{Ctx, Eval};
+use super::conditions::{matches_memory, Ctx, Eval};
 use super::effects::Exec;
 use super::payment::PayInput;
+use super::states::is_stand_in;
 use super::types::*;
 use super::values::{self, HeldAbility};
 use super::{rng, Runner};
@@ -23,52 +24,29 @@ type CostPlan = (BTreeMap<String, i64>, Option<super::payment::ElementPlan>);
 
 /// The decision step with this key, anywhere in the steps.
 fn find_decision<'a>(list: &'a [Step], key: &str) -> Option<&'a Step> {
-    for s in list {
-        let inner: Vec<&[Step]> = match s {
-            Step::May { key: k, .. } | Step::ChooseOne { key: k, .. } if k == key => {
-                return Some(s)
-            }
-            Step::May {
-                steps, otherwise, ..
-            } => vec![steps, otherwise],
-            Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
-            Step::If {
-                then, otherwise, ..
-            } => vec![then, otherwise],
-            Step::ForEach { steps, .. } => vec![steps],
-            Step::CoinFlip { heads, tails } => vec![heads, tails],
-            Step::Effect { .. } => vec![],
-        };
-        if let Some(x) = inner.into_iter().find_map(|l| find_decision(l, key)) {
-            return Some(x);
-        }
-    }
-    None
+    list.iter().find_map(|s| match s {
+        Step::May { key: k, .. } | Step::ChooseOne { key: k, .. } if k == key => Some(s),
+        _ => s.inner().into_iter().find_map(|l| find_decision(l, key)),
+    })
 }
 
 /// Whether steps hold a "you may" or "choose one" inside "if", "for each"
 /// or a coin flip: one asked while the ability resolves.
 fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
-    steps.iter().any(|s| match s {
-        Step::Effect { .. } => false,
-        Step::If {
-            then, otherwise, ..
-        } => asks_while_resolving(then, true) || asks_while_resolving(otherwise, true),
-        Step::ForEach { steps, .. } => asks_while_resolving(steps, true),
-        Step::CoinFlip { heads, tails } => {
-            asks_while_resolving(heads, true) || asks_while_resolving(tails, true)
-        }
-        Step::May {
-            steps, otherwise, ..
-        } => {
-            nested || asks_while_resolving(steps, nested) || asks_while_resolving(otherwise, nested)
-        }
-        Step::ChooseOne { options, .. } => {
-            nested
-                || options
-                    .iter()
-                    .any(|o| asks_while_resolving(&o.steps, nested))
-        }
+    steps.iter().any(|s| {
+        let (asks, nested) = match s {
+            Step::May { .. } | Step::ChooseOne { .. } => (nested, nested),
+            Step::Repeat { ask, .. } => (*ask, true),
+            // Steps done later ask when they are done.
+            Step::Later { .. } => return false,
+            Step::Remember { what, .. } => (what.is_picked(), true),
+            Step::Bid { .. } | Step::Vote { .. } => (true, true),
+            _ => (false, true),
+        };
+        asks || s
+            .inner()
+            .into_iter()
+            .any(|l| asks_while_resolving(l, nested))
     })
 }
 
@@ -79,16 +57,16 @@ fn orders_cards(steps: &[Step]) -> bool {
             effect == "cardforge.move"
                 && params.get("order").and_then(|v| v.as_str()) == Some("chooser")
         }
-        Step::If {
-            then, otherwise, ..
-        } => orders_cards(then) || orders_cards(otherwise),
-        Step::ForEach { steps, .. } => orders_cards(steps),
-        Step::CoinFlip { heads, tails } => orders_cards(heads) || orders_cards(tails),
-        Step::May {
-            steps, otherwise, ..
-        } => orders_cards(steps) || orders_cards(otherwise),
-        Step::ChooseOne { options, .. } => options.iter().any(|o| orders_cards(&o.steps)),
+        Step::Later { .. } => false,
+        _ => s.inner().into_iter().any(orders_cards),
     })
+}
+
+/// Whether steps hold some to do later.
+fn schedules(steps: &[Step]) -> bool {
+    steps
+        .iter()
+        .any(|s| matches!(s, Step::Later { .. }) || s.inner().into_iter().any(schedules))
 }
 
 /// What an ongoing ability changes, in the order they are worked out.
@@ -110,22 +88,10 @@ fn ongoing_kind(steps: &[Step]) -> OngoingKind {
                 "cardforge.add-keyword" | "cardforge.remove-keyword" => OngoingKind::Keywords,
                 _ => OngoingKind::Other,
             },
-            Step::If {
-                then, otherwise, ..
-            }
-            | Step::May {
-                steps: then,
-                otherwise,
-                ..
-            }
-            | Step::CoinFlip {
-                heads: then,
-                tails: otherwise,
-            } => ongoing_kind(then).min(ongoing_kind(otherwise)),
-            Step::ForEach { steps, .. } => ongoing_kind(steps),
-            Step::ChooseOne { options, .. } => options
-                .iter()
-                .map(|o| ongoing_kind(&o.steps))
+            _ => s
+                .inner()
+                .into_iter()
+                .map(ongoing_kind)
                 .min()
                 .unwrap_or(OngoingKind::Other),
         })
@@ -163,6 +129,7 @@ impl Runner<'_> {
             self.expire_while_source();
             self.sync_control();
             self.state_checks();
+            self.refill_markets();
             self.collect_triggers();
             self.remove_vanished_tokens();
             self.win_conditions();
@@ -251,6 +218,10 @@ impl Runner<'_> {
             return false;
         };
         let who = match f.who {
+            // It belongs to nobody yet.
+            SourceWho::Mine | SourceWho::Opponents if x.common => false,
+            // For a state, "you" is the player the event is about.
+            _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
             SourceWho::Mine => x.controller == holder.controller,
             SourceWho::Opponents => x.controller != holder.controller,
@@ -269,10 +240,14 @@ impl Runner<'_> {
             && f.tag
                 .as_ref()
                 .is_none_or(|t| values::has_tag(self.def, x, t.trim()))
+            && f.memory
+                .as_ref()
+                .is_none_or(|m| matches_memory(self.def, holder, m, x))
     }
 
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
         match w {
+            _ if is_stand_in(holder) => player == holder.controller,
             Owner::Mine => player == holder.controller,
             Owner::Opponent => player != holder.controller,
             Owner::Any => true,
@@ -284,7 +259,7 @@ impl Runner<'_> {
     fn triggers_for(
         &self,
         e: &Event,
-    ) -> Vec<(InstanceId, HeldAbility, Option<InstanceId>, Option<usize>)> {
+    ) -> Vec<(CardInstance, HeldAbility, Option<InstanceId>, Option<usize>)> {
         let mut out = vec![];
         for holder in self.s.instances.values() {
             // Most cards have nothing that this event sets off: skip them
@@ -296,7 +271,23 @@ impl Runner<'_> {
             }
             for h in values::abilities(self.def, holder) {
                 if let Some((card, player)) = self.trigger_about(holder, &h.ability, e) {
-                    out.push((holder.id, h, card, player));
+                    out.push((holder.clone(), h, card, player));
+                }
+            }
+        }
+        if self.has_states() {
+            let n = self.s.players.len();
+            for (mut holder, h) in self.state_abilities() {
+                // "You" is the one player the event is about.
+                let about = (0..n)
+                    .map(|k| (self.s.active_player + k) % n)
+                    .filter(|p| self.s.players[*p].outcome.is_none())
+                    .find_map(|p| {
+                        holder.controller = p;
+                        self.trigger_about(&holder, &h.ability, e)
+                    });
+                if let Some((card, player)) = about {
+                    out.push((holder, h, card, player));
                 }
             }
         }
@@ -392,6 +383,18 @@ impl Runner<'_> {
                     && self.source_matches(holder, source, *i)
                 {
                     about = Some((Some(*i), self.s.instances.get(i).map(|x| x.controller)));
+                }
+            }
+            (
+                Trigger::Bought { source },
+                Event::CardBought {
+                    instance: Some(i),
+                    player,
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    about = Some((Some(*i), Some(*player)));
                 }
             }
             (
@@ -584,9 +587,28 @@ impl Runner<'_> {
             ) if resource_id == resource && self.whose(holder, *whose, *player) => {
                 about = Some((None, Some(*player)));
             }
+            (
+                Trigger::StateChanged {
+                    state,
+                    value,
+                    reaches,
+                },
+                Event::StateChanged { state: s, from, to },
+            ) => {
+                let d = super::states::find(self.def, s)?;
+                let fits = state == s
+                    && value.as_ref().is_none_or(|v| d.position(v) == Some(*to))
+                    && reaches.is_none_or(|n| from < &n && to >= &n);
+                if fits {
+                    about = Some((None, Some(self.s.active_player)));
+                }
+            }
             _ => {}
         }
         let (card, player) = about?;
+        if is_stand_in(holder) {
+            return Some((card, player));
+        }
         // A card's abilities about itself work wherever it is; the rest
         // only while it is in a play zone (or the zone the ability names,
         // such as a leader zone).
@@ -603,7 +625,7 @@ impl Runner<'_> {
             LimitPer::Turn => "turn",
             LimitPer::Game => "game",
         };
-        Some(if l.by_name {
+        Some(if l.by_name || is_stand_in(inst) {
             format!("{per}:{}/{}", inst.card_id, a.id)
         } else {
             format!("{per}:#{}/{}", inst.id, a.id)
@@ -655,12 +677,14 @@ impl Runner<'_> {
                 Event::Damaged { amount, .. } => Some(*amount),
                 _ => None,
             };
+            self.due_later(&event, &mut found);
             for (holder, h, card, player) in self.triggers_for(&event) {
-                let controller = self.s.instances[&holder].controller;
+                let controller = holder.controller;
+                let source = (!is_stand_in(&holder)).then_some(holder.id);
                 if let Some(c) = &h.ability.condition {
                     let ctx = Ctx {
                         controller,
-                        this: Some(holder),
+                        this: source,
                         trigger: card,
                         ..Default::default()
                     };
@@ -675,19 +699,18 @@ impl Runner<'_> {
                         continue;
                     }
                 }
-                let holder_inst = self.s.instances[&holder].clone();
                 if self
-                    .limit_reached(controller, &holder_inst, &h.ability)
+                    .limit_reached(controller, &holder, &h.ability)
                     .is_some()
                 {
                     continue;
                 }
-                self.count_use(controller, &holder_inst, &h.ability);
+                self.count_use(controller, &holder, &h.ability);
                 let id = self.next_entry_id();
                 found.push(StackEntry {
                     id,
                     controller,
-                    source: Some(holder),
+                    source,
                     origin: h.origin,
                     ability: h.ability,
                     params: h.params,
@@ -699,6 +722,8 @@ impl Runner<'_> {
                     decisions: BTreeMap::new(),
                     responds_to: None,
                     answered: false,
+                    results: BTreeMap::new(),
+                    secrets: BTreeMap::new(),
                 });
             }
         }
@@ -845,6 +870,7 @@ impl Runner<'_> {
                         key: spec.key.clone(),
                         labels: vec![],
                         see: spec.see,
+                        secret: false,
                     });
                     self.s.building = Some(e);
                     self.emit(Event::ChoiceRequested { player, prompt });
@@ -1051,6 +1077,7 @@ impl Runner<'_> {
             key,
             labels,
             see: false,
+            secret: false,
         });
         self.s.building = Some(e);
         self.emit(Event::ChoiceRequested { player, prompt });
@@ -1206,6 +1233,7 @@ impl Runner<'_> {
             key: super::ORDER_KEY.into(),
             labels,
             see: false,
+            secret: false,
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1217,6 +1245,7 @@ impl Runner<'_> {
         }
         match &e.origin {
             AbilityOrigin::Keyword { keyword } => self.def.keyword_name(keyword),
+            AbilityOrigin::State { state } => super::states::name(self.def, state),
             AbilityOrigin::Card | AbilityOrigin::CardType { .. } => e
                 .source
                 .and_then(|s| self.s.instances.get(&s))
@@ -1259,11 +1288,16 @@ impl Runner<'_> {
             let keep = c.key == super::MULLIGAN_KEY
                 && self.s.mulligan.as_ref().is_some_and(|m| m.bottom_left == 0);
             // These options name cards the other players may not see.
-            let secret = c.key == super::MULLIGAN_KEY
+            let secret = c.secret
+                || c.key == super::MULLIGAN_KEY
                 || c.key
                     .strip_prefix(super::RESOLVE_PREFIX)
                     .is_some_and(|k| k.starts_with("order:"));
-            let i = if keep {
+            let no_bid = c
+                .key
+                .strip_prefix(super::RESOLVE_PREFIX)
+                .is_some_and(|k| k.starts_with(super::contests::BID_KEY));
+            let i = if keep || no_bid {
                 0
             } else if may {
                 1
@@ -1272,7 +1306,7 @@ impl Runner<'_> {
             };
             let what = if keep {
                 "kept their hand".to_string()
-            } else if may {
+            } else if may || no_bid {
                 "skipped it".to_string()
             } else if secret {
                 "a random choice was made".to_string()
@@ -1344,6 +1378,10 @@ impl Runner<'_> {
             if let Some(k) = c.key.strip_prefix(super::RESOLVE_PREFIX) {
                 if let Some(top) = self.s.stack.last_mut() {
                     top.decisions.insert(k.to_string(), *i);
+                    if c.secret {
+                        top.secrets
+                            .insert(k.to_string(), (c.player, c.labels.len()));
+                    }
                 }
                 return Ok(());
             }
@@ -1479,6 +1517,7 @@ impl Runner<'_> {
             decisions: e.decisions.clone(),
             responds_to: e.responds_to,
             ability: Some(e.ability.id.clone()),
+            path: String::new(),
         };
         let steps = e.ability.steps.clone();
         // A decision inside "if" or "for each" is asked when it is reached:
@@ -1499,15 +1538,26 @@ impl Runner<'_> {
         let before = asks.then(|| (self.s.clone(), self.events.len()));
         self.resolving = asks;
         self.last_excess = 0;
+        self.results = e.results.clone();
+        self.luck.clear();
+        self.revealed.clear();
+        self.repeat_budget = super::steps::REPEAT_BUDGET;
+        self.scheduling = schedules(&steps).then(|| e.clone());
         self.exec_steps(&steps, &ex);
         self.resolving = false;
+        self.scheduling = None;
         if let (Some(p), Some((state, events))) = (self.pause.take(), before) {
             self.s = state;
             self.events.truncate(events);
             let name = self.ability_name(&e);
             e.answered = true;
+            // Shown on the way here, so everybody knows them now.
+            e.secrets.retain(|k, _| !self.revealed.contains(k));
             self.s.stack.push(e);
-            let prompt = format!("{name}: {}", p.prompt);
+            let mut prompt = format!("{name}: {}", p.prompt);
+            if let Some(so_far) = self.luck_so_far() {
+                prompt = format!("{prompt} (so far: {so_far})");
+            }
             self.s.choice = Some(PendingChoice {
                 player: p.player,
                 prompt: prompt.clone(),
@@ -1517,6 +1567,7 @@ impl Runner<'_> {
                 key: format!("{}{}", super::RESOLVE_PREFIX, p.key),
                 labels: p.labels,
                 see: false,
+                secret: p.secret,
             });
             self.emit(Event::ChoiceRequested {
                 player: p.player,
@@ -1564,7 +1615,7 @@ impl Runner<'_> {
             .get(&id)
             .ok_or_else(|| EngineError::Invalid(format!("there is no card {id} in this match")))?
             .clone();
-        if inst.controller != player {
+        if inst.controller != player || inst.common {
             return Err(EngineError::Invalid("you do not control this card".into()));
         }
         let held = values::usable_abilities(self.def, &inst)
@@ -1710,6 +1761,8 @@ impl Runner<'_> {
             decisions: BTreeMap::new(),
             responds_to: None,
             answered: false,
+            results: BTreeMap::new(),
+            secrets: BTreeMap::new(),
         };
         for spec in &h.ability.targets {
             if spec.chooser != Chooser::All
@@ -1851,7 +1904,17 @@ impl Runner<'_> {
                         serde_json::to_string(&h.params).unwrap_or_default(),
                     );
                     if done.insert(key) {
-                        work.push((holder.id, holder.controller, h));
+                        work.push((Some(holder.id), holder.controller, h));
+                    }
+                }
+            }
+            if self.has_states() {
+                for (holder, h) in self.state_abilities() {
+                    let a = &h.ability;
+                    let fits = matches!(a.trigger, Trigger::Ongoing { .. })
+                        && (kind == OngoingKind::Other || ongoing_kind(&a.steps) == kind);
+                    if fits && done.insert((holder.id, holder.card_id, a.id.clone())) {
+                        work.push((None, holder.controller, h));
                     }
                 }
             }
@@ -1862,13 +1925,13 @@ impl Runner<'_> {
         }
     }
 
-    fn run_ongoing(&mut self, work: Vec<(InstanceId, usize, values::HeldAbility)>) {
+    fn run_ongoing(&mut self, work: Vec<(Option<InstanceId>, usize, values::HeldAbility)>) {
         for (holder, controller, h) in work {
             let mut targets = BTreeMap::new();
             let entry = StackEntry {
                 id: 0,
                 controller,
-                source: Some(holder),
+                source: holder,
                 origin: h.origin.clone(),
                 ability: h.ability.clone(),
                 params: h.params.clone(),
@@ -1880,6 +1943,8 @@ impl Runner<'_> {
                 decisions: BTreeMap::new(),
                 responds_to: None,
                 answered: false,
+                results: BTreeMap::new(),
+                secrets: BTreeMap::new(),
             };
             for spec in &h.ability.targets {
                 targets.insert(spec.key.clone(), self.candidates(&entry, spec));
@@ -1890,7 +1955,7 @@ impl Runner<'_> {
                     s: &self.s,
                     ctx: Ctx {
                         controller,
-                        this: Some(holder),
+                        this: holder,
                         targets: Some(&targets),
                         ..Default::default()
                     },
@@ -1903,7 +1968,7 @@ impl Runner<'_> {
             }
             let ex = Exec {
                 controller,
-                source: Some(holder),
+                source: holder,
                 trigger_card: None,
                 trigger_player: None,
                 trigger_amount: None,
@@ -1914,6 +1979,7 @@ impl Runner<'_> {
                 decisions: BTreeMap::new(),
                 responds_to: None,
                 ability: None,
+                path: String::new(),
             };
             self.exec_steps(&h.ability.steps, &ex);
         }

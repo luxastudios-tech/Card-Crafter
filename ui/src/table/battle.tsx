@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { assetUrl } from "../api/client";
-import type { AmountLook, Card, HoverZoom, SetupSnapshot, TableLayout } from "../api/types";
+import type { AmountLook, Card, FoilKind, HoverZoom, SetupSnapshot, TableLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { elementIds, templateForCard } from "../render/resolve";
 
@@ -134,7 +134,7 @@ export function zoomPlacement(card: Rect, w: number, h: number, view: { width: n
  * double-sided card shows both sides, the side that is up first (`other` is
  * the side facing down), so anyone who can see the card can plan around it.
  */
-export function ZoomPreview({ rect, card, other, snap, size, name, prefer }: { rect: Rect; card: Card; other?: Card | null; snap: SetupSnapshot; size: number; name: string; prefer?: "above" | "side" }) {
+export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer }: { rect: Rect; card: Card; foil?: FoilKind; other?: Card | null; snap: SetupSnapshot; size: number; name: string; prefer?: "above" | "side" }) {
   if (typeof document === "undefined") return null;
   const t = templateForCard(card, snap)?.data;
   const aspect = t && t.width > 0 && t.height > 0 ? t.width / t.height : 5 / 7;
@@ -158,14 +158,14 @@ export function ZoomPreview({ rect, card, other, snap, size, name, prefer }: { r
       {other ? (
         <>
           <div className="table-zoom-side" style={{ width: w, height: h }}>
-            <CardFace card={card} snap={snap} fallback={<span className="table-card-text">{name}</span>} />
+            <CardFace card={card} snap={snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} />
           </div>
           <div className="table-zoom-side other" style={{ width: w, height: h }} aria-label={`Other side: ${other.name}`}>
             <CardFace card={other} snap={snap} fallback={<span className="table-card-text">{other.name}</span>} />
           </div>
         </>
       ) : (
-        <CardFace card={card} snap={snap} fallback={<span className="table-card-text">{name}</span>} />
+        <CardFace card={card} snap={snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} />
       )}
     </div>,
     document.body,
