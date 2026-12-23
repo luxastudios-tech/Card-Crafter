@@ -155,3 +155,34 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 
 /* A wrapper that leaves the layout as if it was not there. */
 .contents { display: contents; }
+
+/* Spreadsheet view */
+.sheet { min-width: 0; }
+.sheet-box { position: relative; overflow: auto; height: max(360px, calc(100vh - 330px)); border: 1px solid var(--border); border-radius: var(--radius-small); }
+.sheet-box table { table-layout: fixed; border-collapse: separate; border-spacing: 0; user-select: none; -webkit-user-select: none; }
+.sheet-box tr { height: 32px; }
+.sheet-box th, .sheet-box td { height: 32px; box-sizing: border-box; padding: 0 8px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 0.9rem; background: var(--panel); position: relative; }
+.sheet-box thead th { position: sticky; top: 0; z-index: 3; font-weight: 600; cursor: grab; touch-action: none; }
+.sheet-box .sheet-number { position: sticky; left: 0; z-index: 2; text-align: right; font-weight: 400; color: var(--muted); cursor: pointer; }
+.sheet-box .sheet-first { position: sticky; left: 48px; z-index: 2; font-weight: 600; }
+.sheet-box thead .sheet-number, .sheet-box thead .sheet-first { z-index: 4; }
+.sheet-box td { cursor: cell; }
+.sheet-box td.number { text-align: right; font-variant-numeric: tabular-nums; }
+/* Mixed with the panel, not see-through: the name column covers what scrolls under it. */
+.sheet-box td.changed { background: color-mix(in srgb, var(--warn) 16%, var(--panel)); }
+.sheet-box td.picked { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.sheet-box td.picked.changed { background: color-mix(in srgb, var(--warn) 26%, var(--panel)); }
+.sheet-box td.filling { box-shadow: inset 0 0 0 1px var(--accent); }
+.sheet-box td.bad { background: color-mix(in srgb, var(--bad) 22%, var(--panel)); box-shadow: inset 0 0 0 1px var(--bad); }
+.sheet-box td.active { box-shadow: inset 0 0 0 2px var(--accent); }
+.sheet-box td.active:has(input, textarea) { overflow: visible; z-index: 5; }
+.sheet-box td input, .sheet-box td textarea { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 7px; margin: 0; border: 2px solid var(--accent); border-radius: 0; font: inherit; }
+.sheet-box td textarea { height: 120px; padding: 6px; white-space: pre-wrap; }
+.sheet-box td .link { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-box td img { width: 22px; height: 22px; object-fit: cover; border-radius: 3px; flex: none; }
+.sheet-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.sheet-fill { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; background: var(--accent); border: 1px solid var(--panel); cursor: crosshair; touch-action: none; }
+.sheet-sink { position: sticky; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
+.sheet-box:has(.sheet-sink:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sheet-foot { min-height: 1.4em; margin: 0; }
+.sheet-columns ul { max-height: 260px; overflow-y: auto; max-width: 420px; }

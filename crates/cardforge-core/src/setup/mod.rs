@@ -21,6 +21,7 @@ pub mod checkpoints;
 pub mod demo;
 pub mod frontend;
 pub mod generator;
+pub mod grid;
 pub mod health;
 pub mod history;
 pub mod leader;

@@ -219,6 +219,8 @@ pub fn run() {
             commands_studio::card_board,
             commands_studio::finish_deck,
             commands_studio::project_health,
+            commands_studio::card_grid,
+            commands_studio::save_card_grid,
             commands_studio::checkpoints,
             commands_studio::create_checkpoint,
             commands_studio::rename_checkpoint,

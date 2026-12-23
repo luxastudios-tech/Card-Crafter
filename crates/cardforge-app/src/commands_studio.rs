@@ -2,10 +2,12 @@
 //! card is used, find and replace, and deck versions.
 
 use crate::state::AppState;
-use cardforge_core::setup::checkpoints::{self, Checkpoint, Comparison, Restored};
 use cardforge_core::decks::finish::{self, FinishPlan, FinishRequest};
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
+use cardforge_core::setup::cards::CardQuery;
+use cardforge_core::setup::checkpoints::{self, Checkpoint, Comparison, Restored};
+use cardforge_core::setup::grid::{self, Grid, GridReport, RowEdit};
 use cardforge_core::setup::history::{self, CardState};
 use cardforge_core::setup::model::Card;
 use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
@@ -193,4 +195,20 @@ pub fn restore_checkpoint_cards(
     cards: Vec<String>,
 ) -> Cmd<Restored> {
     state.with_project(|p| checkpoints::restore(p, id, &cards))
+}
+
+/// The cards of one type matching a search, as a table of text.
+#[tauri::command]
+pub fn card_grid(state: State<'_, AppState>, type_id: String, query: CardQuery) -> Cmd<Grid> {
+    state.with_project(|p| grid::load(p, &type_id, &query))
+}
+
+/// Check changed cells, or save the cards without a problem.
+#[tauri::command]
+pub fn save_card_grid(
+    state: State<'_, AppState>,
+    edits: Vec<RowEdit>,
+    commit: bool,
+) -> Cmd<GridReport> {
+    state.with_project(|p| grid::apply(p, &edits, commit))
 }

@@ -120,6 +120,7 @@ const CHANGES_CARDS = new Set([
   "empty_card_trash",
   "import_cards",
   "find_replace_cards",
+  "save_card_grid",
   "restore_card_state",
   "restore_checkpoint_cards",
   "import_card_sheet",
