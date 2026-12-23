@@ -244,6 +244,7 @@ fn the_coach_helps_with_attacks_and_blocks() {
         },
         BenchSetup {
             scenario: Some(id),
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![vec![]; 2],

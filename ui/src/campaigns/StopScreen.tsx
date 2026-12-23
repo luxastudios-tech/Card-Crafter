@@ -1,0 +1,223 @@
+// The screen of one stop, and the living parts creators place on it: the
+// conversation, the choices, the rewards, the shop's goods.
+import { useState, type ReactNode } from "react";
+import { assetUrl } from "../api/client";
+import type { Card, FrontEnd, Screen, SetupSnapshot } from "../api/types";
+import { FormattedText, FrontButton, FrontRoot, ScreenView, type CampaignBlock, type FrontHost } from "../frontend/ScreenRenderer";
+import { amount } from "../packs/ShopSettings";
+import { LookArt } from "../progression/lookArt";
+import { currencies, priceText, rewardText } from "../progression/goals";
+import type { Money, Reward } from "../progression/goalTypes";
+import { CardFace } from "../render/CardFace";
+import { stopScreen } from "./model";
+import type { Shop, ShopItem, Step, Stop, StopView } from "./types";
+
+/** One reward or thing for sale: the card itself, or its name on a tile. */
+export function Prize({ reward: r, snap, cards }: { reward: Reward; snap: SetupSnapshot; cards: Map<string, Card> }) {
+  const card = r.type === "card" ? cards.get(r.cardId) : undefined;
+  const look = r.type === "look" ? snap.rules.progression?.looks?.find((l) => l.id === r.lookId) : undefined;
+  const icon = r.type === "currency" ? currencies(snap.rules).find((c) => c.id === (r.currency ?? ""))?.icon : undefined;
+  return (
+    <span className={`camp-prize ${r.type}`}>
+      {card ? (
+        <span className="camp-prize-art card">
+          <CardFace card={card} snap={snap} />
+        </span>
+      ) : look ? (
+        <span className="camp-prize-art">
+          <LookArt look={look} defaultBack={snap.rules.table?.cardBackAssetId} />
+        </span>
+      ) : (
+        <span className="camp-prize-art coin" aria-hidden>
+          {icon || { currency: "●", points: "★", packs: "▣", title: "❝", card: "?", look: "?" }[r.type]}
+        </span>
+      )}
+      <span>{rewardText(snap.rules, r, (id) => cards.get(id)?.name)}</span>
+    </span>
+  );
+}
+
+export function MoneyRow({ money }: { money: Money[] }) {
+  return (
+    <span className="camp-money" aria-label="Your money">
+      {money.map((m) => (
+        <span key={m.id}>{amount(m.amount, m.name, m.icon)}</span>
+      ))}
+    </span>
+  );
+}
+
+export interface GoodsProps {
+  shop: Shop;
+  bought: Record<string, number>;
+  money: Money[] | null;
+  snap: SetupSnapshot;
+  cards: Map<string, Card>;
+  busy?: boolean;
+  onBuy: (i: ShopItem) => void;
+  block?: CampaignBlock;
+}
+
+export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block }: GoodsProps) {
+  if (!shop.items?.length) return <p className="camp-empty">Nothing is for sale here.</p>;
+  return (
+    <ul className="camp-goods" aria-label="For sale">
+      {shop.items.map((i) => {
+        const left = i.limit === undefined ? null : Math.max(0, i.limit - (bought[`${shop.id}/${i.id}`] ?? 0));
+        const have = money?.find((m) => m.id === (i.price.currency ?? ""))?.amount ?? 0;
+        const poor = money !== null && have < i.price.amount;
+        const name = rewardText(snap.rules, i.sells, (id) => cards.get(id)?.name);
+        const price = i.price.amount ? priceText(snap.rules, i.price) : "Free";
+        return (
+          <li key={i.id} className={left === 0 ? "sold-out" : undefined}>
+            <Prize reward={i.sells} snap={snap} cards={cards} />
+            {(i.stays || left !== null) && <small>{[i.stays && "Only for this campaign", left !== null && (left === 0 ? "Sold out" : `${left} left`)].filter(Boolean).join(" · ")}</small>}
+            <FrontButton label={price} style={block?.style} disabled={busy || left === 0 || poor} onClick={() => onBuy(i)} name={`Buy ${name} for ${price}`} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export interface StopScreenProps {
+  stop: Stop;
+  state: StopView;
+  shop?: Shop;
+  /** The map, so a stop without its own screen looks like part of it. */
+  map?: Screen;
+  front: FrontEnd;
+  host: FrontHost;
+  bought: Record<string, number>;
+  /** Null: everything can be paid (the studio's test). */
+  money: Money[] | null;
+  busy?: boolean;
+  /** The battle was left in the middle. */
+  fighting?: boolean;
+  /** Asks for the deck of a battle played with the player's own decks. */
+  deckChoice?: ReactNode;
+  onStep: (s: Step) => void;
+  onFight: () => void;
+  onBack: () => void;
+}
+
+export function StopScreen(p: StopScreenProps) {
+  const { stop, shop, host, front, onBack } = p;
+  const [line, setLine] = useState(0);
+  const [picks, setPicks] = useState<number[]>([]);
+  const own = stop.does.type === "shop" ? shop?.screen : stop.screen;
+  const screen = { ...(own ?? stopScreen(stop.does.type, "plain", p.map)), name: stop.name };
+  const renderPart = StopScreenParts({ ...p, line, setLine, picks, setPicks });
+  return (
+    <FrontRoot front={front} className="camp-root">
+      <ScreenView screen={screen} front={front} host={{ ...host, renderPart, run: (a) => (a.type === "back" ? onBack() : host.run(a)) }} />
+    </FrontRoot>
+  );
+}
+
+type PartsProps = Omit<StopScreenProps, "front" | "map"> & { line: number; setLine: (n: number) => void; picks: number[]; setPicks: (p: number[]) => void };
+
+/** Draws each part of a stop; the designer shows them the same way. */
+export function StopScreenParts(p: PartsProps): (b: CampaignBlock) => ReactNode {
+  const { stop, state, shop, host, busy, onStep, onBack, line, setLine, picks, setPicks } = p;
+  const { snap, cards } = host;
+  const does = stop.does;
+  const done = state.state === "done";
+  const toPick = does.type === "reward" && !done ? does.pick : undefined;
+  const finish = () => (done && does.type !== "conversation" ? onBack() : onStep({ type: "finish", stop: stop.id, picks: toPick ? picks : [] }));
+
+  return (b) => {
+    switch (b.part) {
+      case "name":
+        return <h2 className="heading">{does.type === "shop" && shop ? shop.name : stop.name}</h2>;
+      case "money":
+        return p.money?.length ? <MoneyRow money={p.money} /> : null;
+      case "conversation": {
+        if (does.type !== "conversation") return null;
+        const l = does.lines[line];
+        const last = line >= does.lines.length - 1;
+        if (!l) return <FrontButton label="Go on" style={b.style} disabled={busy} onClick={finish} />;
+        return (
+          <div className={`camp-talk${l.right ? " right" : ""}${l.portraitAssetId ? " with-portrait" : ""}`} aria-live="polite">
+            {l.portraitAssetId && <img key={l.portraitAssetId + line} className="camp-portrait" src={assetUrl(l.portraitAssetId)} alt={l.speaker || "The speaker"} />}
+            <div className="camp-bubble">
+              {l.speaker && <strong className="camp-speaker">{l.speaker}</strong>}
+              <p key={line}>
+                <FormattedText text={l.text} snap={snap} />
+              </p>
+              <div className="camp-talk-foot">
+                <small>
+                  {line + 1} of {does.lines.length}
+                </small>
+                {line > 0 && <FrontButton label="Back" style={b.style} disabled={busy} onClick={() => setLine(line - 1)} />}
+                <FrontButton label={last ? "Go on" : "Next"} style={b.style} disabled={busy} onClick={() => (last ? finish() : setLine(line + 1))} />
+              </div>
+            </div>
+          </div>
+        );
+      }
+      case "choices":
+        if (does.type !== "choice") return null;
+        return (
+          <div className="camp-choices" role="group" aria-label="Choices">
+            {does.options.map((o) => (
+              <button key={o.id} type="button" className={`front-button camp-choice${state.chosen === o.id ? " chosen" : ""}`} aria-pressed={state.chosen === o.id} disabled={busy || done} onClick={() => onStep({ type: "choose", stop: stop.id, option: o.id })}>
+                <strong>{o.label}</strong>
+                {o.text && (
+                  <span>
+                    <FormattedText text={o.text} snap={snap} />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        );
+      case "rewards": {
+        const list = stop.rewards ?? [];
+        const pays = does.type === "battle" ? (does.everyWin ?? []).filter((x) => x.amount > 0) : [];
+        if (!list.length && !pays.length) return null;
+        return (
+          <div className={`camp-rewards${done ? " taken" : ""}`}>
+            {list.length > 0 && <p>{done ? "You have been here." : toPick ? `Choose ${toPick} of ${list.length}` : does.type === "battle" ? "Win to get" : "You get"}</p>}
+            <ul aria-label="Rewards">
+              {list.map((r, i) => (
+                <li key={i}>
+                  {toPick ? (
+                    <button
+                      type="button"
+                      className="camp-pick"
+                      aria-pressed={picks.includes(i)}
+                      onClick={() => setPicks(picks.includes(i) ? picks.filter((x) => x !== i) : toPick === 1 ? [i] : [...picks, i].slice(-toPick))}
+                    >
+                      <Prize reward={r.reward} snap={snap} cards={cards} />
+                    </button>
+                  ) : (
+                    <Prize reward={r.reward} snap={snap} cards={cards} />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {pays.length > 0 && <p>Every win pays {pays.map((x) => priceText(snap.rules, x)).join(" and ")}</p>}
+          </div>
+        );
+      }
+      case "goods":
+        return does.type === "shop" && shop ? <Goods shop={shop} bought={p.bought} money={p.money} snap={snap} cards={cards} busy={busy} block={b} onBuy={(i) => onStep({ type: "buy", stop: stop.id, item: i.id })} /> : null;
+      case "continue": {
+        if (does.type === "battle") {
+          const retry = state.payAgain && does.retry ? does.retry : null;
+          const label = p.fighting ? "Back to the battle" : retry ? `Try again for ${priceText(snap.rules, retry)}` : b.label || (done ? "Fight again" : "Fight");
+          return (
+            <div className="camp-fight">
+              {p.deckChoice}
+              <FrontButton label={label} style={b.style} disabled={busy} onClick={p.onFight} />
+            </div>
+          );
+        }
+        if (does.type === "choice" || does.type === "conversation") return null;
+        const label = b.label || (does.type === "shop" ? "Leave" : done ? "Back to the map" : "Take it");
+        return <FrontButton label={label} style={b.style} disabled={busy || (!!toPick && picks.length !== toPick)} onClick={finish} />;
+      }
+    }
+  };
+}

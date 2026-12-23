@@ -3,6 +3,7 @@
 import type { Card, Deck, DeckReport, MatchView, SetupItem, SetupSnapshot, BenchSetup } from "../api/types";
 import type { OpponentData, SeatChoice } from "../opponents/model";
 import { DeckChoice, deckLooks, deckSize, expand, leaderOf, playerName, secondaryMismatch, secondaryOf } from "../routes/TestBench";
+import { deckStyleOf } from "../progression/goals";
 import { asSeatChoice, opponentDeck, OpponentPicker, seatsForStart } from "./computer";
 
 export interface MoreSeat {
@@ -142,7 +143,7 @@ export function withMoreSeats(start: BenchSetup, seats: MoreSeat[], decks: Deck[
   const own = seats.map((s, i) => {
     const ai = who.levels[i];
     const name = s.name.trim() || (ai ? `Computer ${i + 3}` : "");
-    return { ...(name ? { name } : {}), ...(ai ? { ai } : {}), ...deckLooks(mains[i], chosen[i].second) };
+    return { ...(name ? { name } : {}), ...(ai ? { ai } : {}), ...deckStyleOf(mains[i], snap.rules), ...deckLooks(mains[i], chosen[i].second) };
   });
   const said = [...first.map((i) => start.seats?.[i] ?? {}), ...own];
   const opponents = [...first.map((i) => start.opponents?.[i] ?? null), ...(who.opponents ?? seats.map(() => null))];

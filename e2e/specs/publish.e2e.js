@@ -140,4 +140,29 @@ describe("Homebrew publishing", () => {
     assert.ok(fs.statSync(dest).size > 1000000, "the zip holds the Player program");
     assert.equal(r.ok.version, "1.0.0");
   });
+
+  it("lists what changed since the last version, with notes for players", async () => {
+    const card = (await invoke("list_cards", { query: {} })).ok.find((c) => Number.isInteger(c.values.attack));
+    const saved = await invoke("save_card", { card: { id: card.id, cardTypeId: card.cardTypeId, name: card.name, templateId: card.templateId, layout: card.layout, values: { ...card.values, attack: 9 } } });
+    assert.ok(saved.ok, JSON.stringify(saved.err));
+    await nav("Projects");
+    await heading("Projects");
+    await nav("Publish");
+    await heading("Publish game");
+    const more = await $("summary*=Since you last published");
+    await more.waitForDisplayed();
+    assert.match(await more.getText(), /0 new, 1 changed, 0 removed/);
+    await press(more);
+    assert.match(await (await $('section[aria-label="Changed cards"]')).getText(), new RegExp(`${card.name}[^]*Attack: ${card.values.attack} [^]*9`));
+    await (await $('textarea[placeholder="What did you add or change?"]')).setValue("A stronger card.");
+    await more.scrollIntoView();
+    await snap("publish-whats-new");
+    const publish = await $("button=Publish to the project's exports folder");
+    await browser.waitUntil(() => publish.isEnabled(), { timeoutMsg: "publish allowed" });
+    await press(publish);
+    await browser.waitUntil(async () => /Published Five Realms version 1\.0\.1/.test(await $("main").getText()), { timeout: 30000, timeoutMsg: "published" });
+    const project = (await invoke("current_project", {})).ok;
+    const info = await invoke("inspect_game_file", { path: path.join(project.summary.path, "exports", "five-realms-1.0.1.cfgame") });
+    assert.deepEqual(info.ok.manifest.whatsNew.notes.map((n) => [n.version, n.text]), [["1.0.1", "A stronger card."]]);
+  });
 });

@@ -26,7 +26,7 @@ A zip with exactly these files:
 
 | File | What |
 |---|---|
-| `game.json` | Manifest: game id, name, version, description, publisher name and public key, publish time, compatibility (minimum Homebrew version, content format, rules engine version, scripting API), deck mode, cover path, and the SHA-256 of every other file |
+| `game.json` | Manifest: game id, name, version, description, publisher name and public key, publish time, compatibility (minimum Homebrew version, content format, rules engine version, scripting API), deck mode, cover path, the notes of past versions (`whatsNew`), and the SHA-256 of every other file |
 | `game.sig` | Ed25519 signature of the exact bytes of `game.json` |
 | `content/game.cfaddon` | The whole game as a complete `game` addon (rules, every setup item, every card, the published template versions, referenced assets and the custom Lua effects in use), built by the addon exporter with every item copied in, so nothing depends on another addon |
 | `content/decks.json` | The premade decks the author picked, naming cards by their addon keys |
@@ -57,6 +57,15 @@ Shown live on the Publish screen; any error blocks the publish:
 
 The built package is then read back with the same reader the Player uses
 before anything is written. An existing file is never overwritten.
+
+## What's new
+
+The Publish screen compares the cards with the last version published from this
+project (`published-cards.json` in the project folder, written at each publish)
+and lists what is new, changed and gone. The notes written for a version are
+added to those of earlier ones (at most 20 versions, 4,000 characters each),
+so a player who skips a version still reads them all. The Player works out the
+card changes itself when it installs the update (see [player.md](player.md)).
 
 ## Opening a published game
 

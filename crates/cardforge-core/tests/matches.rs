@@ -44,6 +44,7 @@ fn cards(list: &[(&str, usize)]) -> Vec<String> {
 fn setup(a: Vec<String>, b: Vec<String>, developer: bool) -> BenchSetup {
     BenchSetup {
         scenario: None,
+        keep_decks: false,
         format: None,
         secondary: vec![],
         decks: vec![a, b],

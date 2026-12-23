@@ -390,3 +390,18 @@ fn a_shared_turn_goes_on_from_a_saved_board() {
     // Player 1 was done before it was saved.
     assert_eq!((again.state().active_player, again.state().turn), (1, 2));
 }
+
+#[test]
+fn what_a_seat_brings_counts_for_its_team() {
+    let w = World::new();
+    let teams = json!({"seats": [1, 2, 1], "shared": [w.life]});
+    set_teams(&w, 3, teams, json!({})).unwrap();
+    let card = unit(&w, json!([]));
+    let mut setup = table(&w, 3, &card, true).record().setup.clone();
+    setup.seats = vec![Seat::default(); 3];
+    setup.seats[2].start.insert(w.life.clone(), 4);
+    let g = Game::new(w.def(), setup.clone()).unwrap();
+    let life = |g: &Game, p: usize| g.state().players[p].resources[&w.life];
+    assert_eq!((life(&g, 0), life(&g, 2)), (4, 4));
+    assert!(life(&g, 1) > 4);
+}

@@ -190,7 +190,7 @@ describe("front end shell", () => {
     expect(within(home).getByText("Ada")).toBeInTheDocument();
     await user.click(within(home).getByRole("button", { name: "Open packs" }));
     expect(screen.getByText("Built-in packs")).toBeInTheDocument();
-    expect(renderBuiltIn).toHaveBeenLastCalledWith("packs", { type: "packs" }, expect.any(Function));
+    expect(renderBuiltIn).toHaveBeenLastCalledWith("packs", { type: "packs" }, expect.any(Function), expect.any(Function));
     await user.click(screen.getByRole("button", { name: "← Back" }));
     await user.click(within(screen.getByRole("region", { name: "Home" })).getByRole("button", { name: "Collection" }));
     expect(screen.getAllByRole("button", { name: /\(locked\)/ }).length).toBe(Math.floor(cards.length / 2) + (cards.length % 2));

@@ -6,6 +6,7 @@ import { ImageSelect } from "../components/ImageSelect";
 import { useGameStyle } from "../render/gameStyle";
 import { ColorInput, StyleFontOptions } from "../setup/controls";
 import { NumberField } from "../routes/TableDesigner";
+import { ButtonMotionEditor } from "./MotionEditors";
 import { ACTION_LABELS, actionAvailable } from "./model";
 
 /** An empty color field means "not set". */
@@ -13,6 +14,9 @@ export const col = (v: string) => (v ? v : undefined);
 
 export function ActionEditor({ value, onChange, front, snap, label = "Does" }: { value: FrontAction; onChange: (a: FrontAction) => void; front: FrontEnd; snap: SetupSnapshot; label?: string }) {
   const screens = front.screens ?? [];
+  const campaigns = snap.rules.campaigns?.list ?? [];
+  const runs = snap.rules.campaigns?.runs ?? [];
+  const openShops = (snap.rules.campaigns?.shops ?? []).filter((s) => !s.campaign);
   return (
     <div className="stack" role="group" aria-label={label}>
       <label>
@@ -24,11 +28,12 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
             const t = e.target.value as FrontAction["type"];
             if (t === "screen") onChange({ type: "screen", screenId: screens[0]?.id ?? "" });
             else if (t === "play") onChange({ type: "play" });
+            else if (t === "shop") onChange({ type: "shop", shop: openShops[0]?.id ?? "" });
             else onChange({ type: t } as FrontAction);
           }}
         >
           {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
-            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && ((t !== "limited" && t !== "puzzles" && t !== "tutorial" && t !== "replays") || actionAvailable({ type: t }, snap) || value.type === t))
+            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && ((t !== "limited" && t !== "puzzles" && t !== "tutorial" && t !== "replays") || actionAvailable({ type: t }, snap) || value.type === t) && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
             .map((t) => (
               <option key={t} value={t}>
                 {ACTION_LABELS[t]}
@@ -73,7 +78,47 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           )}
         </>
       )}
+      {value.type === "run" && runs.length > 1 && (
+        <label>
+          Run
+          <select aria-label={`${label}: run`} value={value.run ?? ""} onChange={(e) => onChange({ type: "run", ...(e.target.value ? { run: e.target.value } : {}) })}>
+            <option value="">The player chooses</option>
+            {runs.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {value.type === "campaign" && campaigns.length > 1 && (
+        <label>
+          Campaign
+          <select aria-label={`${label}: campaign`} value={value.campaign ?? ""} onChange={(e) => onChange({ type: "campaign", ...(e.target.value ? { campaign: e.target.value } : {}) })}>
+            <option value="">The player chooses</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {value.type === "shop" && (
+        <label>
+          Shop
+          <select aria-label={`${label}: shop`} value={value.shop} onChange={(e) => onChange({ type: "shop", shop: e.target.value })}>
+            {!openShops.some((s) => s.id === value.shop) && <option value={value.shop}>A missing shop</option>}
+            {openShops.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
+      {(value.type === "goals" || value.type === "looks" || value.type === "tournaments") && !actionAvailable(value, snap) && <p className="small danger-text">This game has none yet (the Rewards tab), so players will not see this.</p>}
       {value.type === "limited" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
       {value.type === "tutorial" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no tutorial (Scenarios), so players will not see this.</p>}
       {value.type === "puzzles" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no puzzles (Scenarios), so players will not see this.</p>}
@@ -82,7 +127,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
   );
 }
 
-export function ButtonStyleEditor({ value, onChange, images, title = "Button look" }: { value: ButtonStyle | undefined; onChange: (s: ButtonStyle | undefined) => void; images: Asset[]; title?: string }) {
+export function ButtonStyleEditor({ value, onChange, images, title = "Button look", theme }: { value: ButtonStyle | undefined; onChange: (s: ButtonStyle | undefined) => void; images: Asset[]; title?: string; /** The theme's own look. */ theme?: boolean }) {
   const s = value ?? {};
   const set = (patch: Partial<ButtonStyle>) => {
     const next: ButtonStyle = { ...s, ...patch };
@@ -102,6 +147,7 @@ export function ButtonStyleEditor({ value, onChange, images, title = "Button loo
         <NumberField label="Corner rounding" value={s.radius ?? 1} step={0.5} min={0} max={50} onChange={(v) => set({ radius: Math.min(50, Math.max(0, v)) })} />
         <NumberField label="Text size" value={s.textSize ?? 3} step={0.5} min={0.5} max={30} onChange={(v) => set({ textSize: Math.min(30, Math.max(0.5, v)) })} />
       </div>
+      <ButtonMotionEditor value={s} onChange={set} theme={!!theme} />
       <label>
         Image
         <ImageSelect label={`${title}: image`} kind="other" value={s.imageAssetId ?? null} images={images} emptyLabel="None (use the color)" onChange={(id) => set({ imageAssetId: id ?? undefined })} />

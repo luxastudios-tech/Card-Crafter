@@ -134,7 +134,60 @@ and foil copies apart.
 pack's live cards, each weighted by its rarity, with the engine's seeded
 generator. With `noDuplicates` a card leaves the pool once drawn, so a pack
 can come out short when it holds fewer cards than it pulls. A rarity weight
-of 0 never comes out. The Player opens with a fresh random seed.
+of 0 never comes out, except through a guarantee (below). The Player opens with a fresh random seed.
+
+## Guaranteed pulls
+
+```jsonc
+"guarantees": [{                   // on a pack; missing: none. Up to 10
+  "id": "g1",
+  "rarityIds": ["<rarity id>"],    // any of these counts
+  "count": 1,                      // cards promised, up to cardsPerPack
+  "every": 10                      // 1: every pack; more: one pack in every so many (up to 1000)
+}]
+```
+
+- A pack is pulled first as if it had no guarantees. Each guarantee that is
+  due and did not come true then swaps in cards of its rarities, by their
+  weights (evenly when they all weigh 0), using its own stream of the seed.
+  Cards that keep an earlier guarantee are never swapped out for a later one.
+- "Every N packs" counts the packs of that kind opened since the guarantee
+  last came true, luck included, so a player never waits longer than N. The
+  Player keeps the counts in the collection file (`guarantees`: pack id ->
+  guarantee id -> packs), and the pack test in its pretend collection.
+- `PackStatus.guarantees` says how soon each comes true; players see it under
+  the pack.
+- Sealed and draft packs keep "every pack" guarantees only.
+- Rarities are soft references: deleting a rarity removes it from guarantees,
+  and a guarantee left without rarities is dropped.
+
+## Crafting
+
+```jsonc
+"crafting": {                      // on `packs`; missing: no crafting
+  "enabled": true,
+  "name": "Dust", "icon": "✦",
+  "anyCopy": false,                // true: copies the player still needs can be broken down too
+  "foilPercent": 400,              // what a foil or a card version gives, against a normal copy
+  "rarities": { "<rarity id>": { "gives": 100, "costs": 400 } },  // a missing amount: not possible
+  "other": { "gives": 5, "costs": 40 }   // cards without a rarity, and rarities not listed
+}
+```
+
+- **Spare copies** are the ones beyond what the player keeps: 1 where a pull
+  unlocks the card, the most a deck may hold where copies count, 0 for cards
+  everyone starts with.
+- **Making** a card costs its amount and gives one normal copy, only while the
+  player can use another.
+- **Break down all spares** never touches foils or copies a deck can use. A
+  foil goes only when the player picks it; a deck that showed it shows the
+  normal card again.
+- Saving refuses amounts where breaking a card down gives more than making it
+  costs.
+- Code: `crafting.rs`; `Library::craft` and `packs::test_craft` run the same
+  `CraftAction`. Commands: `craft { action }` in the Player,
+  `test_craft { collection, action }` in Homebrew. The material is `dust` in
+  the collection file.
 
 ## Pack points (earning packs)
 
@@ -182,7 +235,8 @@ With `shop.enabled` (and card packs on), the published game has a
   published (a deck deleted since it was listed is skipped); installing
   points the shop at the installed decks (`PublishedDeck.id` carries the
   publisher's deck id for this).
-- The pack test in the studio does not simulate the shop.
+- The pack test in the studio does not simulate the shop. It does simulate
+  crafting and guarantees.
 
 ## Pack carousel and deck opening
 
@@ -277,6 +331,8 @@ Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, def
   weights and duplicates, deck problems in both modes, and a published game:
   locked premade decks, opening packs until everything is unlocked, refusing
   locked decks at match start, and the collection surviving an update.
+- `crates/cardforge-core/tests/progression.rs` and
+  `ui/src/progression.test.tsx`: guarantees, crafting and statistics.
 - `ui/src/packs.test.tsx`: the tab, the shared switch, building and saving a
   pack, drag-to-open in the preview, odds.
 - `ui/src/packTest.test.tsx`: the Pack test tab, opening packs into the

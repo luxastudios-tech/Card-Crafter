@@ -26,7 +26,7 @@ like every other id in the rules.
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
 | `startScreen` | The screen the game opens on (default: the first) |
 | `menu` | The menu bar: items, position (top, bottom, left), color, and whether it also shows on the built-in screens |
-| `collection` | How cards the player does not have look (faded, card back, hidden), copy counts, completion, card size |
+| `collection` | How cards the player does not have look (faded, card back, hidden), copy counts, completion, card size, and `binder` (below) |
 | `profile` | Profiles on or off, avatars offered, whether an owned card can be an avatar, titles, favorite card |
 | `settings` | Which settings players get: animations, enlarging cards, table look |
 | `tableLooks` | Extra designs of the game table players can pick (each a full `rules.table`) |
@@ -50,6 +50,29 @@ as the table designer, so a design looks the same on any screen size.
 
 Every block has a box, rotation, opacity, a name and can be hidden.
 
+## Movement
+
+Everything here is optional (`setup/motion.rs`, drawn by
+`ui/src/frontend/motion.tsx` and `ui/src/styles/motion.css`); a front end
+without it is stored and drawn as before.
+
+| Where | Field | What it does |
+| --- | --- | --- |
+| Front end, or one screen | `transition: { kind, ms }` | How screens change: `fade`, `slide`, `slideUp`, `zoom`, `wipe` (50 to 3000 ms). Going back plays it in reverse. A screen with `none` opens at once |
+| Theme, or one screen | `backdrop: { motion, seconds, particles }` | The background picture zooms, pans, rises, or runs by without end; particles in the air: `snow`, `rain`, `embers`, `leaves`, `petals`, `fireflies`, `bubbles`, `stars` (up to 200, with size, speed, color, or a picture of their own) |
+| Any block | `motion: { enter, enterDelay, enterMs, loop, loopSeconds, loopAmount, anchor }` | How it appears (fade, from any side, zoom, pop, flip) and keeps moving (`sway`, `float`, `drift`, `pulse`, `spin`, `flicker`, `shake`), around its middle or a side |
+| Button look | `hoverMotion`, `pressMotion` | Grow, lift, glow, wiggle, pulse or shine when pointed at; shrink, sink, bounce or flash when pressed. A block without its own uses the theme's |
+| Image block | `sheet: { columns, rows, frames, fps }` | The picture is a sprite sheet, played left to right, then down |
+| Image block | `scatter: { count, width, vary, anywhere, mirror }` | Up to 100 copies over the box; with a `loop`, each moves at its own moment |
+| Animated scenery block | `scene`, `color`, `color2`, `amount`, `speed` | Grass, trees, clouds, water, fire or fog drawn as shapes: no picture needed |
+
+Nothing moves for players who turn **Animations** off in Settings, or whose
+system asks for less motion: blocks stand in their final place and particles
+are not drawn. Positions of copies and particles come from a fixed spread, so
+a screen looks the same each time. During a screen change the old page is
+drawn on top of the new one, cannot be clicked and is hidden from screen
+readers, then removed.
+
 ## Actions
 
 Buttons and menu items do one of a fixed list of actions, so a button can
@@ -67,6 +90,12 @@ never do something Homebrew Player does not know:
 | Tutorial | The game's tutorials, to play again at any time (hidden in games without them) |
 | Replays | The player's last matches, to watch again (hidden unless the battle settings turn it on) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
+| Statistics | The player's record: matches won and lost, by deck and opponent, and the cards they play most (see [player.md](player.md)) |
+| Achievements and quests, Looks | What players can reach, unlock and wear (hidden in games without them; see [rewards.md](rewards.md)) |
+| Tournaments | The game's tournaments (hidden in games without them; see [tournaments.md](tournaments.md)) |
+| Campaigns, one campaign, a shop | The game's campaigns, or a shop that belongs to none (see [campaigns.md](campaigns.md)) |
+| Runs, one run | The game's runs (hidden in games without them; see [runs.md](runs.md)) |
+| What's new | What the last updates added and changed (see [player.md](player.md)) |
 | Credits | Everyone credited in the project's Assets panel (see [assets.md](assets.md)) |
 | Quit the game | Closes Homebrew Player |
 
@@ -76,6 +105,15 @@ Play, Decks, Open packs, Collection, Profile, Settings and Credits are drawn by
 Homebrew in the game's theme, with a Back button and, if chosen, the menu
 bar.
 
+- **Binders** (`collection.binder`): the collection starts as a shelf with a
+  binder for each set, and one for cards without a set. Pages turn with the
+  arrows, the arrow keys or a swipe, and a missing card leaves an empty,
+  numbered pocket. `columns` and `rows` are the pockets on a page, `order`
+  sorts them, `versions` gives every card version a pocket of its own,
+  `names` says which card is missing, and `coverColor` (missing: the set's
+  color), `coverAssetId` and `pageColor` are the look. Missing: only the list
+  of cards. `ui/src/packs/binder.ts` works out the pockets. The Packs screen
+  shows the same binders.
 - **Collection**: every card; in games with card packs, cards not pulled yet
   are locked and shown as the creator chose. Search, card type, element and
   rarity filters, "only cards I have", copy counts and completion. Clicking a

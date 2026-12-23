@@ -567,7 +567,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .table-card-text { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7; border-radius: 6px; padding: 6px; background: var(--panel); color: var(--text); font-size: 11px; text-align: center; }
 .table-card-badges { position: absolute; left: 2px; bottom: 2px; display: flex; flex-wrap: wrap; gap: 2px; }
 .table-back { display: block; width: 64px; aspect-ratio: 5 / 7; border-radius: 6px; object-fit: cover; }
-.table-back-plain { background: repeating-linear-gradient(45deg, var(--t-accent) 0 3px, transparent 3px 9px), #2b2140; border: 2px solid rgba(255, 255, 255, 0.5); }
+.table-back-plain { background: repeating-linear-gradient(45deg, var(--t-accent, #ffc440) 0 3px, transparent 3px 9px), #2b2140; border: 2px solid rgba(255, 255, 255, 0.5); }
 .table-cards .table-back { width: 64px; }
 .table-pile { display: flex; justify-content: center; }
 .table-pile .table-card { width: 72px; }

@@ -52,6 +52,9 @@ pub struct BenchSetup {
     /// deck the scenario names takes the place of the one in `decks`.
     #[serde(default)]
     pub scenario: Option<String>,
+    /// The decks in `decks` stay, whatever decks the scenario names.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_decks: bool,
     /// The format of the game to play (`GameRules::formats`); none: the
     /// main one.
     #[serde(default)]
@@ -69,9 +72,14 @@ fn set_board(
     };
     let item = get_item(&project.db().conn(), SetupKind::Scenario, &id)?
         .ok_or_else(|| CoreError::NotFound("that scenario no longer exists".into()))?;
-    let data: scenario::ScenarioData = serde_json::from_value(item.data).map_err(|e| {
+    let mut data: scenario::ScenarioData = serde_json::from_value(item.data).map_err(|e| {
         CoreError::Validation(format!("scenario \"{}\" could not be read: {e}", item.name))
     })?;
+    if setup.keep_decks {
+        // Only its board: a battle is won as any match is.
+        data.puzzle = None;
+        data.tutorial = None;
+    }
     let snapshot = scenario::ScenarioSnapshot {
         id: item.id,
         name: item.name,
@@ -92,7 +100,9 @@ pub(crate) fn use_board(
     setup.decks.resize(players, vec![]);
     let deck_zone = deck_zone(project)?;
     for (p, given) in setup.decks.iter_mut().enumerate() {
-        let wanted = d.players.get(p).and_then(|x| x.deck_id.as_ref());
+        let wanted = (d.players.get(p))
+            .and_then(|x| x.deck_id.as_ref())
+            .filter(|_| !setup.keep_decks);
         if let Some(id) = wanted {
             let deck = crate::decks::get(project.db(), id).map_err(|_| {
                 CoreError::Validation(format!(

@@ -31,6 +31,26 @@ const setValue = (el, value) =>
     el,
     value,
   );
+/** Choose an option by its text in the select with this label, inside an element. */
+const choose = async (box, label, text) => {
+  await box.waitForExist();
+  const err = await browser.execute(
+    (box, label, text) => {
+      const l = [...box.querySelectorAll("label")].find((x) => x.childNodes[0]?.textContent.trim() === label && x.querySelector("select"));
+      const select = l?.querySelector("select");
+      const o = select && [...select.options].find((x) => x.textContent.trim() === text);
+      if (!o || o.disabled) return `no option ${text} in ${label}`;
+      select.value = o.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return null;
+    },
+    box,
+    label,
+    text,
+  );
+  assert.equal(err, null);
+};
+
 const games = () => process.env.E2E_PLAYER_GAMES;
 const side = (n) => $(`section[aria-label="Hand of Player ${n}"]`);
 
@@ -82,6 +102,21 @@ describe("Homebrew Player", () => {
     await (await $("button=Start match")).waitForDisplayed();
   });
 
+  it("keeps the player's record of finished matches", async () => {
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("player_stats", {})).ok?.total.lost === 1, { timeoutMsg: "the match is recorded" });
+    await press(await $("button=New match"));
+    await (await $("button=Start match")).waitForDisplayed();
+    await press(await $("button=Statistics"));
+    const view = await $('[aria-label="Statistics"]');
+    await view.waitForDisplayed();
+    assert.match(await view.getText(), /Latest matches/);
+    await snap("player-statistics");
+    await press(await $("button=Play"));
+  });
+
   it("builds a deck of the player's own from a premade one", async () => {
     await press(await $("button=Decks"));
     const list = await $('[aria-label="Decks"]');
@@ -116,6 +151,23 @@ describe("Homebrew Player", () => {
     await invoke("open_game", { id: "demo.five-realms" });
     const decks = (await invoke("list_decks", {})).ok;
     assert.ok(decks.some((d) => d.name === "My deck" && !d.premade), "the player's deck survives the update");
+  });
+
+  it("tells once what an update changed", async () => {
+    await browser.refresh();
+    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    // First, once, what the update changed.
+    const news = await $('[role="dialog"][aria-label="What\'s new in Five Realms 1.1.0"]');
+    await news.waitForDisplayed();
+    const changed = await news.$('section[aria-label="Changed cards"]');
+    assert.match(await changed.getText(), /Attack: \d+ .*9/s);
+    assert.match(await news.getText(), /looks to unlock have arrived/);
+    await snap("player-whats-new");
+    await press(await news.$("button=Continue"));
+    await news.waitForDisplayed({ reverse: true });
+    assert.equal((await invoke("game_changes", {})).ok.unseen, false);
+    await press(await $("button=What's new"));
+    await (await $('div[aria-label="What\'s new"]')).waitForDisplayed();
   });
 
   it("offers its tutorial once, and leads through it step by step", async () => {
@@ -160,7 +212,197 @@ describe("Homebrew Player", () => {
     await snap("player-tutorials");
   });
 
+  it("earns an achievement and a quest, buys a look and dresses a deck", async () => {
+    // The update brought a currency, looks, achievements and quests.
+    await press(await $("button=Achievements"));
+    const goals = await $('[role="list"][aria-label="Achievements"], section[aria-label="Achievements"]');
+    await goals.waitForDisplayed();
+    await snap("player-goals-before");
+    await press(await $("button=Play"));
+    const start = await $("button=Start match");
+    await start.waitForDisplayed();
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    for (const n of [1, 2]) await (await $(`select[aria-label="Player ${n} deck"]`)).selectByIndex(n);
+    await press(start);
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    const toasts = await $('ul[aria-label="News"]');
+    await browser.waitUntil(async () => (await toasts.getText()).includes("First steps") && (await toasts.getText()).includes("A match a day"), { timeoutMsg: "told what was reached" });
+    await snap("player-news");
+    const p = (await invoke("player_progress", {})).ok;
+    assert.equal(p.money.find((m) => m.id === "gems").amount, 5 + 10 + 1);
+    assert.deepEqual(p.titles, ["Wanderer"]);
+    await press(await $("button=New match"));
+    await (await $("button=Start match")).waitForDisplayed();
+    await press(await $("button=Achievements"));
+    await (await $('section[aria-label="Achievements"]')).waitForDisplayed();
+    await snap("player-goals-after");
+
+    await press(await $("button=Looks"));
+    await press(await $('button[aria-label="Buy Ember sleeves"]'));
+    await browser.waitUntil(async () => (await invoke("player_progress", {})).ok.looks.length === 2, { timeoutMsg: "bought" });
+    const which = await $('select[aria-label="Deck to dress"]');
+    await which.selectByVisibleText("My deck");
+    const dress = await $('section[aria-label="Dress a deck"]');
+    await choose(dress, "Sleeves", "Ember sleeves");
+    await browser.waitUntil(async () => (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck").style?.sleeve === "ember", { timeoutMsg: "sleeves saved" });
+    await choose(dress, "Deck box", "Oak box");
+    await browser.waitUntil(async () => (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck").style?.box === "chest", { timeoutMsg: "box saved" });
+    await snap("player-looks");
+    assert.equal((await invoke("player_progress", {})).ok.money.find((m) => m.id === "gems").amount, 4);
+    assert.ok((await invoke("buy_look", { lookId: "sea" })).err, "a look with no price cannot be bought");
+
+    // At the table the deck wears its sleeves.
+    await press(await $("button=Play"));
+    await (await $("button=Start match")).waitForDisplayed();
+    const deck = (await invoke("list_decks", {})).ok.find((d) => d.name === "My deck");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByAttribute("value", deck.id);
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    const sleeved = await browser.execute(() => [...document.querySelectorAll(".sleeved")].map((e) => getComputedStyle(e).getPropertyValue("--sleeve").trim()));
+    assert.ok(sleeved.length > 0 && sleeved.every((c) => c === "#e8590c"), JSON.stringify(sleeved));
+    await snap("player-sleeves");
+  });
+
+  it("plays in a tournament, with the bracket and a prize", async () => {
+    await press(await $("button=Concede"));
+    await press(await $("button=New match"));
+    await press(await $("button=Tournaments"));
+    await snap("player-tournaments");
+    await press(await $('button[aria-label="Enter Harbor Cup"]'));
+    const cup = await $('section[aria-label="Harbor Cup"]');
+    await cup.waitForDisplayed();
+    assert.equal((await invoke("player_progress", {})).ok.money.find((m) => m.id === "gems").amount, 2, "the fee is paid");
+    assert.match(await (await $('[aria-label="Next match"]')).getText(), /Semifinals: you against Rival/);
+    await snap("player-bracket");
+    await choose(cup, "Your deck", "My deck");
+    await press(await cup.$("button=Play the match"));
+    await (await side(1)).waitForDisplayed();
+    await snap("player-tournament-table");
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("tournaments", {})).ok.current?.place === 3, { timeoutMsg: "out in the semifinals" });
+    await browser.waitUntil(async () => (await (await $('ul[aria-label="News"]')).getText()).includes("Harbor Cup: 3rd place"), { timeoutMsg: "told the place" });
+    assert.ok((await invoke("player_progress", {})).ok.titles.includes("Contender"));
+    await press(await $("button=← Tournament"));
+    assert.match(await (await $('[aria-label="Result"]')).getText(), /3rd of 4/);
+    await snap("player-tournament-over");
+    await press(await $("button=Back to the tournaments"));
+    await press(await $('button[aria-label="Enter Winter League"]'));
+    await (await $('table[aria-label="Standings"]')).waitForDisplayed();
+    await snap("player-league");
+    await press(await $("button=Leave the tournament"));
+    await press(await (await $('[role="dialog"]')).$("button=Leave"));
+    await (await $('button[aria-label="Enter Harbor Cup"]')).waitForDisplayed();
+  });
+
+  it("travels through a campaign: talk, choose, buy, build its deck, lose and pay to try again", async () => {
+    const gems = async () => (await invoke("player_progress", {})).ok.money.find((m) => m.id === "gems").amount;
+    const stop = (name) => $(`button[aria-label^="${name}: "]`);
+    await press(await $("button=Campaigns"));
+    await (await stop("Old sailor")).waitForDisplayed();
+    await snap("player-campaign-map");
+    assert.equal(await (await stop("Two roads")).isEnabled(), false);
+    const before = await gems();
+    await press(await stop("Old sailor"));
+    await snap("player-campaign-talk");
+    await press(await $("button=Next"));
+    await press(await $("button=Go on"));
+    const got = await $('[role="dialog"][aria-label="You got"]');
+    await got.waitForDisplayed();
+    await snap("player-campaign-got");
+    await press(await got.$("button=Continue"));
+    assert.equal(await gems(), before + 12);
+    await press(await stop("Two roads"));
+    await snap("player-campaign-choice");
+    await press(await $("strong=Along the beach").parentElement());
+    await browser.waitUntil(async () => (await stop("Trader")).isEnabled(), { timeoutMsg: "the beach is open" });
+    assert.equal(await (await stop("Bandits")).isEnabled(), false);
+    await press(await stop("Trader"));
+    await (await $('ul[aria-label="For sale"]')).waitForDisplayed();
+    await snap("player-campaign-shop");
+    await press(await $('ul[aria-label="For sale"] li button'));
+    await got.waitForDisplayed();
+    await press(await got.$("button=Continue"));
+    assert.equal(await gems(), before + 8);
+    await (await $("small*=Sold out")).waitForExist();
+    await press(await $("button=Leave"));
+    await press(await $("button=Campaign deck"));
+    await (await $('[aria-label="The Sunken Crown"]')).$("p*=only for this campaign").waitForDisplayed();
+    await snap("player-campaign-deck");
+    await press(await $("button=← Map"));
+    await press(await stop("The crown"));
+    await snap("player-campaign-reward");
+    await press(await $("button=← Map"));
+
+    // The other road, from the start.
+    await press(await $("button=Start over"));
+    await press(await (await $('[role="dialog"]')).$("button=Start over"));
+    await browser.waitUntil(async () => !(await (await stop("Two roads")).isEnabled()), { timeoutMsg: "back at the start" });
+    await press(await stop("Old sailor"));
+    await press(await $("button=Next"));
+    await press(await $("button=Go on"));
+    await press(await stop("Two roads"));
+    assert.equal(await gems(), before + 8, "nothing is given twice");
+    await press(await $("strong=Through the woods").parentElement());
+    await browser.waitUntil(async () => (await stop("Bandits")).isEnabled(), { timeoutMsg: "the woods are open" });
+    await press(await stop("Bandits"));
+    await snap("player-campaign-battle");
+    await press(await $("button=Fight"));
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("campaigns", {})).ok[0].stops.find((s) => s.id === "bandits").payAgain, { timeoutMsg: "the loss counts" });
+    await press(await $("button=← The Sunken Crown"));
+    await press(await stop("Bandits"));
+    await press(await $("button*=Try again for"));
+    await (await side(1)).waitForDisplayed();
+    assert.equal(await gems(), before + 5);
+    await press(await $("button=Concede"));
+  });
+
+  it("sets out on a run, loses the first fight and sees how it ended", async () => {
+    await press(await $("button=Runs"));
+    const start = await $('[aria-label="Choose a deck to start with"] button');
+    await start.waitForDisplayed();
+    await snap("player-run-start");
+    await press(start);
+    await (await $("button=Fight")).waitForDisplayed();
+    await snap("player-run-fight");
+    assert.equal((await invoke("runs", {})).ok.current.wins, 0);
+    await press(await $("button=Fight"));
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("runs", {})).ok.results.length === 1, { timeoutMsg: "the run ends" });
+    await press(await $("button=← The Gauntlet"));
+    await (await $("p=0 of 3 fights won.")).waitForDisplayed();
+    await snap("player-run-over");
+  });
+
+  it("flips through the binders of the collection", async () => {
+    await press(await $("button=Collection"));
+    await browser.waitUntil(async () => (await $(".binder-shelf, .binder")).isExisting(), { timeoutMsg: "the binders show" });
+    await snap("player-binders");
+    const cover = await $(".binder-cover");
+    if (await cover.isExisting()) await press(cover);
+    await (await $(".binder-book")).waitForDisplayed();
+    await snap("player-binder-open");
+    const first = await (await $(".pocket button")).getAttribute("aria-label");
+    await press(await $('button[aria-label="Pages after"]'));
+    await browser.pause(320);
+    if (process.env.E2E_SCREENSHOTS) await browser.saveScreenshot(path.join(process.env.E2E_SCREENSHOTS, "player-binder-turning.png"));
+    await browser.waitUntil(async () => !(await (await $(".binder-leaf")).isExisting()), { timeoutMsg: "the page is turned" });
+    assert.notEqual(await (await $(".pocket button")).getAttribute("aria-label"), first);
+    await press(await $(".pocket:not(.empty) button"));
+    await (await $(".front-zoom")).waitForDisplayed();
+    await snap("player-binder-card");
+    await press(await $("button=Close"));
+  });
+
   it("has a Report button in a tester version, which writes the match to a file", async () => {
+    // The last test left its match on the table.
+    await invoke("end_table_match", {});
+    await browser.refresh();
+    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
     await press(await $("button=Play"));
     const report = await $("button=Report");
     await report.waitForDisplayed();

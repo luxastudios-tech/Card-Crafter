@@ -142,7 +142,7 @@ pub fn export_json(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<
     Ok(file.cards.len())
 }
 
-pub(super) fn csv_value(
+pub(crate) fn csv_value(
     field: &FieldDef,
     v: &Value,
     s: &State,

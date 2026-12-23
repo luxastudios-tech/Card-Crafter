@@ -49,6 +49,7 @@ impl Fixture {
             &self.registry,
             BenchSetup {
                 scenario: None,
+                keep_decks: false,
                 format: format.map(Into::into),
                 secondary: vec![],
                 decks,

@@ -1,0 +1,106 @@
+/* Campaigns: the map, the stops' screens, and the studio's editor. Inside a
+   front-stage sizes follow the screen (cqh), so maps look the same at any size. */
+.camp-root .front-stage { border-radius: 10px; }
+.camp-paths { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.camp-paths path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.camp-paths .edge { stroke: rgb(0 0 0 / 0.35); }
+.camp-paths .ahead { opacity: 0.45; }
+
+.camp-stops { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.camp-stops > li { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; }
+.camp-stop { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
+.camp-stop:disabled { cursor: default; opacity: 1; }
+.camp-stop-face { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 32% 26%, #fff6, transparent 48%), var(--stop); border: 0.45cqh solid #fff; box-shadow: 0 0.7cqh 1.4cqh rgb(0 0 0 / 0.45), inset 0 -0.8cqh 1.4cqh rgb(0 0 0 / 0.3); transition: transform 0.15s; }
+.camp-stop-face > img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.camp-stop-face > svg { width: 56%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.camp-stop-face > .camp-mark { position: absolute; right: -8%; bottom: -8%; width: 42%; padding: 5%; border-radius: 50%; background: #2f8f4e; border: 0.25cqh solid #fff; stroke-width: 3; }
+.camp-stop.locked .camp-stop-face { filter: grayscale(0.85) brightness(0.65); }
+.camp-stop.locked .camp-mark { background: #444b5c; stroke-width: 2.2; }
+.camp-stop-name { position: absolute; top: calc(100% + 0.6cqh); left: 50%; transform: translateX(-50%); width: max-content; max-width: 26cqh; padding: 0.25cqh 1cqh; border-radius: 1cqh; background: rgb(10 14 26 / 0.78); font-weight: 600; line-height: 1.2; text-align: center; }
+.camp-stop:not(:disabled):hover .camp-stop-face { transform: scale(1.09); }
+.camp-stop:focus-visible { outline: none; }
+.camp-stop:focus-visible .camp-stop-face { outline: 0.5cqh solid var(--front-accent); outline-offset: 0.4cqh; }
+.camp-stop.open .camp-stop-face::after { content: ""; position: absolute; inset: -0.4cqh; border-radius: 50%; border: 0.5cqh solid var(--front-accent); animation: camp-pulse 2.2s ease-out infinite; }
+.camp-stop.fighting .camp-stop-face { border-color: #ff6a4d; }
+@keyframes camp-pulse { from { transform: scale(1); opacity: 0.9; } to { transform: scale(1.45); opacity: 0; } }
+
+.camp-part { z-index: 1; text-shadow: 0 0.2cqh 0.8cqh rgb(0 0 0 / 0.6); }
+.camp-part h2 { margin: 0; font-size: 1em; text-align: center; align-self: center; color: inherit; }
+.camp-part .front-button { --fb-size: 1.05em; }
+.part-continue > .front-button { height: 100%; }
+.camp-fight { display: flex; flex-direction: column; gap: 1.4cqh; justify-content: flex-end; }
+.camp-fight > .front-button { flex: 1; min-height: 5cqh; max-height: 12cqh; }
+.camp-deck-choice { display: flex; gap: 2cqh; justify-content: center; font-size: 2.6cqh; }
+.camp-deck-choice label { display: flex; align-items: center; gap: 1cqh; white-space: nowrap; }
+.camp-deck-choice select { font-size: inherit; max-width: 40cqh; padding: 0.5cqh 1cqh; }
+
+.camp-talk { display: flex; align-items: flex-end; gap: 2cqh; height: 100%; min-height: 0; }
+.camp-talk.right { flex-direction: row-reverse; }
+.camp-portrait { height: 130%; max-width: 32%; object-fit: contain; object-position: bottom; flex: none; animation: camp-in 0.35s ease-out; }
+.camp-bubble { flex: 1; min-width: 0; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 1cqh; padding: 2.4cqh 3cqh; border-radius: 2cqh; background: var(--front-panel); border: 1px solid var(--front-panel-border); }
+.camp-bubble p { flex: 1; min-height: 0; margin: 0; overflow: auto; line-height: 1.45; font-size: 1.15em; white-space: pre-wrap; animation: camp-in 0.35s ease-out; }
+.camp-speaker { color: var(--front-accent); font-size: 1.2em; }
+.camp-talk-foot { display: flex; align-items: center; justify-content: flex-end; gap: 1.4cqh; }
+.camp-talk-foot small { margin-right: auto; opacity: 0.7; }
+.camp-talk-foot .front-button { width: auto; height: auto; padding: 1cqh 3.2cqh; }
+@keyframes camp-in { from { opacity: 0; transform: translateY(1.2cqh); } }
+
+.camp-choices { display: flex; flex-direction: column; gap: 2cqh; justify-content: center; height: 100%; }
+.camp-choice.front-button { flex: 1; max-height: 20cqh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6cqh; padding: 1cqh 2cqh; font-size: 1.1em; }
+.camp-choice strong { font-size: 1.2em; }
+.camp-choice.chosen { outline: 0.4cqh solid var(--front-accent); }
+
+.camp-rewards { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4cqh; height: 100%; min-height: 0; text-align: center; }
+.camp-rewards p { margin: 0; }
+.camp-rewards.taken ul { opacity: 0.5; }
+.camp-rewards ul, .camp-got ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2.4cqh; min-height: 0; }
+.camp-prize { display: flex; flex-direction: column; align-items: center; gap: 0.8cqh; line-height: 1.2; text-align: center; }
+.camp-prize-art { display: grid; place-items: center; height: 18cqh; }
+.camp-prize-art.card { aspect-ratio: 5 / 7; height: 26cqh; }
+.camp-prize-art.card svg, .camp-prize-art.card img { width: 100%; height: 100%; }
+.camp-prize-art.coin { flex: none; box-sizing: border-box; width: 13cqh; height: 13cqh; border-radius: 50%; font-size: 6cqh; line-height: 1; color: #3b2a05; text-shadow: none; background: radial-gradient(circle at 34% 28%, #fff9, transparent 50%), var(--front-accent, var(--accent)); box-shadow: 0 0.6cqh 1.6cqh rgb(0 0 0 / 0.4); }
+.camp-pick { padding: 1.4cqh; border-radius: 1.6cqh; border: 0.35cqh solid transparent; background: var(--front-panel); color: inherit; font: inherit; cursor: pointer; }
+.camp-pick:hover { border-color: var(--front-panel-border); }
+.camp-pick[aria-pressed="true"] { border-color: var(--front-accent); box-shadow: 0 0 2cqh var(--front-accent); }
+
+.camp-goods { list-style: none; margin: 0; padding: 0.6cqh; display: grid; grid-template-columns: repeat(auto-fit, minmax(26cqh, 34cqh)); justify-content: center; gap: 1.6cqh; align-content: start; overflow: auto; }
+.camp-goods > li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.8cqh; padding: 1.4cqh; border-radius: 1.6cqh; background: var(--front-panel); border: 1px solid var(--front-panel-border); font-size: 0.85em; text-shadow: none; }
+.camp-goods .camp-prize { flex: 1; justify-content: center; }
+.camp-goods .front-button { height: auto; width: 100%; padding: 1cqh; }
+.camp-goods .sold-out { opacity: 0.55; }
+.camp-goods small { opacity: 0.8; text-align: center; }
+.camp-money { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 16px; font-weight: 700; }
+.camp-empty { text-align: center; }
+
+.camp-bar { align-items: center; }
+.camp-got { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / 0.65); container-type: size; }
+.camp-got > div { display: grid; gap: 2.4cqh; justify-items: center; padding: 4cqh 6cqh; max-width: 80%; color: var(--front-text, #eef1f8); background: var(--front-panel, #161b2c); border-radius: 14px; }
+.camp-got h2 { margin: 0; }
+.camp-got li { animation: camp-pop 0.45s backwards cubic-bezier(0.2, 1.6, 0.5, 1); }
+@keyframes camp-pop { from { opacity: 0; transform: scale(0.4); } }
+
+.camp-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.camp-list > li { display: flex; flex-direction: column; gap: 8px; border-radius: 12px; overflow: hidden; padding-bottom: 14px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.camp-list > li > :not(.camp-cover) { margin: 0 14px; }
+.camp-list .row { margin-top: auto !important; }
+.camp-cover { aspect-ratio: 16 / 9; overflow: hidden; pointer-events: none; }
+.camp-cover > img { width: 100%; height: 100%; object-fit: cover; }
+
+/* The studio. */
+.camp-studio { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .camp-studio { grid-template-columns: 1fr; } }
+.camp-inspector { max-height: calc(100vh - 210px); overflow-y: auto; }
+.camp-inspector h4 { margin: 10px 0 0; }
+.camp-inspector textarea { width: 100%; }
+.camp-handle { position: absolute; transform: translate(-50%, -50%); z-index: 6; cursor: move; touch-action: none; color: #fff; user-select: none; }
+.camp-handle.selected .camp-stop-face { outline: 0.6cqh solid var(--front-accent); outline-offset: 0.4cqh; }
+.camp-handle.target .camp-stop-face { outline: 0.6cqh dashed #7dff9a; outline-offset: 0.4cqh; }
+.camp-handle .camp-warn { position: absolute; left: -6%; top: -6%; width: 38%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: #c9362b; font-weight: 700; }
+.camp-link { position: absolute; left: 104%; top: 50%; transform: translateY(-50%); width: 46%; aspect-ratio: 1; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0.25cqh solid #fff; background: #2f8f4e; color: #fff; cursor: crosshair; touch-action: none; font-size: 1.1em; line-height: 1; }
+.camp-draw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+.camp-draw line { stroke: #7dff9a; stroke-width: 7; stroke-dasharray: 18 12; stroke-linecap: round; }
+.camp-lines { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.camp-lines > li { padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.camp-tool { border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .camp-stop-face::after, .camp-portrait, .camp-bubble p, .camp-got li { animation: none !important; } }
+.front-still .camp-stop-face::after, .front-still .camp-portrait, .front-still .camp-bubble p { animation: none; }

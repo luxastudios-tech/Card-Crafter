@@ -949,6 +949,28 @@ fn not_eligible(state: &State, f: &CardFacts<'_>, rule: &LeaderRule) -> Option<S
     }
 }
 
+/// Most copies of a card a deck of this game may hold; `None`: no limit.
+pub fn copy_limit(state: &State, card: &Card) -> Option<u32> {
+    limit_of(state, &state.rules.deck, &facts(state, card))
+}
+
+fn limit_of(state: &State, rules: &DeckRules, f: &CardFacts<'_>) -> Option<u32> {
+    let by_rarity = f
+        .rarities
+        .iter()
+        .filter_map(|r| rules.max_copies_by_rarity.get(r).copied())
+        .min();
+    match keyword_copy_limit(state, f.card, f.ty) {
+        // A keyword ("any number of Rats") replaces every other limit.
+        Some(k) => k,
+        None => {
+            f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
+                .or(by_rarity)
+                .or(rules.max_copies)
+        }
+    }
+}
+
 /// The copy limit a card's keywords give it, if one of them sets one:
 /// `Some(None)` is no limit. With several, the most generous wins.
 pub fn keyword_copy_limit(
@@ -1233,21 +1255,7 @@ pub(crate) fn check_with(
 
     // Copy limits: the card type's limit, else the lowest rarity limit, else the game's.
     for (e, f) in &live {
-        let by_rarity = f
-            .rarities
-            .iter()
-            .filter_map(|r| rules.max_copies_by_rarity.get(r).copied())
-            .min();
-        let limit = match keyword_copy_limit(state, f.card, f.ty) {
-            // A keyword ("any number of Rats") replaces every other limit.
-            Some(k) => k,
-            None => {
-                f.ty.and_then(|t| t.restrictions.max_copies_per_deck)
-                    .or(by_rarity)
-                    .or(rules.max_copies)
-            }
-        };
-        if let Some(limit) = limit {
+        if let Some(limit) = limit_of(state, rules, f) {
             if e.count > limit {
                 problems.push(DeckProblem {
                     kind: ProblemKind::Copies,
