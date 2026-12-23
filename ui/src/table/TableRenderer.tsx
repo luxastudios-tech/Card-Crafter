@@ -13,7 +13,9 @@ import { AmountView, ElementChips, handSlotStyle } from "./battle";
 import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
 import { canFight, fightBadge, fightDrop } from "./fight";
 import { printLook } from "../render/versions";
+import { isPlaced } from "./secret";
 import { looksLike, PriceBadge } from "./market";
+import { TeamBadge } from "./seats";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
@@ -240,6 +242,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
         {(c.faceDown && !c.hidden) || fighting || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             <PriceBadge card={c} snap={ctx.snap} />
+            {isPlaced(ctx.view, c.instance) && <span className="badge good">placed</span>}
             {fighting && <span className="badge fight">{fighting}</span>}
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
             {c.flipped && <span className="badge">flipped</span>}
@@ -270,6 +273,7 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
   return (
     <div ref={fight.ref} className={`table-side-head${fight.open ? " fight-target" : ""}`} style={style} data-player={player.index} data-drop-zone={fight.open ? `player:${player.index}` : undefined}>
       <strong>{player.name || playerName(player.index)}</strong>
+      <TeamBadge view={view} player={player.index} />
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
       {player.resources.map((r) => {
@@ -729,13 +733,19 @@ export function TableSurface({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactN
   if (ctx.layout?.mode === "free") return <FreeTable ctx={ctx} overlay={overlay} />;
   const zones = tableZones(view);
   const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);
-  const others = view.players.filter((p) => p.index !== seat);
+  // In turn order, starting after the player at this side of the table.
+  const others = view.players.map((_, i) => view.players[(seat + i) % view.players.length]).filter((p) => p.index !== seat);
   const me = view.players.find((p) => p.index === seat) ?? view.players[0];
+  const sides = others.map((p) => <Side key={p.index} player={p} zones={zonesOf(p.index)} ctx={ctx} far />);
   return (
     <div className="table-surface">
-      {others.map((p) => (
-        <Side key={p.index} player={p} zones={zonesOf(p.index)} ctx={ctx} far />
-      ))}
+      {others.length > 1 ? (
+        <div className="table-others" style={{ "--others": others.length } as CSSProperties}>
+          {sides}
+        </div>
+      ) : (
+        sides
+      )}
       <div className="table-shared" aria-label="Middle of the table">
         {zonesOf(null).map((z) => (
           <TableZone key={z.zone} z={z} ctx={ctx} />

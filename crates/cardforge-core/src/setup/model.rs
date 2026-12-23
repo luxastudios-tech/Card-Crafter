@@ -428,8 +428,13 @@ pub enum Owner {
     #[default]
     #[serde(rename = "self")]
     Mine,
+    /// Everyone who is not on the same team (without teams: everyone else).
     Opponent,
     Any,
+    /// Teammates, without the player themselves.
+    Ally,
+    /// The player and their teammates.
+    Team,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -774,6 +779,9 @@ pub struct GameRules {
     /// Lanes or a grid that cards in play stand on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<super::board::BoardRules>,
+    /// Players grouped into teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub teams: Option<super::teams::TeamRules>,
     /// The game's named colors and fonts. Presentation only.
     #[serde(skip_serializing_if = "StylePalette::is_default")]
     pub style: StylePalette,
@@ -2220,6 +2228,7 @@ impl Default for GameRules {
             shared_abilities: vec![],
             states: vec![],
             board: None,
+            teams: None,
             markets: vec![],
             style: StylePalette::default(),
             rulebook: Rulebook::default(),
@@ -2284,6 +2293,9 @@ pub struct Phase {
     /// turn, or every player's first turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_first_turn: Option<FirstTurnSkip>,
+    /// Everyone places cards face down at the same time in this phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<super::secret::SecretPhase>,
 }
 
 /// Whose first turn skips a phase.

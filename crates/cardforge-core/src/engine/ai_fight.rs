@@ -93,7 +93,7 @@ impl Thinker<'_> {
         let mut players: Vec<usize> = s
             .players
             .iter()
-            .filter(|p| p.index != self.me && p.outcome.is_none())
+            .filter(|p| !self.def.allied(p.index, self.me) && p.outcome.is_none())
             .map(|p| p.index)
             .collect();
         if let Some(c) = fight::system(self.def) {

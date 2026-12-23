@@ -15,6 +15,7 @@
 
 pub mod ability;
 pub mod artwork;
+pub mod auto_text;
 pub mod back;
 pub mod board;
 pub mod boss;
@@ -38,10 +39,12 @@ pub mod opponents;
 pub mod refs;
 pub mod ruleset;
 pub mod scenario;
+pub mod secret;
 pub mod sheet;
 pub mod sound;
 pub mod states;
 pub mod studio;
+pub mod teams;
 pub mod templates;
 pub mod tutorial;
 pub(crate) mod validate;

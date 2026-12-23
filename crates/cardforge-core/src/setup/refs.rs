@@ -840,6 +840,9 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target,
             })
         };
+        for r in s.rules.teams.iter().flat_map(|t| &t.shared) {
+            push("teams", Target::Item(SetupKind::Resource, r.clone()));
+        }
         if let Some(b) = &s.rules.board {
             push("board", Target::Zone(b.zone.clone()));
             for t in &b.card_types {

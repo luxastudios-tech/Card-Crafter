@@ -14,7 +14,7 @@ import {
   keywordOptions,
   Num,
   numberFieldOptions,
-  OWNER_OPTIONS,
+  ownerOptions,
   ParamForm,
   phaseOptions,
   Pick,
@@ -27,13 +27,16 @@ import {
 import { hasBoard, MoveStep } from "./board";
 import { DiceStep, LaterStep, RememberStep, RepeatStep, TableStep } from "./MoreSteps";
 import { AbilityNamesContext, MemoryTestPick, useAbilityNames } from "./names";
+import { defaultSecretPick, eachPickRefs, secretRefs, SecretPickStep, type PickRefs } from "./secretPick";
 import { BidStep, contestRefs, defaultBid, defaultVote, VoteStep } from "./contests";
 import { defaultStateStep, defaultStateTrigger, hasStates, StateStep, StateTriggerFields } from "./states";
 import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./stepKinds";
 import { LibraryDialog } from "./LibraryDialog";
 import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
+import { AbilityFindings } from "./checker";
 import { useEffectLibrary } from "./library";
+import { TryAbility } from "./TryAbility";
 
 export { decisionKeys } from "./stepKinds";
 
@@ -123,6 +126,8 @@ const WHO: Option[] = [
   { value: "opponents", label: "One of your opponent's cards" },
   { value: "any", label: "Any card" },
 ];
+const whoOptions = (snap: SetupSnapshot, value?: string): Option[] =>
+  snap.rules.teams || value === "allies" || value === "team" ? [...WHO, { value: "allies", label: "One of a teammate's cards" }, { value: "team", label: "One of your team's cards" }] : WHO;
 
 /** Whether a trigger is about the ability's own card (those work wherever the card is). */
 function triggerAboutItself(t: Trigger): boolean {
@@ -142,7 +147,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
+      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={whoOptions(snap, v.who)} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -209,13 +214,13 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       break;
     case "turnStarts":
     case "turnEnds":
-      extra = <Pick label="Whose turn" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />;
+      extra = <Pick label="Whose turn" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />;
       break;
     case "phaseStarts":
       extra = (
         <>
           <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />
-          <Pick label="Whose turn" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
+          <Pick label="Whose turn" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
         </>
       );
       break;
@@ -278,7 +283,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       extra = (
         <>
           <Pick label="Resource" value={value.resourceId} options={snap.resources.map((r) => ({ value: r.id, label: r.name }))} disabled={disabled} onChange={(resourceId) => onChange({ ...value, resourceId })} />
-          <Pick label="Whose" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
+          <Pick label="Whose" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
         </>
       );
       break;
@@ -371,7 +376,7 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
             <MinusButton label={`Remove target ${t.key}`} disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))} />
           </div>
           {t.kind === "player" ? (
-            <Pick label="Player" value={t.player ?? "any"} options={OWNER_OPTIONS.map((o) => ({ ...o, label: o.value === "self" ? "You" : o.value === "opponent" ? "Your opponent" : "Any player" }))} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
+            <Pick label="Player" value={t.player ?? "any"} options={ownerOptions(snap, t.player, true)} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
           ) : (
             <>
               <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} subjects={onlyIfSubjects(value.slice(0, i), ctx).filter((o) => o.value !== "candidate" && !(inState && o.value === "this"))} onChange={(filter) => set(i, { ...t, filter })} />
@@ -487,6 +492,8 @@ interface StepScope {
   memory: string[];
   /** Players named by the bids and votes around these steps. */
   won: Option[];
+  /** Cards named by the secret picks around these steps. */
+  shown: Option[];
   /** The ability is a match-wide state's: there is no "this card". */
   state?: boolean;
 }
@@ -500,11 +507,18 @@ function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayer
     { value: "trigger", label: "The card that triggered it" },
     ...(scope.inEach ? [{ value: "each", label: "Each one (for each)" }] : []),
     ...scope.targets.filter((t) => t.kind !== "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
+    ...scope.shown,
     ...remembered,
   ];
   const players: Option[] = [
     { value: "controller", label: "You" },
     { value: "opponent", label: "Your opponent" },
+    ...(scope.snap.rules.teams
+      ? [
+          { value: "yourAllies", label: "Your teammates" },
+          { value: "yourTeam", label: "Your whole team" },
+        ]
+      : []),
     { value: "triggerPlayer", label: "The player who triggered it" },
     ...scope.targets.filter((t) => t.kind === "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
     ...scope.won,
@@ -518,7 +532,7 @@ function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayer
 
 function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "if") return { do: "if", condition: defaultCondition("cardCount", scope.snap), then: [] };
-  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? scope.won[0]?.value ?? (scope.memory[0] ? `memory:${scope.memory[0]}` : ""), steps: [] };
+  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? scope.won[0]?.value ?? scope.shown[0]?.value ?? (scope.memory[0] ? `memory:${scope.memory[0]}` : ""), steps: [] };
   if (kind === "rollDice") return { do: "rollDice", key: scope.newKey("roll"), count: 1, sides: 6 };
   if (kind === "randomTable")
     return {
@@ -535,6 +549,7 @@ function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "setState") return defaultStateStep(scope.snap);
   if (kind === "bid") return defaultBid(scope.snap, scope.newKey("bid"));
   if (kind === "vote") return defaultVote(scope.newKey("vote"));
+  if (kind === "secretPick") return defaultSecretPick(scope.newKey("pick"));
   if (kind === "coinFlip") return { do: "coinFlip", heads: [], tails: [] };
   if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
   if (kind === "chooseOne")
@@ -553,7 +568,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
   const kinds: Option[] = [
     { value: "effect", label: "Do an effect" },
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
-    ...(scope.ongoing || (scope.targets.length === 0 && scope.memory.length === 0 && scope.won.length === 0) ? [] : [{ value: "forEach", label: "For each target" }]),
+    ...(scope.ongoing || (scope.targets.length === 0 && scope.memory.length === 0 && scope.won.length === 0 && scope.shown.length === 0) ? [] : [{ value: "forEach", label: "For each target" }]),
     ...(scope.ongoing
       ? []
       : [
@@ -567,6 +582,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
           { value: "randomTable", label: "Draw from a random table" },
           ...(scope.snap.resources.length > 0 || step.do === "bid" ? [{ value: "bid", label: "Players bid" }] : []),
           { value: "vote", label: "Players vote" },
+          { value: "secretPick", label: "Everyone picks in secret" },
         ]),
     ...(scope.ongoing
       ? []
@@ -722,6 +738,10 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
     const won = { ...inner, won: [...scope.won, ...contestRefs(step)] };
     const branch = { ...more, inner: (steps: Step[], set: (s: Step[]) => void) => <StepsEditor steps={steps} onChange={set} scope={won} disabled={disabled} /> };
     body = step.do === "bid" ? <BidStep step={step} onChange={onChange} {...branch} /> : <VoteStep step={step} onChange={onChange} {...branch} />;
+  } else if (step.do === "secretPick") {
+    const within = (refs: PickRefs) => ({ ...inner, won: [...scope.won, ...refs.players], shown: [...scope.shown, ...refs.cards] });
+    const branch = (s: StepScope) => (steps: Step[], set: (s: Step[]) => void) => <StepsEditor steps={steps} onChange={set} scope={s} disabled={disabled} />;
+    body = <SecretPickStep step={step} onChange={onChange} snap={scope.snap} disabled={disabled} inner={branch({ ...within(eachPickRefs(step)), inEach: false })} after={branch(within(secretRefs(step)))} />;
   } else if (step.do === "setState") {
     body = <StateStep step={step} onChange={onChange} scope={pscope} disabled={disabled} />;
   } else if (step.do === "moveOnBoard") {
@@ -731,7 +751,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
   } else {
     body = (
       <>
-        <Pick label="For each of" value={step.target} options={[...scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` })), ...scope.won, ...scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }))]} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
+        <Pick label="For each of" value={step.target} options={[...scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` })), ...scope.won, ...scope.shown, ...scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }))]} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
         <div className="step-branch">
           <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={{ ...inner, inEach: true }} disabled={disabled} />
         </div>
@@ -867,6 +887,7 @@ export function abilityHints(a: Ability): string[] {
     if (s.do === "may" && s.steps.length === 0 && !(s.else ?? []).length) out.push('A "you may" step needs at least one step.');
     if (s.do === "randomTable" && s.rows.some((r) => !r.label.trim())) out.push("Every row of a random table needs a name.");
     if (s.do === "vote" && s.options.some((o) => !o.label.trim())) out.push("Every option of a vote needs a name.");
+    if (s.do === "secretPick" && s.pick.kind === "option" && s.pick.options.some((o) => !o.label.trim())) out.push("Every option of a secret pick needs a name.");
     if (s.do === "bid" && s.then.length === 0 && !(s.else ?? []).length) out.push('A "players bid" step needs at least one step.');
     if (s.do === "repeat" && s.steps.length === 0) out.push('A "repeat" step needs at least one step.');
     if (s.do === "later" && s.steps.length === 0) out.push('A "do something later" step needs at least one step.');
@@ -904,7 +925,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
   const outer = useAbilityNames();
   const inState = outer.state;
   const names = { state: inState, boss: outer.boss, results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
-  const scope: StepScope = { won: [], state: inState, memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
+  const scope: StepScope = { won: [], shown: [], state: inState, memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (
@@ -1083,9 +1104,11 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
                 Remove
               </button>
             </div>
+            <AbilityFindings id={a.id} />
             {!isOpen && <p className="small ability-summary">{(original ?? a).text || describeAbility(original ?? a, ctx)}</p>}
             {isOpen && original && <LinkedAbility value={a} shared={original} snap={snap} ctx={ctx} disabled={disabled} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
             {isOpen && !original && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? unlinked(n) : x)))} />}
+            {isOpen && <TryAbility id={a.id} snap={snap} />}
           </div>
         );
       })}

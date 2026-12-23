@@ -5,6 +5,7 @@ import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEff
 import { ANY_ELEMENT, colorlessName } from "../api/types";
 import { laneName, nearText } from "./board";
 import { contestText } from "./contests";
+import { secretPickText } from "./secretPick";
 import { moreStepText } from "./describeSteps";
 import { stateConditionText, stateName, stateTriggerText } from "./states";
 import { keyWords } from "./stepKinds";
@@ -43,7 +44,14 @@ const keywordName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.keywords, 
 export const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
 export const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;
 
-export const whose = (o: Owner | undefined, subject = false) => (o === "opponent" ? (subject ? "your opponent" : "your opponent's") : o === "any" ? (subject ? "a player" : "a player's") : subject ? "you" : "your");
+const OWNERS: Record<Owner, [player: string, whose: string]> = {
+  self: ["you", "your"],
+  opponent: ["your opponent", "your opponent's"],
+  any: ["a player", "a player's"],
+  ally: ["a teammate", "a teammate's"],
+  team: ["one of your team", "your team's"],
+};
+export const whose = (o: Owner | undefined, subject = false) => OWNERS[o ?? "self"][subject ? 0 : 1];
 
 /** "a" or "an" (a Unit, an Ember, an Upgrade). */
 export function article(word: string) {
@@ -127,6 +135,7 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   const zone = f?.zone && snap.rules.zones.find((z) => z.id === f.zone);
   const isPlay = zone ? zone.role === "play" : !f?.zone;
   if (owner === "self") s += isPlay ? " you control" : ` in your ${zoneName(snap, f?.zone)}`;
+  else if (owner === "ally" || owner === "team") s += isPlay ? ` ${owner === "ally" ? "a teammate" : "your team"} controls` : ` in ${whose(owner)} ${zoneName(snap, f?.zone)}`;
   else if (f?.zone && !isPlay) s += ` in ${owner === "opponent" ? "their" : "a"} ${zoneName(snap, f.zone)}`;
   if (f?.keywordId) s += ` with ${keywordName(snap, f.keywordId)}`;
   if (f?.field) s += ` with ${comparison(f.field.comparison, f.field.value)} ${fieldLabel(snap, f.field.field)}`;
@@ -146,8 +155,10 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
 
 export function targetText(t: TargetSpec, ctx: DescribeContext): string {
   if (t.kind === "player") {
-    if (t.chooser === "all") return t.player === "self" ? "you" : t.player === "opponent" ? "your opponent" : "each player";
-    return t.player === "self" ? "you" : t.player === "opponent" ? "your opponent" : "a player";
+    if (t.chooser === "all" && t.player === "ally") return "each teammate";
+    if (t.chooser === "all" && t.player === "team") return "your whole team";
+    if (t.chooser === "all" && (t.player ?? "any") === "any") return "each player";
+    return whose(t.player ?? "any", true);
   }
   return filterText(t.filter, ctx, t.count ?? { min: 1, max: 1 }, t.chooser);
 }
@@ -161,11 +172,16 @@ export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Re
       return "you";
     case "opponent":
       return "your opponent";
+    case "yourAllies":
+      return "your teammates";
+    case "yourTeam":
+      return "your whole team";
     case "trigger":
       return "that card";
     case "triggerPlayer":
       return "that player";
     case "each":
+      return refs.each ?? "it";
     case "candidate":
       return "it";
     default:
@@ -182,6 +198,8 @@ function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; 
   const kw = (s?.keywordId ? ` with ${keywordName(ctx.snap, s.keywordId)}` : "") + (s?.memory ? memoryText(s.memory) : "");
   if (who === "mine") return `one of your ${bits}s${kw}`;
   if (who === "opponents") return `an enemy ${bits}${kw}`;
+  if (who === "allies") return `one of a teammate's ${bits}s${kw}`;
+  if (who === "team") return `one of your team's ${bits}s${kw}`;
   return `${article(bits)} ${bits}${kw}`;
 }
 
@@ -261,7 +279,7 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       const noun = [c.elementId ? elementName(snap, c.elementId) : "", c.cardTypeId ? typeName(snap, c.cardTypeId) : "card"].filter(Boolean).join(" ");
       const withKw = c.keywordId ? ` with ${keywordName(snap, c.keywordId)}` : "";
       if (zone?.role === "play" && c.comparison === "atLeast" && c.count === 1) {
-        const who = c.owner === "opponent" ? "your opponent controls" : c.owner === "any" ? "anyone controls" : "you control";
+        const who = c.owner === "opponent" ? "your opponent controls" : c.owner === "any" ? "anyone controls" : c.owner === "ally" ? "a teammate controls" : c.owner === "team" ? "your team controls" : "you control";
         return `${who} ${article(noun)} ${noun}${withKw}`;
       }
       return `${whose(c.owner)} ${zoneName(snap, c.zone)} has ${comparison(c.comparison, c.count)} ${noun}${c.count === 1 ? "" : "s"}${withKw}`;
@@ -277,7 +295,7 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
     case "inZone":
       return `${subj(c.subject)} is in the ${zoneName(snap, c.zone)}`;
     case "turnOf":
-      return c.owner === "opponent" ? "it is your opponent's turn" : c.owner === "any" ? "it is anyone's turn" : "it is your turn";
+      return c.owner === "any" ? "it is anyone's turn" : `it is ${whose(c.owner)} turn`;
     case "phaseIs":
       return `it is the ${phaseName(snap, c.phase)} phase`;
     case "counters":
@@ -353,7 +371,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     return `if ${conditionText(s.condition, ctx, refs)}, ${then}${other}`;
   }
   if (s.do === "forEach") {
-    return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, refs, defaultTarget)}`;
+    return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, { ...refs, each: "it" }, defaultTarget)}`;
   }
   if (s.do === "coinFlip") {
     return `flip a coin: if heads, ${stepsText(s.heads, ctx, refs, defaultTarget)}; if tails, ${stepsText(s.tails, ctx, refs, defaultTarget)}`;
@@ -372,6 +390,10 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     return `${who} — ${opts.join("; or ")}`;
   }
   if (s.do === "bid" || s.do === "vote") return contestText(s, ctx, refs, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
+  if (s.do === "secretPick") {
+    const filter = s.pick.kind === "card" && s.pick.filter && Object.keys(s.pick.filter).length ? filterText(s.pick.filter, ctx, { min: 1, max: 1 }, undefined, refs) : "";
+    return secretPickText(s, refs, filter, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
+  }
   if (s.do !== "effect") return moreStepText(s, ctx, refs, (steps) => stepsText(steps, ctx, refs, defaultTarget));
   const info = ctx.library.find((e) => e.id === s.effect);
   const p = s.params ?? {};

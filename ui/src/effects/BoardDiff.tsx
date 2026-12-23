@@ -46,7 +46,13 @@ export function cardChanges(before: Where | undefined, after: Where | undefined,
   return out;
 }
 
-function Board({ title, view, other, after, names }: { title: string; view: MatchView; other: MatchView; after: boolean; names: Record<string, string> }) {
+/** Whether a zone of one player holds the same cards before and after. */
+function sameCards(a: MatchView, b: MatchView, zone: string, owner: number | null) {
+  const ids = (v: MatchView) => JSON.stringify(v.zones.find((z) => z.zone === zone && z.owner === owner)?.cards ?? []);
+  return ids(a) === ids(b);
+}
+
+function Board({ title, view, other, after, names, brief }: { brief?: boolean; title: string; view: MatchView; other: MatchView; after: boolean; names: Record<string, string> }) {
   const others = cardsOf(other);
   return (
     <section className="board-side" aria-label={title}>
@@ -69,7 +75,7 @@ function Board({ title, view, other, after, names }: { title: string; view: Matc
               .filter((z) => z.owner === p.index)
               .map((z) => {
                 const count = other.zones.find((o) => o.zone === z.zone && o.owner === z.owner)?.count;
-                const list = z.role === "deck" ? [] : (z.cards ?? []);
+                const list = z.role === "deck" || (brief && z.role === "hand" && sameCards(view, other, z.zone, z.owner)) ? [] : (z.cards ?? []);
                 return (
                   <div key={z.zone} className="board-zone">
                     <span className={after && count !== z.count ? "changed" : "muted"}>
@@ -115,11 +121,12 @@ function ZoneCards({ list, after, others, zone, names }: { list: MatchCardView[]
   );
 }
 
-export function BoardDiff({ before, after, names }: { before: MatchView; after: MatchView; names: Record<string, string> }) {
+/** `brief`: hands are only counted while nothing in them changes. */
+export function BoardDiff({ before, after, names, brief }: { brief?: boolean; before: MatchView; after: MatchView; names: Record<string, string> }) {
   return (
     <div className="board-diff">
-      <Board title="Before" view={before} other={after} after={false} names={names} />
-      <Board title="After" view={after} other={before} after names={names} />
+      <Board title="Before" view={before} other={after} after={false} names={names} brief={brief} />
+      <Board title="After" view={after} other={before} after names={names} brief={brief} />
     </div>
   );
 }

@@ -7,11 +7,13 @@ import { colorlessName } from "../api/types";
 import { article, conditionText, describeAbility, fieldLabel, zoneName, type DescribeContext } from "../effects/describe";
 import { plainText } from "../render/markup";
 import { boardText, combatSystemText } from "./fighting";
+import { secretPhaseText, teamsText } from "./together";
 
-export const RULEBOOK_PARTS = ["goal", "need", "setup", "turn", "playing", "board", "combat", "markets", "states", "types", "zones", "resources", "elements", "keywords", "other"] as const;
+export const RULEBOOK_PARTS = ["goal", "need", "teams", "setup", "turn", "playing", "board", "combat", "markets", "states", "types", "zones", "resources", "elements", "keywords", "other"] as const;
 export type RulebookPart = (typeof RULEBOOK_PARTS)[number];
 export const PART_TITLES: Record<RulebookPart, string> = {
   goal: "How to win",
+  teams: "Teams",
   need: "What you need",
   setup: "Setting up",
   turn: "Your turn",
@@ -238,6 +240,7 @@ function turn(c: Ctx): string {
     const gone = emptied.get(p.id) ?? [];
     if (gone.length) facts.push(gone.length === snap.elements.length + (rules.colorlessPool?.emptyAtPhase ? 1 : 0) ? "Element points you did not spend are lost." : `${list(gone)} points you did not spend are lost.`);
     if (p.skipFirstTurn) facts.push(p.skipFirstTurn === "firstPlayer" ? "The first player skips this on their first turn." : "Every player skips this on their first turn.");
+    if (p.secret) facts.push(secretPhaseText(p.secret, snap));
     const own = plainText(p.description).trim();
     return `**${p.name}.** ${[own && sentence(own), ...facts].filter(Boolean).join(" ")}`.trim();
   });
@@ -438,6 +441,7 @@ function other(c: Ctx): string {
 
 const PARTS: Record<RulebookPart, (c: Ctx) => string> = {
   goal: (c) => (c.rules.winConditions.length === 1 ? win(c.rules.winConditions[0], c) : bullets(c.rules.winConditions.map((w) => win(w, c)))),
+  teams: (c) => teamsText(c.snap),
   need,
   setup,
   turn,

@@ -45,7 +45,7 @@ describe("what the rulebook says by itself", () => {
   });
 
   it("writes every section of the demo game without a gap in its words", () => {
-    for (const p of RULEBOOK_PARTS.filter((x) => !["markets", "states", "board"].includes(x))) {
+    for (const p of RULEBOOK_PARTS.filter((x) => !["markets", "states", "board", "teams"].includes(x))) {
       const t = generatePart(p, d());
       expect(t.trim(), p).not.toBe("");
       expect(t, p).not.toMatch(/undefined|null|\(missing\)|NaN|\[object|Example/);
@@ -147,4 +147,18 @@ it("explains the board and the combat system", () => {
   expect(combat).not.toMatch(/undefined|\(missing\)/);
   x.snap.rules.board = { layout: "grid", zone: "field", columns: 4, rows: 5, placement: { kind: "ownRows", rows: 1 } };
   expect(generatePart("board", x)).toContain("a grid of 4 columns and 5 rows");
+});
+
+it("explains teams and secret phases", () => {
+  const x = d((s) => {
+    const health = s.resources.find((r) => r.name === "Health")!.id;
+    s.rules.players = 4;
+    s.rules.teams = { seats: [0, 1, 0, 1], names: ["Red"], shared: [health], turns: "together" };
+    s.rules.phases[1] = { ...s.rules.phases[1], secret: { cards: 2 } };
+  });
+  const teams = generatePart("teams", x);
+  expect(teams).toContain("**Red:** players 1 and 3");
+  expect(teams).toContain("**Team 2:** players 2 and 4");
+  expect(teams).toContain("one amount of Health");
+  expect(generatePart("turn", x)).toContain("Everyone secretly places up to 2 cards from their hand face down.");
 });

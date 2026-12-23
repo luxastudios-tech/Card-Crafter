@@ -1,7 +1,9 @@
 // Card configuration: the card's back side (double-sided cards). The form is
 // built from the back's card type, like the front's.
-import type { Asset, CardBackSide, FieldKind, SetupSnapshot } from "../api/types";
+import { CARD_AUTO_TEXT_KEY, type Asset, type CardBackSide, type FieldKind, type SetupSnapshot } from "../api/types";
+import { AutoTextSwitch, isAutoText } from "./AutoTextFields";
 import { FieldInput, fieldProblem } from "./FieldInput";
+import { CardFindings } from "../effects/checker";
 import { backTypeId } from "../render/back";
 
 /** Field kinds the engine reads only on an other side, so a "more information" back leaves them out. */
@@ -65,7 +67,11 @@ export function BackSideSection({
             value={face ? "face" : "info"}
             disabled={disabled}
             onChange={(e) => {
-              if (e.target.value !== "face") return onChange({ mode: "info", cardTypeId: undefined, staysFlipped: undefined });
+              if (e.target.value !== "face") {
+                // Its abilities are not used any more, so a text written from them stops following them.
+                const { [CARD_AUTO_TEXT_KEY]: _, ...values } = back.values ?? {};
+                return onChange({ mode: "info", cardTypeId: undefined, staysFlipped: undefined, values });
+              }
               // An other side is a card of its own: start from the front's values.
               const start = Object.fromEntries(Object.entries(frontValues).filter(([k]) => !k.startsWith("$")));
               onChange({ mode: "face", values: { ...start, ...(back.values ?? {}) } });
@@ -120,11 +126,13 @@ export function BackSideSection({
               {f.label}
               {f.required && face && <span aria-hidden> *</span>}
             </span>
-            <FieldInput field={f} label={`Back: ${f.label}`} value={back.values?.[f.id]} snap={snap} assets={assets} disabled={disabled} onChange={(v) => setValue(f.id, v)} />
+            <FieldInput field={f} label={`Back: ${f.label}`} value={back.values?.[f.id]} snap={snap} assets={assets} disabled={disabled || (face && isAutoText(f, back.values ?? {}))} onChange={(v) => setValue(f.id, v)} />
+            {face && <AutoTextSwitch field={f} type={ty} values={back.values ?? {}} label={`Back: ${f.label}`} disabled={disabled} onChange={(values) => onChange({ values })} />}
             {problems[f.id] && touched && <small className="error">{problems[f.id]}</small>}
           </div>
         ))}
       </div>
+      <CardFindings />
     </fieldset>
   );
 }

@@ -71,11 +71,12 @@ export function numberFieldOptions(snap: SetupSnapshot, kinds: string[] = ["numb
 /** Field kinds abilities can compare and read as a number: numbers, and costs (their total). */
 export const COMPARABLE_KINDS = ["number", "cost", "elementCost"];
 
-export const OWNER_OPTIONS: Option[] = [
-  { value: "self", label: "Yours" },
-  { value: "opponent", label: "Opponent's" },
-  { value: "any", label: "Anyone's" },
-];
+/** Whose cards, turns or players: with teammates in games that have teams (or where one is already chosen). */
+export function ownerOptions(snap: SetupSnapshot, value?: string, players = false): Option[] {
+  const words = players ? { self: "You", opponent: "Your opponent", any: "Any player", ally: "A teammate", team: "You or a teammate" } : { self: "Yours", opponent: "Opponent's", any: "Anyone's", ally: "A teammate's", team: "Your team's" };
+  const teams = !!snap.rules.teams || value === "ally" || value === "team";
+  return (Object.keys(words) as (keyof typeof words)[]).filter((k) => teams || (k !== "ally" && k !== "team")).map((k) => ({ value: k, label: words[k] }));
+}
 
 export const COMPARISON_OPTIONS: Option[] = [
   { value: "atLeast", label: "At least" },
@@ -108,7 +109,7 @@ export function Num({ label, value, onChange, min, max, disabled, step }: { labe
 const THIS_CARD: Option[] = [{ value: "this", label: "This card" }];
 
 /** Which cards: zone, owner, type, element, keyword, value and more. */
-export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true, subjects }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean; /** Cards that "where on the board" can compare with. */ subjects?: Option[] }) {
+export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true, own = false, subjects }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean; /** The cards are always the picking player's own, from their hand unless a zone is picked. */ own?: boolean; /** Cards that "where on the board" can compare with. */ subjects?: Option[] }) {
   const set = (patch: Partial<CardFilter>) => {
     const next: CardFilter = { ...value, ...patch };
     for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || (k === "excludeSelf" && next[k] === false)) delete next[k];
@@ -120,8 +121,8 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
   return (
     <div className="row wrap">
       <Pick label="Card" value={value.cardId ?? ""} empty="Any card" options={cards} disabled={disabled} onChange={(cardId) => set({ cardId })} />
-      <Pick label="Zone" value={value.zone ?? ""} empty="Any play zone" options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => set({ zone })} />
-      <Pick label="Whose" value={value.owner ?? "any"} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => set({ owner: o === "any" ? undefined : (o as Owner) })} />
+      <Pick label="Zone" value={value.zone ?? ""} empty={own ? "Their hand" : "Any play zone"} options={zoneOptions(snap)} disabled={disabled} onChange={(zone) => set({ zone })} />
+      {!own && <Pick label="Whose" value={value.owner ?? "any"} options={ownerOptions(snap, value.owner)} disabled={disabled} onChange={(o) => set({ owner: o === "any" ? undefined : (o as Owner) })} />}
       <Pick label="Card type" value={value.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
       <Pick label="Element" value={value.elementId ?? ""} empty="Any element" options={elementOptions(snap)} disabled={disabled} onChange={(elementId) => set({ elementId })} />
       <Pick label="Keyword" value={value.keywordId ?? ""} empty="Any keyword" options={keywordOptions(snap)} disabled={disabled} onChange={(keywordId) => set({ keywordId })} />

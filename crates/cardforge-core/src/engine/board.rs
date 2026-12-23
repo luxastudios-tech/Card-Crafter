@@ -324,6 +324,12 @@ impl Runner<'_> {
             pl.cost_changes = costs;
             pl.replacements = instead;
         }
+        // What a team shares follows the first member the board says it for.
+        for (p, sp) in d.players.iter().take(players).enumerate().rev() {
+            for r in sp.resources.keys() {
+                self.share(p, r);
+            }
+        }
         self.s.turn_draws = d.players.get(d.active_player).map_or(0, |p| p.turn_draws);
         self.s.scratch = d.scratch.clone();
         self.note(match board.name.trim() {
@@ -335,6 +341,7 @@ impl Runner<'_> {
             let n = (sp.draw as usize).min(self.s.zones[deck].cards.len());
             self.draw(p, n as u32, MoveCause::Setup);
         }
+        self.start_teams(d);
         match &d.phase {
             None => {
                 // Nothing so far sets anything off; the turn's start does.
@@ -357,6 +364,9 @@ impl Runner<'_> {
                     player: d.active_player,
                     phase: phase.clone(),
                 });
+                if !d.secret_done {
+                    self.start_secret();
+                }
                 self.s.scanned = self.s.log.len();
             }
         }
@@ -420,6 +430,9 @@ pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
 pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
     if s.mulligan.is_some() {
         return Err("finish the opening hands first, then save the board".into());
+    }
+    if s.secret.is_some() {
+        return Err("finish placing cards first, then save the board".into());
     }
     if s.choice.is_some()
         || s.priority.is_some()
@@ -517,6 +530,8 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
         states: s.states.clone(),
         scheduled: s.scheduled.clone(),
         bosses: s.bosses.clone(),
+        teams: s.teams.clone(),
+        secret_done: secret::phase(def, s).is_some(),
         numbers: Some(crate::setup::scenario::Numbers {
             instance: s.next_instance,
             id: s.next_id,

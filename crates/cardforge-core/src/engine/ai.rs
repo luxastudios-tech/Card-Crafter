@@ -25,9 +25,7 @@ use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
 use crate::setup::boss::{BossData, PhaseAt};
-use crate::setup::model::{
-    Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
-};
+use crate::setup::model::{Comparison, Condition, FieldKind, PlayFace, WinCondition, ZoneRole};
 use crate::setup::opponents::{
     AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget,
     IfMissed, MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse,
@@ -918,7 +916,7 @@ fn target_sides(targets: &[crate::setup::ability::TargetSpec]) -> HashMap<String
             };
             let side = match owner {
                 FilterOwner::Opponent => 1,
-                FilterOwner::Mine => -1,
+                FilterOwner::Mine | FilterOwner::Ally | FilterOwner::Team => -1,
                 FilterOwner::Any => 0,
             };
             (t.key.clone(), side)
@@ -934,7 +932,11 @@ fn step_side(
 ) -> (i8, bool) {
     match m.get("target").and_then(|t| t.as_str()) {
         Some(crate::setup::ability::REF_OPPONENT) => (1, false),
-        Some(crate::setup::ability::REF_CONTROLLER) => (-1, false),
+        Some(
+            crate::setup::ability::REF_CONTROLLER
+            | crate::setup::ability::REF_ALLIES
+            | crate::setup::ability::REF_TEAM,
+        ) => (-1, false),
         Some(crate::setup::ability::REF_THIS) => (-1, true),
         Some(key) => (sides.get(key).copied().unwrap_or(0), false),
         None => (0, false),
@@ -1333,7 +1335,7 @@ impl AiPlayer {
         self.plan
             .staged
             .iter()
-            .zip(self.plan.stages(s, self.player))
+            .zip(self.plan.stages(def, s, self.player))
             .map(|(g, st)| {
                 let rn = def.resource_name(&g.resource_id);
                 let whose = if g.target == GoalTarget::Me { String::new() } else { " (its opponent's)".to_string() };
@@ -1416,6 +1418,9 @@ impl AiPlayer {
         }
         if let Some(p) = super::fight::waits_for(s) {
             return p == self.player;
+        }
+        if s.secret.as_ref().is_some_and(|x| !x.picking.is_empty()) {
+            return super::secret::picks(s, self.player);
         }
         s.active_player == self.player
     }
@@ -1548,7 +1553,7 @@ impl<'a> Thinker<'a> {
                 // Hard plays around tricks: an opponent with a chance to
                 // respond is expected to use their most damaging answer
                 // (from the guessed hand), if any beats passing.
-                if p.player != self.me
+                if !self.def.allied(p.player, self.me)
                     && self.set.opponent_responds
                     && !self.modeling_response
                     && !self.out_of_budget()
@@ -1559,6 +1564,16 @@ impl<'a> Thinker<'a> {
                     }
                 }
                 match self.step(&s, p.player, &Command::Pass) {
+                    Some(n) => {
+                        s = n;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
+            // Nobody knows what the others place: as if they were ready.
+            if let Some(p) = super::secret::waits_for(&s) {
+                match self.step(&s, p, &Command::Pass) {
                     Some(n) => {
                         s = n;
                         continue;
@@ -1675,6 +1690,10 @@ impl<'a> Thinker<'a> {
                     e.decisions.insert(k.clone(), guess as usize);
                 }
             }
+        }
+        // Nor which cards the others placed face down.
+        if let Some(x) = b.secret.as_mut().filter(|x| !x.shown) {
+            x.placed.retain(|c| c.player == self.me);
         }
         let keep: HashSet<InstanceId> = s
             .choice
@@ -2074,6 +2093,7 @@ impl<'a> Thinker<'a> {
             && s.mulligan.is_none()
             && s.active_player == self.me
             && s.next_turn.is_none()
+            && s.secret.is_none()
     }
 
     /// The best value reachable by continuing the turn from `s` (stopping
@@ -2135,10 +2155,22 @@ impl<'a> Thinker<'a> {
     /// (playing as well as the AI would at Easy level, on the belief copy).
     fn reply(&mut self, s: &MatchState) -> f64 {
         let mut s = s.clone();
+        let turn = s.turn;
         if self.free_turn(&s) {
             match self.step(&s, self.me, &Command::EndTurn) {
                 Some(n) => s = self.settle(n, 0),
                 None => return self.eval(&s),
+            }
+            // A secret phase on the way holds the turn up once.
+            let phases = self.def.rules.phases.iter();
+            for _ in phases.filter(|p| p.secret.is_some()) {
+                if s.turn != turn || !self.free_turn(&s) {
+                    break;
+                }
+                match self.step(&s, self.me, &Command::EndTurn) {
+                    Some(n) => s = self.settle(n, 0),
+                    None => break,
+                }
             }
         }
         let me = self.me;
@@ -2189,7 +2221,9 @@ impl<'a> Thinker<'a> {
                         Some(n) => s = self.settle(n, 0),
                         None => break,
                     }
-                    if stop == Command::EndTurn {
+                    // In a shared turn a teammate goes on.
+                    let over = !self.def.team_turns() || s.active_player == actor;
+                    if stop == Command::EndTurn && over {
                         break;
                     }
                 }
@@ -2206,6 +2240,9 @@ impl<'a> Thinker<'a> {
         }
         if real.fight.is_some() && real.priority.is_none() {
             return self.decide_fight(real);
+        }
+        if super::secret::picks(real, self.me) {
+            return self.decide_secret(real);
         }
         if real.priority.is_some() && self.plan.response_use == ResponseUse::Never {
             return AiMove {
@@ -2295,6 +2332,41 @@ impl<'a> Thinker<'a> {
             here
         };
         self.pick(&s, scored, stop, responding)
+    }
+
+    /// The next card to place face down, or being ready. Each is judged by
+    /// how the match stands once this player's cards are played.
+    fn decide_secret(&mut self, real: &MatchState) -> AiMove {
+        let s = self.belief(real);
+        let mut scored = vec![];
+        for cmd in self.candidates(&s) {
+            if !matches!(cmd, Command::PlayCard { .. }) {
+                continue;
+            }
+            if self.out_of_budget() && !scored.is_empty() {
+                break;
+            }
+            if let Some(n) = self.step(&s, self.me, &cmd) {
+                let n = self.settle(n, 1);
+                scored.push((cmd, self.eval(&n), n));
+            }
+        }
+        let stop = match self.step(&s, self.me, &Command::Pass) {
+            Some(n) => {
+                let n = self.settle(n, 1);
+                self.eval(&n)
+            }
+            None => self.eval(&s),
+        };
+        let mut mv = self.pick(&s, scored, stop, true);
+        // Its reasons would give the card away.
+        mv.weighed = vec![];
+        mv.reason = if mv.command == Command::Pass {
+            "is ready".into()
+        } else {
+            "keeps it a secret until everyone is ready".into()
+        };
+        mv
     }
 
     /// Pick the best scored move, or stop (end the turn, or pass) when no
@@ -2445,6 +2517,28 @@ impl<'a> Thinker<'a> {
                 };
             }
         }
+        let good = scored.first().is_some_and(|x| x.1 > stop + self.set.margin);
+        // Draws still owed and phases still to come can put the hand over
+        // the limit on the way, so the turn can't end yet: go on in steps,
+        // and discard when it is time to.
+        if !good
+            && !responding
+            && self.def.rules.turn.max_hand_size.is_some()
+            && self.step(before, self.me, &stop_cmd).is_none()
+        {
+            for (command, reason) in [
+                (Command::DrawCard, "has a card to draw first"),
+                (Command::NextPhase, "goes on to the next phase"),
+            ] {
+                if self.step(before, self.me, &command).is_some() {
+                    return AiMove {
+                        command,
+                        reason: reason.into(),
+                        weighed: vec![],
+                    };
+                }
+            }
+        }
         match scored.into_iter().next() {
             Some((cmd, v, end)) if v > stop + self.set.margin => AiMove {
                 reason: self.explain_move(before, &end, &cmd),
@@ -2528,7 +2622,8 @@ impl<'a> Thinker<'a> {
             match g {
                 Goal::KeepAbove { resource, .. } => {
                     let lower = after.players.iter().zip(&before.players).any(|(a, b)| {
-                        a.index != me && a.resources.get(resource) < b.resources.get(resource)
+                        !self.def.allied(a.index, me)
+                            && a.resources.get(resource) < b.resources.get(resource)
                     });
                     if lower {
                         return format!("to push your {} down", self.def.resource_name(resource));
@@ -2808,6 +2903,10 @@ impl<'a> Thinker<'a> {
             }),
             _ => match s.players.get(self.me).and_then(|p| p.outcome.as_ref()) {
                 Some(Outcome::Won { .. }) => Some(Some(true)),
+                // Out, but the team can still win.
+                Some(Outcome::Lost { .. }) if self.team_plays_on(s) => {
+                    return -WIN / 4.0 + self.team_side(s)
+                }
                 Some(Outcome::Lost { .. }) => Some(Some(false)),
                 None => None,
             },
@@ -2829,10 +2928,10 @@ impl<'a> Thinker<'a> {
         let opponents: Vec<usize> = s
             .players
             .iter()
-            .filter(|p| p.index != self.me && p.outcome.is_none())
+            .filter(|p| !self.def.allied(p.index, self.me) && p.outcome.is_none())
             .map(|p| p.index)
             .collect();
-        let mut v = self.side(s, self.me, false, &mode);
+        let mut v = self.side(s, self.me, false, &mode) + self.team_side(s);
         let mut leader = None;
         if !opponents.is_empty() {
             // With several opponents, the one closest to winning matters
@@ -2863,13 +2962,42 @@ impl<'a> Thinker<'a> {
         v + self.preferences(s)
     }
 
+    fn team_plays_on(&self, s: &MatchState) -> bool {
+        s.players
+            .iter()
+            .any(|p| p.outcome.is_none() && self.def.allied(p.index, self.me))
+    }
+
+    /// What its teammates' positions are worth to it: less than its own, so
+    /// it helps them without neglecting itself.
+    fn team_side(&self, s: &MatchState) -> f64 {
+        if self.def.rules.teams.is_none() {
+            return 0.0;
+        }
+        let mode = self.mode(s);
+        let allies = s.players.iter().filter(|p| {
+            p.index != self.me && p.outcome.is_none() && self.def.allied(p.index, self.me)
+        });
+        let out = s.players.iter().filter(|p| {
+            p.index != self.me
+                && matches!(p.outcome, Some(Outcome::Lost { .. }))
+                && self.def.allied(p.index, self.me)
+        });
+        // Losing a teammate for good is worse than anything short of losing.
+        0.6 * allies
+            .map(|p| self.side(s, p.index, false, &mode))
+            .sum::<f64>()
+            - 50.0 * out.count() as f64
+    }
+
     /// What the AI plays for right now: how much the rules' goals count
     /// (toward winning and against losing) and its creator's goals, after
     /// any staged goal that has switched it to playing to win.
     fn mode(&self, s: &MatchState) -> Mode {
         let p = self.plan;
-        let switched =
-            !p.staged.is_empty() && p.stages(s, self.me).contains(&StageState::SwitchToWinning);
+        let switched = !p.staged.is_empty()
+            && p.stages(self.def, s, self.me)
+                .contains(&StageState::SwitchToWinning);
         let defend = if p.avoid_losing || switched {
             p.defend_weight
         } else {
@@ -2904,8 +3032,7 @@ impl<'a> Thinker<'a> {
     /// worth a whole goal).
     fn creator_goals(&self, s: &MatchState, opponents: &[usize], leader: Option<usize>) -> f64 {
         let p = self.plan;
-        let n = s.players.len().max(1) as u32;
-        let round = s.turn.saturating_sub(1) / n + 1;
+        let round = super::teams::round(s);
         let unit = self.set.w.goal;
         let mut total = 0.0;
         let targets = |t: GoalTarget| -> Vec<usize> {
@@ -3094,7 +3221,7 @@ impl<'a> Thinker<'a> {
         for (gi, g) in self.prof.goals.iter().enumerate() {
             // Progress on a win goal for itself (or a safety goal for an
             // opponent) is progress toward winning; the rest keeps it safe.
-            let toward_win = (q == self.me) == g.is_win_goal();
+            let toward_win = opponent != g.is_win_goal();
             let factor = self.plan.rule_weights.get(gi).copied().unwrap_or(1.0)
                 * if toward_win { mode.attack } else { mode.defend };
             if factor == 0.0 {
@@ -3410,11 +3537,7 @@ impl<'a> Thinker<'a> {
                     .instances
                     .values()
                     .filter(|i| s.zones[i.zone].zone_id == *zone)
-                    .filter(|i| match owner {
-                        Owner::Mine => i.controller == q,
-                        Owner::Opponent => i.controller != q,
-                        Owner::Any => true,
-                    })
+                    .filter(|i| self.def.is_who(*owner, q, i.controller))
                     .filter(|i| {
                         card_type_id.as_ref().is_none_or(|t| {
                             self.def
@@ -3751,7 +3874,8 @@ impl Plan {
     pub fn stage(&self, s: &MatchState, g: &StagedGoal, q: usize, start: i64) -> StageState {
         let n = s.players.len().max(1) as u32;
         let round = match g.count {
-            RoundCount::Rounds => s.turn.saturating_sub(1) / n + 1,
+            RoundCount::Rounds => super::teams::round(s),
+            RoundCount::OwnTurns if s.teams.rounds > 0 => super::teams::round(s),
             RoundCount::OwnTurns => {
                 let offset = ((q + n as usize - s.first_player) % n as usize) as u32;
                 if s.turn > offset {
@@ -3844,13 +3968,15 @@ impl Plan {
 
     /// The staged goals' states for the AI itself, in order (the thinking
     /// panel's "on track / behind / met").
-    pub fn stages(&self, s: &MatchState, me: usize) -> Vec<StageState> {
+    pub fn stages(&self, def: &GameDef, s: &MatchState, me: usize) -> Vec<StageState> {
         self.staged
             .iter()
             .map(|g| {
                 let q = match g.target {
                     GoalTarget::Me => me,
-                    _ => (0..s.players.len()).find(|&q| q != me).unwrap_or(me),
+                    _ => (0..s.players.len())
+                        .find(|&q| !def.allied(q, me))
+                        .unwrap_or(me),
                 };
                 self.stage(
                     s,

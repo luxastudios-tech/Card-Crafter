@@ -5,6 +5,7 @@ import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { DiscoveredEffect, EffectRegistry, EffectReport, LibraryEffect, SetupSnapshot } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
+import { AbilityCheckerSection } from "../effects/checker";
 import { reloadEffectLibrary, SOURCE_LABELS, useEffectLibrary } from "../effects/library";
 import { keptWork, LuaEditor, NewEffectDialog, startWork, type Work } from "../effects/LuaEditor";
 import { rulesApi } from "../effects/rulesApi";
@@ -256,6 +257,7 @@ export function Effects() {
       </Section>
 
       <SharedAbilitiesSection />
+      <AbilityCheckerSection projectId={projectId} />
 
       <Section title={`Available effects (${lib.effects.length})`}>
         <label>

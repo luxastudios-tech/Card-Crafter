@@ -309,6 +309,16 @@ Once a game has formats, a **Format** choice appears in the Deck Builder (each d
 
 The number of players, the starting hand size, the maximum hand size (a player over it must discard before ending their turn), and who goes first.
 
+### Teams
+
+By default everyone plays for themselves. In the **Teams** section you can group players: 2 against 2, 1 against 2, 1 against 3, or your own grouping of up to 4 players. A team wins and loses together. A player who is knocked out stays out, and the team loses when its last player does.
+
+- **Team turns**: normally the teams take turns, and the players of a team take turns within it. With **The whole team together**, teammates share one turn. One of them acts at a time, and the button **Let Player 3 act** hands over whenever they like. A phase ends when every teammate is done with it.
+- **Shared resources**: each player has their own Health and other resources. Tick a resource to give the whole team one amount of it instead.
+- **Teammates see each other's hands**: off by default.
+
+Once a game has teams, targets, conditions and effects can name **your teammates** and **your whole team**, and "opponent" means everyone on another team. The start screens of the game table and the test bench ask for a deck for every seat, and each seat after the first can be played by the computer, which helps its own team.
+
 ### Zones
 
 Zones are the places cards can be: deck, hand, field, discard pile, a command zone, a shared market. Each zone has:
@@ -321,6 +331,17 @@ Zones are the places cards can be: deck, hand, field, discard pile, a command zo
 ### Turn phases
 
 An ordered list of phases, such as Start, Draw, Main, End. Each phase can be **skipped on the first turn**: only on the first player's first turn ("the player going first cannot attack"), or on each player's first turn. A game with no phases has one phase called "Turn". Phases matter because resources generate in a phase, cards are drawn in a phase, and abilities can trigger at the start of one. **Tapped cards untap when their controller's turn starts** is on by default.
+
+### Secret phase
+
+Tick **Everyone places cards in secret** on a phase to make it a secret phase. When it starts, every player places cards from their hand face down at the same time. Once everyone is ready, all cards are shown and played one after another, with their usual costs, targets and responses.
+
+- **Cards each player places**: up to a number, or as many as they can pay for.
+- **Played in the order of**: players in turn, one card each, starting with the player whose turn it is. Or pick a number on the cards, such as Speed, and whether the highest or the lowest goes first. Cards with the same number go in turn order.
+
+Placing a card works like playing it: only cards you can play and pay for right now can be placed, and until everyone is ready you can take them back. Nothing is paid until the cards are shown. If a card can no longer be played by then, it stays in its owner's hand and the match log says why. In a secret phase cards can't be played any other way, except as responses.
+
+The other players only see how many cards you placed. On one device, the "pass the device" screen comes up for each player in turn. A computer opponent never knows what you placed.
 
 ### Match states
 
@@ -784,11 +805,51 @@ These choices only appear once one of the card's abilities remembers something. 
 
 **Players vote** offers two to six options, each with its own steps. The option with the most votes happens. Votes can be open, one after another, or secret.
 
-On one device, secret bids and votes use the "pass the device" screen, and a computer opponent never sees yours.
+**Everyone picks in secret** asks each player for a choice that is only shown once everybody has picked:
+
+- **One of a few options**: the steps of an option happen once for every player who picked it, with "The player who picked it" as the player. The result is how many different options were picked, so 1 means everyone picked the same.
+- **A number**: steps for each player can use that player's number, and the steps afterwards can name who picked the highest (or lowest) and use all numbers added up.
+- **One of their own cards**, from their hand or another zone: steps can use each picked card.
+
+On one device, secret bids, votes and picks use the "pass the device" screen, and a computer opponent never sees yours.
 
 ### The ability library
 
 **Ability library…** in the ability editor offers ready-made abilities, such as "Burn a card" or "Draw when your cards are destroyed". Pick one, fill in the blanks, and it is added as an ordinary ability that you can change like any other. The names and fields come from your own game.
+
+### Rules text that writes itself
+
+Tick **Write this from the abilities** below a long text field in the card editor, and Homebrew writes the card's rules text for you: one line for each ability, in the same words as the preview in the ability builder. **Keywords first** puts the card's keywords on top.
+
+- The text changes by itself when an ability changes, and also when something it names is renamed: a resource, a zone, a keyword, another card or a shared ability.
+- An ability with its own text uses your words. That is the way to word one line yourself and leave the rest to Homebrew.
+- The field can't be typed in while the switch is on. If you change such a text in the table or by importing a sheet, it is written again from the abilities. Untick the switch to keep the text as it stands and edit it.
+- Both sides of a double-sided card can have it.
+
+No card is changed until you tick it.
+
+### The ability checker
+
+Homebrew looks for abilities that are probably a mistake and says so in yellow, beside the ability in the card editor. **Effects → Ability checker** lists what it found in the whole game, with links.
+
+- **It can never happen**: a trigger, a cost or a condition that this game's rules make impossible, such as waiting for a phase that nobody has.
+- **It finds no target**: no card in the game is what the ability asks for.
+- **It never ends**: abilities that set each other off forever. A match stops such a loop, but the card doesn't do what you meant.
+- **The text says another number**: the card says "Deal 3 damage" and the ability deals 2.
+
+These are hints. You can always save the card, and **It's fine** hides a hint you don't agree with on this computer.
+
+### Try it here
+
+**Try it here**, below an open ability in the card editor, runs that ability at once on a pretend board. The card doesn't have to be saved, and no match, card or deck is changed.
+
+- The board has some of your cards on both sides, with cards that fit what the ability asks for. The card itself is where the ability works.
+- When the ability needs a choice, such as a target, you make it. **Choose again** starts over with the same cards and dice; **Try it again** uses new ones.
+- **Before** and **After** show the board, with everything that changed marked.
+- The ability runs as if its trigger had just happened, and its cost isn't paid. When its condition isn't true on the pretend board you are told why, and **Run it anyway** skips the condition.
+- An ongoing ability is shown as the board without it and with it.
+
+Later effects ("at the end of the turn") don't happen here; use the [test bench](#14-testing-on-the-test-bench) for those.
 
 ### Shared abilities
 

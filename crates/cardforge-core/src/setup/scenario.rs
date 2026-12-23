@@ -7,7 +7,9 @@
 //! specific to one game, so zones, resources and card values are the
 //! project's own.
 
-use crate::engine::{Modifier, PlayerCostChange, PlayerReplacement, Remembered, Scheduled, Space};
+use crate::engine::{
+    Modifier, PlayerCostChange, PlayerReplacement, Remembered, Scheduled, Space, TeamPlay,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -54,6 +56,12 @@ pub struct ScenarioData {
     /// How each boss stood, on a board kept to go on from.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub bosses: super::boss::Bosses,
+    /// From a saved board: whose turns came and who is done, with teams.
+    #[serde(default, skip_serializing_if = "TeamPlay::is_unused")]
+    pub teams: TeamPlay,
+    /// From a saved board: the secret phase it starts in was played already.
+    #[serde(default, skip_serializing_if = "no")]
+    pub secret_done: bool,
     /// Set for a board taken from the middle of a match whose later moves
     /// are played on it (card tests): every card keeps its number, its `key`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,6 +108,8 @@ impl Default for ScenarioData {
             states: BTreeMap::new(),
             scheduled: vec![],
             bosses: Default::default(),
+            teams: TeamPlay::default(),
+            secret_done: false,
             numbers: None,
             puzzle: None,
             tutorial: None,

@@ -98,11 +98,7 @@ impl Eval<'_> {
     }
 
     pub fn player_matches(&self, p: usize, who: FilterOwner) -> bool {
-        match who {
-            FilterOwner::Mine => p == self.ctx.controller,
-            FilterOwner::Opponent => p != self.ctx.controller,
-            FilterOwner::Any => true,
-        }
+        self.def.is_who(who.into(), self.ctx.controller, p)
     }
 
     /// Whether a card matches a filter, relative to the controller and "this".
@@ -371,12 +367,9 @@ impl Eval<'_> {
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::TurnOf { owner } => {
-                let mine = self.s.active_player == self.ctx.controller;
-                let ok = match owner {
-                    Owner::Mine => mine,
-                    Owner::Opponent => !mine,
-                    Owner::Any => true,
-                };
+                let turn =
+                    super::teams::turn_seen_by(self.def, self.s.active_player, self.ctx.controller);
+                let ok = self.def.is_who(*owner, self.ctx.controller, turn);
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::Counters {
@@ -678,11 +671,7 @@ impl Eval<'_> {
         element_id: Option<&str>,
         keyword_id: Option<&str>,
     ) -> usize {
-        let who = match owner {
-            Owner::Mine => FilterOwner::Mine,
-            Owner::Opponent => FilterOwner::Opponent,
-            Owner::Any => FilterOwner::Any,
-        };
+        let who = FilterOwner::from(owner);
         let f = CardFilter {
             zone: Some(zone.to_string()),
             owner: who,
@@ -800,6 +789,8 @@ impl Eval<'_> {
                 let whose = match owner {
                     Owner::Mine => "your",
                     Owner::Opponent => "an opponent's",
+                    Owner::Ally => "a teammate's",
+                    Owner::Team => "your team's",
                     Owner::Any => "any player's",
                 };
                 format!(
@@ -844,6 +835,8 @@ impl Eval<'_> {
             Condition::TurnOf { owner } => match owner {
                 Owner::Mine => "your turn".into(),
                 Owner::Opponent => "an opponent's turn".into(),
+                Owner::Ally => "a teammate's turn".into(),
+                Owner::Team => "your team's turn".into(),
                 Owner::Any => "any turn".into(),
             },
             Condition::PhaseIs { phase } => format!("the {} phase", self.def.phase_name(phase)),
@@ -955,6 +948,8 @@ impl Eval<'_> {
                 match filter.owner {
                     FilterOwner::Mine => "of your ",
                     FilterOwner::Opponent => "opposing ",
+                    FilterOwner::Ally => "of your teammates' ",
+                    FilterOwner::Team => "of your team's ",
                     FilterOwner::Any => "",
                 },
                 self.describe_filter(filter)

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
+import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
 import { BackSideSection, backProblems } from "../cards/BackSideSection";
 import { backDefaultTemplate, backOf, backSideCard } from "../render/back";
 import { versionCard, versionSideId, versionsOf } from "../render/versions";
@@ -11,11 +11,14 @@ import { VersionsSection, versionProblems } from "../cards/VersionsSection";
 import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
 import { CardPreview } from "../cards/CardPreview";
+import { AutoTextSwitch, isAutoText, useAutoText } from "../cards/AutoTextFields";
+import { autoTextOf } from "../cards/autoText";
 import { FieldInput, fieldProblem } from "../cards/FieldInput";
 import { Notice, PageHeader } from "../components/ui";
 import { CardHistoryDialog } from "../cards/CardHistoryDialog";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { useAssetsRefresh } from "../components/ImageSelect";
+import { CardFindings, FindingsOf, useCardFindings } from "../effects/checker";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { CardNotesPanel } from "../studio/CardNotesPanel";
@@ -58,6 +61,10 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
       kept[k] = v;
       continue;
     }
+    if (k === CARD_AUTO_TEXT_KEY) {
+      if (to.data.fields.some((f) => f.id === autoTextOf(values)?.field && f.kind === "longText")) kept[k] = v;
+      continue;
+    }
     const old = from?.data.fields.find((f) => f.id === k);
     const next = to.data.fields.find((f) => f.id === k);
     if (next && (!old || (old.kind === next.kind && !!old.multiple === !!next.multiple))) kept[k] = v;
@@ -98,7 +105,7 @@ export function CardEditor() {
   const [card, setCard] = useState<Card | null>(null);
   const [typeId, setTypeId] = useState("");
   const [name, setName] = useState("");
-  const [values, setValues] = useState<Values>({});
+  const [typed, setValues] = useState<Values>({});
   const [parked, setParked] = useState<Record<string, ParkedValue>>({});
   const [dropped, setDropped] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);
@@ -166,6 +173,10 @@ export function CardEditor() {
   }, [project, id, search, reload, given]);
 
   const type = snap?.cardTypes.find((t) => t.id === typeId);
+  /** The card's values, with a text that follows the abilities written anew. */
+  const write = useAutoText(snap);
+  const values = useMemo(() => write(typed, typeId), [write, typed, typeId]);
+  const findings = useCardFindings(project?.summary.id, tab === "config" && !!type, { id: card?.id ?? "", cardTypeId: typeId, name, values });
   const problems = useMemo(() => {
     const out: Record<string, string> = {};
     type?.data.fields.forEach((f) => {
@@ -328,7 +339,8 @@ export function CardEditor() {
         {f.label}
         {f.required && <span aria-hidden> *</span>}
       </span>
-      <FieldInput field={f} value={values[f.id]} snap={snap} assets={assets} disabled={readOnly} onChange={(v) => (setValues({ ...values, [f.id]: v }), setTouched(true))} />
+      <FieldInput field={f} value={values[f.id]} snap={snap} assets={assets} disabled={readOnly || isAutoText(f, values)} onChange={(v) => (setValues({ ...values, [f.id]: v }), setTouched(true))} />
+      <AutoTextSwitch field={f} type={type} values={values} disabled={readOnly} onChange={(v) => (setValues(v), setTouched(true))} />
       {help && f.help && <small className="muted">{f.help}</small>}
       {problems[f.id] && touched && <small className="error">{problems[f.id]}</small>}
     </div>
@@ -558,11 +570,16 @@ export function CardEditor() {
             {tab === "config" && (
               <>
         {type?.data.fields.length === 0 && <p className="muted">This card type has no fields besides the name.</p>}
+        <FindingsOf list={findings} back={false}>
         <div className="field-grid">
           {type?.data.fields.map((f) => fieldBox(f, true))}
         </div>
+        <CardFindings />
+        </FindingsOf>
         {back && (
-          <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
+          <FindingsOf list={findings} back>
+            <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
+          </FindingsOf>
         )}
         <VersionsSection snap={snap} assets={assets} type={type} values={values} versions={versions} packsOn={packsOn} disabled={readOnly} onChange={setVersions} onShow={(id) => setSide(`v:${id}`)} />
         {leaderStatsShown && (

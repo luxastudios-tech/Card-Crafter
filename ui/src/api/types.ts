@@ -475,7 +475,7 @@ export interface KeywordParam {
 // Abilities: mirrors crates/cardforge-core/src/setup/ability.rs. Edited
 // with the visual effect editor (ui/src/effects).
 
-export type SourceWho = "this" | "mine" | "opponents" | "any";
+export type SourceWho = "this" | "mine" | "opponents" | "any" | "allies" | "team";
 export interface SourceFilter {
   who?: SourceWho;
   cardTypeId?: string;
@@ -593,7 +593,19 @@ export type Step =
   /** The steps inside can name the winner (`key`) and the other bidders (`key_others`); {"$result": key} is the winning bid. */
   | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
   /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
-  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] };
+  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] }
+  /** Picks stay hidden until everyone has picked. See `SecretKind` for what the names stand for. */
+  | { do: "secretPick"; key: string; prompt?: string; who?: Owner; pick: SecretKind; each?: Step[]; then?: Step[] };
+
+/**
+ * What players pick in secret. The steps of an option, and `each`, run once
+ * for every pick, with "each" as the player (or the card they picked).
+ */
+export type SecretKind =
+  | { kind: "option"; options: StepOption[] }
+  | { kind: "number"; min: number; max: number; lowest?: boolean }
+  /** From their hand, unless the filter names a zone. */
+  | { kind: "card"; filter?: CardFilter; optional?: boolean };
 
 /** A row of cards for sale that refills from a common deck. */
 export interface MarketDef {
@@ -717,7 +729,8 @@ export interface Ability {
 
 export type CombatRole = "attackCard" | "attackPlayer";
 
-export type Owner = "self" | "opponent" | "any";
+/** "ally" and "team" only name anyone in games with teams. */
+export type Owner = "self" | "opponent" | "any" | "ally" | "team";
 export type Comparison = "atLeast" | "atMost" | "exactly";
 export type Condition =
   | { type: "all"; conditions: Condition[] }
@@ -801,6 +814,15 @@ export interface Phase {
   responseWindow?: boolean;
   /** Skip this phase on the first player's first turn, or on every player's first turn. */
   skipFirstTurn?: "firstPlayer" | "everyPlayer";
+  /** Everyone places cards face down at the same time in this phase. */
+  secret?: SecretPhase;
+}
+export interface SecretPhase {
+  /** Most cards each player places (0: any number). */
+  cards?: number;
+  /** A number field: cards are played in its order (default: players in turn). */
+  order?: string;
+  lowest?: boolean;
 }
 export type WinCondition =
   | { type: "resourceAtOrBelow"; resourceId: string; value: number }
@@ -879,6 +901,8 @@ export interface GameRules {
   combat?: CombatRules;
   /** Lanes or a grid that cards in play stand on. */
   board?: BoardRules;
+  /** Players grouped into teams. */
+  teams?: TeamRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
   resourceModes?: Record<string, ResourceMode>;
   /** The screens players see around the match in Homebrew Player. Missing: the plain built-in screens. */
@@ -1904,8 +1928,22 @@ export interface MatchAmount {
   name: string;
   value: number;
 }
+/** Who plays together, and what a team shares. */
+export interface TeamRules {
+  /** The team of each player in seat order: 0 for the first team. */
+  seats: number[];
+  names?: string[];
+  /** "together": a whole team has its turn at once. */
+  turns?: "alternate" | "together";
+  /** Resources the whole team has one amount of. */
+  shared?: string[];
+  seeHands?: boolean;
+}
+
 export interface MatchPlayerView {
   index: number;
+  /** Its team, an index into the view's `teams`. */
+  team?: number;
   resources: MatchAmount[];
   pools: MatchAmount[];
   outcome: MatchOutcome | null;
@@ -2107,6 +2145,12 @@ export interface MatchView {
   status: MatchStatus;
   developerMode: boolean;
   players: MatchPlayerView[];
+  /** The teams, in games that have them. */
+  teams?: { name: string; players: number[] }[];
+  /** In a turn a whole team has together: teammates who could act now instead. */
+  handOver?: number[];
+  /** A secret phase going on: who still places cards, how many each placed, and the placed cards the viewer knows. */
+  secret?: { picking: number[]; placed: number[]; cards: number[]; most: number; shown: boolean };
   zones: MatchZoneView[];
   stack: MatchStackView[];
   choice: MatchChoiceView | null;
@@ -2283,6 +2327,8 @@ export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
+  | { type: "handOver"; player: number }
+  | { type: "takeBack"; instance: number }
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
@@ -2683,6 +2729,15 @@ export interface CardVersion {
   packChance?: number;
 }
 export const CARD_VERSIONS_KEY = "$versions";
+
+/** Rules text written from the card's abilities, stored in its values (or its back side's) under CARD_AUTO_TEXT_KEY. */
+export interface AutoText {
+  /** The long text field that is filled. */
+  field: string;
+  /** List the card's keywords above its abilities. */
+  keywords?: boolean;
+}
+export const CARD_AUTO_TEXT_KEY = "$autoText";
 /**
  * How many copies of a card are which print. A print names a foil kind
  * (`holo`), a version (`v:full`) or both (`v:full+holo`); copies not counted

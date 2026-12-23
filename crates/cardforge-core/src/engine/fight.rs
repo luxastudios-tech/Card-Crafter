@@ -179,7 +179,7 @@ pub(crate) fn attack_targets(def: &GameDef, s: &MatchState, id: InstanceId) -> V
         out.extend(
             s.players
                 .iter()
-                .filter(|p| p.index != i.controller && p.outcome.is_none())
+                .filter(|p| !def.allied(p.index, i.controller) && p.outcome.is_none())
                 .map(|p| TargetValue::Player { player: p.index }),
         );
     }
@@ -187,11 +187,11 @@ pub(crate) fn attack_targets(def: &GameDef, s: &MatchState, id: InstanceId) -> V
         out.extend(
             s.instances
                 .values()
-                .filter(|x| x.controller != i.controller && !x.common)
+                .filter(|x| !def.allied(x.controller, i.controller) && !x.common)
                 .filter(|x| in_play(def, s, x) && (x.face_down || fights(def, s, c, x, &c.health)))
                 .filter(|x| {
                     !rules.untargetable_stops_attacks
-                        || !values::protected(x, Protection::Untargetable, Some(i.controller))
+                        || !values::protected(def, x, Protection::Untargetable, Some(i.controller))
                 })
                 .map(|x| TargetValue::Card { instance: x.id }),
         );
@@ -659,10 +659,9 @@ impl Runner<'_> {
         for a in &mut f.attacks {
             let had = a.blockers.len();
             a.blockers.retain(|b| {
-                self.s
-                    .instances
-                    .get(b)
-                    .is_some_and(|i| i.controller != f.player && in_play(self.def, &self.s, i))
+                self.s.instances.get(b).is_some_and(|i| {
+                    !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)
+                })
             });
             if a.blockers.len() != had {
                 a.split.clear();
@@ -777,11 +776,9 @@ impl Runner<'_> {
         for a in &f.attacks {
             let there = match &a.target {
                 TargetValue::Player { player } => self.s.players[*player].outcome.is_none(),
-                TargetValue::Card { instance } => self
-                    .s
-                    .instances
-                    .get(instance)
-                    .is_some_and(|i| i.controller != f.player && in_play(self.def, &self.s, i)),
+                TargetValue::Card { instance } => self.s.instances.get(instance).is_some_and(|i| {
+                    !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)
+                }),
             };
             if strikes(a.attacker) {
                 struck.push(a.attacker);

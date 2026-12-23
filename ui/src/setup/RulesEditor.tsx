@@ -10,7 +10,9 @@ import { ConditionEditor } from "./ConditionEditor";
 import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
+import { SecretPhaseFields } from "./SecretPhaseFields";
 import { BoardEditor, boardSummary } from "./BoardEditor";
+import { fitTeams, TeamEditor, teamSummary } from "./TeamEditor";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
@@ -65,7 +67,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "board", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
+  const sectionIds = ["players", "teams", "start", "turns", "resources", "combat", "zones", "board", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   // The parts a format can have its own version of, shown in both places.
@@ -443,7 +445,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           <fieldset>
             <legend>Players and turns</legend>
             <div className="row wrap">
-              <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2 })} />
+              <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2, ...(rules.teams ? { teams: fitTeams(rules.teams, v ?? 2) } : {}) })} />
               {startingHand}
               {drawLimits}
               {firstPlayer}
@@ -451,6 +453,21 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           </fieldset>
 
           {drawing}
+        </RulesSection>
+
+        <RulesSection id="teams" title="Teams" summary={teamSummary(rules)}>
+          <TeamEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(patch) =>
+              setRules((r) => {
+                const next = { ...r, ...patch };
+                if (!next.teams) delete next.teams;
+                return next;
+              })
+            }
+          />
         </RulesSection>
 
         <RulesSection id="start" title="Starting the match" summary={summaries.start}>
@@ -499,6 +516,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
                     </select>
                   </label>
                 )}
+                <SecretPhaseFields phase={p} snap={snap} disabled={disabled} onChange={(next) => setPhase(i, next)} />
                 <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
                 <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
                   Remove
