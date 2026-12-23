@@ -211,7 +211,7 @@ impl Runner<'_> {
                 self.start_turn(p);
                 continue;
             }
-            if self.run_resume() {
+            if self.run_resume() || self.pass_lost_turn() {
                 continue;
             }
             return;
@@ -234,12 +234,18 @@ impl Runner<'_> {
         };
         let who = match f.who {
             // It belongs to nobody yet.
-            SourceWho::Mine | SourceWho::Opponents if x.common => false,
+            SourceWho::Mine | SourceWho::Opponents | SourceWho::Allies | SourceWho::Team
+                if x.common => false,
             // For a state, "you" is the player the event is about.
             _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
             SourceWho::Mine => x.controller == holder.controller,
-            SourceWho::Opponents => x.controller != holder.controller,
+            SourceWho::Opponents => !self.def.allied(x.controller, holder.controller),
+            SourceWho::Allies => {
+                x.controller != holder.controller
+                    && self.def.allied(x.controller, holder.controller)
+            }
+            SourceWho::Team => self.def.allied(x.controller, holder.controller),
             SourceWho::Any => true,
         };
         let Some(c) = self.def.cards.get(&x.card_id) else {
@@ -263,10 +269,15 @@ impl Runner<'_> {
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
         match w {
             _ if is_stand_in(holder) => player == holder.controller,
-            Owner::Mine => player == holder.controller,
-            Owner::Opponent => player != holder.controller,
-            Owner::Any => true,
+            w => self.def.is_who(w, holder.controller, player),
         }
+    }
+
+    /// Like `whose`, for a turn: a turn a team has together is each
+    /// member's.
+    fn whose_turn(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
+        let player = super::teams::turn_seen_by(self.def, player, holder.controller);
+        self.whose(holder, w, player)
     }
 
     /// Which triggered abilities an event sets off: (holder, ability, card
@@ -474,12 +485,12 @@ impl Runner<'_> {
             }
             (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. })
             | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
-                if self.whose(holder, *whose, *player) {
+                if self.whose_turn(holder, *whose, *player) {
                     about = Some((None, Some(*player)));
                 }
             }
             (Trigger::PhaseStarts { phase, whose }, Event::PhaseStarted { player, phase: p }) => {
-                if phase == p && self.whose(holder, *whose, *player) {
+                if phase == p && self.whose_turn(holder, *whose, *player) {
                     about = Some((None, Some(*player)));
                 }
             }
@@ -767,7 +778,7 @@ impl Runner<'_> {
         let n = self.s.players.len();
         (1..n)
             .map(|k| (p + k) % n)
-            .find(|q| self.s.players[*q].outcome.is_none())
+            .find(|q| self.s.players[*q].outcome.is_none() && !self.def.allied(p, *q))
             .unwrap_or(p)
     }
 
@@ -820,7 +831,7 @@ impl Runner<'_> {
                 .filter(|i| {
                     spec.chooser == Chooser::All
                         || combat_choice
-                        || !values::protected(i, Protection::Untargetable, Some(e.controller))
+                        || !values::protected(self.def, i, Protection::Untargetable, Some(e.controller))
                 })
                 .map(|i| TargetValue::Card { instance: i.id })
                 .collect(),

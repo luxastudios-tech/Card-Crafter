@@ -14,7 +14,7 @@ import {
   keywordOptions,
   Num,
   numberFieldOptions,
-  OWNER_OPTIONS,
+  ownerOptions,
   ParamForm,
   phaseOptions,
   Pick,
@@ -123,6 +123,8 @@ const WHO: Option[] = [
   { value: "opponents", label: "One of your opponent's cards" },
   { value: "any", label: "Any card" },
 ];
+const whoOptions = (snap: SetupSnapshot, value?: string): Option[] =>
+  snap.rules.teams || value === "allies" || value === "team" ? [...WHO, { value: "allies", label: "One of a teammate's cards" }, { value: "team", label: "One of your team's cards" }] : WHO;
 
 /** Whether a trigger is about the ability's own card (those work wherever the card is). */
 function triggerAboutItself(t: Trigger): boolean {
@@ -142,7 +144,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
+      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={whoOptions(snap, v.who)} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -209,13 +211,13 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       break;
     case "turnStarts":
     case "turnEnds":
-      extra = <Pick label="Whose turn" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />;
+      extra = <Pick label="Whose turn" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />;
       break;
     case "phaseStarts":
       extra = (
         <>
           <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />
-          <Pick label="Whose turn" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
+          <Pick label="Whose turn" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
         </>
       );
       break;
@@ -278,7 +280,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
       extra = (
         <>
           <Pick label="Resource" value={value.resourceId} options={snap.resources.map((r) => ({ value: r.id, label: r.name }))} disabled={disabled} onChange={(resourceId) => onChange({ ...value, resourceId })} />
-          <Pick label="Whose" value={value.whose ?? "self"} options={OWNER_OPTIONS} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
+          <Pick label="Whose" value={value.whose ?? "self"} options={ownerOptions(snap, value.whose)} disabled={disabled} onChange={(w) => onChange({ ...value, whose: w as never })} />
         </>
       );
       break;
@@ -371,7 +373,7 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
             <MinusButton label={`Remove target ${t.key}`} disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))} />
           </div>
           {t.kind === "player" ? (
-            <Pick label="Player" value={t.player ?? "any"} options={OWNER_OPTIONS.map((o) => ({ ...o, label: o.value === "self" ? "You" : o.value === "opponent" ? "Your opponent" : "Any player" }))} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
+            <Pick label="Player" value={t.player ?? "any"} options={ownerOptions(snap, t.player, true)} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
           ) : (
             <>
               <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} subjects={onlyIfSubjects(value.slice(0, i), ctx).filter((o) => o.value !== "candidate" && !(inState && o.value === "this"))} onChange={(filter) => set(i, { ...t, filter })} />
@@ -505,6 +507,12 @@ function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayer
   const players: Option[] = [
     { value: "controller", label: "You" },
     { value: "opponent", label: "Your opponent" },
+    ...(scope.snap.rules.teams
+      ? [
+          { value: "yourAllies", label: "Your teammates" },
+          { value: "yourTeam", label: "Your whole team" },
+        ]
+      : []),
     { value: "triggerPlayer", label: "The player who triggered it" },
     ...scope.targets.filter((t) => t.kind === "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
     ...scope.won,

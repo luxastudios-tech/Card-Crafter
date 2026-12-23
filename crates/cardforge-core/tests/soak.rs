@@ -87,7 +87,7 @@ impl World {
     }
 
     fn owner(&self, r: &mut R) -> &'static str {
-        r.pick(&["self", "opponent", "any"])
+        r.pick(&["self", "opponent", "any", "self", "opponent", "any", "ally", "team"])
     }
 
     fn filter(&self, r: &mut R, earlier: &[String], depth: usize) -> Value {
@@ -434,7 +434,7 @@ impl World {
         let ongoing = event == "ongoing";
         let (mut cards, mut players) = (
             vec!["this".to_string()],
-            vec!["controller".to_string(), "opponent".to_string()],
+            ["controller", "opponent", "yourAllies", "yourTeam"].map(String::from).to_vec(),
         );
         if !ongoing {
             cards.push("trigger".into());
@@ -649,6 +649,16 @@ impl World {
             )
             .unwrap();
         }
+        if r.chance(40) {
+            let seats = r.pick(&[&[0, 1][..], &[0, 1, 0], &[0, 1, 0, 1], &[0, 1, 1, 1], &[0, 0, 1, 1]]);
+            let shared: Vec<&String> = self.resources.iter().filter(|_| r.chance(40)).collect();
+            def.rules.players = seats.len() as u32;
+            def.rules.teams = serde_json::from_value(json!({"seats": seats, "shared": shared,
+                "turns": if r.chance(50) { "together" } else { "alternate" }, "seeHands": r.chance(50)}))
+            .unwrap();
+            cardforge_core::setup::teams::validate(def.rules.teams.as_ref(), def.rules.players)
+                .unwrap();
+        }
         // Cards that cost nothing keep the board busy.
         let costs: Vec<String> = def
             .card_types
@@ -845,7 +855,10 @@ fn check_hidden(def: &GameDef, g: &Game, p: usize) -> Result<(), String> {
         };
         let hidden = match d.visibility {
             Visibility::Public => false,
-            Visibility::Owner => zone.owner.is_some_and(|o| o != p),
+            Visibility::Owner => zone.owner.is_some_and(|o| {
+                let shown = def.rules.teams.as_ref().is_some_and(|t| t.see_hands);
+                o != p && !(shown && def.allied(o, p))
+            }),
             Visibility::Hidden => true,
         };
         if !hidden {
@@ -880,6 +893,10 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
         return Command::Choose { options: all };
     }
     let v = g.view(Viewer::Player(p)).unwrap();
+    if !v.hand_over.is_empty() && s.fight.is_none() && s.priority.is_none() && r.chance(10) {
+        let player = *r.pick(&v.hand_over);
+        return Command::HandOver { player };
+    }
     let a = v.actions.unwrap();
     let fight = v.combat.unwrap_or_default();
     let mut list: Vec<Command> = vec![];
@@ -994,11 +1011,16 @@ fn actor(s: &MatchState) -> usize {
     s.active_player
 }
 
+/// Players in the match: two, or as many as the teams have.
+fn seats(def: &GameDef) -> usize {
+    def.rules.teams.as_ref().map_or(2, |t| t.seats.len())
+}
+
 fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     let mut r = R(seed.wrapping_mul(0x1000_0001));
     let def = Arc::new(w.game(&mut r));
     let decks = demo::decks();
-    let two = [r.below(decks.len()), r.below(decks.len())];
+    let two: Vec<usize> = (0..seats(&def)).map(|_| r.below(decks.len())).collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
         seed,
@@ -1009,7 +1031,7 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         always_ask: r.chance(20),
         leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
         secondary: if def.rules.deck.secondary.is_some() {
-            vec![extra(&mut r), extra(&mut r)]
+            two.iter().map(|_| extra(&mut r)).collect()
         } else {
             vec![]
         },
@@ -1046,7 +1068,7 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         };
         check_state(&def, g.state()).map_err(ctx)?;
         if n % 6 == 0 && g.state().status == Status::Playing {
-            for q in 0..2 {
+            for q in 0..g.state().players.len() {
                 check_hidden(&def, &g, q).map_err(ctx)?;
             }
         }
@@ -1204,10 +1226,9 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     }
     let def = Arc::new(def);
     let decks = demo::decks();
-    let two = [
-        (seed / 2) as usize % decks.len(),
-        (seed / 2 + 1 + seed / 20) as usize % decks.len(),
-    ];
+    let two: Vec<usize> = (0..seats(&def) as u64)
+        .map(|p| (seed / 2 + p * (1 + seed / 20)) as usize % decks.len())
+        .collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
         seed,
@@ -1218,12 +1239,12 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         always_ask: false,
         leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
         secondary: if def.rules.deck.secondary.is_some() {
-            vec![extra(&mut r), extra(&mut r)]
+            two.iter().map(|_| extra(&mut r)).collect()
         } else {
             vec![]
         },
     };
-    let ais: Vec<AiPlayer> = (0..2)
+    let ais: Vec<AiPlayer> = (0..two.len())
         .map(|p| {
             let level = if r.chance(70) {
                 AiLevel::Normal

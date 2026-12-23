@@ -296,8 +296,16 @@ impl Runner<'_> {
             REF_CONTROLLER => vec![TargetValue::Player {
                 player: ex.controller,
             }],
-            REF_OPPONENT => (0..self.s.players.len())
-                .filter(|p| *p != ex.controller && self.s.players[*p].outcome.is_none())
+            REF_OPPONENT | REF_ALLIES | REF_TEAM => (0..self.s.players.len())
+                .filter(|p| {
+                    let who = match name {
+                        REF_OPPONENT => Owner::Opponent,
+                        REF_ALLIES => Owner::Ally,
+                        _ => Owner::Team,
+                    };
+                    self.def.is_who(who, ex.controller, *p)
+                        && self.s.players[*p].outcome.is_none()
+                })
                 .map(|player| TargetValue::Player { player })
                 .collect(),
             REF_TRIGGER_PLAYER => ex
@@ -971,7 +979,7 @@ impl Runner<'_> {
             "cardforge.destroy" => {
                 for c in cards {
                     if self.s.instances.get(&c).is_some_and(|i| {
-                        values::protected(i, Protection::Indestructible, Some(ex.controller))
+                        values::protected(self.def, i, Protection::Indestructible, Some(ex.controller))
                     }) {
                         let name = self.public_name(c);
                         self.note(format!("{name} can't be destroyed."));
@@ -1726,7 +1734,7 @@ impl Runner<'_> {
             else {
                 continue;
             };
-            if *from_opponents && by == controller {
+            if *from_opponents && self.def.allied(by, controller) {
                 continue;
             }
             if *n == 0 {
@@ -1915,7 +1923,9 @@ impl Runner<'_> {
         };
         let e = self.s.stack[pos].clone();
         let name = self.ability_name(&e);
-        if text(p.get("whose")).as_deref() != Some("any") && e.controller == ex.controller {
+        if text(p.get("whose")).as_deref() != Some("any")
+            && self.def.allied(e.controller, ex.controller)
+        {
             self.note(format!(
                 "{name} is not an opponent's, so it was not negated."
             ));

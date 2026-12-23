@@ -179,7 +179,7 @@ pub(crate) fn attack_targets(def: &GameDef, s: &MatchState, id: InstanceId) -> V
         out.extend(
             s.players
                 .iter()
-                .filter(|p| p.index != i.controller && p.outcome.is_none())
+                .filter(|p| !def.allied(p.index, i.controller) && p.outcome.is_none())
                 .map(|p| TargetValue::Player { player: p.index }),
         );
     }
@@ -187,11 +187,11 @@ pub(crate) fn attack_targets(def: &GameDef, s: &MatchState, id: InstanceId) -> V
         out.extend(
             s.instances
                 .values()
-                .filter(|x| x.controller != i.controller && !x.common)
+                .filter(|x| !def.allied(x.controller, i.controller) && !x.common)
                 .filter(|x| in_play(def, s, x) && (x.face_down || fights(def, s, c, x, &c.health)))
                 .filter(|x| {
                     !rules.untargetable_stops_attacks
-                        || !values::protected(x, Protection::Untargetable, Some(i.controller))
+                        || !values::protected(def, x, Protection::Untargetable, Some(i.controller))
                 })
                 .map(|x| TargetValue::Card { instance: x.id }),
         );
@@ -662,7 +662,7 @@ impl Runner<'_> {
                 self.s
                     .instances
                     .get(b)
-                    .is_some_and(|i| i.controller != f.player && in_play(self.def, &self.s, i))
+                    .is_some_and(|i| !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i))
             });
             if a.blockers.len() != had {
                 a.split.clear();
@@ -781,7 +781,7 @@ impl Runner<'_> {
                     .s
                     .instances
                     .get(instance)
-                    .is_some_and(|i| i.controller != f.player && in_play(self.def, &self.s, i)),
+                    .is_some_and(|i| !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)),
             };
             if strikes(a.attacker) {
                 struck.push(a.attacker);

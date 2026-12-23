@@ -471,7 +471,7 @@ export interface KeywordParam {
 // Abilities: mirrors crates/cardforge-core/src/setup/ability.rs. Edited
 // with the visual effect editor (ui/src/effects).
 
-export type SourceWho = "this" | "mine" | "opponents" | "any";
+export type SourceWho = "this" | "mine" | "opponents" | "any" | "allies" | "team";
 export interface SourceFilter {
   who?: SourceWho;
   cardTypeId?: string;
@@ -713,7 +713,8 @@ export interface Ability {
 
 export type CombatRole = "attackCard" | "attackPlayer";
 
-export type Owner = "self" | "opponent" | "any";
+/** "ally" and "team" only name anyone in games with teams. */
+export type Owner = "self" | "opponent" | "any" | "ally" | "team";
 export type Comparison = "atLeast" | "atMost" | "exactly";
 export type Condition =
   | { type: "all"; conditions: Condition[] }
@@ -875,6 +876,8 @@ export interface GameRules {
   combat?: CombatRules;
   /** Lanes or a grid that cards in play stand on. */
   board?: BoardRules;
+  /** Players grouped into teams. */
+  teams?: TeamRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
   resourceModes?: Record<string, ResourceMode>;
   /** The screens players see around the match in Homebrew Player. Missing: the plain built-in screens. */
@@ -1798,8 +1801,22 @@ export interface MatchAmount {
   name: string;
   value: number;
 }
+/** Who plays together, and what a team shares. */
+export interface TeamRules {
+  /** The team of each player in seat order: 0 for the first team. */
+  seats: number[];
+  names?: string[];
+  /** "together": a whole team has its turn at once. */
+  turns?: "alternate" | "together";
+  /** Resources the whole team has one amount of. */
+  shared?: string[];
+  seeHands?: boolean;
+}
+
 export interface MatchPlayerView {
   index: number;
+  /** Its team, an index into the view's `teams`. */
+  team?: number;
   resources: MatchAmount[];
   pools: MatchAmount[];
   outcome: MatchOutcome | null;
@@ -1975,6 +1992,10 @@ export interface MatchView {
   status: MatchStatus;
   developerMode: boolean;
   players: MatchPlayerView[];
+  /** The teams, in games that have them. */
+  teams?: { name: string; players: number[] }[];
+  /** In a turn a whole team has together: teammates who could act now instead. */
+  handOver?: number[];
   zones: MatchZoneView[];
   stack: MatchStackView[];
   choice: MatchChoiceView | null;
@@ -2114,6 +2135,7 @@ export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
+  | { type: "handOver"; player: number }
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }

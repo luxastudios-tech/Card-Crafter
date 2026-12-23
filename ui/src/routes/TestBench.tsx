@@ -36,6 +36,7 @@ import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
+import { brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withMoreSeats, winnersWords, TeamBadge, type MoreSeat } from "../table/seats";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { RememberedLine } from "../table/waiting";
@@ -55,6 +56,8 @@ interface SavedSetup {
   deckIds: [string, string];
   seed: string;
   firstPlayer: string;
+  /** The third player and on, in games for more than two. */
+  more?: MoreSeat[];
   /** Developer testing: start even when a deck breaks the deck rules. */
   allowInvalid: boolean;
   /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
@@ -76,7 +79,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, ...(Array.isArray(s.more) ? { more: s.more } : {}) };
   } catch {
     return EMPTY_SETUP;
   }
@@ -828,6 +831,7 @@ function PlayerPanel({ p, view, act, children }: { p: MatchView["players"][numbe
       <div className="row wrap">
         <h3>
           {playerName(p.index)}
+          <TeamBadge view={view} player={p.index} />
           {view.activePlayer === p.index && <span className="badge good">their turn</span>}
           {p.outcome && <span className={`badge ${p.outcome.type === "won" ? "good" : "bad"}`}>{p.outcome.type === "won" ? "won" : "lost"}</span>}
         </h3>
@@ -1104,8 +1108,9 @@ export function TestBench() {
 
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
   const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
-  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
-  const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
+  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid) || brokenDecks(moreSeats(setup.more, snap.rules.players), decks, reports, snap).length > 0;
+  const more = moreSeats(setup.more, snap.rules.players);
+  const canStart = moreSeatsReady(more, decks, snap) && chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
@@ -1122,7 +1127,8 @@ export function TestBench() {
       setSnap(s);
       if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
       const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-      const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
+      const others = moreSeats(setup.more, s.rules.players);
+      const broken = [...[a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid), ...brokenDecks(others, saved, rs, s)];
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
@@ -1130,7 +1136,7 @@ export function TestBench() {
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      return benchConnection.start(withMoreSeats({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, others, saved, c, s), viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
@@ -1254,14 +1260,19 @@ export function TestBench() {
             ))}
           </div>
         )}
+        {decks.length > 0 && <MoreSeats snap={snap} decks={decks} cards={cardMap} reports={reports} seats={more} showHidden onChange={(m) => saveSetup({ ...setup, more: m })} />}
         <Section title="Match">
+          <TeamsLine snap={snap} />
           <div className="row wrap">
             <label>
               Goes first
               <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
-                <option value="0">Player 1</option>
-                <option value="1">Player 2</option>
+                {Array.from({ length: more.length + 2 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {playerName(i)}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -1356,7 +1367,7 @@ export function TestBench() {
         title="Test bench"
         subtitle={
           <span>
-            {view.mulligan !== undefined ? `Before the first turn · ${playerName(view.mulligan)} is deciding whether to mulligan` : `Turn ${view.turn} · ${playerName(view.activePlayer)}'s turn · ${view.phase.name}`}
+            {view.mulligan !== undefined ? `Before the first turn · ${playerName(view.mulligan)} is deciding whether to mulligan` : `Turn ${view.turn} · ${turnWords(view, playerName, snap.rules.teams?.turns === "together")} · ${view.phase.name}`}
             <span className="muted small"> · seed {bench.seed}</span>
           </span>
         }
@@ -1374,6 +1385,7 @@ export function TestBench() {
             <button type="button" disabled={busy || lookingBack || !!finished} onClick={() => act({ type: "endTurn" }, view.activePlayer)}>
               End turn
             </button>
+            <HandOverButtons view={view} disabled={busy || lookingBack || !!finished} nameOf={playerName} onHandOver={(p) => act({ type: "handOver", player: p }, view.activePlayer)} />
             <button type="button" disabled={busy || history.length === 0} title="Save this match so it can be watched step by step later" onClick={() => setReplayName(replayName === null ? defaultReplayName() : null)}>
               Save replay
             </button>
@@ -1483,7 +1495,7 @@ export function TestBench() {
       )}
       {finished && (
         <Notice kind="success">
-          Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
+          Match over: {winnersWords(view, finished.winners, playerName)} ({finished.reason}).
         </Notice>
       )}
       {finished && <LossReportPanel table={bench} />}

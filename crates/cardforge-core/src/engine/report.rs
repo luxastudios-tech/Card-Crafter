@@ -106,7 +106,11 @@ pub fn loss_report(
     };
     let name = seat_name(loser);
     let winner = winners.first().copied();
-    let players = s.players.len().max(1) as u32;
+    // Turns in a round: teams may take theirs together.
+    let players = match s.teams.rounds {
+        0 => s.players.len().max(1) as u32,
+        n => (s.turn / n).max(1),
+    };
 
     // How it lost.
     let lost_at = log.iter().find_map(|e| match &e.event {

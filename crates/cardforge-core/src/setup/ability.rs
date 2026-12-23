@@ -123,6 +123,10 @@ pub enum SourceWho {
     /// Any card an opponent controls.
     Opponents,
     Any,
+    /// Any card a teammate controls.
+    Allies,
+    /// Any card the controller or a teammate controls.
+    Team,
 }
 
 /// What "deals damage" counts: damage to cards, to players, or either.
@@ -427,6 +431,34 @@ pub enum FilterOwner {
     Opponent,
     #[default]
     Any,
+    /// Teammates, without the player themselves.
+    Ally,
+    /// The player and their teammates.
+    Team,
+}
+
+impl From<FilterOwner> for Owner {
+    fn from(o: FilterOwner) -> Owner {
+        match o {
+            FilterOwner::Mine => Owner::Mine,
+            FilterOwner::Opponent => Owner::Opponent,
+            FilterOwner::Any => Owner::Any,
+            FilterOwner::Ally => Owner::Ally,
+            FilterOwner::Team => Owner::Team,
+        }
+    }
+}
+
+impl From<Owner> for FilterOwner {
+    fn from(o: Owner) -> FilterOwner {
+        match o {
+            Owner::Mine => FilterOwner::Mine,
+            Owner::Opponent => FilterOwner::Opponent,
+            Owner::Any => FilterOwner::Any,
+            Owner::Ally => FilterOwner::Ally,
+            Owner::Team => FilterOwner::Team,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -520,15 +552,22 @@ pub const COUNTERS_REF: &str = "$counters";
 pub const REF_THIS: &str = "this";
 pub const REF_CONTROLLER: &str = "controller";
 pub const REF_OPPONENT: &str = "opponent";
+/// The controller's teammates, and the whole team. No target key can be
+/// spelled like these (keys have no capitals), so older abilities keep
+/// their own "allies" and "team" groups.
+pub const REF_ALLIES: &str = "yourAllies";
+pub const REF_TEAM: &str = "yourTeam";
 pub const REF_TRIGGER: &str = "trigger";
 pub const REF_TRIGGER_PLAYER: &str = "triggerPlayer";
 pub const REF_EACH: &str = "each";
 /// Inside a card filter's condition: the card the filter is looking at.
 pub const REF_CANDIDATE: &str = "candidate";
-pub const RESERVED_REFS: [&str; 7] = [
+pub const RESERVED_REFS: [&str; 9] = [
     REF_THIS,
     REF_CONTROLLER,
     REF_OPPONENT,
+    REF_ALLIES,
+    REF_TEAM,
     REF_TRIGGER,
     REF_TRIGGER_PLAYER,
     REF_EACH,

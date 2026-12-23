@@ -203,7 +203,7 @@ impl Runner<'_> {
         }
         self.next_phase(self.s.active_player)?;
         if let Resume::EndTurn { turn: t } = then {
-            if self.s.turn == t && self.s.next_turn.is_none() {
+            if self.s.turn == t && self.s.next_turn.is_none() && !self.team_waits() {
                 self.s.resume = Some(then);
             }
         }

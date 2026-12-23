@@ -18,7 +18,7 @@ export function contestRefs(s: Bid | Vote): Option[] {
   ];
 }
 
-const everyone = (who: Owner | undefined) => (who === "self" ? "you" : who === "opponent" ? "each opponent" : "each player");
+const everyone = (who: Owner | undefined) => (who === "self" ? "you" : who === "opponent" ? "each opponent" : who === "ally" ? "each teammate" : who === "team" ? "each of your team" : "each player");
 
 export function contestText(s: Bid | Vote, ctx: DescribeContext, refs: Record<string, string>, steps: (s: Step[], refs: Record<string, string>) => string): string {
   const who = everyone(s.who);
@@ -53,6 +53,8 @@ const WHO: Option[] = [
   { value: "any", label: "Every player" },
   { value: "opponent", label: "Only opponents" },
 ];
+const whoOptions = (snap: SetupSnapshot, value?: string): Option[] =>
+  snap.rules.teams || value === "ally" || value === "team" ? [...WHO, { value: "ally", label: "Only your teammates" }, { value: "team", label: "Your whole team" }] : WHO;
 
 interface Common {
   scope: ParamScope;
@@ -74,7 +76,7 @@ export function BidStep({ step, onChange, scope, disabled, inner }: Common & { s
     <>
       <div className="row wrap">
         <Pick label="Bid with" value={step.resource} options={resourceOptions(scope.snap)} disabled={disabled} onChange={(resource) => onChange({ ...step, resource })} />
-        <Pick label="Who bids" value={step.who ?? "any"} options={WHO} disabled={disabled} onChange={(w) => onChange({ ...step, who: w === "any" ? undefined : (w as Owner) })} />
+        <Pick label="Who bids" value={step.who ?? "any"} options={whoOptions(scope.snap, step.who)} disabled={disabled} onChange={(w) => onChange({ ...step, who: w === "any" ? undefined : (w as Owner) })} />
         <Pick
           label="How"
           value={step.secret ? "secret" : "open"}
@@ -124,12 +126,12 @@ export function BidStep({ step, onChange, scope, disabled, inner }: Common & { s
   );
 }
 
-export function VoteStep({ step, onChange, disabled, inner }: Common & { step: Vote; onChange: (s: Step) => void }) {
+export function VoteStep({ step, onChange, scope, disabled, inner }: Common & { step: Vote; onChange: (s: Step) => void }) {
   const setOption = (i: number, patch: Partial<Vote["options"][number]>) => onChange({ ...step, options: step.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   return (
     <>
       <div className="row wrap">
-        <Pick label="Who votes" value={step.who ?? "any"} options={WHO} disabled={disabled} onChange={(w) => onChange({ ...step, who: w === "any" ? undefined : (w as Owner) })} />
+        <Pick label="Who votes" value={step.who ?? "any"} options={whoOptions(scope.snap, step.who)} disabled={disabled} onChange={(w) => onChange({ ...step, who: w === "any" ? undefined : (w as Owner) })} />
         <Pick
           label="How"
           value={step.secret ? "secret" : "open"}

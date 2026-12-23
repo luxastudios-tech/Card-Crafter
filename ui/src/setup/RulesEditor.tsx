@@ -11,6 +11,7 @@ import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
 import { BoardEditor, boardSummary } from "./BoardEditor";
+import { fitTeams, TeamEditor, teamSummary } from "./TeamEditor";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
@@ -50,7 +51,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "board", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
+  const sectionIds = ["players", "teams", "start", "turns", "resources", "combat", "zones", "board", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   return (
@@ -62,7 +63,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
           <fieldset>
             <legend>Players and turns</legend>
             <div className="row wrap">
-              <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2 })} />
+              <NumberInput label="Players" value={rules.players} min={1} disabled={disabled} onChange={(v) => set({ players: v ?? 2, ...(rules.teams ? { teams: fitTeams(rules.teams, v ?? 2) } : {}) })} />
               <NumberInput label="Starting hand" value={rules.setup.startingHand} min={0} disabled={disabled} onChange={(v) => set({ setup: { ...rules.setup, startingHand: v ?? 0 } })} />
               <NumberInput label="Cards drawn each turn" value={rules.turn.drawPerTurn} min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, drawPerTurn: v ?? 0 } })} />
               <NumberInput label="Maximum hand size" value={rules.turn.maxHandSize} allowEmpty min={0} disabled={disabled} onChange={(v) => set({ turn: { ...rules.turn, maxHandSize: v } })} />
@@ -105,6 +106,21 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
                 : `Each turn the active player draws ${rules.turn.drawPerTurn} card${rules.turn.drawPerTurn === 1 ? "" : "s"} on their own; players cannot draw more themselves.`}
             </p>
           </fieldset>
+        </RulesSection>
+
+        <RulesSection id="teams" title="Teams" summary={teamSummary(rules)}>
+          <TeamEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(patch) =>
+              setRules((r) => {
+                const next = { ...r, ...patch };
+                if (!next.teams) delete next.teams;
+                return next;
+              })
+            }
+          />
         </RulesSection>
 
         <RulesSection id="start" title="Starting the match" summary={summaries.start}>

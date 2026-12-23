@@ -73,8 +73,7 @@ pub struct QuickCheckReport {
 }
 
 fn round_of(s: &MatchState) -> u32 {
-    let n = s.players.len().max(1) as u32;
-    s.turn.saturating_sub(1) / n + 1
+    super::teams::round(s)
 }
 
 fn resource(s: &MatchState, q: usize, r: &str) -> i64 {

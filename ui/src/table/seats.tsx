@@ -1,0 +1,183 @@
+// Matches with more than two players: the seats after the first two, on the
+// start screens of the game table and the test bench.
+import type { Card, Deck, DeckReport, MatchView, SetupItem, SetupSnapshot, BenchSetup } from "../api/types";
+import type { OpponentData, SeatChoice } from "../opponents/model";
+import { DeckChoice, deckSize, expand, leaderOf, playerName, secondaryMismatch, secondaryOf } from "../routes/TestBench";
+import { asSeatChoice, opponentDeck, OpponentPicker, seatsForStart } from "./computer";
+
+export interface MoreSeat {
+  deckId: string;
+  secondaryId: string;
+  name: string;
+  computer: SeatChoice;
+}
+
+const text = (x: unknown, max = 200) => (typeof x === "string" ? x.slice(0, max) : "");
+
+/** The seats a saved setup has for the third player on, one for each the game needs. */
+export function moreSeats(saved: unknown, players: number): MoreSeat[] {
+  const list = Array.isArray(saved) ? (saved as Partial<MoreSeat>[]) : [];
+  return Array.from({ length: Math.max(0, Math.min(8, players) - 2) }, (_, i) => ({
+    deckId: text(list[i]?.deckId),
+    secondaryId: text(list[i]?.secondaryId),
+    name: text(list[i]?.name, 40),
+    computer: asSeatChoice(list[i]?.computer),
+  }));
+}
+
+/** "Team 1" for a seat, in games with teams. */
+export function seatTeam(snap: SetupSnapshot, seat: number): string | null {
+  const t = snap.rules.teams;
+  const team = t?.seats[seat];
+  return t && team !== undefined ? t.names?.[team]?.trim() || `Team ${team + 1}` : null;
+}
+
+/** Which players are on which team, for the start screens. */
+export function TeamsLine({ snap }: { snap: SetupSnapshot }) {
+  const t = snap.rules.teams;
+  if (!t) return null;
+  const teams = [...new Set(t.seats)].sort();
+  const parts = teams.map((team) => {
+    const seats = t.seats.flatMap((s, i) => (s === team ? [i] : []));
+    return `${seatTeam(snap, seats[0])} (${seats.map(playerName).join(", ")})`;
+  });
+  return <p className="small">Teams: {parts.join(" against ")}.</p>;
+}
+
+interface Props {
+  snap: SetupSnapshot;
+  decks: Deck[];
+  cards: Map<string, Card>;
+  reports: Record<string, DeckReport>;
+  seats: MoreSeat[];
+  onChange: (seats: MoreSeat[]) => void;
+  editLink?: boolean;
+  /** Ask for the players' names (the game table). */
+  names?: boolean;
+  /** Also list opponents hidden from players (the test bench). */
+  showHidden?: boolean;
+}
+
+export function MoreSeats({ snap, decks, cards, reports, seats, onChange, editLink = true, names = false, showHidden = false }: Props) {
+  if (seats.length === 0) return null;
+  const set = (i: number, patch: Partial<MoreSeat>) => onChange(seats.map((s, k) => (k === i ? { ...s, ...patch } : s)));
+  const pick = (id: string): Partial<MoreSeat> => {
+    const paired = decks.find((d) => d.id === id)?.secondaryId;
+    return { deckId: id, ...(paired && decks.some((d) => d.id === paired && d.kind === "secondary") ? { secondaryId: paired } : {}) };
+  };
+  return (
+    <div className="grid-2">
+      {seats.map((s, i) => {
+        const player = playerName(i + 2);
+        return (
+          <div key={i} className="stack">
+            <DeckChoice
+              index={i + 2}
+              decks={decks}
+              cards={cards}
+              reports={reports}
+              value={s.deckId}
+              editLink={editLink}
+              onChange={(id) => set(i, pick(id))}
+              secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: s.secondaryId, onChange: (secondaryId) => set(i, { secondaryId }) } : undefined}
+            />
+            <div className="row wrap">
+              {names && (
+                <label>
+                  {player} name
+                  <input aria-label={`${player} name`} placeholder={s.computer ? "Computer" : player} maxLength={40} value={s.name} onChange={(e) => set(i, { name: e.target.value })} />
+                </label>
+              )}
+              <OpponentPicker
+                label={`${player} is played by`}
+                value={s.computer}
+                opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
+                nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
+                deckName={(id) => decks.find((d) => d.id === id)?.name}
+                showHidden={showHidden}
+                onChange={(computer, o) => {
+                  const deck = opponentDeck(o);
+                  set(i, { computer, ...(deck && decks.some((d) => d.id === deck) ? { deckId: deck } : {}) });
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const decksOf = (seats: MoreSeat[], decks: Deck[], snap: SetupSnapshot) =>
+  seats.map((s) => ({ main: decks.find((d) => d.id === s.deckId), second: secondaryOf(s.secondaryId, decks, snap) }));
+
+/** Whether every seat has a deck it can start with. */
+export function moreSeatsReady(seats: MoreSeat[], decks: Deck[], snap: SetupSnapshot): boolean {
+  return decksOf(seats, decks, snap).every(({ main, second }) => !!main && deckSize(main) > 0 && (!snap.rules.deck.secondary?.required || !!second) && !secondaryMismatch(main, second, snap));
+}
+
+/** The seats' decks that break the deck rules. */
+export function brokenDecks(seats: MoreSeat[], decks: Deck[], reports: Record<string, DeckReport>, snap: SetupSnapshot): Deck[] {
+  return decksOf(seats, decks, snap)
+    .flatMap(({ main, second }) => [main, second])
+    .filter((d): d is Deck => !!d && !!reports[d.id] && !reports[d.id].valid);
+}
+
+/** A match start for the first two players, with the other seats added. */
+export function withMoreSeats(start: BenchSetup, seats: MoreSeat[], decks: Deck[], cards: Card[], snap: SetupSnapshot): BenchSetup {
+  if (seats.length === 0) return start;
+  const chosen = decksOf(seats, decks, snap);
+  const mains = chosen.map((c) => c.main);
+  if (mains.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
+  const who = seatsForStart(seats.map((s) => s.computer), snap.aiOpponents as SetupItem<OpponentData>[]);
+  const first = start.decks.map((_, i) => i);
+  const seconds = chosen.map((c) => (c.second ? expand(c.second.cards, cards) : []));
+  const own = seats.map((s, i) => {
+    const ai = who.levels[i];
+    const name = s.name.trim() || (ai ? `Computer ${i + 3}` : "");
+    return { ...(name ? { name } : {}), ...(ai ? { ai } : {}) };
+  });
+  const said = [...first.map((i) => start.seats?.[i] ?? {}), ...own];
+  const opponents = [...first.map((i) => start.opponents?.[i] ?? null), ...(who.opponents ?? seats.map(() => null))];
+  return {
+    ...start,
+    decks: [...start.decks, ...(mains as Deck[]).map((d) => expand(d.cards, cards))],
+    leaders: [...first.map((i) => start.leaders?.[i] ?? null), ...(mains as Deck[]).map((d) => leaderOf(d, cards, snap))],
+    ...(start.secondary?.length || seconds.some((x) => x.length) ? { secondary: [...first.map((i) => start.secondary?.[i] ?? []), ...seconds] } : {}),
+    seats: said.some((s) => Object.keys(s).length > 0) ? said : [],
+    ...(opponents.some((o) => o) ? { opponents } : {}),
+  };
+}
+
+/** Buttons to let a teammate act now, in a turn a whole team has together. */
+export function HandOverButtons({ view, disabled, nameOf, onHandOver }: { view: MatchView; disabled: boolean; nameOf: (p: number) => string; onHandOver: (player: number) => void }) {
+  if (!view.handOver?.length || view.choice || view.priority || view.fight) return null;
+  return (
+    <>
+      {view.handOver.map((p) => (
+        <button key={p} type="button" disabled={disabled} title="Your team has its turn together: a teammate can act now, and you again afterwards" onClick={() => onHandOver(p)}>
+          Let {nameOf(p)} act
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** Whose turn it is: a player's, or a whole team's with who acts now. */
+export function turnWords(view: MatchView, nameOf: (p: number) => string, together: boolean): string {
+  const team = view.teams?.[view.players[view.activePlayer]?.team ?? -1];
+  return together && team && team.players.length > 1 ? `${team.name}'s turn, ${nameOf(view.activePlayer)} acts` : `${nameOf(view.activePlayer)}'s turn`;
+}
+
+/** "Team 1" beside a player's name. */
+export function TeamBadge({ view, player }: { view: MatchView; player: number }) {
+  const team = view.teams?.[view.players[player]?.team ?? -1];
+  return team ? <span className="badge">{team.name}</span> : null;
+}
+
+/** "Red team won" or the winners' names. */
+export function winnersWords(view: MatchView, winners: number[], nameOf: (p: number) => string): string {
+  if (winners.length === 0) return "no winner";
+  const team = view.teams?.find((t) => t.players.length === winners.length && t.players.every((p) => winners.includes(p)));
+  return `${team ? team.name : winners.map(nameOf).join(" and ")} won`;
+}

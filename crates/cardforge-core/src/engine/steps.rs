@@ -287,11 +287,11 @@ impl Runner<'_> {
             }
             let fits = w.when.event == now
                 && (now != LaterEvent::PhaseStarts || w.when.phase.as_ref() == now_phase)
-                && match w.when.whose {
-                    Owner::Mine => who == mine,
-                    Owner::Opponent => who != mine,
-                    Owner::Any => true,
-                };
+                && self.def.is_who(
+                    w.when.whose,
+                    mine,
+                    super::teams::turn_seen_by(self.def, who, mine),
+                );
             if !fits {
                 return true;
             }
@@ -491,6 +491,8 @@ pub(crate) fn later_words(def: &super::GameDef, when: &LaterMoment, controller: 
     let whose = match when.whose {
         Owner::Mine => format!("Player {}'s ", controller + 1),
         Owner::Opponent => "another player's ".to_string(),
+        Owner::Ally => format!("a teammate of Player {}'s ", controller + 1),
+        Owner::Team => format!("the team of Player {}'s ", controller + 1),
         Owner::Any => String::new(),
     };
     let nth = match when.skip {

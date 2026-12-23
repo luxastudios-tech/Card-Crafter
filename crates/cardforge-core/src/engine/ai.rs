@@ -25,7 +25,7 @@ use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
 use crate::setup::model::{
-    Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
+    Comparison, Condition, FieldKind, PlayFace, WinCondition, ZoneRole,
 };
 use crate::setup::opponents::{
     AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget,
@@ -917,7 +917,7 @@ fn target_sides(targets: &[crate::setup::ability::TargetSpec]) -> HashMap<String
             };
             let side = match owner {
                 FilterOwner::Opponent => 1,
-                FilterOwner::Mine => -1,
+                FilterOwner::Mine | FilterOwner::Ally | FilterOwner::Team => -1,
                 FilterOwner::Any => 0,
             };
             (t.key.clone(), side)
@@ -933,7 +933,11 @@ fn step_side(
 ) -> (i8, bool) {
     match m.get("target").and_then(|t| t.as_str()) {
         Some(crate::setup::ability::REF_OPPONENT) => (1, false),
-        Some(crate::setup::ability::REF_CONTROLLER) => (-1, false),
+        Some(
+            crate::setup::ability::REF_CONTROLLER
+            | crate::setup::ability::REF_ALLIES
+            | crate::setup::ability::REF_TEAM,
+        ) => (-1, false),
         Some(crate::setup::ability::REF_THIS) => (-1, true),
         Some(key) => (sides.get(key).copied().unwrap_or(0), false),
         None => (0, false),
@@ -1295,7 +1299,7 @@ impl AiPlayer {
         self.plan
             .staged
             .iter()
-            .zip(self.plan.stages(s, self.player))
+            .zip(self.plan.stages(def, s, self.player))
             .map(|(g, st)| {
                 let rn = def.resource_name(&g.resource_id);
                 let whose = if g.target == GoalTarget::Me { String::new() } else { " (its opponent's)".to_string() };
@@ -1510,7 +1514,7 @@ impl<'a> Thinker<'a> {
                 // Hard plays around tricks: an opponent with a chance to
                 // respond is expected to use their most damaging answer
                 // (from the guessed hand), if any beats passing.
-                if p.player != self.me
+                if !self.def.allied(p.player, self.me)
                     && self.set.opponent_responds
                     && !self.modeling_response
                     && !self.out_of_budget()
@@ -2149,7 +2153,9 @@ impl<'a> Thinker<'a> {
                         Some(n) => s = self.settle(n, 0),
                         None => break,
                     }
-                    if stop == Command::EndTurn {
+                    // In a shared turn a teammate goes on.
+                    let over = !self.def.team_turns() || s.active_player == actor;
+                    if stop == Command::EndTurn && over {
                         break;
                     }
                 }
@@ -2488,7 +2494,8 @@ impl<'a> Thinker<'a> {
             match g {
                 Goal::KeepAbove { resource, .. } => {
                     let lower = after.players.iter().zip(&before.players).any(|(a, b)| {
-                        a.index != me && a.resources.get(resource) < b.resources.get(resource)
+                        !self.def.allied(a.index, me)
+                            && a.resources.get(resource) < b.resources.get(resource)
                     });
                     if lower {
                         return format!("to push your {} down", self.def.resource_name(resource));
@@ -2768,6 +2775,10 @@ impl<'a> Thinker<'a> {
             }),
             _ => match s.players.get(self.me).and_then(|p| p.outcome.as_ref()) {
                 Some(Outcome::Won { .. }) => Some(Some(true)),
+                // Out, but the team can still win.
+                Some(Outcome::Lost { .. }) if self.team_plays_on(s) => {
+                    return -WIN / 4.0 + self.team_side(s)
+                }
                 Some(Outcome::Lost { .. }) => Some(Some(false)),
                 None => None,
             },
@@ -2789,10 +2800,10 @@ impl<'a> Thinker<'a> {
         let opponents: Vec<usize> = s
             .players
             .iter()
-            .filter(|p| p.index != self.me && p.outcome.is_none())
+            .filter(|p| !self.def.allied(p.index, self.me) && p.outcome.is_none())
             .map(|p| p.index)
             .collect();
-        let mut v = self.side(s, self.me, false, &mode);
+        let mut v = self.side(s, self.me, false, &mode) + self.team_side(s);
         let mut leader = None;
         if !opponents.is_empty() {
             // With several opponents, the one closest to winning matters
@@ -2823,13 +2834,41 @@ impl<'a> Thinker<'a> {
         v + self.preferences(s)
     }
 
+    fn team_plays_on(&self, s: &MatchState) -> bool {
+        s.players
+            .iter()
+            .any(|p| p.outcome.is_none() && self.def.allied(p.index, self.me))
+    }
+
+    /// What its teammates' positions are worth to it: less than its own, so
+    /// it helps them without neglecting itself.
+    fn team_side(&self, s: &MatchState) -> f64 {
+        if self.def.rules.teams.is_none() {
+            return 0.0;
+        }
+        let mode = self.mode(s);
+        let allies = s.players.iter().filter(|p| {
+            p.index != self.me && p.outcome.is_none() && self.def.allied(p.index, self.me)
+        });
+        let out = s.players.iter().filter(|p| {
+            p.index != self.me
+                && matches!(p.outcome, Some(Outcome::Lost { .. }))
+                && self.def.allied(p.index, self.me)
+        });
+        // Losing a teammate for good is worse than anything short of losing.
+        0.6 * allies
+            .map(|p| self.side(s, p.index, false, &mode))
+            .sum::<f64>()
+            - 50.0 * out.count() as f64
+    }
+
     /// What the AI plays for right now: how much the rules' goals count
     /// (toward winning and against losing) and its creator's goals, after
     /// any staged goal that has switched it to playing to win.
     fn mode(&self, s: &MatchState) -> Mode {
         let p = self.plan;
         let switched =
-            !p.staged.is_empty() && p.stages(s, self.me).contains(&StageState::SwitchToWinning);
+            !p.staged.is_empty() && p.stages(self.def, s, self.me).contains(&StageState::SwitchToWinning);
         let defend = if p.avoid_losing || switched {
             p.defend_weight
         } else {
@@ -2864,8 +2903,7 @@ impl<'a> Thinker<'a> {
     /// worth a whole goal).
     fn creator_goals(&self, s: &MatchState, opponents: &[usize], leader: Option<usize>) -> f64 {
         let p = self.plan;
-        let n = s.players.len().max(1) as u32;
-        let round = s.turn.saturating_sub(1) / n + 1;
+        let round = super::teams::round(s);
         let unit = self.set.w.goal;
         let mut total = 0.0;
         let targets = |t: GoalTarget| -> Vec<usize> {
@@ -3054,7 +3092,7 @@ impl<'a> Thinker<'a> {
         for (gi, g) in self.prof.goals.iter().enumerate() {
             // Progress on a win goal for itself (or a safety goal for an
             // opponent) is progress toward winning; the rest keeps it safe.
-            let toward_win = (q == self.me) == g.is_win_goal();
+            let toward_win = opponent != g.is_win_goal();
             let factor = self.plan.rule_weights.get(gi).copied().unwrap_or(1.0)
                 * if toward_win { mode.attack } else { mode.defend };
             if factor == 0.0 {
@@ -3370,11 +3408,7 @@ impl<'a> Thinker<'a> {
                     .instances
                     .values()
                     .filter(|i| s.zones[i.zone].zone_id == *zone)
-                    .filter(|i| match owner {
-                        Owner::Mine => i.controller == q,
-                        Owner::Opponent => i.controller != q,
-                        Owner::Any => true,
-                    })
+                    .filter(|i| self.def.is_who(*owner, q, i.controller))
                     .filter(|i| {
                         card_type_id.as_ref().is_none_or(|t| {
                             self.def
@@ -3711,7 +3745,8 @@ impl Plan {
     pub fn stage(&self, s: &MatchState, g: &StagedGoal, q: usize, start: i64) -> StageState {
         let n = s.players.len().max(1) as u32;
         let round = match g.count {
-            RoundCount::Rounds => s.turn.saturating_sub(1) / n + 1,
+            RoundCount::Rounds => super::teams::round(s),
+            RoundCount::OwnTurns if s.teams.rounds > 0 => super::teams::round(s),
             RoundCount::OwnTurns => {
                 let offset = ((q + n as usize - s.first_player) % n as usize) as u32;
                 if s.turn > offset {
@@ -3804,13 +3839,13 @@ impl Plan {
 
     /// The staged goals' states for the AI itself, in order (the thinking
     /// panel's "on track / behind / met").
-    pub fn stages(&self, s: &MatchState, me: usize) -> Vec<StageState> {
+    pub fn stages(&self, def: &GameDef, s: &MatchState, me: usize) -> Vec<StageState> {
         self.staged
             .iter()
             .map(|g| {
                 let q = match g.target {
                     GoalTarget::Me => me,
-                    _ => (0..s.players.len()).find(|&q| q != me).unwrap_or(me),
+                    _ => (0..s.players.len()).find(|&q| !def.allied(q, me)).unwrap_or(me),
                 };
                 self.stage(
                     s,

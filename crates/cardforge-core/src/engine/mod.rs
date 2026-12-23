@@ -31,6 +31,7 @@ pub(crate) mod rng;
 mod scripts;
 pub(crate) mod states;
 mod steps;
+mod teams;
 pub mod talk;
 pub mod tryout;
 mod types;
@@ -40,6 +41,7 @@ pub mod view;
 pub use abilities::MAX_RESOLUTIONS;
 pub use def::{match_keyword_token, GameDef, NamedResource};
 use play::PlayArgs;
+use teams::TeamMove;
 pub use play::PlayPlan;
 pub use scripts::Script;
 pub use steps::{MAX_DICE, MAX_NUMBER_OPTIONS, MAX_SIDES};
@@ -398,6 +400,7 @@ impl Game {
             next_id: 0,
             scanned: 0,
             next_turn: None,
+            teams: Default::default(),
             scratch: BTreeMap::new(),
             goto: None,
             extra_turns: vec![],
@@ -1402,6 +1405,7 @@ impl Runner<'_> {
         self.s.players[player]
             .resources
             .insert(resource.to_string(), value);
+        self.share(player, resource);
         self.emit(Event::ResourceChanged {
             player,
             resource: resource.to_string(),
@@ -1467,6 +1471,7 @@ impl Runner<'_> {
             self.s.leaders[p] = Some(id);
         }
         self.apply_leader_resources();
+        self.share_starts();
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing
@@ -1627,7 +1632,7 @@ impl Runner<'_> {
         let mut n = leader_stats(self.def, &self.s, player)
             .and_then(|l| l.starting_hand)
             .unwrap_or(setup.starting_hand);
-        if player != self.s.first_player {
+        if !self.goes_first(player) {
             n += setup.later_player_cards;
         }
         if let Some(m) = &setup.mulligan {
@@ -1875,8 +1880,11 @@ impl Runner<'_> {
             }
         }
         let bonus = self.def.rules.setup.later_player_resources.clone();
-        for p in (0..players).filter(|p| *p != first) {
+        for p in (0..players).filter(|p| !self.goes_first(*p)).collect::<Vec<_>>() {
             for (r, n) in &bonus {
+                if self.shared_before(p, r) {
+                    continue;
+                }
                 if let Some(&have) = self.s.players[p].resources.get(r) {
                     self.set_resource(p, r, have + n);
                 }
@@ -1903,8 +1911,7 @@ impl Runner<'_> {
     /// begun (round `from_round` or later).
     fn turn_handicap(&self, player: usize) -> Option<crate::setup::opponents::Handicap> {
         let h = self.s.handicaps.get(player)?;
-        let players = self.s.players.len().max(1) as u32;
-        let round = self.s.turn.saturating_sub(1) / players + 1;
+        let round = teams::round(&self.s);
         (round >= h.from_round.unwrap_or(1)).then(|| h.clone())
     }
 
@@ -1954,9 +1961,14 @@ impl Runner<'_> {
             player,
             turn: self.s.turn,
         });
-        self.advance_states(before);
+        let round = self.def.rules.teams.is_some() && self.team_turn_starts(player, before);
+        self.advance_states(before, round);
         self.turn_markets();
-        if let Some(h) = self.turn_handicap(player) {
+        let members = teams::turn_members(self.def, &self.s);
+        for &player in &members {
+            let Some(h) = self.turn_handicap(player) else {
+                continue;
+            };
             // Resources and pools that nothing resets this turn get their
             // extra now; the others right after they are made or emptied.
             let res: BTreeMap<String, i64> = h
@@ -1977,7 +1989,7 @@ impl Runner<'_> {
                 .s
                 .instances
                 .values()
-                .filter(|i| i.tapped && i.controller == player)
+                .filter(|i| i.tapped && members.contains(&i.controller))
                 .map(|i| i.id)
                 .collect();
             for id in tapped {
@@ -2000,6 +2012,9 @@ impl Runner<'_> {
         match p.skip_first_turn {
             None => false,
             Some(FirstTurnSkip::FirstPlayer) => self.s.turn == 1,
+            Some(FirstTurnSkip::EveryPlayer) if self.def.rules.teams.is_some() => {
+                !self.s.teams.went.contains(&self.s.active_player)
+            }
             Some(FirstTurnSkip::EveryPlayer) => self.s.turn as usize <= self.s.players.len(),
         }
     }
@@ -2027,7 +2042,17 @@ impl Runner<'_> {
             player,
             phase: phase.clone(),
         });
-        let matches = |p: &str| p == phase || (p.is_empty() && index == 0);
+        for player in teams::turn_members(self.def, &self.s) {
+            self.phase_income(player, &phase);
+        }
+        self.team_phase_starts();
+    }
+
+    /// What a phase gives a player whose turn it is: emptied pools, new
+    /// resources and cards.
+    fn phase_income(&mut self, player: usize, phase: &str) {
+        let first = self.def.phase_ids().first().is_some_and(|p| p == phase);
+        let matches = |p: &str| p == phase || (p.is_empty() && first);
 
         let empty: Vec<String> = self
             .def
@@ -2051,7 +2076,10 @@ impl Runner<'_> {
         for r in &self.def.resources {
             let d = player_resource(self.def, &self.s, player, &r.data, &r.id);
             let g = &d.generation;
-            if !matches(&g.phase) || (g.per_turn == 0 && !g.reset_each_turn) {
+            if !matches(&g.phase)
+                || (g.per_turn == 0 && !g.reset_each_turn)
+                || (self.def.team_turns() && self.shared_before(player, &r.id))
+            {
                 continue;
             }
             let current = self.s.players[player]
@@ -2145,6 +2173,16 @@ impl Runner<'_> {
         self.draw(player, left, MoveCause::Draw);
     }
 
+    /// `finish_manual_draw` for everyone whose turn it is.
+    fn finish_draws(&mut self) {
+        let active = self.s.active_player;
+        for p in teams::turn_members(self.def, &self.s) {
+            self.hand_over(p);
+            self.finish_manual_draw();
+        }
+        self.hand_over(active);
+    }
+
     fn next_phase(&mut self, player: usize) -> Result<(), EngineError> {
         let count = self.def.phase_ids().len();
         if self.s.next_turn.is_some() {
@@ -2156,7 +2194,7 @@ impl Runner<'_> {
             if self.s.phase_return.is_none() {
                 self.s.phase_return = Some(self.s.phase + 1);
             }
-            self.finish_manual_draw();
+            self.finish_draws();
             self.expire_phase(self.s.phase);
             self.note(format!(
                 "An extra {} phase begins.",
@@ -2169,7 +2207,7 @@ impl Runner<'_> {
         }
         let following = self.s.phase_return.take().unwrap_or(self.s.phase + 1);
         if following < count {
-            self.finish_manual_draw();
+            self.finish_draws();
             self.expire_phase(self.s.phase);
             self.enter_phase(following);
             return Ok(());
@@ -2184,7 +2222,7 @@ impl Runner<'_> {
         self.s.phase_return = None;
         match phase {
             Some(i) if i > self.s.phase && i < self.def.phase_ids().len() => {
-                self.finish_manual_draw();
+                self.finish_draws();
                 self.expire_phase(self.s.phase);
                 self.enter_phase(i);
                 Ok(())
@@ -2196,24 +2234,30 @@ impl Runner<'_> {
 
     /// End the active player's turn from whatever phase it is in.
     fn end_turn_now(&mut self, player: usize) -> Result<(), EngineError> {
-        self.finish_manual_draw();
-        if let Some(max) = self.def.rules.turn.max_hand_size {
-            let hand = self.player_zone(&self.def.hand_zone.clone(), player)?;
-            let n = self.s.zones[hand].cards.len();
-            if n > max as usize {
-                return Err(EngineError::Invalid(format!(
-                    "discard down to {max} cards before ending the turn (the hand has {n})"
-                )));
+        self.finish_draws();
+        if self.def.team_turns() {
+            // A teammate who already finished may have drawn since: they get
+            // to act again instead of the turn being stuck.
+            let over = teams::turn_members(self.def, &self.s)
+                .into_iter()
+                .find(|p| self.check_hand(*p).is_err());
+            if let Some(p) = over {
+                self.s.teams.ended.retain(|x| *x != p);
+                self.s.teams.ready.retain(|x| *x != p);
+                self.hand_over(p);
+                self.note(format!(
+                    "Player {} has too many cards to end the turn and acts now.",
+                    p + 1
+                ));
+                return Ok(());
             }
+        } else {
+            self.check_hand(player)?;
         }
-        let players = self.s.players.len();
-        let mut next = self.s.active_player;
-        for _ in 0..players {
-            next = (next + 1) % players;
-            if self.s.players[next].outcome.is_none() {
-                break;
-            }
+        if self.def.rules.teams.is_some() {
+            self.team_turn_ends();
         }
+        let mut next = self.player_after_turn();
         // Extra turns come first, for players still in the match.
         while !self.s.extra_turns.is_empty() {
             let p = self.s.extra_turns.remove(0);
@@ -2235,6 +2279,24 @@ impl Runner<'_> {
         Ok(())
     }
 
+    /// Whether the player's hand is small enough to end the turn.
+    fn check_hand(&self, player: usize) -> Result<(), EngineError> {
+        let Some(max) = self.def.rules.turn.max_hand_size else {
+            return Ok(());
+        };
+        if self.def.rules.teams.is_some() && self.s.players[player].outcome.is_some() {
+            return Ok(());
+        }
+        let hand = self.player_zone(&self.def.hand_zone, player)?;
+        let n = self.s.zones[hand].cards.len();
+        if n > max as usize {
+            return Err(EngineError::Invalid(format!(
+                "discard down to {max} cards before ending the turn (the hand has {n})"
+            )));
+        }
+        Ok(())
+    }
+
     /// A turn limit: once that many turns have ended, the player with the
     /// most of the resource wins (nobody on a tie or without a resource).
     fn turn_limit(&mut self) {
@@ -2253,21 +2315,32 @@ impl Runner<'_> {
             .collect();
         let mut winners = vec![];
         if let Some(r) = &resource {
-            let amount = |p: usize| self.s.players[p].resources.get(r).copied().unwrap_or(0);
+            let have = |p: usize| self.s.players[p].resources.get(r).copied().unwrap_or(0);
+            // A team counts what its players have between them.
+            let amount = |p: usize| {
+                if self.def.is_shared(r) {
+                    return have(p);
+                }
+                alive
+                    .iter()
+                    .filter(|q| self.def.allied(p, **q))
+                    .map(|q| have(*q))
+                    .sum::<i64>()
+            };
             if let Some(best) = alive.iter().map(|p| amount(*p)).max() {
                 let top: Vec<usize> = alive
                     .iter()
                     .copied()
                     .filter(|p| amount(*p) == best)
                     .collect();
-                if top.len() == 1 {
+                if top.iter().all(|p| self.def.allied(top[0], *p)) {
                     winners = top;
                 }
             }
         }
         self.s.next_turn = None;
         let reason = match (&resource, winners.as_slice()) {
-            (Some(r), [w]) => {
+            (Some(r), [w, ..]) => {
                 let reason = format!(
                     "the turn limit ({turns}) was reached with the most {}",
                     self.def.resource_name(r)
@@ -2281,6 +2354,7 @@ impl Runner<'_> {
             ),
             (None, _) => format!("the turn limit ({turns}) was reached"),
         };
+        let winners = self.whole_teams(winners);
         self.s.status = Status::Finished {
             winners: winners.clone(),
             reason: reason.clone(),
@@ -2368,6 +2442,36 @@ impl Runner<'_> {
     fn own_turn(&self, player: usize) -> Result<(), EngineError> {
         if player != self.s.active_player && !self.s.developer_mode {
             return Err(EngineError::NotYourTurn);
+        }
+        Ok(())
+    }
+
+    /// Leave the phase, or go through the rest of the turn.
+    fn go_on(&mut self, end: bool) -> Result<(), EngineError> {
+        let turn = self.s.turn;
+        if self.responses_on() {
+            return self.advance_phase(if end {
+                Resume::EndTurn { turn }
+            } else {
+                Resume::NextPhase { turn }
+            });
+        }
+        let active = self.s.active_player;
+        if !end {
+            return self.next_phase(active);
+        }
+        // Abilities that trigger in each phase resolve as it starts. If one
+        // needs a choice, the turn stops there.
+        loop {
+            self.next_phase(active)?;
+            self.settle();
+            if self.s.turn != turn
+                || self.s.choice.is_some()
+                || self.s.status != Status::Playing
+                || self.team_waits()
+            {
+                break;
+            }
         }
         Ok(())
     }
@@ -2482,36 +2586,29 @@ impl Runner<'_> {
                 self.set_card_state(*instance, CardStateKind::FaceDown, false);
                 Ok(())
             }
-            Command::NextPhase if self.responses_on() => {
+            Command::NextPhase | Command::EndTurn if self.def.team_turns() => {
                 self.own_turn(player)?;
-                let turn = self.s.turn;
-                self.advance_phase(Resume::NextPhase { turn })
-            }
-            Command::EndTurn if self.responses_on() => {
-                self.own_turn(player)?;
-                let turn = self.s.turn;
-                self.advance_phase(Resume::EndTurn { turn })
-            }
-            Command::NextPhase => {
-                self.own_turn(player)?;
-                self.next_phase(self.s.active_player)
-            }
-            Command::EndTurn => {
-                self.own_turn(player)?;
-                let turn = self.s.turn;
-                let active = self.s.active_player;
-                // Abilities that trigger in each phase resolve as it starts.
-                // If one needs a choice, the turn stops there.
-                loop {
-                    self.next_phase(active)?;
-                    self.settle();
-                    if self.s.turn != turn
-                        || self.s.choice.is_some()
-                        || self.s.status != Status::Playing
-                    {
-                        break;
-                    }
+                match self.member_done(player, *command == Command::EndTurn)? {
+                    TeamMove::Handed => Ok(()),
+                    TeamMove::Phase => self.go_on(false),
+                    TeamMove::Turn => self.go_on(true),
                 }
+            }
+            Command::NextPhase | Command::EndTurn => {
+                self.own_turn(player)?;
+                self.go_on(*command == Command::EndTurn)
+            }
+            Command::HandOver { player: to } => {
+                self.own_turn(player)?;
+                if !teams::can_take_over(self.def, &self.s).contains(to) {
+                    return Err(EngineError::Invalid(format!(
+                        "Player {} is not a teammate who can act in this turn",
+                        to + 1
+                    )));
+                }
+                self.s.teams.ready.retain(|p| p != to);
+                self.hand_over(*to);
+                self.note(format!("Player {} acts now.", to + 1));
                 Ok(())
             }
             Command::PlayCard {
@@ -2902,6 +2999,16 @@ impl Runner<'_> {
         }
     }
 
+    /// A team wins together, also with players who are out.
+    fn whole_teams(&self, winners: Vec<usize>) -> Vec<usize> {
+        if self.def.rules.teams.is_none() {
+            return winners;
+        }
+        (0..self.s.players.len())
+            .filter(|p| winners.iter().any(|w| self.def.allied(*w, *p)))
+            .collect()
+    }
+
     fn finish_if_decided(&mut self) {
         let players = &self.s.players;
         let winners: Vec<usize> = players
@@ -2914,8 +3021,12 @@ impl Runner<'_> {
             .filter(|p| p.outcome.is_none())
             .map(|p| p.index)
             .collect();
+        let one_team = |p: &[usize]| p.iter().all(|x| self.def.allied(p[0], *x));
+        let teams = self.def.rules.teams.is_some();
         let (winners, reason) = if !winners.is_empty() {
             (winners, "a player met a win condition".to_string())
+        } else if teams && !remaining.is_empty() && one_team(&remaining) {
+            (remaining, "every other team lost".to_string())
         } else if players.len() > 1 && remaining.len() == 1 {
             (remaining, "every other player lost".to_string())
         } else if remaining.is_empty() {
@@ -2923,6 +3034,7 @@ impl Runner<'_> {
         } else {
             return;
         };
+        let winners = self.whole_teams(winners);
         self.s.status = Status::Finished {
             winners: winners.clone(),
             reason: reason.clone(),

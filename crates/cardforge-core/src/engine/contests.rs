@@ -23,11 +23,7 @@ impl Runner<'_> {
         (0..n)
             .map(|k| (controller + k) % n)
             .filter(|p| self.s.players[*p].outcome.is_none())
-            .filter(|p| match who {
-                Owner::Any => true,
-                Owner::Mine => *p == controller,
-                Owner::Opponent => *p != controller,
-            })
+            .filter(|p| self.def.is_who(who, controller, *p))
             .collect()
     }
 

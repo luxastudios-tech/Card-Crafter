@@ -558,13 +558,18 @@ pub fn printed_traits(
 
 /// Whether `inst` has a protection of this kind that applies against
 /// `player` (`None`: against everyone, such as a state check).
-pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usize>) -> bool {
+pub fn protected(
+    def: &GameDef,
+    inst: &CardInstance,
+    protection: Protection,
+    player: Option<usize>,
+) -> bool {
     inst.modifiers.iter().any(|m| match &m.kind {
         ModKind::Protect {
             protection: p,
             from_opponents,
             ..
-        } if *p == protection => !*from_opponents || player.is_some_and(|pl| pl != inst.controller),
+        } if *p == protection => !*from_opponents || player.is_some_and(|pl| !def.allied(pl, inst.controller)),
         _ => false,
     })
 }

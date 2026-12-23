@@ -13,6 +13,7 @@ import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } fr
 import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
 import { canFight, fightBadge, fightDrop } from "./fight";
 import { looksLike, PriceBadge } from "./market";
+import { TeamBadge } from "./seats";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
@@ -264,6 +265,7 @@ export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"
   return (
     <div ref={fight.ref} className={`table-side-head${fight.open ? " fight-target" : ""}`} style={style} data-player={player.index} data-drop-zone={fight.open ? `player:${player.index}` : undefined}>
       <strong>{player.name || playerName(player.index)}</strong>
+      <TeamBadge view={view} player={player.index} />
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
       {player.outcome && <span className={`badge ${player.outcome.type === "won" ? "good" : "bad"}`}>{player.outcome.type}</span>}
       {player.resources.map((r) => {
