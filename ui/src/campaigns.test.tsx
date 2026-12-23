@@ -128,6 +128,7 @@ describe("the studio's Campaigns screen", () => {
 
   it("makes a campaign, adds stops along a path and saves only its part", async () => {
     delete stored.rules.campaigns;
+    stored.scenarios = [{ id: "ambush", name: "Ambush", data: { turn: 3, activePlayer: 0 } } as SetupSnapshot["scenarios"][number]];
     const before = JSON.stringify(stored.rules);
     const user = await open();
     await user.click(await screen.findByRole("button", { name: "Make the first campaign" }));
@@ -136,6 +137,9 @@ describe("the studio's Campaigns screen", () => {
     expect(within(panel).getByText("Choose the opponent's deck.")).toBeInTheDocument();
     expect(within(panel).getByText("Welcome")).toBeInTheDocument();
     await user.selectOptions(within(panel).getByLabelText("Plays this deck"), "d1");
+    await user.selectOptions(within(panel).getByLabelText("Who begins"), "player");
+    await user.selectOptions(within(panel).getByLabelText("Starts from"), "ambush");
+    expect(within(panel).getByLabelText("Who begins")).toBeDisabled();
     await user.click(within(panel).getByLabelText("Trying again after a loss costs something"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Campaigns saved.");
@@ -143,7 +147,7 @@ describe("the studio's Campaigns screen", () => {
     expect(JSON.stringify(rest)).toBe(before);
     const [first, second] = campaigns!.list![0].stops!;
     expect(second.after).toEqual([{ stop: first.id }]);
-    expect(second.does).toMatchObject({ type: "battle", deck: "d1", retry: { currency: "gem", amount: 10 } });
+    expect(second.does).toMatchObject({ type: "battle", deck: "d1", scenario: "ambush", retry: { currency: "gem", amount: 10 } });
   });
 
   it("designs a stop's own screen from a ready look", async () => {
