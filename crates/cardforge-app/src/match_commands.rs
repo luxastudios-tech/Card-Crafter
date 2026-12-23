@@ -140,15 +140,17 @@ pub fn save_match_as_scenario(
         let board = b.as_scenario(step)?;
         let data = serde_json::to_value(board)
             .map_err(|e| CoreError::Other(format!("the board could not be saved: {e}")))?;
-        setup::save_item(
-            p,
-            SetupKind::Scenario,
-            ItemInput {
-                id: None,
-                name,
-                data,
-            },
-        )
+        p.db().record("Save scenario", "scenarios", || {
+            setup::save_item(
+                p,
+                SetupKind::Scenario,
+                ItemInput {
+                    id: None,
+                    name,
+                    data,
+                },
+            )
+        })
     })
 }
 
@@ -224,7 +226,7 @@ pub async fn check_puzzle(state: State<'_, AppState>, id: String) -> Cmd<PuzzleC
     let found = tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the check stopped: {e}")))??;
-    state.with_project(|p| puzzle::keep(p, found))
+    state.change("Keep solution", "scenarios", |p| puzzle::keep(p, found))
 }
 
 /// Play a puzzle on the game table, as its players will meet it.
@@ -245,7 +247,10 @@ pub fn start_puzzle(state: State<'_, AppState>, id: String) -> Cmd<BenchView> {
 #[tauri::command]
 pub fn keep_puzzle_solution(state: State<'_, AppState>) -> Cmd<()> {
     let reg = registry(&state)?;
-    with_table(&state, |b, p| puzzle::keep_played(p, &reg, b))
+    with_table(&state, |b, p| {
+        let keep = || puzzle::keep_played(p, &reg, b);
+        p.db().record("Keep solution", "scenarios", keep)
+    })
 }
 
 /// Open a puzzle's solution on the test bench at its first step.
@@ -310,7 +315,10 @@ pub fn record_tutorial(state: State<'_, AppState>, id: String, computer: bool) -
 /// Make the moves on the test bench the steps of its tutorial.
 #[tauri::command]
 pub fn keep_tutorial_moves(state: State<'_, AppState>) -> Cmd<usize> {
-    with_bench(&state, |b, p| tutorial::keep_recording(p, b))
+    with_bench(&state, |b, p| {
+        let keep = || tutorial::keep_recording(p, b);
+        p.db().record("Keep tutorial steps", "scenarios", keep)
+    })
 }
 
 /// The computer opponents of another project's folder.
@@ -326,7 +334,9 @@ pub fn copy_opponents(
     path: PathBuf,
     ids: Vec<String>,
 ) -> Cmd<Vec<CopiedOpponent>> {
-    state.with_project(|p| opponent_copy::copy(p, &path, &ids))
+    state.change("Copy opponents", "ai_opponents", |p| {
+        opponent_copy::copy(p, &path, &ids)
+    })
 }
 
 /// Reports testers sent, newest first.

@@ -20,6 +20,7 @@ import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { CardNotesPanel } from "../studio/CardNotesPanel";
 import { WhereUsed } from "../studio/WhereUsed";
+import { useUnsaved } from "../studio/unsaved";
 
 type Values = Record<string, unknown>;
 
@@ -101,6 +102,7 @@ export function CardEditor() {
   const [parked, setParked] = useState<Record<string, ParkedValue>>({});
   const [dropped, setDropped] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);
+  useUnsaved(touched);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);

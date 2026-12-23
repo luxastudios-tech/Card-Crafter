@@ -79,7 +79,7 @@ impl Kit {
 /// it must end by itself.
 fn play_out(kit: &Kit, seed: u64) -> Game {
     let (def, decks, mut g) = kit.game(seed, false);
-    let mut ais = vec![
+    let mut ais = [
         AiPlayer::new(&def, 0, AiLevel::Easy, &decks),
         AiPlayer::new(&def, 1, AiLevel::Easy, &decks),
     ];

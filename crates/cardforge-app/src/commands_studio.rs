@@ -2,6 +2,7 @@
 //! card is used, find and replace, and deck versions.
 
 use crate::state::AppState;
+use cardforge_core::db::undo::{UndoReport, UndoState};
 use cardforge_core::decks::finish::{self, FinishPlan, FinishRequest};
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
@@ -29,7 +30,7 @@ pub fn card_notes(state: State<'_, AppState>) -> Cmd<HashMap<String, CardNotes>>
 
 #[tauri::command]
 pub fn save_card_notes(state: State<'_, AppState>, id: String, notes: CardNotes) -> Cmd<CardNotes> {
-    state.with_project(|p| studio::save_notes(p, &id, notes))
+    state.change("Edit notes", "cards", |p| studio::save_notes(p, &id, notes))
 }
 
 #[tauri::command]
@@ -54,7 +55,9 @@ pub fn find_replace_cards(
     only: Option<Vec<ChangeRef>>,
     commit: bool,
 ) -> Cmd<FindReplaceReport> {
-    state.with_project(|p| studio::find_replace(p, &query, only.as_deref(), commit))
+    state.change("Find and replace", "cards", |p| {
+        studio::find_replace(p, &query, only.as_deref(), commit)
+    })
 }
 
 #[tauri::command]
@@ -72,7 +75,9 @@ pub fn note_deck_version(
     version: Option<i64>,
     note: String,
 ) -> Cmd<()> {
-    state.with_project(|p| versions::set_note(p, &deck_id, version, &note))
+    state.change("Name a deck version", "", |p| {
+        versions::set_note(p, &deck_id, version, &note)
+    })
 }
 
 #[tauri::command]
@@ -81,7 +86,9 @@ pub fn restore_deck_version(
     deck_id: String,
     version: i64,
 ) -> Cmd<Deck> {
-    state.with_project(|p| versions::restore(p, &deck_id, version))
+    state.change("Restore deck version", "decks", |p| {
+        versions::restore(p, &deck_id, version)
+    })
 }
 
 #[tauri::command]
@@ -105,7 +112,9 @@ pub fn import_card_sheet(
             "changing existing cards needs confirmation".into(),
         ));
     }
-    state.with_project(|p| sheet::import_sheet(p, &file, &options))
+    state.change("Import cards", "cards", |p| {
+        sheet::import_sheet(p, &file, &options)
+    })
 }
 
 #[tauri::command]
@@ -125,7 +134,9 @@ pub fn note_card_state(
 
 #[tauri::command]
 pub fn restore_card_state(state: State<'_, AppState>, id: String, entry: i64) -> Cmd<Card> {
-    state.with_project(|p| history::restore(p, &id, entry))
+    state.change("Restore earlier card", "cards", |p| {
+        history::restore(p, &id, entry)
+    })
 }
 
 #[tauri::command]
@@ -147,7 +158,9 @@ pub fn set_card_status(
     ids: Vec<String>,
     status: Option<String>,
 ) -> Cmd<()> {
-    state.with_project(|p| studio::set_status(p, &ids, status.as_deref()))
+    state.change("Set status", "cards", |p| {
+        studio::set_status(p, &ids, status.as_deref())
+    })
 }
 
 /// Suggest cards that fill a deck's gaps up to a legal size.
@@ -194,7 +207,9 @@ pub fn restore_checkpoint_cards(
     id: i64,
     cards: Vec<String>,
 ) -> Cmd<Restored> {
-    state.with_project(|p| checkpoints::restore(p, id, &cards))
+    state.change("Restore from checkpoint", "cards", |p| {
+        checkpoints::restore(p, id, &cards)
+    })
 }
 
 /// The cards of one type matching a search, as a table of text.
@@ -210,5 +225,18 @@ pub fn save_card_grid(
     edits: Vec<RowEdit>,
     commit: bool,
 ) -> Cmd<GridReport> {
-    state.with_project(|p| grid::apply(p, &edits, commit))
+    state.change("Save table changes", "cards", |p| {
+        grid::apply(p, &edits, commit)
+    })
+}
+
+/// What can be undone and redone in the open project.
+#[tauri::command]
+pub fn undo_state(state: State<'_, AppState>) -> Cmd<UndoState> {
+    state.with_project(|p| p.db().undo_state())
+}
+
+#[tauri::command]
+pub fn undo_change(state: State<'_, AppState>, redo: bool) -> Cmd<UndoReport> {
+    state.with_project(|p| p.db().undo(redo))
 }

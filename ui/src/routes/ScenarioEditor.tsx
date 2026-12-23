@@ -11,6 +11,7 @@ import { CardFace } from "../render/CardFace";
 import { PuzzleSection } from "../puzzles/PuzzleSection";
 import { TutorialSection } from "../tutorials/TutorialSection";
 import { matchSides } from "../render/back";
+import { useUnsaved } from "../studio/unsaved";
 import { CardPicker } from "../scenarios/CardPicker";
 import { PlaceFields, placeText } from "../scenarios/PlaceFields";
 import {
@@ -339,6 +340,7 @@ export function ScenarioEditor() {
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const dirty = saved !== null && data !== null && (name !== saved.name || JSON.stringify(tidy(data)) !== JSON.stringify(tidy(saved.data)));
+  useUnsaved(dirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {

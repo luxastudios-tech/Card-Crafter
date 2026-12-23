@@ -244,6 +244,8 @@ pub fn run() {
             commands::restore_template_version,
             commands::asset_data_url,
             commands::write_png,
+            commands_studio::undo_state,
+            commands_studio::undo_change,
             commands_studio::card_notes,
             commands_studio::save_card_notes,
             commands_studio::studio_document,

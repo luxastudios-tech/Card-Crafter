@@ -37,6 +37,7 @@ import {
 } from "../opponents/model";
 import { AI_LEVELS } from "../table/computer";
 import { useApp } from "../state/AppContext";
+import { useUnsaved } from "../studio/unsaved";
 
 type Opponent = SetupItem<OpponentData>;
 
@@ -324,6 +325,7 @@ export function AiOpponentEditor() {
   }, [project, load]);
 
   const dirty = saved !== null && data !== null && (name !== saved.name || !same(tidy(data), tidy(saved.data)));
+  useUnsaved(dirty);
 
   useEffect(() => {
     if (!dirty) return;
