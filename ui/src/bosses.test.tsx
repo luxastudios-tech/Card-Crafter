@@ -54,14 +54,14 @@ describe("the boss part of a computer opponent", () => {
       amount: 40,
       perPlayer: { amount: 15 },
       phases: [
-        { id: "phase-1", name: "Phase 1", at: { kind: "amount", amount: 20 }, line: "Enough!", summon: [{ cardId: cards[0].id, count: 1 }], style: { aggression: 2 } },
-        { id: "phase-2", name: "Phase 2", at: { kind: "percent", percent: 25 } },
+        { id: "phase_1", name: "Phase 1", at: { kind: "amount", amount: 20 }, line: "Enough!", summon: [{ cardId: cards[0].id, count: 1 }], style: { aggression: 2 } },
+        { id: "phase_2", name: "Phase 2", at: { kind: "percent", percent: 25 } },
       ],
     });
     // A phase taken out and one put in do not share a key.
     await user.click(screen.getByRole("button", { name: "Remove Phase 1" }));
     await user.click(screen.getByRole("button", { name: "Add phase" }));
-    expect(latest!.phases!.map((p) => p.id)).toEqual(["phase-2", "phase-1"]);
+    expect(latest!.phases!.map((p) => p.id)).toEqual(["phase_2", "phase_1"]);
   });
 
   it("gives it abilities without a card, on its own turns", async () => {

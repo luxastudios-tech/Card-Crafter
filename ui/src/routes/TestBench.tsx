@@ -1748,7 +1748,7 @@ export function TestBench() {
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
           <ComputerStudy table={bench} open={studyOpen || undefined} />
-          <BossBar view={view} nameOf={playerName} />
+          <BossBar view={view} nameOf={(p) => bench.ai?.find((a) => a.player === p)?.name ?? playerName(p)} />
           {!!view.states?.length && (
             <section className="panel" aria-label="Match states">
               <h3>Match states</h3>

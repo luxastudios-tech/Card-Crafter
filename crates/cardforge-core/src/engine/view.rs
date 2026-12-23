@@ -1274,10 +1274,11 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             ability,
             ..
         } => {
+            // An ability of a match state or a boss belongs to no card.
+            let of = card_id.as_ref().map(|_| format!("{}, ", card(card_id)));
             format!(
-                "{} triggered ({}, {}).",
-                ability,
-                card(card_id),
+                "{ability} triggered ({}{}).",
+                of.unwrap_or_default(),
                 player(*controller)
             )
         }

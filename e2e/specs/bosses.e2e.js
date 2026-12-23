@@ -99,7 +99,7 @@ describe("Boss battles", () => {
     await fill("Angry card 1 copies", 2);
     await (await field("Boss phase 1")).scrollIntoView({ block: "center" });
     await snap("boss-editor");
-    await (await $("li*=Phase \"Angry\", at 50% of its Health")).waitForDisplayed();
+    await browser.waitUntil(async () => (await $("main").getText()).includes('Phase "Angry", at 50% of its Health'), { timeoutMsg: "the summary names the phase" });
     await press(await $("button=Save"));
     await (await $("div*=Saved.")).waitForDisplayed();
     boss = (await ok("get_setup", {})).aiOpponents.find((o) => o.name === "Old King");
@@ -113,7 +113,7 @@ describe("Boss battles", () => {
     const decks = await ok("list_decks", {});
     const list = (d) => d.cards.flatMap((c) => Array(c.count).fill(c.cardId));
     const dev = { type: "developer" };
-    let v = await ok("start_test_match", { setup: { decks: [list(decks[0]), list(decks[1])], seed: 7, firstPlayer: 0, developer: true, seats: [{ name: "Kim" }, { ai: `opp:${boss.id}` }] }, viewer: dev });
+    let v = await ok("start_test_match", { setup: { decks: [list(decks[0]), list(decks[1])], seed: 7, firstPlayer: 0, developer: true, seats: [{ name: "Kim" }, {}], opponents: [null, boss.id] }, viewer: dev });
     const health = v.view.bosses[0].resource;
     const left = (x) => x.view.players[1].resources.find((r) => r.id === health).value;
     assert.equal(left(v), 40);
@@ -121,7 +121,7 @@ describe("Boss battles", () => {
     assert.equal(v.view.bosses[0].phase, 1);
     const brought = v.view.zones.filter((z) => z.owner === 1).flatMap((z) => z.cards ?? []).filter((c) => c.cardId === imp && c.token);
     assert.equal(brought.length, 2, "the phase brings in its cards");
-    await nav("Test Bench");
+    await nav("Test bench");
     const bar = await $('section[aria-label^="Boss: "]');
     await bar.waitForDisplayed();
     assert.match(await bar.getText(), /Angry/);

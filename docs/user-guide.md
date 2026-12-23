@@ -81,7 +81,7 @@ A starter kit is a small finished game you can play right away and then make you
 - **Deck-building race**: everyone starts with the same ten cards and buys better ones from a shared market. The first to 15 Points wins.
 - **Boss battle**: you against the Stone Giant, a computer boss with its own deck and two phases.
 
-To play, open the **Game Table**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant; it always brings its own deck.
+To play, open **Game Studio**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant; it always brings its own deck.
 
 Everything a kit adds is an ordinary part of your project. Nothing in it is locked or marked as an example, and later versions of Homebrew never change it.
 

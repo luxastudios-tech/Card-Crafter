@@ -71,7 +71,7 @@ async function fight() {
   const setup = await ok("get_setup", {});
   const list = (d) => d.cards.flatMap((c) => Array(c.count).fill(c.cardId));
   const v = await ok("start_test_match", {
-    setup: { decks: [list(decks[0]), list(decks[1])], seed: 7, firstPlayer: 0, developer: true, seats: [{ name: "Kim" }, { ai: `opp:${setup.aiOpponents[0].id}` }] },
+    setup: { decks: [list(decks[0]), list(decks[1])], seed: 7, firstPlayer: 0, developer: true, seats: [{ name: "Kim" }, {}], opponents: [null, setup.aiOpponents[0].id] },
     viewer: { type: "developer" },
   });
   return { v, setup };
@@ -88,9 +88,9 @@ describe("Starter kits", () => {
     await begin("Duel", "My Duel");
     const { v } = await fight();
     assert.equal(v.view.players[0].resources.find((r) => r.name === "Life").value, 20);
-    await nav("Card Library");
+    await nav("Cards");
     await snap("kit-duel-cards");
-    await nav("Test Bench");
+    await nav("Test bench");
     await (await $("button*=Keep")).waitForDisplayed();
     await snap("kit-duel-bench");
   });
@@ -100,7 +100,7 @@ describe("Starter kits", () => {
     const { v } = await fight();
     assert.deepEqual(v.view.board.names, ["Left road", "Middle road", "Right road"]);
     await command(0, { type: "choose", options: [0] });
-    await nav("Test Bench");
+    await nav("Test bench");
     await (await $("div*=Middle road")).waitForDisplayed();
     await snap("kit-lanes-bench");
   });
@@ -108,22 +108,25 @@ describe("Starter kits", () => {
   it("buys a card in the deck-building race", async () => {
     await begin("Deck-building race", "My Race");
     let { v } = await fight();
-    const hand = v.view.zones.find((z) => z.zoneId === "hand" && z.owner === 0).cards;
+    const hand = v.view.zones.find((z) => z.zone === "hand" && z.owner === 0).cards;
     for (const c of hand) v = await command(0, { type: "playCard", instance: c.instance });
     const coins = v.view.players[0].resources.find((r) => r.name === "Coins").value;
     assert.ok(coins >= 2, `${coins} Coins`);
-    await nav("Test Bench");
+    await nav("Test bench");
     await (await $("div*=Market")).waitForDisplayed();
     await snap("kit-race-bench");
     v = await command(0, { type: "endTurn" });
-    assert.equal(v.view.zones.find((z) => z.zoneId === "hand" && z.owner === 0).cards.length, 5);
+    assert.equal(v.view.zones.find((z) => z.zone === "hand" && z.owner === 0).cards.length, 5);
   });
 
   it("wakes the boss", async () => {
     await begin("Boss battle", "My Boss");
-    const { v } = await fight();
-    assert.equal(v.view.bosses[0].name ?? "The Stone Giant", "The Stone Giant");
-    await nav("Test Bench");
+    await fight();
+    // Both opening hands are kept; then the boss begins with its own Life.
+    await command(0, { type: "choose", options: [0] });
+    const v = await command(1, { type: "choose", options: [0] });
+    assert.equal(v.view.bosses[0].full, 30);
+    await nav("Test bench");
     const bar = await $('section[aria-label^="Boss: "]');
     await bar.waitForDisplayed();
     assert.match(await bar.getText(), /30 of 30 Life/);
