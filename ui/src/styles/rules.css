@@ -89,11 +89,13 @@
 .board-rest { margin-top: 6px; }
 .board-grid { width: fit-content; max-width: 100%; margin: 0 auto; }
 .board-grid .board-spaces { grid-template-columns: repeat(var(--board-columns, 5), minmax(72px, 104px)); }
-.board-grid .board-space { min-height: 72px; }
+.board-grid .table-card { width: 64px; }
+.board-grid .board-space { min-height: 98px; }
 .table-stage .board { height: 100%; }
 .table-stage .board-spaces { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
 .table-stage .board-grid { width: 100%; --card-h: calc(80cqh / var(--board-rows, 5)); }
 .table-stage .board-grid .board-spaces { grid-template-columns: repeat(var(--board-columns, 5), minmax(0, 1fr)); }
+.table-stage .board-grid .table-card { width: calc(var(--card-h) * 5 / 7); }
 .table-stage .board-space { min-height: 0; }
 
 .space-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }

@@ -127,7 +127,10 @@ fn several_cards_attack_and_blockers_split_the_damage() {
     // The attacker splits 5 damage over the two; an automatic split is ready.
     assert_eq!(waits(&g), Some(0));
     let f = g.view(Viewer::Player(0)).unwrap().fight.unwrap();
-    assert_eq!((f.attacks[0].power, f.attacks[0].split.clone()), (5, vec![2, 3]));
+    assert_eq!(
+        (f.attacks[0].power, f.attacks[0].split.clone()),
+        (5, vec![2, 3])
+    );
     let split = |amounts: Vec<i64>| Command::SplitDamage {
         attacker: a,
         amounts,
@@ -154,15 +157,23 @@ fn several_cards_attack_and_blockers_split_the_damage() {
 fn strikes_first_twice_tramples_flies_and_attacks_at_once() {
     let w = World::new();
     set_combat(&w, json!({}), Value::Null).unwrap();
-    let trait_ = |n: &str, t: &str| {
-        keyword(&w, n, "cardforge.combat-trait", json!({"trait": t}))
-    };
+    let trait_ = |n: &str, t: &str| keyword(&w, n, "cardforge.combat-trait", json!({"trait": t}));
     let first = trait_("First strike", "firstStrike");
     let double = trait_("Double strike", "doubleStrike");
     let haste = trait_("Haste", "attacksAtOnce");
     let vigil = trait_("Vigilance", "staysUntapped");
-    let trample = keyword(&w, "Trample", "cardforge.trample", json!({"resource": w.life}));
-    let sneaky = keyword(&w, "Sneaky", "cardforge.restrict", json!({"what": "beBlocked"}));
+    let trample = keyword(
+        &w,
+        "Trample",
+        "cardforge.trample",
+        json!({"resource": w.life}),
+    );
+    let sneaky = keyword(
+        &w,
+        "Sneaky",
+        "cardforge.restrict",
+        json!({"what": "beBlocked"}),
+    );
     let f = fighter(&w, "First", 3, 1, &[&first, &haste]);
     let d = fighter(&w, "Double", 2, 9, &[&double, &haste, &vigil]);
     let t = fighter(&w, "Trampler", 6, 6, &[&trample, &haste]);
@@ -176,16 +187,24 @@ fn strikes_first_twice_tramples_flies_and_attacks_at_once() {
     }
     on(&mut g, 0);
     assert!(!g.state().instances[&d].tapped && g.state().instances[&f].tapped);
-    assert!(block(&mut g, 1, x[0], s).unwrap_err().contains("can't block"));
+    assert!(block(&mut g, 1, x[0], s)
+        .unwrap_err()
+        .contains("can't block"));
     block(&mut g, 1, x[0], f).unwrap();
     block(&mut g, 1, x[1], d).unwrap();
     block(&mut g, 1, x[2], t).unwrap();
     on(&mut g, 1);
     assert!(g.state().fight.is_none());
     // First strike kills before it is hit back.
-    assert_eq!((zone_of(&g, x[0]), num(&g, f, "health")), ("grave".into(), 1));
+    assert_eq!(
+        (zone_of(&g, x[0]), num(&g, f, "health")),
+        ("grave".into(), 1)
+    );
     // Twice 2 beats 3 health; the blocker still hits once.
-    assert_eq!((zone_of(&g, x[1]), num(&g, d, "health")), ("grave".into(), 6));
+    assert_eq!(
+        (zone_of(&g, x[1]), num(&g, d, "health")),
+        ("grave".into(), 6)
+    );
     // 3 past lethal from the trampler, 1 from the sneak.
     assert_eq!(res(&g, 1, &w.life), 16);
     assert_eq!(num(&g, t, "health"), 3);
@@ -219,30 +238,51 @@ fn cards_attack_cards_and_the_settings_change_the_rules() {
     attack(&mut g, 0, b, at_player(1)).unwrap();
     on(&mut g, 0);
     assert_eq!(counter(&g, a, "attacks"), 1);
-    assert!(block(&mut g, 1, d[0], a).unwrap_err().contains("under attack"));
+    assert!(block(&mut g, 1, d[0], a)
+        .unwrap_err()
+        .contains("under attack"));
     block(&mut g, 1, d[1], b).unwrap();
     assert!(block(&mut g, 1, d[2], b).unwrap_err().contains("at most 1"));
     // It goes to the other attacker instead, and back out.
     block(&mut g, 1, d[1], a).unwrap();
     block(&mut g, 1, d[2], b).unwrap();
-    g.apply(1, Command::Block { instance: d[1], attacker: None }).unwrap();
+    g.apply(
+        1,
+        Command::Block {
+            instance: d[1],
+            attacker: None,
+        },
+    )
+    .unwrap();
     on(&mut g, 1);
-    assert_eq!((zone_of(&g, d[0]), zone_of(&g, d[2])), ("grave".into(), "grave".into()));
+    assert_eq!(
+        (zone_of(&g, d[0]), zone_of(&g, d[2])),
+        ("grave".into(), "grave".into())
+    );
     // Hit back with their other number, 1; excess of 1 each goes through.
     assert_eq!((num(&g, a, "health"), num(&g, b, "health")), (3, 3));
     assert_eq!(res(&g, 1, &w.life), 18);
     assert!(!g.state().instances[&a].tapped);
     let again = fetch(&mut g, 0, &c, "field");
-    assert!(attack(&mut g, 0, again, at_player(1)).unwrap_err().contains("already attacked"));
+    assert!(attack(&mut g, 0, again, at_player(1))
+        .unwrap_err()
+        .contains("already attacked"));
     g.apply(0, Command::NextPhase).unwrap();
-    assert!(attack(&mut g, 0, again, at_player(1)).unwrap_err().contains("Main phase"));
+    assert!(attack(&mut g, 0, again, at_player(1))
+        .unwrap_err()
+        .contains("Main phase"));
 }
 
 #[test]
 fn attacks_follow_lanes_and_distances() {
     let w = World::new();
     let c = fighter(&w, "Foot", 2, 9, &[]);
-    set_combat(&w, json!({"atOnce": true, "reach": {"kind": "lane"}}), lanes(3, 1)).unwrap();
+    set_combat(
+        &w,
+        json!({"atOnce": true, "reach": {"kind": "lane"}}),
+        lanes(3, 1),
+    )
+    .unwrap();
     let mut g = w.game(&[(&c, 3)], &[(&c, 3)]);
     let a = play_at(&mut g, 0, &c, 1, 0).unwrap();
     let left = fetch(&mut g, 1, &c, "field");
@@ -266,10 +306,18 @@ fn attacks_follow_lanes_and_distances() {
     assert!(attack(&mut g, 0, a, at_player(1)).is_err());
     attack(&mut g, 0, b, at_player(1)).unwrap();
     on(&mut g, 0);
-    assert!(g.state().fight.is_none(), "nobody can block, so nobody is asked");
+    assert!(
+        g.state().fight.is_none(),
+        "nobody can block, so nobody is asked"
+    );
     assert_eq!(res(&g, 1, &w.life), 18);
 
-    set_combat(&w, json!({"atOnce": true, "reach": {"kind": "within", "spaces": 2}}), grid(3, 4)).unwrap();
+    set_combat(
+        &w,
+        json!({"atOnce": true, "reach": {"kind": "within", "spaces": 2}}),
+        grid(3, 4),
+    )
+    .unwrap();
     let mut g = w.game(&[(&c, 3)], &[(&c, 3)]);
     let a = play_at(&mut g, 0, &c, 0, 3).unwrap();
     let b = play_at(&mut g, 0, &c, 1, 1).unwrap();
@@ -326,7 +374,9 @@ fn responses_and_leaving_cards_change_an_attack() {
         },
     )
     .unwrap();
-    assert!(g.state().fight.as_ref().unwrap().attacks[0].blockers.is_empty());
+    assert!(g.state().fight.as_ref().unwrap().attacks[0]
+        .blockers
+        .is_empty());
     block(&mut g, 1, t, a).unwrap();
     on(&mut g, 1);
     assert!(g.state().fight.is_none());

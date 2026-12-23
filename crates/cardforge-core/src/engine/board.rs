@@ -56,9 +56,7 @@ fn ahead(b: &BoardRules, player: usize, s: Space) -> Option<Space> {
 
 /// The cards standing on the board.
 fn standing(s: &MatchState) -> impl Iterator<Item = (&CardInstance, Space)> {
-    s.instances
-        .values()
-        .filter_map(|i| i.place.map(|p| (i, p)))
+    s.instances.values().filter_map(|i| i.place.map(|p| (i, p)))
 }
 
 /// Whether `card` passes a test of where it stands compared with `of`.
@@ -202,7 +200,9 @@ impl Runner<'_> {
                 && stands(self.def, &zone.zone_id, &i.card_id);
             match i.place {
                 // The other side of a lane is another player's.
-                Some(p) if !on || (p.side.is_some() && p.side != zone.owner) || !taken.insert(p) => {
+                Some(p)
+                    if !on || (p.side.is_some() && p.side != zone.owner) || !taken.insert(p) =>
+                {
                     drop.push(i.id);
                     if on {
                         waiting.push(i.id);

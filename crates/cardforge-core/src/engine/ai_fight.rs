@@ -29,7 +29,7 @@ impl Thinker<'_> {
                 self.me,
                 &Command::Attack {
                     instance: *id,
-                    target: Some(target.clone()),
+                    target: Some(*target),
                 },
             )?;
         }
@@ -47,7 +47,10 @@ impl Thinker<'_> {
             match &t {
                 TargetValue::Player { .. } => players.push(t),
                 TargetValue::Card { instance } => {
-                    let worth = s.instances.get(instance).map_or(0.0, |i| self.card_value(i));
+                    let worth = s
+                        .instances
+                        .get(instance)
+                        .map_or(0.0, |i| self.card_value(i));
                     cards.push((t, worth));
                 }
             }
@@ -101,7 +104,7 @@ impl Thinker<'_> {
             let all: Vec<Pick> = options
                 .iter()
                 .filter(|(_, t)| t.contains(&at))
-                .map(|(id, _)| (*id, at.clone()))
+                .map(|(id, _)| (*id, at))
                 .collect();
             if all.len() > 1 {
                 consider(self, all);
@@ -115,8 +118,8 @@ impl Thinker<'_> {
                 if self.out_of_budget() && !alone.is_empty() {
                     break;
                 }
-                let pick = (*id, t.clone());
-                if let Some(v) = consider(self, vec![pick.clone()]) {
+                let pick = (*id, *t);
+                if let Some(v) = consider(self, vec![pick]) {
                     alone.push((pick, v));
                 }
             }
@@ -133,7 +136,7 @@ impl Thinker<'_> {
                 break;
             }
             let mut more = together.clone();
-            more.push(pick.clone());
+            more.push(*pick);
             if let Some(v) = consider(self, more.clone()) {
                 if v > value {
                     value = v;
@@ -204,7 +207,7 @@ impl Thinker<'_> {
                     .map(|n| self.eval(&n));
                 match (self.best_attack(&s, false), stop) {
                     (Some((picks, end, v)), stop) if stop.is_none_or(|w| v > w + 1e-6) => {
-                        let (instance, target) = picks[0].clone();
+                        let (instance, target) = picks[0];
                         let reason = self.explain(&s, &end);
                         say(
                             Command::Attack {
@@ -229,9 +232,8 @@ impl Thinker<'_> {
                             .is_some_and(|i| i.controller == self.me)
                     })
                     .collect();
-                if let Some((instance, _)) = now
-                    .iter()
-                    .find(|(b, _)| !want.iter().any(|(w, _)| w == b))
+                if let Some((instance, _)) =
+                    now.iter().find(|(b, _)| !want.iter().any(|(w, _)| w == b))
                 {
                     return say(
                         Command::Block {
@@ -278,7 +280,12 @@ impl Thinker<'_> {
         Some(self.eval(&n))
     }
 
-    fn with_blocks(&mut self, s: &MatchState, player: usize, blocks: &[Guard]) -> Option<MatchState> {
+    fn with_blocks(
+        &mut self,
+        s: &MatchState,
+        player: usize,
+        blocks: &[Guard],
+    ) -> Option<MatchState> {
         let mut n = s.clone();
         for (b, a) in blocks {
             // One that no longer fits (too many blockers) stays out.
@@ -353,9 +360,8 @@ impl Thinker<'_> {
             return vec![];
         };
         let lethal = super::super::effects::lethal_at(self.def, &c.health);
-        let health = |i: &CardInstance| {
-            values::number_value(self.def, i, &c.health).unwrap_or(0) - lethal
-        };
+        let health =
+            |i: &CardInstance| values::number_value(self.def, i, &c.health).unwrap_or(0) - lethal;
         let options = fight::blocks(self.def, s, player);
         // What a point of the attacked resource is worth, and how many are
         // left before it is lost for.
@@ -373,7 +379,9 @@ impl Thinker<'_> {
                     resource,
                     value,
                     span,
-                } if *resource == c.resource => Some((self.set.w.goal / span.max(1.0), have - value)),
+                } if *resource == c.resource => {
+                    Some((self.set.w.goal / span.max(1.0), have - value))
+                }
                 _ => None,
             })
             .unwrap_or((0.1, i64::MAX));
@@ -382,7 +390,10 @@ impl Thinker<'_> {
             .iter()
             .filter(|a| fight::defender(s, &a.target) == Some(player))
             .filter_map(|a| {
-                Some((a, fight::power(self.def, s.instances.get(&a.attacker)?, true)))
+                Some((
+                    a,
+                    fight::power(self.def, s.instances.get(&a.attacker)?, true),
+                ))
             })
             .collect();
         attacks.sort_by_key(|a| std::cmp::Reverse(a.1));

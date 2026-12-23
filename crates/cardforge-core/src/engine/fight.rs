@@ -123,7 +123,13 @@ fn attacker_refused(def: &GameDef, s: &MatchState, i: &CardInstance) -> Option<S
 }
 
 /// Whether the attacker can get at a target on the board.
-fn reaches(def: &GameDef, s: &MatchState, c: &CombatSystem, i: &CardInstance, t: &TargetValue) -> bool {
+fn reaches(
+    def: &GameDef,
+    s: &MatchState,
+    c: &CombatSystem,
+    i: &CardInstance,
+    t: &TargetValue,
+) -> bool {
     let (Some(b), false) = (&def.rules.board, c.reach.is_anywhere()) else {
         return true;
     };
@@ -268,7 +274,11 @@ fn block_refused(def: &GameDef, s: &MatchState, b: &CardInstance, a: &Strike) ->
 }
 
 /// The attackers each card of `player` can block now.
-pub(crate) fn blocks(def: &GameDef, s: &MatchState, player: usize) -> Vec<(InstanceId, Vec<InstanceId>)> {
+pub(crate) fn blocks(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+) -> Vec<(InstanceId, Vec<InstanceId>)> {
     let Some(f) = s.fight.as_ref() else {
         return vec![];
     };
@@ -292,7 +302,11 @@ pub(crate) fn blocks(def: &GameDef, s: &MatchState, player: usize) -> Vec<(Insta
 }
 
 /// The attacks `player` can make now: each card with what it can attack.
-pub(crate) fn attacks(def: &GameDef, s: &MatchState, player: usize) -> Vec<(InstanceId, Vec<TargetValue>)> {
+pub(crate) fn attacks(
+    def: &GameDef,
+    s: &MatchState,
+    player: usize,
+) -> Vec<(InstanceId, Vec<TargetValue>)> {
     if system(def).is_none()
         || player != s.active_player
         || s.choice.is_some()
@@ -327,7 +341,7 @@ pub(crate) fn view(def: &GameDef, s: &MatchState) -> Option<super::view::FightVi
                     .unwrap_or(0);
                 super::view::StrikeView {
                     attacker: a.attacker,
-                    target: a.target.clone(),
+                    target: a.target,
                     blockers: a.blockers.clone(),
                     blocked: a.blocked,
                     power,
@@ -782,7 +796,7 @@ impl Runner<'_> {
                         hits.push((a.attacker, TargetValue::Card { instance: *b }, n, true));
                     }
                 } else if there && (!a.blocked || through) {
-                    hits.push((a.attacker, a.target.clone(), total, true));
+                    hits.push((a.attacker, a.target, total, true));
                 }
             }
             let mut back = a.blockers.clone();

@@ -66,6 +66,13 @@ async function drag(src, dst) {
     .up({ button: 0 })
     .perform();
 }
+/** Pick in a list, clear of the save bar that stays at the bottom. */
+async function choose(label, value) {
+  const list = await $(`select[aria-label="${label}"]`);
+  await list.waitForExist();
+  await list.scrollIntoView({ block: "center" });
+  await list.selectByAttribute("value", value);
+}
 async function openRules() {
   await nav("Game setup");
   await heading("Game setup");
@@ -123,12 +130,12 @@ describe("Homebrew boards and combat", () => {
     await heading("Lane Battle");
     await openRules();
     await openSection("board");
-    await (await $('select[aria-label="Board"]')).selectByAttribute("value", "lanes");
+    await choose("Board", "lanes");
     await (await $("label*=Name of lane 1").$("input")).setValue("Forest");
     await (await $('select[aria-label="Board"]')).scrollIntoView();
     await snap("boards-rules-lanes");
     await openSection("combat");
-    await (await $('select[aria-label="How cards fight"]')).selectByAttribute("value", "system");
+    await choose("How cards fight", "system");
     await (await $('select[aria-label="How cards fight"]')).scrollIntoView();
     await snap("boards-rules-combat");
     await saveRules();
@@ -173,10 +180,7 @@ describe("Homebrew boards and combat", () => {
     await press(await $("button=New match"));
     await openRules();
     await openSection("board");
-    const board = await $('select[aria-label="Board"]');
-    // Clear of the save bar, which stays at the bottom of the window.
-    await board.scrollIntoView({ block: "center" });
-    await board.selectByAttribute("value", "grid");
+    await choose("Board", "grid");
     await saveRules();
     await nav("Game Studio");
     await heading("Play");

@@ -749,7 +749,10 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 push("combat phase", Target::Phase(c.phase.clone()));
             }
             for t in &c.card_types {
-                push("cards that fight", Target::Item(SetupKind::CardType, t.clone()));
+                push(
+                    "cards that fight",
+                    Target::Item(SetupKind::CardType, t.clone()),
+                );
             }
             push(
                 "what an attacked player loses",

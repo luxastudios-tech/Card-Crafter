@@ -92,13 +92,7 @@ fn cards_take_spaces_in_lanes_and_a_full_side_takes_no_more() {
     assert_eq!(at(&g, o), Some((0, 0)));
     // A token made with every space taken waits, and takes the next one.
     activate(&mut g, 0, b, "make");
-    let token = *g
-        .state()
-        .instances
-        .iter()
-        .find(|(_, i)| i.token)
-        .unwrap()
-        .0;
+    let token = *g.state().instances.iter().find(|(_, i)| i.token).unwrap().0;
     assert_eq!(at(&g, token), None);
     g.apply(
         0,
@@ -118,7 +112,10 @@ fn cards_take_spaces_in_lanes_and_a_full_side_takes_no_more() {
         .into_iter()
         .map(|l| l.text)
         .collect();
-    assert!(lines.iter().any(|l| l == "Guard takes Lane 2."), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l == "Guard takes Lane 2."),
+        "{lines:?}"
+    );
     check_replay(&g);
 }
 
@@ -153,7 +150,13 @@ fn cards_move_as_far_as_their_ability_says() {
     assert_eq!(choice.labels, ["Lane 3"]);
     let view = g.view(Viewer::Player(0)).unwrap().choice.unwrap();
     assert_eq!(view.spaces[0].unwrap().column, 2);
-    assert!(g.view(Viewer::Player(1)).unwrap().choice.unwrap().spaces.is_empty());
+    assert!(g
+        .view(Viewer::Player(1))
+        .unwrap()
+        .choice
+        .unwrap()
+        .spaces
+        .is_empty());
     pick(&mut g, "Lane 3");
     assert_eq!(at(&g, b), Some((2, 0)));
     let s = play_at(&mut g, 0, &swapper, 3, 0).unwrap();
@@ -263,7 +266,10 @@ fn a_grid_is_shared_and_says_where_cards_can_be_put() {
     let mut g = w.game(&[(&c, 4)], &[(&c, 4)]);
     assert!(play_at(&mut g, 0, &c, 1, 2).is_err());
     play_at(&mut g, 0, &c, 1, 3).unwrap();
-    assert!(play_at(&mut g, 0, &c, 0, 2).is_err(), "only a corner touches");
+    assert!(
+        play_at(&mut g, 0, &c, 0, 2).is_err(),
+        "only a corner touches"
+    );
     play_at(&mut g, 0, &c, 1, 2).unwrap();
 }
 

@@ -497,7 +497,12 @@ impl AiProfile {
         }
         if let Some(c) = super::fight::system(def) {
             life_fields.insert(c.health.clone());
-            power_fields.extend([&c.attack, &c.defense].into_iter().filter(|f| !f.is_empty()).cloned());
+            power_fields.extend(
+                [&c.attack, &c.defense]
+                    .into_iter()
+                    .filter(|f| !f.is_empty())
+                    .cloned(),
+            );
             if def.rules.combat.attack_players {
                 face_fields
                     .entry(c.resource.clone())

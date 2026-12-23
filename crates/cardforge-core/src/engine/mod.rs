@@ -12,15 +12,15 @@
 //! phases, resources, costs and win conditions all come from the project.
 
 mod abilities;
-mod board;
-mod fight;
 pub mod actions;
 pub mod ai;
 pub mod bench;
+mod board;
 mod conditions;
 mod contests;
 mod def;
 mod effects;
+mod fight;
 pub(crate) mod markets;
 mod payment;
 mod play;
@@ -2561,7 +2561,7 @@ impl Runner<'_> {
                 Ok(())
             }
             Command::Buy { instance } => self.buy(player, *instance),
-            Command::Attack { instance, target } => self.attack(player, *instance, target.clone()),
+            Command::Attack { instance, target } => self.attack(player, *instance, *target),
             Command::Block { instance, attacker } => self.block(player, *instance, *attacker),
             Command::SplitDamage { attacker, amounts } => {
                 self.split_damage(player, *attacker, amounts)

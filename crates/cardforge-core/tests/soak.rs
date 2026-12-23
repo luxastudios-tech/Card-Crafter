@@ -898,7 +898,8 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
                 if v.board.as_ref().is_some_and(|b| b.zone == *z)
                     && !c.spaces.is_empty()
                     && c.onto.is_empty()
-                    && r.chance(80) {
+                    && r.chance(80)
+                {
                     *space = Some(*r.pick(&c.spaces));
                 }
             }
@@ -927,7 +928,7 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
         for t in &x.targets {
             list.push(Command::Attack {
                 instance: x.instance,
-                target: Some(t.clone()),
+                target: Some(*t),
             });
         }
     }

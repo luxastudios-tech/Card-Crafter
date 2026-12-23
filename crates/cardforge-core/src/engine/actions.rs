@@ -64,7 +64,11 @@ pub(crate) fn combat_moves(
         return Some(out);
     }
     out.fight_on = waits == Some(player);
-    if out.fight_on && s.fight.as_ref().is_some_and(|f| f.step == FightStep::Blockers) {
+    if out.fight_on
+        && s.fight
+            .as_ref()
+            .is_some_and(|f| f.step == FightStep::Blockers)
+    {
         out.block = super::fight::blocks(def, s, player)
             .into_iter()
             .map(|(instance, attackers)| CanBlock {
