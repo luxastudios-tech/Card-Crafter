@@ -12,6 +12,14 @@ Every project has its own SQLite database at `database/game.db`. There is no sha
 
 All writes go through `Database::with_transaction(|tx| ...)`. It commits when the closure returns `Ok` and rolls back on any error, including constraint violations. Tests cover a failure halfway through a multi-statement transaction.
 
+## Undo
+
+`db/undo.rs` keeps the undo list in temporary tables of the open connection, so nothing of it is in the project file and it ends with the connection. Temporary triggers note each changed row of the watched tables (`WATCHED`) as JSON, before and after. They are made from the tables' own columns, so a new column needs nothing; a new table that holds the creator's content is added to `WATCHED`.
+
+- `Database::record(label, table, action)` groups all transactions of one action into a step. Commands use it through `AppState::change`. A step that changed nothing is not kept.
+- Undo walks a step's rows backwards in one transaction. Each row must still be what the step left (its `updated_at` aside), or nothing changes and the step is dropped. The ordinary triggers run, so the search index and the card history follow.
+- A change outside `record` drops the steps on the same rows, and those that mention something it deleted.
+
 ## Migrations
 
 - Numbered SQL files in `crates/cardforge-core/migrations/`, embedded into the binary and listed in `MIGRATIONS`.

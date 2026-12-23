@@ -34,6 +34,7 @@ import { VisualEffectEditor, emptyVisualEffect } from "../vfx/components";
 import { useApp } from "../state/AppContext";
 import { setsWord, termFor } from "../table/terms";
 import { slugify } from "../setup/format";
+import { useUnsaved } from "../studio/unsaved";
 
 type Tab = SetupKind | "tags" | "style" | "rules";
 
@@ -580,6 +581,7 @@ function ItemTab({ initial, config, snap, assets, reload, readOnly }: { initial:
   }
 
   const dirty = selected === "new" || (current && (name !== current.name || JSON.stringify(data) !== JSON.stringify(current.data)));
+  useUnsaved(dirty);
 
   async function save() {
     setError(null);

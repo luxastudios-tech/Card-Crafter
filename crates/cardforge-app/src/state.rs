@@ -134,6 +134,20 @@ impl AppState {
         f(p)
     }
 
+    /// An action whose changes the user can undo. `label` names it ("Save
+    /// card"); `of` is the table whose changed rows complete the name.
+    pub fn change<T>(
+        &self,
+        label: &str,
+        of: &str,
+        f: impl FnOnce(&Project) -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        self.with_project(|p| {
+            let p = &*p;
+            p.db().record(label, of, || f(p))
+        })
+    }
+
     pub fn remember_window<R: Runtime>(&self, window: &Window<R>) {
         let maximized = window.is_maximized().unwrap_or(false);
         let scale = window.scale_factor().unwrap_or(1.0);

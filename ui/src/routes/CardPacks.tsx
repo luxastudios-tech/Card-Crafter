@@ -1,6 +1,7 @@
 // The Card packs screen: turn packs on, decide which cards every player
 // starts with, and design each pack (contents, odds and outside look).
 // Packs are part of the game rules, so they are published with the game.
+import { Unsaved } from "../studio/unsaved";
 import { playEvent } from "../audio/player";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -195,6 +196,7 @@ export function CardPacks() {
 
   return (
     <>
+      <Unsaved when={dirty} />
       <PageHeader
         title="Card packs"
         subtitle="Let players of your published game open packs to unlock cards. Packs are saved with the game rules and published with the game."

@@ -7,6 +7,8 @@
 //! existing database is migrated, a consistent copy is written to the
 //! project's `backups/` folder with `VACUUM INTO`.
 
+pub mod undo;
+
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::now_stamp;
 use rusqlite::{Connection, OpenFlags, Transaction};
@@ -136,6 +138,8 @@ pub struct Database {
     conn: Mutex<Connection>,
     path: PathBuf,
     mode: OpenMode,
+    /// The step changes belong to now, see [`undo`].
+    step: Mutex<Option<i64>>,
 }
 
 impl std::fmt::Debug for Database {
@@ -167,11 +171,13 @@ impl Database {
         let mut conn = Connection::open(path)?;
         configure(&conn, OpenMode::ReadWrite)?;
         let report = migrate(&mut conn, path, backup_dir, migrations)?;
+        undo::install(&conn)?;
         Ok((
             Self {
                 conn: Mutex::new(conn),
                 path: path.into(),
                 mode: OpenMode::ReadWrite,
+                step: Mutex::new(None),
             },
             report,
         ))
@@ -192,6 +198,7 @@ impl Database {
             conn: Mutex::new(conn),
             path: path.into(),
             mode: OpenMode::ReadOnly,
+            step: Mutex::new(None),
         })
     }
 
@@ -216,10 +223,13 @@ impl Database {
         if self.mode == OpenMode::ReadOnly {
             return Err(CoreError::Validation("project is open read-only".into()));
         }
+        let step = *self.step.lock().unwrap_or_else(|p| p.into_inner());
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        undo::begin(&tx, step)?;
         match f(&tx) {
             Ok(v) => {
+                undo::end(&tx, step)?;
                 tx.commit()?;
                 Ok(v)
             }

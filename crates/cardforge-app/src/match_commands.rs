@@ -132,15 +132,17 @@ pub fn save_match_as_scenario(
         let board = b.as_scenario(step)?;
         let data = serde_json::to_value(board)
             .map_err(|e| CoreError::Other(format!("the board could not be saved: {e}")))?;
-        setup::save_item(
-            p,
-            SetupKind::Scenario,
-            ItemInput {
-                id: None,
-                name,
-                data,
-            },
-        )
+        p.db().record("Save scenario", "scenarios", || {
+            setup::save_item(
+                p,
+                SetupKind::Scenario,
+                ItemInput {
+                    id: None,
+                    name,
+                    data,
+                },
+            )
+        })
     })
 }
 
