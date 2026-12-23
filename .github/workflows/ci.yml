@@ -140,9 +140,12 @@ jobs:
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked
       # Known issue: tauri-driver + Edge WebDriver cannot create a session on the
-      # hosted runner yet ("DevToolsActivePort file doesn't exist"). The step still
-      # runs and its failure is visible as a warning; see docs/known-issues.md.
+      # hosted runner yet ("DevToolsActivePort file doesn't exist"); see
+      # docs/known-issues.md. Every spec would wait about 4 minutes and fail the
+      # same way, so one spec tries first. If its session starts, all specs run;
+      # if not, the step stops and the next step says that nothing was tested.
       - name: End-to-end tests (Windows, experimental)
+        id: windows-e2e
         continue-on-error: true
         shell: pwsh
         working-directory: e2e
@@ -166,7 +169,20 @@ jobs:
           }
           $env:E2E_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "e2e-screenshots"
           $env:E2E_PRINT_LOGS = "1"
+          $probe = Join-Path $env:RUNNER_TEMP "e2e-probe.log"
+          npm test -- --spec specs/foundation.e2e.js 2>&1 | Tee-Object -FilePath $probe
+          if ($LASTEXITCODE -ne 0 -and (Select-String -Path $probe -Pattern "session not created" -SimpleMatch -Quiet)) {
+            "started=false" >> $env:GITHUB_OUTPUT
+            exit 1
+          }
           npm test
+      - name: "NOT TESTED: the Windows end-to-end tests could not start"
+        if: always() && steps.windows-e2e.outputs.started == 'false'
+        shell: pwsh
+        run: |
+          $text = "The Windows end-to-end tests did not run: the app's window could not be opened for testing on this runner (known issue). They have not passed. The same tests run in the Linux job."
+          Write-Host "::warning title=Windows end-to-end tests did not run::$text"
+          "### Windows end-to-end tests: NOT RUN`n`n$text" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

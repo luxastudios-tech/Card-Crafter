@@ -252,7 +252,7 @@ describe("templates screens", () => {
     mockApi.applyTemplateVersion.mockResolvedValue(units.length - 1);
     await user.click(within(update).getByRole("button", { name: `Update selected (${units.length - 1})` }));
     expect(mockApi.applyTemplateVersion).toHaveBeenCalledWith(unitFrame.id, 2, units.slice(1).map((c) => c.id));
-  });
+  }, 15000); // a long flow: about 4 s on the Windows runner, over 5 s when it is busy
 
   it("normalizes raw template files", () => {
     const t = normalizeTemplate({ components: [{ id: "a", kind: "text" } as never] });
