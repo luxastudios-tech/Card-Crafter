@@ -2,6 +2,7 @@
 // editor and by bulk edit.
 import { useRef, useState } from "react";
 import { assetUrl } from "../api/client";
+import { ArtworkEditor } from "../components/ArtworkEditor";
 import { ImageSelect } from "../components/ImageSelect";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 import { FormatToolbar, formatShortcut } from "../components/FormatToolbar";
@@ -458,6 +459,7 @@ export function FieldInput({ field, value, onChange, snap, assets, disabled, lab
         <div className="row">
           <ImageSelect label={name} kind="artwork" value={id || null} images={images} disabled={disabled} emptyLabel="No image" onChange={(v) => opt(v ?? "")} />
           {id && images.some((a) => a.id === id) && <img className="field-thumb" src={assetUrl(id)} alt="" />}
+          {id && !disabled && images.some((a) => a.id === id) && <TouchUpButton label={name} asset={images.find((a) => a.id === id)!} assets={images} onSaved={(v) => opt(v)} />}
         </div>
       );
     }
@@ -560,4 +562,26 @@ export function fieldProblem(field: FieldDef, value: unknown): string | null {
     if ([...value].length > max) return `At most ${max} characters`;
   }
   return null;
+}
+
+function TouchUpButton({ label, asset, assets, onSaved }: { label: string; asset: Asset; assets: Asset[]; onSaved: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={`Touch up ${label}`} title="Crop, turn, brighten or cut out. The original picture is kept." onClick={() => setOpen(true)}>
+        Touch up…
+      </button>
+      {open && (
+        <ArtworkEditor
+          asset={asset}
+          assets={assets}
+          onClose={() => setOpen(false)}
+          onSaved={(r) => {
+            setOpen(false);
+            onSaved(r.asset.id);
+          }}
+        />
+      )}
+    </>
+  );
 }

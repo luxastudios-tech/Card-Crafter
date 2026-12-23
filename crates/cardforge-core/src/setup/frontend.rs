@@ -192,6 +192,11 @@ pub struct FrontTheme {
     /// Font for titles and headings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heading_font_asset_id: Option<String>,
+    /// Fonts of the game's style, used instead of the ones above.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_heading_font: Option<String>,
     /// The game's logo (the Title block shows it when set).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo_asset_id: Option<String>,

@@ -750,6 +750,128 @@ pub struct GameRules {
     /// Rows of cards for sale that refill from a common deck.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub markets: Vec<super::markets::MarketDef>,
+    /// The game's named colors and fonts. Presentation only.
+    #[serde(skip_serializing_if = "StylePalette::is_default")]
+    pub style: StylePalette,
+    /// The game's rulebook: what the creator changed in it, and its look.
+    /// The rest is written from these rules when it is shown. Presentation
+    /// only.
+    #[serde(skip_serializing_if = "Rulebook::is_default")]
+    pub rulebook: Rulebook,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Rulebook {
+    /// Missing: the project's name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub intro: String,
+    /// Sections in order. Empty: every written section in the usual order;
+    /// written sections missing here follow at the end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<RulebookSection>,
+    #[serde(skip_serializing_if = "RulebookLook::is_default")]
+    pub look: RulebookLook,
+}
+
+impl Rulebook {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RulebookSection {
+    pub id: String,
+    /// The section the app writes ("setup", "keywords"…). Missing: the
+    /// creator's own section.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// Missing: the usual title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The creator's text. Missing: written from the rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A mark of the written text the creator started from, to notice when
+    /// the rules have changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+/// How the rulebook is printed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RulebookLook {
+    /// "letter" (missing), "a4" or "halfLetter", "a5".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
+    /// 1 or 2 (missing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
+    /// `#rrggbb`, or a color of the style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    /// A font of the style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_heading_font: Option<String>,
+    /// A picture at the top of the first page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_asset_id: Option<String>,
+    /// The card shown with its parts explained. Missing: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_card_id: Option<String>,
+}
+
+impl RulebookLook {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Colors and fonts named once for the whole game. Templates, the table and
+/// the front end point at a color with `#rrggbb@id` (the color before the `@`
+/// is used where the palette has no such id) and at a font with `namedFont`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct StylePalette {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<NamedColor>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<NamedFont>,
+}
+
+impl StylePalette {
+    pub fn is_default(&self) -> bool {
+        self.colors.is_empty() && self.fonts.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NamedColor {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NamedFont {
+    pub id: String,
+    pub name: String,
+    /// A font asset; missing: the built-in `family`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_id: Option<String>,
+    /// "sans", "serif" or "mono".
+    pub family: String,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -1732,6 +1854,9 @@ pub struct TableTheme {
     /// travels with the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_asset_id: Option<String>,
+    /// A font of the game's style, used instead of the two above.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
     /// The turn bar (phase, whose turn, the end turn button) behind its text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_color: Option<String>,
@@ -1969,6 +2094,8 @@ impl Default for GameRules {
             shared_abilities: vec![],
             states: vec![],
             markets: vec![],
+            style: StylePalette::default(),
+            rulebook: Rulebook::default(),
         }
     }
 }
@@ -2827,6 +2954,10 @@ pub struct FontStyle {
     pub asset_id: Option<String>,
     /// Built-in family: "sans", "serif" or "mono".
     pub family: String,
+    /// A font of the game's style, used instead of `asset_id` and `family`
+    /// while the style has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
     pub size: f64,
     pub weight: u16,
     pub italic: bool,
@@ -2840,6 +2971,10 @@ pub struct FontStyle {
     pub uppercase: bool,
     /// Extra space between letters, in pixels.
     pub letter_spacing: f64,
+    /// Bends lines along a circle: the degrees of it they span, up in the
+    /// middle, or down when negative.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub curve: f64,
     /// Outline around each letter.
     pub outline: Option<Paint>,
     pub outline_width: f64,
@@ -2851,6 +2986,7 @@ impl Default for FontStyle {
         Self {
             asset_id: None,
             family: "sans".into(),
+            named_font: None,
             size: 40.0,
             weight: 400,
             italic: false,
@@ -2864,6 +3000,7 @@ impl Default for FontStyle {
             min_size: 14.0,
             uppercase: false,
             letter_spacing: 0.0,
+            curve: 0.0,
             outline: None,
             outline_width: 0.0,
             shadow: None,
@@ -2954,6 +3091,83 @@ pub struct Component {
     /// Symbols: how the number is drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbols: Option<SymbolStyle>,
+    /// Text and keywords: the box takes the height of its text, and other
+    /// components make room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grow: Option<Grow>,
+    /// Image: how far, in pixels, the picture fades out at its edges.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub soft_edge: f64,
+    /// How the component mixes with what is drawn below it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blend: Option<Blend>,
+}
+
+/// Blend modes, named as in CSS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Blend {
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    HardLight,
+    SoftLight,
+    ColorDodge,
+    ColorBurn,
+    Color,
+    Luminosity,
+}
+
+/// How a text box follows the height of its text.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Grow {
+    pub direction: GrowDirection,
+    /// The box is never lower or higher than this.
+    pub min: f64,
+    pub max: f64,
+    /// What the other components do. Ids that are gone are ignored.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<GrowOther>,
+}
+
+impl Default for Grow {
+    fn default() -> Self {
+        Self {
+            direction: GrowDirection::Down,
+            min: 0.0,
+            max: 4000.0,
+            others: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GrowDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrowOther {
+    pub id: String,
+    pub how: GrowHow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GrowHow {
+    /// Moves out of the way.
+    Move,
+    /// Gives up the room: its near edge moves, its far edge stays.
+    Shrink,
+    /// Its far edge follows, such as a panel behind the text.
+    Stretch,
 }
 
 /// How a cost component draws an amount such as 3 Fire.
@@ -3010,6 +3224,9 @@ impl Default for Component {
             cost_style: CostStyle::Auto,
             rarity_icon: false,
             symbols: None,
+            grow: None,
+            soft_edge: 0.0,
+            blend: None,
         }
     }
 }

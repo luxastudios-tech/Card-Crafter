@@ -202,4 +202,116 @@ describe("Homebrew card looks and printing", () => {
       }
     }
   });
+
+  it("writes print-shop files with a page of backs behind every page of fronts", async () => {
+    await (await $("button=Print sheets")).click();
+    await (await (await $('[role="dialog"][aria-label="Print sheets"]')).$("select")).selectByVisibleText("Print-shop files (bleed, cut marks, backs)");
+    const d = await $('[role="dialog"][aria-label="Print-shop files"]');
+    await d.waitForDisplayed();
+    const pages = Number(/\((\d+) pages\)/.exec(await (await d.$('[aria-label="Print summary"]')).getText())[1]);
+    await snap("looks-print-shop");
+    await (await d.$("button=Save files…")).click();
+    await (await $("div*=Print it at actual size")).waitForDisplayed({ timeout: 120000 });
+    const pdf = fs.readFileSync(path.join(out, fs.readdirSync(out).find((f) => f.endsWith(".pdf"))), "latin1");
+    assert.equal(pdf.match(/\/Type \/Page /g).length, pages);
+  });
+
+  it("names a color of the game's style and follows it in a template", async () => {
+    await nav("Game setup");
+    await heading("Game setup");
+    await (await $("button=Style")).click();
+    await (await $("button=Add a color")).click();
+    const color = await $('ul[aria-label="Style colors"] input[aria-label="Color 1 color"]');
+    await color.click();
+    await browser.keys(["Control", "a"]);
+    await browser.keys("#2e8b57");
+    assert.equal(await color.getValue(), "#2e8b57");
+    await snap("looks-style");
+    await (await $("button=Save style")).click();
+    await (await $("div*=Style saved")).waitForDisplayed();
+    const id = (await invoke("get_setup")).rules.style.colors[0].id;
+    await nav("Templates");
+    await heading("Templates");
+    await (await $('button[aria-label="Open From my frame"]')).click();
+    await heading("From my frame");
+    await (await $("button=Text")).click();
+    const curve = await $('input[aria-label="Curve"]');
+    await curve.scrollIntoView();
+    await browser.execute((el) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "90");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, curve);
+    await (await $('svg[aria-label="Template canvas"] textPath')).waitForExist();
+    const pick = await $('fieldset.paint-input select[aria-label="Color from the style"]');
+    await pick.selectByAttribute("value", id);
+    await (await $("label*=Grow with its text")).click();
+    await (await $("button=Show it on the preview card")).click();
+    await snap("looks-curve-style-grow");
+    await (await $("button=Save draft")).click();
+    await (await $("div*=Publish a new version to use")).waitForDisplayed();
+    const t = (await invoke("get_setup")).templates.find((x) => x.name === "From my frame");
+    const c = t.data.components.find((x) => x.font.curve === 90);
+    assert.equal(c.font.color.color, `#2e8b57@${id}`);
+    assert.ok(c.grow.max > c.grow.min);
+  });
+
+  it("imports a folder of artwork by name, touches a picture up and saves a gallery", async () => {
+    const art = path.join(out, "art");
+    fs.mkdirSync(art);
+    const icon = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../crates/cardforge-app/icons/128x128.png");
+    // Different bytes for each file: text after the picture's end is ignored.
+    for (const [i, f] of ["ember_scout_v2.png", "Fireball.png", "holiday.png"].entries()) fs.writeFileSync(path.join(art, f), Buffer.concat([fs.readFileSync(icon), Buffer.from(`copy ${i}`)]));
+    await nav("Cards");
+    await heading("Cards");
+    await answerFolder(art);
+    await (await $("button=Import artwork…")).click();
+    let d = await $('[role="dialog"][aria-label="Import artwork"]');
+    await (await d.$("button=Choose folder…")).click();
+    await (await d.$('//span[text()="holiday.png"]')).waitForDisplayed();
+    await browser.waitUntil(async () => (await d.$$("li .credits-thumb img")).length >= 3, { timeoutMsg: "the pictures' previews" });
+    await snap("looks-artwork");
+    await (await d.$("button=Apply to 2 cards")).click();
+    await (await $("div*=Set pictures on 2 cards")).waitForDisplayed();
+    const cards = await invoke("query_cards", { query: { search: "Ember Scout" } });
+    const ember = cards.cards.find((c) => c.name === "Ember Scout");
+    const picture = (await invoke("list_assets")).find((a) => a.originalFilename === "ember_scout_v2.png");
+    assert.ok(Object.values(ember.values).includes(picture.id));
+
+    await nav("Current project");
+    await heading("Looks Game");
+    await (await $('button[aria-label="Touch up ember_scout_v2.png"]')).click();
+    d = await $('[role="dialog"][aria-label="Touch up ember_scout_v2.png"]');
+    const turn = await d.$("button=Turn right");
+    await turn.waitForEnabled();
+    await turn.click();
+    await (await d.$("select")).selectByVisibleText("Square");
+    await browser.waitUntil(async () => (await (await d.$("select")).getValue()) === "square", { timeoutMsg: "the square shape" });
+    await snap("looks-touch-up");
+    await (await d.$("button=Save")).click();
+    await (await $("li*=1 card uses it now")).waitForDisplayed({ timeout: 30000 });
+    const edited = (await invoke("list_assets")).find((a) => a.edited);
+    assert.equal(edited.edited.from, picture.id);
+    assert.equal(edited.edited.edits.turns, 1);
+
+    await nav("Cards");
+    await heading("Cards");
+    await answerFolder(out);
+    await (await $("button=Export…")).click();
+    await (await $('[role="dialog"][aria-label="Export cards"]')).waitForDisplayed();
+    // WebKit lays this window out again on the first focus change, which moves
+    // the button from under the pointer halfway through a click.
+    const gallery = await $("button=save a card gallery");
+    await browser.execute((el) => el.focus(), gallery);
+    await gallery.click();
+    d = await $('[role="dialog"][aria-label="Card gallery"]');
+    await d.waitForDisplayed();
+    await browser.waitUntil(async () => /^\d+ cards/.test(await (await d.$('[aria-label="Gallery summary"]')).getText()), { timeoutMsg: "the cards" });
+    await snap("looks-gallery");
+    await (await d.$("button=Save gallery…")).click();
+    await (await $("div*=Saved the card gallery")).waitForDisplayed({ timeout: 180000 });
+    const home = path.join(out, "Looks Game gallery");
+    const list = JSON.parse(/<script id="data" type="application\/json">(.*)<\/script>/.exec(fs.readFileSync(path.join(home, "index.html"), "utf8"))[1]);
+    assert.ok(list.length > 5);
+    for (const c of list) jpegSize(path.join(home, c.image));
+  });
 });
