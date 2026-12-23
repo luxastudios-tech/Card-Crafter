@@ -175,7 +175,15 @@ fn a_match_states_turn_abilities_are_for_every_member_of_a_shared_turn() {
     let states = json!([{"id": "supply", "name": "Supply", "start": 3, "min": 0, "max": 9, "abilities": [
         {"id": "fill", "trigger": {"event": "turnStarts", "whose": "any"}, "steps": [
             {"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
-             "params": {"resource": w.mana, "mode": "set", "amount": {"$state": "supply"}}}]}]}]);
+             "params": {"resource": w.mana, "mode": "set", "amount": {"$state": "supply"}}}]},
+        // Not about "you": once for each turn, however many share it.
+        {"id": "tick", "trigger": {"event": "turnStarts", "whose": "any"}, "steps": [
+            {"do": "setState", "state": "doom", "change": {"kind": "add", "amount": 1}}]},
+        {"id": "burn", "trigger": {"event": "turnStarts", "whose": "any"},
+         "targets": [{"key": "all", "kind": "player", "chooser": "all"}], "steps": [
+            {"do": "effect", "effect": "cardforge.damage", "target": "all",
+             "params": {"amount": 1, "resource": w.life}}]}]},
+        {"id": "doom", "name": "Doom", "start": 0, "min": 0, "max": 9}]);
     let teams = json!({"seats": [0, 1, 0, 1], "turns": "together"});
     set_teams(&w, 4, teams, json!({ "states": states })).unwrap();
     let mut g = table(&w, 4, &c, true);
@@ -183,10 +191,13 @@ fn a_match_states_turn_abilities_are_for_every_member_of_a_shared_turn() {
     let had = mana(&g)[1];
     assert_ne!(had, 3);
     assert_eq!(mana(&g), [3, had, 3, had]);
+    let start = res(&g, 0, &w.life);
     for p in [0, 2] {
         g.apply(p, Command::EndTurn).unwrap();
     }
     assert_eq!(mana(&g), [3; 4]);
+    assert_eq!(g.state().states["doom"], 2);
+    assert_eq!(res(&g, 0, &w.life), start - 1);
     check_replay(&g);
 
     // Turns of their own: only for the player whose turn it is.
@@ -422,4 +433,19 @@ fn a_shared_turn_goes_on_from_a_saved_board() {
     again.apply(2, Command::EndTurn).unwrap();
     // Player 1 was done before it was saved.
     assert_eq!((again.state().active_player, again.state().turn), (1, 2));
+}
+
+#[test]
+fn what_a_seat_brings_counts_for_its_team() {
+    let w = World::new();
+    let teams = json!({"seats": [1, 2, 1], "shared": [w.life]});
+    set_teams(&w, 3, teams, json!({})).unwrap();
+    let card = unit(&w, json!([]));
+    let mut setup = table(&w, 3, &card, true).record().setup.clone();
+    setup.seats = vec![Seat::default(); 3];
+    setup.seats[2].start.insert(w.life.clone(), 4);
+    let g = Game::new(w.def(), setup.clone()).unwrap();
+    let life = |g: &Game, p: usize| g.state().players[p].resources[&w.life];
+    assert_eq!((life(&g, 0), life(&g, 2)), (4, 4));
+    assert!(life(&g, 1) > 4);
 }

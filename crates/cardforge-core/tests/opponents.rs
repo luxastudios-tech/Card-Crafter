@@ -169,6 +169,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
         &Registry::default(),
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![fire_ids.clone(), fire_ids.clone()],
@@ -218,6 +219,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
         &Registry::default(),
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![fire_ids.clone(), fire_ids],
@@ -740,6 +742,7 @@ fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> 
         &Registry::default(),
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck.clone(), deck],
@@ -935,6 +938,7 @@ fn the_thinking_panel_shows_staged_goal_progress() {
         &Registry::default(),
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck.clone(), deck],

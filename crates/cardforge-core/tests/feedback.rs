@@ -74,6 +74,7 @@ fn play(game: &Project, moves: usize) -> Bench {
         BenchSetup {
             format: None,
             scenario: None,
+            keep_decks: false,
             secondary: vec![],
             decks,
             seed: Some(3),

@@ -21,6 +21,7 @@ const PATHS = {
   cpu: "M7 7h10v10H7Z M10 10h4v4h-4Z M9 3v4 M15 3v4 M9 17v4 M15 17v4 M3 9h4 M3 15h4 M17 9h4 M17 15h4",
   message: "M4 5h16v11H11l-5 4v-4H4Z M8 9h8 M8 12h5",
   play: "M7 4v16l13-8Z",
+  map: "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2Z M9 4v14 M15 6v14",
   monitor: "M3 5h18v11H3Z M8 20h8 M12 16v4",
   puzzle: "M5 8h3a2 2 0 1 1 4 0h3v3a2 2 0 1 1 0 4v3h-3a2 2 0 1 0-4 0H5v-3a2 2 0 1 0 0-4Z",
   send: "M21 3 10 14 M21 3l-7 18-4-7-7-4Z",

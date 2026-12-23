@@ -1,0 +1,162 @@
+/* Movement in the front end (rules.frontEnd): see frontend/motion.tsx.
+   Players who turn animations off, and systems that ask for less motion, see
+   everything standing still in its final place. */
+.fm-layer { position: absolute; inset: 0; pointer-events: none; }
+.fm-layer > * { pointer-events: auto; }
+.fm-layer > .fm-layer { pointer-events: none; }
+
+/* How blocks appear. */
+.fm-enter { animation: 500ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.fm-enter-fade { animation-name: fm-fade; }
+.fm-enter-fromLeft { animation-name: fm-from-left; }
+.fm-enter-fromRight { animation-name: fm-from-right; }
+.fm-enter-fromTop { animation-name: fm-from-top; }
+.fm-enter-fromBottom { animation-name: fm-from-bottom; }
+.fm-enter-zoom { animation-name: fm-zoom; }
+.fm-enter-pop { animation-name: fm-pop; }
+.fm-enter-flip { animation-name: fm-flip; }
+@keyframes fm-fade { from { opacity: 0; } }
+@keyframes fm-from-left { from { transform: translateX(-110%); } }
+@keyframes fm-from-right { from { transform: translateX(110%); } }
+@keyframes fm-from-top { from { transform: translateY(-110%); } }
+@keyframes fm-from-bottom { from { transform: translateY(110%); } }
+@keyframes fm-zoom { from { opacity: 0; transform: scale(0.4); } }
+@keyframes fm-pop { 0% { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.12); } 80% { transform: scale(0.96); } }
+@keyframes fm-flip { from { opacity: 0; transform: perspective(120cqh) rotateX(90deg); } }
+
+/* How blocks keep moving. --t: seconds for one round, --a: how far (1: the usual). */
+.fm-loop-sway { animation: fm-sway var(--t, 4s) ease-in-out infinite; }
+.fm-loop-float { animation: fm-float var(--t, 4s) ease-in-out infinite; }
+.fm-loop-drift { animation: fm-drift var(--t, 4s) ease-in-out infinite; }
+.fm-loop-pulse { animation: fm-pulse var(--t, 4s) ease-in-out infinite; }
+.fm-loop-spin { animation: fm-spin var(--t, 4s) linear infinite; }
+.fm-loop-flicker { animation: fm-flicker var(--t, 4s) linear infinite; }
+.fm-loop-shake { animation: fm-shake var(--t, 4s) linear infinite; }
+@keyframes fm-sway { 0%, 100% { transform: rotate(calc(-5deg * var(--a, 1))); } 50% { transform: rotate(calc(5deg * var(--a, 1))); } }
+@keyframes fm-float { 0%, 100% { transform: translateY(calc(1.2cqh * var(--a, 1))); } 50% { transform: translateY(calc(-1.2cqh * var(--a, 1))); } }
+@keyframes fm-drift { 0%, 100% { transform: translateX(calc(-1.5cqw * var(--a, 1))); } 50% { transform: translateX(calc(1.5cqw * var(--a, 1))); } }
+@keyframes fm-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(calc(1 + 0.05 * var(--a, 1))); } }
+@keyframes fm-spin { to { transform: rotate(360deg); } }
+@keyframes fm-flicker { 0%, 100% { opacity: 1; } 22% { opacity: calc(1 - 0.25 * min(var(--a, 1), 4)); } 30% { opacity: 1; } 55% { opacity: calc(1 - 0.12 * min(var(--a, 1), 4)); } 70% { opacity: calc(1 - 0.35 * min(var(--a, 1), 2.8)); } 78% { opacity: 1; } }
+@keyframes fm-shake { 0%, 84%, 100% { transform: none; } 86%, 92% { transform: translateX(calc(-0.6cqw * var(--a, 1))) rotate(calc(-1deg * var(--a, 1))); } 89%, 95% { transform: translateX(calc(0.6cqw * var(--a, 1))) rotate(calc(1deg * var(--a, 1))); } }
+
+/* Copies of one image, each at its own moment. */
+.fm-scatter { display: block; }
+.fm-copy { position: absolute; }
+.fm-copy-picture { width: 100%; height: 100%; }
+
+/* Moving backgrounds. */
+.fm-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fm-back { position: absolute; inset: 0; display: flex; }
+.fm-back > div { flex: 0 0 100%; height: 100%; background-position: center; }
+.fm-back-zoom { animation: fm-back-zoom var(--t) ease-in-out infinite; }
+.fm-back-pan { inset: 0 -8%; animation: fm-back-pan var(--t) ease-in-out infinite; }
+.fm-back-rise { inset: -8% 0; animation: fm-back-rise var(--t) ease-in-out infinite; }
+.fm-back-scrollLeft { animation: fm-back-scroll calc(var(--t) * 2) linear infinite; width: 200%; right: auto; }
+.fm-back-scrollRight { animation: fm-back-scroll calc(var(--t) * 2) linear infinite reverse; width: 200%; right: auto; }
+.fm-back-scrollLeft > div, .fm-back-scrollRight > div { flex-basis: 50%; }
+@keyframes fm-back-zoom { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+@keyframes fm-back-pan { 0%, 100% { transform: translateX(-6.8%); } 50% { transform: translateX(6.8%); } }
+@keyframes fm-back-rise { 0%, 100% { transform: translateY(-6.8%); } 50% { transform: translateY(6.8%); } }
+@keyframes fm-back-scroll { to { transform: translateX(-100%); } }
+
+/* Particles. --s: size, --sx: how far one wanders sideways. */
+.fm-particles { position: absolute; inset: 0; }
+.fm-particles > span { position: absolute; width: var(--s); height: var(--s); background: currentColor; border-radius: 50%; animation: fm-fall linear infinite; }
+.fm-particles.rise > span { animation-name: fm-rise; }
+.fm-particles > span.picture { background: none center / contain no-repeat; border-radius: 0; box-shadow: none; border: 0; }
+.fm-snow > span { opacity: 0.85; }
+.fm-rain > span { height: calc(var(--s) * 18); border-radius: 1px; opacity: 0.55; animation-name: fm-rain; }
+.fm-embers > span { box-shadow: 0 0 calc(var(--s) * 1.5) currentColor; }
+.fm-leaves > span, .fm-petals > span { border-radius: 0 70% 0 70%; animation-name: fm-leaf; }
+.fm-leaves > span:nth-child(3n) { filter: hue-rotate(-18deg); }
+.fm-leaves > span:nth-child(3n + 1) { filter: brightness(0.8); }
+.fm-petals > span { border-radius: 70% 10% 70% 40%; }
+.fm-bubbles > span { background: transparent; border: max(1px, 0.2cqh) solid currentColor; opacity: 0.6; }
+.fm-fireflies > span { box-shadow: 0 0 calc(var(--s) * 2.5) calc(var(--s) * 0.5) currentColor; animation-name: fm-firefly; animation-timing-function: ease-in-out; }
+.fm-stars > span { animation-name: fm-twinkle; animation-timing-function: ease-in-out; }
+@keyframes fm-fall { to { transform: translate(var(--sx), 114cqh); } }
+@keyframes fm-rise { 0% { transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--sx), -114cqh); } }
+@keyframes fm-rain { from { transform: translateY(-20cqh); } to { transform: translateY(125cqh); } }
+@keyframes fm-leaf { 25% { transform: translate(calc(var(--sx) * 0.8), 28cqh) rotate(150deg); } 50% { transform: translate(calc(var(--sx) * 0.1), 57cqh) rotate(260deg); } 75% { transform: translate(var(--sx), 85cqh) rotate(420deg); } 100% { transform: translate(calc(var(--sx) * 0.5), 114cqh) rotate(560deg); } }
+@keyframes fm-firefly { 0%, 100% { transform: none; opacity: 0; } 20% { opacity: 1; } 45% { transform: translate(calc(var(--sx) * 0.5), -6cqh); opacity: 0.3; } 65% { opacity: 1; } 80% { transform: translate(calc(var(--sx) * -0.3), 4cqh); opacity: 0.2; } }
+@keyframes fm-twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.2); } }
+
+/* Scenery drawn by Homebrew. Buttons behind it can still be clicked. */
+.front-stage .front-block.fm-scene { pointer-events: none; }
+.fm-scene-fog { filter: blur(1.6cqh); }
+.fm-scenery { width: 100%; height: 100%; overflow: hidden; display: block; }
+.fm-scenery .fm-loop-drift { animation-name: fm-svg-drift; }
+.fm-cross { animation: fm-cross var(--t) linear infinite; }
+.fm-wave { animation: fm-wave var(--t) linear infinite; }
+.fm-wave.back { animation-direction: reverse; }
+.fm-flame { animation: fm-flame var(--t) ease-in-out infinite; }
+@keyframes fm-svg-drift { 0%, 100% { transform: translateX(calc(-1.5px * var(--a, 1))); } 50% { transform: translateX(calc(1.5px * var(--a, 1))); } }
+@keyframes fm-cross { from { transform: translateX(-40px); } to { transform: translateX(104px); } }
+@keyframes fm-wave { to { transform: translateX(25px); } }
+@keyframes fm-flame { 0%, 100% { transform: scaleY(1) skewX(0); } 25% { transform: scaleY(0.82) skewX(4deg); } 50% { transform: scaleY(1.08) skewX(-3deg); } 75% { transform: scaleY(0.9) skewX(-5deg); } }
+
+/* Buttons. */
+.fm-hover-grow, .fm-hover-lift, .fm-hover-glow, .fm-hover-shine, .fm-press-shrink, .fm-press-sink { transition: background-color 0.12s, transform 0.15s, box-shadow 0.15s; }
+.fm-hover-grow:hover:not(:disabled) { transform: scale(1.06); }
+.fm-hover-lift:hover:not(:disabled) { transform: translateY(-0.6cqh); box-shadow: 0 1cqh 1.6cqh rgba(0, 0, 0, 0.45); }
+.fm-hover-glow:hover:not(:disabled) { box-shadow: 0 0 2cqh 0.4cqh var(--front-accent); }
+.fm-hover-wiggle:hover:not(:disabled) { animation: fm-wiggle 0.45s ease-in-out; }
+.fm-hover-pulse:hover:not(:disabled) { animation: fm-button-pulse 0.9s ease-in-out infinite; }
+.fm-hover-shine { position: relative; overflow: hidden; }
+.fm-hover-shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%); transform: translateX(-110%); pointer-events: none; }
+.fm-hover-shine:hover:not(:disabled)::after { transform: translateX(110%); transition: transform 0.6s; }
+.fm-press-shrink:active:not(:disabled) { transform: scale(0.93); }
+.fm-press-sink:active:not(:disabled) { transform: translateY(0.6cqh); box-shadow: none; }
+.fm-press-bounce.pressed { animation: fm-bounce 0.35s ease-out; }
+.fm-press-flash.pressed { animation: fm-flash 0.3s ease-out; }
+@keyframes fm-wiggle { 25% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 75% { transform: rotate(-1deg); } }
+@keyframes fm-button-pulse { 50% { transform: scale(1.04); } }
+@keyframes fm-bounce { 30% { transform: scale(0.9); } 65% { transform: scale(1.07); } }
+@keyframes fm-flash { from { filter: brightness(2); } }
+
+/* One screen giving way to the next: both are drawn on top of each other. */
+.fm-pages { display: grid; overflow: hidden; }
+.fm-page { grid-area: 1 / 1; min-width: 0; }
+.fm-page.leaving { pointer-events: none; }
+.fm-page.entering { z-index: 1; animation: var(--ms) ease-in-out backwards; }
+.fm-page.leaving { animation: var(--ms) ease-in-out forwards; }
+.fm-page.entering.fade { animation-name: fm-fade; }
+.fm-page.leaving.fade { animation-name: fm-fade-out; }
+.fm-page.entering.slide { animation-name: fm-page-right-in; }
+.fm-page.leaving.slide { animation-name: fm-page-left-out; }
+.fm-page.entering.slide.back { animation-name: fm-page-left-in; }
+.fm-page.leaving.slide.back { animation-name: fm-page-right-out; }
+.fm-page.entering.slideUp { animation-name: fm-page-up-in; }
+.fm-page.leaving.slideUp { animation-name: fm-page-up-out; }
+.fm-page.entering.slideUp.back { animation-name: fm-page-down-in; }
+.fm-page.leaving.slideUp.back { animation-name: fm-page-down-out; }
+.fm-page.entering.zoom { animation-name: fm-page-near-in; }
+.fm-page.leaving.zoom { animation-name: fm-page-near-out; }
+.fm-page.entering.zoom.back { animation-name: fm-page-far-in; }
+.fm-page.leaving.zoom.back { animation-name: fm-page-far-out; }
+.fm-page.entering.wipe { animation-name: fm-page-wipe; }
+.fm-page.entering.wipe.back { animation-name: fm-page-wipe-back; }
+@keyframes fm-fade-out { to { opacity: 0; } }
+@keyframes fm-page-right-in { from { transform: translateX(100%); } }
+@keyframes fm-page-left-out { to { transform: translateX(-100%); } }
+@keyframes fm-page-left-in { from { transform: translateX(-100%); } }
+@keyframes fm-page-right-out { to { transform: translateX(100%); } }
+@keyframes fm-page-up-in { from { transform: translateY(100%); } }
+@keyframes fm-page-up-out { to { transform: translateY(-100%); } }
+@keyframes fm-page-down-in { from { transform: translateY(-100%); } }
+@keyframes fm-page-down-out { to { transform: translateY(100%); } }
+@keyframes fm-page-near-in { from { opacity: 0; transform: scale(0.8); } }
+@keyframes fm-page-near-out { to { opacity: 0; transform: scale(1.25); } }
+@keyframes fm-page-far-in { from { opacity: 0; transform: scale(1.25); } }
+@keyframes fm-page-far-out { to { opacity: 0; transform: scale(0.8); } }
+@keyframes fm-page-wipe { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@keyframes fm-page-wipe-back { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* Standing still. */
+.front-still .fm-layer, .front-still .fm-copy, .front-still .fm-back, .front-still .fm-scenery *, .front-still .front-button, .front-still .fm-page { animation: none; transition: none; }
+.front-still .fm-particles { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .fm-layer, .fm-copy, .fm-back, .fm-scenery *, .front-button, .fm-page { animation: none !important; transition: none !important; }
+  .fm-particles { display: none; }
+}

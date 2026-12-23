@@ -5,6 +5,8 @@
 //! rules of a particular game: the structures only describe what a game
 //! creator configured. Unknown fields are rejected so typos are caught.
 
+use super::goals::ProgressionRules;
+use super::progression::{CraftRules, PullGuarantee};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -759,6 +761,14 @@ pub struct GameRules {
     /// zone they went to, as cards).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tokens_vanish: bool,
+    /// More currencies, looks to unlock, achievements and quests for players
+    /// of the published game.
+    #[serde(skip_serializing_if = "ProgressionRules::is_default")]
+    pub progression: ProgressionRules,
+    /// Maps of battles, conversations, rewards, shops and choices to travel
+    /// through in the published game.
+    #[serde(skip_serializing_if = "super::campaigns::CampaignRules::is_default")]
+    pub campaigns: super::campaigns::CampaignRules,
     /// Other ways to play the game (a quick mode, a leader mode), each with
     /// its own version of some of these rules. The rules themselves are the
     /// main format, called `main_format` ("Standard" when empty).
@@ -954,6 +964,20 @@ impl Format {
 }
 
 impl GameRules {
+    /// A currency the game uses: "" is the shop's, else one of
+    /// `progression.currencies`.
+    pub fn currency(&self, id: &str) -> Option<&Currency> {
+        if id.is_empty() {
+            (self.packs.enabled && self.packs.shop.enabled).then_some(&self.packs.shop.currency)
+        } else {
+            self.progression
+                .currencies
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| &c.currency)
+        }
+    }
+
     /// What players call the game's own rules beside its formats.
     pub fn main_format_name(&self) -> &str {
         match self.main_format.trim() {
@@ -1119,6 +1143,9 @@ pub struct PackRules {
     /// The shop: a currency for packs and premade decks.
     #[serde(skip_serializing_if = "ShopRules::is_default")]
     pub shop: ShopRules,
+    /// Crafting: spare copies become a material that makes other cards.
+    #[serde(skip_serializing_if = "CraftRules::is_default")]
+    pub crafting: CraftRules,
 }
 
 /// Most foil kinds a game can have.
@@ -1395,10 +1422,15 @@ impl Default for Currency {
 pub struct ShopDeck {
     pub deck_id: String,
     pub price: u32,
+    /// What `price` is paid in, as on a card pack.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub currency: String,
 }
 
 /// Most a price or a balance setting can be.
 pub const MAX_PRICE: u32 = 1_000_000;
+/// Most cards one pack can hold.
+pub const MAX_CARDS_PER_PACK_RULE: u32 = 30;
 /// Most decks the shop can sell.
 pub const MAX_SHOP_DECKS: usize = 100;
 
@@ -1411,6 +1443,20 @@ impl PackEarning {
 impl PackRules {
     pub fn is_default(&self) -> bool {
         *self == PackRules::default()
+    }
+
+    /// Forget a rarity that is being deleted: its weights, big reveals,
+    /// guarantees and crafting amounts.
+    pub fn forget_rarity(&mut self, id: &str) {
+        for p in &mut self.packs {
+            p.rarity_weights.remove(id);
+            p.look.special_rarities.retain(|r| r != id);
+            for g in &mut p.guarantees {
+                g.rarity_ids.retain(|r| r != id);
+            }
+            p.guarantees.retain(|g| !g.rarity_ids.is_empty());
+        }
+        self.crafting.rarities.remove(id);
     }
 
     /// Whether a card is available without pulling it.
@@ -1474,6 +1520,13 @@ pub struct CardPack {
     /// Price of one pack in the shop's currency; `None`: not sold there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<u32>,
+    /// What `price` is paid in: one of the game's other currencies. Empty:
+    /// the shop's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub price_currency: String,
+    /// Rarities the pack promises, in each pack or within a number of packs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guarantees: Vec<PullGuarantee>,
 }
 
 fn is_one_point(p: &Option<u32>) -> bool {
@@ -1503,6 +1556,8 @@ impl Default for CardPack {
             foil_kinds: vec![],
             point_cost: Some(1),
             price: None,
+            price_currency: String::new(),
+            guarantees: vec![],
         }
     }
 }
@@ -2223,6 +2278,8 @@ impl Default for GameRules {
             sound: SoundRules::default(),
             tags: vec![],
             tokens_vanish: false,
+            progression: ProgressionRules::default(),
+            campaigns: Default::default(),
             formats: vec![],
             main_format: String::new(),
             shared_abilities: vec![],

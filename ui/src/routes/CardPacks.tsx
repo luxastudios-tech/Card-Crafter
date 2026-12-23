@@ -15,6 +15,9 @@ import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSetti
 import { FoilSettings, PackFoils } from "../packs/FoilSettings";
 import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings, tidyEarning, tidyShop } from "../packs/ShopSettings";
 import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
+import { CraftSettings } from "../progression/CraftSettings";
+import { GuaranteeSettings } from "../progression/GuaranteeSettings";
+import { tidyCrafting } from "../progression/model";
 import { CardFace } from "../render/CardFace";
 import { versionCard } from "../render/versions";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
@@ -39,6 +42,8 @@ function tidy(p: PackRules): PackRules {
   if (p.foils?.length) out.foils = p.foils;
   const shop = tidyShop(p.shop);
   if (shop) out.shop = shop;
+  const crafting = tidyCrafting(p.crafting);
+  if (crafting) out.crafting = crafting;
   return out;
 }
 
@@ -241,7 +246,7 @@ export function CardPacks() {
       </section>
 
       <Section title="Shop">
-        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
+        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
       </Section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>
@@ -378,7 +383,11 @@ export function CardPacks() {
             </Section>
 
             <Section title="Cost">
-              <PackPrice pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+              <PackPrice others={snap.rules.progression?.currencies} pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+            </Section>
+
+            <Section title="Guaranteed pulls">
+              <GuaranteeSettings pack={pack} snap={snap} disabled={readOnly} onChange={setPack} inPack={new Set(poolOf(pack).map((id) => (byId.get(id) ? (cardRarity(byId.get(id)!, snap) ?? "") : "")))} />
             </Section>
 
             <Section title="Foils in this pack">
@@ -512,6 +521,10 @@ export function CardPacks() {
         </p>
       )}
 
+      <Section title="Crafting">
+        <CraftSettings value={draft.crafting} snap={snap} copies={draft.collection === "copies"} disabled={readOnly} onChange={(crafting) => setDraft({ ...draft, crafting })} />
+      </Section>
+
       <Section title="Foils">
         <FoilSettings
           value={draft.foils ?? []}
@@ -605,14 +618,15 @@ export function CardPacks() {
             pack={trying}
             count={tryCount}
             imageUrl={imageUrl(trying)}
-            open={async () =>
-              Array.from({ length: tryCount }, () => {
-                const ids = simulateOpen(trying, cards, snap);
+            open={async () => {
+              const since: Record<string, number> = {};
+              return Array.from({ length: tryCount }, () => {
+                const ids = simulateOpen(trying, cards, snap, since);
                 const shine = simulateFoils(trying, draft.foils ?? [], ids.length);
                 const which = simulateVersions(ids, byId);
                 return ids.map((cardId, i) => ({ cardId, isNew: locked.has(cardId), foil: shine[i], version: which[i] }));
-              })
-            }
+              });
+            }}
             rarityOf={(id, version) => rarityLook(trying, byId.has(id) ? versionCard(byId.get(id)!, version ?? undefined) : undefined, snap)}
             renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} /> : null)}
             onDone={() => setTrying(null)}

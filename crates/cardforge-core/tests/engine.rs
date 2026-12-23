@@ -1124,6 +1124,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
     };
     let setup = BenchSetup {
         scenario: None,
+        keep_decks: false,
         format: None,
         secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1169,6 +1170,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
             &reg,
             BenchSetup {
                 scenario: None,
+                keep_decks: false,
                 format: None,
                 secondary: vec![],
                 decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1203,6 +1205,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
     };
     let setup = BenchSetup {
         scenario: None,
+        keep_decks: false,
         format: None,
         secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1279,6 +1282,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         &reg,
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1375,6 +1379,7 @@ fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
         &reg,
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1770,6 +1775,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
         &reg,
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
@@ -1925,6 +1931,7 @@ fn the_table_match_is_saved_and_resumes() {
         &reg,
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],

@@ -6,6 +6,7 @@ import type { InstalledGame, OpenedGame, PackStatus } from "./player/api";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 
 const mockPlayer = vi.hoisted(() => ({
+  changes: vi.fn(),
   info: vi.fn(),
   games: vi.fn(),
   checkFile: vi.fn(),
@@ -82,6 +83,7 @@ beforeEach(() => {
   Object.values(mockPlayer).forEach((f) => f.mockReset());
   Object.values(mockApi).forEach((f) => f.mockReset());
   mockPlayer.info.mockResolvedValue({ version: "0.1.0", dataDir: "/d", logDir: "/l", bundledGame: null });
+  mockPlayer.changes.mockResolvedValue({ versions: [], unseen: false });
   mockPlayer.current.mockResolvedValue(opened);
   mockPlayer.decks.mockResolvedValue([]);
   mockPlayer.packStatus.mockResolvedValue(statusOf({}));

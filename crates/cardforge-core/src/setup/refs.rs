@@ -900,12 +900,19 @@ pub fn collect(s: &State) -> Vec<Ref> {
             .rarity_weights
             .keys()
             .chain(&pack.look.special_rarities)
+            .chain(pack.guarantees.iter().flat_map(|g| &g.rarity_ids))
         {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), false),
                 target: Target::Item(SetupKind::Rarity, r.clone()),
             });
         }
+    }
+    for r in s.rules.packs.crafting.rarities.keys() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "crafting", false),
+            target: Target::Item(SetupKind::Rarity, r.clone()),
+        });
     }
     for f in &s.rules.style.fonts {
         if let Some(a) = &f.asset_id {
@@ -938,6 +945,52 @@ pub fn collect(s: &State) -> Vec<Ref> {
             from: usage("rules", "rules", "Game rules", what, true),
             target: Target::Asset(a.to_string()),
         });
+    }
+    for (what, a) in s.rules.progression.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for g in s.rules.progression.goals() {
+        for (kind, id) in g.setup_ids() {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("goal \"{}\"", g.name),
+                    true,
+                ),
+                target: Target::Item(kind, id.to_string()),
+            });
+        }
+    }
+    for (what, a) in s.rules.campaigns.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for (what, kind, id) in s.rules.campaigns.setup_ids() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Item(kind, id.to_string()),
+        });
+    }
+    for t in &s.rules.progression.tournaments {
+        for (kind, id) in t.setup_ids() {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("tournament \"{}\"", t.name),
+                    true,
+                ),
+                target: Target::Item(kind, id.to_string()),
+            });
+        }
     }
     for (what, a) in s.rules.sound.assets() {
         out.push(Ref {
@@ -1215,6 +1268,7 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
         ("rules", Target::Item(SetupKind::Rarity, id)) => {
             if let Some(mut rules) = load_rules_row(conn)? {
                 rules.deck.max_copies_by_rarity.remove(id);
+                rules.packs.forget_rarity(id);
                 for d in rules.formats.iter_mut().filter_map(|f| f.deck.as_mut()) {
                     d.max_copies_by_rarity.remove(id);
                 }

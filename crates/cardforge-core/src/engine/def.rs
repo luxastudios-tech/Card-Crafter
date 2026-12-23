@@ -51,6 +51,20 @@ pub struct GameDef {
     pub own_seats: Option<(u32, Option<TeamRules>)>,
 }
 
+/// Where a seat's boons lie: seen by everyone, and in no game's own rules.
+fn boon_zone() -> &'static Zone {
+    static ZONE: std::sync::OnceLock<Zone> = std::sync::OnceLock::new();
+    ZONE.get_or_init(|| Zone {
+        id: super::BOONS.to_string(),
+        name: "Upgrades".to_string(),
+        role: crate::setup::model::ZoneRole::Other,
+        visibility: crate::setup::model::Visibility::Public,
+        ordered: false,
+        shared: false,
+        max_cards: None,
+    })
+}
+
 impl GameDef {
     /// Build from a loaded project state. Fails with a readable message when
     /// the rules cannot run a match (for example, no deck or hand zone).
@@ -220,6 +234,9 @@ impl GameDef {
     }
 
     pub fn zone(&self, id: &str) -> Option<&Zone> {
+        if id == super::BOONS {
+            return Some(boon_zone());
+        }
         self.rules.zones.iter().find(|z| z.id == id)
     }
 

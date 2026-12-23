@@ -768,6 +768,58 @@ pub fn start_table_match(
     Ok(view)
 }
 
+/// Set the table for a campaign being tried out.
+pub(crate) fn start_campaign_table(state: &AppState, setup: BenchSetup) -> Cmd<BenchView> {
+    let reg = registry(state)?;
+    let table = state.with_project(|p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(0), None)?;
+    *table_guard(state) = Some(table);
+    Ok(view)
+}
+
+/// Count the table's match for the campaign being tried out, if it was its
+/// battle and is over.
+#[tauri::command]
+pub fn test_campaign_fought(
+    state: State<'_, AppState>,
+    id: String,
+    journey: cardforge_core::campaign::Journey,
+) -> Cmd<cardforge_core::campaign::Tested> {
+    let table = table_guard(&state);
+    let t = table
+        .as_ref()
+        .ok_or_else(|| CoreError::NotFound("no match is being played".into()))?;
+    state.with_project(|p| cardforge_core::campaign::test_fought(p, &id, journey, t.game()))
+}
+
+/// As `test_campaign_fought`, for a run being tried out.
+#[tauri::command]
+pub fn test_run_fought(
+    state: State<'_, AppState>,
+    id: String,
+    run: cardforge_core::run::Current,
+) -> Cmd<cardforge_core::run::TestedRun> {
+    let table = table_guard(&state);
+    let t = table
+        .as_ref()
+        .ok_or_else(|| CoreError::NotFound("no match is being played".into()))?;
+    state.with_project(|p| cardforge_core::run::test_fought(p, &id, run, t.game()))
+}
+
+/// Count the fight a test of a run is at as won, without playing it.
+#[tauri::command]
+pub fn test_run_win(
+    state: State<'_, AppState>,
+    id: String,
+    run: cardforge_core::run::Current,
+) -> Cmd<cardforge_core::run::TestedRun> {
+    state.with_project(|p| cardforge_core::run::test_win(p, &id, run))
+}
+
 /// Save the table match after a change; a failed save is logged, not fatal.
 pub(crate) fn save_table(t: &Bench, p: &Project) {
     if let Err(e) = t.save_record(p) {

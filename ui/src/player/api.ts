@@ -1,7 +1,12 @@
 // Homebrew Player's own commands. The game table and card screens use the
 // shared `api` client, whose command names the Player also implements.
+import type { RunStep, RunsView } from "../runs/types";
+import type { CampaignView, ShopView, Step, Stepped } from "../campaigns/types";
+import type { TournamentsState } from "../progression/tournamentTypes";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
+import type { ChangesView, CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
 import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile, Viewer } from "../api/types";
 import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
@@ -60,6 +65,8 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
+  /** Its box, sleeves, card back and playmat. */
+  style?: DeckStyle;
   /** Cards whose foils and versions the player chose; the others were chosen automatically (own decks only). */
   chosenPrints?: string[];
 }
@@ -168,6 +175,29 @@ export const playerApi = {
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1, pay: PackPayment = "points") => call<PackOpening>("open_pack", { packId, count, pay }),
   buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
+  craft: (action: CraftAction) => call<CraftOutcome>("craft", { action }),
+  stats: () => call<PlayerStats>("player_stats"),
+  progress: () => call<ProgressView>("player_progress"),
+  takeNews: () => call<News[]>("take_progress_news"),
+  buyLook: (lookId: string) => call<ProgressView>("buy_look", { lookId }),
+  setDeckStyle: (id: string, style: DeckStyle) => call<PlayerDeck>("set_deck_style", { id, style }),
+  changes: () => call<ChangesView>("game_changes"),
+  changesSeen: () => call<void>("game_changes_seen"),
+  tournaments: () => call<TournamentsState>("tournaments"),
+  tournamentStart: (id: string) => call<TournamentsState>("tournament_start", { id }),
+  tournamentPick: (cardId: string) => call<TournamentsState>("tournament_pick", { cardId }),
+  tournamentSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<TournamentsState>("tournament_save_deck", { cards, leaderId, auto }),
+  tournamentLeave: () => call<TournamentsState>("tournament_leave"),
+  startTournamentMatch: (deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_tournament_match", { deckId, secondaryId, playerName }),
+  runs: () => call<RunsView>("runs"),
+  runStep: (id: string, step: RunStep) => call<RunsView>("run_step", { id, step }),
+  startRunMatch: (playerName: string) => call<BenchView>("start_run_match", { playerName }),
+  campaigns: () => call<CampaignView[]>("campaigns"),
+  campaignStep: (id: string, step: Step) => call<Stepped>("campaign_step", { id, step }),
+  startCampaignMatch: (id: string, stop: string, deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_campaign_match", { id, stop, deckId, secondaryId, playerName }),
+  /** `item`: buy it; null: only look. */
+  singleShop: (shop: string, item: string | null) => call<ShopView>("single_shop", { shop, item }),
+  clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),
   saveProfile: (profile: PlayerProfile) => call<PlayerProfile>("save_profile", { profile }),

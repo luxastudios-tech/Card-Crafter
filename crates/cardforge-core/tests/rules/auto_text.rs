@@ -142,3 +142,52 @@ fn copies_exports_and_imports_keep_the_setting() {
         assert_eq!(c.values["$back"], saved["$back"], "{}", c.name);
     }
 }
+
+#[test]
+fn a_text_is_undone_together_with_the_change_that_made_it_so() {
+    let w = World::new();
+    let id = two_sided(&w);
+    let front = |t: &str| {
+        let save = || auto_text::save(&w.p, &[text(&id, false, t)]);
+        w.p.db().follow(save).unwrap()
+    };
+    // With nothing to undo it is only stored.
+    front("Old.");
+    let c = get(&w, &id);
+    let edit = |health: i64, name: &str| {
+        let mut values = c.values.clone();
+        values.insert("health".into(), json!(health));
+        let input = CardInput {
+            id: Some(id.clone()),
+            card_type_id: c.card_type_id.clone(),
+            name: name.into(),
+            values,
+            parked: None,
+            template_id: None,
+            layout: None,
+        };
+        let save = || cards::save(&w.p, input);
+        w.p.db().record("Save card", "cards", save).unwrap();
+    };
+    edit(5, "Moth");
+    edit(5, "Mothra");
+    front("New.");
+    assert_eq!(w.p.db().undo_state().unwrap().undo_steps, 2);
+
+    w.p.db().undo(false).unwrap();
+    let c = get(&w, &id);
+    assert_eq!(
+        (c.name.as_str(), &c.values["rules"]),
+        ("Moth", &json!("Old."))
+    );
+    w.p.db().undo(true).unwrap();
+    let c = get(&w, &id);
+    assert_eq!(
+        (c.name.as_str(), &c.values["rules"]),
+        ("Mothra", &json!("New."))
+    );
+    // The earlier step was not lost.
+    w.p.db().undo(false).unwrap();
+    w.p.db().undo(false).unwrap();
+    assert_eq!(get(&w, &id).values["health"], json!(1));
+}

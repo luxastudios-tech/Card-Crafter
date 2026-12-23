@@ -6,7 +6,9 @@
 pub mod addons;
 pub mod assets;
 pub mod backup;
+pub mod campaign;
 pub mod config;
+pub mod crafting;
 pub mod db;
 pub mod decks;
 pub mod effects;
@@ -21,10 +23,16 @@ pub mod images;
 pub mod limited;
 pub mod packs;
 pub mod player;
+pub mod progress;
 pub mod project;
 pub mod publish;
 pub mod replays;
+pub mod run;
 pub mod scripting;
 pub mod setup;
+pub mod stats;
+pub mod tournament;
+mod versus;
+pub mod whats_new;
 
 pub use error::{CoreError, CoreResult};

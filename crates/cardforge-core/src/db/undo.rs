@@ -488,7 +488,43 @@ fn walk(tx: &Transaction<'_>, id: i64, redo: bool) -> CoreResult<Vec<Touched>> {
         .collect())
 }
 
+/// Ends the open step even if its work panics.
+struct Open<'a>(&'a Database);
+impl<'a> Open<'a> {
+    fn new(db: &'a Database, id: i64) -> Open<'a> {
+        *db.step.lock().unwrap_or_else(|p| p.into_inner()) = Some(id);
+        Open(db)
+    }
+}
+impl Drop for Open<'_> {
+    fn drop(&mut self) {
+        *self.0.step.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+}
+
 impl Database {
+    /// Run what Homebrew does by itself after an action, such as writing a
+    /// rules text again: it is undone and redone together with the newest
+    /// step. After an undo there is no step it belongs to.
+    pub fn follow<T>(&self, f: impl FnOnce() -> CoreResult<T>) -> CoreResult<T> {
+        if self.mode == OpenMode::ReadOnly {
+            return f();
+        }
+        let newest: Option<(i64, bool)> = self
+            .conn()
+            .query_row(
+                "SELECT id, undone FROM undo_steps ORDER BY id DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let _open = match newest {
+            Some((id, false)) => Some(Open::new(self, id)),
+            _ => None,
+        };
+        f()
+    }
+
     /// Run an action whose changes can be undone together. `label` says what
     /// it does ("Save card"), `of` is the table whose rows complete the name.
     pub fn record<T>(
@@ -505,16 +541,8 @@ impl Database {
             conn.execute("INSERT INTO undo_steps(label) VALUES (?1)", [label])?;
             conn.last_insert_rowid()
         };
-        /// Ends the step even if `f` panics.
-        struct Open<'a>(&'a Database);
-        impl Drop for Open<'_> {
-            fn drop(&mut self) {
-                *self.0.step.lock().unwrap_or_else(|p| p.into_inner()) = None;
-            }
-        }
-        *self.step.lock().unwrap_or_else(|p| p.into_inner()) = Some(id);
         let result = {
-            let _open = Open(self);
+            let _open = Open::new(self, id);
             f()
         };
         // Also after an error: an earlier part of the action may be saved.

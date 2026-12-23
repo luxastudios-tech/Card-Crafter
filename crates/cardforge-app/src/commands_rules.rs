@@ -41,10 +41,11 @@ pub fn auto_text_cards(state: State<'_, AppState>) -> Cmd<Vec<Card>> {
     state.with_project(|p| auto_text::cards(p))
 }
 
-/// Store the texts that came out different.
+/// Store the texts that came out different. They are undone together with the
+/// change that made them so.
 #[tauri::command]
 pub fn save_auto_texts(state: State<'_, AppState>, texts: Vec<NewText>) -> Cmd<usize> {
-    state.with_project(|p| auto_text::save(p, &texts))
+    state.with_project(|p| p.db().follow(|| auto_text::save(p, &texts)))
 }
 
 /// What is probably wrong with the game's abilities; with a draft, with the

@@ -70,6 +70,7 @@ fn bench(scenario: Option<&str>, decks: Vec<Vec<String>>) -> BenchSetup {
     BenchSetup {
         format: None,
         scenario: scenario.map(Into::into),
+        keep_decks: false,
         secondary: vec![],
         decks,
         seed: Some(7),

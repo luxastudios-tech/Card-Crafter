@@ -104,6 +104,9 @@ pub struct GameManifest {
     /// Path of the cover image in the package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// The creator's notes about each version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new: Option<crate::whats_new::WhatsNew>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
@@ -153,6 +156,10 @@ pub struct PublishedDeck {
     /// (which names decks by that id) can find it once installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// Only for campaign battles: players do not find it among the premade
+    /// decks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaign: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

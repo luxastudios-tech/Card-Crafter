@@ -1,0 +1,60 @@
+/* Runs: the road of fights, what to take, and the studio's editor. Sizes on
+   the stage follow the screen (cqh), like the campaigns' parts. */
+.run-stage { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 2cqh; padding: 2.4cqh 3cqh; box-sizing: border-box; font-size: 2.8cqh; overflow: auto; }
+.run-stage > * { flex: none; }
+.run-road { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2cqh 0; }
+.run-road li { position: relative; display: flex; align-items: center; }
+.run-road li:not(:last-child)::after { content: ""; width: 2.4cqh; height: 0.5cqh; background: rgb(255 255 255 / 0.35); }
+.run-road li.won:not(:last-child)::after { background: #4fbf74; }
+.run-road li > span { display: grid; place-items: center; width: 5cqh; height: 5cqh; border-radius: 50%; border: 0.3cqh solid rgb(255 255 255 / 0.6); background: rgb(10 14 26 / 0.78); color: #fff; font-weight: 700; font-size: 2.2cqh; }
+.run-road li.won > span { background: #2f8f4e; border-color: #fff; }
+.run-road li.now > span { border-color: var(--front-accent); box-shadow: 0 0 1.6cqh var(--front-accent); }
+.run-road li.boss > span { width: 6.4cqh; height: 6.4cqh; font-size: 3.4cqh; background: #7a1f2b; }
+.run-road li.boss.won > span { background: #2f8f4e; }
+.run-road li > i { position: absolute; left: 3.6cqh; bottom: -1.6cqh; font-size: 2.2cqh; font-style: normal; color: #ff8b9a; text-shadow: 0 0 0.6cqh #000; }
+
+.run-panel { display: flex; flex-direction: column; align-items: center; gap: 1.6cqh; max-width: 94%; padding: 2.6cqh 4cqh; border-radius: 2cqh; text-align: center; color: var(--front-text); background: var(--front-panel); border: 1px solid var(--front-panel-border); box-sizing: border-box; }
+.run-panel h2 { margin: 0; font-size: 5cqh; }
+.run-panel p { margin: 0; line-height: 1.4; }
+.run-next h2 { font-size: 7cqh; }
+.run-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6cqh; }
+.run-buttons .front-button { width: auto; height: auto; padding: 1.3cqh 3.6cqh; }
+.run-offer, .run-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.8cqh; }
+.run-pick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqh; padding: 1.2cqh; border: 0.35cqh solid transparent; border-radius: 1.6cqh; background: rgb(255 255 255 / 0.07); color: inherit; font: inherit; cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
+.run-pick:not(:disabled):hover, .run-pick:focus-visible { transform: translateY(-0.6cqh); border-color: var(--front-accent); outline: none; }
+.run-pick small { opacity: 0.8; max-width: 34cqh; }
+.run-card { display: block; height: 38cqh; aspect-ratio: 5 / 7; }
+.run-card > *, .run-fan > * { width: 100%; height: 100%; }
+.run-upgrade { display: flex; flex-direction: column; align-items: center; gap: 1cqh; width: 26cqh; }
+.run-upgrade-art { height: 15cqh; max-width: 100%; object-fit: contain; }
+.run-upgrade-art.card { height: 22cqh; aspect-ratio: 5 / 7; }
+.run-upgrade-art.card > * { width: 100%; height: 100%; }
+.run-upgrade-art.gem { display: grid; place-items: center; width: 13cqh; height: 13cqh; border-radius: 50%; font-size: 7cqh; color: #fff; background: radial-gradient(circle at 34% 28%, #fff8, transparent 45%), #6a4bc4; }
+.run-fan { position: relative; display: block; width: 26cqh; height: 20cqh; }
+.run-fan > * { position: absolute; left: 50%; top: 8%; width: 12cqh; height: 16.8cqh; margin-left: -6cqh; transform-origin: 50% 120%; }
+.run-fan > :nth-child(1) { transform: rotate(-16deg); }
+.run-fan > :nth-child(3) { transform: rotate(16deg); }
+.run-got { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2cqh; }
+.run-mine { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1cqh; }
+.run-mine li { display: flex; align-items: center; gap: 0.8cqh; padding: 0.6cqh 1.6cqh; border-radius: 99px; background: rgb(10 14 26 / 0.78); color: #fff; font-size: 2.2cqh; }
+.run-mine img { height: 3cqh; }
+.run-kept { font-weight: 700; }
+.run-deck { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; text-align: left; }
+.run-deck li, .run-deck li > button { display: flex; justify-content: space-between; gap: 8px; }
+.run-panel .run-deck { width: 100%; grid-template-columns: repeat(auto-fill, minmax(34cqh, 1fr)); gap: 0.8cqh 1.6cqh; max-height: 50cqh; overflow: auto; }
+.run-deck li > button { width: 100%; padding: 0.9cqh 1.4cqh; border: 0; border-radius: 1cqh; background: rgb(255 255 255 / 0.09); color: inherit; font: inherit; cursor: pointer; }
+.run-deck li > button:not(:disabled):hover { background: #a33636; }
+
+/* The studio. */
+.run-row { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.run-fights { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.run-fights li { display: grid; gap: 2px; align-content: start; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85em; }
+.run-fights li.boss { border-color: #a33636; }
+.run-fights li.empty { border-style: dashed; color: #c0392b; }
+.run-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 16px; max-height: 360px; overflow: auto; }
+.run-cards li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 46px auto; gap: 8px; align-items: center; }
+.run-cards label { display: flex; align-items: center; gap: 4px; font-size: 0.85em; }
+.run-cards input { width: 58px; }
+.run-bonus { border-collapse: collapse; width: max-content; }
+.run-bonus th, .run-bonus td { padding: 2px 12px 2px 0; text-align: left; }
+.run-bonus input { width: 90px; }
