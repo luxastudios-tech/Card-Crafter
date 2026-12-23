@@ -26,7 +26,7 @@ like every other id in the rules.
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
 | `startScreen` | The screen the game opens on (default: the first) |
 | `menu` | The menu bar: items, position (top, bottom, left), color, and whether it also shows on the built-in screens |
-| `collection` | How cards the player does not have look (faded, card back, hidden), copy counts, completion, card size |
+| `collection` | How cards the player does not have look (faded, card back, hidden), copy counts, completion, card size, and `binder` (below) |
 | `profile` | Profiles on or off, avatars offered, whether an owned card can be an avatar, titles, favorite card |
 | `settings` | Which settings players get: animations, enlarging cards, table look |
 | `tableLooks` | Extra designs of the game table players can pick (each a full `rules.table`) |
@@ -102,6 +102,15 @@ Play, Decks, Open packs, Collection, Profile, Settings and Credits are drawn by
 Homebrew in the game's theme, with a Back button and, if chosen, the menu
 bar.
 
+- **Binders** (`collection.binder`): the collection starts as a shelf with a
+  binder for each set, and one for cards without a set. Pages turn with the
+  arrows, the arrow keys or a swipe, and a missing card leaves an empty,
+  numbered pocket. `columns` and `rows` are the pockets on a page, `order`
+  sorts them, `versions` gives every card version a pocket of its own,
+  `names` says which card is missing, and `coverColor` (missing: the set's
+  color), `coverAssetId` and `pageColor` are the look. Missing: only the list
+  of cards. `ui/src/packs/binder.ts` works out the pockets. The Packs screen
+  shows the same binders.
 - **Collection**: every card; in games with card packs, cards not pulled yet
   are locked and shown as the creator chose. Search, card type, element and
   rarity filters, "only cards I have", copy counts and completion. Clicking a

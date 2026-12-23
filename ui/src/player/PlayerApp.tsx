@@ -6,6 +6,7 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
+import { PlayerCollection } from "./PlayerCollection";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerStatsScreen } from "./PlayerStats";
@@ -334,7 +335,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   /** The game, when it has currencies, looks, achievements or quests. */
@@ -342,6 +343,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
+  // Binders get a section of their own where no Packs section shows them.
+  const [binders, setBinders] = useState(false);
   // A game that credits its artists gets a Credits section.
   const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
@@ -356,6 +359,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       try {
         const s = await api.getSetup();
         setPacks(!!s.rules.packs?.enabled);
+        setBinders(!s.rules.packs?.enabled && !!s.rules.frontEnd?.collection?.binder);
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
@@ -409,6 +413,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         <button type="button" aria-pressed={tab === "decks"} onClick={() => setTab("decks")}>
           Decks
         </button>
+        {binders && (
+          <button type="button" aria-pressed={tab === "collection"} onClick={() => setTab("collection")}>
+            Collection
+          </button>
+        )}
         {packs && (
           <button type="button" aria-pressed={tab === "packs"} onClick={() => setTab("packs")}>
             Open packs
@@ -467,7 +476,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       ) : (
         <>
           {header}
-          {tab === "packs" ? (
+          {tab === "collection" ? (
+            <PlayerCollection />
+          ) : tab === "packs" ? (
             <PlayerPacks />
           ) : tab === "stats" ? (
             <PlayerStatsScreen />

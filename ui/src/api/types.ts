@@ -1094,6 +1094,23 @@ export interface CollectionOptions {
   showCompletion?: boolean;
   /** Pixels, 80 to 400. */
   cardSize?: number;
+  /** Binders to flip through, one for each set. Missing: only the grid. */
+  binder?: Partial<BinderOptions>;
+}
+
+export interface BinderOptions {
+  /** Pockets on a page, 1 to 5 each way. */
+  columns: number;
+  rows: number;
+  order?: "name" | "rarity" | "cardType" | "element";
+  /** Every version of a card has a pocket of its own. */
+  versions: boolean;
+  /** Empty pockets name the missing card. */
+  names: boolean;
+  /** Missing: each set's own color. */
+  coverColor?: string;
+  coverAssetId?: string;
+  pageColor?: string;
 }
 
 export interface ProfileOptions {

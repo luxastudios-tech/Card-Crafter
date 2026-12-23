@@ -1,0 +1,38 @@
+/* Collection binders: covers on a shelf, and a book whose pages turn. */
+.binder-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 22px; }
+.binder-cover { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; aspect-ratio: 3 / 4; padding: 16px 16px 16px 34px; border: 0; border-radius: 5px 12px 12px 5px; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); font: inherit; cursor: pointer; background: linear-gradient(90deg, rgb(0 0 0 / 0.45) 0 14px, rgb(255 255 255 / 0.14) 14px 16px, transparent 16px), var(--cover-art, linear-gradient(135deg, rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.22))) center / cover, var(--cover); box-shadow: 0 8px 20px rgb(0 0 0 / 0.35), inset -4px 0 0 rgb(0 0 0 / 0.18); transition: transform 0.18s; }
+.binder-cover:hover, .binder-cover:focus-visible { transform: translateY(-5px) rotate(-0.6deg); }
+.binder-cover img { width: 46%; max-height: 40%; object-fit: contain; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.5)); }
+.binder-cover strong { font-size: 1.15em; }
+.binder-cover.done::after { content: "★"; position: absolute; top: 10px; right: 12px; font-size: 26px; color: #ffd43b; }
+.binder-code { font-size: 38px; font-weight: 800; }
+.binder-count { width: 80%; font-size: 0.85em; }
+.binder-bar { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: rgb(0 0 0 / 0.4); overflow: hidden; }
+.binder-bar > span { display: block; height: 100%; background: #ffd43b; }
+
+.binder-head { align-items: center; }
+.binder-head input[type="range"] { width: 140px; }
+.binder-book { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: min(1150px, 118vh); margin: 0 auto; padding: 14px; box-sizing: border-box; border-radius: 14px; background: linear-gradient(90deg, transparent 48.5%, rgb(0 0 0 / 0.5) 50%, transparent 51.5%), var(--cover-art, none) center / cover, var(--cover); box-shadow: 0 14px 34px rgb(0 0 0 / 0.4); perspective: 2200px; touch-action: pan-y; }
+.binder-page { position: relative; box-sizing: border-box; min-width: 0; aspect-ratio: 5 / 6.7; padding: 3.2% 3.2% 7%; background: var(--page, #efe8d8); color: #3a3226; container-type: size; }
+.binder-page.left { border-radius: 8px 0 0 8px; box-shadow: inset -22px 0 26px -20px rgb(0 0 0 / 0.55); }
+.binder-page.right { border-radius: 0 8px 8px 0; box-shadow: inset 22px 0 26px -20px rgb(0 0 0 / 0.55); }
+.binder-page > small { position: absolute; bottom: 1.6%; font-size: 2.6cqh; opacity: 0.65; }
+.binder-page.left > small { left: 4%; }
+.binder-page.right > small { right: 4%; }
+.binder-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.8cqh; width: 100%; height: 100%; }
+.pocket { min-height: 0; min-width: 0; display: flex; }
+.pocket > button { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6cqh; padding: 0.7cqh; border: 0; border-radius: 1cqh; background: rgb(255 255 255 / 0.28); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16), inset 0 1.4cqh 1cqh -1cqh rgb(255 255 255 / 0.8); color: inherit; font: inherit; cursor: zoom-in; overflow: hidden; }
+.pocket > button svg { max-width: 100%; max-height: 100%; min-height: 0; }
+.pocket > button .badge { position: absolute; right: 1cqh; bottom: 1cqh; font-size: max(10px, 2.2cqh); }
+.pocket.empty > button { background: rgb(0 0 0 / 0.07); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14), inset 0 0.6cqh 1.6cqh rgb(0 0 0 / 0.16); font-size: clamp(9px, 2.1cqh, 15px); }
+.pocket.empty > button:disabled { cursor: default; opacity: 1; color: inherit; }
+.pocket.empty b { font-size: 1.7em; opacity: 0.45; }
+.pocket.empty span { opacity: 0.75; overflow-wrap: anywhere; text-align: center; }
+.binder-rings { position: absolute; left: 50%; top: 8%; bottom: 8%; width: 26px; margin-left: -13px; pointer-events: none; background: repeating-linear-gradient(180deg, transparent 0 9%, #c9ced6 9% 10.5%, #7d8590 10.5% 11.5%, transparent 11.5% 33.3%); border-radius: 8px; }
+.binder-leaf { position: absolute; top: 14px; bottom: 14px; left: 50%; width: calc(50% - 14px); transform-origin: 0 50%; transform-style: preserve-3d; z-index: 1; animation: binder-turn 0.65s ease-in-out both; }
+.binder-leaf.back { animation-direction: reverse; }
+.binder-leaf > div { position: absolute; inset: 0; backface-visibility: hidden; }
+.binder-leaf > div > .binder-page { width: 100%; height: 100%; aspect-ratio: auto; }
+.binder-rear { transform: rotateY(180deg); }
+@keyframes binder-turn { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
+.front-collection.compact .binder-shelf { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }

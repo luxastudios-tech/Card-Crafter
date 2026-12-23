@@ -10,6 +10,7 @@ import { notFoundYet } from "../campaigns/model";
 import { ConfirmDialog, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { livePrints, printLook, printName, splitPrint, versionCard, versionsOf } from "../render/versions";
+import { BinderView } from "./BinderView";
 import { PackArt } from "./PackArt";
 import { PackOpener } from "./PackOpener";
 import { MAX_OPEN_AT_ONCE, packRules, rarityLook } from "./model";
@@ -44,6 +45,8 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const [round, setRound] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils" | "versions" | "craft">("all");
+  const binder = snap.rules.frontEnd?.collection?.binder;
+  const [asBinder, setAsBinder] = useState(!!binder);
   const [previewPrint, setPreviewPrint] = useState<string | null>(null);
   const [breaking, setBreaking] = useState(false);
   const [craftNote, setCraftNote] = useState<{ bad: boolean; text: string } | null>(null);
@@ -297,8 +300,13 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
         title={collectionTitle}
         actions={
           <div className="segmented" role="group" aria-label="Show cards">
+            {binder && (
+              <button type="button" aria-pressed={asBinder} onClick={() => setAsBinder(true)}>
+                Binders
+              </button>
+            )}
             {(["all", "unlocked", "locked", ...(foilKinds.length ? (["foils"] as const) : []), ...(anyVersions ? (["versions"] as const) : []), ...(crafting ? (["craft"] as const) : [])] as const).map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              <button key={f} type="button" aria-pressed={!(binder && asBinder) && filter === f} onClick={() => (setFilter(f), setAsBinder(false))}>
                 {f === "all" ? "All" : f === "unlocked" ? "Unlocked" : f === "locked" ? "Locked" : f === "foils" ? "Foils" : f === "versions" ? "Versions" : "Can make"}
               </button>
             ))}
@@ -335,37 +343,52 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
             )}
           </div>
         )}
-        {filter === "craft" && shown.length === 0 && <p className="muted">There is no card you can make with what you have.</p>}
-        <ul className="plain-list collection-grid" aria-label="Collection">
-          {shown.map((c) => {
-            const o = own.get(c.id);
-            const open = unlocked(c.id);
-            return (
-              <li key={c.id} className="collection-cell">
-                <button
-                  type="button"
-                  className="link"
-                  style={{ width: "100%" }}
-                  aria-label={`${c.name}${open ? "" : " (locked)"}`}
-                  onClick={() => {
-                    setPreview(c.id);
-                    setPreviewPrint(null);
-                  }}
-                >
-                  <CardFace card={c} snap={snap} width="100%" className={open ? "" : "locked"} />
-                </button>
-                {!open && <span className="badge">Locked</span>}
-                {open && copies && o && o.allowed !== null && <span className="badge good">× {o.allowed}</span>}
-                {printsOf(c.id).map(([k, n]) => (
-                  <span key={k} className="badge foil-badge">
-                    {printName(c, k, foilKinds)}
-                    {n > 1 ? ` × ${n}` : ""}
-                  </span>
-                ))}
-              </li>
-            );
-          })}
-        </ul>
+        {binder && asBinder ? (
+          <BinderView
+            snap={snap}
+            cards={cards}
+            ownership={status.cards}
+            options={binder}
+            onOpen={(c, print) => {
+              setPreview(c.id);
+              setPreviewPrint(print || null);
+            }}
+          />
+        ) : (
+          <>
+            {filter === "craft" && shown.length === 0 && <p className="muted">There is no card you can make with what you have.</p>}
+            <ul className="plain-list collection-grid" aria-label="Collection">
+              {shown.map((c) => {
+                const o = own.get(c.id);
+                const open = unlocked(c.id);
+                return (
+                  <li key={c.id} className="collection-cell">
+                    <button
+                      type="button"
+                      className="link"
+                      style={{ width: "100%" }}
+                      aria-label={`${c.name}${open ? "" : " (locked)"}`}
+                      onClick={() => {
+                        setPreview(c.id);
+                        setPreviewPrint(null);
+                      }}
+                    >
+                      <CardFace card={c} snap={snap} width="100%" className={open ? "" : "locked"} />
+                    </button>
+                    {!open && <span className="badge">Locked</span>}
+                    {open && copies && o && o.allowed !== null && <span className="badge good">× {o.allowed}</span>}
+                    {printsOf(c.id).map(([k, n]) => (
+                      <span key={k} className="badge foil-badge">
+                        {printName(c, k, foilKinds)}
+                        {n > 1 ? ` × ${n}` : ""}
+                      </span>
+                    ))}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </Section>
 
       {preview && byId.get(preview) && (

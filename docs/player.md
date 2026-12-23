@@ -45,6 +45,10 @@ cardforge-core         player::Library, publish, engine
 - **Campaigns**: maps of battles, conversations, shops and choices, in games
   that have them (see [campaigns.md](campaigns.md)).
 
+- **Collection**: binders to flip through, one for each set, in games that
+  have them (see [front-end.md](front-end.md)); games with card packs show
+  them under Open packs.
+
 - **Runs**: fights in a row with a deck that grows on the way, in games that
   have them (see [runs.md](runs.md)).
 

@@ -332,4 +332,24 @@ describe("Homebrew Player", () => {
     await (await $("p=0 of 3 fights won.")).waitForDisplayed();
     await snap("player-run-over");
   });
+
+  it("flips through the binders of the collection", async () => {
+    await press(await $("button=Collection"));
+    await browser.waitUntil(async () => (await $(".binder-shelf, .binder")).isExisting(), { timeoutMsg: "the binders show" });
+    await snap("player-binders");
+    const cover = await $(".binder-cover");
+    if (await cover.isExisting()) await press(cover);
+    await (await $(".binder-book")).waitForDisplayed();
+    await snap("player-binder-open");
+    const first = await (await $(".pocket button")).getAttribute("aria-label");
+    await press(await $('button[aria-label="Pages after"]'));
+    await browser.pause(320);
+    if (process.env.E2E_SCREENSHOTS) await browser.saveScreenshot(path.join(process.env.E2E_SCREENSHOTS, "player-binder-turning.png"));
+    await browser.waitUntil(async () => !(await (await $(".binder-leaf")).isExisting()), { timeoutMsg: "the page is turned" });
+    assert.notEqual(await (await $(".pocket button")).getAttribute("aria-label"), first);
+    await press(await $(".pocket:not(.empty) button"));
+    await (await $(".front-zoom")).waitForDisplayed();
+    await snap("player-binder-card");
+    await press(await $("button=Close"));
+  });
 });

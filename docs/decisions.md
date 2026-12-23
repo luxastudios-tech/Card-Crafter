@@ -254,3 +254,4 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | A card gallery is a static folder: one page with everything inside, plus pictures | Opens without a server or internet and can be hosted anywhere |
 | 2026-12-23 | The rulebook is written from the rules each time it is shown; only the creator's changes are saved, with a mark of the text they started from | It cannot fall behind the game, and the creator's words are never overwritten |
 | 2026-12-23 | The rulebook's preview, print and saved file are one self-contained HTML page; PDF comes from the system's print dialog | What is seen is what is printed, with real text and no new dependency |
+| 2026-12-23 | Binders are a way to look at the collection, worked out in the interface from the sets and what the player owns; nothing is stored | They can never disagree with the collection, and a game that turns them on needs no change to its cards |

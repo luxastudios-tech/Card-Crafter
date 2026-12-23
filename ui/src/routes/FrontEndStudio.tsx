@@ -10,6 +10,7 @@ import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Block, Card, FrontAction, FrontEnd, PlayerProfile, Screen, SetupSnapshot, TableBox } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { BinderSettings } from "../packs/BinderSettings";
 import { ColorInput } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 import { ButtonStyleEditor, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
@@ -536,6 +537,7 @@ export function FrontEndStudio() {
             Show how much of the collection is complete
           </label>
           <NumberField label="Card height (pixels)" value={c.cardSize ?? 180} min={80} max={400} step={10} onChange={(v) => setC({ cardSize: Math.min(400, Math.max(80, v)) })} />
+          <BinderSettings value={c.binder} images={images} onChange={(binder) => setC({ binder })} />
         </section>
         <section className="panel stack" aria-label="Profile options">
           <h3>Profile</h3>

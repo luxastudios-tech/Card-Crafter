@@ -66,6 +66,10 @@ impl FrontEnd {
         let mut out: Vec<(String, &str)> = vec![];
         let t = &self.theme;
         for (what, a) in [
+            (
+                "binder cover",
+                self.collection.binder.as_ref().map_or(&None, |b| &b.cover_asset_id),
+            ),
             ("front end background", &t.background_asset_id),
             ("front end logo", &t.logo_asset_id),
             ("front end font", &t.font_asset_id),
@@ -607,6 +611,63 @@ pub struct CollectionOptions {
     pub show_completion: bool,
     /// Card height in the collection, in pixels (80 to 400).
     pub card_size: f64,
+    /// Binders to flip through, one for each set. Missing: only the grid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binder: Option<Binder>,
+}
+
+/// How the binders look and what lies on their pages.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Binder {
+    /// Pockets on a page (1 to 5 each way).
+    pub columns: u32,
+    pub rows: u32,
+    #[serde(skip_serializing_if = "BinderOrder::is_name")]
+    pub order: BinderOrder,
+    /// Every version of a card (full art, promo) has a pocket of its own.
+    pub versions: bool,
+    /// Empty pockets name the card that is missing.
+    pub names: bool,
+    /// Missing: each set's own color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_color: Option<String>,
+}
+
+impl Default for Binder {
+    fn default() -> Self {
+        Self {
+            columns: 3,
+            rows: 3,
+            order: BinderOrder::Name,
+            versions: true,
+            names: true,
+            cover_color: None,
+            cover_asset_id: None,
+            page_color: None,
+        }
+    }
+}
+
+/// How cards are sorted in a binder; the same place goes by name.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BinderOrder {
+    #[default]
+    Name,
+    Rarity,
+    CardType,
+    Element,
+}
+
+impl BinderOrder {
+    fn is_name(&self) -> bool {
+        *self == BinderOrder::Name
+    }
 }
 
 impl Default for CollectionOptions {
@@ -616,6 +677,7 @@ impl Default for CollectionOptions {
             show_counts: true,
             show_completion: true,
             card_size: 180.0,
+            binder: None,
         }
     }
 }
@@ -1024,6 +1086,13 @@ pub fn validate(
         400.0,
         "collection card height",
     )?;
+    if let Some(b) = &f.collection.binder {
+        if !(1..=5).contains(&b.columns) || !(1..=5).contains(&b.rows) {
+            return Err("a binder page has 1 to 5 pockets each way".into());
+        }
+        opt_color(&b.cover_color, "binder cover color")?;
+        opt_color(&b.page_color, "binder page color")?;
+    }
     let p = &f.profile;
     if p.avatar_asset_ids.len() > MAX_AVATARS {
         return Err(format!("a game can offer at most {MAX_AVATARS} avatars"));

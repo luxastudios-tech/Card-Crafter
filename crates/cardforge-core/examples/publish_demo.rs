@@ -121,6 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ]
         }))?;
         rules.campaigns = campaign(&project)?;
+        rules.front_end.collection.binder = Some(Default::default());
         cardforge_core::setup::save_rules(&project, &rules)?;
     }
     if rewards {
