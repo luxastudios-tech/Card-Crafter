@@ -433,6 +433,32 @@ Several protections add up: two "1 less damage" abilities make each hit 2 lower.
 - **Excess damage goes through** (`cardforge.trample`, a Trample keyword's ongoing behavior): every hit the card deals is treated as if it had "Damage past lethal hits its controller", on the effect's resource (or, when the hit names none, such as combat damage to a card's Health, on the resource the effect names). Lua: `cardforge.trample(cards, options)`.
 - **The damage dealt** (`{"$damage": true}`): in an ability set off by "deals damage" or "is dealt damage", the amount of that damage (after weakness, resistance and prevention). A Lifelink keyword heals its controller by it.
 
+## The combat system
+
+`rules.combat.system` (`setup/combat.rs`) turns on combat run by the engine (`engine/fight.rs`). Without it nothing changes. With it, `GameDef::combat_allows` refuses attack abilities.
+
+| Setting | Meaning |
+| --- | --- |
+| `phase` | The phase to attack in (missing: any) |
+| `cardTypes` | Card types that fight (missing: every card with the attack number) |
+| `attack`, `defense`, `health`, `resource` | The number dealt, the number dealt when blocking or hitting back (missing: `attack`), the number damage lowers, what a player loses |
+| `taps`, `atOnce`, `fightBack`, `once`, `excess`, `maxBlockers` | See the user guide |
+| `reach` | `anywhere`, `lane`, or `within` a number of `spaces` |
+
+The attack in progress is `MatchState.fight`. Its steps are `attackers`, `attacked` (responses), `blockers` (each attacked player in turn), `defended` (responses), `split`, `first` and `damage`. The commands are `attack` (without a target: stay home), `block`, `splitDamage` and `fightOn`. While the engine waits for one of them, other commands are refused. The view's `combat` lists what the viewer can do and `fight` shows the attack. A card that leaves play or changes controller drops out; an attacker whose blockers are all gone stays blocked and deals no damage unless it has excess damage.
+
+Damage goes through `cardforge.damage`, so damage triggers, protection, prevention, elements, trample and lifelink apply. The `attacks`, `blocks` and `blocked` triggers happen as with attack abilities, and `cardforge.restrict` limits who can attack, block and be blocked. `cardforge.combat-trait` gives `firstStrike`, `doubleStrike`, `attacksAtOnce` or `staysUntapped`.
+
+## The board
+
+`rules.board` (`setup/board.rs`, `engine/board.rs`) gives one Play zone spaces. A card's `place` is `{ column, row, side }`, counted from 0. In lanes, `row` counts a player's own spaces from the front and `side` is that player. A grid has no `side`; row 0 is at the top, Player 2's edge.
+
+- After every action the engine drops places of cards that left the zone and gives cards without one the first free space, so a board can never hold two cards on one space.
+- Distance counts steps between touching spaces (with `diagonals`, corners too). Across a lane, the two front spaces are one step apart.
+- `playCard` takes a `space`; the `play` list of the view's `actions` has the `spaces` a card can go to. Each new space is a `cardPlaced` event; moving after that sets off the `movedOnBoard` trigger.
+- Filters have `near` (`how`: `sameLane`, `sameRow`, `opposite`, `nextTo`, `within`; `of`: a card, `this` by default; `spaces`) and `lane` (from 1). `opposite` is the first card across the lane, or the space straight ahead on a grid.
+- The step `moveOnBoard` has `target`, `spaces`, `chooser`, `swap` and `optional`. An activated ability that could move nothing is not offered.
+
 ## Common keywords
 
 Game Setup > Keywords > **Start from a common keyword** adds a ready-made keyword whose behavior is built from the built-in effects, so it works in matches right away and stays editable like any other keyword:
@@ -447,8 +473,9 @@ Game Setup > Keywords > **Start from a common keyword** adds a ready-made keywor
 | Defender | Ongoing `restrict`: can't attack |
 | Flying | Ongoing `restrict`: can't be blocked except by cards with Flying (the keyword names itself once saved) |
 | Unblockable | Ongoing `restrict`: can't be blocked |
+| First strike, Double strike, Haste, Vigilance | Ongoing `combat-trait`, for games with the combat system |
 
-A name that is already taken gets a number ("Trample 2"). First strike is not offered: combat is built from each game's attack abilities, so which side deals damage first is decided by the order of those abilities' steps.
+A name that is already taken gets a number ("Trample 2"). With attack abilities, which side deals damage first is decided by the order of those abilities' steps.
 
 ## Resolution
 

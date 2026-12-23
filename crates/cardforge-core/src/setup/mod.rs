@@ -15,8 +15,10 @@
 
 pub mod ability;
 pub mod back;
+pub mod board;
 pub mod card_io;
 pub mod cards;
+pub mod combat;
 pub mod demo;
 pub mod frontend;
 pub mod generator;

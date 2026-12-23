@@ -506,6 +506,8 @@ export type Trigger =
   | { event: "blocks"; source?: SourceFilter }
   /** A card's attack is blocked; "trigger" is the blocking card. */
   | { event: "blocked"; source?: SourceFilter }
+  /** A card moves to another space of the board. */
+  | { event: "movedOnBoard"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
   /** A match-wide state changes (to a value, or a number going up to `reaches`). */
   | { event: "stateChanged"; state: string; value?: string; reaches?: number }
@@ -534,6 +536,17 @@ export interface CardFilter {
   exclude?: string[];
   /** Only cards matching what the ability's card remembers. */
   memory?: MemoryTest;
+  /** Only cards standing here compared with another card (games with a board). */
+  near?: NearTest;
+  /** Only cards in this lane or column, counted from 1. */
+  lane?: number;
+}
+
+/** Where a card stands compared with another; `of` defaults to "this", `spaces` (for "within") to 1. */
+export interface NearTest {
+  how: "sameLane" | "sameRow" | "opposite" | "nextTo" | "within";
+  of?: string;
+  spaces?: number;
 }
 
 export interface TargetSpec {
@@ -571,6 +584,8 @@ export type Step =
   | { do: "later"; when: LaterMoment; steps: Step[] }
   | { do: "remember"; key: string; what: RememberWhat }
   | { do: "setState"; state: string; change: StateChange }
+  /** Cards move to a free space of the board; without `spaces` to any. */
+  | { do: "moveOnBoard"; target?: string; spaces?: unknown; chooser?: "controller" | "opponent" | "random"; swap?: boolean; optional?: boolean }
   /** The steps inside can name the winner (`key`) and the other bidders (`key_others`); {"$result": key} is the winning bid. */
   | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
   /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
@@ -735,6 +750,8 @@ export type Condition =
   | { type: "matchesMemory"; subject?: string; key: string; sameName?: boolean }
   /** A match-wide state has this value, or its number compares with `amount`. */
   | { type: "matchState"; state: string; value?: string; comparison?: Comparison; amount?: number }
+  /** How many cards match a filter; it can say where they stand on the board. */
+  | { type: "matching"; filter: CardFilter; comparison?: Comparison; count: number }
   | { type: "placeOn"; filter: CardFilter }
   /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
   | { type: "materials"; filter: CardFilter; count: number; to?: string }
@@ -856,6 +873,8 @@ export interface GameRules {
   packs?: PackRules;
   /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
   combat?: CombatRules;
+  /** Lanes or a grid that cards in play stand on. */
+  board?: BoardRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
   resourceModes?: Record<string, ResourceMode>;
   /** The screens players see around the match in Homebrew Player. Missing: the plain built-in screens. */
@@ -1054,6 +1073,39 @@ export interface CombatRules {
   blocking: boolean;
   /** "Can't be targeted" also stops a card from being attacked or blocking (default off: attacking and blocking are not targeting). */
   untargetableStopsAttacks?: boolean;
+  /** Players pick attackers and blockers and the engine deals the damage. Attack abilities can't be used then. */
+  system?: CombatSystem;
+}
+
+/** The board: lanes both sides share, or one grid. */
+export interface BoardRules {
+  layout: "lanes" | "grid";
+  /** The Play zone whose cards stand on the spaces. */
+  zone: string;
+  columns: number;
+  /** Spaces each player has in a lane, or the rows of a grid. */
+  rows: number;
+  names?: string[];
+  cardTypes?: string[];
+  placement?: { kind: "anywhere" } | { kind: "ownRows"; rows: number } | { kind: "nextToOwn" };
+  diagonals?: boolean;
+}
+
+export interface CombatSystem {
+  phase?: string;
+  cardTypes?: string[];
+  attack: string;
+  defense?: string;
+  health: string;
+  resource: string;
+  taps: boolean;
+  atOnce?: boolean;
+  fightBack: boolean;
+  /** 0 or missing: any number. */
+  maxBlockers?: number;
+  excess?: boolean;
+  once?: boolean;
+  reach?: { kind: "anywhere" } | { kind: "lane" } | { kind: "within"; spaces: number };
 }
 
 /** on: the resource's own settings; off: not in matches (hidden, costs in it are free); demo: the demo content's settings for it. */
@@ -1767,6 +1819,8 @@ export interface MatchActions {
     payWith?: number[];
     /** It gives up materials; the player may pick them. */
     materials?: boolean;
+    /** The spaces it can go to when played to the board's zone. */
+    spaces?: BoardSpace[];
   }[];
   activate: { instance: number; ability: string; x?: XRange }[];
   pass: boolean;
@@ -1780,6 +1834,29 @@ export interface MatchActions {
   reveal?: number[];
   /** Cards for sale they can buy now. */
   buy?: number[];
+}
+/** The combat system: what the viewer (for a developer, the player who has to act) can do in it. */
+export interface CombatMoves {
+  player: number;
+  attack: { instance: number; targets: FightTarget[] }[];
+  block: { instance: number; attackers: number[] }[];
+  /** The attack waits for this player to go on. */
+  fightOn: boolean;
+}
+/** A space of the board; `side` is the player whose part of a lane it is. */
+export interface BoardSpace {
+  column: number;
+  row: number;
+  side?: number | null;
+}
+export type FightTarget = { type: "card"; instance: number } | { type: "player"; player: number };
+export type FightStep = "attackers" | "attacked" | "blockers" | "defended" | "split" | "first" | "damage";
+export interface FightView {
+  /** The attacking player. */
+  player: number;
+  step: FightStep;
+  waitsFor?: number;
+  attacks: { attacker: number; target: FightTarget; blockers: number[]; blocked: boolean; power: number; split: number[] }[];
 }
 export interface MatchKeywordView {
   id: string;
@@ -1835,6 +1912,8 @@ export interface MatchCardView {
   common?: boolean;
   /** What the card remembers, in words. */
   memory?: { key: string; text: string }[];
+  /** The space of the board it stands on. */
+  place?: BoardSpace;
 }
 export interface MatchZoneView {
   zone: string;
@@ -1855,6 +1934,8 @@ export interface MatchChoiceView {
   min: number;
   max: number;
   options: OptionView[];
+  /** Picking a space of the board: the space of each option. */
+  spaces?: (BoardSpace | null)[];
 }
 export interface MatchStackView {
   id: number;
@@ -1917,6 +1998,12 @@ export interface MatchView {
   mulligan?: number;
   /** Steps waiting for a later moment. */
   later?: { id: number; controller: number; source: number | null; cardId: string | null; ability: string; when: string }[];
+  /** The lanes or grid cards stand on (each card's `place`). */
+  board?: { layout: "lanes" | "grid"; zone: string; columns: number; rows: number; names: string[] };
+  /** Only in games with the combat system. */
+  combat?: CombatMoves;
+  /** The attack going on. */
+  fight?: FightView;
   /** Match-wide states as they are now. `number`: the position of the value, or the number. */
   states?: { id: string; name: string; value?: string; number: number; text: string; description: string; color?: string }[];
 }
@@ -2031,7 +2118,11 @@ export type MatchCommand =
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
   | { type: "buy"; instance: number }
-  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
+  | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null; space?: BoardSpace }
+  | { type: "attack"; instance: number; target: FightTarget | null }
+  | { type: "block"; instance: number; attacker: number | null }
+  | { type: "splitDamage"; attacker: number; amounts: number[] }
+  | { type: "fightOn" }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }
   | { type: "timeOut" }

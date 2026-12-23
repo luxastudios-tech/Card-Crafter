@@ -1,5 +1,7 @@
 //! The rules and ability features built on top of the basic mechanics.
 
+mod board;
+mod combat;
 mod contests;
 mod library;
 mod linked;

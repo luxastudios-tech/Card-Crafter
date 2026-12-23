@@ -75,6 +75,13 @@ pub struct CardInstance {
     /// cleared when it comes into play again.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub memory: BTreeMap<String, Remembered>,
+    /// The space of the board it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Space>,
+    /// The turn it came into play under its controller (kept only for the
+    /// combat system).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrived: Option<Arrival>,
 }
 
 impl CardInstance {
@@ -102,6 +109,8 @@ impl CardInstance {
             from_secondary: false,
             common: false,
             memory: BTreeMap::new(),
+            place: None,
+            arrived: None,
         }
     }
 }
@@ -294,6 +303,10 @@ pub enum ModKind {
     Trample {
         resource: String,
     },
+    /// Fights differently (`cardforge.combat-trait`).
+    Combat {
+        what: crate::setup::combat::CombatTrait,
+    },
 }
 
 /// What a restriction stops the card from doing.
@@ -478,6 +491,10 @@ pub struct PendingChoice {
     /// The other players do not learn the answer yet (a secret bid).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secret: bool,
+    /// Picking a space of the board: the space each of `labels` stands for
+    /// (none for "leave it here").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<Option<Space>>,
 }
 
 /// A zone in play: one per player, or one shared by all.
@@ -638,6 +655,9 @@ pub struct MatchState {
     /// Match-wide states by id: the position of the value, or the number.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub states: BTreeMap<String, i64>,
+    /// The attack going on (combat system).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fight: Option<Fight>,
 }
 
 impl MatchState {
@@ -682,6 +702,7 @@ impl MatchState {
             handicaps,
             scheduled,
             states,
+            fight,
         } = self;
         let unscanned = (*scanned).min(log.len());
         MatchState {
@@ -719,6 +740,7 @@ impl MatchState {
             handicaps: handicaps.clone(),
             scheduled: scheduled.clone(),
             states: states.clone(),
+            fight: fight.clone(),
         }
     }
 }
@@ -792,6 +814,9 @@ pub enum Command {
         /// materials); empty: the first matching cards.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         materials: Vec<InstanceId>,
+        /// The space of the board it goes to (default: the first free one).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<Space>,
     },
     /// Use an activated ability.
     #[serde(rename_all = "camelCase")]
@@ -821,6 +846,28 @@ pub enum Command {
     Buy {
         instance: InstanceId,
     },
+    /// Combat system: attack with a card, or change what it attacks. Without
+    /// a target it takes no part after all.
+    #[serde(rename_all = "camelCase")]
+    Attack {
+        instance: InstanceId,
+        target: Option<TargetValue>,
+    },
+    /// Combat system: block an attacker with a card, or take the card back.
+    #[serde(rename_all = "camelCase")]
+    Block {
+        instance: InstanceId,
+        attacker: Option<InstanceId>,
+    },
+    /// Combat system: how an attacker with several blockers splits its
+    /// damage among them, in the order they are listed.
+    #[serde(rename_all = "camelCase")]
+    SplitDamage {
+        attacker: InstanceId,
+        amounts: Vec<i64>,
+    },
+    /// Combat system: done picking attackers, blockers or splits.
+    FightOn,
     /// Answer the pending choice with indexes into its options.
     #[serde(rename_all = "camelCase")]
     Choose {
@@ -905,6 +952,7 @@ impl Command {
             face_down: false,
             x: None,
             materials: vec![],
+            space: None,
         }
     }
 
@@ -1105,6 +1153,14 @@ pub enum Event {
         instance: Option<InstanceId>,
         card_id: Option<String>,
     },
+    /// A card took or changed its space on the board.
+    #[serde(rename_all = "camelCase")]
+    CardPlaced {
+        instance: Option<InstanceId>,
+        card_id: Option<String>,
+        from: Option<Space>,
+        to: Space,
+    },
     #[serde(rename_all = "camelCase")]
     TokenCreated {
         instance: Option<InstanceId>,
@@ -1181,4 +1237,74 @@ pub enum EngineError {
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+/// A space of the board. In lanes, `row` counts a player's own spaces from
+/// the front, and `side` is that player; a grid has no sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Space {
+    pub column: u32,
+    pub row: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<usize>,
+}
+
+/// When a card came into play, and under whom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Arrival {
+    pub turn: u32,
+    pub player: usize,
+}
+
+/// An attack in the combat system, from picking attackers to the damage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fight {
+    /// The attacking player.
+    pub player: usize,
+    pub step: FightStep,
+    pub attacks: Vec<Strike>,
+    /// Attacked players who still pick blockers, the current one first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub defenders: Vec<usize>,
+    /// Something with First strike has dealt its damage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub struck: Vec<InstanceId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FightStep {
+    /// The attacking player picks attackers.
+    Attackers,
+    /// The attackers are set; players may respond.
+    Attacked,
+    /// Attacked players pick blockers.
+    Blockers,
+    /// The blockers are set; players may respond.
+    Defended,
+    /// The attacking player splits damage among several blockers.
+    Split,
+    /// First strike damage comes next.
+    First,
+    /// Damage has been dealt first; the rest comes next.
+    Damage,
+}
+
+/// One attacking card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Strike {
+    pub attacker: InstanceId,
+    pub target: TargetValue,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<InstanceId>,
+    /// It was blocked, even if no blocker is left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
+    /// The player's own split among the blockers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub split: Vec<i64>,
 }

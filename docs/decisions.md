@@ -217,3 +217,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | Secret answers are marked in the match state until they are shown, and the computer opponent plans with random guesses in their place | The rules engine keeps the secret, so no screen or opponent can leak it |
 | 2026-12-22 | The Lua editor is a plain text area with a colored copy behind it, not an editor library | Works offline with nothing new to install, and keeps normal typing, undo and screen reader behavior |
 | 2026-12-22 | The Lua editor only saves over effects made in it or taken over on purpose, never over files that changed since they were opened, and keeps the last 20 versions | User-made and installed effects must never be lost |
+| 2026-12-23 | Lanes, grids and the combat system are optional settings in the rules (`rules.board`, `rules.combat.system`), off by default | No migration, and games made before them play and save exactly as they did |
+| 2026-12-23 | A card's space is a property of the card, not a zone of its own | Every rule about zones, triggers and moving cards keeps working, and a board can be added to a game that already exists |
+| 2026-12-23 | The combat system deals its damage through the built-in damage effect | Triggers, protection, elements and keywords work the same in both kinds of combat |

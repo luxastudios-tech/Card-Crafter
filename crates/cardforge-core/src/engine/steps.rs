@@ -182,6 +182,7 @@ impl Runner<'_> {
                     Some(0) => {}
                     None if self.resolving && ex.ongoing.is_none() => {
                         self.pause = Some(Paused {
+                            spaces: vec![],
                             secret: false,
                             key: k,
                             player: ex.controller,
@@ -373,6 +374,7 @@ impl Runner<'_> {
                     ex.controller
                 };
                 self.pause = Some(Paused {
+                    spaces: vec![],
                     key,
                     player,
                     prompt: self.each_prompt(prompt.to_string(), ex),

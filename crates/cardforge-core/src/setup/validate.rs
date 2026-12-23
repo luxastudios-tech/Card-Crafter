@@ -1100,6 +1100,8 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     shared_abilities(&r.shared_abilities)?;
     super::states::validate(&r.states).map_err(bad)?;
     super::markets::validate(&r.markets, &r.zones).map_err(bad)?;
+    super::board::validate(r.board.as_ref(), &r.zones).map_err(bad)?;
+    super::combat::validate(r.combat.system.as_ref(), r.board.as_ref()).map_err(bad)?;
     if r.resource_modes.len() > 200 {
         return Err(bad("the rules can set at most 200 resources' modes"));
     }

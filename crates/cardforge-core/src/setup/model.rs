@@ -618,6 +618,14 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<i64>,
     },
+    /// How many cards match a filter compares with `count`. The filter can
+    /// say where they stand on the board.
+    Matching {
+        filter: Box<CardFilter>,
+        #[serde(default)]
+        comparison: Comparison,
+        count: u32,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -750,6 +758,9 @@ pub struct GameRules {
     /// Rows of cards for sale that refill from a common deck.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub markets: Vec<super::markets::MarketDef>,
+    /// Lanes or a grid that cards in play stand on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<super::board::BoardRules>,
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -784,6 +795,10 @@ pub struct CombatRules {
     /// to block. Off (default): attacking and blocking are not targeting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untargetable_stops_attacks: bool,
+    /// Players pick attackers and blockers, and the engine deals the damage.
+    /// Attack abilities can't be used then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system: Option<super::combat::CombatSystem>,
 }
 
 impl Default for CombatRules {
@@ -793,6 +808,7 @@ impl Default for CombatRules {
             attack_players: true,
             blocking: true,
             untargetable_stops_attacks: false,
+            system: None,
         }
     }
 }
@@ -1968,6 +1984,7 @@ impl Default for GameRules {
             tokens_vanish: false,
             shared_abilities: vec![],
             states: vec![],
+            board: None,
             markets: vec![],
         }
     }

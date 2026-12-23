@@ -1065,5 +1065,6 @@ fn to_act(game: &Game) -> usize {
         .as_ref()
         .map(|c| c.player)
         .or(s.priority.as_ref().map(|p| p.player))
+        .or(super::fight::waits_for(s))
         .unwrap_or(s.active_player)
 }

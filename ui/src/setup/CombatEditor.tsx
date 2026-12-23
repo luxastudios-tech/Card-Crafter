@@ -1,6 +1,7 @@
 // Rules settings for resources in matches (on, off or the demo's settings)
 // and for combat (which attacks are allowed, and blocking).
 import type { Ability, CombatRules, GameRules, ResourceData, ResourceMode, SetupSnapshot } from "../api/types";
+import { CombatSystemEditor, newCombatSystem } from "./CombatSystemEditor";
 import { Check } from "./controls";
 
 export const DEFAULT_COMBAT: CombatRules = { attackCards: true, attackPlayers: true, blocking: true };
@@ -59,21 +60,33 @@ function setupAbilities(snap: SetupSnapshot): Ability[] {
   return [...snap.cardTypes.flatMap((t) => t.data.abilities ?? []), ...snap.keywords.flatMap((k) => k.data.behavior ?? [])];
 }
 
-export function CombatEditor({ rules, snap, disabled, onChange }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (combat: CombatRules | undefined) => void }) {
+export function CombatEditor({ rules, snap, disabled, onChange, onAddCheck }: { rules: GameRules; snap: SetupSnapshot; disabled?: boolean; onChange: (combat: CombatRules | undefined) => void; /** Destroy cards whose number runs out. */ onAddCheck: (field: string) => void }) {
   const c = rules.combat ?? DEFAULT_COMBAT;
   const set = (patch: Partial<CombatRules>) => {
     const next = { ...c, ...patch };
     if (!next.untargetableStopsAttacks) delete next.untargetableStopsAttacks;
-    onChange(next.attackCards && next.attackPlayers && next.blocking && !next.untargetableStopsAttacks ? undefined : next);
+    if (!next.system) delete next.system;
+    onChange(!next.system && next.attackCards && next.attackPlayers && next.blocking && !next.untargetableStopsAttacks ? undefined : next);
   };
   const abilities = setupAbilities(snap);
   const attacks = abilities.filter((a) => a.combat).length;
   const blocks = abilities.filter((a) => (a.targets ?? []).some((t) => t.block)).length;
   return (
     <div className="stack">
+      <label>
+        How cards fight
+        <select aria-label="How cards fight" value={c.system ? "system" : "abilities"} disabled={disabled} onChange={(e) => set({ system: e.target.value === "system" ? newCombatSystem(rules, snap) : undefined })}>
+          <option value="abilities">With attack abilities</option>
+          <option value="system">With the combat system: pick attackers, then blockers</option>
+        </select>
+      </label>
+      {c.system ? (
+        <CombatSystemEditor value={c.system} rules={rules} snap={snap} blocking={c.blocking} disabled={disabled} onChange={(system) => set({ system })} onAddCheck={onAddCheck} />
+      ) : (
       <p className="muted small">
         Attacks are abilities (for example a card type's innate "Attack" abilities). Mark an ability as an attack with its Combat setting, and a target as a blocker, in the ability editor; these rules then decide which may be used.
       </p>
+      )}
       <div className="row wrap">
         <label>
           Creatures can attack
@@ -101,11 +114,11 @@ export function CombatEditor({ rules, snap, disabled, onChange }: { rules: GameR
         />
       </div>
       <p className="muted small">Off (the usual Hexproof): a card that can't be targeted can still be attacked and can still block, because attacking and blocking are not targeting.</p>
-      <p className="muted small">
+      {!c.system && <p className="muted small">
         {attacks === 0 && blocks === 0
           ? "No card type or keyword ability is marked as an attack or has a blocker yet, so these settings change nothing until one is (abilities on single cards count too)."
           : `Card types and keywords have ${attacks} attack${attacks === 1 ? "" : "s"} and ${blocks} with a blocker. Abilities on single cards follow these rules too.`}
-      </p>
+      </p>}
     </div>
   );
 }

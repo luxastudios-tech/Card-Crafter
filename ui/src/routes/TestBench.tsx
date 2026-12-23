@@ -3,12 +3,15 @@
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
 import { StatesBar } from "../table/states";
+import { BoardCards, onBoard, SpacePicker, SpaceSelect, tableZones } from "../table/board";
+import { FightButtons, fightBadge, FightPanel } from "../table/fight";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
+  BoardSpace,
   BenchView,
   BenchTools,
   Card,
@@ -310,6 +313,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
           )}
           {c.attachedTo !== null && <span className="badge">on #{c.attachedTo}</span>}
           {c.token && <span className="badge">token</span>}
+          {fightBadge(ctx.view, c.instance) && <span className="badge warning">{fightBadge(ctx.view, c.instance)}</span>}
         </span>
       </button>
       {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
@@ -350,6 +354,8 @@ function ZoneBox({ z, ctx, act }: { z: MatchZoneView; ctx: Ctx; act: (cmd: Match
             <span key={i} className="bench-back" />
           ))}
         </div>
+      ) : onBoard(ctx.view, z) ? (
+        <BoardCards view={ctx.view} z={z} seat={0} playerName={playerName} renderCard={(c) => <CardTile key={c.instance} c={c} ctx={ctx} role={z.role} />} />
       ) : z.cards.length === 0 && z.count === 0 ? (
         <p className="muted small">Empty</p>
       ) : (
@@ -382,6 +388,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const playZones = snap.rules.zones.filter((z) => (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones.includes(z.id) : z.role === "play"));
   const [playZone, setPlayZone] = useState("");
   const [onto, setOnto] = useState("");
+  const [space, setSpace] = useState<BoardSpace | null>(null);
   const [payment, setPayment] = useState<number[]>([]);
   const [xPick, setXPick] = useState<number | null>(null);
   const [materials, setMaterials] = useState<number[]>([]);
@@ -393,6 +400,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   useEffect(() => {
     setPlayZone("");
     setOnto("");
+    setSpace(null);
     setPayment([]);
     setXPick(null);
     setMaterials([]);
@@ -425,7 +433,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
 
   const usesMaterials = snap.requirements.some((r) => hasMaterials(r.data.condition));
   const picked = materials.length > 0 ? { materials } : {};
-  const withX = playX !== null ? { x: playX } : {};
+  const withX = { ...(playX !== null ? { x: playX } : {}), ...(space && !onto && (!playZone || playZone === view.board?.zone) ? { space } : {}) };
   function play() {
     act({ type: "playCard", instance: c.instance, zone: playZone || null, onto: onto ? Number(onto) : null, payment, ...picked, ...withX }, c.controller);
   }
@@ -512,6 +520,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
                 ))}
               </select>
             </label>
+            {(!playZone || playZone === view.board?.zone) && !onto && <SpaceSelect view={view} card={c} value={space} onChange={setSpace} />}
             {inPlay.length > 0 && (
               <label>
                 On top of
@@ -584,6 +593,8 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           </div>
         </div>
       )}
+
+      <FightButtons card={c} view={view} act={act} />
 
       {canReveal && (
         <div className="row wrap">
@@ -713,6 +724,15 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
 export function ChoicePanel({ view, picked, setPicked, act, cardBack }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void; cardBack?: ReactNode }) {
   const choice = view.choice!;
   const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : o.type === "player" ? -1 - o.player : -1000 - o.index);
+  if (choice.spaces?.length && view.board)
+    return (
+      <div className="panel bench-choice" role="region" aria-label="Choice">
+        <strong>
+          {playerName(choice.player)}: {choice.prompt}
+        </strong>
+        <SpacePicker view={view} choice={choice} playerName={playerName} onPick={(i) => act({ type: "choose", options: [i] }, choice.player)} />
+      </div>
+    );
   const labels = choice.options.length > 0 && choice.options.every((o) => o.type === "label");
   if (labels) {
     // "You may" and "choose one": one click answers.
@@ -1322,7 +1342,8 @@ export function TestBench() {
     },
   };
   const selectedCard = view.zones.flatMap((z) => z.cards ?? []).find((c) => c.instance === selected) ?? null;
-  const zonesOf = (owner: number | null) => view.zones.filter((z) => z.owner === owner);
+  const zones = tableZones(view);
+  const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);
   const shared = zonesOf(null);
   const order = (zs: MatchZoneView[]) => {
     const rank: Record<string, number> = { play: 0, hand: 1, deck: 2, discard: 3, other: 4 };
@@ -1494,6 +1515,8 @@ export function TestBench() {
           </div>
         </div>
       )}
+
+      <FightPanel view={view} act={act} busy={busy || lookingBack} />
 
       <div className="bench-layout" ref={benchRef}>
         <div className="stack">

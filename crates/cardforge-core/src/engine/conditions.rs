@@ -6,6 +6,7 @@ use super::def::GameDef;
 use super::scripts::{self, Call, LuaHost, ScriptCtx};
 use super::types::*;
 use super::values;
+use crate::setup::board::Near;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
 
@@ -164,6 +165,14 @@ impl Eval<'_> {
                     .targets
                     .and_then(|t| t.get(key))
                     .is_none_or(|list| !list.contains(&TargetValue::Card { instance: inst.id }))
+            })
+            && f.lane
+                .is_none_or(|n| inst.place.is_some_and(|p| p.column + 1 == n))
+            && f.near.as_ref().is_none_or(|t| {
+                self.subject(&t.of)
+                    .iter()
+                    .filter_map(|id| self.s.instances.get(id))
+                    .any(|of| super::board::near(self.def, self.s, t, of, inst))
             })
             && f.memory.as_ref().is_none_or(|m| {
                 self.this()
@@ -532,6 +541,20 @@ impl Eval<'_> {
                     *amount,
                 ) || fail(fails, format!("needs {}", self.describe(c)))
             }
+            Condition::Matching {
+                filter,
+                comparison,
+                count,
+            } => {
+                let n = self
+                    .s
+                    .instances
+                    .values()
+                    .filter(|i| self.matches(i, filter))
+                    .count();
+                compare(n as i64, *comparison, i64::from(*count))
+                    || fail(fails, format!("needs {} (has {n})", self.describe(c)))
+            }
             Condition::Custom {
                 description,
                 effect_id: None,
@@ -691,6 +714,24 @@ impl Eval<'_> {
         }
         if let Some(t) = &f.tag {
             what.push(format!("tagged {t}"));
+        }
+        if let Some(n) = &f.near {
+            what.push(match n.how {
+                Near::SameLane if self.def.rules.board.as_ref().is_some_and(|b| b.is_lanes()) => {
+                    "in the same lane".into()
+                }
+                Near::SameLane => "in the same column".into(),
+                Near::SameRow => "in the same row".into(),
+                Near::Opposite => "opposite".into(),
+                Near::NextTo => "next to it".into(),
+                Near::Within => format!("within {} spaces", n.spaces),
+            });
+        }
+        if let Some(n) = f.lane {
+            what.push(match &self.def.rules.board {
+                Some(b) if b.is_lanes() => format!("in {}", b.lane_name(n.saturating_sub(1))),
+                _ => format!("in column {n}"),
+            });
         }
         if let Some(c) = &f.condition {
             what.push(format!("where {}", self.describe(c)));
@@ -904,6 +945,20 @@ impl Eval<'_> {
                     ),
                 }
             }
+            Condition::Matching {
+                filter,
+                comparison,
+                count,
+            } => format!(
+                "{} {count} {}{}",
+                cmp_words(*comparison),
+                match filter.owner {
+                    FilterOwner::Mine => "of your ",
+                    FilterOwner::Opponent => "opposing ",
+                    FilterOwner::Any => "",
+                },
+                self.describe_filter(filter)
+            ),
             Condition::Custom { description, .. } => description.clone(),
         }
     }
