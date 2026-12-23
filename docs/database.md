@@ -147,6 +147,16 @@ generator_recipes(id, name, data JSON, created_at, updated_at)
 
 `assets.credit` holds who made a file (`AssetCredit`: artist, source, license). `assets.edited` is reserved for the picture a touched-up copy was made from. Both are JSON or `NULL`. Playtest slips are remembered in `meta` under `print.slips` (card id to a fingerprint of the slip's text). Full DDL: [`0013_asset_credits.sql`](../crates/cardforge-core/migrations/0013_asset_credits.sql).
 
+## Schema version 14 (studio notes)
+
+```
+cards.studio TEXT NULL (JSON)
+studio_documents(key, data JSON, updated_at)
+deck_versions(id, deck_id, note, data JSON, created_at)
+```
+
+Things only the creator sees. `cards.studio` holds the private notes and to-dos of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

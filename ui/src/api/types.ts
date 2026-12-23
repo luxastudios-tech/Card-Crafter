@@ -1450,6 +1450,10 @@ export interface CardQuery {
   needsAbility?: boolean;
   /** Only cards of this generated batch. */
   generatedBatch?: string | null;
+  /** Only cards with a private note or a to-do. */
+  hasNotes?: boolean;
+  /** Only cards with a to-do that is not done. */
+  openTodos?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -1476,7 +1480,7 @@ export interface CardImportOptions {
   commit: boolean;
 }
 export interface CardImportReport {
-  format: "json" | "csv";
+  format: "json" | "csv" | "sheet";
   total: number;
   added: number;
   replaced: number;
