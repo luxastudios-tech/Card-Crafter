@@ -11,6 +11,8 @@ export interface AbilityNames {
   memory: string[];
   /** The abilities belong to a match-wide state: there is no "this card". */
   state?: boolean;
+  /** They belong to a boss, which has no card either; "you" is the boss. */
+  boss?: boolean;
 }
 
 export const AbilityNamesContext = createContext<AbilityNames>({ results: [], memory: [] });

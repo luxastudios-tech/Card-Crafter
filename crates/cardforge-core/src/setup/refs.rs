@@ -1328,6 +1328,23 @@ fn opponent_refs(i: &SetupItem, d: &AiOpponentData, out: &mut Vec<Ref>) {
             _ => {}
         }
     }
+    if let Some(b) = &d.boss {
+        out.push(Ref {
+            from: u("boss battle"),
+            target: item(SetupKind::Resource, &b.resource),
+        });
+        for z in b.phases.iter().flat_map(|p| &p.summon) {
+            if let Some(z) = &z.zone {
+                out.push(Ref {
+                    from: u("boss phases"),
+                    target: Target::Zone(z.clone()),
+                });
+            }
+        }
+        for (place, list) in b.ability_lists() {
+            abilities_refs(list, &|detail| u(&format!("{place}, {detail}")), out);
+        }
+    }
     if let Some(a) = &d.icon_asset_id {
         out.push(Ref {
             from: u("portrait"),
@@ -1355,6 +1372,9 @@ fn scenario_refs(i: &SetupItem, d: &ScenarioData, out: &mut Vec<Ref>) {
     let zones: std::collections::BTreeSet<&String> = d.cards.iter().map(|c| &c.zone).collect();
     for z in zones {
         add("placed cards", Target::Zone(z.clone()));
+    }
+    for z in d.tutorial.iter().flat_map(|t| t.zones()) {
+        add("tutorial steps", Target::Zone(z.clone()));
     }
     for p in &d.players {
         for r in p.resources.keys() {

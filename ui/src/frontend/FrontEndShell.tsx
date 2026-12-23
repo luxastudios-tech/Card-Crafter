@@ -17,7 +17,7 @@ import { CreditsView } from "./CreditsView";
 import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "settings" | "credits";
 
 type Page = { type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction };
 
@@ -26,6 +26,9 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   decks: "Decks",
   packs: "Open packs",
   limited: "Sealed & draft",
+  puzzles: "Puzzles",
+  tutorial: "Tutorial",
+  replays: "Replays",
   collection: "Collection",
   profile: "Profile",
   settings: "Settings",
@@ -43,7 +46,7 @@ export interface ShellProps {
   saveProfile: (p: PlayerProfile) => Promise<PlayerProfile>;
   ownership: CardOwnership[] | null;
   /** Play, Decks and Open packs: the program's own screens. */
-  renderBuiltIn: (page: "play" | "decks" | "packs" | "limited", action: FrontAction, back: () => void) => ReactNode;
+  renderBuiltIn: (page: "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays", action: FrontAction, back: () => void) => ReactNode;
   onQuit?: () => void;
   /** Drawn in the top left corner over every page (the Player's way back to its library). */
   corner?: ReactNode;
@@ -78,6 +81,9 @@ export function FrontEndShell(props: ShellProps) {
       case "decks":
       case "packs":
       case "limited":
+      case "puzzles":
+      case "tutorial":
+      case "replays":
       case "collection":
       case "profile":
       case "settings":

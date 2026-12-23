@@ -402,6 +402,10 @@ pub enum AbilityOrigin {
     State {
         state: String,
     },
+    /// An ability of the boss in this seat.
+    Boss {
+        player: usize,
+    },
 }
 
 /// An ability waiting to resolve.
@@ -653,6 +657,9 @@ pub struct MatchState {
     /// handicap), from the match's seats. Empty: none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handicaps: Vec<crate::setup::opponents::Handicap>,
+    /// How each boss stands, by seat. Empty: no boss plays.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bosses: crate::setup::boss::Bosses,
     /// Steps that wait for a later moment, in the order they were made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scheduled: Vec<Scheduled>,
@@ -712,6 +719,7 @@ impl MatchState {
             leaders,
             mulligan,
             handicaps,
+            bosses,
             scheduled,
             states,
             fight,
@@ -753,6 +761,7 @@ impl MatchState {
             leaders: leaders.clone(),
             mulligan: mulligan.clone(),
             handicaps: handicaps.clone(),
+            bosses: bosses.clone(),
             scheduled: scheduled.clone(),
             states: states.clone(),
             fight: fight.clone(),
@@ -1006,6 +1015,8 @@ pub enum Event {
     MatchStarted { first_player: usize },
     /// A match-wide state changed (positions of its values, or numbers).
     StateChanged { state: String, from: i64, to: i64 },
+    /// A boss enters its next phase (counted from 0).
+    BossPhase { player: usize, phase: usize },
     #[serde(rename_all = "camelCase")]
     TurnStarted { player: usize, turn: u32 },
     #[serde(rename_all = "camelCase")]

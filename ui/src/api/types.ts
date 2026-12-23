@@ -1,4 +1,6 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
+import type { PuzzleView } from "../puzzles/model";
+import type { TutorialView } from "../tutorials/model";
 
 export interface CoreError {
   code: string;
@@ -1053,6 +1055,9 @@ export type FrontAction =
   | { type: "decks" }
   | { type: "packs" }
   | { type: "limited" }
+  | { type: "puzzles" }
+  | { type: "tutorial" }
+  | { type: "replays" }
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
@@ -1499,6 +1504,8 @@ export interface TableLayout {
   centerPopups?: boolean;
   /** In the published game, players may ask the computer for a suggested move. */
   coach?: boolean;
+  /** The published game keeps players' last matches to watch again. */
+  replays?: boolean;
 }
 
 export interface StateCheck {
@@ -2175,6 +2182,15 @@ export interface MatchView {
   fight?: FightView;
   /** Match-wide states as they are now. `number`: the position of the value, or the number. */
   states?: { id: string; name: string; value?: string; number: number; text: string; description: string; color?: string }[];
+  /** Bosses in this match: what is left counts from `full`; `phase` phases have begun. */
+  bosses?: BossView[];
+}
+export interface BossView {
+  player: number;
+  resource: string;
+  full: number;
+  phases: { name: string; at: number }[];
+  phase: number;
 }
 export interface BenchView {
   view: MatchView;
@@ -2202,6 +2218,12 @@ export interface BenchView {
   aiReport?: LossReport;
   /** Playtest notes on this match, in step order. */
   notes?: MatchNote[];
+  /** The puzzle being played, when the match is one. */
+  puzzle?: PuzzleView;
+  /** The tutorial being played, when the match is one. */
+  tutorial?: TutorialView;
+  /** A developer match on this tutorial's board: its moves can become steps. */
+  recordsTutorial?: string;
   /** Developer view only: what the player who must act can do now. */
   hints?: MatchActions;
   /** Test bench only: the history for undo, redo and looking back. */

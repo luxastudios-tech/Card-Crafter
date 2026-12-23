@@ -90,7 +90,7 @@ pub fn preview_artwork(path: PathBuf) -> Cmd<String> {
 
 #[tauri::command(async)]
 pub fn apply_artwork(state: State<'_, AppState>, picks: Vec<ArtPick>) -> Cmd<ArtReport> {
-    state.with_project(|p| artwork::apply(p, &picks))
+    state.change("Import artwork", "cards", |p| artwork::apply(p, &picks))
 }
 
 /// Save a picture edited in the app as a new asset; the original stays.
@@ -108,5 +108,7 @@ pub fn save_edited_asset(
 /// Set or clear card pictures already in the project (undoes an import).
 #[tauri::command]
 pub fn set_card_images(state: State<'_, AppState>, changes: Vec<ImageChange>) -> Cmd<ArtReport> {
-    state.with_project(|p| artwork::set_images(p, &changes))
+    state.change("Change artwork", "cards", |p| {
+        artwork::set_images(p, &changes)
+    })
 }

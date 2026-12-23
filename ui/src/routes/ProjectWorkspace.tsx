@@ -9,6 +9,7 @@ import { dialogs } from "../api/dialogs";
 import { ASSET_KINDS, type Asset, type AssetKind, type BackupEntry, type ScanReport } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader, Section, formatBytes, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
+import { useUnsaved } from "../studio/unsaved";
 
 const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "svg"];
 const FONT_EXT = ["ttf", "otf", "woff", "woff2"];
@@ -84,6 +85,7 @@ function DetailsPanel() {
   const [description, setDescription] = useState(project!.summary.description);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const dirty = name !== project!.summary.name || description !== project!.summary.description;
+  useUnsaved(dirty);
 
   async function save(e: FormEvent) {
     e.preventDefault();

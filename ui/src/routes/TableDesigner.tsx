@@ -15,6 +15,7 @@ import { PRESETS, clampBox, newLayer, newLayerId, presetLayout, sampleView, snap
 import { SpreadField, ZoneDrawSettings } from "../setup/BattleEditor";
 import { TableFontFace, TableSurface, boxStyle, mirrored, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
+import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 
@@ -106,6 +107,7 @@ export function TableDesigner() {
   const [past, setPast] = useState<TableLayout[]>([]);
   const [future, setFuture] = useState<TableLayout[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [sel, setSelOne] = useState<Selection>(null);
   /** More selected pieces (Shift/Ctrl-click): moved and aligned with `sel`. */
   const [extra, setExtra] = useState<Selection[]>([]);

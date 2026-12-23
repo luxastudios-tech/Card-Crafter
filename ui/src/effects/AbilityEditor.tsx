@@ -164,18 +164,18 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   );
 }
 
-/** The same trigger for a match-wide state: about any card, on anyone's turn. */
-export function forState(t: Trigger): Trigger {
+/** The same trigger for a match-wide state: about any card, on anyone's turn. A boss has turns of its own. */
+export function forState(t: Trigger, boss = false): Trigger {
   const next = { ...t } as Trigger & { source?: SourceFilter; whose?: string; zone?: string | null };
   if ("source" in next) next.source = { ...next.source, who: "any" };
-  if ("whose" in next) next.whose = "any";
+  if ("whose" in next && !boss) next.whose = "any";
   if (next.event === "ongoing") next.zone = null;
   return next as Trigger;
 }
 
 export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trigger; onChange: (t: Trigger) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const zones = zoneOptions(snap);
-  const inState = useAbilityNames().state;
+  const { state: inState, boss } = useAbilityNames();
   let extra = null;
   switch (value.event) {
     case "played":
@@ -324,7 +324,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
   const offered = TRIGGERS.filter((t) => t.value === value.event || ((t.value !== "stateChanged" || hasStates(snap)) && (t.value !== "bought" || !!snap.rules.markets?.length) && (t.value !== "activated" || !inState)));
   return (
     <div className="row wrap">
-      <Pick label="Trigger" value={value.event} options={offered} disabled={disabled} onChange={(e) => onChange(inState ? forState(defaultTrigger(e as Trigger["event"], snap)) : defaultTrigger(e as Trigger["event"], snap))} />
+      <Pick label="Trigger" value={value.event} options={offered} disabled={disabled} onChange={(e) => onChange(inState ? forState(defaultTrigger(e as Trigger["event"], snap), boss) : defaultTrigger(e as Trigger["event"], snap))} />
       {extra}
     </div>
   );
@@ -924,7 +924,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
   // This ability's own names, and what the card's other abilities remember.
   const outer = useAbilityNames();
   const inState = outer.state;
-  const names = { state: inState, results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
+  const names = { state: inState, boss: outer.boss, results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
   const scope: StepScope = { won: [], shown: [], state: inState, memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
@@ -1069,8 +1069,8 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
   };
   const toggle = (what: "copy" | "shared") => setAdding(adding === what ? null : what);
   const ctx: DescribeContext = useMemo(() => ({ snap, library: lib.effects, params: keywordParams, cardNames: Object.fromEntries(cards.map((c) => [c.value, c.label])) }), [snap, lib.effects, keywordParams, cards]);
-  const inState = useAbilityNames().state;
-  const names = useMemo(() => ({ state: inState, results: [], memory: memoryKeys(value) }), [value, inState]);
+  const { state: inState, boss } = useAbilityNames();
+  const names = useMemo(() => ({ state: inState, boss, results: [], memory: memoryKeys(value) }), [value, inState, boss]);
   return (
     <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-list" role="group" aria-label={label}>
@@ -1117,7 +1117,7 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
           type="button"
           disabled={disabled || value.length >= 20}
           onClick={() => {
-            const a = inState ? { ...newAbility(), trigger: forState({ event: "turnStarts", whose: "self" }) } : newAbility();
+            const a = inState ? { ...newAbility(), trigger: forState({ event: "turnStarts", whose: "self" }, boss) } : newAbility();
             onChange([...value, a]);
             setOpen(a.id);
           }}

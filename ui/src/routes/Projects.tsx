@@ -5,6 +5,8 @@ import { dialogs } from "../api/dialogs";
 import type { AddonReport, LibraryEntry, ListedProject, ValidationReport } from "../api/types";
 import { AddonDetails } from "../addons/AddonDetails";
 import { Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
+import { KitPicker } from "../projects/KitPicker";
+import { kitsApi } from "../projects/kits";
 import { useApp } from "../state/AppContext";
 
 export function Projects() {
@@ -149,6 +151,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [includeDemo, setIncludeDemo] = useState(true);
+  const [kit, setKit] = useState("");
   const [addon, setAddon] = useState<{ path: string; report: AddonReport } | null>(null);
   const [includeCards, setIncludeCards] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -206,6 +209,8 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
           confirmed: false,
         });
         setProject(r.project);
+      } else if (kit) {
+        setProject(await kitsApi.create(name.trim(), description.trim(), kit));
       } else {
         setProject(await api.createProject(name.trim(), description.trim(), includeDemo));
       }
@@ -243,10 +248,13 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
           </div>
         ) : (
           <>
-            <label className="check">
-              <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
-              Include demo content (example card types, elements, rules, cards and a ready-made deck for every element, all of which you can edit, keep or remove)
-            </label>
+            <KitPicker value={kit} onChange={setKit} />
+            {!kit && (
+              <label className="check">
+                <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
+                Include demo content (example card types, elements, rules, cards and a ready-made deck for every element, all of which you can edit, keep or remove)
+              </label>
+            )}
             <button type="button" onClick={() => void chooseAddon()}>
               Start from an addon…
             </button>

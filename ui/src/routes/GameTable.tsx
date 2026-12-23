@@ -3,9 +3,10 @@
 // developer plays both sides with every tool. The table's look and zone
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
+import { BossBar } from "../table/boss";
 import { StatesBar } from "../table/states";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchSetup,
@@ -27,7 +28,12 @@ import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leader
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
+import { PuzzleBar } from "../puzzles/PuzzleBar";
+import { puzzleApi, type PuzzleHost } from "../puzzles/model";
+import { TutorialGuide } from "../tutorials/TutorialGuide";
+import { tutorialApi, type TutorialHost } from "../tutorials/model";
 import { RecapButton } from "../table/MatchRecap";
+import { WatchButton } from "../theater/ReplayTheater";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
 import { chosenTableLook, tableLookFor } from "../frontend/model";
@@ -125,8 +131,9 @@ export function GameTable() {
   const { project } = useApp();
   // "Play against it" from AI Opponents: start the saved setup at once.
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   if (!project) return <Navigate to="/projects" replace />;
-  return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} />;
+  return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} puzzles={{ start: puzzleApi.start, keep: puzzleApi.keepSolution, leave: (id) => navigate(`/scenarios/${id}`), leaveLabel: "Back to the scenario" }} tutorials={{ start: tutorialApi.start, next: tutorialApi.next, leave: (id) => navigate(`/scenarios/${id}`), leaveLabel: "Back to the scenario" }} />;
 }
 
 /** The match screen. `player`: inside Homebrew Player (no developer testing, no editors to point at). */
@@ -143,7 +150,13 @@ export function PlayTable({
   onAutoStarted,
   preset,
   defaultName,
+  puzzles,
+  tutorials,
 }: {
+  /** What to do around a tutorial on the table. */
+  tutorials?: TutorialHost;
+  /** What to do around a puzzle on the table. */
+  puzzles?: PuzzleHost;
   /** Player 1's name when none was typed (the player's profile name). */
   defaultName?: string;
   /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
@@ -296,7 +309,8 @@ export function PlayTable({
     viewer,
     busy,
     player: developer && table ? table.toAct : seat,
-    coach: !player || !!snap?.rules.table?.coach,
+    // A puzzle is for the player to solve; a tutorial says what to do itself.
+    coach: !table?.puzzle && (!table?.tutorial || table.tutorial.state === "done") && (!player || !!snap?.rules.table?.coach),
     notes: !player,
     covered: handOver,
     noteName: () => {
@@ -308,7 +322,8 @@ export function PlayTable({
   });
 
   // The computer moves on its own whenever it has to act.
-  useComputerTurns(table, busy, tools.paused, () => void run(() => conn.aiStep(viewer)));
+  // A puzzle ends with the turn: nobody plays on.
+  useComputerTurns(table, busy, tools.paused || table?.puzzle?.state === "failed", () => void run(() => conn.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -555,6 +570,8 @@ export function PlayTable({
   }
 
   const view = table.view;
+  const puzzle = table.puzzle;
+  const tutorial = table.tutorial;
   const finished = view.status.type === "finished" ? view.status : null;
   const ctx: TableCtx = {
     snap,
@@ -599,9 +616,9 @@ export function PlayTable({
   const choice = view.choice;
   const choiceByComputer = !!choice && !!table.ai?.some((a) => a.player === choice.player);
   const centerChoice = !!choice && !choiceByComputer;
-  const timerSeconds = setup.timer && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
+  const timerSeconds = setup.timer && !puzzle && !tutorial && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
   const popupKey = finished ? `end:${table.seed}` : view.choice ? null : view.priority ? `respond:${view.version}` : null;
-  const popup = !!layout?.centerPopups && popupKey !== null && popupAside !== popupKey;
+  const popup = !!layout?.centerPopups && !(puzzle && finished) && popupKey !== null && popupAside !== popupKey;
   const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />;
   const prompts = (
     <>
@@ -611,7 +628,7 @@ export function PlayTable({
           <p>
             <strong>{playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
           </p>
-          <button type="button" className="primary" disabled={busy || (!developer && !can?.pass)} onClick={() => act({ type: "pass" }, view.priority!.player)}>
+          <button type="button" data-tutorial-button="pass" className="primary" disabled={busy || (!developer && !can?.pass)} onClick={() => act({ type: "pass" }, view.priority!.player)}>
             Pass
           </button>
         </div>
@@ -630,6 +647,33 @@ export function PlayTable({
   const endMatch = () =>
     run(async () => {
       await conn.end();
+      return null;
+    });
+
+  const startPuzzle = (id: string) =>
+    void run(async () => {
+      const v = await puzzles!.start(id);
+      setSeat(v.puzzle?.player ?? 0);
+      setSelected(null);
+      return v;
+    });
+  const startTutorial = (id: string) =>
+    void run(async () => {
+      const v = await tutorials!.start(id);
+      setSeat(0);
+      setSelected(null);
+      return v;
+    });
+  const leaveTutorial = (id: string) =>
+    void run(async () => {
+      await conn.end();
+      tutorials!.leave(id);
+      return null;
+    });
+  const leavePuzzle = (id: string) =>
+    void run(async () => {
+      await conn.end();
+      puzzles!.leave(id);
       return null;
     });
 
@@ -658,26 +702,30 @@ export function PlayTable({
         </ol>
         <span className="spacer" />
         {view.draw?.mode === "manual" && view.draw.left > 0 && (developer || can?.draw) && (
-          <button type="button" className="primary" disabled={busy || !!finished} onClick={() => act({ type: "drawCard" }, view.activePlayer)} title="Or click your deck">
+          <button type="button" data-tutorial-button="draw" className="primary" disabled={busy || !!finished} onClick={() => act({ type: "drawCard" }, view.activePlayer)} title="Or click your deck">
             Draw ({view.draw.left} left)
           </button>
         )}
-        <button type="button" disabled={busy || !!finished || !canNext} onClick={() => act({ type: "nextPhase" }, developer ? view.activePlayer : seat)}>
+        <button type="button" data-tutorial-button="nextPhase" disabled={busy || !!finished || !canNext} onClick={() => act({ type: "nextPhase" }, developer ? view.activePlayer : seat)}>
           Next phase
         </button>
-        <button type="button" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
+        <button type="button" data-tutorial-button="endTurn" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
           End turn
         </button>
         <HandOverButtons view={view} disabled={busy || !!finished || (!developer && seat !== view.activePlayer)} nameOf={nameOf} onHandOver={(p) => act({ type: "handOver", player: p }, view.activePlayer)} />
-        <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
-          Concede
-        </button>
-        <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
-          Restart
-        </button>
-        <button type="button" disabled={busy} onClick={() => void endMatch()}>
-          New match
-        </button>
+        {!puzzle && !tutorial && (
+          <>
+            <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
+              Concede
+            </button>
+            <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
+              Restart
+            </button>
+            <button type="button" disabled={busy} onClick={() => void endMatch()}>
+              New match
+            </button>
+          </>
+        )}
         <label className="check" title="Play visual effects when cards are played, act or are destroyed">
           <input
             type="checkbox"
@@ -703,7 +751,10 @@ export function PlayTable({
         </label>
         {tools.bar}
       </div>
+      <BossBar view={view} nameOf={playerName} />
       <StatesBar view={view} />
+      {tutorial && tutorials && <TutorialGuide tutorial={tutorial} host={{ ...tutorials, leave: leaveTutorial }} busy={busy} onNext={() => void run(() => tutorials.next(viewer))} onStart={startTutorial} />}
+      {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}
       {developer && (
         <div className="table-bar table-dev" role="group" aria-label="Developer testing">
           <span>Acting as</span>
@@ -725,7 +776,7 @@ export function PlayTable({
           <span className="muted small">seed {table.seed}</span>
         </div>
       )}
-      {finished && (
+      {finished && !puzzle && (
         <Notice kind="success">
           Match over: {winnersWords(view, finished.winners, nameOf)} ({finished.reason}).
           {afterText && afterText.seed === table.seed && (
@@ -736,6 +787,7 @@ export function PlayTable({
           )}
           <div className="row recap-row">
             <RecapButton key={table.seed} place="table" />
+            {!player && <WatchButton source={{ type: "match", place: "table" }} projectId={projectId} seat={seat} title={view.players.map((p) => nameOf(p.index)).join(" vs ")} />}
           </div>
           <LossReportPanel table={table} />
         </Notice>

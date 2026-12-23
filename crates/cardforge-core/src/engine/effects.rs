@@ -1096,36 +1096,14 @@ impl Runner<'_> {
                 let Some(card_id) = text(p.get("card")) else {
                     return;
                 };
-                let Some(card) = self.def.cards.get(&card_id) else {
+                if !self.def.cards.contains_key(&card_id) {
                     self.note("A token effect names a card that no longer exists.");
                     return;
-                };
-                let zone =
-                    text(p.get("zone")).or_else(|| self.def.play_zones(card).first().cloned());
+                }
+                let zone = text(p.get("zone"));
                 let count = int(p.get("count")).clamp(1, 20);
                 for pl in players {
-                    let Some(z) = self.zone_for(zone.as_deref(), pl) else {
-                        continue;
-                    };
-                    for _ in 0..count {
-                        let id = self.s.next_instance;
-                        self.s.next_instance += 1;
-                        self.s.instances.insert(
-                            id,
-                            CardInstance {
-                                token: true,
-                                ..CardInstance::new(id, card_id.clone(), pl, z)
-                            },
-                        );
-                        self.s.zones[z].cards.push(id);
-                        let to = self.zone_ref(z);
-                        self.emit(Event::TokenCreated {
-                            instance: Some(id),
-                            card_id: Some(card_id.clone()),
-                            player: pl,
-                            to,
-                        });
-                    }
+                    self.make_tokens(pl, &card_id, zone.as_deref(), count as u32);
                 }
             }
             "cardforge.add-keyword" | "cardforge.remove-keyword" => {
@@ -1782,6 +1760,43 @@ impl Runner<'_> {
             "a card".into()
         } else {
             self.def.card_name(&i.card_id)
+        }
+    }
+
+    /// Make cards that were in no deck, straight into a player's zone (the
+    /// first one the card can be played to, when none is named).
+    pub(crate) fn make_tokens(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        zone: Option<&str>,
+        count: u32,
+    ) {
+        let Some(card) = self.def.cards.get(card_id) else {
+            return;
+        };
+        let first = self.def.play_zones(card).first().cloned();
+        let Some(z) = self.zone_for(zone.or(first.as_deref()), player) else {
+            return;
+        };
+        for _ in 0..count {
+            let id = self.s.next_instance;
+            self.s.next_instance += 1;
+            self.s.instances.insert(
+                id,
+                CardInstance {
+                    token: true,
+                    ..CardInstance::new(id, card_id.to_string(), player, z)
+                },
+            );
+            self.s.zones[z].cards.push(id);
+            let to = self.zone_ref(z);
+            self.emit(Event::TokenCreated {
+                instance: Some(id),
+                card_id: Some(card_id.to_string()),
+                player,
+                to,
+            });
         }
     }
 

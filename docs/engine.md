@@ -137,6 +137,8 @@ The bench's views carry `tools` (`BenchTools`; the game table's views leave it o
 
 App commands: `start_test_match`, `test_match_view`, `test_match_command`, `test_match_ai_step`, `restart_test_match`, `end_test_match`, `demo_decks`, `test_match_undo`, `test_match_redo`, `test_match_view_at`, `save_test_replay`, `list_test_replays`, `delete_test_replay`, `open_test_replay`.
 
+The **replay theater** (`engine/theater.rs`) opens any match record on a copy of its own: `Theater::open` replays it once for its length, the step each turn starts at, and whether it ends as recorded; `Theater::view(step, viewer)` is `view_at` with nothing left to press and the talk lines heard so far. Commands (Homebrew and Player): `open_theater`, `theater_view`, `close_theater`.
+
 ## The game table
 
 **Game Studio** (`/game`, `routes/GameTable.tsx`) is where a game is played. It runs one match per open project, separate from the test bench match (`AppState.table`), on the same engine and `Bench` wrapper. `BenchSetup.developer` picks the mode; it defaults to `true`, so older callers still get a developer match.

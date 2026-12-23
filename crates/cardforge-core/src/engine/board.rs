@@ -298,6 +298,7 @@ impl Runner<'_> {
         }
 
         self.apply_leader_resources();
+        self.bosses_on_board(d);
         for ((p, sp), (costs, instead)) in
             d.players.iter().take(players).enumerate().zip(of_players)
         {
@@ -418,6 +419,7 @@ pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
     }
     let mut d = capture_numbered(def, s)?;
     d.numbers = None;
+    d.bosses.clear();
     tidy_keys(&mut d.cards, s);
     crate::setup::scenario::validate(&d)?;
     Ok(d)
@@ -527,12 +529,15 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
         scratch: s.scratch.clone(),
         states: s.states.clone(),
         scheduled: s.scheduled.clone(),
+        bosses: s.bosses.clone(),
         teams: s.teams.clone(),
         secret_done: secret::phase(def, s).is_some(),
         numbers: Some(crate::setup::scenario::Numbers {
             instance: s.next_instance,
             id: s.next_id,
         }),
+        puzzle: None,
+        tutorial: None,
     };
     crate::setup::scenario::validate(&d)?;
     Ok(d)

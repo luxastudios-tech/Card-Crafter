@@ -19,6 +19,7 @@ import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScr
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { BoxFields, NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
+import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 type Tab = "screens" | "theme" | "menu" | "options" | "looks" | "preview";
@@ -76,6 +77,7 @@ export function FrontEndStudio() {
   const [past, setPast] = useState<FrontEnd[]>([]);
   const [future, setFuture] = useState<FrontEnd[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [tab, setTab] = useState<Tab>("screens");
   const [screenId, setScreenId] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -896,8 +898,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited"; action: FrontAction }) {
-  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
+function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays"; action: FrontAction }) {
+  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "puzzles" || page === "tutorial" ? { to: "/scenarios", name: "Scenarios" } : page === "replays" ? { to: "/bench", name: "the test bench" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"
       ? action.type === "play" && action.mode === "computer"
@@ -907,6 +909,12 @@ function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "
           : "the match setup"
       : page === "decks"
         ? "the player's decks"
+        : page === "tutorial"
+          ? "the game's tutorials"
+          : page === "puzzles"
+          ? "the game's puzzles"
+          : page === "replays"
+            ? "the player's last matches"
         : page === "limited"
           ? "the game's sealed and draft events"
           : "the card packs to open";

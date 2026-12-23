@@ -191,7 +191,7 @@ pub fn import(
 }
 
 /// Replace every string equal to a key of `map` (values and object keys).
-fn remap(v: &mut serde_json::Value, map: &HashMap<String, String>) {
+pub(crate) fn remap(v: &mut serde_json::Value, map: &HashMap<String, String>) {
     use serde_json::Value;
     match v {
         Value::String(s) => {

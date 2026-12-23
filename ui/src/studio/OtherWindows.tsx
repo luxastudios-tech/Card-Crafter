@@ -7,7 +7,7 @@ import { cardsChanged, errorMessage } from "../api/client";
 import { Notice } from "../components/ui";
 import { NAV_ITEMS } from "../nav";
 import { useApp } from "../state/AppContext";
-import { claimScreen, isSideWindow, nameWindow, onOtherWindow, openWindow } from "./windows";
+import { claimScreen, isSideWindow, nameWindow, onOtherWindow, onWentBack, openWindow } from "./windows";
 
 /** Screens without anything to lose: shown afresh by themselves. */
 const LISTS = new Set(["/", "/dashboard", "/cards/trash", "/project", "/templates"]);
@@ -61,6 +61,21 @@ export function OtherWindows({ children }: { children: ReactNode }) {
         } else if (change.screen === at) setTaken(true);
       }),
     [refresh, navigate],
+  );
+
+  // Undo and redo show this screen afresh; a screen on something that is gone
+  // gives way to the list it was on.
+  useEffect(
+    () =>
+      onWentBack((touched) => {
+        const at = path.current;
+        if (OWN.has(at)) return;
+        const id = at.split("/").pop();
+        if (touched.some((t) => t.gone && t.id === id)) navigate(at.slice(0, at.lastIndexOf("/")), { replace: true });
+        setStale(false);
+        setRound((r) => r + 1);
+      }),
+    [navigate],
   );
 
   // Ctrl+click, or a click with the middle button, opens a link of the app

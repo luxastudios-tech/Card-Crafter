@@ -13,9 +13,17 @@ use std::collections::BTreeMap;
 /// The instance id of the stand-in "card" that holds a state's abilities.
 /// Real cards count from 1.
 const STAND_IN: InstanceId = 0;
+/// The same for a boss's abilities, whose "you" is always the boss.
+pub(crate) const BOSS_STAND_IN: InstanceId = InstanceId::MAX;
 
+/// Holds the abilities of a match-wide state.
 pub(crate) fn is_stand_in(i: &CardInstance) -> bool {
     i.id == STAND_IN
+}
+
+/// There is no card behind these abilities.
+pub(crate) fn no_card(i: &CardInstance) -> bool {
+    i.id == STAND_IN || i.id == BOSS_STAND_IN
 }
 
 pub(crate) fn at_start(def: &GameDef) -> BTreeMap<String, i64> {

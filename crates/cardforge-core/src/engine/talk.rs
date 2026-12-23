@@ -34,6 +34,8 @@ pub struct Talker {
     rules: Vec<TalkRule>,
     /// For each rule with a card filter: the cards it means.
     cards: Vec<Option<HashSet<String>>>,
+    /// What a boss says when each of its phases begins (may be empty).
+    phases: Vec<String>,
     seed: u64,
     /// The last log line heard.
     seen: u32,
@@ -60,7 +62,13 @@ impl Talker {
             .filter(|r| r.lines.iter().any(|l| !l.trim().is_empty()))
             .cloned()
             .collect();
-        if rules.is_empty() {
+        let phases: Vec<String> = o
+            .data
+            .boss
+            .iter()
+            .flat_map(|b| b.phases.iter().map(|p| p.line.trim().to_string()))
+            .collect();
+        if rules.is_empty() && phases.iter().all(String::is_empty) {
             return None;
         }
         let cards = rules
@@ -82,6 +90,7 @@ impl Talker {
             last: vec![None; rules.len()],
             rules,
             cards,
+            phases,
             seed: mix(seed ^ ((player as u64 + 1) << 48)),
             seen: 0,
             ended: false,
@@ -100,6 +109,20 @@ impl Talker {
         let from = self.seen;
         for e in s.log.iter().filter(|e| e.seq > from && e.seq <= upto) {
             self.seen = e.seq;
+            // A new phase matters more than what else happened.
+            if let Event::BossPhase { player, phase } = &e.event {
+                let line = self.phases.get(*phase).filter(|l| !l.is_empty());
+                if let Some(text) = line.filter(|_| *player == me) {
+                    said = Some(TalkLine {
+                        player: me,
+                        name: self.name.clone(),
+                        text: text.clone(),
+                        turn: e.turn,
+                        seq: e.seq,
+                    });
+                    continue;
+                }
+            }
             if said.is_some() {
                 continue;
             }

@@ -170,7 +170,7 @@ fn view(p: &Project) -> CoreResult<ProjectView> {
     })
 }
 
-fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
+pub(crate) fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
     let (id, root, name) = (
         p.id().to_string(),
@@ -230,6 +230,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
 pub fn close_project(state: State<'_, AppState>) {
     *bench_guard(&state) = None;
     *table_guard(&state) = None;
+    crate::match_commands::close_theater(state.clone());
     *state.project() = None;
 }
 
@@ -615,7 +616,7 @@ pub fn open_test_replay(
 /// project has). Returns how many were added.
 #[tauri::command]
 pub fn add_demo_decks(state: State<'_, AppState>) -> Cmd<usize> {
-    state.with_project(|p| decks::add_demo(p))
+    state.change("Add sample decks", "decks", decks::add_demo)
 }
 
 #[tauri::command]
@@ -625,7 +626,7 @@ pub fn end_test_match(state: State<'_, AppState>) {
 
 // ------------------------------------------------------------- game table
 
-fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -768,7 +769,7 @@ pub fn start_table_match(
 }
 
 /// Save the table match after a change; a failed save is logged, not fatal.
-fn save_table(t: &Bench, p: &Project) {
+pub(crate) fn save_table(t: &Bench, p: &Project) {
     if let Err(e) = t.save_record(p) {
         tracing::warn!("could not save the table match: {e}");
     }
@@ -954,7 +955,9 @@ pub fn save_setup_item(
     kind: SetupKind,
     item: ItemInput,
 ) -> Cmd<SetupItem> {
-    state.with_project(|p| setup::save_item(p, kind, item))
+    state.change(&format!("Save {}", kind.label()), kind.table(), |p| {
+        setup::save_item(p, kind, item)
+    })
 }
 
 #[tauri::command]
@@ -973,7 +976,9 @@ pub fn delete_setup_item(
     id: String,
     confirmed: bool,
 ) -> Cmd<setup::DeleteReport> {
-    state.with_project(|p| setup::delete_item(p, kind, &id, confirmed))
+    state.change(&format!("Delete {}", kind.label()), kind.table(), |p| {
+        setup::delete_item(p, kind, &id, confirmed)
+    })
 }
 
 #[tauri::command]
@@ -982,12 +987,14 @@ pub fn reorder_setup_items(
     kind: SetupKind,
     ids: Vec<String>,
 ) -> Cmd<()> {
-    state.with_project(|p| setup::reorder(p, kind, &ids))
+    state.change(&format!("Reorder the {} list", kind.label()), "", |p| {
+        setup::reorder(p, kind, &ids)
+    })
 }
 
 #[tauri::command]
 pub fn save_rules(state: State<'_, AppState>, rules: GameRules) -> Cmd<GameRules> {
-    state.with_project(|p| setup::save_rules(p, &rules))
+    state.change("Save game rules", "", |p| setup::save_rules(p, &rules))
 }
 
 #[tauri::command]
@@ -1291,7 +1298,7 @@ pub fn import_ruleset(
         ));
     }
     let f = ruleset::read_file(&file)?;
-    state.with_project(|p| ruleset::import(p, &f, options))
+    state.change("Import game setup", "", |p| ruleset::import(p, &f, options))
 }
 
 // ---------------------------------------------------------- decks
@@ -1308,7 +1315,7 @@ pub fn get_deck(state: State<'_, AppState>, id: String) -> Cmd<Deck> {
 
 #[tauri::command]
 pub fn save_deck(state: State<'_, AppState>, input: DeckInput) -> Cmd<Deck> {
-    state.with_project(|p| decks::save(p, input))
+    state.change("Save deck", "decks", |p| decks::save(p, input))
 }
 
 /// Save a main deck and the secondary deck built together with it.
@@ -1318,22 +1325,24 @@ pub fn save_deck_pair(
     primary: DeckInput,
     secondary: DeckInput,
 ) -> Cmd<(Deck, Deck)> {
-    state.with_project(|p| decks::save_pair(p, primary, secondary))
+    state.change("Save deck", "decks", |p| {
+        decks::save_pair(p, primary, secondary)
+    })
 }
 
 #[tauri::command]
 pub fn rename_deck(state: State<'_, AppState>, id: String, name: String) -> Cmd<Deck> {
-    state.with_project(|p| decks::rename(p, &id, &name))
+    state.change("Rename deck", "decks", |p| decks::rename(p, &id, &name))
 }
 
 #[tauri::command]
 pub fn duplicate_deck(state: State<'_, AppState>, id: String) -> Cmd<Deck> {
-    state.with_project(|p| decks::duplicate(p, &id))
+    state.change("Duplicate deck", "decks", |p| decks::duplicate(p, &id))
 }
 
 #[tauri::command]
 pub fn delete_deck(state: State<'_, AppState>, id: String, confirmed: bool) -> Cmd<()> {
-    state.with_project(|p| decks::delete(p, &id, confirmed))
+    state.change("Delete deck", "decks", |p| decks::delete(p, &id, confirmed))
 }
 
 /// Check cards against the deck rules (a saved deck, or the editor's draft).
@@ -1401,7 +1410,7 @@ pub fn export_deck(state: State<'_, AppState>, id: String, dest_file: PathBuf) -
 #[tauri::command]
 pub fn import_deck(state: State<'_, AppState>, file: PathBuf) -> Cmd<DeckImport> {
     let f = decks::read_file(&file)?;
-    state.with_project(|p| decks::import(p, &f))
+    state.change("Import deck", "decks", |p| decks::import(p, &f))
 }
 
 #[tauri::command]
@@ -1423,12 +1432,12 @@ pub fn get_card(state: State<'_, AppState>, id: String) -> Cmd<Card> {
 
 #[tauri::command]
 pub fn save_card(state: State<'_, AppState>, card: cards::CardInput) -> Cmd<Card> {
-    state.with_project(|p| cards::save(p, card))
+    state.change("Save card", "cards", |p| cards::save(p, card))
 }
 
 #[tauri::command]
 pub fn duplicate_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<Vec<Card>> {
-    state.with_project(|p| cards::duplicate(p, &ids))
+    state.change("Duplicate", "cards", |p| cards::duplicate(p, &ids))
 }
 
 #[tauri::command]
@@ -1437,12 +1446,12 @@ pub fn bulk_edit_cards(
     ids: Vec<String>,
     edit: cards::BulkEdit,
 ) -> Cmd<cards::BulkReport> {
-    state.with_project(|p| cards::bulk_edit(p, &ids, &edit))
+    state.change("Edit cards", "cards", |p| cards::bulk_edit(p, &ids, &edit))
 }
 
 #[tauri::command]
 pub fn trash_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
-    state.with_project(|p| cards::trash(p, &ids))
+    state.change("Move to trash", "cards", |p| cards::trash(p, &ids))
 }
 
 /// Decks and other content that use these cards, checked before trashing.
@@ -1454,12 +1463,14 @@ pub fn card_trash_impact(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<ca
 /// Take cards out of every deck (offered when they go to the trash).
 #[tauri::command]
 pub fn remove_cards_from_decks(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
-    state.with_project(|p| cards::remove_from_decks(p, &ids))
+    state.change("Take cards out of decks", "decks", |p| {
+        cards::remove_from_decks(p, &ids)
+    })
 }
 
 #[tauri::command]
 pub fn restore_cards(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
-    state.with_project(|p| cards::restore(p, &ids))
+    state.change("Restore from trash", "cards", |p| cards::restore(p, &ids))
 }
 
 #[tauri::command]
@@ -1511,7 +1522,9 @@ pub fn import_cards(
             "replacing existing cards needs confirmation".into(),
         ));
     }
-    state.with_project(|p| setup::card_io::import(p, &file, options))
+    state.change("Import cards", "cards", |p| {
+        setup::card_io::import(p, &file, options)
+    })
 }
 
 // ------------------------------------------------------------ card generator
@@ -1548,7 +1561,9 @@ pub fn generator_create(
     seed: u64,
     cards: Vec<setup::generator::GeneratedCard>,
 ) -> Cmd<setup::generator::CreateReport> {
-    state.with_project(|p| setup::generator::create(p, &recipe_name, seed, &cards))
+    state.change("Create generated cards", "cards", |p| {
+        setup::generator::create(p, &recipe_name, seed, &cards)
+    })
 }
 
 #[tauri::command]
@@ -1562,7 +1577,9 @@ pub fn generator_undo_batch(
     batch_id: String,
     include_edited: bool,
 ) -> Cmd<usize> {
-    state.with_project(|p| setup::generator::undo_batch(p, &batch_id, include_edited))
+    state.change("Remove generated cards", "cards", |p| {
+        setup::generator::undo_batch(p, &batch_id, include_edited)
+    })
 }
 
 #[tauri::command]
@@ -1575,7 +1592,9 @@ pub fn generator_card_notes(
 
 #[tauri::command]
 pub fn generator_clear_needs_ability(state: State<'_, AppState>, ids: Vec<String>) -> Cmd<usize> {
-    state.with_project(|p| setup::generator::clear_needs_ability(p, &ids))
+    state.change("Mark ability as done", "cards", |p| {
+        setup::generator::clear_needs_ability(p, &ids)
+    })
 }
 
 #[tauri::command]
@@ -1589,12 +1608,16 @@ pub fn generator_save_recipe(
     id: Option<String>,
     recipe: setup::generator::Recipe,
 ) -> Cmd<setup::generator::RecipeItem> {
-    state.with_project(|p| setup::generator::save_recipe(p, id, &recipe))
+    state.change("Save recipe", "generator_recipes", |p| {
+        setup::generator::save_recipe(p, id, &recipe)
+    })
 }
 
 #[tauri::command]
 pub fn generator_delete_recipe(state: State<'_, AppState>, id: String) -> Cmd<()> {
-    state.with_project(|p| setup::generator::delete_recipe(p, &id))
+    state.change("Delete recipe", "generator_recipes", |p| {
+        setup::generator::delete_recipe(p, &id)
+    })
 }
 
 #[tauri::command]
@@ -1614,7 +1637,7 @@ pub fn generator_import_recipe(
     state: State<'_, AppState>,
     file: PathBuf,
 ) -> Cmd<setup::generator::RecipeImport> {
-    state.with_project(|p| {
+    state.change("Import recipe", "generator_recipes", |p| {
         let meta = std::fs::metadata(&file).map_err(|e| CoreError::io(&file, e))?;
         if meta.len() > 5_000_000 {
             return Err(CoreError::Validation(
@@ -1630,7 +1653,9 @@ pub fn generator_import_recipe(
 
 #[tauri::command]
 pub fn publish_template(state: State<'_, AppState>, id: String, note: String) -> Cmd<u32> {
-    state.with_project(|p| setup::templates::publish(p, &id, &note))
+    state.change("Publish template version", "templates", |p| {
+        setup::templates::publish(p, &id, &note)
+    })
 }
 
 #[tauri::command]
@@ -1666,7 +1691,9 @@ pub fn apply_template_version(
     version: u32,
     card_ids: Option<Vec<String>>,
 ) -> Cmd<usize> {
-    state.with_project(|p| setup::templates::apply_version(p, &id, version, card_ids.as_deref()))
+    state.change("Update cards to a template version", "cards", |p| {
+        setup::templates::apply_version(p, &id, version, card_ids.as_deref())
+    })
 }
 
 #[tauri::command]
@@ -1675,7 +1702,9 @@ pub fn restore_template_version(
     id: String,
     version: u32,
 ) -> Cmd<SetupItem> {
-    state.with_project(|p| setup::templates::restore_version(p, &id, version))
+    state.change("Restore template version", "templates", |p| {
+        setup::templates::restore_version(p, &id, version)
+    })
 }
 
 #[tauri::command]

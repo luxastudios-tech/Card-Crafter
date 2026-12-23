@@ -1697,6 +1697,9 @@ pub struct TableLayout {
     /// for a suggested move.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub coach: bool,
+    /// The published game keeps players' last matches to watch again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub replays: bool,
 }
 
 /// Enlarge a card when the pointer rests on it.

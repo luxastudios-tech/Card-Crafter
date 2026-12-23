@@ -3,8 +3,11 @@
 mod advice;
 mod auto_text;
 mod boards;
+mod bosses;
 mod combat;
 mod contests;
+mod guides;
+mod kits;
 mod library;
 mod linked;
 mod lua_editor;

@@ -31,6 +31,19 @@ pub enum AbilityHome<'a> {
     Keyword(&'a [KeywordParam]),
     /// A match-wide state: there is no card behind it.
     State,
+    /// A boss: there is no card behind it either, but "you" is the boss.
+    Boss,
+}
+
+impl AbilityHome<'_> {
+    /// What it is called, when it is not a card.
+    fn no_card(self) -> Option<&'static str> {
+        match self {
+            AbilityHome::State => Some("a state"),
+            AbilityHome::Boss => Some("a boss"),
+            AbilityHome::Card | AbilityHome::Keyword(_) => None,
+        }
+    }
 }
 
 fn is_uuid(s: &str) -> bool {
@@ -90,8 +103,8 @@ pub fn validate_ability(a: &Ability, home: AbilityHome<'_>) -> Result<(), String
         ));
     }
     let ongoing = matches!(a.trigger, Trigger::Ongoing { .. });
-    if matches!(home, AbilityHome::State) {
-        crate::setup::states::ability_fits(a)?;
+    if let Some(what) = home.no_card() {
+        crate::setup::states::ability_fits(a, what)?;
     }
     trigger(&a.trigger)?;
     if let Some(z) = &a.works_in {
@@ -379,7 +392,7 @@ struct Scope<'a> {
 
 impl Scope<'_> {
     fn subject_ok(&self, s: &str, in_each: bool) -> bool {
-        (s == REF_THIS && !matches!(self.home, AbilityHome::State))
+        (s == REF_THIS && self.home.no_card().is_none())
             || s == REF_TRIGGER
             || (s == REF_EACH && in_each)
             || self.keys.contains(s)
@@ -1027,8 +1040,10 @@ fn steps(
                 if scope.ongoing {
                     return Err("ongoing abilities cannot remember things".into());
                 }
-                if matches!(scope.home, AbilityHome::State) {
-                    return Err("a state is not a card, so it cannot remember things".into());
+                if let Some(what) = scope.home.no_card() {
+                    return Err(format!(
+                        "{what} is not a card, so it cannot remember things"
+                    ));
                 }
                 memory_key(key)?;
                 remember_what(what, scope, in_each).map_err(|e| format!("\"remember\": {e}"))?;
@@ -1214,14 +1229,13 @@ fn effect_step(
     if let (Some(_), Targets::None) = (target, info.targets) {
         return Err(format!("{} does not act on cards or players", info.name));
     }
-    if matches!(scope.home, AbilityHome::State)
-        && info.targets != Targets::None
-        && target.unwrap_or(info.default_target()) == REF_THIS
-    {
-        return Err(format!(
-            "{}: a state is not a card; choose what it acts on",
-            info.name
-        ));
+    if let Some(what) = scope.home.no_card() {
+        if info.targets != Targets::None && target.unwrap_or(info.default_target()) == REF_THIS {
+            return Err(format!(
+                "{}: {what} is not a card; choose what it acts on",
+                info.name
+            ));
+        }
     }
     if let Some(t) = target {
         let known = scope.keys.contains(t)
@@ -1293,7 +1307,7 @@ fn param_value(
             return match scope.home {
                 AbilityHome::Keyword(params) if params.iter().any(|p| p.key == key) => Ok(()),
                 AbilityHome::Keyword(_) => Err(format!("the keyword has no parameter \"{key}\"")),
-                AbilityHome::Card | AbilityHome::State => {
+                AbilityHome::Card | AbilityHome::State | AbilityHome::Boss => {
                     Err("only keyword behaviors can use keyword parameters".into())
                 }
             };

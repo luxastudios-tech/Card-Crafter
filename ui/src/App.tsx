@@ -43,6 +43,7 @@ import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
 import { GuidePanel } from "./guide/GuidePanel";
 import { HelpPanel, HelpProvider, useHelp } from "./studio/HelpPanel";
+import { UndoButtons } from "./studio/UndoButtons";
 import { OtherWindows } from "./studio/OtherWindows";
 import { QuickOpen } from "./studio/QuickOpen";
 import { openWindow } from "./studio/windows";
@@ -127,6 +128,7 @@ function Sidebar({ onQuickOpen }: { onQuickOpen: () => void }) {
         Quick open <kbd>Ctrl K</kbd>
       </button>
       {project && <NewWindowButton />}
+      {project && !project.readOnly && <UndoButtons key={project.summary.id} />}
       {NAV_GROUPS.map((group) => {
         const items = visible.filter((i) => i.group === group.id);
         if (items.length === 0) return null;

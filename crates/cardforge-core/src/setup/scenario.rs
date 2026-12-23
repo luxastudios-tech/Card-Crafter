@@ -20,6 +20,7 @@ const MAX_TURN: u32 = 9_999;
 const MAX_PLAYERS: usize = 8;
 const MAX_COUNTER_NAME: usize = 60;
 const MAX_DESCRIPTION: usize = 4_000;
+const MAX_HINT: usize = 1_000;
 const MAX_AMOUNT: i64 = 1_000_000_000;
 
 /// The stored document of a scenario (`SetupKind::Scenario`).
@@ -52,6 +53,9 @@ pub struct ScenarioData {
     /// With `numbers` only: steps waiting for a later moment.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scheduled: Vec<Scheduled>,
+    /// How each boss stood, on a board kept to go on from.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub bosses: super::boss::Bosses,
     /// From a saved board: whose turns came and who is done, with teams.
     #[serde(default, skip_serializing_if = "TeamPlay::is_unused")]
     pub teams: TeamPlay,
@@ -62,6 +66,25 @@ pub struct ScenarioData {
     /// are played on it (card tests): every card keeps its number, its `key`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub numbers: Option<Numbers>,
+    /// Players solve this board by winning before the turn ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub puzzle: Option<PuzzleData>,
+    /// Leads new players through a match step by step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<super::tutorial::TutorialData>,
+}
+
+/// What makes a scenario a puzzle.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PuzzleData {
+    /// Shown when the player asks for it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hint: String,
+    /// Written by an export: the puzzle's place among the others. A project
+    /// goes by the order of its list instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
 }
 
 /// The next numbers the match would have given out.
@@ -84,9 +107,12 @@ impl Default for ScenarioData {
             scratch: BTreeMap::new(),
             states: BTreeMap::new(),
             scheduled: vec![],
+            bosses: Default::default(),
             teams: TeamPlay::default(),
             secret_done: false,
             numbers: None,
+            puzzle: None,
+            tutorial: None,
         }
     }
 }
@@ -267,6 +293,30 @@ pub fn validate(d: &ScenarioData) -> Result<(), String> {
         return Err(format!(
             "the description can be at most {MAX_DESCRIPTION} characters"
         ));
+    }
+    if let Some(p) = &d.puzzle {
+        if p.hint.chars().count() > MAX_HINT {
+            return Err(format!("a hint can be at most {MAX_HINT} characters"));
+        }
+        // Everyone has to meet the same board.
+        if d.players.iter().any(|x| x.deck_id.is_some()) {
+            return Err(
+                "a puzzle cannot use a saved deck; place the cards that matter in the deck instead"
+                    .into(),
+            );
+        }
+    }
+    if let Some(t) = &d.tutorial {
+        super::tutorial::validate(t)?;
+        if d.puzzle.is_some() {
+            return Err("a scenario is a puzzle or a tutorial, not both".into());
+        }
+        if d.players.iter().any(|x| x.deck_id.is_some()) {
+            return Err(
+                "a tutorial cannot use a saved deck, because the cards come in a fixed order; place them in the deck instead"
+                    .into(),
+            );
+        }
     }
     if !(1..=MAX_TURN).contains(&d.turn) {
         return Err(format!("the turn must be 1 to {MAX_TURN}"));

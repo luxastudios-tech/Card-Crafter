@@ -44,6 +44,13 @@ export const dialogs = {
   async saveReport(defaultName: string): Promise<string | null> {
     return save({ title: "Save report", defaultPath: defaultName, filters: [{ name: "Homebrew tester report", extensions: ["cfreport"] }] });
   },
+  async pickReplay(): Promise<string | null> {
+    const r = await open({ multiple: false, title: "Open a shared replay", filters: [{ name: "Homebrew replay", extensions: ["cfreplay"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  async saveReplay(defaultName: string): Promise<string | null> {
+    return save({ title: "Share replay", defaultPath: defaultName, filters: [{ name: "Homebrew replay", extensions: ["cfreplay"] }] });
+  },
   async pickRecipe(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import recipe", filters: [{ name: "Homebrew recipe", extensions: ["cfrecipe", "json"] }] });
     return typeof r === "string" ? r : null;

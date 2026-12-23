@@ -119,6 +119,17 @@ Handicaps change the game for this opponent rather than how it plays. They are s
 - `start` / `startPools`: added to resources / element pools when the first turn begins (after mulligans and opening deals). `startCards`: extra cards drawn then.
 - `perTurn` / `perTurnPools`: added at the start of each of its turns, from round `fromRound` (default 1). A resource the game makes or resets during the turn gets its extra right after, and a pool that empties at a phase gets it right after emptying, so the extra is never wiped. `cardsPerTurn`: extra cards in its draw phase.
 
+### Boss battles
+
+`boss` makes an opponent a boss (`setup/boss.rs`; `engine/boss.rs` runs it). Missing means a normal opponent.
+
+- `resource`, `amount`: what it is beaten by losing, and its start (also its most). `Game::new` sets it before handicaps, so a handicap can still add to it.
+- `perPlayer`: `amount`, `startCards` and `cardsPerTurn` for each other player beyond the first.
+- `abilities`: the boss is their controller; there is no "this card" and nothing to activate.
+- `phases`: `at` is `{kind: "percent", percent}` of the start or `{kind: "amount", amount}`; then optional `line`, `style`, `draw`, `summon` and `abilities`. Phases begin in order, once, after state checks and win conditions, one at a time: what the first one starts is settled before the next begins. Each writes a `bossPhase` event.
+
+The match state keeps `bosses` (the start and how many phases have begun) only when there is a boss, so other matches and their records are unchanged. Players see `bosses` in the match view: the resource, the start and where the phases begin.
+
 ### Card preferences
 
 `favorite` and `avoid` are card filters: `cardIds`, `cardTypeIds`, `elementIds`, `keywordIds`. A card matches when it is one of the listed cards, or when it matches every trait list that is set (so "Units, Spells and Equipment of Water, Earth or Air" is two lists). Favorites in play count 1.2 cards extra (and 0.25 in hand), so it plays them eagerly and keeps them on the table; avoided cards in play count 1.5 cards against it, so it plays them only when nothing else is reasonable. With `neverPlayAvoided` it never plays them at all.
