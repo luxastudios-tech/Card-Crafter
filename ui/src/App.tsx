@@ -17,6 +17,7 @@ import { AiOpponents } from "./routes/AiOpponents";
 import { AiOpponentEditor } from "./routes/AiOpponentEditor";
 import { ExportAddon } from "./routes/ExportAddon";
 import { Publish } from "./routes/Publish";
+import { Rulebook } from "./routes/Rulebook";
 import { TestBench } from "./routes/TestBench";
 import { PackTest } from "./routes/PackTest";
 import { LimitedTest } from "./routes/LimitedTest";
@@ -166,6 +167,7 @@ function Shell() {
               <Route path="/game" element={<GameTable />} />
               <Route path="/table-designer" element={<TableDesigner />} />
               <Route path="/front-end" element={<FrontEndStudio />} />
+              <Route path="/rulebook" element={<Rulebook />} />
               <Route path="/publish" element={<Publish />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />

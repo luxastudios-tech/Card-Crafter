@@ -831,6 +831,10 @@ A published game contains only the published parts: draft templates, trashed car
 
 More detail: [publishing.md](publishing.md).
 
+### A rulebook to print
+
+**Rulebook** (under Share) writes your game's rulebook from its settings and keeps it up to date: how to win, building a deck, setting up, the turn, combat, kinds of cards, keywords and more. Rename, hide, move or rewrite any section, add your own, pick a color, fonts, paper size (also booklet pages) and a card whose parts are explained. Your own text is never replaced; a section is marked **Rules changed** when the game has moved on since you wrote it. Print it, save it as a PDF from the print window, or save it as a web page or text. Details: [game-setup.md](game-setup.md#rulebook).
+
 ---
 
 ## 19. Homebrew Player

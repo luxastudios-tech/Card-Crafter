@@ -706,6 +706,87 @@ pub struct GameRules {
     /// The game's named colors and fonts. Presentation only.
     #[serde(skip_serializing_if = "StylePalette::is_default")]
     pub style: StylePalette,
+    /// The game's rulebook: what the creator changed in it, and its look.
+    /// The rest is written from these rules when it is shown. Presentation
+    /// only.
+    #[serde(skip_serializing_if = "Rulebook::is_default")]
+    pub rulebook: Rulebook,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Rulebook {
+    /// Missing: the project's name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub intro: String,
+    /// Sections in order. Empty: every written section in the usual order;
+    /// written sections missing here follow at the end.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<RulebookSection>,
+    #[serde(skip_serializing_if = "RulebookLook::is_default")]
+    pub look: RulebookLook,
+}
+
+impl Rulebook {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RulebookSection {
+    pub id: String,
+    /// The section the app writes ("setup", "keywords"…). Missing: the
+    /// creator's own section.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// Missing: the usual title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The creator's text. Missing: written from the rules.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A mark of the written text the creator started from, to notice when
+    /// the rules have changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+/// How the rulebook is printed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RulebookLook {
+    /// "letter" (missing), "a4" or "halfLetter", "a5".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paper: Option<String>,
+    /// 1 or 2 (missing).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
+    /// `#rrggbb`, or a color of the style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    /// A font of the style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_heading_font: Option<String>,
+    /// A picture at the top of the first page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_asset_id: Option<String>,
+    /// The card shown with its parts explained. Missing: none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_card_id: Option<String>,
+}
+
+impl RulebookLook {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Colors and fonts named once for the whole game. Templates, the table and
@@ -1964,6 +2045,7 @@ impl Default for GameRules {
             tags: vec![],
             tokens_vanish: false,
             style: StylePalette::default(),
+            rulebook: Rulebook::default(),
         }
     }
 }

@@ -605,3 +605,37 @@ fn curves_soft_edges_and_blending_are_checked_and_off_by_default() {
         c.get("softEdge").is_none() && c.get("blend").is_none() && c["font"].get("curve").is_none()
     );
 }
+
+#[test]
+fn the_rulebook_keeps_only_what_was_changed() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Book", "").unwrap();
+    let mut rules = setup::snapshot(p.db()).unwrap().rules;
+    assert!(!serde_json::to_string(&rules).unwrap().contains("rulebook"));
+    rules.rulebook = serde_json::from_value(json!({
+        "title": "The Book",
+        "sections": [
+            { "id": "own_1", "title": "Story", "text": "Long ago" },
+            { "id": "goal", "part": "goal", "text": "", "basis": "abc-1", "hidden": true }
+        ],
+        "look": { "paper": "a5", "columns": 1, "accent": "#112233@gold" }
+    }))
+    .unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+    let back = setup::snapshot(p.db()).unwrap().rules;
+    assert_eq!(back.rulebook, rules.rulebook);
+    // An emptied section stays empty instead of being written again.
+    assert_eq!(back.rulebook.sections[1].text.as_deref(), Some(""));
+
+    for bad in [
+        json!({ "sections": [{ "id": "a", "text": "no title" }] }),
+        json!({ "sections": [{ "id": "goal", "part": "goal" }, { "id": "goal", "part": "need" }] }),
+        json!({ "look": { "paper": "napkin" } }),
+        json!({ "look": { "columns": 3 } }),
+        json!({ "look": { "accent": "red" } }),
+    ] {
+        let mut r = rules.clone();
+        r.rulebook = serde_json::from_value(bad.clone()).unwrap();
+        assert!(setup::save_rules(&p, &r).is_err(), "{bad}");
+    }
+}

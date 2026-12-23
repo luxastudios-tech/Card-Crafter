@@ -46,6 +46,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "opponents", label: "AI Opponents", path: "/opponents", available: true, requiresProject: true, group: "play", icon: "cpu" },
   { id: "game", label: "Game Studio", path: "/game", available: true, requiresProject: true, group: "play", icon: "play" },
   { id: "frontend", label: "Front End", path: "/front-end", available: true, requiresProject: true, group: "share", icon: "monitor" },
+  { id: "rulebook", label: "Rulebook", path: "/rulebook", available: true, requiresProject: true, group: "share", icon: "book" },
   { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true, group: "share", icon: "puzzle" },
   { id: "publish", label: "Publish", path: "/publish", available: true, requiresProject: true, group: "share", icon: "send" },
   { id: "settings", label: "Settings", path: "/settings", available: true, group: "end", icon: "settings" },

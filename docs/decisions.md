@@ -209,3 +209,5 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | The game's style is followed by reference (`#rrggbb@id`, `namedFont`) with the last color kept in the reference | Changing one place changes all, while a missing entry (another project, a removed color) still draws |
 | 2026-12-22 | Print-shop PDFs come from a small writer of our own: JPEG cards placed once per copy, vector cut marks, trim and bleed boxes | No new dependency, small files, and it works offline; colors stay RGB |
 | 2026-12-22 | A card gallery is a static folder: one page with everything inside, plus pictures | Opens without a server or internet and can be hosted anywhere |
+| 2026-12-23 | The rulebook is written from the rules each time it is shown; only the creator's changes are saved, with a mark of the text they started from | It cannot fall behind the game, and the creator's words are never overwritten |
+| 2026-12-23 | The rulebook's preview, print and saved file are one self-contained HTML page; PDF comes from the system's print dialog | What is seen is what is printed, with real text and no new dependency |

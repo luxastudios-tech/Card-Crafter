@@ -769,6 +769,35 @@ export interface GameRules {
   tokensVanish?: boolean;
   /** The game's named colors and fonts. Missing: none. */
   style?: StylePalette;
+  /** What the creator changed in the rulebook. Missing: nothing. */
+  rulebook?: Rulebook;
+}
+
+/** The game's rulebook. What is missing here is written from the rules. */
+export interface Rulebook {
+  title?: string;
+  intro?: string;
+  sections?: RulebookSection[];
+  look?: RulebookLook;
+}
+export interface RulebookSection {
+  id: string;
+  /** The section the app writes; missing: the creator's own section. */
+  part?: string;
+  title?: string;
+  text?: string;
+  /** A mark of the written text `text` started from. */
+  basis?: string;
+  hidden?: boolean;
+}
+export interface RulebookLook {
+  paper?: "letter" | "a4" | "halfLetter" | "a5";
+  columns?: number;
+  accent?: string;
+  namedFont?: string;
+  namedHeadingFont?: string;
+  coverAssetId?: string;
+  sampleCardId?: string;
 }
 
 /**

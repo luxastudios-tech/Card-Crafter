@@ -100,6 +100,63 @@ fn style(s: &StylePalette) -> CoreResult<()> {
     Ok(())
 }
 
+fn rulebook(b: &Rulebook) -> CoreResult<()> {
+    text(&b.title, MAX_NAME, "the rulebook's title")?;
+    text(&b.intro, MAX_RULEBOOK_TEXT, "the rulebook's introduction")?;
+    if b.sections.len() > MAX_RULEBOOK_SECTIONS {
+        return Err(bad(format!(
+            "a rulebook can have at most {MAX_RULEBOOK_SECTIONS} sections"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for s in &b.sections {
+        if !is_slug(&s.id) || !seen.insert(&s.id) {
+            return Err(bad("a rulebook section has no key of its own"));
+        }
+        let title = s.title.as_deref().unwrap_or("");
+        text(title, MAX_NAME, "a rulebook section's title")?;
+        if s.part.is_none() && title.trim().is_empty() {
+            return Err(bad("your own rulebook sections need a title"));
+        }
+        if s.part.as_deref().is_some_and(|p| !is_slug(p)) {
+            return Err(bad("a rulebook section names no part of the rules"));
+        }
+        for t in [&s.text, &s.basis].into_iter().flatten() {
+            text(
+                t,
+                MAX_RULEBOOK_TEXT,
+                &format!("the rulebook section \"{title}\""),
+            )?;
+        }
+    }
+    let l = &b.look;
+    if l.paper
+        .as_deref()
+        .is_some_and(|p| !matches!(p, "letter" | "a4" | "halfLetter" | "a5"))
+    {
+        return Err(bad("the rulebook's paper is not a size this app knows"));
+    }
+    if l.columns.is_some_and(|c| !(1..=2).contains(&c)) {
+        return Err(bad("a rulebook has one or two columns"));
+    }
+    if let Some(c) = &l.accent {
+        style_color(c, "the rulebook's color")?;
+    }
+    if [&l.named_font, &l.named_heading_font]
+        .into_iter()
+        .flatten()
+        .any(|f| !is_slug(f))
+    {
+        return Err(bad("the rulebook's font is not a font of the game's style"));
+    }
+    for id in [&l.cover_asset_id, &l.sample_card_id].into_iter().flatten() {
+        uuid(id)?;
+    }
+    Ok(())
+}
+
+const MAX_RULEBOOK_SECTIONS: usize = 60;
+const MAX_RULEBOOK_TEXT: usize = 20_000;
 const MAX_STYLE_COLORS: usize = 60;
 const MAX_STYLE_FONTS: usize = 20;
 
@@ -1418,6 +1475,7 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         }
     }
     style(&r.style)?;
+    rulebook(&r.rulebook)?;
     tags(&r.tags)
 }
 
