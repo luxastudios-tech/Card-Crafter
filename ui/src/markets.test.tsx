@@ -12,7 +12,7 @@ vi.mock("./api/client", async (orig) => {
 });
 
 import { MarketsEditor, marketsSummary } from "./setup/MarketsEditor";
-import { BuyCard, PriceBadge } from "./table/market";
+import { BuyCard, looksLike, PriceBadge } from "./table/market";
 
 const snap = demoSnapshot();
 const type = snap.cardTypes[0];
@@ -103,4 +103,11 @@ describe("buying on the table", () => {
     rerender(<PriceBadge card={{ ...card, price: undefined }} snap={snap} />);
     expect(container).toBeEmptyDOMElement();
   });
+});
+
+it("shows a market's common deck as a pile", () => {
+  const rules = { ...snap.rules, markets: [{ deck: "supply", row: "row" }] } as unknown as GameRules;
+  expect(looksLike("supply", "other", rules)).toBe("deck");
+  expect(looksLike("row", "other", rules)).toBe("other");
+  expect(looksLike("supply", "other", snap.rules)).toBe("other");
 });

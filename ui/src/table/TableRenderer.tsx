@@ -10,7 +10,7 @@ import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, Table
 import { CardFace } from "../render/CardFace";
 import { useFoilLookup } from "../render/foil";
 import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
-import { PriceBadge } from "./market";
+import { looksLike, PriceBadge } from "./market";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
@@ -310,7 +310,7 @@ function dropCheck(ctx: TableCtx, z: MatchZoneView, instance: number | null) {
 }
 
 export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; style?: CSSProperties }) {
-  const display = zoneDisplay(z, ctx.layout);
+  const display = zoneDisplay({ zone: z.zone, role: looksLike(z.zone, z.role, ctx.snap.rules) }, ctx.layout);
   const label = `${z.name}${z.owner === null ? "" : ` of ${playerName(z.owner)}`}`;
   const zl = ctx.layout?.zones?.[z.zone];
   const frame = zl?.frame;

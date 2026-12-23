@@ -72,3 +72,6 @@
 .board-zone li { padding: 2px 6px; border-radius: 4px; background: var(--accent-faint); }
 .board-side .changed { background: color-mix(in srgb, var(--highlight) 24%, transparent); box-shadow: inset 3px 0 0 var(--highlight); padding-left: 8px; border-radius: 4px; }
 .board-change { display: block; font-weight: 600; }
+/* On a card the badge needs its own dark ground: the table's text is light. */
+.table-card-badges .badge { margin-left: 0; }
+.table-card-badges .badge:not(.good) { background: rgba(20, 24, 20, 0.86); color: #fff; }

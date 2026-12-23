@@ -1,5 +1,8 @@
 // Buying from a market: the price on a card that is for sale, and the button.
-import type { MatchCardView, MatchCommand, MatchView, SetupSnapshot } from "../api/types";
+import type { GameRules, MatchCardView, MatchCommand, MatchView, SetupSnapshot, ZoneRole } from "../api/types";
+
+/** How a zone looks on the table: a market's common deck looks like a deck. */
+export const looksLike = (zone: string, role: ZoneRole, rules: GameRules): ZoneRole => (rules.markets?.some((m) => m.deck === zone) ? "deck" : role);
 
 function priceText(card: MatchCardView, snap: SetupSnapshot): string {
   if (!card.price) return "";

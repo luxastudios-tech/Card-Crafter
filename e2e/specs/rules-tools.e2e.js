@@ -228,4 +228,18 @@ describe("Homebrew rules tools", () => {
     assert.equal(row().length, 5, "the row refills");
     await snap("rules-bought");
   });
+
+  it("shows the market and the weather on the game table", async () => {
+    await nav("Game Studio");
+    await heading("Play");
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText("Fire demo deck (75 cards)");
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText("Earth demo deck (75 cards)");
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await $(".game-table")).waitForDisplayed();
+    await (await $(".match-states")).waitForExist();
+    await browser.pause(1500);
+    await snap("rules-table");
+    await (await $(".game-table .price-badge")).waitForExist();
+  });
 });

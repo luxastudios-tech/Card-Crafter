@@ -7,6 +7,7 @@ import { ImageSelect } from "../components/ImageSelect";
 import { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { ColorInput } from "./controls";
 import { cleanTable } from "../table/designModel";
+import { looksLike } from "../table/market";
 import { BattleSettings, SpreadField, ZoneDrawSettings } from "./BattleEditor";
 
 export { cleanTable };
@@ -170,11 +171,11 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
                     <select aria-label={`How ${z.name} is shown`} value={l?.display ?? "auto"} disabled={disabled} onChange={(e) => setZone(z.id, { display: e.target.value as ZoneDisplay })}>
                       {Object.entries(DISPLAY_LABELS).map(([k, label]) => (
                         <option key={k} value={k}>
-                          {k === "auto" ? `${label} (${DISPLAY_LABELS[zoneDisplay({ zone: z.id, role: z.role }, undefined)].toLowerCase()})` : label}
+                          {k === "auto" ? `${label} (${DISPLAY_LABELS[zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, undefined)].toLowerCase()})` : label}
                         </option>
                       ))}
                     </select>
-                    {zoneDisplay({ zone: z.id, role: z.role }, table) === "hand" && <SpreadField name={z.name} zl={l} disabled={disabled} onChange={(spread) => setZone(z.id, { spread })} />}
+                    {zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, table) === "hand" && <SpreadField name={z.name} zl={l} disabled={disabled} onChange={(spread) => setZone(z.id, { spread })} />}
                   </td>
                   <td>{z.role === "hand" ? <span className="muted small">(a hand)</span> : <ZoneDrawSettings name={z.name} zl={l} snap={snap} disabled={disabled} onChange={(patch) => setZone(z.id, patch)} />}</td>
                 </tr>
