@@ -42,6 +42,7 @@ fn new_database_gets_latest_schema() {
             "0011_sound_assets".to_string(),
             "0012_card_generator".to_string(),
             "0013_asset_credits".to_string(),
+            "0014_studio_notes".to_string(),
         ]
     );
     assert!(
@@ -253,6 +254,7 @@ fn sound_assets_migration_keeps_existing_assets() {
             "0011_sound_assets".to_string(),
             "0012_card_generator".to_string(),
             "0013_asset_credits".to_string(),
+            "0014_studio_notes".to_string(),
         ]
     );
     let conn = db.conn();

@@ -12,6 +12,11 @@ import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { useStoredFilters } from "../cards/CardHover";
 import { termFor } from "../table/terms";
+import { studioApi, type CardNotes } from "../studio/api";
+import { FindReplaceDialog } from "../studio/FindReplaceDialog";
+import { SaveImagesDialog } from "../studio/SaveImagesDialog";
+import { SavedSearches } from "../studio/SavedSearches";
+import { NO_FILTERS, filtersActive, needsValue, queryFor, sameFilters, type CardFilters, type FieldCondition } from "../studio/searches";
 
 const PAGE_SIZE = 100;
 type View = "list" | "grid";
@@ -46,38 +51,14 @@ export function Cards() {
   const [page, setPage] = useState<{ cards: Card[]; total: number }>({ cards: [], total: 0 });
   // Search, filters and sorting are kept per project on this device until
   // "Clear filters".
-  const [stored, patchStored, clearStored] = useStoredFilters(project ? `cards-filters:${project.summary.id}` : null, {
-    search: "",
-    typeId: "",
-    elementId: "",
-    rarityId: "",
-    setId: "",
-    keywordId: "",
-    needsAbility: false,
-    filterField: "",
-    filterOp: "atLeast",
-    filterValue: "",
-    sortBy: "name",
-    descending: false,
-  });
-  const { search, typeId, elementId, rarityId, setId, keywordId, needsAbility, filterField, filterValue, sortBy, descending } = stored;
-  const filterOp = stored.filterOp as FilterOp;
-  const setSearch = (search: string) => patchStored({ search });
-  const setTypeId = (typeId: string) => patchStored({ typeId });
-  const setElementId = (elementId: string) => patchStored({ elementId });
-  const setRarityId = (rarityId: string) => patchStored({ rarityId });
-  const setSetId = (setId: string) => patchStored({ setId });
-  const setKeywordId = (keywordId: string) => patchStored({ keywordId });
-  const setNeedsAbility = (needsAbility: boolean) => patchStored({ needsAbility });
-  const setFilterField = (filterField: string) => patchStored({ filterField });
-  const setFilterOp = (filterOp: FilterOp) => patchStored({ filterOp });
-  const setFilterValue = (filterValue: string) => patchStored({ filterValue });
-  const setSortBy = (sortBy: string) => patchStored({ sortBy });
-  const setDescending = (descending: boolean) => patchStored({ descending });
-  const filtersSet = !!(search || typeId || elementId || rarityId || setId || keywordId || needsAbility || filterField || sortBy !== "name" || descending);
+  const [stored, setFilters, clearStored] = useStoredFilters<CardFilters>(project ? `cards-filters:${project.summary.id}` : null, NO_FILTERS);
+  const { search, typeId, elementId, rarityId, setId, keywordId, needsAbility, notes, fields: conditions, sortBy, descending } = stored;
+  const setCondition = (i: number, patch: Partial<FieldCondition>) => setFilters({ fields: conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  const filtersSet = !sameFilters(stored, NO_FILTERS);
   const [params] = useSearchParams();
   const [batchId, setBatchId] = useState(() => params.get("batch") ?? "");
   const [batches, setBatches] = useState<GenBatch[]>([]);
+  const [cardNotes, setCardNotes] = useState<Record<string, CardNotes>>({});
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<View>(() => (localStorage.getItem("cards-view") as View) || "list");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -85,29 +66,15 @@ export function Cards() {
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "images" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
   const query = useMemo<CardQuery>(() => {
-    const q: CardQuery = { sort: { by: sortBy, descending }, offset, limit: PAGE_SIZE };
-    if (debouncedSearch.trim()) q.search = debouncedSearch;
-    if (typeId) q.cardTypeIds = [typeId];
-    if (elementId) q.elementIds = [elementId];
-    if (rarityId) q.rarityIds = [rarityId];
-    if (setId) q.setIds = [setId];
-    if (keywordId) q.keywordIds = [keywordId];
+    const q: CardQuery = { ...queryFor({ ...stored, search: debouncedSearch }), offset, limit: PAGE_SIZE };
     if (batchId) q.generatedBatch = batchId;
-    if (needsAbility) q.needsAbility = true;
-    if (filterField) {
-      const needsValue = filterOp !== "isEmpty" && filterOp !== "notEmpty";
-      if (!needsValue || filterValue.trim()) {
-        const num = Number(filterValue);
-        q.fieldFilters = [{ field: filterField, op: filterOp, value: needsValue ? (filterValue.trim() !== "" && !Number.isNaN(num) ? num : filterValue) : undefined }];
-      }
-    }
     return q;
-  }, [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, batchId, needsAbility, filterField, filterOp, filterValue, sortBy, descending, offset]);
+  }, [debouncedSearch, stored, batchId, offset]);
 
   const loadSetup = useCallback(async () => {
     const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
@@ -116,6 +83,7 @@ export function Cards() {
     Promise.resolve()
       .then(() => api.generatorBatches())
       .then((b) => setBatches(b ?? []), () => setBatches([]));
+    studioApi.cardNotes().then((n) => setCardNotes(n ?? {}), () => setCardNotes({}));
   }, []);
 
   useEffect(() => {
@@ -135,7 +103,7 @@ export function Cards() {
   }, [project, query, version]);
 
   // Any change to the filters goes back to the first page.
-  useEffect(() => setOffset(0), [debouncedSearch, typeId, elementId, rarityId, setId, keywordId, batchId, needsAbility, filterField, filterOp, filterValue, sortBy, descending]);
+  useEffect(() => setOffset(0), [debouncedSearch, stored, batchId]);
 
   if (!project) return <Navigate to="/projects" replace />;
   const readOnly = project.readOnly;
@@ -150,7 +118,7 @@ export function Cards() {
     setSelected(next);
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
-  const filtersActive = !!(debouncedSearch.trim() || typeId || elementId || rarityId || setId || keywordId || batchId || needsAbility || query.fieldFilters);
+  const filtered = !!batchId || filtersActive({ ...stored, search: debouncedSearch });
 
   async function duplicateSelected() {
     try {
@@ -191,6 +159,12 @@ export function Cards() {
             <button onClick={() => setModal("export")} disabled={!snap?.cardCount}>
               Export…
             </button>
+            <button onClick={() => setModal("images")} disabled={!snap?.cardCount}>
+              Save images…
+            </button>
+            <button onClick={() => setModal("replace")} disabled={readOnly || !snap?.cardCount}>
+              Find and replace…
+            </button>
             <Link className="button-link" to="/cards/trash">
               Trash{snap && snap.trashCount > 0 ? ` (${snap.trashCount})` : ""}
             </Link>
@@ -212,15 +186,23 @@ export function Cards() {
         <div className="row wrap">
           <label className="grow">
             Search
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Names and card text" />
+            <input type="search" value={search} onChange={(e) => setFilters({ search: e.target.value })} placeholder="Names and card text" />
           </label>
-          <Select label="Card type" value={typeId} onChange={setTypeId} items={snap?.cardTypes} all="All types" />
-          <Select label="Element" value={elementId} onChange={setElementId} items={snap?.elements} all="Any element" />
-          <Select label="Rarity" value={rarityId} onChange={setRarityId} items={snap?.rarities} all="Any rarity" />
+          <Select label="Card type" value={typeId} onChange={(typeId) => setFilters({ typeId })} items={snap?.cardTypes} all="All types" />
+          <Select label="Element" value={elementId} onChange={(elementId) => setFilters({ elementId })} items={snap?.elements} all="Any element" />
+          <Select label="Rarity" value={rarityId} onChange={(rarityId) => setFilters({ rarityId })} items={snap?.rarities} all="Any rarity" />
           {!!snap?.cardSets?.length && (
-            <Select label={termFor(snap.rules.terms, "cardSet")} value={setId} onChange={setSetId} items={snap.cardSets} all={`Any ${termFor(snap.rules.terms, "cardSet").toLowerCase()}`} />
+            <Select label={termFor(snap.rules.terms, "cardSet")} value={setId} onChange={(setId) => setFilters({ setId })} items={snap.cardSets} all={`Any ${termFor(snap.rules.terms, "cardSet").toLowerCase()}`} />
           )}
-          <Select label="Keyword" value={keywordId} onChange={setKeywordId} items={snap?.keywords} all="Any keyword" />
+          <Select label="Keyword" value={keywordId} onChange={(keywordId) => setFilters({ keywordId })} items={snap?.keywords} all="Any keyword" />
+          <label>
+            Notes
+            <select value={notes} onChange={(e) => setFilters({ notes: e.target.value })}>
+              <option value="">Any card</option>
+              <option value="notes">Has private notes</option>
+              <option value="todos">Has something to do</option>
+            </select>
+          </label>
           {(batches.length > 0 || batchId) && (
             <Select
               label="Generated batch"
@@ -232,48 +214,58 @@ export function Cards() {
           )}
           {(batches.length > 0 || needsAbility) && (
             <label className="checkbox" title="Generated cards tagged for a hand-made ability that don't have one yet">
-              <input type="checkbox" checked={needsAbility} onChange={(e) => setNeedsAbility(e.target.checked)} />
+              <input type="checkbox" checked={needsAbility} onChange={(e) => setFilters({ needsAbility: e.target.checked })} />
               Needs ability
             </label>
           )}
         </div>
         <div className="row wrap">
-          <label>
-            Field
-            <select value={filterField} onChange={(e) => setFilterField(e.target.value)}>
-              <option value="">No field filter</option>
-              {fields.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {filterField && (
-            <>
-              <label>
-                Condition
-                <select value={filterOp} onChange={(e) => setFilterOp(e.target.value as FilterOp)}>
-                  <option value="atLeast">At least</option>
-                  <option value="atMost">At most</option>
-                  <option value="equals">Is</option>
-                  <option value="contains">Contains</option>
-                  <option value="notEmpty">Has a value</option>
-                  <option value="isEmpty">Is empty</option>
-                </select>
-              </label>
-              {filterOp !== "isEmpty" && filterOp !== "notEmpty" && (
+          <div className="stack tight field-conditions">
+            {conditions.map((c, i) => (
+              <div key={i} className="row wrap">
                 <label>
-                  Value
-                  <input className="narrow-wide" value={filterValue} onChange={(e) => setFilterValue(e.target.value)} />
+                  Field
+                  <select value={c.field} onChange={(e) => setCondition(i, { field: e.target.value })}>
+                    <option value="">Pick a field</option>
+                    {fields.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              )}
-            </>
-          )}
+                <label>
+                  Condition
+                  <select value={c.op} onChange={(e) => setCondition(i, { op: e.target.value as FilterOp })}>
+                    <option value="atLeast">At least</option>
+                    <option value="atMost">At most</option>
+                    <option value="equals">Is</option>
+                    <option value="contains">Contains</option>
+                    <option value="notEmpty">Has a value</option>
+                    <option value="isEmpty">Is empty</option>
+                  </select>
+                </label>
+                {needsValue(c.op) && (
+                  <label>
+                    Value
+                    <input className="narrow-wide" value={c.value} onChange={(e) => setCondition(i, { value: e.target.value })} />
+                  </label>
+                )}
+                <button type="button" className="link small" aria-label={`Remove field filter ${i + 1}`} onClick={() => setFilters({ fields: conditions.filter((_, j) => j !== i) })}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div>
+              <button type="button" disabled={fields.length === 0 || conditions.length >= 10} title="Only cards that pass every field filter are listed" onClick={() => setFilters({ fields: [...conditions, { field: "", op: "atLeast", value: "" }] })}>
+                Add a field filter
+              </button>
+            </div>
+          </div>
           <span className="spacer" />
           <label>
             Sort by
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <select value={sortBy} onChange={(e) => setFilters({ sortBy: e.target.value })}>
               <option value="name">Name</option>
               <option value="type">Card type</option>
               <option value="updated">Last changed</option>
@@ -285,9 +277,10 @@ export function Cards() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={() => setDescending(!descending)} aria-label={descending ? "Sort descending" : "Sort ascending"} title="Change sort direction">
+          <button type="button" onClick={() => setFilters({ descending: !descending })} aria-label={descending ? "Sort descending" : "Sort ascending"} title="Change sort direction">
             {descending ? "↓ Descending" : "↑ Ascending"}
           </button>
+          <SavedSearches projectId={project.summary.id} filters={stored} canSave={filtersSet} readOnly={readOnly} onPick={setFilters} />
           {filtersSet && (
             <button type="button" onClick={clearStored}>
               Clear filters
@@ -313,7 +306,11 @@ export function Cards() {
           <button onClick={() => setModal("bulk")} disabled={readOnly}>
             Edit a field…
           </button>
+          <button onClick={() => setModal("replace")} disabled={readOnly}>
+            Find and replace…
+          </button>
           <button onClick={() => setModal("export")}>Export…</button>
+          <button onClick={() => setModal("images")}>Save images…</button>
           <button className="danger-text" onClick={() => setModal("trash")} disabled={readOnly}>
             Move to trash
           </button>
@@ -329,7 +326,7 @@ export function Cards() {
             No cards yet. Click <strong>New card</strong>, import a file, or add the demo cards from <Link to="/setup">Game setup</Link>.
           </p>
         ) : page.cards.length === 0 ? (
-          <p className="muted">No cards match{filtersActive ? " these filters" : ""}.</p>
+          <p className="muted">No cards match{filtered ? " these filters" : ""}.</p>
         ) : view === "list" ? (
           <table className="table clickable" aria-label="Cards">
             <thead>
@@ -365,6 +362,7 @@ export function Cards() {
                       <td>
                         <strong>{c.name}</strong>
                         {c.isDemo && <span className="badge">Demo</span>}
+                        <NotesBadge notes={cardNotes[c.id]} />
                         {Object.keys(c.parked ?? {}).length > 0 && <span className="badge warning" title="Has values kept aside after a type change">Kept aside</span>}
                       </td>
                       <td>
@@ -403,7 +401,10 @@ export function Cards() {
                           </div>
                         }
                       />
-                      <strong>{c.name}</strong>
+                      <strong>
+                        {c.name}
+                        <NotesBadge notes={cardNotes[c.id]} />
+                      </strong>
                       <small className="muted">
                         {nameOf(snap.cardTypes, c.cardTypeId)}
                         {fieldValue(c, "element", t, snap) && ` · ${fieldValue(c, "element", t, snap)}`}
@@ -453,7 +454,7 @@ export function Cards() {
           onClose={() => setModal(null)}
           onDone={(r) => {
             setModal(null);
-            setNotice(`Imported ${r.added} cards${r.replaced ? `, replaced ${r.replaced}` : ""}${r.problems.length ? `, skipped ${r.problems.length} with problems` : ""}.`);
+            setNotice(`Imported ${r.added} cards${r.replaced ? `, ${r.format === "sheet" ? "changed" : "replaced"} ${r.replaced}` : ""}${r.problems.length ? `, skipped ${r.problems.length} with problems` : ""}.`);
             refresh();
           }}
         />
@@ -465,6 +466,33 @@ export function Cards() {
           selected={selectedIds}
           totalCount={snap?.cardCount ?? 0}
           projectName={project.summary.name}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+          }}
+        />
+      )}
+      {modal === "replace" && (
+        <FindReplaceDialog
+          selected={selectedIds}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "images" && snap && (
+        <SaveImagesDialog
+          snap={snap}
+          initial={selected.size ? "selected" : filtered ? "filtered" : "all"}
+          scopes={[
+            { id: "selected", label: "Selected cards", count: selected.size, cards: { ids: selectedIds } },
+            { id: "filtered", label: "Cards matching the current search and filters", count: filtered ? page.total : 0, cards: { ...query, offset: 0, limit: undefined } },
+            { id: "all", label: "All cards", count: snap.cardCount, cards: {} },
+          ]}
           onClose={() => setModal(null)}
           onDone={(m) => {
             setModal(null);
@@ -489,6 +517,18 @@ export function Cards() {
         <TrashCardsDialog ids={selectedIds} title={`Move ${selected.size} cards to the trash?`} onCancel={() => setModal(null)} onDone={trashed} />
       )}
     </>
+  );
+}
+
+/** Shows that the creator has something to do, or a note, on a card. */
+function NotesBadge({ notes }: { notes: CardNotes | undefined }) {
+  if (!notes) return null;
+  const open = notes.todos.filter((t) => !t.done).length;
+  const title = [notes.text, ...notes.todos.filter((t) => !t.done).map((t) => `To do: ${t.text}`)].filter(Boolean).join("\n");
+  return (
+    <span className={`badge${open ? " warning" : ""}`} title={title}>
+      {open ? `${open} to do` : "Note"}
+    </span>
   );
 }
 

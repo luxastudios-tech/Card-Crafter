@@ -15,6 +15,8 @@ import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
+import { CardNotesPanel } from "../studio/CardNotesPanel";
+import { WhereUsed } from "../studio/WhereUsed";
 
 type Values = Record<string, unknown>;
 
@@ -472,6 +474,8 @@ export function CardEditor() {
                     </div>
                   ))}
                 </dl>
+                {card && <WhereUsed cardId={card.id} />}
+                {card && <CardNotesPanel cardId={card.id} disabled={project.readOnly} />}
                 <p className="muted small">
                   Keywords, abilities, summoning requirements and every other setting are in{" "}
                   <button type="button" className="link" onClick={() => setTab("config")}>

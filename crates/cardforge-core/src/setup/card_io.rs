@@ -28,7 +28,7 @@ use std::path::Path;
 pub const FORMAT: &str = "cardforge.cards";
 pub const FORMAT_VERSION: u32 = 1;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
-const MAX_ROWS: usize = 100_000;
+pub(super) const MAX_ROWS: usize = 100_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -499,10 +499,28 @@ struct Incoming {
 /// The name table of a kind cards never refer to.
 static NO_NAMES: BTreeMap<String, String> = BTreeMap::new();
 
-struct Resolver<'a> {
-    state: &'a State,
+pub(super) struct Resolver<'a> {
+    pub(super) state: &'a State,
     file_names: NameTable,
     assets_by_id: HashMap<String, String>,
+}
+
+impl<'a> Resolver<'a> {
+    pub(super) fn new(
+        tx: &Transaction<'_>,
+        state: &'a State,
+        file_names: NameTable,
+    ) -> CoreResult<Self> {
+        let mut stmt = tx.prepare("SELECT id, original_filename FROM assets")?;
+        let assets_by_id = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            state,
+            file_names,
+            assets_by_id,
+        })
+    }
 }
 
 impl Resolver<'_> {
@@ -577,7 +595,7 @@ impl Resolver<'_> {
 
     /// An id or a name (case-insensitive) -> this project's id. A foreign id
     /// is translated through the file's name table.
-    fn resolve(&self, kind: SetupKind, token: &str) -> Option<String> {
+    pub(super) fn resolve(&self, kind: SetupKind, token: &str) -> Option<String> {
         let t = token.trim();
         let items = self.items(kind);
         if let Some((id, _)) = items.iter().find(|(id, _)| *id == t) {
@@ -887,7 +905,7 @@ impl Resolver<'_> {
     }
 
     /// Parse a CSV cell for a field.
-    fn parse_cell(&self, field: &FieldDef, cell: &str) -> Result<Option<Value>, String> {
+    pub(super) fn parse_cell(&self, field: &FieldDef, cell: &str) -> Result<Option<Value>, String> {
         let cell = cell.trim();
         if cell.is_empty() {
             return Ok(None);
@@ -1030,7 +1048,7 @@ impl Resolver<'_> {
     }
 }
 
-fn read_bytes(path: &Path) -> CoreResult<Vec<u8>> {
+pub(super) fn read_bytes(path: &Path) -> CoreResult<Vec<u8>> {
     let meta = std::fs::metadata(path).at(path)?;
     if meta.len() > MAX_FILE_BYTES {
         return Err(CoreError::Validation(
@@ -1155,11 +1173,20 @@ pub fn import(
         (parse_csv(&bytes)?, NameTable::default(), "csv")
     };
 
+    preview_or_commit(project, opts.commit, |tx| {
+        import_tx(tx, incoming, names, format, opts)
+    })
+}
+
+/// Run an import in a transaction and take it back unless `commit`.
+pub(super) fn preview_or_commit(
+    project: &Project,
+    commit: bool,
+    f: impl FnOnce(&Transaction<'_>) -> CoreResult<CardImportReport>,
+) -> CoreResult<CardImportReport> {
     let mut result: Option<CardImportReport> = None;
     let outcome = project.db().with_transaction(|tx| {
-        let report = import_tx(tx, incoming, names, format, opts)?;
-        let commit = opts.commit;
-        result = Some(report);
+        result = Some(f(tx)?);
         if commit {
             Ok(())
         } else {
@@ -1186,18 +1213,7 @@ fn import_tx(
     opts: CardImportOptions,
 ) -> CoreResult<CardImportReport> {
     let state = State::load_setup(tx)?;
-    let assets_by_id: HashMap<String, String> = {
-        let mut stmt = tx.prepare("SELECT id, original_filename FROM assets")?;
-        let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<Result<_, _>>()?;
-        rows
-    };
-    let resolver = Resolver {
-        state: &state,
-        file_names: names,
-        assets_by_id,
-    };
+    let resolver = Resolver::new(tx, &state, names)?;
     let mut report = CardImportReport {
         format: format.into(),
         total: incoming.len(),
