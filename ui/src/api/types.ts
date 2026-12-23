@@ -481,6 +481,7 @@ export interface SourceFilter {
   keywordId?: string;
   /** A tag in any of the card's tag fields, such as a subtype (case-insensitive). */
   tag?: string;
+  memory?: MemoryTest;
 }
 
 export type Trigger =
@@ -488,6 +489,7 @@ export type Trigger =
   | { event: "entersZone"; zone?: string | null; source?: SourceFilter }
   | { event: "leavesZone"; zone?: string | null; source?: SourceFilter }
   | { event: "drawn"; source?: SourceFilter }
+  | { event: "bought"; source?: SourceFilter }
   | { event: "destroyed"; source?: SourceFilter }
   | { event: "turnedFaceUp"; source?: SourceFilter }
   | { event: "flipped"; source?: SourceFilter; toBack?: boolean }
@@ -507,6 +509,8 @@ export type Trigger =
   /** A card's attack is blocked; "trigger" is the blocking card. */
   | { event: "blocked"; source?: SourceFilter }
   | { event: "resourceChanged"; resourceId: string; whose?: Owner }
+  /** A match-wide state changes (to a value, or a number going up to `reaches`). */
+  | { event: "stateChanged"; state: string; value?: string; reaches?: number }
   | { event: "activated"; oncePerTurn?: boolean; zone?: string | null; speed?: Speed; fromFaceDown?: boolean }
   | { event: "ongoing"; zone?: string | null };
 
@@ -530,6 +534,8 @@ export interface CardFilter {
   top?: number;
   /** Leave out cards chosen for these earlier target groups. */
   exclude?: string[];
+  /** Only cards matching what the ability's card remembers. */
+  memory?: MemoryTest;
 }
 
 export interface TargetSpec {
@@ -559,7 +565,95 @@ export type Step =
       steps: Step[];
       else?: Step[];
     }
-  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] };
+  | { do: "chooseOne"; key: string; prompt?: string; chooser?: "controller" | "opponent" | "random"; options: StepOption[] }
+  /** Numbers can be references such as {"$field": "level"}. The total is {"$result": key} in later steps. */
+  | { do: "rollDice"; key: string; count?: unknown; sides?: unknown; plus?: unknown; keep?: "all" | "highest" | "lowest" }
+  | { do: "randomTable"; key?: string; rows: TableRow[] }
+  | { do: "repeat"; key?: string; times?: unknown; until?: Condition; checkFirst?: boolean; ask?: boolean; max?: number; steps: Step[] }
+  | { do: "later"; when: LaterMoment; steps: Step[] }
+  | { do: "remember"; key: string; what: RememberWhat }
+  | { do: "setState"; state: string; change: StateChange }
+  /** The steps inside can name the winner (`key`) and the other bidders (`key_others`); {"$result": key} is the winning bid. */
+  | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
+  /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
+  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] };
+
+/** A row of cards for sale that refills from a common deck. */
+export interface MarketDef {
+  id: string;
+  name: string;
+  /** Shared zones: where the cards for sale lie, and the common deck. */
+  row: string;
+  deck: string;
+  size: number;
+  refill: "atOnce" | "turnStarts";
+  /** Refilling at the start of a turn replaces the whole row. */
+  sweep?: boolean;
+  resource: string;
+  /** The cost printed on the card, one of its numbers, or one price for all. */
+  price: { kind: "cost" } | { kind: "field"; field: string } | { kind: "fixed"; amount: number };
+  /** The buyer's zone (missing: their discard pile). */
+  to?: string;
+  place?: Position;
+  perTurn?: number;
+  phases?: string[];
+  cards: { cardId: string; count: number }[];
+}
+
+/** How a step changes a match-wide state. */
+export type StateChange = { kind: "value"; value: string } | { kind: "next" } | { kind: "random" } | { kind: "number"; value: unknown } | { kind: "add"; amount: unknown };
+
+/** Something about the whole match that stays until it changes: one of `values`, or (without them) a number. */
+export interface MatchStateDef {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  values?: StateValue[];
+  /** The position of the value it starts as, or the number. */
+  start?: number;
+  min?: number;
+  max?: number;
+  advance?: { every: "turn" | "round"; by?: number };
+  abilities?: Ability[];
+}
+export interface StateValue {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  /** Work only while the state has this value. */
+  abilities?: Ability[];
+}
+
+export interface TableRow {
+  label: string;
+  weight?: number;
+  steps: Step[];
+}
+
+export interface LaterMoment {
+  event: "turnStarts" | "turnEnds" | "phaseStarts";
+  phase?: string;
+  whose?: Owner;
+  /** Moments to let go by first. */
+  skip?: number;
+  times?: number;
+}
+
+export type RememberWhat =
+  | { kind: "targets"; of: string }
+  | { kind: "element"; options?: string[]; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "cardType"; options?: string[]; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "number"; min: number; max: number; chooser?: "controller" | "opponent" | "random" }
+  | { kind: "value"; value: unknown }
+  | { kind: "nothing" };
+
+/** A test against what the ability's card remembers. */
+export interface MemoryTest {
+  key: string;
+  sameName?: boolean;
+}
 
 export interface AbilityCost {
   resources?: Record<string, number>;
@@ -600,6 +694,8 @@ export interface Ability {
   limit?: { per?: "turn" | "game"; count?: number; byName?: boolean };
   /** Triggered abilities: the zone this card must be in to trigger on other cards, turns and phases (missing: any Play zone). */
   worksIn?: string;
+  /** A copy of this shared ability, kept equal to it. */
+  link?: string;
 }
 
 export type CombatRole = "attackCard" | "attackPlayer";
@@ -634,6 +730,13 @@ export type Condition =
   | { type: "counters"; subject?: string; name: string; comparison: Comparison; count: number }
   | { type: "poolAtLeast"; elementId: string; amount: number }
   | { type: "elementRelation"; from?: string; to?: string; label: string; firstElementOnly?: boolean }
+  /** A number made earlier in the same ability. */
+  | { type: "result"; key: string; comparison: Comparison; value: number }
+  /** The ability's card remembers something under this name (with a value: a number that compares with it). */
+  | { type: "remembers"; key: string; comparison?: Comparison; value?: number }
+  | { type: "matchesMemory"; subject?: string; key: string; sameName?: boolean }
+  /** A match-wide state has this value, or its number compares with `amount`. */
+  | { type: "matchState"; state: string; value?: string; comparison?: Comparison; amount?: number }
   | { type: "placeOn"; filter: CardFilter }
   /** Summoning only: give up cards you control as materials (default zone: in play); they go to `to` (default: the discard zone). */
   | { type: "materials"; filter: CardFilter; count: number; to?: string }
@@ -767,6 +870,12 @@ export interface GameRules {
   tags?: TagInfo[];
   /** Tokens cease to exist when they leave play. */
   tokensVanish?: boolean;
+  /** Abilities kept once and used by many cards. */
+  sharedAbilities?: Ability[];
+  /** Match-wide states, such as the weather or a threat level. */
+  states?: MatchStateDef[];
+  /** Rows of cards for sale that refill from a common deck. */
+  markets?: MarketDef[];
   /** The game's named colors and fonts. Missing: none. */
   style?: StylePalette;
   /** What the creator changed in the rulebook. Missing: nothing. */
@@ -1746,6 +1855,8 @@ export interface MatchActions {
   draw?: boolean;
   /** Face-down cards they may turn face up now. */
   reveal?: number[];
+  /** Cards for sale they can buy now. */
+  buy?: number[];
 }
 export interface MatchKeywordView {
   id: string;
@@ -1795,6 +1906,12 @@ export interface MatchCardView {
   playFace?: PlayFace;
   /** The card's X, once it was played with one. */
   x?: number;
+  /** The card is for sale in a market. */
+  price?: { market: string; resource: string; amount: number };
+  /** A market's card that nobody owns yet; owner and controller mean nothing. */
+  common?: boolean;
+  /** What the card remembers, in words. */
+  memory?: { key: string; text: string }[];
 }
 export interface MatchZoneView {
   zone: string;
@@ -1875,6 +1992,10 @@ export interface MatchView {
   terms?: GameTerms;
   /** Before the first turn: the player deciding whether to mulligan. */
   mulligan?: number;
+  /** Steps waiting for a later moment. */
+  later?: { id: number; controller: number; source: number | null; cardId: string | null; ability: string; when: string }[];
+  /** Match-wide states as they are now. `number`: the position of the value, or the number. */
+  states?: { id: string; name: string; value?: string; number: number; text: string; description: string; color?: string }[];
 }
 export interface BenchView {
   view: MatchView;
@@ -1986,6 +2107,7 @@ export type MatchCommand =
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }
+  | { type: "buy"; instance: number }
   | { type: "playCard"; instance: number; zone?: string | null; onto?: number | null; payment?: number[]; poolPayment?: Record<string, number>; faceDown?: boolean; materials?: number[]; x?: number | null }
   | { type: "activate"; instance: number; ability: string; payment?: number[]; poolPayment?: Record<string, number>; x?: number | null }
   | { type: "choose"; options: number[] }
@@ -1998,6 +2120,7 @@ export type MatchCommand =
   | { type: "adjustResource"; player: number; resource: string; amount: number }
   | { type: "adjustPool"; player: number; element: string; amount: number }
   | { type: "setValue"; instance: number; field: string; value: unknown }
+  | { type: "setState"; state: string; value: number }
   | { type: "setCardState"; instance: number; state: "tapped" | "faceDown" | "flipped"; value: boolean };
 
 // ---- Addons (.cfaddon packages) ----

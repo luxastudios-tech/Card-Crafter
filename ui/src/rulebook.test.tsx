@@ -45,12 +45,28 @@ describe("what the rulebook says by itself", () => {
   });
 
   it("writes every section of the demo game without a gap in its words", () => {
-    for (const p of RULEBOOK_PARTS) {
+    for (const p of RULEBOOK_PARTS.filter((x) => x !== "markets" && x !== "states")) {
       const t = generatePart(p, d());
       expect(t.trim(), p).not.toBe("");
       expect(t, p).not.toMatch(/undefined|null|\(missing\)|NaN|\[object|Example/);
     }
   });
+});
+
+it("explains markets and match states", () => {
+  const x = d((s) => {
+    const health = s.resources.find((r) => r.name === "Health")!.id;
+    s.rules.markets = [{ id: "shop", name: "Bazaar", row: "field", deck: "deck", size: 5, refill: "turnStarts", sweep: true, resource: health, price: { kind: "fixed", amount: 2 }, place: "top", to: "deck", perTurn: 1, phases: ["main"], cards: [] }];
+    s.rules.states = [
+      { id: "weather", name: "Weather", values: [{ id: "sun", name: "Sun" }, { id: "rain", name: "Rain", description: "Everyone is wet" }], start: 1, advance: { every: "round" } },
+      { id: "threat", name: "Threat", start: 2, min: 0, max: 9, advance: { every: "turn", by: 3 } },
+    ];
+  });
+  expect(generatePart("markets", x)).toBe("### Bazaar\n\n5 cards from the Deck lie face up in the Field, for sale to everyone.\n\n- On your turn, in the Main phase, you may buy one of them. A card costs 2 Health.\n- Put a card you buy on top of your Deck.\n- At the start of each turn, replace the whole row.");
+  const states = generatePart("states", x);
+  expect(states).toContain("It starts at Rain. It moves on to the next one every round.");
+  expect(states).toContain("- **Rain.** Everyone is wet.");
+  expect(states).toContain("It starts at 2, and is never below 0 or above 9. It goes up by 3 every turn.");
 });
 
 describe("the creator's changes", () => {

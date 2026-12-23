@@ -15,6 +15,8 @@ import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
 import { SecondaryDeckEditor } from "./SecondaryDeckEditor";
 import { SoundEditor, soundSummary } from "./SoundEditor";
+import { StatesEditor, statesSummary } from "./StatesEditor";
+import { MarketsEditor, marketsSummary } from "./MarketsEditor";
 import { KnownTagsList } from "./TagsEditor";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
@@ -47,7 +49,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
+  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   return (
@@ -459,6 +461,36 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
             </div>
           </fieldset>
           <ElementDamageEditor value={rules.elementDamage ?? []} snap={snap} disabled={disabled} onChange={(elementDamage) => set({ elementDamage: elementDamage.length ? elementDamage : undefined })} />
+        </RulesSection>
+
+        <RulesSection id="states" title="Match states" summary={statesSummary(rules)}>
+          <StatesEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(states) =>
+              setRules((r) => {
+                const next = { ...r, states };
+                if (!states) delete next.states;
+                return next;
+              })
+            }
+          />
+        </RulesSection>
+
+        <RulesSection id="markets" title="Markets" summary={marketsSummary(rules)}>
+          <MarketsEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(patch) =>
+              setRules((r) => {
+                const next = { ...r, ...patch };
+                if (!next.markets) delete next.markets;
+                return next;
+              })
+            }
+          />
         </RulesSection>
 
         <RulesSection id="winning" title="How the game is won" summary={summaries.winning}>

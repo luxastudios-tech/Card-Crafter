@@ -2,6 +2,7 @@
 // computer move whenever a computer seat must act, and a small status line.
 // All thinking happens in the engine (`engine::ai`); the screen only asks
 // for the next move, one at a time, so every move shows up on the table.
+import { WaitingList } from "./waiting";
 import { useEffect, useState } from "react";
 import type { AiLevel, BenchView, MatchView, SetupItem, TalkLine } from "../api/types";
 import { shownInLog } from "../vfx/useTableVisuals";
@@ -110,6 +111,7 @@ export function MatchLog({ view, talk }: { view: MatchView; talk?: TalkLine[] })
   return (
     <section className="panel" aria-label="Match log">
       <h3>Log</h3>
+      <WaitingList view={view} />
       <ol className="plain-list small bench-log" reversed>
         {rows.reverse().map((r) => (
           <li key={r.key} className={r.talk ? "talk-line" : undefined}>

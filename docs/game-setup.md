@@ -196,7 +196,7 @@ The **Style** tab names the game's colors and fonts once (`rules.style`: `colors
 
 ## Rulebook
 
-**Rulebook** (under Share) writes the game's rulebook from its settings: how to win, building a deck, setting up, the turn, playing and paying, combat, kinds of cards, the play area, resources, elements, keywords and other rules. A section about something the game does not have stays empty and is not printed.
+**Rulebook** (under Share) writes the game's rulebook from its settings: how to win, building a deck, setting up, the turn, playing and paying, combat, buying from markets, match states, kinds of cards, the play area, resources, elements, keywords and other rules. A section about something the game does not have stays empty and is not printed.
 
 Any section can be renamed, hidden, moved or rewritten, and you can add your own. Text you wrote is never replaced: when the rules behind an edited section change, it is marked **Rules changed** and shows what the app would write now. **Card with its parts explained** adds a card with numbered parts. **Print or PDF…** prints it (pick "Save as PDF" as the printer for a file); **Save web page…** writes one HTML file with everything inside; **Save text…** writes Markdown.
 

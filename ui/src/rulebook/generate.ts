@@ -2,12 +2,12 @@
 // The text is a small Markdown: "## " and "### " headings, "- " and "1. "
 // lists, "**bold**" and "*italic*". Nothing here knows any particular game:
 // a part the game does not use is left out.
-import type { CombatRole, Condition, DeckCardFilter, DeckRule, ElementPayment, GameRules, SetupSnapshot, WinCondition } from "../api/types";
+import type { Ability, CombatRole, Condition, DeckCardFilter, DeckRule, ElementPayment, GameRules, SetupSnapshot, WinCondition } from "../api/types";
 import { colorlessName } from "../api/types";
 import { article, conditionText, describeAbility, fieldLabel, zoneName, type DescribeContext } from "../effects/describe";
 import { plainText } from "../render/markup";
 
-export const RULEBOOK_PARTS = ["goal", "need", "setup", "turn", "playing", "combat", "types", "zones", "resources", "elements", "keywords", "other"] as const;
+export const RULEBOOK_PARTS = ["goal", "need", "setup", "turn", "playing", "combat", "markets", "states", "types", "zones", "resources", "elements", "keywords", "other"] as const;
 export type RulebookPart = (typeof RULEBOOK_PARTS)[number];
 export const PART_TITLES: Record<RulebookPart, string> = {
   goal: "How to win",
@@ -16,6 +16,8 @@ export const PART_TITLES: Record<RulebookPart, string> = {
   turn: "Your turn",
   playing: "Playing cards",
   combat: "Combat",
+  markets: "Buying cards",
+  states: "Match states",
   types: "Kinds of cards",
   zones: "The play area",
   resources: "Resources",
@@ -310,6 +312,47 @@ function combat(c: Ctx): string {
   );
 }
 
+/* -------------------------------------------------- markets and states */
+
+function markets(c: Ctx): string {
+  return (c.rules.markets ?? [])
+    .map((m) => {
+      const res = c.res(m.resource);
+      const price = m.price.kind === "cost" ? `the ${res} cost printed on the card` : m.price.kind === "field" ? `its ${fieldLabel(c.snap, m.price.field)} in ${res}` : `${m.price.amount} ${res}`;
+      const to = m.to ? c.zone(m.to) : (c.rules.zones.find((z) => z.role === "discard")?.name ?? "discard pile");
+      const place = m.place === "top" ? "on top of " : m.place === "bottom" ? "on the bottom of " : m.place === "random" ? "at a random place in " : "into ";
+      const phases = (m.phases ?? []).map(c.phase);
+      return paragraphs(
+        `### ${m.name}`,
+        `${count(m.size, "card")} from the ${c.zone(m.deck)} ${m.size === 1 ? "lies" : "lie"} face up in the ${c.zone(m.row)}, for sale to everyone.`,
+        bullets([
+          `On your turn${phases.length ? `, in the ${list(phases, "or")} phase,` : ""} you may buy ${m.perTurn != null ? (m.perTurn === 1 ? "one of them" : `up to ${m.perTurn} of them`) : "any number of them"}. A card costs ${price}.`,
+          `Put a card you buy ${place}your ${to}.`,
+          m.refill === "atOnce" ? "Fill an empty place at once." : m.sweep ? "At the start of each turn, replace the whole row." : "Fill the empty places at the start of each turn.",
+        ]),
+      );
+    })
+    .join("\n\n");
+}
+
+function states(c: Ctx): string {
+  const says = (abilities: Ability[] | undefined) => (abilities ?? []).map((a) => sentence(a.text?.trim() ? plainText(a.text) : describeAbility(a, c.d))).join(" ");
+  return (c.rules.states ?? [])
+    .map((s) => {
+      const values = s.values ?? [];
+      const start = values.length ? values[s.start ?? 0]?.name : String(s.start ?? 0);
+      const by = s.advance?.by ?? 1;
+      const range = [s.min != null ? `below ${s.min}` : "", s.max != null ? `above ${s.max}` : ""].filter(Boolean);
+      const moves = s.advance && (values.length ? `It moves on ${by === 1 ? "to the next one" : `${by} places`} every ${s.advance.every}.` : `It goes ${by < 0 ? "down" : "up"} by ${Math.abs(by)} every ${s.advance.every}.`);
+      return paragraphs(
+        `### ${s.name}`,
+        [s.description?.trim() ? sentence(plainText(s.description)) : "", start !== undefined ? `It starts at ${start}${!values.length && range.length ? `, and is never ${range.join(" or ")}` : ""}.` : "", moves, says(s.abilities)].filter(Boolean).join(" "),
+        bullets(values.map((v) => `**${v.name}.** ${[v.description?.trim() ? sentence(plainText(v.description)) : "", says(v.abilities)].filter(Boolean).join(" ")}`.trim())),
+      );
+    })
+    .join("\n\n");
+}
+
 /* ----------------------------------------------- cards, zones, numbers */
 
 function types(c: Ctx): string {
@@ -397,6 +440,8 @@ const PARTS: Record<RulebookPart, (c: Ctx) => string> = {
   turn,
   playing,
   combat,
+  markets,
+  states,
   types,
   zones,
   resources,

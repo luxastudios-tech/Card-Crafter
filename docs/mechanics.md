@@ -27,7 +27,7 @@ This is the example from the project instructions: when this card is played, if 
 | `condition` | Checked when it triggers or is activated. Every summoning condition works here, plus: a card's value compared to a number, has a keyword, has a tag (`hasTag`, such as a subtype; case-insensitive), has an element, is in a zone, whose turn it is, which phase it is, a card is tapped or face down (`cardState`), an element pool has at least an amount, and an element relation between two cards ("Fire is *strong* against that card", every pair of elements by default or only the first element). |
 | `cost` | Activated abilities only: resources, elements and `tap` (tap this card; it must be untapped). Elements are paid the card type's way (see below). |
 | `targets` | Named groups of cards or players: a filter (zone, whose, type, element, keyword, a specific card, a tag, a value test, tapped or untapped, face down or up, not this card, and an optional **only if** condition, see [below](#only-if-comparing-a-target-with-this-card)), how many (`min` to `max`) and who picks: the controller, an opponent, at random (seeded) or all that match. |
-| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `coinFlip` (`heads` or `tails` steps, decided at resolution with the match's seeded random generator and logged), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). |
+| `steps` | `effect` (run an effect on a target), `if` (a condition with `then` and `else` steps), `forEach` (run steps once per target, which the steps call `each`), `coinFlip` (`heads` or `tails` steps, decided at resolution with the match's seeded random generator and logged), `may` ("you may", optionally with a cost) and `chooseOne` (a player picks one of 2 to 6 labelled options). See [Decisions](#decisions-you-may-and-choose-one). `rollDice`, `randomTable`, `repeat`, `later` and `remember` are [described below](#dice-random-tables-repeats-later-and-remembered-choices). |
 
 Names a step can use as its target (`candidate` only exists inside a filter's "only if"): a target group's key, `this` (the ability's card), `controller`, `opponent` (every opponent still playing), `trigger` (the card the event was about), `triggerPlayer` and `each`. Without a target, card effects act on `this` and player effects on `controller`.
 
@@ -141,6 +141,65 @@ Two steps let a player decide what an ability does. Both are answered while the 
 - Decisions inside `if`, `forEach` or a coin flip are asked **while the ability resolves**, when the step is reached ("deal 1 damage; if the target survived, you may draw a card"). Inside `forEach` each target gets its own answer, and the question names the target. Such a "you may" cannot have a cost. How it works: the match goes back to just before the ability resolved, the player answers, and the ability resolves again with the answer; the engine is deterministic, so everything up to the question happens the same way, once. A "choose one" chosen at random is picked on the spot.
 - In the match, a decision is a choice like a target choice (`Choose { options: [index] }`): for "you may", 0 is yes and 1 is no; for "choose one", the option's index. The chooser's view lists the options as labels.
 - Answers are stored on the stack entry, so replays and the state hash include them.
+
+## Dice, random tables, repeats, later and remembered choices
+
+Five more steps. All need a normal (not ongoing) ability, all are decided by the engine with the match's seeded generator, and all are logged.
+
+```json
+{"do": "rollDice", "key": "roll", "count": 2, "sides": 6, "plus": 1, "keep": "highest"}
+{"do": "randomTable", "key": "row", "rows": [
+  {"label": "Gold", "weight": 3, "steps": [...]}, {"label": "Trap", "weight": 1, "steps": [...]}]}
+{"do": "repeat", "key": "time", "times": 3, "steps": [...]}
+{"do": "repeat", "until": {"type": "result", "key": "roll", "comparison": "atLeast", "value": 6}, "max": 20, "steps": [...]}
+{"do": "later", "when": {"event": "turnStarts", "whose": "self"}, "steps": [...]}
+{"do": "remember", "key": "color", "what": {"kind": "element"}}
+```
+
+- **`rollDice`**: 1 to 50 dice of 2 to 1000 sides. `keep`: `all` (added up, the default), `highest` or `lowest`; `plus` is added after that.
+- **`randomTable`**: up to 20 rows; `weight` (1 to 1000) is the row's share of the chance. With a `key`, the number of the row drawn (1 for the first) is a result.
+- **`repeat`**: `times`, `until` (a condition, checked after each time, and before the first with `checkFirst`) or `ask` (the controller may go again after each time). `max` (20 unless set, never over 100) stops the last two. With a `key`, the number of the current time is a result. Repeats inside repeats share a limit of 2000 rounds for one resolution, and the log says when it is reached.
+- **Results.** `{"$result": "roll"}` works wherever a number does in the same ability, and the condition `result` compares one. The checker refuses a name no step makes. A result that was not made yet is 0.
+- **`later`**: `event` is `turnStarts`, `turnEnds` or `phaseStarts` (with `phase`), `whose` is relative to the ability's controller, `skip` lets that many moments pass first and `times` makes it happen on several in a row. The steps then go on the stack as an ability of their own and still know the targets, results and X from when they were scheduled. A target that moved zones is no longer there, except for a card the same ability moved, so "remove it, then return it at the start of your next turn" works. They wait in `MatchState.scheduled`, happen even when the card that made them is gone, and are dropped when their controller is knocked out. `MatchView.later` lists them; the card's name is left out for a player who may not see it.
+- **`remember`**: the ability's card keeps something under a name: `targets` (a target group, a card or a player), an `element` or `cardType` (from `options`, or any), a `number` (`min` to `max`), a `value` worked out now, or `nothing` to forget it. For a picked one, `chooser` is `controller`, `opponent` or `random`. Any ability of that card can then use it:
+  - as a target, `memory:<name>`;
+  - as a value, `{"$memory": "<name>"}` (a number, element or card type);
+  - in a filter or a trigger's source, `"memory": {"key": "<name>", "sameName": false}`; `sameName` makes every copy of a remembered card match;
+  - in the conditions `remembers` and `matchesMemory`.
+
+  Memory is kept while the card stays in play and when it leaves, and cleared when the card comes into play again. A remembered card that changed zone is no longer matched as a target. `CardView.memory` shows it in words, for cards the viewer may see.
+
+## Bids and votes
+
+```json
+{"do": "bid", "key": "bid", "resource": "<id>", "who": "any", "secret": true, "min": 1, "allPay": false,
+ "tie": "random", "then": [...], "else": [...]}
+{"do": "vote", "key": "vote", "who": "any", "secret": false, "tie": "controller",
+ "options": [{"label": "Peace", "steps": [...]}, {"label": "War", "steps": [...]}]}
+```
+
+- Players are asked in turn order, starting with the ability's controller. Each question is a decision of the resolving ability (see [Resolution](#resolution)), so a match replays the same.
+- **`bid`**: no player bids more than they have, and passing is always allowed. The highest bid wins; `tie` is `random`, `controller` (the first of them in the order they were asked, so the ability's controller goes first) or `nobody`. The winner pays; with `allPay` everybody pays their own bid. In `then`, the target `<key>` is the winner, `<key>_others` the other bidders and `{"$result": "<key>"}` the winning bid. `else` runs when nobody wins.
+- **`vote`**: the option with most votes runs. In its steps, the target `<key>` is the players who voted for it and `{"$result": "<key>"}` how many.
+- **Secret answers** are never in another player's view, the log or the computer opponent's knowledge until all are in. The engine marks them in `StackEntry.secrets`, and the AI plans with random guesses in their place.
+
+## Match-wide states
+
+`rules.states` lists them. Each has values or is a number (`min`, `max`), a `start`, an optional `advance` (`every` turn or round, `by`), `abilities` that always work, and abilities for each value that work only while the state has it. These abilities have no card of their own; "you" is the player an event is about, or else the active player.
+
+- Step: `{"do": "setState", "state": "weather", "change": {"kind": "value", "value": "rain"}}`. The change can also be the next value, a random one, a number, or an amount to add.
+- Trigger: `{"event": "stateChanged", "state": "weather", "value": "rain"}` (or `reaches` for a number).
+- Condition: `matchState`. Value: `{"$state": "threat"}`.
+
+`MatchView.states` has them for every player. Projects without states are unchanged.
+
+## Markets
+
+`rules.markets` lists them (see [Markets](user-guide.md#markets)). A market's row and deck are two shared zones. Its cards are marked `common`: owner and controller mean nothing, "mine" and "opponent's" filters do not match them, and they cannot be used, discarded or sacrificed. `Command::Buy` checks the phase, the limit and the price, pays, and moves the card to the buyer, who then owns it. An effect that puts a common card into a player's zone gives it to that player. Buying is logged as `cardBought` and sets off `{"event": "bought"}` abilities.
+
+## Shared abilities
+
+`rules.sharedAbilities` holds them. A card, card type or keyword that uses one has its own full copy with `"link": "<shared id>"`, so the engine, exports and published games need nothing new. Saving a shared ability rewrites every linked copy in one transaction. An import or an old version of a card brings a copy that may differ; the shared ability wins the next time it is saved.
 
 ## Innate abilities of card types
 

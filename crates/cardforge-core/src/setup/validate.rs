@@ -1195,9 +1195,39 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
     Ok(())
 }
 
+fn shared_abilities(list: &[Ability]) -> CoreResult<()> {
+    if list.len() > super::linked::MAX_SHARED {
+        return Err(bad(format!(
+            "a game can have at most {} shared abilities",
+            super::linked::MAX_SHARED
+        )));
+    }
+    let mut ids = HashSet::new();
+    for a in list {
+        if !ids.insert(a.id.as_str()) {
+            return Err(bad(format!("two shared abilities use the id {}", a.id)));
+        }
+        if a.name.trim().is_empty() {
+            return Err(bad("a shared ability needs a name"));
+        }
+        if a.link.is_some() {
+            return Err(bad(format!(
+                "the shared ability \"{}\" cannot be a copy of another one",
+                a.name
+            )));
+        }
+        crate::effects::validate_ability(a, crate::effects::AbilityHome::Card)
+            .map_err(|e| bad(format!("shared ability \"{}\": {e}", a.name)))?;
+    }
+    Ok(())
+}
+
 pub fn rules(r: &GameRules) -> CoreResult<()> {
     table_theme(&r.table.theme)?;
     table(&r.table, r)?;
+    shared_abilities(&r.shared_abilities)?;
+    super::states::validate(&r.states).map_err(bad)?;
+    super::markets::validate(&r.markets, &r.zones).map_err(bad)?;
     if r.resource_modes.len() > 200 {
         return Err(bad("the rules can set at most 200 resources' modes"));
     }

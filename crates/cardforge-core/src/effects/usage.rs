@@ -66,29 +66,18 @@ fn step_uses(steps: &[Step], place: &str, out: &mut Vec<CustomUse>) {
                 kind: EffectKind::Action,
                 params: params.clone(),
             }),
-            Step::Effect { .. } => {}
-            Step::If {
-                condition,
-                then,
-                otherwise,
-            } => {
-                condition_uses(condition, place, out);
-                step_uses(then, place, out);
-                step_uses(otherwise, place, out);
-            }
-            Step::ForEach { steps, .. } => step_uses(steps, place, out),
-            Step::May {
-                steps, otherwise, ..
-            } => {
-                step_uses(steps, place, out);
-                step_uses(otherwise, place, out);
-            }
-            Step::ChooseOne { options, .. } => {
-                options.iter().for_each(|o| step_uses(&o.steps, place, out))
-            }
-            Step::CoinFlip { heads, tails } => {
-                step_uses(heads, place, out);
-                step_uses(tails, place, out);
+            _ => {
+                if let Step::If { condition, .. }
+                | Step::Repeat {
+                    until: Some(condition),
+                    ..
+                } = s
+                {
+                    condition_uses(condition, place, out);
+                }
+                for l in s.inner() {
+                    step_uses(l, place, out);
+                }
             }
         }
     }
@@ -123,6 +112,18 @@ fn payment_uses(p: &ElementPayment, place: &str, out: &mut Vec<CustomUse>) {
 pub fn custom_uses(state: &State) -> Vec<CustomUse> {
     let mut out = vec![];
     payment_uses(&state.rules.element_payment, "the game rules", &mut out);
+    for a in &state.rules.shared_abilities {
+        ability_uses(
+            std::slice::from_ref(a),
+            &format!("shared ability \"{}\"", a.name),
+            &mut out,
+        );
+    }
+    for d in &state.rules.states {
+        for (place, list) in d.ability_lists() {
+            ability_uses(list, &place, &mut out);
+        }
+    }
     for (item, t) in &state.card_types {
         if let Some(p) = &t.element_payment {
             payment_uses(p, &format!("card type \"{}\"", item.name), &mut out);
