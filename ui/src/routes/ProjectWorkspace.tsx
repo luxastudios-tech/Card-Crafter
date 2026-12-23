@@ -1,6 +1,7 @@
+import { ArtworkEditor } from "../components/ArtworkEditor";
 import { CreditsDialog, creditLine } from "../components/CreditsDialog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import { SOUND_EXTENSIONS } from "../components/SoundSelect";
 import { previewCue } from "../audio/player";
@@ -14,16 +15,15 @@ const FONT_EXT = ["ttf", "otf", "woff", "woff2"];
 
 export function ProjectWorkspace() {
   const { project, setProject, refresh } = useApp();
-  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   if (!project) return <Navigate to="/projects" replace />;
   const report = project.openReport;
 
   async function close() {
     await api.closeProject();
+    // Without a project this screen sends to the project list by itself.
     setProject(null);
     await refresh();
-    navigate("/");
   }
 
   async function exportProject() {
@@ -133,6 +133,7 @@ function DetailsPanel() {
 function AssetsPanel() {
   const { project } = useApp();
   const [crediting, setCrediting] = useState(false);
+  const [editing, setEditing] = useState<Asset | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [kind, setKind] = useState<AssetKind>("artwork");
   const [onConflict, setOnConflict] = useState<"rename" | "cancel">("rename");
@@ -289,13 +290,33 @@ function AssetsPanel() {
                 {a.credit && <div className="muted">{creditLine(a.credit) || a.credit.source}</div>}
               </div>
               {!readOnly && (
-                <button className="link danger-text" onClick={() => setRemoving(a)}>
-                  Remove
-                </button>
+                <div className="row">
+                  {a.mime.startsWith("image/") && (
+                    <button className="link nowrap" aria-label={`Touch up ${a.originalFilename}`} onClick={() => setEditing(a)}>
+                      Touch up…
+                    </button>
+                  )}
+                  <button className="link danger-text" onClick={() => setRemoving(a)}>
+                    Remove
+                  </button>
+                </div>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {editing && (
+        <ArtworkEditor
+          asset={editing}
+          assets={assets}
+          offerSwitch
+          onClose={() => setEditing(null)}
+          onSaved={(r) => {
+            setEditing(null);
+            setResults([`Saved as ${r.asset.relativePath}.${r.switched ? ` ${r.switched} card${r.switched === 1 ? " uses" : "s use"} it now.` : ""}`]);
+            void load();
+          }}
+        />
       )}
       {crediting && <CreditsDialog assets={assets} readOnly={readOnly} onClose={() => setCrediting(false)} onChanged={load} />}
       {removing && (

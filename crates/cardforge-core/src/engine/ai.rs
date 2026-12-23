@@ -1239,6 +1239,18 @@ impl AiPlayer {
         }
     }
 
+    /// A coach for a person in this seat: Normal's thinking without its
+    /// human touch, so it suggests the move it likes best.
+    pub fn coach(def: &GameDef, player: usize, decks: &[Vec<String>]) -> AiPlayer {
+        let mut ai = AiPlayer::new(def, player, AiLevel::Normal, decks);
+        let mut plan = (*ai.plan).clone();
+        plan.set.temperature = 0.0;
+        plan.set.noise = 0.0;
+        plan.set.blunder = 0.0;
+        ai.plan = std::sync::Arc::new(plan);
+        ai
+    }
+
     /// A creator-made computer opponent in this seat.
     pub fn with_opponent(
         def: &GameDef,
@@ -1626,6 +1638,8 @@ impl<'a> Thinker<'a> {
         // rest makes every simulated step much cheaper.
         b.log = b.log.split_off(b.scanned.min(b.log.len()));
         b.scanned = 0;
+        // How copies look means nothing to the computer.
+        b.prints.clear();
         // What another player answered in secret is not known either: any
         // answer is as likely as the next.
         for e in &mut b.stack {

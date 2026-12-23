@@ -1001,6 +1001,8 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     let two = [r.below(decks.len()), r.below(decks.len())];
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
@@ -1210,6 +1212,8 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     ];
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,

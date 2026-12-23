@@ -122,6 +122,22 @@ Presets: standard (750 × 1050), tarot, mini, square and landscape, or any size 
 - The update preview shows each card before and after, and warns when a card has adjustments for layers that the new version removed. Update all, update selected cards, or not now. A single card can also be updated from the card editor ("Update to version N").
 - **Versions** lists every version with its note and how many cards use it. Any version can be loaded back into the working copy ("Edit from this version") or applied to cards.
 
+## Self-arranging layouts
+
+A text or keyword component can have `grow`: `{ direction: "down" | "up", min, max, others: [{ id, how }] }`. When a card is drawn, its box takes the height of the card's text at its full size (between `min` and `max`; past `max` the text shrinks as usual), and each component in `others` makes room: `move` shifts it, `shrink` moves its near edge, `stretch` moves its far edge. Growing boxes above one another add up; of boxes side by side only the largest counts. A hidden or empty box takes `min`. This happens in one place, `selfArrange` in `ui/src/render/componentLayout.ts`, for every drawing of a card; only the designer's canvas shows the boxes as designed, unless **As on this card** is ticked. Ids that no longer exist are ignored.
+
+## Curves, soft edges and blending
+
+- `font.curve` (degrees, -180 to 180): the lines follow a circle whose ends sit at the box's sides, up or down in the middle. Drawn with SVG text paths; inline icons are left out.
+- `softEdge` (pixels) on an image fades it out with a blurred mask of its shape, up to 40% of its shorter side.
+- `blend` (a CSS blend mode) mixes the component with the ones below it.
+
+All are missing from the file when not used.
+
+## Following the game's style
+
+A color may read `#rrggbb@id` to follow a color of the [game's style](game-setup.md#style), and `font.namedFont` a font. The color before the `@`, and the font's own `assetId` and `family`, are used where the style has no such entry, for example in another project. `applyStyle` in `ui/src/render/gameStyle.ts` fills them in before anything is drawn, so a change to the style shows at once on every template version.
+
 ## Adjusting a single card
 
 In the card editor, **Adjust this card** changes the layout for that card only, without touching the template: hide a layer, change a text size, or move and zoom the picture crop. Adjustments are kept when the card moves to a newer version, as long as the layer still exists.

@@ -1,15 +1,16 @@
 // Properties panel of the template designer: the selected component's
 // settings, or the template's own settings when nothing is selected.
 import { useState } from "react";
-import { DEFAULT_TAG_SEPARATOR, DEFAULT_SYMBOLS, MAX_PAINT_COLORS, MAX_SYMBOLS, SHAPES, type Asset, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type SymbolStyle, type TemplateData } from "../api/types";
+import { DEFAULT_TAG_SEPARATOR, DEFAULT_SYMBOLS, MAX_PAINT_COLORS, MAX_SYMBOLS, SHAPES, type Asset, type BlendMode, type Gradient, type Component, type CostStyle, type FilterOp, type Paint, type Shadow, type ShapeKind, type ShowRule, type SymbolStyle, type TemplateData } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { SHAPE_LABELS } from "../render/shapes";
 import { align, bounds, distribute, matchSize, type AlignHow } from "./arrange";
 import { Check, ColorInput } from "../setup/controls";
 import { SIZE_PRESETS, type FieldOption } from "./model";
+import { isColor, linkMatching, useGameStyle } from "../render/gameStyle";
+import { GrowInputs } from "./GrowInputs";
 import { BraceInput, type BraceSuggestion } from "../components/BraceInput";
 
-const HEX = /^#[0-9a-f]{6}$/i;
 
 function Num({ label, value, onChange, min, max, step, disabled }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; disabled?: boolean }) {
   return (
@@ -28,12 +29,27 @@ function Num({ label, value, onChange, min, max, step, disabled }: { label: stri
   );
 }
 
+/** How a layer mixes with the ones below. */
+const BLENDS: [BlendMode, string][] = [
+  ["multiply", "Multiply (darkens)"],
+  ["color-burn", "Burn"],
+  ["darken", "Darker only"],
+  ["screen", "Screen (lightens)"],
+  ["color-dodge", "Glow"],
+  ["lighten", "Lighter only"],
+  ["overlay", "Overlay (contrast)"],
+  ["soft-light", "Soft light"],
+  ["hard-light", "Hard light"],
+  ["color", "Tint (its color, their light)"],
+  ["luminosity", "Light only (its light, their color)"],
+];
+
 /** A color: none, fixed, or taken from the card (element, rarity, card type, tag). */
 export function PaintInput({ label, value, onChange, allowNone = true, multi = true, disabled }: { label: string; value: Paint | null | undefined; onChange: (p: Paint | null) => void; allowNone?: boolean; multi?: boolean; disabled?: boolean }) {
   const type = value?.type ?? "none";
   const color = value ? (value.type === "fixed" ? value.color : value.fallback) : "#888888";
   const set = (t: string, c = color) => {
-    const col = HEX.test(c) ? c : "#888888";
+    const col = isColor(c) ? c : "#888888";
     if (t === "none") onChange(null);
     else if (t === "fixed") onChange({ type: "fixed", color: col });
     else onChange({ type: t as "element" | "elements" | "rarity" | "cardType" | "tags", fallback: col });
@@ -143,6 +159,8 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
   const f = c.font;
   const font = (p: Partial<Component["font"]>) => set({ font: { ...f, ...p } });
   const fonts = assets.filter((a) => a.mime.startsWith("font/"));
+  const styleFonts = useGameStyle()?.fonts ?? [];
+  const named = styleFonts.find((s) => s.id === f.namedFont);
   return (
     <fieldset>
       <legend>Text</legend>
@@ -151,10 +169,25 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
           Font
           <select
             aria-label="Font"
-            value={f.assetId ?? `builtin:${f.family}`}
+            value={named ? `style:${named.id}` : (f.assetId ?? `builtin:${f.family}`)}
             disabled={disabled}
-            onChange={(e) => (e.target.value.startsWith("builtin:") ? font({ assetId: null, family: e.target.value.slice(8) as "sans" }) : font({ assetId: e.target.value }))}
+            onChange={(e) => {
+              const v = e.target.value;
+              const s = v.startsWith("style:") ? styleFonts.find((x) => x.id === v.slice(6)) : undefined;
+              if (s) font({ namedFont: s.id, assetId: s.assetId ?? null, family: s.family });
+              else if (v.startsWith("builtin:")) font({ namedFont: undefined, assetId: null, family: v.slice(8) as "sans" });
+              else font({ namedFont: undefined, assetId: v });
+            }}
           >
+            {styleFonts.length > 0 && (
+              <optgroup label="Game style">
+                {styleFonts.map((s) => (
+                  <option key={s.id} value={`style:${s.id}`}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             <option value="builtin:sans">Sans serif</option>
             <option value="builtin:serif">Serif</option>
             <option value="builtin:mono">Monospace</option>
@@ -210,6 +243,17 @@ function FontSection({ c, set, assets, disabled }: { c: Component; set: (p: Part
       </div>
       <PaintInput label="Text color" value={f.color} allowNone={false} disabled={disabled} onChange={(color) => font({ color })} />
       <Num label="Letter spacing" value={f.letterSpacing} min={-50} max={200} step={0.5} disabled={disabled} onChange={(letterSpacing) => font({ letterSpacing })} />
+      <label className="prop-num">
+        Curve
+        <span className="row">
+          <input type="range" aria-label="Curve" min={-180} max={180} step={5} value={f.curve ?? 0} disabled={disabled} onChange={(e) => {
+              const curve = Number(e.target.value) || undefined;
+              // A curve is usually wanted around the middle; it can be aligned otherwise afterwards.
+              font({ curve, ...(curve && !f.curve && f.align === "start" ? { align: "center" as const } : {}) });
+            }} />
+          <span className="small">{f.curve ? `${Math.abs(f.curve)}° ${f.curve > 0 ? "up" : "down"}` : "Straight"}</span>
+        </span>
+      </label>
       <PaintInput label="Text outline" value={f.outline} disabled={disabled} onChange={(outline) => font({ outline, outlineWidth: outline && f.outlineWidth === 0 ? 3 : f.outlineWidth })} />
       {f.outline && <Num label="Text outline width" value={f.outlineWidth} min={0} max={50} step={0.5} disabled={disabled} onChange={(outlineWidth) => font({ outlineWidth })} />}
       <ShadowInputs prefix="Text shadow" value={f.shadow} disabled={disabled} onChange={(shadow) => font({ shadow })} />
@@ -337,6 +381,7 @@ export function ComponentProperties({
   assets,
   disabled,
   keywords = [],
+  onShowGrown,
 }: {
   c: Component;
   doc: TemplateData;
@@ -348,6 +393,8 @@ export function ComponentProperties({
   disabled?: boolean;
   /** Keyword names, suggested after "{" in text. */
   keywords?: string[];
+  /** Show the preview card with its boxes grown. */
+  onShowGrown?: () => void;
 }) {
   const set = (p: Partial<Component>) => onChange({ ...c, ...p });
   const braceSuggestions = textSuggestions(fields, !!c.field, keywords);
@@ -434,6 +481,10 @@ export function ComponentProperties({
               <Num label="Focus up–down" value={c.crop.y} min={0} max={1} step={0.05} disabled={disabled} onChange={(y) => set({ crop: { ...c.crop, y } })} />
             </div>
           )}
+          <label className="prop-num">
+            Soft edge
+            <input type="range" aria-label="Soft edge" min={0} max={Math.round(Math.min(c.w, c.h) * 0.4)} value={c.softEdge ?? 0} disabled={disabled} onChange={(e) => set({ softEdge: Number(e.target.value) || undefined })} />
+          </label>
           <small className="muted">Each card can adjust its own crop in the card editor.</small>
         </fieldset>
       )}
@@ -512,10 +563,23 @@ export function ComponentProperties({
             Opacity
             <input type="range" aria-label="Opacity" min={0} max={1} step={0.05} value={c.opacity} disabled={disabled} onChange={(e) => set({ opacity: Number(e.target.value) })} />
           </label>
+          <label>
+            Blend
+            <select aria-label="Blend" value={c.blend ?? ""} disabled={disabled} onChange={(e) => set({ blend: (e.target.value || undefined) as Component["blend"] })}>
+              <option value="">Normal</option>
+              {BLENDS.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <Check label="Locked" checked={c.locked} disabled={disabled} onChange={(locked) => set({ locked })} />
           <Check label="Hidden" checked={c.hidden} disabled={disabled} onChange={(hidden) => set({ hidden })} />
         </div>
       </fieldset>
+
+      {(c.kind === "text" || c.kind === "keywords") && <GrowInputs c={c} doc={doc} disabled={disabled} onChange={(grow) => set({ grow })} onShow={onShowGrown} />}
 
       {c.kind === "setSymbol" && (
         <fieldset>
@@ -692,6 +756,7 @@ export function MultiProperties({
 const TAG_SEPARATORS = [" * ", " • ", " · ", " / ", ", "];
 
 export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateData; onChange: (d: TemplateData) => void; disabled?: boolean }) {
+  const matching = linkMatching(doc, useGameStyle());
   const preset = SIZE_PRESETS.find((p) => p.width === doc.width && p.height === doc.height)?.id ?? "custom";
   const resize = (width: number, height: number) => {
     // Keep components in proportion when the card size changes.
@@ -712,6 +777,7 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
         radius: Math.round(c.radius * s),
         strokeWidth: Math.round(c.strokeWidth * s * 10) / 10,
         padding: Math.round(c.padding * s),
+        ...(c.grow ? { grow: { ...c.grow, min: Math.round(c.grow.min * sy), max: Math.max(1, Math.round(c.grow.max * sy)) } } : {}),
         font: { ...c.font, size: Math.max(1, Math.round(c.font.size * s)), minSize: Math.max(1, Math.round(c.font.minSize * s)) },
       })),
     });
@@ -720,6 +786,11 @@ export function TemplateProperties({ doc, onChange, disabled }: { doc: TemplateD
     <div className="stack props">
       <strong>Card</strong>
       <p className="muted small">Select a layer to edit it, or add components from the left.</p>
+      {matching.count > 0 && (
+        <button type="button" disabled={disabled} title="They look the same now, and change with the game's style from then on" onClick={() => onChange(matching.out)}>
+          Connect {matching.count} matching color{matching.count === 1 ? "" : "s"} to the style
+        </button>
+      )}
       <label>
         Size
         <select

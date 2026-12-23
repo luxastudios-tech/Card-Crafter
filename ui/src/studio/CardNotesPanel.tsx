@@ -2,12 +2,13 @@
 // card, and never leave the project.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
-import { studioApi, type CardNotes } from "./api";
+import { studioApi, type BoardColumn, type CardNotes } from "./api";
 
 const EMPTY: CardNotes = { text: "", todos: [] };
 
 export function CardNotesPanel({ cardId, disabled }: { cardId: string; disabled: boolean }) {
   const [notes, setNotes] = useState<CardNotes | null>(null);
+  const [columns, setColumns] = useState<BoardColumn[]>([]);
   const [draft, setDraft] = useState("");
   /** Open from the start when there is something to read. */
   const [startOpen, setStartOpen] = useState(false);
@@ -30,6 +31,10 @@ export function CardNotesPanel({ cardId, disabled }: { cardId: string; disabled:
         () => setError(null),
         (e) => setError(`Your notes were not saved: ${errorMessage(e)}`),
       );
+  }, []);
+
+  useEffect(() => {
+    studioApi.board().then((b) => setColumns(b ?? []), () => setColumns([]));
   }, []);
 
   useEffect(() => {
@@ -63,6 +68,14 @@ export function CardNotesPanel({ cardId, disabled }: { cardId: string; disabled:
     if (now) flush();
     else timer.current = setTimeout(flush, 800);
   };
+  const setStatus = async (status: string) => {
+    try {
+      await studioApi.setCardStatus([cardId], status || null);
+      setNotes((n) => n && { ...n, status: status || undefined });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
   const add = () => {
     if (!draft.trim()) return;
     change({ ...notes, todos: [...notes.todos, { text: draft.trim(), done: false }] }, true);
@@ -72,10 +85,24 @@ export function CardNotesPanel({ cardId, disabled }: { cardId: string; disabled:
   return (
     <details className="card-notes" open={startOpen}>
       <summary>
-        Private notes{open > 0 && <span className="badge warning">{open} to do</span>}
+        Private notes{columns.some((c) => c.id === notes.status) && <span className="badge">{columns.find((c) => c.id === notes.status)!.name}</span>}
+        {open > 0 && <span className="badge warning">{open} to do</span>}
       </summary>
       <div className="stack">
         <p className="muted small">Only you see these. They are saved as you type and are never part of a published game, addon or card file.</p>
+        {columns.length > 0 && (
+          <label>
+            Status
+            <select value={notes.status ?? ""} disabled={disabled} onChange={(e) => void setStatus(e.target.value)}>
+              <option value="">No status</option>
+              {columns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Notes
           <textarea rows={3} maxLength={10000} value={notes.text} disabled={disabled} onChange={(e) => change({ ...notes, text: e.target.value }, false)} onBlur={flush} />

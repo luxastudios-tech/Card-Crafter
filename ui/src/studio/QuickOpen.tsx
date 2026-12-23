@@ -8,7 +8,7 @@ import { NAV_ITEMS } from "../nav";
 import { useApp } from "../state/AppContext";
 import { bestMatches, type Entry } from "./quickOpenMatch";
 
-const SETUP_KINDS: { kind: SetupKind; key: keyof SetupSnapshot; label: string }[] = [
+export const SETUP_KINDS: { kind: SetupKind; key: keyof SetupSnapshot; label: string }[] = [
   { kind: "cardType", key: "cardTypes", label: "Card type" },
   { kind: "element", key: "elements", label: "Element" },
   { kind: "resource", key: "resources", label: "Resource" },
@@ -32,6 +32,7 @@ export function entriesFor(open: boolean, readOnly: boolean, snap: SetupSnapshot
   if (snap) {
     snap.templates.forEach((t) => out.push({ id: `template:${t.id}`, label: t.name, kind: "Template", to: `/templates/${t.id}` }));
     snap.aiOpponents?.forEach((o) => out.push({ id: `opponent:${o.id}`, label: o.name, kind: "AI opponent", to: `/opponents/${o.id}` }));
+    snap.scenarios?.forEach((s) => out.push({ id: `scenario:${s.id}`, label: s.name, kind: "Scenario", to: `/scenarios/${s.id}` }));
     for (const k of SETUP_KINDS) {
       for (const i of (snap[k.key] as { id: string; name: string }[] | undefined) ?? []) out.push({ id: `${k.kind}:${i.id}`, label: i.name, kind: k.label, to: `/setup?tab=${k.kind}&item=${i.id}` });
     }

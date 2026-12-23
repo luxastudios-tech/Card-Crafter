@@ -172,7 +172,7 @@ impl Eval<'_> {
                 self.subject(&t.of)
                     .iter()
                     .filter_map(|id| self.s.instances.get(id))
-                    .any(|of| super::board::near(self.def, self.s, t, of, inst))
+                    .any(|of| super::spaces::near(self.def, self.s, t, of, inst))
             })
             && f.memory.as_ref().is_none_or(|m| {
                 self.this()

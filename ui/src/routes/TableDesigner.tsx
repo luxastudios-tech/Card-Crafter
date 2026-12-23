@@ -2,6 +2,7 @@
 // game table, the way the Template Designer lays out cards. The canvas is the
 // real table renderer drawing a sample match; handles on top move and resize
 // what is selected. Saves `rules.table` (only that part of the rules).
+import { applyStyle, StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
@@ -305,6 +306,7 @@ export function TableDesigner() {
     }
   };
 
+  const styledTable = applyStyle(freeShown, snap.rules.style);
   const ctx: TableCtx = {
     snap,
     cards: new Map(cards.map((c) => [c.id, c])),
@@ -313,7 +315,7 @@ export function TableDesigner() {
     selected: null,
     choosing: null,
     onSelect: () => {},
-    layout: freeShown,
+    layout: styledTable,
     hoverZoom: freeShown?.hoverZoom,
     act: () => {},
     dragging: null,
@@ -618,6 +620,7 @@ export function TableDesigner() {
   const unplaced = zones.filter((z) => !placedZone(z.id));
 
   return (
+    <StyleContext.Provider value={snap.rules.style}>
     <div className="stack table-designer">
       <PageHeader
         title={lookId ? `Table designer: ${snap.rules.frontEnd?.tableLooks?.find((l) => l.id === lookId)?.name ?? "missing look"}` : "Table designer"}
@@ -770,12 +773,13 @@ export function TableDesigner() {
             </>
           )}
         </aside>
-        <div className="tdesigner-canvas game-table" style={themeStyle(freeShown)}>
-          <TableFontFace layout={freeShown} />
+        <div className="tdesigner-canvas game-table" style={themeStyle(styledTable)}>
+          <TableFontFace layout={styledTable} />
           <TableSurface ctx={ctx} overlay={previewPlayers === 2 ? handles : undefined} />
         </div>
         <aside className="panel designer-properties">{properties}</aside>
       </div>
     </div>
+    </StyleContext.Provider>
   );
 }

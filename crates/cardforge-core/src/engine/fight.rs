@@ -8,9 +8,9 @@
 //! the damage is dealt. Damage goes through the "Deal damage" effect, so
 //! protection, elements, triggers and state checks work as everywhere else.
 
-use super::board::{distance, from_edge};
 use super::def::GameDef;
 use super::effects::Exec;
+use super::spaces::{distance, from_edge};
 use super::types::*;
 use super::values;
 use super::Runner;

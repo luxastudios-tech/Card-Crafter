@@ -8,7 +8,7 @@ import { FightButtons, fightBadge, FightPanel } from "../table/fight";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BoardSpace,
@@ -29,6 +29,7 @@ import type {
   Position,
   ReplaySummary,
   SecondaryDeckRule,
+  Prints,
   SetupSnapshot,
   Viewer,
 } from "../api/types";
@@ -38,17 +39,27 @@ import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
+import { RecapButton } from "../table/MatchRecap";
 import { RememberedLine } from "../table/waiting";
 import { BuyCard } from "../table/market";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
-import type { OpponentData, SeatChoice } from "../opponents/model";
+import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
-import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
+import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { CardHelpBody, hasCardHelp, useCardHover } from "../table/CardHelp";
+import { TableArrows } from "../table/Arrows";
+import { useMatchTools } from "../table/MatchPanel";
+import type { BenchArrival, TableHelp } from "../table/matchTools";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
+import { SaveCardTest } from "../cardtests/SaveCardTest";
+import { bringsDeck, scenarioApi, uniqueName, whenText, type Scenario } from "../scenarios/model";
+import { printLook } from "../render/versions";
+import { FormatSelect } from "../setup/FormatSelect";
+import { decksFor, formatName, liveFormat, snapFor } from "../setup/formats";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -63,9 +74,13 @@ interface SavedSetup {
   secondaryIds: [string, string];
   /** Decisions have the rules' time limit (off: no limit). */
   timer: boolean;
+  /** Start from this scenario's board; empty: a fresh deal. */
+  scenario: string;
+  /** The format to play; empty or missing: the main one. */
+  format?: string;
 }
 
-const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true };
+const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true, scenario: "" };
 const storageKey = (projectId: string) => `bench-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -76,7 +91,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}) };
   } catch {
     return EMPTY_SETUP;
   }
@@ -86,6 +101,13 @@ function loadSetup(projectId: string): SavedSetup {
 export function expand(entries: DeckEntry[], cards: Card[]): string[] {
   const live = new Set(cards.map((c) => c.id));
   return entries.flatMap((e) => (live.has(e.cardId) ? Array<string>(Math.max(0, e.count)).fill(e.cardId) : []));
+}
+
+/** Whether a seat's computer opponent can play a format: not when it always plays a deck built for another. */
+export function opponentFits(choice: SeatChoice, format: string, snap: SetupSnapshot, decks: Deck[]): boolean {
+  const opp = (snap.aiOpponents as SetupItem<OpponentData>[]).find((o) => o.id === choiceOpponentId(choice));
+  const deck = opp?.data.deck?.type === "always" ? decks.find((d) => d.id === (opp.data.deck as { deckId: string }).deckId) : undefined;
+  return !deck || (deck.formatId ?? "") === format;
 }
 
 export const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
@@ -260,6 +282,14 @@ export interface Ctx {
   onSelect: (c: MatchCardView) => void;
   /** Enlarge on hover as it is in effect (see `effectiveHoverZoom`); missing: off. */
   hoverZoom?: HoverZoom;
+  /** Help the viewer turned on (see `table/MatchTools`); missing: none. */
+  help?: TableHelp;
+  /** Cards that can be played or used now, to highlight. */
+  playable?: Set<number>;
+  /** Abilities that can be used now, as `card:ability`. */
+  usable?: Set<string>;
+  /** Cards the coach's suggestion is about. */
+  coached?: Set<number>;
 }
 
 /** A card's name, or how a face-down card the viewer may not see is called. */
@@ -267,16 +297,24 @@ export function cardName(c: MatchCardView): string {
   return c.hidden ? "Face-down card" : c.name;
 }
 
+/** A seat's foils and card versions, from its decks (looks only). */
+export function deckLooks(main: Deck | undefined, secondary: Deck | null | undefined): { prints?: Prints; secondaryPrints?: Prints } {
+  const has = (d: Deck | null | undefined) => !!d?.prints && Object.keys(d.prints).length > 0;
+  return { ...(has(main) ? { prints: main!.prints } : {}), ...(has(secondary) ? { secondaryPrints: secondary!.prints } : {}) };
+}
+
 export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: string }) {
   const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
   const printed = sides?.face;
   const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
-  const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const look = printed ? printLook({ ...printed, name: c.name, values: c.values }, c.print, ctx.snap.rules.packs?.foils ?? [], printed) : null;
+  const face = look?.card ?? null;
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const picked = ctx.choosing?.has(c.instance);
-  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", c.tapped ? "tapped" : ""].join(" ");
+  const canAct = !!ctx.playable?.has(c.instance);
+  const cls = ["bench-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", picked ? "picked" : "", canAct ? "can-act" : "", ctx.coached?.has(c.instance) ? "coached" : "", c.tapped ? "tapped" : ""].join(" ");
   const name = cardName(c);
-  const zoom = useHoverZoom(ctx.hoverZoom, !!face && (!!ctx.hoverZoom?.allZones || role === "hand"));
+  const zoom = useCardHover({ c, card: face, other: sides?.other, snap: ctx.snap, zoom: ctx.hoverZoom, enlarge: !!ctx.hoverZoom?.allZones || role === "hand", explain: !!ctx.help?.explain, name });
   return (
     <li>
       <button
@@ -284,6 +322,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         className={cls}
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
+        aria-description={canAct ? "Can be played or used now" : undefined}
         aria-pressed={ctx.selected === c.instance}
         onClick={() => ctx.onSelect(c)}
         onMouseEnter={(e) => zoom.enter(e.currentTarget)}
@@ -295,7 +334,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         ) : backArt ? (
           <span className="bench-card-text bench-card-back">Back side</span>
         ) : face ? (
-          <CardFace card={face} snap={ctx.snap} fallback={<span className="bench-card-text">{name}</span>} />
+          <CardFace card={face} snap={ctx.snap} foil={look?.foil} fallback={<span className="bench-card-text">{name}</span>} />
         ) : (
           <span className="bench-card-text">{name}</span>
         )}
@@ -316,7 +355,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
           {fightBadge(ctx.view, c.instance) && <span className="badge warning">{fightBadge(ctx.view, c.instance)}</span>}
         </span>
       </button>
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
+      {zoom.drawn}
     </li>
   );
 }
@@ -382,6 +421,7 @@ function hasMaterials(c: Condition | undefined): boolean {
 
 export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; act: (cmd: MatchCommand, player?: number) => void; zones: MatchZoneView[] }) {
   const { snap, view } = ctx;
+  const unexplained = c.changed.filter((k) => !c.explain?.some((e) => e.field === k));
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
   const printed = matchSides(c.cardId, ctx.cards, snap).face;
   const ty = snap.cardTypes.find((t) => t.id === c.cardTypeId);
@@ -462,7 +502,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           {c.x !== undefined && c.x !== null ? ` · X = ${c.x}` : ""}
         </span>
       </div>
-      {printed && !c.hidden && <CardFace card={{ ...printed, name: c.name, values: c.values }} snap={snap} className="bench-inspect-face" />}
+      {printed && !c.hidden && <CardFace {...printLook({ ...printed, name: c.name, values: c.values }, c.print, snap.rules.packs?.foils ?? [], printed)} snap={snap} className="bench-inspect-face" />}
       {c.keywords.length > 0 && (
         <p className="small">
           Keywords:{" "}
@@ -474,10 +514,16 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           ))}
         </p>
       )}
-      {c.changed.length > 0 && (
+      {hasCardHelp(c) && (
+        <details open className="card-help-list">
+          <summary className="small">What its keywords and numbers mean</summary>
+          <CardHelpBody c={c} snap={snap} />
+        </details>
+      )}
+      {unexplained.length > 0 && (
         <p className="small">
           Changed this match:{" "}
-          {c.changed.map((k) => (
+          {unexplained.map((k) => (
             <span key={k} className="mono">
               {(ty?.data.fields.find((f) => f.id === k)?.label ?? k) + " " + JSON.stringify(c.values[k] ?? null) + "  "}
             </span>
@@ -620,6 +666,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
               <button
                 key={a.id}
                 type="button"
+                className={ctx.usable?.has(`${c.instance}:${a.id}`) ? "can-use" : undefined}
                 disabled={a.oncePerTurn && a.usedThisTurn}
                 title={a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
                 onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment, ...(abilityX(a) !== null ? { x: abilityX(a) } : {}) }, c.controller)}
@@ -943,7 +990,8 @@ function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySumm
           <li key={r.file} className="row wrap">
             <strong className="grow">{r.name}</strong>
             <span className="muted small">
-              {r.commands} {r.commands === 1 ? "step" : "steps"} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
+              {r.commands} {r.commands === 1 ? "step" : "steps"}
+              {r.notes ? ` · ${r.notes} ${r.notes === 1 ? "note" : "notes"}` : ""} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
             </span>
             <button type="button" disabled={busy} onClick={() => onOpen(r)} aria-label={`Watch ${r.name}`}>
               Watch
@@ -965,9 +1013,9 @@ function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySumm
 export function TestBench() {
   const { project } = useApp();
   const projectId = project?.summary.id ?? "";
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
-  const [decks, setDecks] = useState<Deck[]>([]);
+  const [allDecks, setDecks] = useState<Deck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [warnings, setWarnings] = useState<EffectWarning[]>([]);
   const [setup, setSetup] = useState<SavedSetup>(EMPTY_SETUP);
@@ -985,37 +1033,59 @@ export function TestBench() {
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [deleting, setDeleting] = useState<ReplaySummary | null>(null);
   /** The name being typed for "Save replay", or null when the form is closed. */
+  const [scenarioName, setScenarioName] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
   const [replayName, setReplayName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+
+  // The game and the decks as the chosen format has them (a running match keeps its own).
+  const format = game ? liveFormat(game.rules, bench ? bench.format : setup.format) : "";
+  const snap = useMemo(() => game && snapFor(game, format), [game, format]);
+  const decks = useMemo(() => (game ? decksFor(game.rules, allDecks, format) : allDecks), [game, allDecks, format]);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
   // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
   const [params, setParams] = useSearchParams();
   const watch = params.get("watch") === "1";
+  // A card test or a tester's report was opened here: the step to show, and what to say about it.
+  const location = useLocation();
+  const arrived = useRef(location.state as BenchArrival | null);
+  // "Test it" from Scenarios: start on that board at once, or ask for the decks it leaves open.
+  const askedScenario = params.get("scenario");
   const [studyOpen, setStudyOpen] = useState(false);
   const autoStart = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!watch || !loaded || !autoStart.current) return;
+    if (!(watch || askedScenario) || !loaded || !autoStart.current) return;
     const go = autoStart.current;
     autoStart.current = null;
     setParams({}, { replace: true });
-    setStudyOpen(true);
+    if (watch) setStudyOpen(true);
     go();
-  }, [watch, loaded, snap, setParams]);
+  }, [watch, askedScenario, loaded, snap, setParams]);
 
   const load = useCallback(async () => {
     if (!projectId) return;
     setError(null);
     try {
       const [s, c, report, running, saved, rs] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), benchConnection.view({ type: "developer" }), api.listDecks(), api.listTestReplays().catch(() => [])]);
-      setSnap(s);
+      setGame(s);
       setReplays(rs);
       setDecks(saved);
       setReports(await checkAll(saved));
       setCards(c);
       setWarnings(report.warnings);
-      setSetup(loadSetup(projectId));
-      setBench(running);
+      const stored = loadSetup(projectId);
+      if (askedScenario) stored.scenario = askedScenario;
+      if (!(s.scenarios as Scenario[]).some((x) => x.id === stored.scenario)) stored.scenario = "";
+      setSetup(stored);
+      const from = arrived.current;
+      if (from) {
+        arrived.current = null;
+        // Coming back to this screen later should not say it again.
+        setParams({}, { replace: true });
+      }
+      setBench(running && from?.step !== undefined ? await api.testMatchViewAt(from.step, { type: "developer" }) : running);
+      if (from?.message) setError(from.message);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -1069,7 +1139,36 @@ export function TestBench() {
     };
   }, [seat, developerView]);
 
-  useComputerTurns(bench, busy, aiPaused, () => void run(() => benchConnection.aiStep(viewer)));
+  const lookingBack = bench?.tools?.step !== undefined;
+  const act = (cmd: MatchCommand, player?: number) => {
+    if (lookingBack) {
+      setError("You are looking back at an earlier step. Go back to now, or continue from here, to act.");
+      return;
+    }
+    void run(() => benchConnection.send(player ?? seat, cmd, viewer));
+  };
+  const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
+  const matchName = () => {
+    const from = (snap?.scenarios as Scenario[] | undefined)?.find((x) => x.id === setup.scenario);
+    if (from) return from.name;
+    const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
+    return names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
+  };
+  const tools = useMatchTools({
+    place: "bench",
+    table: bench,
+    viewer,
+    busy,
+    player: bench?.toAct ?? seat,
+    coach: true,
+    notes: true,
+    noteName: () => `${matchName()}, playtest notes`,
+    onView: setBench,
+    act,
+    onJump: (step) => void lookAt(step),
+  });
+
+  useComputerTurns(bench, busy, aiPaused || tools.paused, () => void run(() => benchConnection.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const benchRef = useRef<HTMLDivElement>(null);
@@ -1100,55 +1199,61 @@ export function TestBench() {
   }, []);
 
   if (!project) return <Navigate to="/projects" replace />;
-  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!loaded || !game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
+  const scenario = (snap.scenarios as Scenario[]).find((x) => x.id === setup.scenario);
+  // Players whose deck the scenario brings pick none here.
+  const brings = [0, 1].map((p) => !!scenario && bringsDeck(scenario.data, p, snap));
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
   const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
-  const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
-  const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
+  /** Another format: opponents that always play a deck of the old one step down. */
+  const pickFormat = (st: SavedSetup, id: string): SavedSetup => ({ ...st, format: id, computer: st.computer.map((c) => (opponentFits(c, id, snap, allDecks) ? c : "")) as [SeatChoice, SeatChoice] });
+  const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid);
+  const canStart = chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
-      const [c, report, saved] = await Promise.all([api.listCards({}), api.customEffectReport(), api.listDecks()]);
+      const [c, report, all, rules] = await Promise.all([api.listCards({}), api.customEffectReport(), api.listDecks(), api.getSetup()]);
+      const f = liveFormat(rules.rules, setup.format);
+      const s = snapFor(rules, f);
+      const saved = decksFor(rules.rules, all, f);
       setCards(c);
       setWarnings(report.warnings);
-      setDecks(saved);
+      setDecks(all);
       const rs = await checkAll(saved);
       setReports(rs);
-      const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
-      if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
-      const [a, b] = picked as [Deck, Deck];
-      const s = await api.getSetup();
-      setSnap(s);
-      if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
+      const picked = setup.deckIds.map((id, i) => (brings[i] ? undefined : saved.find((d) => d.id === id)));
+      if (picked.some((d, i) => !d && !brings[i])) throw new Error("A chosen deck no longer exists. Pick the decks again.");
+      const [a, b] = picked;
+      setGame(rules);
+      if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
       const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-      const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
+      const broken = [a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid);
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
       }
       const seed = setup.seed.trim() ? Number(setup.seed) : null;
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
-      const seats = who.levels.some((x) => x) ? who.levels.map((ai) => (ai ? { ai } : {})) : [];
+      const seats = [a, b].map((d, i) => ({ ...(who.levels[i] ? { ai: who.levels[i]! } : {}), ...deckLooks(d, secondaryOf(setup.secondaryIds[i], saved, s)) }));
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats, ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      return benchConnection.start({ decks: [a, b].map((d) => (d ? expand(d.cards, c) : [])), leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
+  else if (askedScenario)
+    autoStart.current = () => {
+      if (!scenario) return setError("That scenario no longer exists.");
+      saveSetup(setup);
+      if (canStart) return void start();
+      if (bench) void endMatch();
+    };
   const restart = () =>
     run(async () => {
       const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       setWarnings(report.warnings);
       return benchConnection.restart(viewer);
     });
-  const lookingBack = bench?.tools?.step !== undefined;
-  const act = (cmd: MatchCommand, player?: number) => {
-    if (lookingBack) {
-      setError("You are looking back at an earlier step. Go back to now, or continue from here, to act.");
-      return;
-    }
-    void run(() => benchConnection.send(player ?? seat, cmd, viewer));
-  };
   const endMatch = () =>
     run(async () => {
       await benchConnection.end();
@@ -1158,7 +1263,6 @@ export function TestBench() {
   const history = bench?.tools?.history ?? [];
   const undo = (steps = 1) => run(() => api.testMatchUndo(steps, viewer));
   const redo = () => run(() => api.testMatchRedo(viewer));
-  const lookAt = (step: number) => run(() => api.testMatchViewAt(step, viewer));
   const openReplay = (r: ReplaySummary) => run(() => api.openTestReplay(r.file, viewer));
   const deleteReplay = async (r: ReplaySummary) => {
     setDeleting(null);
@@ -1169,11 +1273,22 @@ export function TestBench() {
       setError(errorMessage(e));
     }
   };
-  const defaultReplayName = () => {
-    const names = setup.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
-    const vs = names.length === 2 ? `${names[0]} vs ${names[1]}` : "Test match";
-    return `${vs}, turn ${bench?.view.turn ?? 0}`;
+  const saveScenario = async () => {
+    if (scenarioName === null || !scenarioName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await scenarioApi.fromMatch("bench", scenarioName.trim(), bench?.tools?.step ?? null);
+      setGame(await api.getSetup());
+      setSaved(`Saved the board as “${made.name}”. Find it in Scenarios, or start from it here after New match.`);
+      setScenarioName(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   };
+  const defaultReplayName = () => `${matchName()}, turn ${bench?.view.turn ?? 0}`;
   keys.current =
     bench && !busy
       ? {
@@ -1234,31 +1349,57 @@ export function TestBench() {
         {warningBox}
         {cards.length === 0 ? (
           <Notice>This project has no cards yet. Make some in <a href="#/cards">Cards</a>.</Notice>
-        ) : decks.length === 0 ? (
+        ) : allDecks.length === 0 && !brings.every(Boolean) ? (
           <Notice>
             This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a> (it can also add the demo decks).
           </Notice>
         ) : (
-          <div className="grid-2">
-            {[0, 1].map((i) => (
-              <DeckChoice
-                key={i}
-                index={i}
-                decks={decks}
-                cards={cardMap}
-                reports={reports}
-                value={setup.deckIds[i]}
-                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
-                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
-              />
-            ))}
-          </div>
+          <>
+            <div className="row wrap">
+              <FormatSelect rules={game.rules} value={format} onChange={(id) => saveSetup(pickFormat(setup, id))} />
+            </div>
+            {decks.length === 0 && !brings.every(Boolean) && (
+              <Notice>
+                No deck is built for {formatName(game.rules, format)} yet. Build one in the <a href="#/decks">Deck Builder</a>, or pick another format.
+              </Notice>
+            )}
+            <div className="grid-2">
+              {[0, 1].map((i) => brings[i] ? (
+                <div key={i} className="panel stack" aria-label={`${playerName(i)} setup`}>
+                  <h3>{playerName(i)}</h3>
+                  <p className="muted">Their deck comes from the scenario.</p>
+                </div>
+              ) : (
+                <DeckChoice
+                  key={i}
+                  index={i}
+                  decks={decks}
+                  cards={cardMap}
+                  reports={reports}
+                  value={setup.deckIds[i]}
+                  onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
+                  secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
+                />
+              ))}
+            </div>
+          </>
         )}
         <Section title="Match">
           <div className="row wrap">
             <label>
+              Start from
+              <select aria-label="Start from" value={scenario?.id ?? ""} onChange={(e) => saveSetup({ ...setup, scenario: e.target.value })}>
+                <option value="">A fresh deal</option>
+                {(snap.scenarios as Scenario[]).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Goes first
-              <select aria-label="Goes first" value={setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
+              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
                 <option value="0">Player 1</option>
                 <option value="1">Player 2</option>
@@ -1286,12 +1427,14 @@ export function TestBench() {
                 opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
                 showHidden
                 nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
-                deckName={(id) => decks.find((d) => d.id === id)?.name}
+                deckName={(id) => allDecks.find((d) => d.id === id)?.name}
                 onChange={(v, o) => {
                   const computer = (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [SeatChoice, SeatChoice];
                   const deck = opponentDeck(o);
-                  const deckIds = deck && decks.some((d) => d.id === deck) ? ((i === 0 ? [deck, setup.deckIds[1]] : [setup.deckIds[0], deck]) as [string, string]) : setup.deckIds;
-                  saveSetup({ ...setup, computer, deckIds });
+                  const its = allDecks.find((d) => d.id === deck);
+                  const deckIds = its ? ((i === 0 ? [its.id, setup.deckIds[1]] : [setup.deckIds[0], its.id]) as [string, string]) : setup.deckIds;
+                  // An opponent with a deck of its own plays that deck's format.
+                  saveSetup({ ...setup, computer, deckIds, ...(its ? { format: its.formatId ?? "" } : {}) });
                 }}
               />
             ))}
@@ -1299,6 +1442,11 @@ export function TestBench() {
               Start match
             </button>
           </div>
+          {scenario && (
+            <p className="small">
+              Starts from “{scenario.name}”: {whenText(scenario.data, snap)}. <a href={`#/scenarios/${scenario.id}`}>Open it</a>
+            </p>
+          )}
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
           <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
@@ -1328,6 +1476,10 @@ export function TestBench() {
     selected,
     hoverZoom: effectiveHoverZoom(snap.rules.table, hoverZoomOn),
     choosing: view.choice ? picked : null,
+    help: tools.help,
+    playable: tools.playable,
+    usable: tools.usable,
+    coached: tools.coached,
     onSelect: (c) => {
       if (view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance)) {
         const next = new Set(picked);
@@ -1376,6 +1528,12 @@ export function TestBench() {
             </button>
             <button type="button" disabled={busy || history.length === 0} title="Save this match so it can be watched step by step later" onClick={() => setReplayName(replayName === null ? defaultReplayName() : null)}>
               Save replay
+            </button>
+            <button type="button" disabled={busy || project.readOnly} title="Keep the board as it is on screen, to start other matches from it" onClick={() => setScenarioName(scenarioName === null ? uniqueName(`Turn ${view.turn}, ${view.phase.name}`, snap.scenarios.map((x) => x.name)) : null)}>
+              Save as scenario
+            </button>
+            <button type="button" disabled={busy || project.readOnly || (bench.tools?.step ?? history.length) === 0} title="Remember what these moves do, and be told when a change to the game makes them do something else" onClick={() => setTesting(!testing)}>
+              Save as card test
             </button>
             <button type="button" disabled={busy} title="Same cards and seed, with the project as it is now" onClick={() => void restart()}>
               Restart
@@ -1431,6 +1589,7 @@ export function TestBench() {
           />
           Enlarge on hover
         </label>
+        {tools.bar}
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" aria-pressed={developerView} onClick={() => setDeveloperView(true)}>
@@ -1442,6 +1601,7 @@ export function TestBench() {
         </div>
       </div>
       {warningBox}
+      {tools.panel}
       <ComputerStatus table={bench} busy={busy} name={playerName} failed={!!error} onRetry={() => void run(() => benchConnection.aiStep(viewer))} />
       {replayName !== null && (
         <form
@@ -1465,6 +1625,43 @@ export function TestBench() {
           <span className="muted small">Saves all {history.length} steps so far, with the decks and seed.</span>
         </form>
       )}
+      {scenarioName !== null && (
+        <form
+          className="panel row wrap"
+          aria-label="Save as scenario"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveScenario();
+          }}
+        >
+          <label className="grow">
+            Scenario name
+            <input autoFocus maxLength={60} value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} />
+          </label>
+          <button type="submit" className="primary" disabled={busy || !scenarioName.trim()}>
+            Save
+          </button>
+          <button type="button" onClick={() => setScenarioName(null)}>
+            Cancel
+          </button>
+          <span className="muted small">Keeps every card where it is, with its values, counters and changes, and the turn and phase.</span>
+        </form>
+      )}
+      {testing && bench.tools && (
+        <SaveCardTest
+          key={bench.tools.step ?? history.length}
+          to={bench.tools.step ?? history.length}
+          steps={history.map((h, i) => {
+            const { action, detail } = stepLabel(bench.tools!, i, view);
+            return { kind: h.kind, text: detail ?? `${playerName(h.player)}: ${action}` };
+          })}
+          onClose={() => setTesting(false)}
+          onSaved={(name) => {
+            setTesting(false);
+            setSaved(`Saved the card test “${name}”. It runs by itself after every change; find it in Card tests.`);
+          }}
+        />
+      )}
       {saved && <Notice kind="success">{saved}</Notice>}
       {lookingBack && (
         <Notice kind="info">
@@ -1484,6 +1681,9 @@ export function TestBench() {
       {finished && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
+          <div className="row recap-row">
+            <RecapButton key={`${bench.seed}:${bench.commands}`} place="bench" onLook={(step) => void lookAt(step)} />
+          </div>
         </Notice>
       )}
       {finished && <LossReportPanel table={bench} />}
@@ -1495,7 +1695,7 @@ export function TestBench() {
         <DecisionOverlay
           title="Choice"
           seconds={setup.timer && view.choice.options.length > 0 ? decisionSeconds(snap) : 0}
-          paused={busy || lookingBack}
+          paused={busy || lookingBack || tools.paused}
           decisionKey={`${view.version}:${view.choice.prompt}`}
           onTimeout={() => act({ type: "timeOut" }, view.choice!.player)}
         >
@@ -1519,6 +1719,7 @@ export function TestBench() {
       <FightPanel view={view} act={act} busy={busy || lookingBack} />
 
       <div className="bench-layout" ref={benchRef}>
+        {tools.help.arrows && <TableArrows root={benchRef} view={view} picked={view.choice ? picked : null} />}
         <div className="stack">
           {[...view.players].reverse().map((p) => (
             <PlayerPanel key={p.index} p={p} view={view} act={act}>
@@ -1568,6 +1769,7 @@ export function TestBench() {
             )}
           </section>
           {bench.tools && <HistoryPanel tools={bench.tools} view={view} busy={busy} lookAt={(n) => void lookAt(n)} />}
+          {tools.list}
           <MatchLog view={view} talk={bench.aiTalk} />
         </div>
       </div>

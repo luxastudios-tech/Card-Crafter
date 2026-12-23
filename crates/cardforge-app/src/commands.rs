@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
 
-type Cmd<T> = Result<T, CoreError>;
+pub(crate) type Cmd<T> = Result<T, CoreError>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -464,12 +464,12 @@ pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> 
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView, ReplaySummary};
 use cardforge_core::engine::{Command, Viewer};
 
-fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.bench.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Run `f` on the bench match of the open project.
-fn with_bench<T>(
+pub(crate) fn with_bench<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -629,7 +629,7 @@ fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn with_table<T>(
+pub(crate) fn with_table<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -922,7 +922,7 @@ pub fn preview_ai_opponent(
             .map_err(|e| {
             CoreError::Validation(format!("the opponent's settings could not be read: {e}"))
         })?;
-        let def = cardforge_core::engine::bench::game_def(p, &reg)?;
+        let def = cardforge_core::engine::bench::game_def(p, &reg, None)?;
         let decks = cardforge_core::decks::list(p.db())?;
         Ok(cardforge_core::engine::ai::preview(
             &def,
@@ -1343,13 +1343,15 @@ pub fn check_deck_cards(
     cards: Vec<decks::DeckEntry>,
     leader_id: Option<String>,
     kind: Option<decks::DeckKind>,
+    format_id: Option<String>,
 ) -> Cmd<DeckReport> {
     state.with_project(|p| {
-        Ok(decks::check_kind(
-            &setup::refs::State::load(&p.db().conn())?,
+        Ok(decks::check_in_format(
+            setup::refs::State::load(&p.db().conn())?,
             &cards,
             leader_id.as_deref(),
             kind.unwrap_or_default(),
+            format_id.as_deref(),
         ))
     })
 }

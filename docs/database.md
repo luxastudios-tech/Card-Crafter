@@ -155,7 +155,34 @@ studio_documents(key, data JSON, updated_at)
 deck_versions(id, deck_id, note, data JSON, created_at)
 ```
 
-Things only the creator sees. `cards.studio` holds the private notes and to-dos of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
+Things only the creator sees. `cards.studio` holds the private notes, to-dos and board status of a card (`setup::studio::CardNotes`); `NULL` without any. `studio_documents` holds small named documents of the creator's tools (`saved_searches`, `card_board`, `set_plans`). `deck_versions` holds the states of a deck, one for each save that changed it; a trigger removes them with their deck. None of it is part of card files, rule sets, addons or published games. Full DDL: [`0014_studio_notes.sql`](../crates/cardforge-core/migrations/0014_studio_notes.sql).
+
+## Schema version 15 (card history)
+
+```
+card_history(id, card_id, note, saved_at, card_type_id, name, data, parked,
+             template_id, template_version, layout)
+```
+
+What a card was before each change, one row for each save that changed it; the card's own row holds its newest state. Triggers on `cards` write the rows, so every way of changing a card is covered without calling anything, and remove them when the card is deleted for good. The newest 100 of a card are kept, plus every one with a note. A write to a card that leaves `updated_at` as it is counts as part of the save before it, so code that changes a card on its own must set `updated_at`. Read and restored by `setup::history`; never part of card files, rule sets, addons or published games. Full DDL: [`0015_card_history.sql`](../crates/cardforge-core/migrations/0015_card_history.sql).
+
+## Schema version 16 (checkpoints)
+
+```
+checkpoints(id, name, created_at)
+checkpoint_cards(checkpoint_id, card_id, state_id, card_created_at)
+checkpoint_states(id, data JSON)
+```
+
+A named moment of the card library. `checkpoint_states` stores what a card was once (its id is the SHA-256 of the data), so a second checkpoint only adds the cards that changed; states no checkpoint uses go away with the last one that did. `card_id` is not a foreign key, so a card deleted for good can still be put back. Written and compared by `setup::checkpoints`; never part of card files, rule sets, addons or published games. Full DDL: [`0016_checkpoints.sql`](../crates/cardforge-core/migrations/0016_checkpoints.sql).
+
+## Schema version 17 (scenarios)
+
+```
+scenarios(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+```
+
+The same shape as the other setup tables; `data` is `setup::scenario::ScenarioData`: the turn, each player's amounts and deck, and the placed cards. Full DDL: [`0017_scenarios.sql`](../crates/cardforge-core/migrations/0017_scenarios.sql).
 
 ## Conventions for later phases
 

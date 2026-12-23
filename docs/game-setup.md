@@ -189,3 +189,15 @@ A card's values are checked against its type: required fields, unknown fields, v
 - **Face-down cards** (Rules > Face-down cards): whether cards can be played face down at all, and whether players may reveal their own face-down cards on their turn. Each card type sets **Played**: face up (default), face down, or the player's choice, and a keyword can override it ("Cards with this keyword are played"). See [engine.md](engine.md#face-down-cards).
 - **Responding** (Rules > Responding): turn it on to let players answer each other's actions, choose whether everything waiting resolves after one round of passing or one item at a time, and whether players with nothing to respond with are skipped. Each phase can then let players respond before it ends. A card type's **Speed** (Normal or Response) says whether its cards can be played in response, and activated abilities have the same Speed setting plus "Can be used while face down" for traps. See [engine.md](engine.md#responding).
 - Card layouts are covered in [templates.md](templates.md).
+
+## Style
+
+The **Style** tab names the game's colors and fonts once (`rules.style`: `colors` with `id`, `name`, `color`; `fonts` with `id`, `name`, `family` and an optional `assetId`). Template colors, the table (`rules.table` and the table looks) and the front end follow a color by storing `#rrggbb@id`, and a font through `namedFont` (`namedHeadingFont` for headings). Elements, rarities, tags and visual effects keep their own colors. Saving the style also refreshes the color kept before each `@` in the rules, so removing a color leaves the last one in place. The style is presentation only: the engine never reads it.
+
+## Rulebook
+
+**Rulebook** (under Share) writes the game's rulebook from its settings: how to win, building a deck, setting up, the turn, playing and paying, combat, buying from markets, match states, kinds of cards, the play area, resources, elements, keywords and other rules. A section about something the game does not have stays empty and is not printed.
+
+Any section can be renamed, hidden, moved or rewritten, and you can add your own. Text you wrote is never replaced: when the rules behind an edited section change, it is marked **Rules changed** and shows what the app would write now. **Card with its parts explained** adds a card with numbered parts. **Print or PDF…** prints it (pick "Save as PDF" as the printer for a file); **Save web page…** writes one HTML file with everything inside; **Save text…** writes Markdown.
+
+Only the changes are kept (`rules.rulebook`: `title`, `intro`, `sections`, `look`); an untouched rulebook saves nothing. A section has `part` for one the app writes, `text` when the creator changed it, and `basis`, a mark of the written text it started from. The text is written by `ui/src/rulebook/generate.ts` and drawn by `page.ts`, one page for the preview, the printer and the file. The engine never reads any of it.

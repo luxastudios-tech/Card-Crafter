@@ -1,6 +1,6 @@
 //! The combat system: attackers, blockers, splits, first strike, reach.
 
-use crate::board::{at, grid, lanes, play_at};
+use crate::spaces::{at, grid, lanes, play_at};
 use crate::world::*;
 use cardforge_core::engine::ai::{AiLevel, AiPlayer};
 use cardforge_core::engine::*;

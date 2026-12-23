@@ -15,20 +15,25 @@ mod abilities;
 pub mod actions;
 pub mod ai;
 pub mod bench;
-mod board;
+pub mod board;
+pub mod card_tests;
+pub mod coach;
 mod conditions;
 mod contests;
 mod def;
 mod effects;
+pub mod explain;
 mod fight;
 pub(crate) mod markets;
 mod payment;
 mod play;
 mod priority;
 pub mod quick;
+pub mod recap;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
+mod spaces;
 pub(crate) mod states;
 mod steps;
 pub mod talk;
@@ -100,6 +105,29 @@ pub struct MatchSetup {
     /// card ids, one entry per copy. It starts in the rule's zone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secondary: Vec<Vec<String>>,
+    /// Start from this board instead of dealing opening hands. Each
+    /// player's deck above goes, shuffled, under the cards the board puts
+    /// in their deck zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Box<crate::setup::scenario::ScenarioSnapshot>>,
+    /// The format of the game the match is played in; none: the main one.
+    /// Whoever builds the game definition reads it (see `bench::game_def`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+}
+
+impl MatchSetup {
+    /// Every card each player starts with: their deck, and what a scenario
+    /// puts on the board for them (what a computer player studies).
+    pub fn cards_by_player(&self) -> Vec<Vec<String>> {
+        let mut out = self.decks.clone();
+        for c in self.board.iter().flat_map(|b| &b.data.cards) {
+            if let Some(cards) = out.get_mut(c.owner()) {
+                cards.extend((0..c.copies).map(|_| c.card_id.clone()));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -123,6 +151,13 @@ pub struct Seat {
     /// shown in the log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handicap: Option<crate::setup::opponents::Handicap>,
+    /// How this player's copies look: foils and card versions, by card id
+    /// (see `setup::versions`). Only shown; no rule reads it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: crate::setup::versions::Prints,
+    /// The same for the player's secondary deck.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secondary_prints: crate::setup::versions::Prints,
 }
 
 /// Whether `index` is the phase in which the turn's cards are drawn.
@@ -335,6 +370,10 @@ impl Game {
             }
         }
 
+        if let Some(b) = &setup.board {
+            board::check(&def, &b.data).map_err(EngineError::Setup)?;
+        }
+
         let mut zones = vec![];
         for z in &def.rules.zones {
             if z.shared {
@@ -380,6 +419,7 @@ impl Game {
                 .collect(),
             zones,
             instances: BTreeMap::new(),
+            prints: BTreeMap::new(),
             next_instance: 1,
             turn: 0,
             active_player: 0,
@@ -1451,12 +1491,47 @@ impl Runner<'_> {
         playable_sources(self.def, &self.s, player)
     }
 
+    /// Say which copies are foils or other versions. Which ones is chance,
+    /// from a stream of its own: it must not change the match, and must not
+    /// say where in the deck a copy is.
+    fn assign_prints(&mut self, setup: &MatchSetup) {
+        let mut r = rng::seed(setup.seed ^ 0x71c9_0d3b_66f2_a845);
+        for (p, seat) in setup.seats.iter().enumerate() {
+            for (secondary, prints) in [(false, &seat.prints), (true, &seat.secondary_prints)] {
+                for (card_id, wanted) in prints {
+                    let leader = self.s.leaders.get(p).copied().flatten();
+                    let mut copies: Vec<InstanceId> = self
+                        .s
+                        .instances
+                        .values()
+                        .filter(|i| {
+                            i.owner == p && i.card_id == *card_id && i.from_secondary == secondary
+                        })
+                        .map(|i| i.id)
+                        .collect();
+                    rng::shuffle(&mut r, &mut copies);
+                    // The leader is always seen: it gets the first print.
+                    copies.sort_by_key(|i| Some(*i) != leader);
+                    let list = wanted
+                        .iter()
+                        .flat_map(|(k, n)| std::iter::repeat_n(k, *n as usize));
+                    for (id, print) in copies.into_iter().zip(list) {
+                        self.s.prints.insert(id, print.clone());
+                    }
+                }
+            }
+        }
+    }
+
     fn setup(&mut self, setup: &MatchSetup) -> Result<(), EngineError> {
         let deck_zone = self.def.deck_zone.clone();
         let leader_zone = self.leader_zone();
         self.s.leaders = vec![None; setup.decks.len()];
         for (p, leader) in setup.leaders.iter().enumerate() {
             let Some(card_id) = leader else { continue };
+            if board::places_leader(setup, p) {
+                continue;
+            }
             let zone = self.player_zone(&leader_zone, p)?;
             let id = self.s.next_instance;
             self.s.next_instance += 1;
@@ -1515,7 +1590,12 @@ impl Runner<'_> {
                 }
             }
         }
-        self.open_markets();
+        if let Some(b) = &setup.board {
+            self.assign_prints(setup);
+            return self.start_from_board(b);
+        }
+        self.open_markets(|_| true);
+        self.assign_prints(setup);
         let players = self.s.players.len();
         self.s.first_player = match setup.first_player {
             Some(f) => f,

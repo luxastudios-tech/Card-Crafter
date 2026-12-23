@@ -169,6 +169,8 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                board: None,
+                format: None,
                 secondary: vec![],
                 seed: 3,
                 decks: vec![list(a), list(b)],
@@ -971,6 +973,8 @@ fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
+            format: None,
             secondary: vec![vec![big.clone(), big.clone()], vec![]],
             seed: 3,
             decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
@@ -1001,6 +1005,8 @@ fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
+            format: None,
             secondary: vec![vec![big.clone()]],
             seed: 3,
             decks: vec![vec![grunt.clone(); 3], vec![grunt.clone(); 3]],
@@ -1948,6 +1954,8 @@ fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
     let mut g = Game::new(
         w.def(),
         MatchSetup {
+            board: None,
+            format: None,
             secondary: vec![vec![big.clone(), big.clone()], vec![]],
             seed: 3,
             decks: vec![vec![grunt.clone(); 3], vec![zap.clone(); 3]],

@@ -463,13 +463,13 @@ pub(crate) fn playable(
         });
     let zones_spaces = zones
         .iter()
-        .filter(|z| super::board::stands(def, z, &card.id))
+        .filter(|z| super::spaces::stands(def, z, &card.id))
         .find_map(|z| {
             let k = s
                 .zones
                 .iter()
                 .position(|x| x.zone_id == **z && x.owner.is_none_or(|o| o == player))?;
-            Some(super::board::open_spaces(def, s, k, player, true))
+            Some(super::spaces::open_spaces(def, s, k, player, true))
         })
         .unwrap_or_default();
     Some(PlayableCard {

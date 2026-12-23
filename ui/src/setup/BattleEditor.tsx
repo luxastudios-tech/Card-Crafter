@@ -51,6 +51,10 @@ export function BattleSettings({ table, snap, assets, disabled, set }: { table: 
         <input type="checkbox" checked={!!table.centerPopups} disabled={disabled} onChange={(e) => set({ centerPopups: e.target.checked || undefined })} />
         Show choices, "may respond" prompts and the match result in a pop-up in the middle of the screen
       </label>
+      <label className="check" title="You can always ask for a suggestion while testing; this adds the button to the published game">
+        <input type="checkbox" checked={!!table.coach} disabled={disabled} onChange={(e) => set({ coach: e.target.checked || undefined })} />
+        Let players of the published game ask the computer to suggest a move
+      </label>
       {rows.length > 0 && (
         <table className="table compact" aria-label="How amounts look">
           <thead>

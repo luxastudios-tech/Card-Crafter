@@ -165,8 +165,8 @@ impl Runner<'_> {
             }
         }
         let mut space = None;
-        if args.onto.is_none() && super::board::stands(self.def, &target, &inst.card_id) {
-            let open = super::board::open_spaces(self.def, &self.s, zone_index, player, true);
+        if args.onto.is_none() && super::spaces::stands(self.def, &target, &inst.card_id) {
+            let open = super::spaces::open_spaces(self.def, &self.s, zone_index, player, true);
             // A space in a player's own lane may leave out whose it is.
             let wanted = args.space.map(|s| Space {
                 side: open.first().and_then(|o| o.side),
@@ -176,7 +176,7 @@ impl Runner<'_> {
             match space {
                 Some(s) if !open.contains(&s) => reasons.push(format!(
                     "it can't go to {}",
-                    super::board::space_words(self.def, s)
+                    super::spaces::space_words(self.def, s)
                 )),
                 None => reasons.push("there is no free space it can go to".into()),
                 _ => {}
