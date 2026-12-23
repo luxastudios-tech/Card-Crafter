@@ -48,7 +48,7 @@ On Windows, also set `NATIVE_DRIVER` to an `msedgedriver.exe` that matches your 
 `.github/workflows/ci.yml` runs on every push to `main`, on pull requests and on tags:
 
 - **Linux:** all Rust tests, Clippy, the UI type check and tests, debug builds of Homebrew and Homebrew Player, and the end-to-end tests of both under Xvfb.
-- **Windows:** core tests, UI tests, the release Player and the installer with the Player inside, the install check script, the standalone game check (its demo zip is uploaded as **FiveRealms-standalone-windows**), and the end-to-end tests with Edge WebDriver (non-blocking for now, see known issues). The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
+- **Windows:** core tests, UI tests, the release Player and the installer with the Player inside, the install check script, the standalone game check (its demo zip is uploaded as **FiveRealms-standalone-windows**), and the end-to-end tests with Edge WebDriver (non-blocking for now, and stopped after the first one when it cannot start; the run then shows a "NOT TESTED" step, see known issues). The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
 
 ## Packaging
 
