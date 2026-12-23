@@ -169,19 +169,44 @@ fn every_kit_is_a_clean_project_of_its_own() {
     assert!(kits::add(&p, "nope").is_err());
 }
 
-#[test]
-fn matches_of_every_kit_come_to_an_end() {
-    for info in kits::list().unwrap() {
-        let kit = start(&info.id);
-        for seed in 0..2 {
-            let g = play_out(&kit, seed);
-            let Status::Finished { winners, reason } = &g.state().status else {
-                panic!("{} is not finished", info.id);
-            };
-            let team = g.def().rules.teams.is_some() && winners == &[0, 2];
-            assert!(winners.len() <= 1 || team, "{} {seed}: {reason}", info.id);
-        }
+fn comes_to_an_end(id: &str, seeds: u64) {
+    let kit = start(id);
+    for seed in 0..seeds {
+        let g = play_out(&kit, seed);
+        let Status::Finished { winners, reason } = &g.state().status else {
+            panic!("{id} is not finished");
+        };
+        let team = g.def().rules.teams.is_some() && winners == &[0, 2];
+        assert!(winners.len() <= 1 || team, "{id} {seed}: {reason}");
     }
+}
+
+// Whole matches between computers take a while, so each kit has a test of
+// its own: they run side by side.
+#[test]
+fn matches_of_the_duel_come_to_an_end() {
+    comes_to_an_end("duel", 2);
+}
+
+#[test]
+fn matches_of_the_lane_battler_come_to_an_end() {
+    comes_to_an_end("lanes", 2);
+}
+
+#[test]
+fn matches_of_the_race_come_to_an_end() {
+    comes_to_an_end("race", 2);
+}
+
+#[test]
+fn matches_of_the_boss_battle_come_to_an_end() {
+    comes_to_an_end("boss", 2);
+}
+
+#[test]
+fn matches_of_the_cooperative_kit_come_to_an_end() {
+    comes_to_an_end("coop", 1);
+    assert_eq!(kits::list().unwrap().len(), 5, "each kit is played above");
 }
 
 #[test]

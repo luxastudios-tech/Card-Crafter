@@ -79,9 +79,10 @@ A starter kit is a small finished game you can play right away and then make you
 - **Duel**: two players with 20 Life send Units at each other and block. Mana grows by one each round.
 - **Lane battler**: three lanes, and every Unit fights straight ahead, so where you play a card matters.
 - **Deck-building race**: everyone starts with the same ten cards and buys better ones from a shared market. The first to 15 Points wins.
-- **Boss battle**: you against the Stone Giant, a computer boss with its own deck and two phases.
+- **Boss battle**: you against the Stone Giant, a computer boss with its own deck and two phases. Up to three players can fight it together.
+- **Cooperative**: two players keep a lighthouse against the Drowned King. They share one Life, have their turn together, and play cards that help each other.
 
-To play, open **Game Studio**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant; it always brings its own deck.
+To play, open **Game Studio**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant, and in the cooperative game The Drowned King; each always brings its own deck.
 
 Everything a kit adds is an ordinary part of your project. Nothing in it is locked or marked as an example, and later versions of Homebrew never change it.
 
@@ -1193,10 +1194,14 @@ A boss is a computer opponent that is stronger than a player and changes as the 
 - **It is beaten by losing its** resource, such as Health. Your rules need a win condition for running out of it; the summary on the right says so when they do not have one.
 - **It starts with** its own amount, which can be more than the game normally allows a player. Healing can bring it back up to that amount, never past it. Leave it empty to start like any player.
 - **For each player beyond the first** makes the boss stronger when more people fight it: more of its resource, more cards at the start and more cards each turn.
+  A boss that draws more cards also runs out of its deck sooner, so give it a larger deck if your game is lost with an empty one.
+- **Players who fight it together** says how they take turns: one turn together and then the boss, or turns of their own with a turn of the boss after each. A game with [teams](#teams) keeps the turns its teams have unless you choose here.
 - **Abilities it always has** work all match long without a card. "You" is the boss, and "your turn" is its turn.
 - **Phases** begin when the boss has fallen to a share of its starting amount, or to an amount. Each begins once, in order, even if the boss is healed again. A phase can say a line, draw cards, bring cards into play for free, change how the boss plays, and give it more abilities. What a phase changes stays for the rest of the fight. A hit that ends the match begins no phase.
 
 Its deck, extra resources, extra cards each turn and other talk lines are set in the rest of the editor, as for any opponent.
+
+**One to three players** can fight a boss on one device, whatever number of players the game is made for. Choose the boss as the computer opponent on the start screen and set **Players against the boss**; each player after the first gets a deck of their own to pick, and can also be played by the computer. They are one team: they win together when the boss falls, and lose when all of them are out. If your game has teams, what a team shares there (such as Health) is shared here too. A scenario made for fewer players still works, and the others start from their decks.
 
 At the table, a bar shows how much of the boss is left, with a mark where each phase begins and the name of the phase it is in. Boss battles work in the test bench, Game Studio and a published game, wherever you can choose the computer opponent. Starting a match from a scenario works too: the boss begins with what the board gives it, and its phases count from there.
 

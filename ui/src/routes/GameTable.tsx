@@ -363,6 +363,7 @@ export function PlayTable({
     const more = moreSeats(setup.more, seated.rules.players, scenarioDecks);
     const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid) || brokenDecks(more, decks, reports, snap).length > 0;
     const testing = !player && setup.mode === "test";
+    const people = [setup.computer, ...more.map((x) => x.computer)].filter((c) => !c).length + 1;
     const canStart = moreSeatsReady(more, decks, snap, !!scenario) && chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
@@ -473,7 +474,7 @@ export function PlayTable({
           {!player && (
           <div className="segmented" role="group" aria-label="How to play">
             <button type="button" aria-pressed={!testing} onClick={() => saveSetup({ ...setup, mode: "hotseat" })}>
-              {more.length > 0 ? `${more.length + 2} players, one device` : "Two players, one device"}
+              {more.length > 0 ? `${people === 1 ? "1 player" : `${people} players`}, one device` : "Two players, one device"}
             </button>
             <button type="button" aria-pressed={testing} onClick={() => saveSetup({ ...setup, mode: "test" })}>
               Developer testing
@@ -486,7 +487,7 @@ export function PlayTable({
                 ? "You play Player 1 with every developer tool; the computer plays Player 2 on its own (you can still act for it)."
                 : "You play both sides with every developer tool: see both hands, draw, move cards and change values."
               : setup.computer
-                ? more.some((x) => !x.computer)
+                ? people > 1
                   ? "You play on one device against the computer, which sees only what a player would. The table asks to pass the device when another player must act."
                   : "You play Player 1 against the computer. It sees only what a player would: never your hand or the order of a deck."
                 : "Players take turns at the device. Each sees only their own hand; the table asks to pass the device when the other player must act."}
@@ -758,7 +759,7 @@ export function PlayTable({
         </label>
         {tools.bar}
       </div>
-      <BossBar view={view} nameOf={playerName} />
+      <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
       <StatesBar view={view} />
       {tutorial && tutorials && <TutorialGuide tutorial={tutorial} host={{ ...tutorials, leave: leaveTutorial }} busy={busy} onNext={() => void run(() => tutorials.next(viewer))} onStart={startTutorial} />}
       {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}

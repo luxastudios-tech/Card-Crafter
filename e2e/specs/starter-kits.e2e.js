@@ -45,6 +45,17 @@ const ok = async (cmd, args) => {
   return r.ok;
 };
 
+/** Pick the option whose text is `text`, or starts as the pattern says. */
+async function choose(label, text) {
+  const list = await $(`select[aria-label="${label}"]`);
+  await list.waitForExist();
+  await list.scrollIntoView({ block: "center" });
+  const options = await list.$$("option").map((o) => o.getText());
+  const at = options.findIndex((o) => (text instanceof RegExp ? text.test(o) : o === text));
+  assert.ok(at >= 0, `${label}: ${text} is not in ${options.join(" | ")}`);
+  await list.selectByIndex(at);
+}
+
 /** Create a project from a kit in the New project dialog. */
 async function begin(kit, name) {
   await nav("Projects");
@@ -131,5 +142,64 @@ describe("Starter kits", () => {
     await bar.waitForDisplayed();
     assert.match(await bar.getText(), /30 of 30 Life/);
     await snap("kit-boss-bench");
+  });
+
+  it("lets three players fight the boss together", async () => {
+    await press(await $("button=New match"));
+    await choose("Player 2 is played by", "The Stone Giant");
+    await choose("Players against the boss", "3 players together");
+    await choose("Player 1 deck", /^Heroes of the Valley/);
+    await choose("Player 3 deck", /^Heroes of the Valley/);
+    await choose("Player 4 deck", /^Heroes of the Valley/);
+    await (await $('select[aria-label="Players against the boss"]')).scrollIntoView({ block: "center" });
+    await browser.waitUntil(async () => (await $("main").getText()).includes("The team (Player 1, Player 3, Player 4) against The Stone Giant (Player 2)"), { timeoutMsg: "the teams are named" });
+    await snap("boss-start-three");
+    await press(await $("button=Start match"));
+    await (await $("button*=Keep")).waitForDisplayed();
+    const { view } = await ok("test_match_view", { viewer: { type: "developer" } });
+    assert.deepEqual([view.players.length, view.teams.map((t) => t.players)], [4, [[0, 2, 3], [1]]]);
+    // The rules of the project still say two players.
+    assert.equal((await ok("get_setup", {})).rules.players, 2);
+    await snap("boss-bench-three");
+  });
+
+  it("keeps the lighthouse with a friend at one device", async () => {
+    await begin("Cooperative", "My Lighthouse");
+    await nav("Game Studio");
+    await heading("Play");
+    await choose("Player 2 is played by", "The Drowned King");
+    await choose("Player 1 deck", /^The Lantern/);
+    await choose("Player 3 deck", /^The Harpoon/);
+    await choose("Goes first", "Player 1");
+    await snap("coop-start");
+    await press(await $("button=Start match"));
+    const seen = () => ok("table_match_view", { viewer: { type: "player", player: 0 } });
+    const bar = await $('[role="toolbar"][aria-label="Turn"]');
+    // Each of the two takes the device and keeps their hand; the boss
+    // decides by itself.
+    let last = "";
+    await browser
+      .waitUntil(
+        async () => {
+          for (const words of ["button*=show my cards", "button*=Keep"]) {
+            const b = await $(words);
+            if ((await b.isExisting()) && (await b.isEnabled())) await press(b);
+          }
+          last = (await bar.isExisting()) ? await bar.getText() : "";
+          return /The team's turn, Player 1 acts/.test(last);
+        },
+        { interval: 400 },
+      )
+      .catch(async () => {
+        await snap("coop-stuck");
+        assert.fail(`the team's turn did not come: ${last}`);
+      });
+    const { view } = await seen();
+    const mana = (p) => view.players[p].resources.find((r) => r.name === "Mana").value;
+    assert.deepEqual([mana(0), mana(2)], [1, 1], "both keepers have Mana");
+    assert.match(await (await $('section[aria-label^="Boss: "]')).getText(), /The Drowned King/);
+    await snap("coop-table");
+    await press(await $("button=Let Player 3 act"));
+    await browser.waitUntil(async () => (await seen()).toAct === 2, { timeoutMsg: "the other keeper acts" });
   });
 });
