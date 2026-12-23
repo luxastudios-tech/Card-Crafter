@@ -74,11 +74,19 @@ async function saveRules() {
 }
 const seen = (player) => call("table_match_view", { viewer: { type: "player", player } });
 
-/** Take the device when the table asks to pass it. */
-async function uncover() {
-  const cover = await $("button*=show my cards");
-  if (await cover.isExisting()) await press(cover);
-}
+/** Take the "pass the device" cover away, whenever it comes, until the panel for secret cards is there. */
+const uncover = () =>
+  browser.waitUntil(
+    async () => {
+      const show = await $("button*=show my cards");
+      if (await show.isExisting()) {
+        await press(show);
+        return false;
+      }
+      return (await $('[role="region"][aria-label="Place cards in secret"]')).isDisplayed();
+    },
+    { timeoutMsg: "the table shows the panel for secret cards" },
+  );
 
 describe("Homebrew teams and secret choices", () => {
   before(async () => {
