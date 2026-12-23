@@ -251,3 +251,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | A card gallery is a static folder: one page with everything inside, plus pictures | Opens without a server or internet and can be hosted anywhere |
 | 2026-12-23 | The rulebook is written from the rules each time it is shown; only the creator's changes are saved, with a mark of the text they started from | It cannot fall behind the game, and the creator's words are never overwritten |
 | 2026-12-23 | The rulebook's preview, print and saved file are one self-contained HTML page; PDF comes from the system's print dialog | What is seen is what is printed, with real text and no new dependency |
+| 2026-12-23 | A self-written rules text is saved as ordinary text on the card, with a mark (`$autoText`) that says which field follows the abilities | Decks, printing, published games and older versions read it like any other text; only the editor needs to know |
+| 2026-12-23 | The ability checker reads abilities and rules without running them, and only warns | It is quick enough to check while typing, and an unusual card is never blocked |
+| 2026-12-23 | "Try it here" runs again from the start with all answers so far, on a board made from a seed | Nothing is kept between choices, the result is always the same for the same answers, and the real engine does all the work |

@@ -124,3 +124,5 @@
 .finding-group { margin-bottom: 10px; }
 .try-ability { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .try-happened { margin: 8px 0; padding-left: 20px; }
+/* Abilities need the room: a whole row of the card form. */
+.field-grid > :has(> .ability-list) { grid-column: 1 / -1; }

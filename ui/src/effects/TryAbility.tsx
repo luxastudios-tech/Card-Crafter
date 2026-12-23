@@ -93,7 +93,7 @@ export function TryAbility({ id, snap }: { id: string; snap: SetupSnapshot }) {
             </ul>
           )}
           {!trial.blocked && !choice && trial.happened.length === 0 && <p className="muted small">It ran. Anything it changed is marked below.</p>}
-          {!trial.blocked && <BoardDiff before={trial.before} after={trial.after} names={fieldNames(snap)} />}
+          {!trial.blocked && <BoardDiff brief before={trial.before} after={trial.after} names={fieldNames(snap)} />}
         </div>
       )}
     </section>

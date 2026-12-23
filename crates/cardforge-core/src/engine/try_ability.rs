@@ -94,21 +94,50 @@ fn fits(state: &State, def: &GameDef, c: &Card, f: &CardFilter) -> bool {
         })
 }
 
+/// The number fields an ability's steps name, in any effect's settings.
+fn fields_of(a: &Ability) -> Vec<String> {
+    fn read(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::Object(o) => {
+                if let Some(f) = o.get("field").and_then(|f| f.as_str()) {
+                    out.push(f.to_string());
+                }
+                o.values().for_each(|v| read(v, out));
+            }
+            serde_json::Value::Array(l) => l.iter().for_each(|v| read(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    read(
+        &serde_json::to_value(&a.steps).unwrap_or_default(),
+        &mut out,
+    );
+    out
+}
+
 /// Everything a trial needs on the table.
 struct Table<'a> {
     state: &'a State,
     def: &'a GameDef,
     this: &'a Card,
+    /// The card values the ability reads or changes.
+    fields: Vec<String>,
 }
 
 impl Table<'_> {
-    /// Cards that fit, other cards before the tried one.
+    /// Cards that fit: first those with the values the ability is about, and
+    /// other cards before the tried one.
     fn cards(&self, f: &CardFilter) -> Vec<&Card> {
         let mut all: Vec<&Card> = tryout::sorted(self.def)
             .into_iter()
             .filter(|c| fits(self.state, self.def, c, f))
             .collect();
-        all.sort_by_key(|c| c.id == self.this.id);
+        let missing = |c: &Card| {
+            let has = |f: &String| c.values.get(f).and_then(super::def::number).is_some();
+            !self.fields.iter().all(has)
+        };
+        all.sort_by_cached_key(|c| (c.id == self.this.id, missing(c)));
         all
     }
 
@@ -231,6 +260,7 @@ pub fn try_ability(
         state: &state,
         def: &def,
         this: card,
+        fields: fields_of(&ability),
     };
     table.lay_out(&mut game.state, &ability);
     for r in &def.resources {

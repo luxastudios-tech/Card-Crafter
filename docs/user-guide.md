@@ -794,6 +794,40 @@ On one device, secret bids, votes and picks use the "pass the device" screen, an
 
 **Ability library…** in the ability editor offers ready-made abilities, such as "Burn a card" or "Draw when your cards are destroyed". Pick one, fill in the blanks, and it is added as an ordinary ability that you can change like any other. The names and fields come from your own game.
 
+### Rules text that writes itself
+
+Tick **Write this from the abilities** below a long text field in the card editor, and Homebrew writes the card's rules text for you: one line for each ability, in the same words as the preview in the ability builder. **Keywords first** puts the card's keywords on top.
+
+- The text changes by itself when an ability changes, and also when something it names is renamed: a resource, a zone, a keyword, another card or a shared ability.
+- An ability with its own text uses your words. That is the way to word one line yourself and leave the rest to Homebrew.
+- The field can't be typed in while the switch is on. If you change such a text in the table or by importing a sheet, it is written again from the abilities. Untick the switch to keep the text as it stands and edit it.
+- Both sides of a double-sided card can have it.
+
+No card is changed until you tick it.
+
+### The ability checker
+
+Homebrew looks for abilities that are probably a mistake and says so in yellow, beside the ability in the card editor. **Effects → Ability checker** lists what it found in the whole game, with links.
+
+- **It can never happen**: a trigger, a cost or a condition that this game's rules make impossible, such as waiting for a phase that nobody has.
+- **It finds no target**: no card in the game is what the ability asks for.
+- **It never ends**: abilities that set each other off forever. A match stops such a loop, but the card doesn't do what you meant.
+- **The text says another number**: the card says "Deal 3 damage" and the ability deals 2.
+
+These are hints. You can always save the card, and **It's fine** hides a hint you don't agree with on this computer.
+
+### Try it here
+
+**Try it here**, below an open ability in the card editor, runs that ability at once on a pretend board. The card doesn't have to be saved, and no match, card or deck is changed.
+
+- The board has some of your cards on both sides, with cards that fit what the ability asks for. The card itself is where the ability works.
+- When the ability needs a choice, such as a target, you make it. **Choose again** starts over with the same cards and dice; **Try it again** uses new ones.
+- **Before** and **After** show the board, with everything that changed marked.
+- The ability runs as if its trigger had just happened, and its cost isn't paid. When its condition isn't true on the pretend board you are told why, and **Run it anyway** skips the condition.
+- An ongoing ability is shown as the board without it and with it.
+
+Later effects ("at the end of the turn") don't happen here; use the [test bench](#14-testing-on-the-test-bench) for those.
+
 ### Shared abilities
 
 Press **Share…** on an ability to use the same one on many cards. Other cards then add it with **Use a shared ability**. Changing it, on a card or in **Effects > Shared abilities**, changes it everywhere at once. **Make it this card's own** stops following the shared one. Removing a shared ability leaves every card with its own copy, so no card loses anything.
