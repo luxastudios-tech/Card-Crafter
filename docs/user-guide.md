@@ -83,6 +83,16 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
+### Undo and redo
+
+**Undo** and **Redo** in the sidebar take back what was saved in the project, one action at a time, and do it again. Each button names its action, such as "Save card: Ember Scout" or "Move to trash: 12 cards". **Ctrl+Z** and **Ctrl+Y** do the same.
+
+- It covers cards (saving, copying, bulk edits, find and replace, imports, generated cards, the table view, artwork, notes and status, the trash), decks, templates and everything in Game setup, including the front end, table and rulebook. A large import or edit is one step.
+- The last 100 actions are kept, until the project closes. Doing something new after an undo forgets what was undone.
+- Not covered: emptying the trash, deleting a picture or another file, installing, updating or removing addons and the sample game, publishing, set plans, checkpoints and settings. When one of these changes something for good, earlier actions on the same things leave the list too.
+- In a text box Ctrl+Z undoes your typing as usual. The template, table and front end designers, the test bench and Game Studio have their own undo instead; what you saved there is on the list again on any other screen. While a screen has changes you have not saved, the keys do nothing and the buttons ask first, because the screen is loaded again.
+- If something else needs what would be taken back, or it was changed in another way since, Homebrew says so, changes nothing and goes on with the action before.
+
 ### Working in two windows
 
 **New window** in the sidebar opens the screen you are on in a second window, so you can keep a card open in one and the test bench in the other. Ctrl+click (or a click with the middle mouse button) on any link does the same for that link. Up to eight extra windows can be open.

@@ -236,3 +236,5 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | A card gallery is a static folder: one page with everything inside, plus pictures | Opens without a server or internet and can be hosted anywhere |
 | 2026-12-23 | The rulebook is written from the rules each time it is shown; only the creator's changes are saved, with a mark of the text they started from | It cannot fall behind the game, and the creator's words are never overwritten |
 | 2026-12-23 | The rulebook's preview, print and saved file are one self-contained HTML page; PDF comes from the system's print dialog | What is seen is what is printed, with real text and no new dependency |
+| 2026-12-23 | Undo keeps changed rows, noted by temporary database triggers, instead of an opposite for every command | One mechanism covers every way cards, decks and setup change, now and later, and goes back exactly. It lives in the open connection only, so projects and their files stay as they are |
+| 2026-12-23 | An undo that would write over newer work, or needs something deleted for good, is refused and leaves the list | Losing newer work is worse than not being able to undo |

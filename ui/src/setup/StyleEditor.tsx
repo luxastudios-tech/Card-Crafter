@@ -1,6 +1,7 @@
 // Game setup, Style: the game's colors and fonts, named once. Templates, the
 // table and the front end pick them by name and follow every change.
 import { useEffect, useMemo, useState } from "react";
+import { useUnsaved } from "../studio/unsaved";
 import { api, errorMessage } from "../api/client";
 import type { Asset, NamedFont, SetupSnapshot, StylePalette } from "../api/types";
 import { Notice } from "../components/ui";
@@ -22,6 +23,7 @@ export function StyleEditor({ snap, assets, onSaved, disabled }: { snap: SetupSn
   const used = useMemo(() => styleUses(look), [look]);
   const style: StylePalette = { ...(colors.length ? { colors } : {}), ...(fonts.length ? { fonts } : {}) };
   const dirty = JSON.stringify(style) !== JSON.stringify({ ...(saved?.colors?.length ? { colors: saved.colors } : {}), ...(saved?.fonts?.length ? { fonts: saved.fonts } : {}) });
+  useUnsaved(dirty);
   const bad = colors.find((c) => !PLAIN.test(c.color) || !c.name.trim())?.name ?? fonts.find((f) => !f.name.trim())?.name;
   const common = useMemo(() => plainColors(look).filter((c) => !colors.some((x) => x.color.toLowerCase() === c.color)).slice(0, 12), [look, colors]);
   const matching = linkMatching([snap.rules.table, snap.rules.frontEnd], style).count;

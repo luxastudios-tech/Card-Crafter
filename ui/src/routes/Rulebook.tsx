@@ -17,6 +17,7 @@ import { buildBook, DEFAULT_ACCENT } from "../rulebook/build";
 import { columnsOf, PAPERS } from "../rulebook/page";
 import { ColorInput, StyleFontOptions } from "../setup/controls";
 import { useApp } from "../state/AppContext";
+import { useUnsaved } from "../studio/unsaved";
 
 export function Rulebook() {
   const { project } = useApp();
@@ -53,6 +54,7 @@ export function Rulebook() {
   const describe = useMemo(() => snap && { snap, library, cardNames: Object.fromEntries(cards.map((c) => [c.id, c.name])) }, [snap, library, cards]);
   const sections = useMemo(() => (describe ? resolveBook(book, describe) : []), [book, describe]);
   const dirty = !!snap && JSON.stringify(cleanBook(book) ?? {}) !== JSON.stringify(snap.rules.rulebook ?? {});
+  useUnsaved(dirty);
   const gameName = project?.summary.name ?? "Rulebook";
 
   useEffect(() => {

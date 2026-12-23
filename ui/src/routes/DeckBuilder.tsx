@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Unsaved } from "../studio/unsaved";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
@@ -448,6 +449,7 @@ export function DeckBuilder() {
 
   return (
     <div className="stack">
+      <Unsaved when={dirty} />
       <PageHeader
         title="Deck Builder"
         subtitle="Build decks from this project's cards. Decks are checked against the deck rules in Game setup > Rules."

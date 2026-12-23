@@ -108,5 +108,7 @@ pub fn save_edited_asset(
 /// Set or clear card pictures already in the project (undoes an import).
 #[tauri::command]
 pub fn set_card_images(state: State<'_, AppState>, changes: Vec<ImageChange>) -> Cmd<ArtReport> {
-    state.change("Change artwork", "cards", |p| artwork::set_images(p, &changes))
+    state.change("Change artwork", "cards", |p| {
+        artwork::set_images(p, &changes)
+    })
 }

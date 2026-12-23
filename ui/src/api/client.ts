@@ -123,6 +123,7 @@ const CHANGES_CARDS = new Set([
   "set_card_images",
   "find_replace_cards",
   "save_card_grid",
+  "undo_change",
   "restore_card_state",
   "restore_checkpoint_cards",
   "import_card_sheet",

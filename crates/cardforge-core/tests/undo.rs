@@ -113,8 +113,12 @@ fn every_kind_of_change_goes_back_and_forth() {
     };
 
     // A card: changed, made, copied, changed with others, put in the trash.
-    rename(&p, "Ember Scout", "Ember \"Quick\" Scout ü").unwrap();
-    done(&mut points, &mut labels, "Save card: Ember \"Quick\" Scout ü");
+    rename(&p, "Ember Scout", "Ember \"Zephyrine\" Scout ü").unwrap();
+    done(
+        &mut points,
+        &mut labels,
+        "Save card: Ember \"Zephyrine\" Scout ü",
+    );
     let golem = named(&p, "Iron Golem");
     db.record("Save card", "cards", || {
         cards::save(
@@ -166,16 +170,24 @@ fn every_kind_of_change_goes_back_and_forth() {
         )
     })
     .unwrap();
-    done(&mut points, &mut labels, &format!("Save deck: {}", deck.name));
+    done(
+        &mut points,
+        &mut labels,
+        &format!("Save deck: {}", deck.name),
+    );
     db.record("Delete deck", "decks", || decks::delete(&p, &deck.id, true))
         .unwrap();
-    done(&mut points, &mut labels, &format!("Delete deck: {}", deck.name));
+    done(
+        &mut points,
+        &mut labels,
+        &format!("Delete deck: {}", deck.name),
+    );
 
     // Game setup: a type that all its cards follow, an element others name.
     let unit = item(&p, SetupKind::CardType, "Unit");
     let mut data = unit.data.clone();
     data["fields"].as_array_mut().unwrap().push(json!({
-        "id": "lore", "name": "Lore", "kind": "text", "default": "Once"
+        "id": "lore", "label": "Lore", "kind": "text", "default": "Once"
     }));
     db.record("Save card type", "card_types", || {
         setup::save_item(
@@ -197,7 +209,7 @@ fn every_kind_of_change_goes_back_and_forth() {
             ItemInput {
                 id: None,
                 name: "Void".into(),
-                data: json!({}),
+                data: json!({ "color": "#223344" }),
             },
         )
     })
@@ -243,8 +255,12 @@ fn every_kind_of_change_goes_back_and_forth() {
         search: Some(text.into()),
         ..Default::default()
     };
-    assert_eq!(cards::list(db, &q("quick")).unwrap().len(), 0);
-    assert!(!cards::list(db, &q("ember scout")).unwrap().is_empty());
+    let found = |text: &str, name: &str| {
+        let all = cards::list(db, &q(text)).unwrap();
+        all.iter().any(|c| c.name.contains(name))
+    };
+    assert!(!found("zephyrine", "Scout"));
+    assert!(found("ember scout", "Ember Scout"));
 
     // A new change ends what could be redone.
     rename(&p, "Kindle", "Rekindle").unwrap();
@@ -330,7 +346,10 @@ fn a_change_that_can_not_be_undone_never_loses_newer_work() {
     })
     .unwrap();
     let s = db.undo_state().unwrap();
-    assert_eq!((s.undo.as_deref(), s.undo_steps), (Some("Save card: Rekindle"), 1));
+    assert_eq!(
+        (s.undo.as_deref(), s.undo_steps),
+        (Some("Save card: Rekindle"), 1)
+    );
 
     // Emptying the trash: the trash step goes, and so does a deck change that
     // would bring back a card that is gone for good.
@@ -350,7 +369,10 @@ fn a_change_that_can_not_be_undone_never_loses_newer_work() {
     assert_eq!(db.undo_state().unwrap().undo_steps, 3);
     cards::empty_trash(&p, true).unwrap();
     let s = db.undo_state().unwrap();
-    assert_eq!((s.undo.as_deref(), s.undo_steps), (Some("Save card: Rekindle"), 1));
+    assert_eq!(
+        (s.undo.as_deref(), s.undo_steps),
+        (Some("Save card: Rekindle"), 1)
+    );
     assert!(decks::get(db, &deck.id)
         .unwrap()
         .cards
@@ -435,7 +457,10 @@ fn a_deleted_picture_does_not_come_back_on_a_card() {
     assert_eq!(db.undo_state().unwrap().undo_steps, 3);
     assets::remove(&p, &art.id, true).unwrap();
     let s = db.undo_state().unwrap();
-    assert_eq!((s.undo.as_deref(), s.undo_steps), (Some("Save card: Rekindle"), 1));
+    assert_eq!(
+        (s.undo.as_deref(), s.undo_steps),
+        (Some("Save card: Rekindle"), 1)
+    );
 }
 
 #[test]
@@ -454,7 +479,10 @@ fn errors_empty_changes_and_old_steps_leave_the_list() {
         Err(CoreError::Validation("no".into()))
     });
     assert!(r.is_err());
-    assert_eq!(db.undo_state().unwrap().undo.as_deref(), Some("Broken: Kindle"));
+    assert_eq!(
+        db.undo_state().unwrap().undo.as_deref(),
+        Some("Broken: Kindle")
+    );
     db.undo(false).unwrap();
     assert!(find(&p, "Kindle").is_some());
 

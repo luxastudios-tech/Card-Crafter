@@ -20,6 +20,7 @@ import { MarketsEditor, marketsSummary } from "./MarketsEditor";
 import { KnownTagsList } from "./TagsEditor";
 import { FormatPartSwitch, FormatsBar } from "./FormatsBar";
 import { liveFormat, mainFormatName, rulesFor, setThroughFormat } from "./formats";
+import { useUnsaved } from "../studio/unsaved";
 
 const ROLE_LABELS: Record<ZoneRole, string> = { deck: "Deck", hand: "Hand", play: "Play area", discard: "Discard", other: "Other" };
 const VIS_LABELS: Record<Visibility, string> = { public: "Everyone", owner: "Owner only", hidden: "Nobody" };
@@ -39,6 +40,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
     });
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const dirty = JSON.stringify(base) !== JSON.stringify(snap.rules);
+  useUnsaved(dirty);
   const set = (patch: Partial<GameRules>) => setRules({ ...rules, ...patch });
   const numberFields: FieldDef[] = [];
   snap.cardTypes.forEach((t) => t.data.fields.forEach((f) => f.kind === "number" && !numberFields.some((x) => x.id === f.id) && numberFields.push(f)));

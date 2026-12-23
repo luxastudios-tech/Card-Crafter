@@ -7,6 +7,7 @@ import type { Card, GameRules, SetupSnapshot, TagInfo } from "../api/types";
 import { Notice } from "../components/ui";
 import { ColorInput } from "./controls";
 import { tagsInUse, withTagInfo } from "./tags";
+import { useUnsaved } from "../studio/unsaved";
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const DEFAULT_COLOR = "#c9a227";
@@ -33,6 +34,7 @@ export function TagsEditor({ snap, onSaved, disabled }: { snap: SetupSnapshot; o
   const rows = useMemo(() => tagsInUse(cards ?? [], { cardTypes: snap.cardTypes, rules: { ...snap.rules, tags } }), [cards, snap, tags]);
   const shown = rows.filter((r) => r.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const dirty = JSON.stringify(tags) !== JSON.stringify(snap.rules.tags ?? []);
+  useUnsaved(dirty);
   const badColor = tags.find((t) => t.color !== undefined && !HEX.test(t.color));
   const hasTagFields = snap.cardTypes.some((t) => t.data.fields.some((f) => f.kind === "tags"));
 

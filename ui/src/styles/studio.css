@@ -186,3 +186,11 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .sheet-box:has(.sheet-sink:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sheet-foot { min-height: 1.4em; margin: 0; }
 .sheet-columns ul { max-height: 260px; overflow-y: auto; max-width: 420px; }
+
+/* Undo and redo of saved changes, in the sidebar. */
+.undo-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sidebar .undo-button { flex-direction: column; align-items: stretch; justify-content: flex-start; min-width: 0; gap: 1px; text-align: left; }
+.sidebar .undo-button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sidebar-muted); }
+.sidebar .undo-button:disabled { opacity: 0.55; }
+.undo-said { margin: 0; font-size: 12px; color: var(--sidebar-muted); overflow-wrap: anywhere; }
+.undo-said:empty { display: none; }
