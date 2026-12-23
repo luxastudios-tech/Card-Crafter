@@ -108,7 +108,28 @@ export interface ProjectHealth {
   missingFiles: string[];
 }
 
+/** A moment of the card library the creator gave a name. */
+export interface Checkpoint {
+  id: number;
+  name: string;
+  createdAt: string;
+  cards: number;
+}
+export interface CheckpointComparison {
+  changed: { before: Card; now: Card }[];
+  /** `inTrash` false: deleted for good. */
+  gone: { before: Card; inTrash: boolean }[];
+  added: Card[];
+  unchanged: number;
+}
+
 export const studioApi = {
+  checkpoints: () => call<Checkpoint[]>("checkpoints"),
+  createCheckpoint: (name: string) => call<Checkpoint>("create_checkpoint", { name }),
+  renameCheckpoint: (id: number, name: string) => call<void>("rename_checkpoint", { id, name }),
+  deleteCheckpoint: (id: number, confirmed: boolean) => call<void>("delete_checkpoint", { id, confirmed }),
+  compareCheckpoint: (id: number) => call<CheckpointComparison>("compare_checkpoint", { id }),
+  restoreCheckpointCards: (id: number, cards: string[]) => call<{ restored: string[]; failed: Trouble[] }>("restore_checkpoint_cards", { id, cards }),
   health: () => call<ProjectHealth>("project_health"),
   finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   cardNotes: () => call<Record<string, CardNotes>>("card_notes"),

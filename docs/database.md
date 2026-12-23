@@ -166,6 +166,16 @@ card_history(id, card_id, note, saved_at, card_type_id, name, data, parked,
 
 What a card was before each change, one row for each save that changed it; the card's own row holds its newest state. Triggers on `cards` write the rows, so every way of changing a card is covered without calling anything, and remove them when the card is deleted for good. The newest 100 of a card are kept, plus every one with a note. A write to a card that leaves `updated_at` as it is counts as part of the save before it, so code that changes a card on its own must set `updated_at`. Read and restored by `setup::history`; never part of card files, rule sets, addons or published games. Full DDL: [`0015_card_history.sql`](../crates/cardforge-core/migrations/0015_card_history.sql).
 
+## Schema version 16 (checkpoints)
+
+```
+checkpoints(id, name, created_at)
+checkpoint_cards(checkpoint_id, card_id, state_id, card_created_at)
+checkpoint_states(id, data JSON)
+```
+
+A named moment of the card library. `checkpoint_states` stores what a card was once (its id is the SHA-256 of the data), so a second checkpoint only adds the cards that changed; states no checkpoint uses go away with the last one that did. `card_id` is not a foreign key, so a card deleted for good can still be put back. Written and compared by `setup::checkpoints`; never part of card files, rule sets, addons or published games. Full DDL: [`0016_checkpoints.sql`](../crates/cardforge-core/migrations/0016_checkpoints.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

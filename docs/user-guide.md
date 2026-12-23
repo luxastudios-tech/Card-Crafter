@@ -489,6 +489,14 @@ Every time a card changes, Homebrew keeps what it was, whether you changed it in
 
 The newest 100 saves of a card are kept, plus every one you named. Only you see the history: it is never part of a published game, an addon or a card file. Putting a card back needs what it used to be there: if a rarity or keyword it had is deleted, Homebrew says so and changes nothing. History starts with the first change after the update that added it, and a card deleted for good takes its history with it.
 
+### Checkpoints
+
+**Checkpoints…** on the Cards screen keeps every card as it is at one moment, under a name such as "Before the Fire rework". Make one before a big change.
+
+Pick a checkpoint to see which cards changed, went or were made since. Click a card's name to see it then and now. Tick the cards you want back and choose **Put back**: only those change, and what they were until then joins their history. A card in the trash comes out of it, and a card deleted for good is made again. A card that needs something your game no longer has, such as a deleted card type, is left alone and Homebrew says why.
+
+A checkpoint keeps cards only, not decks, notes or the game setup (for those there are deck versions and **Back up now** under Current project). Checkpoints stay until you delete them and are never published.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:

@@ -2,6 +2,7 @@
 //! card is used, find and replace, and deck versions.
 
 use crate::state::AppState;
+use cardforge_core::setup::checkpoints::{self, Checkpoint, Comparison, Restored};
 use cardforge_core::decks::finish::{self, FinishPlan, FinishRequest};
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
@@ -157,4 +158,39 @@ pub fn finish_deck(state: State<'_, AppState>, request: FinishRequest) -> Cmd<Fi
 #[tauri::command]
 pub fn project_health(state: State<'_, AppState>) -> Cmd<cardforge_core::setup::health::Health> {
     state.with_project(|p| cardforge_core::setup::health::check(p))
+}
+
+#[tauri::command]
+pub fn checkpoints(state: State<'_, AppState>) -> Cmd<Vec<Checkpoint>> {
+    state.with_project(|p| checkpoints::list(p.db()))
+}
+
+#[tauri::command]
+pub fn create_checkpoint(state: State<'_, AppState>, name: String) -> Cmd<Checkpoint> {
+    state.with_project(|p| checkpoints::create(p, &name))
+}
+
+#[tauri::command]
+pub fn rename_checkpoint(state: State<'_, AppState>, id: i64, name: String) -> Cmd<()> {
+    state.with_project(|p| checkpoints::rename(p, id, &name))
+}
+
+#[tauri::command]
+pub fn delete_checkpoint(state: State<'_, AppState>, id: i64, confirmed: bool) -> Cmd<()> {
+    state.with_project(|p| checkpoints::delete(p, id, confirmed))
+}
+
+/// What happened to the cards since a checkpoint.
+#[tauri::command]
+pub fn compare_checkpoint(state: State<'_, AppState>, id: i64) -> Cmd<Comparison> {
+    state.with_project(|p| checkpoints::compare(p, id))
+}
+
+#[tauri::command]
+pub fn restore_checkpoint_cards(
+    state: State<'_, AppState>,
+    id: i64,
+    cards: Vec<String>,
+) -> Cmd<Restored> {
+    state.with_project(|p| checkpoints::restore(p, id, &cards))
 }

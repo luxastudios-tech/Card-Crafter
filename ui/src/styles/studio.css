@@ -149,3 +149,6 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .dash-heat td.gap { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
 .dash-heat td.total { background: transparent; }
 .dash-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; border: 1px solid var(--border-strong); }
+
+/* Checkpoints */
+.checkpoint-rows { max-height: 34vh; overflow-y: auto; }

@@ -17,6 +17,7 @@ pub mod ability;
 pub mod back;
 pub mod card_io;
 pub mod cards;
+pub mod checkpoints;
 pub mod demo;
 pub mod frontend;
 pub mod generator;

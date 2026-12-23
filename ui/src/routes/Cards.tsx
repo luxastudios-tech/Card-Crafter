@@ -14,6 +14,7 @@ import { useStoredFilters } from "../cards/CardHover";
 import { termFor } from "../table/terms";
 import { studioApi, type BoardColumn, type CardNotes } from "../studio/api";
 import { BoardColumnsDialog, CardBoard } from "../studio/CardBoard";
+import { CheckpointsDialog } from "../cards/CheckpointsDialog";
 import { FindReplaceDialog } from "../studio/FindReplaceDialog";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { SavedSearches } from "../studio/SavedSearches";
@@ -72,7 +73,7 @@ export function Cards() {
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "images" | "columns" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "checkpoints" | "images" | "columns" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
@@ -186,6 +187,9 @@ export function Cards() {
             </button>
             <button onClick={() => setModal("replace")} disabled={readOnly || !snap?.cardCount}>
               Find and replace…
+            </button>
+            <button onClick={() => setModal("checkpoints")} disabled={!snap} title="Name this moment, see what changed since an earlier one, and put cards back">
+              Checkpoints…
             </button>
             <Link className="button-link" to="/cards/trash">
               Trash{snap && snap.trashCount > 0 ? ` (${snap.trashCount})` : ""}
@@ -527,6 +531,17 @@ export function Cards() {
           onClose={() => setModal(null)}
           onDone={(m) => {
             setModal(null);
+            setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "checkpoints" && snap && (
+        <CheckpointsDialog
+          snap={snap}
+          readOnly={readOnly}
+          onClose={() => setModal(null)}
+          onRestored={(m) => {
             setNotice(m);
             refresh();
           }}
