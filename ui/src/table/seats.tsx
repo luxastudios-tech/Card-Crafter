@@ -1,7 +1,7 @@
 // Matches with more than two players: the seats after the first two, on the
 // start screens of the game table and the test bench.
 import type { Card, Deck, DeckReport, MatchView, SetupItem, SetupSnapshot, BenchSetup } from "../api/types";
-import type { OpponentData, SeatChoice } from "../opponents/model";
+import { choiceOpponentId, type BossData, type OpponentData, type SeatChoice } from "../opponents/model";
 import { DeckChoice, deckLooks, deckSize, expand, leaderOf, playerName, secondaryMismatch, secondaryOf } from "../routes/TestBench";
 import { deckStyleOf } from "../progression/goals";
 import { asSeatChoice, opponentDeck, OpponentPicker, seatsForStart } from "./computer";
@@ -27,6 +27,54 @@ export function moreSeats(saved: unknown, players: number, brings?: (player: num
     computer: asSeatChoice(list[i]?.computer),
     ...(brings?.(i + 2) ? { brought: true } : {}),
   }));
+}
+
+/** Most players one boss fights at once. */
+export const MAX_BOSS_FIGHTERS = 3;
+
+/** The seat among the first two that a boss plays, with its settings. */
+export function bossAt(snap: SetupSnapshot, choices: SeatChoice[]): { seat: number; name: string; boss: BossData } | null {
+  for (const [seat, c] of choices.entries()) {
+    const o = (snap.aiOpponents as SetupItem<OpponentData>[]).find((x) => x.id === choiceOpponentId(c));
+    if (o?.data.boss) return { seat, name: o.name, boss: o.data.boss };
+  }
+  return null;
+}
+
+/** How many players fight the boss: as chosen, else as many as the game has. */
+export const bossFighters = (snap: SetupSnapshot, chosen: unknown): number => Math.min(MAX_BOSS_FIGHTERS, Math.max(1, typeof chosen === "number" && Number.isInteger(chosen) ? chosen : snap.rules.players - 1));
+
+/**
+ * The game as a match against a boss plays it: a seat for each player who
+ * fights it, all on one team (as `engine::boss` in the core sets it up).
+ * Without a boss, the game as it is.
+ */
+export function withBossSeats(snap: SetupSnapshot, choices: SeatChoice[], chosen: unknown): SetupSnapshot {
+  const b = bossAt(snap, choices);
+  // Two bosses against each other fight nobody together.
+  if (!b || choices.every((c) => bossAt(snap, [c]))) return snap;
+  const players = bossFighters(snap, chosen) + 1;
+  const { teams: own, ...rules } = snap.rules;
+  if (players === 2 && !own) return { ...snap, rules: { ...rules, players } };
+  const teams = { ...own, seats: Array.from({ length: players }, (_, i) => (i === b.seat ? 1 : 0)), names: ["The team", b.name], turns: b.boss.turns ?? (own ? (own.turns ?? "alternate") : "together") };
+  return { ...snap, rules: { ...rules, players, teams } };
+}
+
+/** Asks how many players fight the boss, when one is chosen. */
+export function BossFighters({ snap, choices, value, onChange }: { snap: SetupSnapshot; choices: SeatChoice[]; value: unknown; onChange: (n: number) => void }) {
+  if (withBossSeats(snap, choices, value) === snap) return null;
+  return (
+    <label title="They play together on this device. They win when the boss falls and lose when all of them are out.">
+      Players against {bossAt(snap, choices)!.name}
+      <select aria-label="Players against the boss" value={bossFighters(snap, value)} onChange={(e) => onChange(Number(e.target.value))}>
+        {Array.from({ length: MAX_BOSS_FIGHTERS }, (_, i) => (
+          <option key={i} value={i + 1}>
+            {i === 0 ? "1 player" : `${i + 1} players together`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** "Team 1" for a seat, in games with teams. */
@@ -172,9 +220,9 @@ export function HandOverButtons({ view, disabled, nameOf, onHandOver }: { view: 
 }
 
 /** Whose turn it is: a player's, or a whole team's with who acts now. */
-export function turnWords(view: MatchView, nameOf: (p: number) => string, together: boolean): string {
+export function turnWords(view: MatchView, nameOf: (p: number) => string): string {
   const team = view.teams?.[view.players[view.activePlayer]?.team ?? -1];
-  return together && team && team.players.length > 1 ? `${team.name}'s turn, ${nameOf(view.activePlayer)} acts` : `${nameOf(view.activePlayer)}'s turn`;
+  return view.teamTurns && team && team.players.length > 1 ? `${team.name}'s turn, ${nameOf(view.activePlayer)} acts` : `${nameOf(view.activePlayer)}'s turn`;
 }
 
 /** "Team 1" beside a player's name. */

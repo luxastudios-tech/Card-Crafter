@@ -39,7 +39,7 @@ import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { DeckBadge, checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
-import { brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withMoreSeats, winnersWords, TeamBadge, type MoreSeat } from "../table/seats";
+import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, TeamBadge, type MoreSeat } from "../table/seats";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { RecapButton } from "../table/MatchRecap";
@@ -73,6 +73,8 @@ interface SavedSetup {
   firstPlayer: string;
   /** The third player and on, in games for more than two. */
   more?: MoreSeat[];
+  /** How many players fight a boss together (missing: as many as the game has). */
+  fighters?: number;
   /** Developer testing: start even when a deck breaks the deck rules. */
   allowInvalid: boolean;
   /** The computer plays each seat at this level, or as a creator-made opponent (`opp:<id>`); empty: you do. */
@@ -98,7 +100,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}), ...(Array.isArray(s.more) ? { more: s.more } : {}) };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}), ...(Array.isArray(s.more) ? { more: s.more } : {}), ...(typeof s.fighters === "number" ? { fighters: s.fighters } : {}) };
   } catch {
     return EMPTY_SETUP;
   }
@@ -1219,7 +1221,9 @@ export function TestBench() {
   const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
   /** Another format: opponents that always play a deck of the old one step down. */
   const pickFormat = (st: SavedSetup, id: string): SavedSetup => ({ ...st, format: id, computer: st.computer.map((c) => (opponentFits(c, id, snap, allDecks) ? c : "")) as [SeatChoice, SeatChoice] });
-  const more = moreSeats(setup.more, snap.rules.players, scenarioDecks);
+  // A boss is fought by one to three players on one team.
+  const seated = withBossSeats(snap, setup.computer, setup.fighters);
+  const more = moreSeats(setup.more, seated.rules.players, scenarioDecks);
   const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid) || brokenDecks(more, decks, reports, snap).length > 0;
   const canStart = moreSeatsReady(more, decks, snap, !!scenario) && chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || setup.allowInvalid);
   const start = () =>
@@ -1240,7 +1244,7 @@ export function TestBench() {
       setGame(rules);
       if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
       const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-      const others = moreSeats(setup.more, s.rules.players, scenarioDecks);
+      const others = moreSeats(setup.more, withBossSeats(s, setup.computer, setup.fighters).rules.players, scenarioDecks);
       const broken = [...[a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid), ...brokenDecks(others, saved, rs, s)];
       if (broken.length > 0 && !setup.allowInvalid) {
         throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. Fix it in the Deck Builder, or tick "Allow decks that break the rules".`);
@@ -1249,7 +1253,7 @@ export function TestBench() {
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = [a, b].map((d, i) => ({ ...(who.levels[i] ? { ai: who.levels[i]! } : {}), ...deckLooks(d, secondaryOf(setup.secondaryIds[i], saved, s)) }));
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start(withMoreSeats({ decks: [a, b].map((d) => (d ? expand(d.cards, c) : [])), leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, others, saved, c, s), viewer);
+      return benchConnection.start(withMoreSeats({ decks: [a, b].map((d) => (d ? expand(d.cards, c) : [])), leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" || Number(setup.firstPlayer) >= others.length + 2 ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, others, saved, c, s), viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   else if (askedScenario)
@@ -1399,7 +1403,7 @@ export function TestBench() {
         )}
         {decks.length > 0 && <MoreSeats snap={snap} decks={decks} cards={cardMap} reports={reports} seats={more} showHidden onChange={(m) => saveSetup({ ...setup, more: m })} />}
         <Section title="Match">
-          <TeamsLine snap={snap} />
+          <TeamsLine snap={seated} />
           <div className="row wrap">
             <label>
               Start from
@@ -1414,7 +1418,7 @@ export function TestBench() {
             </label>
             <label>
               Goes first
-              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
+              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario || Number(setup.firstPlayer) >= more.length + 2 ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
                 {Array.from({ length: more.length + 2 }, (_, i) => (
                   <option key={i} value={i}>
@@ -1456,6 +1460,7 @@ export function TestBench() {
                 }}
               />
             ))}
+            <BossFighters snap={snap} choices={setup.computer} value={setup.fighters} onChange={(fighters) => saveSetup({ ...setup, fighters })} />
             <button type="button" className="primary" disabled={busy || !canStart} onClick={() => void start()}>
               Start match
             </button>
@@ -1526,7 +1531,7 @@ export function TestBench() {
         title="Test bench"
         subtitle={
           <span>
-            {view.mulligan !== undefined ? `Before the first turn · ${playerName(view.mulligan)} is deciding whether to mulligan` : `Turn ${view.turn} · ${turnWords(view, playerName, snap.rules.teams?.turns === "together")} · ${view.phase.name}`}
+            {view.mulligan !== undefined ? `Before the first turn · ${playerName(view.mulligan)} is deciding whether to mulligan` : `Turn ${view.turn} · ${turnWords(view, playerName)} · ${view.phase.name}`}
             <span className="muted small"> · seed {bench.seed}</span>
           </span>
         }

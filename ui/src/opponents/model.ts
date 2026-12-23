@@ -158,6 +158,8 @@ export interface BossData {
   resource: string;
   amount?: number;
   perPlayer?: { amount?: number; startCards?: number; cardsPerTurn?: number };
+  /** How several players who fight it take turns. Missing: as the game's teams do, else together. */
+  turns?: "together" | "alternate";
   abilities?: Ability[];
   phases?: BossPhase[];
 }

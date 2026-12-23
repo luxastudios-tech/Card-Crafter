@@ -210,7 +210,9 @@ fn a_boss_is_stronger_for_each_extra_player() {
     let hands = |g: &Game| [0, BOSS].map(|p| zone(g, "hand", p).cards.len());
     let before = hands(&g);
     assert_eq!(before[1], 4, "two more cards for two extra players");
-    g.apply(0, Command::EndTurn).unwrap();
+    for p in [0, 2, 3] {
+        g.apply(p, Command::EndTurn).unwrap();
+    }
     let after = hands(&g);
     assert_eq!(after[1], before[1] + 3, "its own draw and two more");
     assert_eq!(
@@ -218,6 +220,115 @@ fn a_boss_is_stronger_for_each_extra_player() {
         35
     );
     check_replay(&g);
+}
+
+fn out(f: &Fight, g: &mut Game, player: usize) {
+    let resource = f.w.life.clone();
+    let amount = -100;
+    g.apply(
+        player,
+        Command::AdjustResource {
+            player,
+            resource,
+            amount,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn players_fight_a_boss_together_in_a_game_for_two() {
+    let f = Fight::new();
+    let life = f.w.life.clone();
+    let mut g = Game::new(f.w.def(), f.setup(f.boss(), 3)).unwrap();
+    assert_eq!(
+        [0, 1, 2].map(|p| res(&g, p, &life)),
+        [20, 55, 20],
+        "stronger against two"
+    );
+    let v = g.view(Viewer::Player(0)).unwrap();
+    let teams: Vec<_> = v
+        .teams
+        .iter()
+        .map(|t| (t.name.as_str(), t.players.clone()))
+        .collect();
+    assert_eq!(teams, [("The team", vec![0, 2]), ("Old King", vec![1])]);
+    assert!(v.team_turns);
+
+    // They have one turn together, then the boss has its turn.
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!((g.state().active_player, g.state().turn), (2, 1));
+    g.apply(2, Command::EndTurn).unwrap();
+    assert_eq!((g.state().active_player, g.state().turn), (BOSS, 2));
+    g.apply(BOSS, Command::EndTurn).unwrap();
+
+    // One of them out: the other fights on, and both win or lose with them.
+    for (last, winners) in [(BOSS, vec![0, 2]), (2, vec![BOSS])] {
+        let mut g = Game::new(f.w.def(), f.setup(f.boss(), 3)).unwrap();
+        out(&f, &mut g, 0);
+        assert_eq!(g.state().status, Status::Playing);
+        out(&f, &mut g, last);
+        let Status::Finished { winners: won, .. } = &g.state().status else {
+            panic!("still playing");
+        };
+        assert_eq!(won, &winners);
+        check_replay(&g);
+    }
+
+    // The same definition plays an ordinary match again.
+    let duel = Game::new(g.shared_def(), f.setup(f.boss(), 2)).unwrap();
+    assert_eq!(duel.def().rules.players, 2);
+    assert!(duel.def().rules.teams.is_none());
+    let mut plain = f.setup(f.boss(), 3);
+    plain.seats.clear();
+    let e = Game::new(g.shared_def(), plain).err().unwrap().to_string();
+    assert!(e.contains("for 2 players"), "{e}");
+    assert!(
+        Game::new(f.w.def(), f.setup(f.boss(), 5)).is_err(),
+        "three at most"
+    );
+}
+
+#[test]
+fn players_can_have_turns_of_their_own_against_a_boss() {
+    let f = Fight::new();
+    let mut boss = f.boss();
+    boss["turns"] = json!("alternate");
+    let mut g = Game::new(f.w.def(), f.setup(boss, 3)).unwrap();
+    let mut order = vec![];
+    for _ in 0..4 {
+        let p = g.state().active_player;
+        order.push(p);
+        g.apply(p, Command::EndTurn).unwrap();
+    }
+    assert_eq!(order, [0, BOSS, 2, BOSS]);
+}
+
+#[test]
+fn a_games_own_teams_share_what_they_share_against_a_boss() {
+    let f = Fight::new();
+    let life = f.w.life.clone();
+    let mut rules = setup::get_rules(f.w.p.db()).unwrap();
+    rules.players = 4;
+    rules.teams =
+        serde_json::from_value(json!({"seats": [0, 1, 0, 1], "names": ["Red"], "shared": [life]}))
+            .unwrap();
+    setup::save_rules(&f.w.p, &rules).unwrap();
+    let mut g = Game::new(f.w.def(), f.setup(f.boss(), 3)).unwrap();
+    assert!(
+        !g.view(Viewer::Player(0)).unwrap().team_turns,
+        "as the game"
+    );
+    g.apply(
+        0,
+        Command::AdjustResource {
+            player: 0,
+            resource: life.clone(),
+            amount: -4,
+        },
+    )
+    .unwrap();
+    assert_eq!([0, 1, 2].map(|p| res(&g, p, &life)), [16, 55, 16]);
 }
 
 #[test]

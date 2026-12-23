@@ -95,9 +95,11 @@ pub(crate) fn use_board(
     setup: &mut BenchSetup,
     board: &crate::setup::scenario::ScenarioSnapshot,
 ) -> CoreResult<()> {
-    let players = project_players(project)?;
+    // A match against a boss has a seat for each deck, whatever the rules say.
+    if setup.decks.len() < 2 || !fights_boss(project, setup)? {
+        setup.decks.resize(project_players(project)?, vec![]);
+    }
     let d = &board.data;
-    setup.decks.resize(players, vec![]);
     let deck_zone = deck_zone(project)?;
     for (p, given) in setup.decks.iter_mut().enumerate() {
         let wanted = (d.players.get(p))
@@ -136,6 +138,18 @@ fn project_rules(project: &Project) -> CoreResult<crate::setup::model::GameRules
 
 fn project_players(project: &Project) -> CoreResult<usize> {
     Ok(project_rules(project)?.players as usize)
+}
+
+/// Whether one of the chosen computer opponents is a boss.
+fn fights_boss(project: &Project, setup: &BenchSetup) -> CoreResult<bool> {
+    use crate::setup::{get_item, model::SetupKind};
+    for id in setup.opponents.iter().flatten() {
+        let item = get_item(&project.db().conn(), SetupKind::AiOpponent, id)?;
+        if item.is_some_and(|i| i.data.get("boss").is_some_and(|b| !b.is_null())) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn deck_zone(project: &Project) -> CoreResult<Option<String>> {

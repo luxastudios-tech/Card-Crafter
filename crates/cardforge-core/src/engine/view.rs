@@ -35,6 +35,9 @@ pub struct MatchView {
     /// The teams, in games that have them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<TeamView>,
+    /// A whole team has its turn together.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub team_turns: bool,
     /// In a turn a whole team has together: who else could act now.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hand_over: Vec<usize>,
@@ -484,6 +487,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     .collect(),
             })
             .collect(),
+        team_turns: def.team_turns(),
         hand_over: if s.status == Status::Playing
             && s.turn > 0
             && super::secret::waits_for(s).is_none()

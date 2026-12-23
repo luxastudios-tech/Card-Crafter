@@ -69,7 +69,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
-import { brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
+import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { TableArrows } from "../table/Arrows";
@@ -95,6 +95,8 @@ interface SavedSetup {
   secondaryIds: [string, string];
   /** The third player and on, in games for more than two. */
   more?: MoreSeat[];
+  /** How many players fight a boss together (missing: as many as the game has). */
+  fighters?: number;
   /** Decisions have the rules' time limit (off: no limit this match). */
   timer: boolean;
   /** Start from this scenario's board (not in the published game); empty: a fresh deal. */
@@ -122,7 +124,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}), ...(Array.isArray(s.more) ? { more: s.more } : {}) };
+    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}), ...(Array.isArray(s.more) ? { more: s.more } : {}), ...(typeof s.fighters === "number" ? { fighters: s.fighters } : {}) };
   } catch {
     return EMPTY;
   }
@@ -360,9 +362,12 @@ export function PlayTable({
     const brings = [0, 1].map(scenarioDecks);
     const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
     const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
-    const more = moreSeats(setup.more, snap.rules.players, scenarioDecks);
+    // A boss is fought by one to three players on one team.
+    const seated = withBossSeats(snap, ["", setup.computer], setup.fighters);
+    const more = moreSeats(setup.more, seated.rules.players, scenarioDecks);
     const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid) || brokenDecks(more, decks, reports, snap).length > 0;
     const testing = !player && setup.mode === "test";
+    const people = [setup.computer, ...more.map((x) => x.computer)].filter((c) => !c).length + 1;
     const canStart = moreSeatsReady(more, decks, snap, !!scenario) && chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
@@ -380,13 +385,13 @@ export function PlayTable({
         const [a, b] = ds;
         if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
         const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-        const others = moreSeats(setup.more, s.rules.players, scenarioDecks);
+        const others = moreSeats(setup.more, withBossSeats(s, ["", setup.computer], setup.fighters).rules.players, scenarioDecks);
         const broken = [...[a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid), ...brokenDecks(others, saved, rs, s)];
         if (broken.length > 0 && !(testing && setup.allowInvalid)) {
           throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. ${player ? "Pick another deck" : "Fix it in the Deck Builder"}${testing ? ', or tick "Allow decks that break the rules"' : ""}.`);
         }
         const seed = setup.seed.trim() ? Number(setup.seed) : null;
-        const firstPlayer = setup.firstPlayer === "" ? null : Number(setup.firstPlayer);
+        const firstPlayer = setup.firstPlayer === "" || Number(setup.firstPlayer) >= others.length + 2 ? null : Number(setup.firstPlayer);
         const decksIds = [a, b].map((d) => (d ? expand(d.cards, c) : []));
         const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
         // Start from Player 1's seat; the hand-over screen then asks for whoever acts first.
@@ -473,7 +478,7 @@ export function PlayTable({
           {!player && (
           <div className="segmented" role="group" aria-label="How to play">
             <button type="button" aria-pressed={!testing} onClick={() => saveSetup({ ...setup, mode: "hotseat" })}>
-              {more.length > 0 ? `${more.length + 2} players, one device` : "Two players, one device"}
+              {more.length > 0 ? `${people === 1 ? "1 player" : `${people} players`}, one device` : "Two players, one device"}
             </button>
             <button type="button" aria-pressed={testing} onClick={() => saveSetup({ ...setup, mode: "test" })}>
               Developer testing
@@ -486,10 +491,12 @@ export function PlayTable({
                 ? "You play Player 1 with every developer tool; the computer plays Player 2 on its own (you can still act for it)."
                 : "You play both sides with every developer tool: see both hands, draw, move cards and change values."
               : setup.computer
-                ? "You play Player 1 against the computer. It sees only what a player would: never your hand or the order of a deck."
+                ? people > 1
+                  ? "You play on one device against the computer, which sees only what a player would. The table asks to pass the device when another player must act."
+                  : "You play Player 1 against the computer. It sees only what a player would: never your hand or the order of a deck."
                 : "Players take turns at the device. Each sees only their own hand; the table asks to pass the device when the other player must act."}
           </p>
-          <TeamsLine snap={snap} />
+          <TeamsLine snap={seated} />
           <div className="row wrap">
             {[0, 1].map((i) => (
               <label key={i}>
@@ -516,6 +523,7 @@ export function PlayTable({
                 saveSetup({ ...setup, computer: v, ...(its ? { deckIds: [setup.deckIds[0], its.id], format: its.formatId ?? "" } : {}) });
               }}
             />
+            <BossFighters snap={snap} choices={["", setup.computer]} value={setup.fighters} onChange={(fighters) => saveSetup({ ...setup, fighters })} />
             {!player && snap.scenarios.length > 0 && (
               <label>
                 Start from
@@ -531,7 +539,7 @@ export function PlayTable({
             )}
             <label>
               Goes first
-              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
+              <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario || Number(setup.firstPlayer) >= more.length + 2 ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
                 {Array.from({ length: more.length + 2 }, (_, i) => (
                   <option key={i} value={i}>
@@ -694,7 +702,7 @@ export function PlayTable({
         ) : (
           <>
             <strong>Turn {view.turn}</strong>
-            <span>{turnWords(view, nameOf, snap.rules.teams?.turns === "together")}</span>
+            <span>{turnWords(view, nameOf)}</span>
           </>
         )}
         <ol className="table-phases" aria-label="Phases">
@@ -755,7 +763,7 @@ export function PlayTable({
         </label>
         {tools.bar}
       </div>
-      <BossBar view={view} nameOf={playerName} />
+      <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
       <StatesBar view={view} />
       {tutorial && tutorials && <TutorialGuide tutorial={tutorial} host={{ ...tutorials, leave: leaveTutorial }} busy={busy} onNext={() => void run(() => tutorials.next(viewer))} onStart={startTutorial} />}
       {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}

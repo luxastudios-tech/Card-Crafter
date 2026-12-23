@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MatchView } from "./api/types";
+import type { MatchView, SetupSnapshot } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 
 vi.mock("@tauri-apps/api/core", async (orig) => ({ ...(await orig<object>()), invoke: vi.fn(async () => []) }));
@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/core", async (orig) => ({ ...(await orig<object>()), in
 import { BossEditor, bossResource } from "./opponents/BossEditor";
 import { tidy, type BossData } from "./opponents/model";
 import { BossBar } from "./table/boss";
+import { BossFighters, moreSeats, withBossSeats } from "./table/seats";
 
 const snap = demoSnapshot();
 const cards = demoCards();
@@ -94,4 +95,41 @@ it("shows what is left of the boss, its phase and what comes next", () => {
   expect(bar.getByRole("meter")).toHaveAttribute("aria-valuenow", "18");
   rerender(<BossBar view={{ ...view, bosses: undefined }} nameOf={() => "Old King"} />);
   expect(screen.queryByText("Old King")).not.toBeInTheDocument();
+});
+
+describe("players who fight a boss together", () => {
+  const boss: BossData = { resource: health.id };
+  const opponents = [
+    { id: "king", name: "Old King", data: { boss } },
+    { id: "slow", name: "Slow King", data: { boss: { ...boss, turns: "alternate" } } },
+    { id: "bot", name: "Bot", data: {} },
+  ];
+  const game = (rules: object = {}) => ({ ...snap, aiOpponents: opponents, rules: { ...snap.rules, ...rules } }) as unknown as SetupSnapshot;
+
+  it("gives a match against a boss its own seats and teams", () => {
+    const duel = game();
+    expect(withBossSeats(duel, ["", "opp:bot"], 3)).toBe(duel);
+    expect(withBossSeats(duel, ["opp:king", "opp:king"], 3)).toBe(duel);
+    // One player against it is an ordinary match for two, also in a game for more.
+    expect(withBossSeats(duel, ["", "opp:king"], undefined).rules).toMatchObject({ players: 2 });
+    expect(withBossSeats(game({ players: 4 }), ["", "opp:king"], 1).rules.teams).toBeUndefined();
+    const three = withBossSeats(duel, ["", "opp:king"], 3).rules;
+    expect(three).toMatchObject({ players: 4, teams: { seats: [0, 1, 0, 0], names: ["The team", "Old King"], turns: "together" } });
+    expect(moreSeats([], three.players)).toHaveLength(2);
+    expect(withBossSeats(duel, ["opp:slow", ""], 2).rules.teams).toMatchObject({ seats: [1, 0, 0], turns: "alternate" });
+    // A game with teams keeps what they share; it starts with as many as it has.
+    const own = game({ players: 3, teams: { seats: [0, 1, 0], shared: [health.id] } });
+    expect(withBossSeats(own, ["", "opp:king"], undefined).rules).toMatchObject({ players: 3, teams: { shared: [health.id], turns: "alternate" } });
+    expect(own.rules.teams!.names).toBeUndefined();
+  });
+
+  it("asks how many fight only when a boss is chosen", async () => {
+    const pick = vi.fn();
+    const { rerender } = render(<BossFighters snap={game()} choices={["", "easy"]} value={undefined} onChange={pick} />);
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    rerender(<BossFighters snap={game()} choices={["", "opp:king"]} value={undefined} onChange={pick} />);
+    expect(screen.getByLabelText("Players against the boss")).toHaveValue("1");
+    await userEvent.selectOptions(screen.getByLabelText("Players against the boss"), "3 players together");
+    expect(pick).toHaveBeenCalledWith(3);
+  });
 });

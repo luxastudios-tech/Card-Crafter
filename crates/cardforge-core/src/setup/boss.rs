@@ -4,6 +4,7 @@
 
 use super::ability::Ability;
 use super::opponents::{PlayStyle, MAX_LINE_CHARS};
+use super::teams::TeamTurns;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -25,6 +26,10 @@ pub struct BossData {
     /// Added for each player it fights beyond the first.
     #[serde(skip_serializing_if = "PerPlayer::is_empty")]
     pub per_player: PerPlayer,
+    /// How several players who fight it take turns. None: as the game's
+    /// teams do, else together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turns: Option<TeamTurns>,
     /// Abilities it has all match long. "You" is the boss.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub abilities: Vec<Ability>,

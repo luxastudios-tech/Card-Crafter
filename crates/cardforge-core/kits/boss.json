@@ -4,7 +4,7 @@
  "summary": "Take on the Stone Giant, a computer boss with more Life than you, its own deck and two phases that change the fight.",
  "howToPlay": [
   "Bring the Stone Giant from 30 Life to 0 before it brings you from 25 to 0.",
-  "Choose the computer opponent The Stone Giant when you start a match. It brings its own deck.",
+  "Choose the computer opponent The Stone Giant when you start a match. It brings its own deck. Up to three players can fight it together, and it grows with each of them.",
   "When it falls to 60% and to 25% of its Life, a new phase begins: it calls for help and fights harder.",
   "Mana fills up at the start of your turn and grows by one each round, up to 8. Units attack from the turn after they arrive, and may be blocked."
  ],
@@ -1064,8 +1064,8 @@
      "resource": "@life",
      "amount": 30,
      "perPlayer": {
-      "amount": 15,
-      "cardsPerTurn": 1
+      "amount": 25,
+      "startCards": 2
      },
      "abilities": [
       {

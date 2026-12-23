@@ -15,11 +15,12 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// In the order they are offered.
-const FILES: [&str; 4] = [
+const FILES: [&str; 5] = [
     include_str!("../../kits/duel.json"),
     include_str!("../../kits/lanes.json"),
     include_str!("../../kits/race.json"),
     include_str!("../../kits/boss.json"),
+    include_str!("../../kits/coop.json"),
 ];
 
 /// What the New project dialog shows.
