@@ -14,12 +14,17 @@
 //!   rolled back with a readable message.
 
 pub mod ability;
+pub mod artwork;
 pub mod back;
 pub mod card_io;
 pub mod cards;
+pub mod checkpoints;
 pub mod demo;
 pub mod frontend;
 pub mod generator;
+pub mod grid;
+pub mod health;
+pub mod history;
 pub mod leader;
 pub mod linked;
 pub mod markets;
@@ -34,6 +39,7 @@ pub mod states;
 pub mod studio;
 pub mod templates;
 pub(crate) mod validate;
+pub mod versions;
 pub mod visuals;
 
 use crate::db::Database;

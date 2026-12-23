@@ -8,9 +8,9 @@ import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
-import { useFoilLookup } from "../render/foil";
 import { useCardHover } from "./CardHelp";
 import { AmountView, ElementChips, handSlotStyle } from "./battle";
+import { printLook } from "../render/versions";
 import { looksLike, PriceBadge } from "./market";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
@@ -179,7 +179,11 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
   const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
   const printed = sides?.face;
-  const face: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  const live: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
+  // This copy's version and foil. A flipped card's back has no versions.
+  const look = live && printed ? printLook(live, c.print, ctx.snap.rules.packs?.foils ?? [], printed) : null;
+  const face = look?.card ?? null;
+  const foil = look?.foil;
   // A flipped card whose creator chose "the game's card back until enlarged".
   const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
   const hz = ctx.hoverZoom;
@@ -188,9 +192,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", canAct ? "can-act" : "", ctx.coached?.has(c.instance) ? "coached" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : ""].join(" ");
   const name = cardName(c);
   const still = ctx.dragging === null;
-  const zoom = useCardHover({ c, card: face, other: sides?.other, snap: ctx.snap, zoom: hz, enlarge: still && (!!hz?.allZones || role === "hand"), explain: still && !!ctx.help?.explain, name });
-  const foilOf = useFoilLookup();
-  const foil = face && foilOf ? foilOf(c.cardId, c.owner) : undefined;
+  const zoom = useCardHover({ c, card: face, foil, other: sides?.other, snap: ctx.snap, zoom: hz, enlarge: still && (!!hz?.allZones || role === "hand"), explain: still && !!ctx.help?.explain, name });
   return (
     <li className="table-slot" style={slotStyle}>
       <button
@@ -234,7 +236,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
       </button>
       {drag.pos && (
         <div className="table-drag-ghost" style={{ left: drag.pos.x, top: drag.pos.y }} aria-hidden>
-          {face ? <CardFace card={face} snap={ctx.snap} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
+          {face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         </div>
       )}
       {zoom.drawn}

@@ -8,6 +8,7 @@ mod look_commands;
 mod match_commands;
 mod protocol;
 mod state;
+mod windows;
 
 use state::AppState;
 use tauri::Manager;
@@ -36,7 +37,12 @@ pub fn run() {
         })
         .register_uri_scheme_protocol("cfasset", protocol::handle)
         .on_window_event(|window, event| {
+            // The main window owns the project; an extra window just closes.
+            if window.label() != windows::MAIN {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                windows::close_side(window.app_handle());
                 if let Some(state) = window.try_state::<AppState>() {
                     state.remember_window(window);
                     state.shutdown();
@@ -54,6 +60,11 @@ pub fn run() {
             look_commands::write_export,
             look_commands::printed_slips,
             look_commands::mark_slips_printed,
+            look_commands::find_artwork,
+            look_commands::preview_artwork,
+            look_commands::apply_artwork,
+            look_commands::save_edited_asset,
+            look_commands::set_card_images,
             commands::get_config,
             commands::update_settings,
             commands::list_projects,
@@ -227,6 +238,24 @@ pub fn run() {
             commands_studio::deck_versions,
             commands_studio::note_deck_version,
             commands_studio::restore_deck_version,
+            commands_studio::card_history,
+            commands_studio::card_board,
+            commands_studio::finish_deck,
+            commands_studio::project_health,
+            commands_studio::card_grid,
+            commands_studio::save_card_grid,
+            commands_studio::checkpoints,
+            commands_studio::create_checkpoint,
+            commands_studio::rename_checkpoint,
+            commands_studio::delete_checkpoint,
+            commands_studio::compare_checkpoint,
+            commands_studio::restore_checkpoint_cards,
+            commands_studio::save_card_board,
+            commands_studio::set_card_status,
+            commands_studio::note_card_state,
+            commands_studio::restore_card_state,
+            windows::open_window,
+            windows::close_side_windows,
             commands::reveal,
             commands::log_frontend_error,
             commands_rules::save_shared_ability,

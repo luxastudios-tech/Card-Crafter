@@ -68,6 +68,7 @@ impl Fixture {
 
 fn bench(scenario: Option<&str>, decks: Vec<Vec<String>>) -> BenchSetup {
     BenchSetup {
+        format: None,
         scenario: scenario.map(Into::into),
         secondary: vec![],
         decks,

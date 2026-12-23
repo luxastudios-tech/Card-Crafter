@@ -236,18 +236,32 @@ pub fn check_deck(state: State<'_, PlayerState>, id: String) -> Cmd<DeckReport> 
     state.with_game(|game, p| state.library.check_deck(game, p, &id))
 }
 
+/// Suggest cards that finish a deck, from the cards the player may use.
+#[tauri::command]
+pub fn finish_deck(
+    state: State<'_, PlayerState>,
+    request: cardforge_core::decks::finish::FinishRequest,
+) -> Cmd<cardforge_core::decks::finish::FinishPlan> {
+    state.with_game(|game, p| state.library.finish_deck(game, p, &request))
+}
+
 #[tauri::command]
 pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerDeck> {
     state.with_game(|game, p| state.library.save_deck(game, p, input))
 }
 
 #[tauri::command]
-pub fn set_deck_foils(
+pub fn set_deck_prints(
     state: State<'_, PlayerState>,
     id: String,
-    foils: std::collections::BTreeMap<String, String>,
+    card_id: String,
+    prints: Option<std::collections::BTreeMap<String, u32>>,
 ) -> Cmd<PlayerDeck> {
-    state.with_game(|game, p| state.library.set_deck_foils(game, p, &id, &foils))
+    state.with_game(|game, p| {
+        state
+            .library
+            .set_deck_prints(game, p, &id, &card_id, prints.as_ref())
+    })
 }
 
 #[tauri::command]

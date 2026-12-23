@@ -52,7 +52,7 @@ projects; see [player.md](player.md).
 ## UI structure
 
 - `ui/src/nav.ts` is the navigation registry. Sections planned for later phases appear disabled with their phase number, never as empty screens (none are left now that Game Studio is open). A later phase adds its route in `App.tsx` and sets `available: true`.
-- `ui/src/api/client.ts` is the only module that calls Tauri. Tests mock it.
+- `ui/src/api/client.ts` is the only module that calls the core. Tests mock it. `ui/src/studio/windows.ts` opens extra windows and carries word of changes between them.
 - `ui/src/state/AppContext.tsx` holds app info, configuration and the open project.
 
 ## Future compatibility

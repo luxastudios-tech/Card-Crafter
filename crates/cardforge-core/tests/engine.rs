@@ -107,6 +107,7 @@ fn deck(card: &str, n: usize) -> Vec<String> {
 fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
     MatchSetup {
         board: None,
+        format: None,
         secondary: vec![],
         seed: 7,
         decks: vec![a, b],
@@ -290,6 +291,7 @@ fn board_state_and_combined_requirements() {
         f.def(),
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 3,
             decks: vec![a, deck(TIDE_WARDEN, 10)],
@@ -357,6 +359,7 @@ fn elemental_requirement_counts_elements() {
         f.def(),
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 1,
             decks: vec![a, deck(TIDE_WARDEN, 10)],
@@ -807,6 +810,7 @@ fn same_seed_and_commands_replay_exactly() {
     a.extend(deck(TIDE_WARDEN, 6));
     let s = MatchSetup {
         board: None,
+        format: None,
         secondary: vec![],
         seed: 99,
         decks: vec![a.clone(), a.clone()],
@@ -871,6 +875,7 @@ fn match_setup_is_checked() {
         def.clone(),
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 1,
             decks: vec![deck(EMBER_SCOUT, 3)],
@@ -949,6 +954,7 @@ fn games_without_phases_or_resources_still_run() {
         def,
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 5,
             decks: vec![deck(&card.id, 4)],
@@ -1118,6 +1124,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
     };
     let setup = BenchSetup {
         scenario: None,
+        format: None,
         secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
         seed: Some(11),
@@ -1162,6 +1169,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
             &reg,
             BenchSetup {
                 scenario: None,
+                format: None,
                 secondary: vec![],
                 decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
                 seed: Some(11),
@@ -1195,6 +1203,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
     };
     let setup = BenchSetup {
         scenario: None,
+        format: None,
         secondary: vec![],
         decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
         seed: Some(7),
@@ -1270,6 +1279,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         &reg,
         BenchSetup {
             scenario: None,
+            format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(7),
@@ -1365,6 +1375,7 @@ fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
         &reg,
         BenchSetup {
             scenario: None,
+            format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(3),
@@ -1759,6 +1770,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
         &reg,
         BenchSetup {
             scenario: None,
+            format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(5),
@@ -1913,6 +1925,7 @@ fn the_table_match_is_saved_and_resumes() {
         &reg,
         BenchSetup {
             scenario: None,
+            format: None,
             secondary: vec![],
             decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
             seed: Some(3),

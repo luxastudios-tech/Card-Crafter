@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { onGameChanged } from "../api/client";
+import { onOtherWindow } from "../studio/windows";
 import { useApp } from "../state/AppContext";
 import { autoRun, dismissBroken, failing, runCardTests, showCardTestsOf, useCardTests } from "./model";
 
@@ -26,8 +27,11 @@ export function CardTestWatcher() {
     };
     soon();
     const stop = onGameChanged(soon);
+    // A card changed in another window counts here too.
+    const stopOther = onOtherWindow((c) => c === "data" && soon());
     return () => {
       stop();
+      stopOther();
       clearTimeout(timer);
     };
   }, [id]);

@@ -4,7 +4,7 @@
 // (`CardView.explain`), so the screen never works anything out itself.
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import type { Card, ExplainPart, HoverZoom, KeywordParam, MatchCardView, MatchKeywordView, SetupSnapshot, ValueExplain } from "../api/types";
+import type { Card, ExplainPart, FoilKind, HoverZoom, KeywordParam, MatchCardView, MatchKeywordView, SetupSnapshot, ValueExplain } from "../api/types";
 import { DEFAULT_HOVER_ZOOM, ZoomPreview, useHoverZoom, zoomBox } from "./battle";
 
 const LASTS: Record<NonNullable<ExplainPart["lasts"]>, string> = {
@@ -133,7 +133,7 @@ export function CardHelpBox({ c, snap, box }: { c: MatchCardView; snap: SetupSna
  * on for its zone) with its help beside it, or only the help. Returns the
  * pointer handlers and what to draw.
  */
-export function useCardHover({ c, card, other, snap, zoom, enlarge, explain, name }: { c: MatchCardView; card: Card | null; other?: Card | null; snap: SetupSnapshot; zoom: HoverZoom | undefined; enlarge: boolean; explain: boolean; name: string }) {
+export function useCardHover({ c, card, foil, other, snap, zoom, enlarge, explain, name }: { c: MatchCardView; card: Card | null; foil?: FoilKind; other?: Card | null; snap: SetupSnapshot; zoom: HoverZoom | undefined; enlarge: boolean; explain: boolean; name: string }) {
   const big = !!zoom && enlarge && !!card;
   const help = explain && !!card && hasCardHelp(c);
   const hover = useHoverZoom(big ? zoom : help ? DEFAULT_HOVER_ZOOM : undefined, big || help);
@@ -143,7 +143,7 @@ export function useCardHover({ c, card, other, snap, zoom, enlarge, explain, nam
     leave: hover.leave,
     drawn: hover.rect && card && (
       <>
-        {big && <ZoomPreview rect={hover.rect} card={card} other={other} snap={snap} size={size} name={name} />}
+        {big && <ZoomPreview rect={hover.rect} card={card} foil={foil} other={other} snap={snap} size={size} name={name} />}
         {help && <CardHelpBox c={c} snap={snap} box={big ? zoomBox(hover.rect, card, snap, size, !!other) : hover.rect} />}
       </>
     ),

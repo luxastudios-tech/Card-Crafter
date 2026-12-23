@@ -241,6 +241,9 @@ pub struct ZoneView {
 pub struct CardView {
     pub instance: InstanceId,
     pub card_id: String,
+    /// The foil or version this copy is (see `setup::versions`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<String>,
     pub name: String,
     pub card_type_id: String,
     pub owner: usize,
@@ -418,6 +421,9 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             v.leader = s.leaders.contains(&Some(i.id));
                             if with_log {
                                 v.explain = super::explain::explain(def, s, i, &v.changed, viewer);
+                            }
+                            if i.copied_from.is_none() {
+                                v.print = s.prints.get(&i.id).cloned();
                             }
                             v.memory = i
                                 .memory
@@ -649,6 +655,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: String::new(),
+        print: None,
         name: String::new(),
         card_type_id: String::new(),
         owner: i.owner,
@@ -731,6 +738,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: i.card_id.clone(),
+        print: None,
         name: card.map(|c| c.name.clone()).unwrap_or_default(),
         card_type_id: card.map(|c| c.card_type_id.clone()).unwrap_or_default(),
         owner: i.owner,

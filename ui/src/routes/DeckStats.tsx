@@ -113,7 +113,7 @@ function SpreadRow({ name, copies, of, color }: { name: string; copies: number; 
   );
 }
 
-export function DeckStatsPanel({ entries, cards, snap }: { entries: DeckEntry[]; cards: Map<string, Card>; snap: SetupSnapshot }) {
+export function DeckStatsPanel({ entries, cards, snap, title = "Deck stats" }: { entries: DeckEntry[]; cards: Map<string, Card>; snap: SetupSnapshot; title?: string }) {
   const [currency, setCurrency] = useState<string | null>(null);
   const all = deckStats(entries, cards, snap, null);
   const valid = currency !== null && all.currencies.some((c) => c.key === currency) ? currency : null;
@@ -124,9 +124,9 @@ export function DeckStatsPanel({ entries, cards, snap }: { entries: DeckEntry[];
   const peak = Math.max(1, ...bars);
   const unpriced = stats.copies - stats.costed;
   return (
-    <details className="deck-stats" open aria-label="Deck stats">
+    <details className="deck-stats" open aria-label={title}>
       <summary>
-        <h4>Deck stats</h4>
+        <h4>{title}</h4>
       </summary>
       {stats.costed > 0 && (
         <div className="deck-stats-block">

@@ -126,6 +126,7 @@ impl World {
             self.def(),
             MatchSetup {
                 board: None,
+                format: None,
                 secondary: vec![],
                 seed: 5,
                 decks: vec![list(a), list(b)],

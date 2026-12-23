@@ -48,3 +48,11 @@ Each asset can carry a credit: artist, source and license (`assets.credit`, a JS
 The Tauri shell registers a `cfasset` protocol (`cfasset://localhost/<id>` on Linux, `http://cfasset.localhost/<id>` on Windows). It only resolves ids registered in the open project, and only paths inside `assets/`. Responses carry `X-Content-Type-Options: nosniff` and a `script-src 'none'` policy. SVGs are displayed through `<img>`, where scripts never run. Sounds play through `<audio>`; the window's content security policy allows `media-src` from the same protocol.
 
 Not in Phase 1: thumbnails cache, cropping, resizing, image editing.
+
+## Touched-up pictures
+
+The picture editor (`ui/src/components/ArtworkEditor.tsx`, pixel work in `ui/src/render/touchUp.ts`) never changes a file. `save_edited_asset` imports the result as a new asset of the same kind, copies the original's credit and stores `assets.edited`: `{ "from": "<asset id>", "edits": { turns, flip, straighten, crop, brightness, contrast, saturation, background } }`. Opening such a picture again loads `from` and applies `edits`; when the original is gone, the picture itself is the starting point. Pictures are worked on at up to 4096 pixels a side. A photo (JPEG, WebP) without see-through parts is saved as a JPEG, anything else as a PNG.
+
+## Importing artwork for many cards
+
+`find_artwork` lists the pictures in folders (4 levels deep, at most 5,000, links not followed), `preview_artwork` reads one, and the matching is done in the UI (`ui/src/cards/artMatch.ts`). `apply_artwork` imports the chosen files, reusing identical ones, and sets the image fields of all cards in one transaction; files that cannot be imported are listed and the rest go ahead. Its report holds the earlier pictures, which `set_card_images` can put back.

@@ -5,7 +5,7 @@ use cardforge_core::engine::card_tests::{self, CardTestResult, TestStatus};
 use cardforge_core::engine::*;
 use cardforge_core::extensions::Registry;
 use cardforge_core::project::Project;
-use cardforge_core::setup::{cards, demo};
+use cardforge_core::setup::{self, cards, demo};
 use serde_json::json;
 
 const EMBER_SCOUT: &str = "cf0de007-0000-4000-8000-000000000001";
@@ -34,11 +34,22 @@ fn fixture() -> Fixture {
 
 impl Fixture {
     fn start(&self, seed: u64, decks: Vec<Vec<String>>, seats: Vec<Seat>) -> Bench {
+        self.start_in(None, seed, decks, seats)
+    }
+
+    fn start_in(
+        &self,
+        format: Option<&str>,
+        seed: u64,
+        decks: Vec<Vec<String>>,
+        seats: Vec<Seat>,
+    ) -> Bench {
         Bench::start(
             &self.project,
             &self.registry,
             BenchSetup {
                 scenario: None,
+                format: format.map(Into::into),
                 secondary: vec![],
                 decks,
                 seed: Some(seed),
@@ -246,4 +257,36 @@ fn a_test_needs_a_name_and_a_move() {
     put(&mut b, 0, EMBER_SCOUT);
     assert!(card_tests::save(&f.project, &b, "  ", 0, None).is_err());
     assert!(card_tests::save(&f.project, &b, "Fine", 0, None).is_ok());
+}
+
+#[test]
+fn a_test_plays_by_the_format_it_was_made_in() {
+    let f = fixture();
+    let decks = || vec![vec![EMBER_SCOUT.into(); 20], vec![TIDE_WARDEN.into(); 20]];
+    let mut rules = setup::get_rules(f.project.db()).unwrap();
+    let mut opening = rules.setup.clone();
+    opening.starting_hand = 1;
+    rules.formats = serde_json::from_value(json!([
+        {"id": "quick", "name": "Quick", "setup": opening}
+    ]))
+    .unwrap();
+    setup::save_rules(&f.project, &rules).unwrap();
+    let mut b = f.start_in(Some("quick"), 5, decks(), vec![]);
+    put(&mut b, 0, EMBER_SCOUT);
+    card_tests::save(&f.project, &b, "Quick", 0, None).unwrap();
+    let mut b = simple(&f);
+    put(&mut b, 0, EMBER_SCOUT);
+    card_tests::save(&f.project, &b, "Main", 0, None).unwrap();
+    assert!(f.run().iter().all(|r| r.status == TestStatus::Same));
+
+    // Without its format, only the first one can no longer be played.
+    rules.formats.clear();
+    setup::save_rules(&f.project, &rules).unwrap();
+    let status = |name: &str| {
+        let r = f.run().into_iter().find(|r| r.name == name).unwrap();
+        (r.status, r.messages.join(" "))
+    };
+    assert_eq!(status("Main").0, TestStatus::Same);
+    let (s, why) = status("Quick");
+    assert_eq!(s, TestStatus::CannotStart, "{why}");
 }

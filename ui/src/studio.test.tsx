@@ -9,7 +9,7 @@ import { effectLibrary } from "./test/effectLibrary";
 import { config, info, projectView } from "./test/fixtures";
 
 const mockApi = vi.hoisted(() => Object.fromEntries(["getAppInfo", "getConfig", "currentProject", "listAssets", "getSetup", "queryCards", "listCards", "getCard", "saveCard", "effectLibrary", "generatorBatches", "generatorCardNotes", "writePng", "logFrontendError"].map((k) => [k, vi.fn()])));
-const mockStudio = vi.hoisted(() => Object.fromEntries(["readSheet", "importSheet", "cardNotes", "saveCardNotes", "document", "saveDocument", "whereUsed", "findReplace"].map((k) => [k, vi.fn()])));
+const mockStudio = vi.hoisted(() => Object.fromEntries(["readSheet", "importSheet", "cardNotes", "saveCardNotes", "document", "saveDocument", "whereUsed", "findReplace", "board", "saveBoard", "setCardStatus"].map((k) => [k, vi.fn()])));
 const mockDialogs = vi.hoisted(() => ({ pickFolder: vi.fn(), pickCardFile: vi.fn() }));
 const mockExport = vi.hoisted(() => ({ exportCardsToFolder: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
@@ -25,6 +25,10 @@ import { NO_FILTERS, filtersActive, queryFor, readSearches, withSearch } from ".
 
 const snap = demoSnapshot();
 const cards = demoCards();
+const columns = [
+  { id: "idea", name: "Idea" },
+  { id: "done", name: "Done" },
+];
 const scout = cards.find((c) => c.name === "Ember Scout")!;
 
 beforeEach(() => {
@@ -47,6 +51,8 @@ beforeEach(() => {
     return { cards: list, total: list.length };
   });
   mockStudio.cardNotes.mockResolvedValue({});
+  mockStudio.board.mockResolvedValue(columns);
+  mockStudio.setCardStatus.mockResolvedValue(undefined);
   mockStudio.saveCardNotes.mockImplementation(async (_id: string, n: unknown) => n);
   mockStudio.document.mockResolvedValue(null);
   mockStudio.saveDocument.mockResolvedValue(undefined);
@@ -91,6 +97,75 @@ describe("private card notes", () => {
     expect(await screen.findByText("1 to do")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Notes"), "todos");
     await waitFor(() => expect(mockApi.queryCards.mock.lastCall![0]).toMatchObject({ openTodos: true }));
+  });
+});
+
+describe("the status board", () => {
+  const board = async () => {
+    localStorage.setItem("cards-view", "board");
+    go("#/cards");
+    return screen.findByRole("region", { name: "Idea" });
+  };
+
+  it("shows cards by status and moves them from their menu", async () => {
+    const user = userEvent.setup();
+    mockStudio.cardNotes.mockResolvedValue({ [scout.id]: { text: "", todos: [], status: "idea" }, [cards[1].id]: { text: "", todos: [], status: "a removed one" } });
+    const idea = await board();
+    expect(await within(idea).findByText("Ember Scout")).toBeInTheDocument();
+    // A status the board does not know counts as none; every card is on the board at once.
+    expect(within(screen.getByRole("region", { name: "No status" })).getByText(cards[1].name)).toBeInTheDocument();
+    expect(mockApi.queryCards.mock.lastCall![0]).not.toHaveProperty("limit");
+    await user.selectOptions(screen.getByLabelText("Status of Ember Scout"), "done");
+    expect(mockStudio.setCardStatus).toHaveBeenCalledWith([scout.id], "done");
+    expect(await within(screen.getByRole("region", { name: "Done" })).findByText("Ember Scout")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Status of Ember Scout"), "");
+    expect(mockStudio.setCardStatus).toHaveBeenLastCalledWith([scout.id], null);
+  });
+
+  it("drags the selected cards together, and a drag does not open the card", async () => {
+    const user = userEvent.setup();
+    await board();
+    const none = screen.getByRole("region", { name: "No status" });
+    await user.click(within(none).getByLabelText(`Select ${cards[0].name}`));
+    await user.click(within(none).getByLabelText(`Select ${cards[1].name}`));
+    const tile = within(none).getByText(cards[0].name).closest("li")!;
+    const done = screen.getByRole("region", { name: "Done" });
+    document.elementFromPoint = () => done;
+    fireEvent.pointerDown(tile, { button: 0, clientX: 5, clientY: 5 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 40 });
+    fireEvent.pointerUp(window, { clientX: 200, clientY: 40 });
+    fireEvent.click(within(tile).getByText(cards[0].name));
+    expect(mockStudio.setCardStatus).toHaveBeenCalledTimes(1);
+    expect([...mockStudio.setCardStatus.mock.lastCall![0]].sort()).toEqual([cards[0].id, cards[1].id].sort());
+    expect(mockStudio.setCardStatus.mock.lastCall![1]).toBe("done");
+    expect(window.location.hash).toBe("#/cards");
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
+  it("edits the columns and says which cards lose their status", async () => {
+    const user = userEvent.setup();
+    mockStudio.cardNotes.mockResolvedValue({ [scout.id]: { text: "", todos: [], status: "idea" } });
+    mockStudio.saveBoard.mockImplementation(async (c: unknown) => (mockStudio.board.mockResolvedValue(c), c));
+    await board();
+    await user.click(screen.getByRole("button", { name: "Edit columns…" }));
+    const dialog = screen.getByRole("dialog", { name: "Columns of the status board" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove Idea" }));
+    expect(dialog).toHaveTextContent('1 card in "Idea" will have no status');
+    await user.click(within(dialog).getByRole("button", { name: "Add a column" }));
+    await user.type(within(dialog).getByLabelText("Column 2"), "Printed");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(mockStudio.saveBoard.mock.lastCall![0].map((c: { name: string }) => c.name)).toEqual(["Done", "Printed"]);
+    expect(await screen.findByRole("region", { name: "Printed" })).toBeInTheDocument();
+  });
+
+  it("filters by status and sets it in the card editor", async () => {
+    const user = userEvent.setup();
+    expect(queryFor({ ...NO_FILTERS, status: "-" })).toMatchObject({ status: "" });
+    expect(queryFor({ ...NO_FILTERS, status: "done" })).toMatchObject({ status: "done" });
+    expect(queryFor(NO_FILTERS)).not.toHaveProperty("status");
+    go(`#/cards/${scout.id}`);
+    await user.selectOptions(await screen.findByLabelText("Status"), "done");
+    expect(mockStudio.setCardStatus).toHaveBeenCalledWith([scout.id], "done");
   });
 });
 

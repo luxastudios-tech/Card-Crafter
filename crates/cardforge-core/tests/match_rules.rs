@@ -52,6 +52,7 @@ impl Fixture {
             self.def(),
             MatchSetup {
                 board: None,
+                format: None,
                 secondary: vec![],
                 seed: 11,
                 decks: vec![
@@ -351,6 +352,7 @@ fn game_terms_name_card_states_in_the_log() {
         def,
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 3,
             decks: vec![

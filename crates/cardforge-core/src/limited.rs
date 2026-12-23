@@ -847,6 +847,7 @@ pub fn match_setup(
     };
     Ok(BenchSetup {
         scenario: None,
+        format: None,
         decks: vec![expand(&ev.deck), rival_deck],
         seed: None,
         first_player: None,

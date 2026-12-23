@@ -13,6 +13,7 @@ fn from_board(w: &World, data: ScenarioData) -> Game {
     Game::new(
         w.def(),
         MatchSetup {
+            format: None,
             secondary: vec![],
             seed: 3,
             decks: vec![vec![]; 2],

@@ -18,6 +18,7 @@ fn play(seed: u64) -> (tempfile::TempDir, Bench) {
             conflicts: vec![],
         },
         BenchSetup {
+            format: None,
             scenario: None,
             secondary: vec![],
             decks,

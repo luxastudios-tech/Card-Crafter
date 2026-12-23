@@ -32,10 +32,12 @@ export const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Home", path: "/", available: true, group: "start", icon: "home" },
+  { id: "dashboard", label: "Dashboard", path: "/dashboard", available: true, requiresProject: true, group: "start", icon: "gauge" },
   { id: "projects", label: "Projects", path: "/projects", available: true, group: "start", icon: "folder" },
   { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true, group: "start", icon: "overview" },
   { id: "setup", label: "Game setup", path: "/setup", available: true, requiresProject: true, group: "design", icon: "sliders" },
   { id: "cards", label: "Cards", path: "/cards", available: true, requiresProject: true, group: "design", icon: "cards" },
+  { id: "set-plan", label: "Set planner", path: "/set-plan", available: true, requiresProject: true, group: "design", icon: "checklist" },
   { id: "templates", label: "Templates", path: "/templates", available: true, requiresProject: true, group: "design", icon: "layout" },
   { id: "effects", label: "Effects", path: "/effects", available: true, requiresProject: true, group: "design", icon: "sparkle" },
   { id: "packs", label: "Card packs", path: "/packs", available: true, requiresProject: true, group: "design", icon: "package" },
@@ -49,6 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "reports", label: "Tester reports", path: "/reports", available: true, requiresProject: true, group: "play", icon: "message" },
   { id: "game", label: "Game Studio", path: "/game", available: true, requiresProject: true, group: "play", icon: "play" },
   { id: "frontend", label: "Front End", path: "/front-end", available: true, requiresProject: true, group: "share", icon: "monitor" },
+  { id: "rulebook", label: "Rulebook", path: "/rulebook", available: true, requiresProject: true, group: "share", icon: "book" },
   { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true, group: "share", icon: "puzzle" },
   { id: "publish", label: "Publish", path: "/publish", available: true, requiresProject: true, group: "share", icon: "send" },
   { id: "settings", label: "Settings", path: "/settings", available: true, group: "end", icon: "settings" },

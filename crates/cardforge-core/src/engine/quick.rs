@@ -291,7 +291,7 @@ pub fn prepare(
         checkpoints: vec![],
         problems: vec![],
     };
-    let def = super::bench::game_def(project, registry)?;
+    let def = super::bench::game_def(project, registry, against_deck.format_id.as_deref())?;
     let matches = (0..games)
         .map(|n| {
             super::bench::match_setup(
@@ -311,6 +311,8 @@ pub fn prepare(
                     },
                     secondary: vec![],
                     opponents: vec![against_opp.clone(), Some(setup.opponent_id.clone())],
+                    // The format the other side's deck is built for.
+                    format: against_deck.format_id.clone(),
                 },
             )
             .map_err(|e| format!("Match {} could not start: {e}", n + 1))

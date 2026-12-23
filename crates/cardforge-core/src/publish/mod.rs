@@ -526,12 +526,19 @@ pub fn publish(
             ),
             None => None,
         };
+        let prints = deck
+            .prints
+            .iter()
+            .filter_map(|(id, p)| Some((card_keys.get(id.as_str())?.to_string(), p.clone())))
+            .collect();
         published.push(PublishedDeck {
+            prints,
             name: deck.name,
             description: deck.description,
             cards,
             leader,
             kind: deck.kind,
+            format_id: deck.format_id,
             id: Some(deck.id),
         });
     }
@@ -695,16 +702,23 @@ pub fn install_game(
                     count: c.count,
                 });
             }
+            let prints = d
+                .prints
+                .iter()
+                .filter_map(|(k, p)| Some((card_id(k).ok()?, p.clone())))
+                .collect();
             let deck = decks::save(
                 &project,
                 DeckInput {
                     id: None,
+                    prints,
                     name: d.name.clone(),
                     description: d.description.clone(),
                     cards: entries,
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
                     kind: d.kind,
                     secondary_id: None,
+                    format_id: d.format_id.clone(),
                 },
             )?;
             if let Some(old) = &d.id {

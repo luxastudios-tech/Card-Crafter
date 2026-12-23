@@ -2,7 +2,8 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -59,8 +60,8 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
-  /** The foil shown for each card: card id -> foil kind id (own decks only). */
-  foils?: Record<string, string>;
+  /** Cards whose foils and versions the player chose; the others were chosen automatically (own decks only). */
+  chosenPrints?: string[];
 }
 
 export interface PlayerDeckImport {
@@ -103,8 +104,11 @@ export const playerApi = {
   current: () => call<OpenedGame | null>("current_game"),
   close: () => call<void>("close_game"),
   decks: () => call<PlayerDeck[]>("list_decks"),
+  /** Suggest cards that finish a deck, from the cards the player may use. */
+  finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
-  setDeckFoils: (id: string, foils: Record<string, string>) => call<PlayerDeck>("set_deck_foils", { id, foils }),
+  /** Choose which copies of a card are which print; null: automatically. */
+  setDeckPrints: (id: string, cardId: string, prints: PrintCounts | null) => call<PlayerDeck>("set_deck_prints", { id, cardId, prints }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
   /** `withMatch`: add a replay of the match being played. Returns the file written. */
   writeReport: (tester: string, note: string, withMatch: boolean, dest: string) => call<string>("write_tester_report", { tester, note, withMatch, dest }),

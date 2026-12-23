@@ -7,7 +7,7 @@ import type { CardPack } from "../api/types";
 import { animationsEnabled } from "../vfx/useTableVisuals";
 import type { RarityLook } from "./model";
 import { PackArt } from "./PackArt";
-import type { FoilKind } from "../api/types";
+import type { CardVersion, FoilKind } from "../api/types";
 
 export interface PulledCardView {
   cardId: string;
@@ -15,6 +15,8 @@ export interface PulledCardView {
   isNew?: boolean;
   /** The foil kind this copy came out as. */
   foil?: FoilKind | null;
+  /** The version of the card this copy is. */
+  version?: CardVersion | null;
 }
 
 /** How far across (0 to 1) the drag must go to tear the pack open. */
@@ -58,9 +60,9 @@ export function PackOpener({
   width?: number;
   /** Pull the packs' cards, pack by pack; called once the stack is torn open. */
   open: () => Promise<PulledCardView[][]>;
-  renderCard: (cardId: string, foil?: FoilKind | null) => ReactNode;
+  renderCard: (cardId: string, foil?: FoilKind | null, version?: CardVersion | null) => ReactNode;
   /** The card's rarity look, for glows and big reveals. */
-  rarityOf?: (cardId: string) => RarityLook | null;
+  rarityOf?: (cardId: string, version?: CardVersion | null) => RarityLook | null;
   cardWidth?: number;
   onDone: () => void;
   onAgain?: () => void;
@@ -172,13 +174,13 @@ export function PackOpener({
             <div className="pack-reveal-cards">
               {cards.map((c) => {
                 const i = index++;
-                const r = rarityOf?.(c.cardId) ?? null;
+                const r = rarityOf?.(c.cardId, c.version) ?? null;
                 const up = flipped[i];
                 return (
                   <button
                     key={i}
                     type="button"
-                    className={`pack-flip ${up ? "flipped" : ""} ${up && fx && r ? "glow" : ""} ${up && fx && r?.special ? "special" : ""} ${up && c.foil ? "foil-reveal" : ""}`}
+                    className={`pack-flip ${up ? "flipped" : ""} ${up && fx && r ? "glow" : ""} ${up && fx && r?.special ? "special" : ""} ${up && (c.foil || c.version) ? "foil-reveal" : ""}`}
                     style={{ width: w, animationDelay: `${(i % 12) * 70}ms`, "--glow": r?.color ?? "#ffffff" } as CSSProperties}
                     aria-label={up ? `Card ${i + 1}` : `Flip card ${i + 1}`}
                     onClick={() => setFlipped(flipped.map((f, j) => (j === i ? true : f)))}
@@ -189,9 +191,9 @@ export function PackOpener({
                         <span>{pack.name}</span>
                       </span>
                       <span className="pack-flip-front">
-                        {up && renderCard(c.cardId, c.foil)}
+                        {up && renderCard(c.cardId, c.foil, c.version)}
                         {up && c.isNew && <span className="pack-new">New!</span>}
-                        {up && c.foil && <span className="pack-foil-label">{c.foil.name}!</span>}
+                        {up && (c.version || c.foil) && <span className="pack-foil-label">{[c.version?.name, c.foil?.name].filter(Boolean).join(", ")}!</span>}
                         {up && r?.special && <span className="pack-special">{r.name}!</span>}
                       </span>
                     </span>

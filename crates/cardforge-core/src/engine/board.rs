@@ -102,7 +102,7 @@ fn recall(m: &Remembered, card: &dyn Fn(InstanceId) -> Option<(InstanceId, usize
         TargetValue::Card { instance } => Some(TargetValue::Card {
             instance: card(*instance)?.0,
         }),
-        t => Some(t.clone()),
+        t => Some(*t),
     });
     Remembered::Targets {
         list: list.collect(),

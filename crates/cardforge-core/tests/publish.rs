@@ -296,6 +296,7 @@ fn a_published_game_reopens_with_identical_rules_and_card_faces() {
         def,
         MatchSetup {
             board: None,
+            format: None,
             secondary: vec![],
             seed: 3,
             decks: vec![deck(&installed.decks[0]), deck(&installed.decks[1])],

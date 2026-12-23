@@ -8,7 +8,7 @@ import { NAV_ITEMS } from "../nav";
 import { useApp } from "../state/AppContext";
 import { bestMatches, type Entry } from "./quickOpenMatch";
 
-const SETUP_KINDS: { kind: SetupKind; key: keyof SetupSnapshot; label: string }[] = [
+export const SETUP_KINDS: { kind: SetupKind; key: keyof SetupSnapshot; label: string }[] = [
   { kind: "cardType", key: "cardTypes", label: "Card type" },
   { kind: "element", key: "elements", label: "Element" },
   { kind: "resource", key: "resources", label: "Resource" },

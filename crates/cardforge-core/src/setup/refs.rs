@@ -425,6 +425,147 @@ fn template_asset_refs(d: &TemplateData, from: &dyn Fn(String) -> Usage, out: &m
     }
 }
 
+/// References from the parts of the rules a format can replace: the opening,
+/// the turn, the win conditions and the deck rules. `place` says whose they
+/// are, for messages.
+fn match_rules_refs(r: &GameRules, place: &str, out: &mut Vec<Ref>) {
+    let u = |detail: String, blocks: bool| {
+        usage(
+            "rules",
+            "rules",
+            "Game rules",
+            format!("{place}{detail}"),
+            blocks,
+        )
+    };
+    for w in &r.win_conditions {
+        match w {
+            WinCondition::ResourceAtOrBelow { resource_id, .. }
+            | WinCondition::ResourceAtOrAbove { resource_id, .. } => out.push(Ref {
+                from: u("win conditions".into(), true),
+                target: Target::Item(SetupKind::Resource, resource_id.clone()),
+            }),
+            WinCondition::EmptyZoneDraw { zone } => out.push(Ref {
+                from: u("win conditions".into(), true),
+                target: Target::Zone(zone.clone()),
+            }),
+            WinCondition::Condition { condition, .. } => condition_refs(
+                condition,
+                &|detail| u(format!("win conditions, {detail}"), true),
+                out,
+            ),
+            WinCondition::TurnLimit {
+                resource_id: Some(id),
+                ..
+            } => out.push(Ref {
+                from: u("turn limit".into(), true),
+                target: Target::Item(SetupKind::Resource, id.clone()),
+            }),
+            WinCondition::Custom { .. } | WinCondition::TurnLimit { .. } => {}
+        }
+    }
+    for id in r.setup.later_player_resources.keys() {
+        out.push(Ref {
+            from: u("starting bonus for later players".into(), true),
+            target: Target::Item(SetupKind::Resource, id.clone()),
+        });
+    }
+    for d in &r.setup.opening_deals {
+        out.push(Ref {
+            from: u("opening deals".into(), true),
+            target: Target::Zone(d.zone.clone()),
+        });
+    }
+    if !r.turn.draw_phase.is_empty() {
+        out.push(Ref {
+            from: u("draw phase".into(), true),
+            target: Target::Phase(r.turn.draw_phase.clone()),
+        });
+    }
+    for id in r.deck.max_copies_by_rarity.keys() {
+        out.push(Ref {
+            from: u("copy limits by rarity".into(), false),
+            target: Target::Item(SetupKind::Rarity, id.clone()),
+        });
+    }
+    for e in &r.deck.allowed_elements {
+        out.push(Ref {
+            from: u("elements allowed in decks".into(), true),
+            target: Target::Item(SetupKind::Element, e.clone()),
+        });
+    }
+    for d in &r.deck.custom {
+        let detail = format!("deck rule \"{}\"", d.name);
+        for (id, kind) in d.filters().flat_map(|f| {
+            [
+                (&f.card_type_id, SetupKind::CardType),
+                (&f.element_id, SetupKind::Element),
+                (&f.keyword_id, SetupKind::Keyword),
+                (&f.rarity_id, SetupKind::Rarity),
+            ]
+        }) {
+            if let Some(id) = id {
+                out.push(Ref {
+                    from: u(detail.clone(), true),
+                    target: Target::Item(kind, id.clone()),
+                });
+            }
+        }
+    }
+    if let Some(sd) = &r.deck.secondary {
+        let detail = format!("{} deck rule", sd.label);
+        for id in &sd.card_type_ids {
+            out.push(Ref {
+                from: u(detail.clone(), true),
+                target: Target::Item(SetupKind::CardType, id.clone()),
+            });
+        }
+        for d in &sd.custom {
+            for (id, kind) in d.filters().flat_map(|f| {
+                [
+                    (&f.card_type_id, SetupKind::CardType),
+                    (&f.element_id, SetupKind::Element),
+                    (&f.keyword_id, SetupKind::Keyword),
+                    (&f.rarity_id, SetupKind::Rarity),
+                ]
+            }) {
+                if let Some(id) = id {
+                    out.push(Ref {
+                        from: u(detail.clone(), true),
+                        target: Target::Item(kind, id.clone()),
+                    });
+                }
+            }
+        }
+        out.push(Ref {
+            from: u(detail, true),
+            target: Target::Zone(sd.zone.clone()),
+        });
+    }
+    if let Some(l) = &r.deck.leader {
+        let detail = format!("{} rule", l.label);
+        let e = &l.eligible;
+        for (ids, kind) in [
+            (&e.card_type_ids, SetupKind::CardType),
+            (&e.rarity_ids, SetupKind::Rarity),
+            (&l.always_allowed_elements, SetupKind::Element),
+        ] {
+            for id in ids {
+                out.push(Ref {
+                    from: u(detail.clone(), true),
+                    target: Target::Item(kind, id.clone()),
+                });
+            }
+        }
+        if !l.start_zone.is_empty() {
+            out.push(Ref {
+                from: u(detail, true),
+                target: Target::Zone(l.start_zone.clone()),
+            });
+        }
+    }
+}
+
 /// Every reference in the project.
 pub fn collect(s: &State) -> Vec<Ref> {
     let mut out = vec![];
@@ -614,57 +755,11 @@ pub fn collect(s: &State) -> Vec<Ref> {
         let f = |detail: &str| usage("requirement", &i.id, &i.name, detail, true);
         condition_refs(&d.condition, &f, &mut out);
     }
-    for w in &s.rules.win_conditions {
-        match w {
-            WinCondition::ResourceAtOrBelow { resource_id, .. }
-            | WinCondition::ResourceAtOrAbove { resource_id, .. } => out.push(Ref {
-                from: usage("rules", "rules", "Game rules", "win conditions", true),
-                target: Target::Item(SetupKind::Resource, resource_id.clone()),
-            }),
-            WinCondition::EmptyZoneDraw { zone } => out.push(Ref {
-                from: usage("rules", "rules", "Game rules", "win conditions", true),
-                target: Target::Zone(zone.clone()),
-            }),
-            WinCondition::Condition { condition, .. } => condition_refs(
-                condition,
-                &|detail| {
-                    usage(
-                        "rules",
-                        "rules",
-                        "Game rules",
-                        format!("win conditions, {detail}"),
-                        true,
-                    )
-                },
-                &mut out,
-            ),
-            WinCondition::TurnLimit {
-                resource_id: Some(r),
-                ..
-            } => out.push(Ref {
-                from: usage("rules", "rules", "Game rules", "turn limit", true),
-                target: Target::Item(SetupKind::Resource, r.clone()),
-            }),
-            WinCondition::Custom { .. } | WinCondition::TurnLimit { .. } => {}
-        }
-    }
-    for r in s.rules.setup.later_player_resources.keys() {
-        out.push(Ref {
-            from: usage(
-                "rules",
-                "rules",
-                "Game rules",
-                "starting bonus for later players",
-                true,
-            ),
-            target: Target::Item(SetupKind::Resource, r.clone()),
-        });
-    }
-    for d in &s.rules.setup.opening_deals {
-        out.push(Ref {
-            from: usage("rules", "rules", "Game rules", "opening deals", true),
-            target: Target::Zone(d.zone.clone()),
-        });
+    match_rules_refs(&s.rules, "", &mut out);
+    for f in &s.rules.formats {
+        // What a format does not change, the game's own rules already named.
+        let own = f.own_parts();
+        match_rules_refs(&own, &format!("{} format, ", f.name), &mut out);
     }
     payment_refs(
         &s.rules.element_payment,
@@ -780,6 +875,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    for f in &s.rules.style.fonts {
+        if let Some(a) = &f.asset_id {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("style font \"{}\"", f.name),
+                    true,
+                ),
+                target: Target::Asset(a.clone()),
+            });
+        }
+    }
+    if let Some(a) = &s.rules.rulebook.look.cover_asset_id {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", "rulebook picture", true),
+            target: Target::Asset(a.clone()),
+        });
+    }
     for (what, a) in s.rules.table.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),
@@ -867,111 +982,11 @@ pub fn collect(s: &State) -> Vec<Ref> {
             target: Target::Phase(s.rules.colorless_pool.empty_at_phase.clone()),
         });
     }
-    if !s.rules.turn.draw_phase.is_empty() {
-        out.push(Ref {
-            from: usage("rules", "rules", "Game rules", "draw phase", true),
-            target: Target::Phase(s.rules.turn.draw_phase.clone()),
-        });
-    }
     for c in &s.rules.state_checks {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", "state checks", true),
             target: Target::Zone(c.move_to.clone()),
         });
-    }
-    for r in s.rules.deck.max_copies_by_rarity.keys() {
-        out.push(Ref {
-            from: usage(
-                "rules",
-                "rules",
-                "Game rules",
-                "copy limits by rarity",
-                false,
-            ),
-            target: Target::Item(SetupKind::Rarity, r.clone()),
-        });
-    }
-    for e in &s.rules.deck.allowed_elements {
-        out.push(Ref {
-            from: usage(
-                "rules",
-                "rules",
-                "Game rules",
-                "elements allowed in decks",
-                true,
-            ),
-            target: Target::Item(SetupKind::Element, e.clone()),
-        });
-    }
-    for d in &s.rules.deck.custom {
-        let detail = format!("deck rule \"{}\"", d.name);
-        for (id, kind) in d.filters().flat_map(|f| {
-            [
-                (&f.card_type_id, SetupKind::CardType),
-                (&f.element_id, SetupKind::Element),
-                (&f.keyword_id, SetupKind::Keyword),
-                (&f.rarity_id, SetupKind::Rarity),
-            ]
-        }) {
-            if let Some(id) = id {
-                out.push(Ref {
-                    from: usage("rules", "rules", "Game rules", detail.clone(), true),
-                    target: Target::Item(kind, id.clone()),
-                });
-            }
-        }
-    }
-    if let Some(sd) = &s.rules.deck.secondary {
-        let detail = format!("{} deck rule", sd.label);
-        for id in &sd.card_type_ids {
-            out.push(Ref {
-                from: usage("rules", "rules", "Game rules", detail.clone(), true),
-                target: Target::Item(SetupKind::CardType, id.clone()),
-            });
-        }
-        for d in &sd.custom {
-            for (id, kind) in d.filters().flat_map(|f| {
-                [
-                    (&f.card_type_id, SetupKind::CardType),
-                    (&f.element_id, SetupKind::Element),
-                    (&f.keyword_id, SetupKind::Keyword),
-                    (&f.rarity_id, SetupKind::Rarity),
-                ]
-            }) {
-                if let Some(id) = id {
-                    out.push(Ref {
-                        from: usage("rules", "rules", "Game rules", detail.clone(), true),
-                        target: Target::Item(kind, id.clone()),
-                    });
-                }
-            }
-        }
-        out.push(Ref {
-            from: usage("rules", "rules", "Game rules", detail, true),
-            target: Target::Zone(sd.zone.clone()),
-        });
-    }
-    if let Some(l) = &s.rules.deck.leader {
-        let detail = format!("{} rule", l.label);
-        let e = &l.eligible;
-        for (ids, kind) in [
-            (&e.card_type_ids, SetupKind::CardType),
-            (&e.rarity_ids, SetupKind::Rarity),
-            (&l.always_allowed_elements, SetupKind::Element),
-        ] {
-            for id in ids {
-                out.push(Ref {
-                    from: usage("rules", "rules", "Game rules", detail.clone(), true),
-                    target: Target::Item(kind, id.clone()),
-                });
-            }
-        }
-        if !l.start_zone.is_empty() {
-            out.push(Ref {
-                from: usage("rules", "rules", "Game rules", detail, true),
-                target: Target::Zone(l.start_zone.clone()),
-            });
-        }
     }
     for c in &s.cards {
         let trash = if c.deleted_at.is_some() {
@@ -1047,6 +1062,26 @@ pub fn collect(s: &State) -> Vec<Ref> {
             }
             if let Some(t) = s.card_type(b.type_id(&c.card_type_id)) {
                 card_value_refs(t, &b.values, &back_usage, &mut out);
+            }
+        }
+        for v in super::versions::of_values(&c.values) {
+            let version_usage = |d: String| {
+                usage(
+                    "card",
+                    &c.id,
+                    &c.name,
+                    format!("version \"{}\" {d}{trash}", v.name),
+                    true,
+                )
+            };
+            if let Some(t) = &v.template_id {
+                out.push(Ref {
+                    from: version_usage("template".into()),
+                    target: Target::Item(SetupKind::Template, t.clone()),
+                });
+            }
+            if let Some(t) = s.card_type(&c.card_type_id) {
+                card_value_refs(t, &v.values, &version_usage, &mut out);
             }
         }
     }
@@ -1148,6 +1183,9 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
         ("rules", Target::Item(SetupKind::Rarity, id)) => {
             if let Some(mut rules) = load_rules_row(conn)? {
                 rules.deck.max_copies_by_rarity.remove(id);
+                for d in rules.formats.iter_mut().filter_map(|f| f.deck.as_mut()) {
+                    d.max_copies_by_rarity.remove(id);
+                }
                 conn.execute(
                     "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
                     params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],

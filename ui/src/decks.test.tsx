@@ -261,6 +261,8 @@ describe("deck builder", () => {
 
     mockDialogs.saveDeckFile.mockResolvedValue("/tmp/fire.cfdeck");
     mockApi.exportDeck.mockResolvedValue("/tmp/fire.cfdeck");
+    // Buttons wait until the copy is made.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(mockApi.exportDeck).toHaveBeenCalledWith("copy", "/tmp/fire.cfdeck"));
 

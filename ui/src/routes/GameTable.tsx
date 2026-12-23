@@ -4,11 +4,11 @@
 // placement come from the game rules (`rules.table`); nothing here is
 // specific to one game.
 import { StatesBar } from "../table/states";
-import { FoilContext, type FoilLookup } from "../render/foil";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
+  BenchSetup,
   BenchView,
   Card,
   Deck,
@@ -21,7 +21,7 @@ import type {
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
-import { ChoicePanel, DeckChoice, Inspector, deckSize, expand, leaderOf, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
@@ -64,6 +64,8 @@ import { TableArrows } from "../table/Arrows";
 import { useMatchTools } from "../table/MatchPanel";
 import { bringsDeck, type Scenario } from "../scenarios/model";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { FormatSelect } from "../setup/FormatSelect";
+import { decksFor, formatName, liveFormat, snapFor } from "../setup/formats";
 
 type Mode = "hotseat" | "test";
 
@@ -83,6 +85,8 @@ interface SavedSetup {
   timer: boolean;
   /** Start from this scenario's board (not in the published game); empty: a fresh deal. */
   scenario: string;
+  /** The format to play; empty or missing: the main one. */
+  format?: string;
 }
 
 const EMPTY: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "", timer: true, scenario: "" };
@@ -99,7 +103,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "" };
+    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}) };
   } catch {
     return EMPTY;
   }
@@ -142,9 +146,9 @@ export function PlayTable({
   onAutoStarted?: () => void;
 }) {
   const autoRun = useRef<(() => void) | null>(null);
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
-  const [decks, setDecks] = useState<Deck[]>([]);
+  const [allDecks, setDecks] = useState<Deck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [setup, setSetup] = useState<SavedSetup>(EMPTY);
   const [table, setTable] = useState<BenchView | null>(null);
@@ -179,6 +183,11 @@ export function PlayTable({
     };
   }, [afterMatch, isOver, seedNow]);
 
+  // The game and the decks as the chosen format has them (a running match keeps its own).
+  const format = game ? liveFormat(game.rules, table ? table.format : setup.format) : "";
+  const snap = useMemo(() => game && snapFor(game, format), [game, format]);
+  const decks = useMemo(() => (game ? decksFor(game.rules, allDecks, format) : allDecks), [game, allDecks, format]);
+
   const developer = table?.view.developerMode ?? false;
   const viewer: Viewer = developer && seeAll ? { type: "developer" } : { type: "player", player: seat };
 
@@ -187,7 +196,7 @@ export function PlayTable({
     setError(null);
     try {
       const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       setDecks(saved);
       setReports(await checkAll(saved));
@@ -196,7 +205,11 @@ export function PlayTable({
       else if (preset?.mode === "computer") stored.computer = preset.opponent && s.aiOpponents.some((o) => o.id === preset.opponent) ? opponentChoice(preset.opponent) : stored.computer && !choiceOpponentId(stored.computer) ? stored.computer : "normal";
       if (preset?.mode === "computer" && preset.opponent) {
         const deck = opponentDeck(s.aiOpponents.find((o) => o.id === preset.opponent) as SetupItem<OpponentData> | undefined);
-        if (deck && saved.some((d) => d.id === deck)) stored.deckIds = [stored.deckIds[0], deck];
+        const its = saved.find((d) => d.id === deck);
+        if (its) {
+          stored.deckIds = [stored.deckIds[0], its.id];
+          stored.format = its.formatId ?? "";
+        }
       }
       if (defaultName && !stored.names[0].trim()) stored.names = [defaultName.slice(0, 40), stored.names[1]];
       setSetup(stored);
@@ -306,7 +319,7 @@ export function PlayTable({
     else if (table) setError("A match is already in progress. End it to start a new one.");
   }, [autoStart, loaded, snap]);
 
-  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!loaded || !game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   // A table look the player picked in the front end's Settings, else the main table.
   const layout = tableLookFor(snap.rules, chosenTableLook(projectId));
@@ -322,10 +335,13 @@ export function PlayTable({
     const canStart = chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
-        const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
-        setSnap(s);
+        const [rules, c, all] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
+        const f = liveFormat(rules.rules, setup.format);
+        const s = snapFor(rules, f);
+        const saved = decksFor(rules.rules, all, f);
+        setGame(rules);
         setCards(c);
-        setDecks(saved);
+        setDecks(all);
         const rs = await checkAll(saved);
         setReports(rs);
         const ds = setup.deckIds.map((id, i) => (brings[i] ? undefined : saved.find((d) => d.id === id)));
@@ -347,9 +363,9 @@ export function PlayTable({
         setRevealed(true);
         const who = seatsForStart(["", setup.computer], s.aiOpponents as SetupItem<OpponentData>[]);
         const level = who.levels[1];
-        const seats = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}) }));
+        const seats: NonNullable<BenchSetup["seats"]> = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}), ...deckLooks([a, b][i], secondaryOf(setup.secondaryIds[i], saved, s)) }));
         return conn.start(
-          { decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) },
+          { decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) },
           { type: "player", player: 0 },
         );
       });
@@ -358,7 +374,7 @@ export function PlayTable({
       <div className="stack">
         {header ?? <PageHeader title="Play" subtitle="Play a match of this game at the table: two players on one device, or test both sides yourself." />}
         {!player && !snap.rulesConfigured && <Notice kind="warning">This project has no game rules yet. Set up zones and phases in <a href="#/setup">Game setup</a> first.</Notice>}
-        {decks.length === 0 && !brings.every(Boolean) ? (
+        {allDecks.length === 0 && !brings.every(Boolean) ? (
           player ? (
             <Notice>This game has no decks yet. Build two under Decks.</Notice>
           ) : (
@@ -367,26 +383,36 @@ export function PlayTable({
             </Notice>
           )
         ) : (
-          <div className="grid-2">
-            {[0, 1].map((i) => brings[i] ? (
-              <div key={i} className="panel stack" aria-label={`${playerName(i)} setup`}>
-                <h3>{playerName(i)}</h3>
-                <p className="muted">Their deck comes from the scenario.</p>
-              </div>
-            ) : (
-              <DeckChoice
-                key={i}
-                index={i}
-                decks={decks}
-                cards={cardMap}
-                reports={reports}
-                value={setup.deckIds[i]}
-                editLink={!player}
-                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
-                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
-              />
-            ))}
-          </div>
+          <>
+            <div className="row wrap">
+              <FormatSelect rules={game.rules} value={format} onChange={(id) => saveSetup({ ...setup, format: id, computer: opponentFits(setup.computer, id, snap, allDecks) ? setup.computer : "" })} />
+            </div>
+            {decks.length === 0 && !brings.every(Boolean) && (
+              <Notice>
+                No deck is built for {formatName(game.rules, format)} yet. {player ? "Build one under Decks" : <>Build one in the <a href="#/decks">Deck Builder</a></>}, or pick another format.
+              </Notice>
+            )}
+            <div className="grid-2">
+              {[0, 1].map((i) => brings[i] ? (
+                <div key={i} className="panel stack" aria-label={`${playerName(i)} setup`}>
+                  <h3>{playerName(i)}</h3>
+                  <p className="muted">Their deck comes from the scenario.</p>
+                </div>
+              ) : (
+                <DeckChoice
+                  key={i}
+                  index={i}
+                  decks={decks}
+                  cards={cardMap}
+                  reports={reports}
+                  value={setup.deckIds[i]}
+                  editLink={!player}
+                  onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
+                  secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
+                />
+              ))}
+            </div>
+          </>
         )}
         {saved !== null && (
           <Notice kind="info">
@@ -448,10 +474,12 @@ export function PlayTable({
               value={setup.computer}
               opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
               nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
-              deckName={(id) => decks.find((d) => d.id === id)?.name}
+              deckName={(id) => allDecks.find((d) => d.id === id)?.name}
               onChange={(v, o) => {
                 const deck = opponentDeck(o);
-                saveSetup({ ...setup, computer: v, deckIds: deck && decks.some((d) => d.id === deck) ? [setup.deckIds[0], deck] : setup.deckIds });
+                const its = allDecks.find((d) => d.id === deck);
+                // An opponent with a deck of its own plays that deck's format.
+                saveSetup({ ...setup, computer: v, ...(its ? { deckIds: [setup.deckIds[0], its.id], format: its.formatId ?? "" } : {}) });
               }}
             />
             {!player && snap.scenarios.length > 0 && (
@@ -510,15 +538,6 @@ export function PlayTable({
 
   const view = table.view;
   const finished = view.status.type === "finished" ? view.status : null;
-  // Foils a player chose for their deck's cards (Homebrew Player decks).
-  const foilKinds = snap.rules.packs?.foils ?? [];
-  const seatFoils = setup.deckIds.map((id) => (decks.find((d) => d.id === id) as (Deck & { foils?: Record<string, string> }) | undefined)?.foils ?? {});
-  const foilLookup: FoilLookup | null = foilKinds.length
-    ? (cardId, owner) => {
-        const k = owner === null ? undefined : seatFoils[owner]?.[cardId];
-        return k ? foilKinds.find((f) => f.id === k) : undefined;
-      }
-    : null;
   const ctx: TableCtx = {
     snap,
     cards: cardMap,
@@ -584,7 +603,7 @@ export function PlayTable({
   const restart = () =>
     run(async () => {
       const [s, c] = await Promise.all([api.getSetup(), api.listCards({})]);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       return conn.restart(viewer);
     });
@@ -718,9 +737,7 @@ export function PlayTable({
         />
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
-          <FoilContext.Provider value={foilLookup}>
-            <TableSurface ctx={ctx} />
-          </FoilContext.Provider>
+          <TableSurface ctx={ctx} />
           {tools.help.arrows && <TableArrows root={tableRef} view={view} picked={choice ? picked : null} />}
           {centerChoice && choice && (
             <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy || tools.paused} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>

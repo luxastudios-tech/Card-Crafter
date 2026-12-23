@@ -6,6 +6,8 @@ use crate::error::{CoreError, CoreResult};
 use serde_json::Value;
 use std::collections::HashSet;
 
+/// Most formats beside the game's main one.
+const MAX_FORMATS: usize = 20;
 const MAX_NAME: usize = 60;
 const MAX_TEXT: usize = 200;
 const MAX_LONG_TEXT: usize = 5000;
@@ -51,6 +53,114 @@ fn color(c: &str, what: &str) -> CoreResult<()> {
         Err(bad(format!("{what}: \"{c}\" is not a color like #a1b2c3")))
     }
 }
+
+/// A color, or one of the game's style: `#rrggbb@id`.
+fn style_color(c: &str, what: &str) -> CoreResult<()> {
+    match c.split_once('@') {
+        Some((own, id)) if is_slug(id) => color(own, what),
+        Some(_) => Err(bad(format!(
+            "{what}: \"{c}\" is not a color of the game's style"
+        ))),
+        None => color(c, what),
+    }
+}
+
+fn style(s: &StylePalette) -> CoreResult<()> {
+    if s.colors.len() > MAX_STYLE_COLORS || s.fonts.len() > MAX_STYLE_FONTS {
+        return Err(bad(format!(
+            "the style can have at most {MAX_STYLE_COLORS} colors and {MAX_STYLE_FONTS} fonts"
+        )));
+    }
+    let mut seen = HashSet::new();
+    let mut entry = |id: &str, name: &str, kind: &str| {
+        if !is_slug(id) || !seen.insert(format!("{kind} {id}")) {
+            return Err(bad(format!(
+                "the style's {kind} \"{name}\" has no key of its own"
+            )));
+        }
+        if name.trim().is_empty() {
+            return Err(bad(format!("a {kind} of the style needs a name")));
+        }
+        text(name, MAX_NAME, &format!("a {kind} name"))
+    };
+    for c in &s.colors {
+        entry(&c.id, &c.name, "color")?;
+        color(&c.color, &format!("the color \"{}\"", c.name))?;
+    }
+    for f in &s.fonts {
+        entry(&f.id, &f.name, "font")?;
+        if let Some(a) = &f.asset_id {
+            uuid(a)?;
+        }
+        if !matches!(f.family.as_str(), "sans" | "serif" | "mono") {
+            return Err(bad(format!(
+                "the font \"{}\": the built-in font must be sans, serif or mono",
+                f.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn rulebook(b: &Rulebook) -> CoreResult<()> {
+    text(&b.title, MAX_NAME, "the rulebook's title")?;
+    text(&b.intro, MAX_RULEBOOK_TEXT, "the rulebook's introduction")?;
+    if b.sections.len() > MAX_RULEBOOK_SECTIONS {
+        return Err(bad(format!(
+            "a rulebook can have at most {MAX_RULEBOOK_SECTIONS} sections"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for s in &b.sections {
+        if !is_slug(&s.id) || !seen.insert(&s.id) {
+            return Err(bad("a rulebook section has no key of its own"));
+        }
+        let title = s.title.as_deref().unwrap_or("");
+        text(title, MAX_NAME, "a rulebook section's title")?;
+        if s.part.is_none() && title.trim().is_empty() {
+            return Err(bad("your own rulebook sections need a title"));
+        }
+        if s.part.as_deref().is_some_and(|p| !is_slug(p)) {
+            return Err(bad("a rulebook section names no part of the rules"));
+        }
+        for t in [&s.text, &s.basis].into_iter().flatten() {
+            text(
+                t,
+                MAX_RULEBOOK_TEXT,
+                &format!("the rulebook section \"{title}\""),
+            )?;
+        }
+    }
+    let l = &b.look;
+    if l.paper
+        .as_deref()
+        .is_some_and(|p| !matches!(p, "letter" | "a4" | "halfLetter" | "a5"))
+    {
+        return Err(bad("the rulebook's paper is not a size this app knows"));
+    }
+    if l.columns.is_some_and(|c| !(1..=2).contains(&c)) {
+        return Err(bad("a rulebook has one or two columns"));
+    }
+    if let Some(c) = &l.accent {
+        style_color(c, "the rulebook's color")?;
+    }
+    if [&l.named_font, &l.named_heading_font]
+        .into_iter()
+        .flatten()
+        .any(|f| !is_slug(f))
+    {
+        return Err(bad("the rulebook's font is not a font of the game's style"));
+    }
+    for id in [&l.cover_asset_id, &l.sample_card_id].into_iter().flatten() {
+        uuid(id)?;
+    }
+    Ok(())
+}
+
+const MAX_RULEBOOK_SECTIONS: usize = 60;
+const MAX_RULEBOOK_TEXT: usize = 20_000;
+const MAX_STYLE_COLORS: usize = 60;
+const MAX_STYLE_FONTS: usize = 20;
 
 fn text(s: &str, max: usize, what: &str) -> CoreResult<()> {
     if s.chars().count() > max {
@@ -224,17 +334,17 @@ const MIN_CANVAS: u32 = 100;
 
 fn paint(p: &Paint, what: &str) -> CoreResult<()> {
     match p {
-        Paint::Fixed { color: c } => color(c, what),
+        Paint::Fixed { color: c } => style_color(c, what),
         Paint::Element { fallback, field } | Paint::Elements { fallback, field } => {
             if let Some(f) = field {
                 if !is_slug(f) {
                     return Err(bad(format!("{what}: \"{f}\" is not a field key")));
                 }
             }
-            color(fallback, what)
+            style_color(fallback, what)
         }
         Paint::Rarity { fallback } | Paint::CardType { fallback } | Paint::Tags { fallback } => {
-            color(fallback, what)
+            style_color(fallback, what)
         }
     }
 }
@@ -383,6 +493,9 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
         {
             uuid(a)?;
         }
+        if f.named_font.as_deref().is_some_and(|id| !is_slug(id)) {
+            return Err(bad(format!("{what}: not a font of the game's style")));
+        }
         for k in [&c.image_field, &c.field].into_iter().flatten() {
             if !is_slug(k) {
                 return Err(bad(format!("{what}: \"{k}\" is not a field key")));
@@ -398,6 +511,20 @@ pub fn template(d: &TemplateData) -> CoreResult<()> {
             number(s.gap, 0.0, 2.0, &format!("{what}: space between symbols"))?;
             if let Some(p) = &s.empty {
                 paint(p, &what)?;
+            }
+        }
+        number(c.font.curve, -180.0, 180.0, &format!("{what}: curve"))?;
+        number(c.soft_edge, 0.0, 1000.0, &format!("{what}: soft edge"))?;
+        if let Some(g) = &c.grow {
+            number(g.min, 0.0, limit, &format!("{what}: lowest height"))?;
+            number(
+                g.max,
+                g.min.max(1.0),
+                limit,
+                &format!("{what}: highest height"),
+            )?;
+            if g.others.len() > MAX_COMPONENTS {
+                return Err(bad(format!("{what}: too many components make room")));
             }
         }
         if c.show_when.len() > 10 {
@@ -911,7 +1038,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
             text(l, MAX_NAME, &format!("{what} label"))?;
         }
         for c in [&z.frame.fill, &z.frame.border].into_iter().flatten() {
-            color(c, &format!("{what} frame color"))?;
+            style_color(c, &format!("{what} frame color"))?;
         }
         if let Some(rad) = z.frame.radius {
             if !(rad.is_finite() && (0.0..=200.0).contains(&rad)) {
@@ -960,7 +1087,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
             return Err(bad("an amount's look names no resource or element"));
         }
         if let Some(c) = &a.color {
-            color(c, "amount color")?;
+            style_color(c, "amount color")?;
         }
         if let Some(m) = a.max {
             if !(1..=1000).contains(&m) {
@@ -1007,7 +1134,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                     return Err(bad(format!("{what}: text size must be 0.5 to 50")));
                 }
                 if let Some(c) = c {
-                    color(c, &format!("{what} color"))?;
+                    style_color(c, &format!("{what} color"))?;
                 }
             }
             LayerKind::Shape {
@@ -1017,7 +1144,7 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
                 ..
             } => {
                 for c in [fill, border].into_iter().flatten() {
-                    color(c, &format!("{what} color"))?;
+                    style_color(c, &format!("{what} color"))?;
                 }
                 if !(radius.is_finite() && (0.0..=50.0).contains(radius)) {
                     return Err(bad(format!("{what}: corner rounding must be 0 to 50")));
@@ -1038,7 +1165,7 @@ fn table_look(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
 }
 
 fn front_end(r: &GameRules) -> CoreResult<()> {
-    let color_check = |c: &str, what: &str| color(c, what).map_err(|e| e.to_string());
+    let color_check = |c: &str, what: &str| style_color(c, what).map_err(|e| e.to_string());
     let table_check = |t: &TableLayout, what: &str| {
         table_look(t, r).map_err(|e| match e {
             CoreError::Validation(m) => format!("{what}: {m}"),
@@ -1063,8 +1190,11 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
         (&t.hand_color, "hand backdrop color"),
     ] {
         if let Some(c) = c {
-            color(c, what)?;
+            style_color(c, what)?;
         }
+    }
+    if t.named_font.as_deref().is_some_and(|id| !is_slug(id)) {
+        return Err(bad("the table font is not a font of the game's style"));
     }
     if let Some(f) = &t.font_family {
         text(f, 60, "table font")?;
@@ -1073,6 +1203,49 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
         {
             return Err(bad("table font: use only the font's name"));
         }
+    }
+    Ok(())
+}
+
+/// The game's formats: names, keys, and each one's rules as a whole.
+fn formats(r: &GameRules) -> CoreResult<()> {
+    if r.formats.len() > MAX_FORMATS {
+        return Err(bad(format!(
+            "a game can have at most {MAX_FORMATS} formats"
+        )));
+    }
+    if r.main_format.chars().count() > MAX_NAME {
+        return Err(bad(format!(
+            "the main format's name can be at most {MAX_NAME} characters"
+        )));
+    }
+    let (mut ids, mut names) = (HashSet::new(), HashSet::new());
+    names.insert(r.main_format_name().to_lowercase());
+    for f in &r.formats {
+        if !is_slug(&f.id) || !ids.insert(f.id.as_str()) {
+            return Err(bad(format!("format \"{}\" needs a key of its own", f.name)));
+        }
+        let name = f.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(bad(format!(
+                "every format needs a name of 1 to {MAX_NAME} characters"
+            )));
+        }
+        if !names.insert(name.to_lowercase()) {
+            return Err(bad(format!("two formats are called \"{name}\"")));
+        }
+        text(&f.description, MAX_TEXT, "a format description")?;
+        // The whole game as this format plays it must make sense.
+        let mut own = GameRules {
+            formats: vec![f.clone()],
+            ..r.clone()
+        };
+        own.use_format(Some(&f.id))?;
+        own.formats.clear();
+        rules(&own).map_err(|e| match e {
+            CoreError::Validation(m) => bad(format!("format \"{name}\": {m}")),
+            e => e,
+        })?;
     }
     Ok(())
 }
@@ -1386,7 +1559,11 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("an element damage amount must be between 0 and 1000"));
         }
     }
-    tags(&r.tags)
+    style(&r.style)?;
+    rulebook(&r.rulebook)?;
+    tags(&r.tags)?;
+    // Last, so a problem of the game's own rules is not blamed on a format.
+    formats(r)
 }
 
 /// Most tags a game can keep settings for, and the longest tag name.

@@ -38,6 +38,8 @@ export interface CanvasProps {
   zoom: number;
   snap: number;
   showGuides: boolean;
+  /** Only look and select: `doc` is arranged for this card, not as designed. */
+  fixed?: boolean;
 }
 
 function handlePos(c: Component, h: Handle): [number, number] {
@@ -48,7 +50,7 @@ function handlePos(c: Component, h: Handle): [number, number] {
 
 const CURSORS: Record<Handle, string> = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize", n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize" };
 
-export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview, onCommit, zoom, snap, showGuides }: CanvasProps) {
+export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview, onCommit, zoom, snap, showGuides, fixed }: CanvasProps) {
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   const before = useRef<TemplateData | null>(null);
@@ -100,7 +102,7 @@ export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview,
     }
     if (!c) c = hit(x, y);
     if (!keep) onSelect(c?.id ?? null, { additive, single: false });
-    if (!c || additive) return;
+    if (!c || additive || fixed) return;
     // What moves: the current selection when the click was inside it, else the clicked component (and its group).
     const group = keep ? chosen : c.group ? doc.components.filter((x) => x.group === c!.group) : [c];
     const origs = mode === "move" ? group.filter((x) => !x.locked) : [c];
@@ -171,6 +173,7 @@ export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview,
         ctx={ctx}
         width="100%"
         showHidden
+        asDesigned
         svgRef={svg}
         onPointerDown={onPointerDown}
         onDoubleClick={(e) => {
@@ -199,6 +202,7 @@ export function DesignerCanvas({ doc, card, ctx, selection, onSelect, onPreview,
           <g data-selection={selected.id}>
             <rect x={selected.x} y={selected.y} width={selected.w} height={selected.h} fill="none" stroke="#6d4aff" strokeWidth={outline} pointerEvents="none" />
             {!selected.locked &&
+              !fixed &&
               HANDLES.map((h) => {
                 const [hx, hy] = handlePos(selected, h);
                 return (

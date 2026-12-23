@@ -547,7 +547,8 @@ pub fn list(project: &Project) -> Vec<String> {
 /// Tests read from the project, ready to run away from it (running them
 /// takes no lock on the project).
 pub struct TestRun {
-    def: Result<Arc<GameDef>, String>,
+    /// The game as each format the tests use plays it.
+    defs: BTreeMap<Option<String>, Result<Arc<GameDef>, String>>,
     tests: Vec<(String, Result<CardTestFile, String>)>,
 }
 
@@ -557,30 +558,32 @@ pub fn prepare(project: &Project, registry: &Registry, file: Option<&str>) -> Te
         Some(f) => vec![f.to_string()],
         None => list(project),
     };
-    TestRun {
-        // Building the game is the slow part: skipped when nothing runs.
-        def: if files.is_empty() {
-            Err(String::new())
-        } else {
-            game_def(project, registry).map_err(|e| e.to_string())
-        },
-        tests: files
-            .into_iter()
-            .map(|f| {
-                let t = read(project, &f).map_err(|e| e.to_string());
-                (f, t)
-            })
-            .collect(),
+    let tests: Vec<_> = files
+        .into_iter()
+        .map(|f| {
+            let t = read(project, &f).map_err(|e| e.to_string());
+            (f, t)
+        })
+        .collect();
+    // Building the game is the slow part: once for each format used.
+    let mut defs = BTreeMap::new();
+    for t in tests.iter().filter_map(|(_, t)| t.as_ref().ok()) {
+        let format = &t.record.setup.format;
+        if !defs.contains_key(format) {
+            let def = game_def(project, registry, format.as_deref()).map_err(|e| e.to_string());
+            defs.insert(format.clone(), def);
+        }
     }
+    TestRun { defs, tests }
 }
 
 impl TestRun {
     pub fn run(self) -> Vec<CardTestResult> {
-        let def = self.def;
+        let defs = self.defs;
         self.tests
             .into_iter()
             .map(|(file, t)| match t {
-                Ok(t) => run_one(&def, file, &t),
+                Ok(t) => run_one(&defs[&t.record.setup.format], file, &t),
                 Err(e) => CardTestResult {
                     name: file.clone(),
                     file,
@@ -648,7 +651,7 @@ fn run_one(def: &Result<Arc<GameDef>, String>, file: String, t: &CardTestFile) -
 /// move no longer works, because then there is no result to expect.
 pub fn accept(project: &Project, registry: &Registry, file: &str) -> CoreResult<()> {
     let mut t = read(project, file)?;
-    let def = game_def(project, registry)?;
+    let def = game_def(project, registry, t.record.setup.format.as_deref())?;
     let game = Game::replay(def, &t.record)
         .map_err(|e| CoreError::Validation(format!("this test no longer plays to its end: {e}")))?;
     t.expected = outcomes(&game);

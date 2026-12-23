@@ -5,6 +5,7 @@ const PATHS = {
   book: "M12 7v13 M3 5h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v13h-6a3 3 0 0 0-3 2 3 3 0 0 0-3-2H3Z",
   home: "M4 11 12 4l8 7 M6 10v10h12V10 M10 20v-6h4v6",
   folder: "M3 7h6l2 2h10v10H3Z",
+  gauge: "M4 18a9 9 0 1 1 16 0 M12 14l4-5 M12 14h.01",
   overview: "M4 4h7v7H4Z M13 4h7v7h-7Z M4 13h7v7H4Z M13 13h7v7h-7Z",
   sliders: "M4 7h10 M18 7h2 M4 17h4 M12 17h8 M14 5v4 M10 15v4",
   cards: "M8 3h10a1 1 0 0 1 1 1v13 M5 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z",

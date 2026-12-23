@@ -78,3 +78,111 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .sheet-import .row { align-items: flex-end; flex-wrap: wrap; }
 .sheet-import input[type="number"] { width: 90px; }
 .sheet-sample { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Card versions and the looks of a deck's copies */
+.version-row { padding: 12px; gap: 10px; }
+.version-row > .row { align-items: flex-end; }
+.deck-cards li.row { flex-wrap: wrap; }
+.deck-cards li.row > .link.grow { flex: 1 1 0; min-width: 0; }
+.print-picker { flex-basis: 100%; }
+.print-picker > .link { padding: 0; text-align: left; }
+.print-picker-rows { list-style: none; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-small); display: grid; gap: 4px; }
+.print-picker-rows li { display: flex; align-items: center; gap: 8px; }
+.print-thumb { flex: 0 0 44px; }
+.print-preview { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.print-preview figure { margin: 0; }
+
+/* Card history */
+.modal:has(.card-history) { width: min(980px, 95vw); }
+.history-faces { display: flex; flex-wrap: wrap; gap: 16px; }
+.history-faces figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.card-history td { overflow-wrap: anywhere; }
+
+/* Status board */
+.card-board { display: flex; gap: 12px; overflow-x: auto; align-items: stretch; padding-bottom: 6px; }
+.card-board.dragging { cursor: grabbing; user-select: none; }
+.board-column { flex: 1 1 0; min-width: 200px; max-width: 340px; background: var(--accent-faint); border: 2px solid transparent; border-radius: var(--radius); padding: 8px; min-height: 240px; }
+.board-column.over { border-color: var(--accent); background: var(--accent-soft); }
+.board-column h3 { margin: 0 0 8px; }
+.board-column ul { display: flex; flex-direction: column; gap: 6px; max-height: 65vh; overflow-y: auto; }
+.board-card { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid; border-radius: var(--radius-small); padding: 6px 8px; cursor: grab; touch-action: none; }
+.board-card.selected { background: var(--accent-soft); }
+.board-card.moving { opacity: 0.4; }
+.board-card .row { align-items: center; gap: 6px; }
+.board-card select { max-width: 104px; padding: 1px 4px; font-size: 12px; }
+.board-name { text-align: left; overflow-wrap: anywhere; user-select: none; }
+.board-ghost { position: fixed; z-index: 40; pointer-events: none; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius-small); padding: 4px 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }
+
+/* Set planner */
+.plan-progress { display: flex; align-items: center; gap: 12px; }
+.plan-progress progress { flex: 1; height: 14px; accent-color: var(--accent); }
+.plan-slots input[type="number"] { width: 68px; }
+.plan-slots select { max-width: 150px; }
+.slot-actions { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+.plan-slots tr.slot-full td { background: var(--accent-faint); }
+.slot-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-extra { columns: 220px; margin-top: 8px; }
+
+/* Formats of a game */
+.formats-bar .segmented { flex-wrap: wrap; }
+.formats-bar .segmented button { margin-left: 0; }
+
+/* Finish my deck */
+.finish-list { max-height: 46vh; overflow-y: auto; }
+.finish-list li.row { align-items: center; }
+
+/* Dashboard */
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 16px; padding: 0; list-style: none; }
+.dash-tiles li { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; }
+.dash-tiles strong { display: block; font-size: 1.7rem; line-height: 1.2; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; align-items: start; }
+.dash-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-list li { padding: 5px 0; border-bottom: 1px solid var(--border); }
+.dash-list li:last-child { border-bottom: 0; }
+.dash-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; }
+.dash-scroll { overflow-x: auto; }
+.dash-heat { border-collapse: separate; border-spacing: 2px; }
+.dash-heat th { font-weight: 500; font-size: 0.85rem; padding: 4px 8px; text-align: center; }
+.dash-heat tbody th { text-align: left; white-space: nowrap; }
+.dash-heat td { min-width: 40px; height: 32px; padding: 0 6px; text-align: center; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.dash-heat td.gap { background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
+.dash-heat td.total { background: transparent; }
+.dash-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; border: 1px solid var(--border-strong); }
+
+/* Checkpoints */
+.checkpoint-rows { max-height: 34vh; overflow-y: auto; }
+
+/* A wrapper that leaves the layout as if it was not there. */
+.contents { display: contents; }
+
+/* Spreadsheet view */
+.sheet { min-width: 0; }
+.sheet-box { position: relative; overflow: auto; height: max(360px, calc(100vh - 330px)); border: 1px solid var(--border); border-radius: var(--radius-small); }
+.sheet-box table { table-layout: fixed; border-collapse: separate; border-spacing: 0; user-select: none; -webkit-user-select: none; }
+.sheet-box tr { height: 32px; }
+.sheet-box th, .sheet-box td { height: 32px; box-sizing: border-box; padding: 0 8px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 0.9rem; background: var(--panel); position: relative; }
+.sheet-box thead th { position: sticky; top: 0; z-index: 3; font-weight: 600; cursor: grab; touch-action: none; }
+.sheet-box .sheet-number { position: sticky; left: 0; z-index: 2; text-align: right; font-weight: 400; color: var(--muted); cursor: pointer; }
+.sheet-box .sheet-first { position: sticky; left: 48px; z-index: 2; font-weight: 600; }
+.sheet-box thead .sheet-number, .sheet-box thead .sheet-first { z-index: 4; }
+.sheet-box td { cursor: cell; }
+.sheet-box td.number { text-align: right; font-variant-numeric: tabular-nums; }
+/* Mixed with the panel, not see-through: the name column covers what scrolls under it. */
+.sheet-box td.changed { background: color-mix(in srgb, var(--warn) 16%, var(--panel)); }
+.sheet-box td.picked { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.sheet-box td.picked.changed { background: color-mix(in srgb, var(--warn) 26%, var(--panel)); }
+.sheet-box td.filling { box-shadow: inset 0 0 0 1px var(--accent); }
+.sheet-box td.bad { background: color-mix(in srgb, var(--bad) 22%, var(--panel)); box-shadow: inset 0 0 0 1px var(--bad); }
+.sheet-box td.active { box-shadow: inset 0 0 0 2px var(--accent); }
+.sheet-box td.active:has(input, textarea) { overflow: visible; z-index: 5; }
+.sheet-box td input, .sheet-box td textarea { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 7px; margin: 0; border: 2px solid var(--accent); border-radius: 0; font: inherit; }
+.sheet-box td textarea { height: 120px; padding: 6px; white-space: pre-wrap; }
+.sheet-box td .link { display: flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-box td img { width: 22px; height: 22px; object-fit: cover; border-radius: 3px; flex: none; }
+.sheet-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; }
+.sheet-fill { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; background: var(--accent); border: 1px solid var(--panel); cursor: crosshair; touch-action: none; }
+.sheet-sink { position: sticky; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; }
+.sheet-box:has(.sheet-sink:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sheet-foot { min-height: 1.4em; margin: 0; }
+.sheet-columns ul { max-height: 260px; overflow-y: auto; max-width: 420px; }
