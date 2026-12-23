@@ -739,6 +739,18 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    for (what, a) in s.rules.campaigns.assets() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Asset(a.to_string()),
+        });
+    }
+    for (what, kind, id) in s.rules.campaigns.setup_ids() {
+        out.push(Ref {
+            from: usage("rules", "rules", "Game rules", what, true),
+            target: Target::Item(kind, id.to_string()),
+        });
+    }
     for t in &s.rules.progression.tournaments {
         for (kind, id) in t.setup_ids() {
             out.push(Ref {

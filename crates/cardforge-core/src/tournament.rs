@@ -6,10 +6,10 @@
 //! plays. A game of the player's always uses the same seed until it is
 //! finished, so leaving a match does not deal a better hand.
 
-use crate::decks::{self, Deck, DeckEntry, DeckKind};
+use crate::decks::{self, DeckEntry, DeckKind};
 use crate::engine::ai::AiLevel;
 use crate::engine::bench::BenchSetup;
-use crate::engine::{rng, Seat};
+use crate::engine::rng;
 use crate::error::{CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
@@ -21,6 +21,7 @@ use crate::setup::goals::Reward;
 use crate::setup::refs::State;
 use crate::setup::tournaments::{TournamentDecks, TournamentFormat, TournamentRules};
 use crate::stats::{MatchFacts, Outcome};
+use crate::versus::{versus, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -630,6 +631,7 @@ impl Library {
         let premade: Vec<String> = decks::list(project.db())?
             .into_iter()
             .filter(|d| d.kind == DeckKind::Primary)
+            .filter(|d| !state.rules.campaigns.battle_decks.contains(&d.id))
             .map(|d| d.name)
             .collect();
         if rules.decks == TournamentDecks::Own && premade.is_empty() {
@@ -754,16 +756,17 @@ impl Library {
             Some(ev) => limited::match_setup(&state, ev, rival - 1, level(easy), player_name)?,
             None => {
                 let deck = deck.ok_or_else(|| refuse("choose the deck you play"))?;
-                self.deck_match(
-                    game,
-                    project,
-                    &state,
-                    deck,
-                    secondary,
-                    e,
-                    level(easy),
-                    player_name,
-                )?
+                let mine = self.own_side(game, project, &state, deck, secondary)?;
+                let premade = decks::list(project.db())?;
+                let theirs = (premade.iter())
+                    .find(|d| d.name == e.deck)
+                    // An update can take a deck away in the middle of a tournament.
+                    .or_else(|| premade.iter().find(|d| d.kind == DeckKind::Primary))
+                    .ok_or_else(|| {
+                        refuse("this game has no premade decks for the rivals to play")
+                    })?;
+                let theirs = Side::premade(&state, theirs, &premade);
+                versus(&state, mine, theirs, level(easy), player_name, &e.name)
             }
         };
         setup.seed = t.game_seed();
@@ -774,93 +777,6 @@ impl Library {
                 setup.opponents = vec![None, Some(id.clone())];
             }
         }
-        Ok(setup)
-    }
-
-    /// A match of one of the player's decks against a premade one.
-    #[allow(clippy::too_many_arguments)]
-    fn deck_match(
-        &self,
-        game: &str,
-        project: &Project,
-        state: &State,
-        deck: &str,
-        secondary: Option<&str>,
-        rival: &Entrant,
-        level: AiLevel,
-        player_name: &str,
-    ) -> CoreResult<BenchSetup> {
-        let mine = self.decks(game, project)?;
-        let find = |id: &str| {
-            mine.iter()
-                .find(|d| d.deck.id == id)
-                .ok_or_else(|| refuse("that deck is no longer there"))
-        };
-        let own = find(deck)?;
-        let report = self.check_deck(game, project, deck)?;
-        if let Some(p) = report.problems.first() {
-            return Err(refuse(format!("\"{}\": {}", own.deck.name, p.message)));
-        }
-        let premade = decks::list(project.db())?;
-        let theirs = premade
-            .iter()
-            .find(|d| d.name == rival.deck)
-            // An update can take a deck away in the middle of a tournament.
-            .or_else(|| premade.iter().find(|d| d.kind == DeckKind::Primary))
-            .ok_or_else(|| refuse("this game has no premade decks for the rivals to play"))?;
-        let cards = |id: Option<&str>, from: &[&Deck]| -> Vec<String> {
-            id.and_then(|id| from.iter().find(|d| d.id == id))
-                .map(|d| d.card_ids())
-                .unwrap_or_default()
-        };
-        let secondary = if let Some(rule) = &state.rules.deck.secondary {
-            let own_decks: Vec<&Deck> = mine.iter().map(|d| &d.deck).collect();
-            let premade: Vec<&Deck> = premade.iter().collect();
-            let my_second = cards(secondary.or(own.deck.secondary_id.as_deref()), &own_decks);
-            if rule.required && my_second.is_empty() {
-                return Err(refuse(format!(
-                    "choose the {} deck that goes with it",
-                    if rule.label.is_empty() {
-                        "secondary"
-                    } else {
-                        &rule.label
-                    }
-                )));
-            }
-            vec![my_second, cards(theirs.secondary_id.as_deref(), &premade)]
-        } else {
-            vec![]
-        };
-        let style = |s: crate::setup::goals::DeckStyle| (!s.is_empty()).then_some(s);
-        let setup = BenchSetup {
-            decks: vec![own.deck.card_ids(), theirs.card_ids()],
-            seed: None,
-            first_player: None,
-            developer: false,
-            seats: vec![
-                Seat {
-                    name: player_name.trim().chars().take(40).collect(),
-                    style: style(own.style.clone()),
-                    ..Seat::default()
-                },
-                Seat {
-                    name: rival.name.clone(),
-                    ai: Some(level),
-                    style: (state.rules.progression.deck_styles.get(&theirs.id).cloned())
-                        .and_then(style),
-                    ..Seat::default()
-                },
-            ],
-            always_ask: false,
-            leaders: if state.rules.deck.leader.is_some() {
-                vec![own.deck.leader_id.clone(), theirs.leader_id.clone()]
-            } else {
-                vec![]
-            },
-            secondary,
-            opponents: vec![],
-        };
-        self.check_match_decks(game, project, &setup.decks[..1], &setup.leaders)?;
         Ok(setup)
     }
 

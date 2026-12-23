@@ -88,32 +88,7 @@ impl FrontEnd {
             out.push(("front end particles".to_string(), a));
         }
         for s in &self.screens {
-            if let Some(a) = &s.background_asset_id {
-                out.push((format!("screen \"{}\" background", s.name), a.as_str()));
-            }
-            if let Some(a) = s.backdrop.as_ref().and_then(Backdrop::asset) {
-                out.push((format!("screen \"{}\" particles", s.name), a));
-            }
-            for b in &s.blocks {
-                match &b.kind {
-                    BlockKind::Image { asset_id, .. } => {
-                        out.push((format!("screen \"{}\" image", s.name), asset_id.as_str()))
-                    }
-                    BlockKind::Button { style, .. } | BlockKind::Menu { style, .. } => {
-                        for a in [
-                            &style.image_asset_id,
-                            &style.hover_asset_id,
-                            &style.pressed_asset_id,
-                        ]
-                        .into_iter()
-                        .flatten()
-                        {
-                            out.push((format!("screen \"{}\" button image", s.name), a.as_str()));
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            out.extend(s.assets());
         }
         for a in &self.profile.avatar_asset_ids {
             out.push(("profile avatar".to_string(), a.as_str()));
@@ -288,6 +263,42 @@ pub struct Screen {
     pub transition: Option<Transition>,
 }
 
+impl Screen {
+    /// Every asset the screen uses, with what it is used for.
+    pub fn assets(&self) -> Vec<(String, &str)> {
+        let mut out: Vec<(String, &str)> = vec![];
+        if let Some(a) = &self.background_asset_id {
+            out.push((format!("screen \"{}\" background", self.name), a.as_str()));
+        }
+        if let Some(a) = self.backdrop.as_ref().and_then(Backdrop::asset) {
+            out.push((format!("screen \"{}\" particles", self.name), a));
+        }
+        for b in &self.blocks {
+            match &b.kind {
+                BlockKind::Image { asset_id, .. } => {
+                    out.push((format!("screen \"{}\" image", self.name), asset_id.as_str()))
+                }
+                BlockKind::Button { style, .. }
+                | BlockKind::Menu { style, .. }
+                | BlockKind::Campaign { style, .. } => {
+                    for a in [
+                        &style.image_asset_id,
+                        &style.hover_asset_id,
+                        &style.pressed_asset_id,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        out.push((format!("screen \"{}\" button image", self.name), a.as_str()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
 /// Something placed on a screen.
 // No deny_unknown_fields here: serde does not support it with `flatten`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -430,6 +441,41 @@ pub enum BlockKind {
     /// The player's collection, right on the screen.
     #[serde(rename_all = "camelCase")]
     Collection {},
+    /// What a campaign's stop shows here: its conversation, rewards, goods.
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        part: CampaignPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// Text size, percent of the screen's height.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<f64>,
+        /// The Continue button's words; empty: the usual ones.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
+        style: ButtonStyle,
+    },
+}
+
+/// The living parts of a campaign's screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CampaignPart {
+    /// Who is speaking, what they say, and the way on.
+    Conversation,
+    /// The buttons of a choice.
+    Choices,
+    /// What the stop gives.
+    Rewards,
+    /// What the shop sells.
+    Goods,
+    /// The player's money.
+    Money,
+    /// Finish the stop: start the battle, take the rewards, leave the shop.
+    Continue,
+    /// The stop's name.
+    Name,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -474,6 +520,19 @@ pub enum Action {
     Looks,
     /// Tournaments against computer rivals.
     Tournaments,
+    /// The game's campaigns; `campaign`: straight to one of them.
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        campaign: String,
+    },
+    /// A shop for single things that is not a campaign's
+    /// (`rules.campaigns.shops`).
+    #[serde(rename_all = "camelCase")]
+    Shop {
+        #[serde(default)]
+        shop: String,
+    },
     /// What the latest versions added and changed.
     WhatsNew,
     Settings,
@@ -927,6 +986,20 @@ pub fn validate(
                     }
                 }
                 BlockKind::Collection {} => {}
+                BlockKind::Campaign {
+                    color: c,
+                    size: sz,
+                    label,
+                    style: st,
+                    ..
+                } => {
+                    opt_color(c, &format!("{what} color"))?;
+                    if let Some(sz) = sz {
+                        size(*sz, 0.5, 50.0, &format!("{what}: text size"))?;
+                    }
+                    text(label, 60, &format!("{what} label"))?;
+                    style(st, &what)?;
+                }
             }
         }
     }

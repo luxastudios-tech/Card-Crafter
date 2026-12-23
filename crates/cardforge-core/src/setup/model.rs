@@ -709,6 +709,10 @@ pub struct GameRules {
     /// of the published game.
     #[serde(skip_serializing_if = "ProgressionRules::is_default")]
     pub progression: ProgressionRules,
+    /// Maps of battles, conversations, rewards, shops and choices to travel
+    /// through in the published game.
+    #[serde(skip_serializing_if = "super::campaigns::CampaignRules::is_default")]
+    pub campaigns: super::campaigns::CampaignRules,
 }
 
 impl GameRules {
@@ -1973,6 +1977,7 @@ impl Default for GameRules {
             tags: vec![],
             tokens_vanish: false,
             progression: ProgressionRules::default(),
+            campaigns: Default::default(),
         }
     }
 }

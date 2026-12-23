@@ -6,6 +6,7 @@
 pub mod addons;
 pub mod assets;
 pub mod backup;
+pub mod campaign;
 pub mod config;
 pub mod crafting;
 pub mod db;
@@ -28,6 +29,7 @@ pub mod scripting;
 pub mod setup;
 pub mod stats;
 pub mod tournament;
+mod versus;
 pub mod whats_new;
 
 pub use error::{CoreError, CoreResult};

@@ -30,12 +30,12 @@ use crate::scripting::{Sandbox, API_VERSION};
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::SetupKind;
 use crate::setup::refs::State;
+use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use game::{
     Contents, DeckCard, DeckMode, DecksFile, FacesFile, GameCompatibility, GameManifest,
     PublishedDeck, Publisher, VerifiedGame,
 };
 use key::{KeyInfo, PublisherKey};
-use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use std::collections::{BTreeMap, HashMap};
@@ -380,6 +380,11 @@ pub fn check(
         }
         c.decks += 1;
     }
+    // Campaigns bring the decks their battles use, whatever players may pick.
+    let campaigns = crate::setup::get_rules(project.db())?.campaigns;
+    let all = decks::list(project.db())?;
+    let known = all.iter().map(|d| d.id.as_str()).collect();
+    c.errors.extend(campaigns.problems(&known));
 
     // Cover.
     if let Some(id) = &req.cover_asset_id {
@@ -518,7 +523,11 @@ pub fn publish(
     // Premade decks, by card key.
     let mut published = vec![];
     let mut seen = std::collections::HashSet::new();
-    for id in &req.decks {
+    // The campaigns' decks come too, out of the players' sight when they are
+    // not among the premade ones.
+    let campaigns = crate::setup::get_rules(project.db())?.campaigns;
+    let extra: Vec<String> = campaigns.decks().into_iter().map(String::from).collect();
+    for id in req.decks.iter().chain(&extra) {
         if !seen.insert(id) {
             continue;
         }
@@ -563,6 +572,7 @@ pub fn publish(
                 Some((_, _, key)) => key.clone(),
                 None => deck.id,
             }),
+            campaign: !req.decks.contains(id),
         });
     }
 
@@ -738,6 +748,7 @@ pub fn install_game(
             )?;
         }
         let mut deck_ids = vec![];
+        let mut battle_decks = vec![];
         let mut shop_ids: HashMap<String, String> = HashMap::new();
         for d in &game.decks {
             let mut entries = vec![];
@@ -764,12 +775,21 @@ pub fn install_game(
                 let named = named.map_or(old, |(_, id)| id).clone();
                 shop_ids.insert(named, deck.id.clone());
             }
-            deck_ids.push(deck.id);
+            if d.campaign {
+                battle_decks.push(deck.id);
+            } else {
+                deck_ids.push(deck.id);
+            }
         }
         // The shop and the decks' looks name decks by the publisher's ids: point it at the
         // installed decks, and drop decks the game did not include.
         let mut rules = crate::setup::get_rules(project.db())?;
-        if !rules.packs.shop.decks.is_empty() || !rules.progression.deck_styles.is_empty() {
+        if !rules.packs.shop.decks.is_empty()
+            || !rules.progression.deck_styles.is_empty()
+            || !rules.campaigns.is_default()
+        {
+            rules.campaigns.rename_decks(&shop_ids);
+            rules.campaigns.battle_decks = battle_decks;
             rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
                 .into_iter()
                 .filter_map(|(old, style)| Some((shop_ids.get(&old)?.clone(), style)))

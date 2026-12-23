@@ -15,6 +15,7 @@
 
 pub mod ability;
 pub mod back;
+pub mod campaigns;
 pub mod card_io;
 pub mod cards;
 pub mod demo;
@@ -23,8 +24,8 @@ pub mod generator;
 pub mod goals;
 pub mod leader;
 pub mod model;
-pub mod opponents;
 pub mod motion;
+pub mod opponents;
 pub mod progression;
 pub mod refs;
 pub mod ruleset;

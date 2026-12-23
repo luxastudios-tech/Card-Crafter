@@ -4,7 +4,7 @@
 
 use crate::decks::{card_rarities, copy_limit};
 use crate::error::{CoreError, CoreResult};
-use crate::packs::{Holdings, PackStatus, TestCollection};
+use crate::packs::{self, Holdings, PackStatus, TestCollection};
 use crate::setup::model::{Card, CollectionMode};
 use crate::setup::progression::{CraftRules, CraftValue};
 use crate::setup::refs::State;
@@ -87,7 +87,7 @@ fn value(state: &State, c: &CraftRules, card: &Card) -> CraftValue {
 /// unlocks the card, and as many as a deck may hold where copies count.
 fn keep(state: &State, c: &CraftRules, card: &Card) -> u32 {
     let p = &state.rules.packs;
-    if c.any_copy || p.unlocked_by_default(&card.id) {
+    if c.any_copy || packs::everyone_has(&state.rules, &card.id) {
         return 0;
     }
     match p.collection {
@@ -133,7 +133,7 @@ fn option(state: &State, c: &CraftRules, h: &Holdings, card: &Card) -> CraftOpti
 /// Whether another copy would be of any use to a player who pulled `have`.
 fn wanted(state: &State, card: &Card, have: u32) -> bool {
     let p = &state.rules.packs;
-    if p.unlocked_by_default(&card.id) {
+    if packs::everyone_has(&state.rules, &card.id) || packs::campaign_only(&state.rules, &card.id) {
         return false;
     }
     match p.collection {

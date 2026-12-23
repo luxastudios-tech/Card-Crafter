@@ -56,6 +56,8 @@ pub enum NewsKind {
     Achievement,
     Quest,
     Tournament,
+    /// A campaign battle was won.
+    Campaign,
 }
 
 /// Something the player was given, to tell them about.
@@ -169,6 +171,20 @@ impl CollectionStore {
                 icon: c.currency.icon.clone(),
                 amount,
             })
+            .collect()
+    }
+
+    /// Every currency, the shop's first.
+    pub(crate) fn all_money(&self, rules: &GameRules) -> Vec<Money> {
+        let shop = rules.currency("").zip(self.balance(rules, ""));
+        (shop.into_iter())
+            .map(|(c, amount)| Money {
+                id: String::new(),
+                name: c.name.clone(),
+                icon: c.icon.clone(),
+                amount,
+            })
+            .chain(self.money(rules))
             .collect()
     }
 

@@ -1,0 +1,717 @@
+//! Campaigns: a map of connected stops a player travels through in a
+//! published game. A stop is a battle, a conversation, a reward, a shop or a
+//! choice, and each has a screen of its own made with the front end's blocks
+//! ([`Screen`]). Definitions only (`rules.campaigns`); `crate::campaign`
+//! runs them.
+
+use super::frontend::{BlockKind, CampaignPart, FrontEnd, Screen};
+use super::goals::{check_price, check_rewards, Price, Reward};
+use super::model::{GameRules, LimitedDeckRules, SetupKind};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+pub const MAX_CAMPAIGNS: usize = 20;
+pub const MAX_STOPS: usize = 200;
+pub const MAX_SHOPS: usize = 60;
+const MAX_LINES: usize = 200;
+const MAX_OPTIONS: usize = 6;
+const MAX_ITEMS: usize = 60;
+const MAX_STARTERS: usize = 400;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CampaignRules {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub list: Vec<Campaign>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shops: Vec<Shop>,
+    /// Cards found only in campaigns: never in packs, never crafted, and
+    /// locked in the collection until a campaign gives one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub only_cards: Vec<String>,
+    /// Decks only campaign battles use, so a player does not find them among
+    /// the premade decks. Filled in when a published game is installed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub battle_decks: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Campaign {
+    /// Stable, so progress survives a rename.
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Shown in the list of campaigns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// What lies under the stops: background, scenery, texts.
+    pub map: Screen,
+    #[serde(skip_serializing_if = "PathLook::is_default")]
+    pub paths: PathLook,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<Stop>,
+    /// Players use a deck that exists only in this campaign, built from the
+    /// cards they unlock in it. Missing: their own decks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_deck: Option<CampaignDeck>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CampaignDeck {
+    /// A premade deck the player starts with, by id.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub starter_deck: String,
+    /// More cards unlocked from the start.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<CardCount>,
+    /// Deck size, cards free to add, and whether copy limits stay.
+    #[serde(skip_serializing_if = "LimitedDeckRules::is_default")]
+    pub rules: LimitedDeckRules,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct CardCount {
+    pub card_id: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PathStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    Hidden,
+}
+
+/// The lines between stops.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct PathLook {
+    pub style: PathStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Percent of the map's height; `None`: the usual width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+}
+
+impl PathLook {
+    pub fn is_default(&self) -> bool {
+        *self == PathLook::default()
+    }
+}
+
+/// A stop another one waits for.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct After {
+    pub stop: String,
+    /// Of a choice: only when this option was taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Stop {
+    pub id: String,
+    pub name: String,
+    /// The middle of the stop, percent of the map.
+    pub x: f64,
+    pub y: f64,
+    /// Percent of the map's height.
+    pub size: f64,
+    /// Instead of the kind's own symbol.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Open once one of these is done. Empty: open from the start.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<After>,
+    /// All of `after` must be done, not just one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_all: bool,
+    /// Not on the map until it opens.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+    pub does: StopKind,
+    /// Given the first time the stop is done.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rewards: Vec<StopReward>,
+    /// What the player sees there; a battle shows it before the match.
+    /// Missing: a plain screen, and a battle starts at once.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Screen>,
+}
+
+impl Default for Stop {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            x: 50.0,
+            y: 50.0,
+            size: 9.0,
+            icon_asset_id: None,
+            color: None,
+            after: vec![],
+            needs_all: false,
+            secret: false,
+            does: StopKind::default(),
+            rewards: vec![],
+            screen: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum StopKind {
+    Battle {
+        #[serde(flatten)]
+        battle: Battle,
+    },
+    Conversation {
+        #[serde(default)]
+        lines: Vec<Line>,
+    },
+    /// Gives the stop's rewards; `pick`: the player chooses so many of them.
+    Reward {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<u32>,
+    },
+    /// One of `rules.campaigns.shops`.
+    Shop { shop: String },
+    Choice {
+        #[serde(default)]
+        options: Vec<ChoiceOption>,
+    },
+}
+
+impl Default for StopKind {
+    fn default() -> Self {
+        StopKind::Battle {
+            battle: Battle::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Battle {
+    /// A creator-made computer opponent, by id; empty: a plain one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub opponent: String,
+    /// A plain opponent plays at the easy level.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub easy: bool,
+    /// The opponent's deck, by id.
+    pub deck: String,
+    /// The deck the player has to use here, by id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub player_deck: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<GoesFirst>,
+    /// What trying again costs after a loss. Missing: nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<Price>,
+    /// Paid for every win here, the first one included.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub every_win: Vec<Price>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GoesFirst {
+    Player,
+    Opponent,
+}
+
+/// One thing said in a conversation.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Line {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub speaker: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portrait_asset_id: Option<String>,
+    /// The speaker stands on the right.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub right: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ChoiceOption {
+    pub id: String,
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StopReward {
+    pub reward: Reward,
+    /// A card that stays in the campaign (one with its own deck) instead of
+    /// also joining the collection.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
+}
+
+/// A shop for single things, next to the pack shop. With `campaign` it is a
+/// campaign shop, open only at that campaign's shop stops.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Shop {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub campaign: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<ShopItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Screen>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShopItem {
+    pub id: String,
+    pub sells: Reward,
+    pub price: Price,
+    /// How often one player can buy it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// As [`StopReward::stays`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stays: bool,
+}
+
+impl CampaignRules {
+    pub fn is_default(&self) -> bool {
+        *self == CampaignRules::default()
+    }
+
+    pub fn shop(&self, id: &str) -> Option<&Shop> {
+        self.shops.iter().find(|s| s.id == id)
+    }
+
+    /// Every screen, with what it is.
+    pub fn screens(&self) -> Vec<(String, &Screen)> {
+        let mut out = vec![];
+        for c in &self.list {
+            out.push((format!("campaign \"{}\", its map", c.name), &c.map));
+            for s in &c.stops {
+                if let Some(x) = &s.screen {
+                    out.push((format!("campaign \"{}\", stop \"{}\"", c.name, s.name), x));
+                }
+            }
+        }
+        for s in &self.shops {
+            if let Some(x) = &s.screen {
+                out.push((format!("shop \"{}\"", s.name), x));
+            }
+        }
+        out
+    }
+
+    pub fn assets(&self) -> Vec<(String, &str)> {
+        let mut out = vec![];
+        for (what, s) in self.screens() {
+            out.extend(
+                s.assets()
+                    .into_iter()
+                    .map(|(w, a)| (format!("{what}: {w}"), a)),
+            );
+        }
+        for c in &self.list {
+            if let Some(a) = &c.image_asset_id {
+                out.push((format!("campaign \"{}\"", c.name), a));
+            }
+            for s in &c.stops {
+                let what = format!("campaign \"{}\", stop \"{}\"", c.name, s.name);
+                if let Some(a) = &s.icon_asset_id {
+                    out.push((what.clone(), a));
+                }
+                if let StopKind::Conversation { lines } = &s.does {
+                    out.extend(
+                        (lines.iter())
+                            .filter_map(|l| Some((what.clone(), l.portrait_asset_id.as_deref()?))),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    pub fn battles(&self) -> impl Iterator<Item = (&Campaign, &Stop, &Battle)> {
+        self.list.iter().flat_map(|c| {
+            c.stops.iter().filter_map(move |s| match &s.does {
+                StopKind::Battle { battle } => Some((c, s, battle)),
+                _ => None,
+            })
+        })
+    }
+
+    /// Setup items named, with where.
+    pub fn setup_ids(&self) -> Vec<(String, SetupKind, &str)> {
+        self.battles()
+            .filter(|(_, _, b)| !b.opponent.is_empty())
+            .map(|(c, s, b)| {
+                (
+                    format!("campaign \"{}\", stop \"{}\"", c.name, s.name),
+                    SetupKind::AiOpponent,
+                    b.opponent.as_str(),
+                )
+            })
+            .collect()
+    }
+
+    /// Every saved deck a campaign uses.
+    pub fn decks(&self) -> BTreeSet<&str> {
+        let battles = self
+            .battles()
+            .flat_map(|(_, _, b)| std::iter::once(b.deck.as_str()).chain(b.player_deck.as_deref()));
+        let starters = (self.list.iter())
+            .filter_map(|c| c.own_deck.as_ref())
+            .map(|d| d.starter_deck.as_str());
+        battles.chain(starters).filter(|d| !d.is_empty()).collect()
+    }
+
+    /// Point every deck at its installed copy.
+    pub fn rename_decks(&mut self, ids: &HashMap<String, String>) {
+        let fix = |d: &mut String| *d = ids.get(d.as_str()).cloned().unwrap_or_default();
+        for c in &mut self.list {
+            if let Some(o) = &mut c.own_deck {
+                fix(&mut o.starter_deck);
+            }
+            for s in &mut c.stops {
+                if let StopKind::Battle { battle } = &mut s.does {
+                    fix(&mut battle.deck);
+                    if let Some(d) = &mut battle.player_deck {
+                        fix(d);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What would keep a player from finishing a campaign: shown while
+    /// editing, and stops a game from being published. `decks`: ids of the
+    /// project's decks.
+    pub fn problems(&self, decks: &HashSet<&str>) -> Vec<String> {
+        let mut out = vec![];
+        for c in &self.list {
+            let of = |s: &Stop| format!("campaign \"{}\", stop \"{}\"", c.name, s.name);
+            if c.stops.is_empty() {
+                out.push(format!("campaign \"{}\" has no stops", c.name));
+            } else if c.stops.iter().all(|s| !s.after.is_empty()) {
+                out.push(format!(
+                    "campaign \"{}\": no stop is open from the start",
+                    c.name
+                ));
+            }
+            if let Some(d) = c.own_deck.as_ref().filter(|d| !d.starter_deck.is_empty()) {
+                if !decks.contains(d.starter_deck.as_str()) {
+                    out.push(format!(
+                        "campaign \"{}\": the deck players start with is gone",
+                        c.name
+                    ));
+                }
+            }
+            for s in &c.stops {
+                match &s.does {
+                    StopKind::Battle { battle: b } => {
+                        if b.deck.is_empty() {
+                            out.push(format!("{}: choose the opponent's deck", of(s)));
+                        } else if !decks.contains(b.deck.as_str()) {
+                            out.push(format!("{}: the opponent's deck is gone", of(s)));
+                        }
+                        if b.player_deck.as_deref().is_some_and(|d| !decks.contains(d)) {
+                            out.push(format!("{}: the player's deck is gone", of(s)));
+                        }
+                    }
+                    StopKind::Conversation { lines } if lines.is_empty() => {
+                        out.push(format!("{}: nobody says anything", of(s)));
+                    }
+                    StopKind::Reward { .. } if s.rewards.is_empty() => {
+                        out.push(format!("{}: it gives nothing", of(s)));
+                    }
+                    StopKind::Shop { shop } if self.shop(shop).is_none() => {
+                        out.push(format!("{}: choose its shop", of(s)));
+                    }
+                    StopKind::Choice { options } if options.is_empty() => {
+                        out.push(format!("{}: there is nothing to choose", of(s)));
+                    }
+                    _ => {}
+                }
+            }
+            for s in unreachable(c) {
+                out.push(format!("{}: no path leads there", of(s)));
+            }
+        }
+        for s in &self.shops {
+            if s.items.is_empty() {
+                out.push(format!("shop \"{}\" sells nothing", s.name));
+            }
+        }
+        out
+    }
+}
+
+/// Stops nobody can get to, because what they wait for waits for them.
+fn unreachable(c: &Campaign) -> Vec<&Stop> {
+    let mut open: HashSet<&str> = HashSet::new();
+    loop {
+        let before = open.len();
+        for s in &c.stops {
+            let met = |a: &After| open.contains(a.stop.as_str());
+            if s.after.is_empty()
+                || (s.needs_all && s.after.iter().all(met))
+                || (!s.needs_all && s.after.iter().any(met))
+            {
+                open.insert(&s.id);
+            }
+        }
+        if open.len() == before {
+            break;
+        }
+    }
+    let stuck = |s: &&Stop| !open.contains(s.id.as_str());
+    c.stops.iter().filter(stuck).collect()
+}
+
+/// Structural checks; errors are plain sentences. `screens` checks screens
+/// as the front end's.
+pub fn check(
+    r: &GameRules,
+    screens: &dyn Fn(&FrontEnd) -> Result<(), String>,
+    color: &dyn Fn(&str, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    let rules = &r.campaigns;
+    if rules.list.len() > MAX_CAMPAIGNS {
+        return Err(format!("a game can have at most {MAX_CAMPAIGNS} campaigns"));
+    }
+    if rules.shops.len() > MAX_SHOPS {
+        return Err(format!("a game can have at most {MAX_SHOPS} shops"));
+    }
+    let named = |id: &str, name: &str, what: &str| -> Result<(), String> {
+        if id.trim().is_empty() || id.len() > 64 {
+            return Err(format!(
+                "{what} \"{name}\" needs an id of 1 to 64 characters"
+            ));
+        }
+        if !(1..=60).contains(&name.trim().chars().count()) {
+            return Err(format!("each {what} needs a name of 1 to 60 characters"));
+        }
+        Ok(())
+    };
+    let words = |s: &str, max: usize, what: &str| -> Result<(), String> {
+        if s.chars().count() > max {
+            return Err(format!("{what}: a text is at most {max} characters"));
+        }
+        Ok(())
+    };
+    let given = |list: &[StopReward], own: bool, what: &str| -> Result<(), String> {
+        let rewards: Vec<Reward> = list.iter().map(|r| r.reward.clone()).collect();
+        check_rewards(r, &rewards, what)?;
+        for g in list {
+            stays(g.stays, &g.reward, own, what)?;
+        }
+        Ok(())
+    };
+    let mut ids = HashSet::new();
+    for c in &rules.list {
+        named(&c.id, &c.name, "campaign")?;
+        if !ids.insert(c.id.as_str()) {
+            return Err(format!("two campaigns have the id \"{}\"", c.id));
+        }
+        let what = format!("campaign \"{}\"", c.name.trim());
+        words(&c.description, 600, &what)?;
+        if let Some(x) = &c.paths.color {
+            color(x, &format!("{what}: path color"))?;
+        }
+        if c.paths.width.is_some_and(|w| !(0.1..=10.0).contains(&w)) {
+            return Err(format!("{what}: paths are 0.1 to 10 wide"));
+        }
+        if let Some(d) = &c.own_deck {
+            if d.cards.len() > MAX_STARTERS || d.cards.iter().any(|x| !(1..=99).contains(&x.count))
+            {
+                return Err(format!(
+                    "{what}: at most {MAX_STARTERS} cards to start with, 1 to 99 copies each"
+                ));
+            }
+            if matches!((d.rules.min_cards, d.rules.max_cards), (Some(a), Some(b)) if a > b) {
+                return Err(format!(
+                    "{what}: the smallest deck is larger than the largest"
+                ));
+            }
+        }
+        if c.stops.len() > MAX_STOPS {
+            return Err(format!("{what}: at most {MAX_STOPS} stops"));
+        }
+        let mut stops: HashMap<&str, &Stop> = HashMap::new();
+        for s in &c.stops {
+            named(&s.id, &s.name, "stop")?;
+            if stops.insert(s.id.as_str(), s).is_some() {
+                return Err(format!("{what}: two stops have the id \"{}\"", s.id));
+            }
+        }
+        for s in &c.stops {
+            let what = format!("{what}, stop \"{}\"", s.name.trim());
+            let on_map = |v: f64| (0.0..=100.0).contains(&v);
+            if !on_map(s.x) || !on_map(s.y) || !(2.0..=40.0).contains(&s.size) {
+                return Err(format!("{what}: it is outside the map or has no size"));
+            }
+            if let Some(x) = &s.color {
+                color(x, &what)?;
+            }
+            for a in &s.after {
+                let Some(before) = stops.get(a.stop.as_str()).filter(|x| x.id != s.id) else {
+                    return Err(format!("{what}: it waits for a stop that is gone"));
+                };
+                if let Some(o) = &a.option {
+                    let known = matches!(&before.does, StopKind::Choice { options } if options.iter().any(|x| &x.id == o));
+                    if !known {
+                        return Err(format!("{what}: it waits for a choice that is gone"));
+                    }
+                }
+            }
+            given(&s.rewards, c.own_deck.is_some(), &what)?;
+            match &s.does {
+                StopKind::Battle { battle: b } => {
+                    if let Some(p) = &b.retry {
+                        check_price(r, p, &what)?;
+                    }
+                    if b.every_win.len() > 10 {
+                        return Err(format!("{what}: a win pays at most 10 currencies"));
+                    }
+                    for p in &b.every_win {
+                        check_price(r, p, &what)?;
+                    }
+                }
+                StopKind::Conversation { lines } => {
+                    if lines.len() > MAX_LINES {
+                        return Err(format!("{what}: at most {MAX_LINES} lines"));
+                    }
+                    for l in lines {
+                        words(&l.speaker, 60, &what)?;
+                        words(&l.text, 1000, &what)?;
+                    }
+                }
+                StopKind::Reward { pick } => {
+                    if pick.is_some_and(|n| n == 0 || n as usize > s.rewards.len().max(1)) {
+                        return Err(format!("{what}: players pick from 1 to all of its rewards"));
+                    }
+                }
+                StopKind::Shop { shop } => {
+                    if let Some(x) = rules.shop(shop) {
+                        if x.campaign.as_deref() != Some(c.id.as_str()) {
+                            return Err(format!(
+                                "{what}: the shop \"{}\" does not belong to this campaign",
+                                x.name
+                            ));
+                        }
+                    }
+                }
+                StopKind::Choice { options } => {
+                    if options.len() > MAX_OPTIONS {
+                        return Err(format!("{what}: at most {MAX_OPTIONS} options"));
+                    }
+                    let mut seen = HashSet::new();
+                    for o in options {
+                        named(&o.id, &o.label, "option")?;
+                        words(&o.text, 300, &what)?;
+                        if !seen.insert(o.id.as_str()) {
+                            return Err(format!("{what}: two options have the same id"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut shops = HashSet::new();
+    for s in &rules.shops {
+        named(&s.id, &s.name, "shop")?;
+        if !shops.insert(s.id.as_str()) {
+            return Err(format!("two shops have the id \"{}\"", s.id));
+        }
+        let what = format!("shop \"{}\"", s.name.trim());
+        let own = match &s.campaign {
+            None => false,
+            Some(id) => (rules.list.iter())
+                .find(|c| &c.id == id)
+                .ok_or_else(|| format!("{what}: its campaign is gone"))?
+                .own_deck
+                .is_some(),
+        };
+        if s.items.len() > MAX_ITEMS {
+            return Err(format!("{what}: it sells at most {MAX_ITEMS} things"));
+        }
+        let mut items = HashSet::new();
+        for i in &s.items {
+            if i.id.is_empty() || i.id.len() > 64 || !items.insert(i.id.as_str()) {
+                return Err(format!("{what}: everything it sells needs its own id"));
+            }
+            check_rewards(r, std::slice::from_ref(&i.sells), &what)?;
+            check_price(r, &i.price, &what)?;
+            stays(i.stays, &i.sells, own, &what)?;
+            if i.limit.is_some_and(|n| !(1..=9999).contains(&n)) {
+                return Err(format!("{what}: a limit is 1 to 9999"));
+            }
+        }
+    }
+    for (what, s) in rules.screens() {
+        // Buttons may open the front end's own screens.
+        let mut all = r.front_end.screens.clone();
+        all.retain(|x| x.id != s.id);
+        for x in &mut all {
+            x.blocks.clear();
+        }
+        all.truncate(super::frontend::MAX_SCREENS - 1);
+        all.push(s.clone());
+        screens(&FrontEnd {
+            screens: all,
+            ..FrontEnd::default()
+        })
+        .map_err(|e| format!("{what}: {e}"))?;
+    }
+    Ok(())
+}
+
+fn stays(stays: bool, r: &Reward, own_deck: bool, what: &str) -> Result<(), String> {
+    if stays && !(own_deck && matches!(r, Reward::Card { .. })) {
+        return Err(format!(
+            "{what}: only a card can stay in the campaign, and the campaign needs a deck of its own"
+        ));
+    }
+    Ok(())
+}
+
+/// Parts of a stop only campaign screens can show.
+pub fn has_campaign_parts(s: &Screen) -> bool {
+    (s.blocks.iter()).any(|b| matches!(b.kind, BlockKind::Campaign { .. }))
+}
+
+/// The part a stop cannot do without on a screen of its own.
+pub fn needed_part(k: &StopKind) -> CampaignPart {
+    match k {
+        StopKind::Battle { .. } | StopKind::Reward { .. } => CampaignPart::Continue,
+        StopKind::Conversation { .. } => CampaignPart::Conversation,
+        StopKind::Shop { .. } => CampaignPart::Continue,
+        StopKind::Choice { .. } => CampaignPart::Choices,
+    }
+}

@@ -11,6 +11,7 @@
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
 //!   collections/<game id>.json  cards pulled from card packs, by card key
+//!   campaigns/<game id>.json  how far the player is in each campaign ([`crate::campaign`])
 //!   tournaments/<game id>.json  the tournament being played ([`crate::tournament`])
 //!   changes/<game id>.json    what each update brought ([`crate::whats_new`])
 //!   profile.json              the player's name, and per game their avatar,
@@ -144,7 +145,7 @@ impl DeckStore {
 }
 
 /// Cards a player has pulled from packs, by card key, so they survive updates.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CollectionStore {
     #[serde(default)]
@@ -177,7 +178,10 @@ pub(crate) struct CollectionStore {
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub(crate) dust: u64,
     /// Other currencies, looks, titles, achievements and quests.
-    #[serde(default, skip_serializing_if = "crate::progress::ProgressStore::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "crate::progress::ProgressStore::is_empty"
+    )]
     pub(crate) progress: crate::progress::ProgressStore,
 }
 
@@ -441,6 +445,13 @@ impl Library {
             .join(format!("{}.json", folder_name(id)?)))
     }
 
+    pub(crate) fn campaigns_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("campaigns")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
     pub(crate) fn tournaments_file(&self, id: &str) -> CoreResult<PathBuf> {
         Ok(self
             .root
@@ -572,7 +583,7 @@ impl Library {
                 fingerprint: key::fingerprint(&m.publisher.public_key),
                 package_hash: g.package_hash.clone(),
                 deck_mode: m.decks,
-                premade_decks: g.decks.len(),
+                premade_decks: g.decks.iter().filter(|d| !d.campaign).count(),
                 cover,
                 published_at: m.published_at.clone(),
                 installed_at: now_iso(),
@@ -757,18 +768,19 @@ impl Library {
         let state = State::load(&project.db().conn())?;
         let (_, card_keys) = Self::key_maps(project, game_id, "card")?;
         let (_, asset_keys) = Self::key_maps(project, game_id, "asset")?;
-        let owned: Option<std::collections::HashSet<String>> = if state.rules.packs.enabled {
-            let pulled = self.pulled(game_id, project)?;
-            Some(
-                packs::ownership(&state, &pulled, &Default::default())
-                    .into_iter()
-                    .filter(|c| c.allowed != Some(0))
-                    .map(|c| c.card_id)
-                    .collect(),
-            )
-        } else {
-            None
-        };
+        let owned: Option<std::collections::HashSet<String>> =
+            if packs::cards_can_be_locked(&state.rules) {
+                let pulled = self.pulled(game_id, project)?;
+                Some(
+                    packs::ownership(&state, &pulled, &Default::default())
+                        .into_iter()
+                        .filter(|c| c.allowed != Some(0))
+                        .map(|c| c.card_id)
+                        .collect(),
+                )
+            } else {
+                None
+            };
         let p = check_profile(
             input,
             &self.offered(game_id, &state)?,
@@ -879,6 +891,7 @@ impl Library {
             }
         }
         Ok(PackStatus {
+            some_locked: packs::cards_can_be_locked(&state.rules),
             enabled: rules.enabled,
             packs_opened: store.packs_opened,
             cards: packs::ownership(&state, &owned.cards, &owned.foils),
@@ -1020,7 +1033,7 @@ impl Library {
             cards.push(packs::PulledCard {
                 card_id: e.card_id.clone(),
                 foil: None,
-                new: before == 0 && !state.rules.packs.unlocked_by_default(&e.card_id),
+                new: before == 0 && !packs::everyone_has(&state.rules, &e.card_id),
                 pulled: now,
             });
         }
@@ -1132,6 +1145,9 @@ impl Library {
             }
             if let Err(e) = self.progress_match(game_id, project, &f) {
                 tracing::warn!("could not count the match for the player's goals: {e}");
+            }
+            if let Err(e) = self.campaign_match(game_id, project, &f) {
+                tracing::warn!("could not count the match for the campaign: {e}");
             }
             if let Err(e) = self.tournament_match(game_id, project, &f) {
                 tracing::warn!("could not count the match for the tournament: {e}");
@@ -1482,7 +1498,7 @@ impl Library {
         leaders: &[Option<String>],
     ) -> CoreResult<()> {
         let state = State::load(&project.db().conn())?;
-        if !state.rules.packs.enabled {
+        if !packs::cards_can_be_locked(&state.rules) {
             return Ok(());
         }
         let pulled = self.pulled(game_id, project)?;
@@ -1515,6 +1531,7 @@ impl Library {
         let rules = State::load(&project.db().conn())?.rules;
         let packs = rules.packs;
         let looks = rules.progression;
+        let battle_decks = rules.campaigns.battle_decks;
         let stored = self.load_decks(game_id)?;
         let mut shop = packs.shop;
         shop.enabled &= packs.enabled;
@@ -1525,6 +1542,7 @@ impl Library {
         };
         let mut out: Vec<PlayerDeck> = decks::list(project.db())?
             .into_iter()
+            .filter(|d| !battle_decks.contains(&d.id))
             .filter(|d| {
                 !shop.enabled
                     || !shop.decks.iter().any(|s| s.deck_id == d.id)
@@ -1893,7 +1911,7 @@ impl Library {
             deck.deck.leader_id.as_deref(),
             deck.deck.kind,
         );
-        if state.rules.packs.enabled {
+        if packs::cards_can_be_locked(&state.rules) {
             let pulled = self.pulled(game_id, project)?;
             report.problems.extend(packs::deck_problems(
                 &state,

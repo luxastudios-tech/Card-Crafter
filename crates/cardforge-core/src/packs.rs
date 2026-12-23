@@ -12,7 +12,8 @@ use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
 use crate::setup::cards::refs_of_kind;
 use crate::setup::model::{
-    Card, CardPack, CollectionMode, FieldKind, FoilKind, PackRules, DEFAULT_RARITY_WEIGHT,
+    Card, CardPack, CollectionMode, FieldKind, FoilKind, GameRules, PackRules,
+    DEFAULT_RARITY_WEIGHT,
 };
 use crate::setup::progression::PullGuarantee;
 use crate::setup::refs::State;
@@ -26,11 +27,32 @@ fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
 }
 
+/// A card found only in campaigns.
+pub fn campaign_only(rules: &GameRules, card_id: &str) -> bool {
+    rules.campaigns.only_cards.iter().any(|c| c == card_id)
+}
+
+/// Every player has the card from the start.
+pub fn everyone_has(rules: &GameRules, card_id: &str) -> bool {
+    !campaign_only(rules, card_id)
+        && (!rules.packs.enabled || rules.packs.unlocked_by_default(card_id))
+}
+
+/// Players may lack some cards: the game has packs, or cards only
+/// campaigns give.
+pub fn cards_can_be_locked(rules: &GameRules) -> bool {
+    rules.packs.enabled || !rules.campaigns.only_cards.is_empty()
+}
+
 /// Copies of a card a player may use: `None` means as many as the deck
 /// rules allow.
-pub fn allowed_copies(rules: &PackRules, card_id: &str, pulled: u32) -> Option<u32> {
-    if rules.unlocked_by_default(card_id) {
+pub fn allowed_copies(game: &GameRules, card_id: &str, pulled: u32) -> Option<u32> {
+    if everyone_has(game, card_id) {
         return None;
+    }
+    let rules = &game.packs;
+    if !rules.enabled {
+        return if pulled > 0 { None } else { Some(0) };
     }
     match rules.collection {
         CollectionMode::Unlock if pulled > 0 => None,
@@ -66,6 +88,7 @@ pub fn odds(state: &State, pack: &CardPack) -> Vec<(String, u32)> {
     let mut seen = std::collections::HashSet::new();
     pool_ids(state, pack)
         .into_iter()
+        .filter(|id| !campaign_only(&state.rules, id))
         .filter(|id| seen.insert(id.clone()))
         .filter_map(|id| {
             let card = state
@@ -288,8 +311,8 @@ pub fn deck_problems(
     leader: Option<&str>,
     pulled: &HashMap<String, u32>,
 ) -> Vec<DeckProblem> {
-    let rules = &state.rules.packs;
-    if !rules.enabled {
+    let rules = &state.rules;
+    if !cards_can_be_locked(rules) {
         return vec![];
     }
     let mut wanted: BTreeMap<&str, u32> = BTreeMap::new();
@@ -318,6 +341,16 @@ pub fn deck_problems(
         }
     }
     let mut out = vec![];
+    let (from_campaigns, locked): (Vec<String>, Vec<String>) =
+        locked.into_iter().partition(|id| campaign_only(rules, id));
+    if !from_campaigns.is_empty() {
+        let names: Vec<String> = from_campaigns.iter().map(|id| name(id)).collect();
+        out.push(DeckProblem {
+            kind: ProblemKind::Locked,
+            message: format!("found only in a campaign: {}", names.join(", ")),
+            card_ids: from_campaigns,
+        });
+    }
     if !locked.is_empty() {
         let names: Vec<String> = locked.iter().map(|id| name(id)).collect();
         out.push(DeckProblem {
@@ -420,7 +453,7 @@ pub fn ownership(
                 card_id: c.id.clone(),
                 foils: foils.get(&c.id).cloned().unwrap_or_default(),
                 pulled: n,
-                allowed: allowed_copies(&state.rules.packs, &c.id, n),
+                allowed: allowed_copies(&state.rules, &c.id, n),
             }
         })
         .collect()
@@ -431,6 +464,8 @@ pub fn ownership(
 #[serde(rename_all = "camelCase")]
 pub struct PackStatus {
     pub enabled: bool,
+    /// Players can lack cards, from packs or from campaigns.
+    pub some_locked: bool,
     pub packs_opened: u64,
     pub cards: Vec<CardOwnership>,
     /// Earned packs waiting to be opened; `None` when packs are opened
@@ -549,7 +584,7 @@ pub fn open_into(
             ids.into_iter()
                 .map(|(id, foil)| {
                     let n = pulled.entry(id.clone()).or_default();
-                    let before = allowed_copies(rules, &id, *n);
+                    let before = allowed_copies(&state.rules, &id, *n);
                     *n = n.saturating_add(1);
                     if let Some(k) = &foil {
                         *foils
@@ -616,6 +651,7 @@ impl TestCollection {
 pub fn test_status(state: &State, collection: &TestCollection) -> PackStatus {
     PackStatus {
         enabled: state.rules.packs.enabled,
+        some_locked: cards_can_be_locked(&state.rules),
         packs_opened: collection.packs_opened,
         cards: ownership(state, &collection.cards, &collection.foils),
         packs_to_open: None,

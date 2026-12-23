@@ -144,6 +144,10 @@ pub struct PublishedDeck {
     /// (which names decks by that id) can find it once installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// Only for campaign battles: players do not find it among the premade
+    /// decks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaign: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
