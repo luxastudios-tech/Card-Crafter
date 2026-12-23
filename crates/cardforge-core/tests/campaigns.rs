@@ -451,6 +451,7 @@ fn a_battle_starts_from_a_scenario() {
     // A puzzle's board is only a board here.
     let mut data = ambush.data.clone();
     data["puzzle"] = json!({});
+    data.as_object_mut().unwrap().remove("players");
     let input = setup::ItemInput {
         id: Some(ambush.id.clone()),
         name: "Ambush".into(),
