@@ -42,16 +42,30 @@ async function press(el) {
   await el.scrollIntoView({ block: "center" });
   await browser.execute((e) => e.click(), el);
 }
-/** Set the nth control with this label in the open ability, the way React listens for it. */
+/** Set the nth control with this label in the open ability, the way React listens for it.
+ * On a busy computer the driver can run this while the page is still being drawn, and React
+ * then doesn't hear it and puts the old value back. So it reads the value again afterwards. */
 async function set(label, value, n = 0) {
-  const done = await browser.execute(
-    (label, value, n) => {
+  assert.equal(await control(label, value, n, true), "ok");
+  for (let again = 0; ; again++) {
+    await browser.pause(60);
+    const now = await control(label, value, n, false);
+    if (now === "ok") return;
+    assert.ok(again < 5, now);
+    await control(label, value, n, true);
+  }
+}
+const control = (label, value, n, write) =>
+  browser.execute(
+    (label, value, n, write) => {
       const all = [...document.querySelectorAll(".ability-form select, .ability-form input:not([type=checkbox])")].filter((e) => {
         const text = e.getAttribute("aria-label") ?? [...(e.closest("label")?.childNodes ?? [])].filter((x) => x.nodeType === 3).map((x) => x.textContent).join("");
         return text.trim() === label;
       });
       const el = all[n];
-      if (!el) return `no "${label}" number ${n}`;
+      // A choice can take its own control away; setting it said "ok" before that.
+      if (!el) return write ? `no "${label}" number ${n}` : "ok";
+      if (!write) return el.value === value ? "ok" : `"${label}" is "${el.value}" instead of "${value}"`;
       if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === value)) return `"${label}" has no ${value}: ${[...el.options].map((o) => o.value)}`;
       const proto = el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
@@ -61,10 +75,8 @@ async function set(label, value, n = 0) {
     label,
     value,
     n,
+    write,
   );
-  assert.equal(done, "ok");
-  await browser.pause(60);
-}
 const addStep = async (n) => press((await $(".ability-form").$$("button=Add step"))[n]);
 const view = async () => (await invoke("test_match_view", { viewer: dev })).ok.view;
 const command = async (player, cmd) => {

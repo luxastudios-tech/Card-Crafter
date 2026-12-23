@@ -168,7 +168,12 @@ describe("Homebrew AI Opponents", () => {
     // The button turns on once both deck choices have reached the screen.
     const watch = await panel.$("button=Watch a match");
     await watch.waitForEnabled();
-    await watch.click();
+    // What the choices changed can still move the button away from under the click.
+    const bench = await $("h1=Test bench");
+    for (let tries = 0; tries < 3 && !(await bench.isDisplayed()); tries++) {
+      if ((await watch.isExisting()) && (await watch.isEnabled())) await watch.click();
+      await bench.waitForDisplayed({ timeout: 5000 }).catch(() => undefined);
+    }
     await heading("Test bench");
     await browser.waitUntil(
       async () => {
