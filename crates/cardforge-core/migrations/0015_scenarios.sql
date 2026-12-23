@@ -1,4 +1,4 @@
--- Schema version 14: scenarios, boards set up by hand to start matches from,
+-- Schema version 15: scenarios, boards set up by hand to start matches from,
 -- the eleventh setup kind, with the same shape as the other setup tables.
 -- The document is `setup::scenario::ScenarioData`.
 

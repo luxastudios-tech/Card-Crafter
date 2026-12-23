@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useState } from "react";
 import { HashRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/ui";
@@ -37,6 +38,8 @@ import { TemplateDesigner } from "./routes/TemplateDesigner";
 import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
 import { GuidePanel } from "./guide/GuidePanel";
+import { HelpPanel, HelpProvider, useHelp } from "./studio/HelpPanel";
+import { QuickOpen } from "./studio/QuickOpen";
 
 const QUICK_THEMES: { id: Theme; label: string }[] = [
   { id: "light", label: "Light" },
@@ -77,8 +80,9 @@ function NavItemLink({ item }: { item: NavItem }) {
   );
 }
 
-function Sidebar() {
+function Sidebar({ onQuickOpen }: { onQuickOpen: () => void }) {
   const { project } = useApp();
+  const help = useHelp();
   const visible = NAV_ITEMS.filter((item) => item.available && !(item.requiresProject && !project));
   return (
     <nav className="sidebar" aria-label="Main">
@@ -99,6 +103,9 @@ function Sidebar() {
           <span className="sr-only">, switch project</span>
         </NavLink>
       )}
+      <button type="button" className="quick-open-button" onClick={onQuickOpen} title="Find any card, deck, setting or screen">
+        Quick open <kbd>Ctrl K</kbd>
+      </button>
       {NAV_GROUPS.map((group) => {
         const items = visible.filter((i) => i.group === group.id);
         if (items.length === 0) return null;
@@ -106,6 +113,9 @@ function Sidebar() {
           return (
             <div key={group.id} className="sidebar-end">
               <ThemeSwitch />
+              <button type="button" className="help-button" onClick={() => help?.toggle()} aria-expanded={!!help?.open}>
+                Help <kbd>F1</kbd>
+              </button>
               <ul>
                 {items.map((item) => (
                   <NavItemLink key={item.id} item={item} />
@@ -131,9 +141,24 @@ function Sidebar() {
 
 function Shell() {
   const { loading, startupError, refresh } = useApp();
+  const [quick, setQuick] = useState(false);
+  const closeQuick = useCallback(() => setQuick(false), []);
+  const ready = !loading && !startupError;
+  useEffect(() => {
+    if (!ready) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      // Not over another dialog: its unsaved work would be left behind it.
+      if (!document.querySelector('[aria-modal="true"]')) setQuick(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ready]);
   return (
     <div className="shell">
-      <Sidebar />
+      <Sidebar onQuickOpen={() => ready && setQuick(true)} />
+      {quick && <QuickOpen onClose={closeQuick} />}
       <main className="content">
         {loading && <p className="muted">Loading…</p>}
         {startupError && (
@@ -189,6 +214,7 @@ function Shell() {
           <GuidePanel />
         </ErrorBoundary>
       )}
+      <HelpPanel />
     </div>
   );
 }
@@ -197,7 +223,9 @@ export function App() {
   return (
     <AppProvider>
       <HashRouter>
-        <Shell />
+        <HelpProvider>
+          <Shell />
+        </HelpProvider>
       </HashRouter>
     </AppProvider>
   );
