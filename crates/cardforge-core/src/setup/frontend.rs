@@ -472,6 +472,8 @@ pub enum Action {
     Goals,
     /// Looks the player has and can get, and their decks' looks.
     Looks,
+    /// Tournaments against computer rivals.
+    Tournaments,
     /// What the latest versions added and changed.
     WhatsNew,
     Settings,

@@ -219,4 +219,35 @@ describe("Homebrew Player", () => {
     assert.ok(sleeved.length > 0 && sleeved.every((c) => c === "#e8590c"), JSON.stringify(sleeved));
     await snap("player-sleeves");
   });
+
+  it("plays in a tournament, with the bracket and a prize", async () => {
+    await press(await $("button=Concede"));
+    await press(await $("button=Tournaments"));
+    await snap("player-tournaments");
+    await press(await $('button[aria-label="Enter Harbor Cup"]'));
+    const cup = await $('section[aria-label="Harbor Cup"]');
+    await cup.waitForDisplayed();
+    assert.equal((await invoke("player_progress", {})).ok.money.find((m) => m.id === "gems").amount, 2, "the fee is paid");
+    assert.match(await (await $('[aria-label="Next match"]')).getText(), /Semifinals: you against Rival/);
+    await snap("player-bracket");
+    await choose(cup, "Your deck", "My deck");
+    await press(await cup.$("button=Play the match"));
+    await (await side(1)).waitForDisplayed();
+    await snap("player-tournament-table");
+    // A restarted game and a second look at the same match change nothing.
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("tournaments", {})).ok.current?.place === 3, { timeoutMsg: "out in the semifinals" });
+    await browser.waitUntil(async () => (await (await $('ul[aria-label="News"]')).getText()).includes("Harbor Cup: 3rd place"), { timeoutMsg: "told the place" });
+    assert.ok((await invoke("player_progress", {})).ok.titles.includes("Contender"));
+    await press(await $("button=Tournaments"));
+    assert.match(await (await $('[aria-label="Result"]')).getText(), /3rd of 4/);
+    await snap("player-tournament-over");
+    await press(await $("button=Back to the tournaments"));
+    await press(await $('button[aria-label="Enter Winter League"]'));
+    await (await $('table[aria-label="Standings"]')).waitForDisplayed();
+    await snap("player-league");
+    await press(await $("button=Leave the tournament"));
+    await press(await (await $('[role="dialog"]')).$("button=Leave"));
+    await (await $('button[aria-label="Enter Harbor Cup"]')).waitForDisplayed();
+  });
 });

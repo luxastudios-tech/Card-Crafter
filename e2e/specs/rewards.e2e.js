@@ -116,6 +116,10 @@ describe("Homebrew rewards", () => {
     await snap("4-achievement");
     await press(await $("button=Quests"));
     await snap("5-quests");
+    await press(await $("button=Tournaments"));
+    await press(await $("button=Add a tournament"));
+    await press(await $("button=Add a prize"));
+    await snap("5-tournament");
     await press(await $("button=Save changes"));
     await browser.waitUntil(async () => !!(await invoke("get_setup", {})).ok.rules.progression, { timeoutMsg: "saved" });
     const p = (await invoke("get_setup", {})).ok.rules.progression;

@@ -11,16 +11,19 @@ import { DeckStyleEditor } from "../progression/DeckStyleEditor";
 import { GoalList } from "../progression/GoalEditor";
 import { GoalsView } from "../progression/GoalsView";
 import { LooksView } from "../progression/LooksView";
-import { LOOK_KINDS, MAX_ACTIVE_QUESTS, NO_QUESTS, currencies, hasDeckLooks, hasGoals, hasLooks, newCurrency, newLook, tidyProgression, usesOf } from "../progression/goals";
+import { LOOK_KINDS, MAX_ACTIVE_QUESTS, NO_QUESTS, currencies, hasDeckLooks, hasGoals, hasLooks, hasTournaments, newCurrency, newLook, tidyProgression, usesOf } from "../progression/goals";
 import type { GameCurrency, Look, LookKind, ProgressView, ProgressionRules } from "../progression/goalTypes";
+import { TournamentList } from "../progression/TournamentEditor";
+import { TournamentsPreview } from "../progression/TournamentsView";
 import { LookArt } from "../progression/lookArt";
 import { Check, ColorInput, NumberInput } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 
-type Tab = "achievements" | "quests" | "looks" | "currencies" | "player";
+type Tab = "achievements" | "quests" | "tournaments" | "looks" | "currencies" | "player";
 const TABS: [Tab, string][] = [
   ["achievements", "Achievements"],
   ["quests", "Quests"],
+  ["tournaments", "Tournaments"],
   ["looks", "Looks"],
   ["currencies", "Currencies"],
   ["player", "As a player"],
@@ -96,7 +99,7 @@ export function Rewards() {
     <>
       <PageHeader
         title="Rewards"
-        subtitle="Give players of your published game something to reach for: achievements, daily and weekly quests, looks to unlock and more currencies. All of it works offline and is published with the game."
+        subtitle="Give players of your published game something to reach for: achievements, daily and weekly quests, tournaments, looks to unlock and more currencies. All of it works offline and is published with the game."
         actions={
           dirty ? (
             <>
@@ -142,6 +145,12 @@ export function Rewards() {
           <GoalList title="Weekly quests" word="weekly quest" goals={quests.weekly ?? []} {...goalProps} onChange={(weekly) => set({ quests: { ...quests, weekly } })} />
         </Section>
       )}
+      {tab === "tournaments" && (
+        <Section title="Tournaments">
+          <p className="small muted">Brackets and leagues against computer rivals, with the player&apos;s own decks or with cards opened or drafted for the event. Players enter one at a time and can leave and come back between matches.</p>
+          <TournamentList list={draft.tournaments ?? []} snap={now} cards={cards} images={images} decks={decks} disabled={readOnly} onChange={(tournaments) => set({ tournaments })} />
+        </Section>
+      )}
       {tab === "looks" && (
         <>
           <Section title="Looks">
@@ -178,14 +187,15 @@ export function Rewards() {
         <Section title="As a player">
           {dirty ? (
             <p className="muted">Save your changes to see them as a new player would.</p>
-          ) : hasGoals(rules) || hasLooks(rules) ? (
+          ) : hasGoals(rules) || hasLooks(rules) || hasTournaments(rules) ? (
             <div className="stack">
-              <p className="small muted">What a new player sees today. In Homebrew Player these are two sections of the game, and a designed front end can open them with a button.</p>
+              <p className="small muted">What a new player sees today. In Homebrew Player each of these is a section of the game, and a designed front end can open it with a button.</p>
               {hasGoals(rules) && <RewardsPreview page="goals" />}
               {hasLooks(rules) && <RewardsPreview page="looks" />}
+              {hasTournaments(rules) && <TournamentsPreview />}
             </div>
           ) : (
-            <p className="muted">Add an achievement, a quest or a look first.</p>
+            <p className="muted">Add an achievement, a quest, a look or a tournament first.</p>
           )}
         </Section>
       )}

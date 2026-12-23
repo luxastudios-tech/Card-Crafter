@@ -6,7 +6,7 @@
 //! plays. A game of the player's always uses the same seed until it is
 //! finished, so leaving a match does not deal a better hand.
 
-use crate::decks::{self, DeckEntry, DeckKind};
+use crate::decks::{self, Deck, DeckEntry, DeckKind};
 use crate::engine::ai::AiLevel;
 use crate::engine::bench::BenchSetup;
 use crate::engine::{rng, Seat};
@@ -808,17 +808,26 @@ impl Library {
             // An update can take a deck away in the middle of a tournament.
             .or_else(|| premade.iter().find(|d| d.kind == DeckKind::Primary))
             .ok_or_else(|| refuse("this game has no premade decks for the rivals to play"))?;
-        let second = |id: Option<&str>| -> Vec<String> {
-            id.and_then(|id| premade.iter().find(|d| d.id == id))
+        let cards = |id: Option<&str>, from: &[&Deck]| -> Vec<String> {
+            id.and_then(|id| from.iter().find(|d| d.id == id))
                 .map(|d| d.card_ids())
                 .unwrap_or_default()
         };
-        let secondary = if state.rules.deck.secondary.is_some() {
-            let my_second = match secondary {
-                Some(id) => find(id)?.deck.card_ids(),
-                None => second(own.deck.secondary_id.as_deref()),
-            };
-            vec![my_second, second(theirs.secondary_id.as_deref())]
+        let secondary = if let Some(rule) = &state.rules.deck.secondary {
+            let own_decks: Vec<&Deck> = mine.iter().map(|d| &d.deck).collect();
+            let premade: Vec<&Deck> = premade.iter().collect();
+            let my_second = cards(secondary.or(own.deck.secondary_id.as_deref()), &own_decks);
+            if rule.required && my_second.is_empty() {
+                return Err(refuse(format!(
+                    "choose the {} deck that goes with it",
+                    if rule.label.is_empty() {
+                        "secondary"
+                    } else {
+                        &rule.label
+                    }
+                )));
+            }
+            vec![my_second, cards(theirs.secondary_id.as_deref(), &premade)]
         } else {
             vec![]
         };

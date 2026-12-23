@@ -16,9 +16,10 @@ import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/t
 import { WhatsNewDialog, WhatsNewPage, useWhatsNew } from "../progression/WhatsNew";
 import type { ChangesView } from "../progression/types";
 import { NewsToasts } from "../progression/NewsToasts";
-import { frontFor, hasGoals, hasLooks } from "../progression/goals";
+import { frontFor, hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import type { ProgressView } from "../progression/goalTypes";
 import { PlayerRewards } from "./PlayerRewards";
+import { PlayerTournaments } from "./PlayerTournaments";
 import { amount, pointsName } from "../packs/ShopSettings";
 
 /** What a finished match earned, in words (games that earn pack points or have a shop). */
@@ -259,6 +260,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
           if (page === "whatsNew") return <WhatsNewPage load={playerApi.changes} />;
           if (page === "stats") return <PlayerStatsScreen />;
           if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
+          if (page === "tournaments") return <DesignedTournaments gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "packs")
             return (
@@ -291,6 +293,23 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** The same for tournaments: after a game the bracket is one click away. */
+function DesignedTournaments({ gameId, playerName }: { gameId: string; playerName: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (playing)
+    return (
+      <div className="stack">
+        <div>
+          <button type="button" className="small" onClick={() => setPlaying(false)}>
+            ← Tournament
+          </button>
+        </div>
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} />
+      </div>
+    );
+  return <PlayerTournaments playerName={playerName} onPlay={() => setPlaying(true)} />;
+}
+
 /** What the update just installed brought, once. */
 function AfterUpdate({ gameName, onClose }: { gameName: string; onClose: () => void }) {
   const { data } = useWhatsNew(playerApi.changes);
@@ -305,7 +324,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   /** The game, when it has currencies, looks, achievements or quests. */
@@ -400,6 +419,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Looks
           </button>
         )}
+        {rewards && hasTournaments(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "tournaments"} onClick={() => setTab("tournaments")}>
+            Tournaments
+          </button>
+        )}
         {(changes?.versions.length ?? 0) > 0 && (
           <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
             What&apos;s new
@@ -429,6 +453,13 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerStatsScreen />
           ) : tab === "goals" || tab === "looks" ? (
             <PlayerRewards key={tab} page={tab} gameKey={opened.summary.id} />
+          ) : tab === "tournaments" ? (
+            <PlayerTournaments
+              onPlay={() => {
+                setTableKey((k) => k + 1);
+                setTab("play");
+              }}
+            />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (

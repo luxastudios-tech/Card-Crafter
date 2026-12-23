@@ -3,6 +3,7 @@
 import type { FrontEnd, GameRules, SetupSnapshot } from "../api/types";
 import { DEFAULT_CURRENCY, amount } from "../packs/ShopSettings";
 import type { CardPick, DeckStyle, Goal, GoalKind, Look, LookKind, Price, ProgressView, ProgressionRules, QuestRules, Reward } from "./goalTypes";
+import { tidyTournament } from "./tournaments";
 
 export const MAX_REWARDS = 10;
 export const MAX_ACTIVE_QUESTS = 10;
@@ -198,6 +199,8 @@ export function tidyProgression(p: ProgressionRules | undefined): ProgressionRul
   put("currencies", currencies, currencies.length > 0);
   put("looks", looks, looks.length > 0);
   put("deckStyles", deckStyles, Object.keys(deckStyles).length > 0);
+  const tournaments = (p.tournaments ?? []).map(tidyTournament);
+  put("tournaments", tournaments, tournaments.length > 0);
   put("achievements", achievements, achievements.length > 0);
   put("quests", quests, !!quests && (quests.enabled || !!quests.daily || !!quests.weekly || quests.perDay !== NO_QUESTS.perDay || quests.perWeek !== NO_QUESTS.perWeek));
   return Object.keys(out).length ? out : undefined;
@@ -221,6 +224,10 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
   const out: string[] = [];
   for (const g of [...(p.achievements ?? []), ...(p.quests?.daily ?? []), ...(p.quests?.weekly ?? [])])
     if (g.rewards?.some((r) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look))) out.push(`the reward of "${g.name}"`);
+  for (const t of p.tournaments ?? []) {
+    if (t.prizes?.some((z) => z.rewards.some((r) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look)))) out.push(`a prize of "${t.name}"`);
+    if (what.currency && t.entry?.currency === what.currency) out.push(`the entry fee of "${t.name}"`);
+  }
   if (what.currency) {
     for (const l of p.looks ?? []) if (l.price?.currency === what.currency) out.push(`the price of "${l.name}"`);
     for (const k of rules.packs?.packs ?? []) if (k.priceCurrency === what.currency) out.push(`the price of the pack "${k.name}"`);
@@ -251,6 +258,7 @@ export function frontFor(rules: GameRules, front: FrontEnd, p: ProgressView | nu
 /** The features a game offers its players, for tabs and menus. */
 export const hasGoals = (r: GameRules) => (r.progression?.achievements?.length ?? 0) > 0 || (!!r.progression?.quests?.enabled && ((r.progression.quests.daily?.length ?? 0) > 0 || (r.progression.quests.weekly?.length ?? 0) > 0));
 export const hasLooks = (r: GameRules) => (r.progression?.looks?.length ?? 0) > 0;
+export const hasTournaments = (r: GameRules) => (r.progression?.tournaments?.length ?? 0) > 0;
 /** Looks a deck can wear. */
 export const hasDeckLooks = (r: GameRules) => (r.progression?.looks ?? []).some((l) => STYLE_SLOTS.some((s) => s.kind === l.kind));
 

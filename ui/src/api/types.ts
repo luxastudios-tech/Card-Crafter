@@ -849,6 +849,7 @@ export type FrontAction =
   | { type: "stats" }
   | { type: "goals" }
   | { type: "looks" }
+  | { type: "tournaments" }
   | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }

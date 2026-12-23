@@ -15,6 +15,7 @@ import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
 import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
 import { RewardsPreview } from "./Rewards";
+import { TournamentsPreview } from "../progression/TournamentsView";
 import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
@@ -919,6 +920,8 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
         <WhatsNewPage load={changesAsPreview} />
       </div>
     );
+  if (page === "tournaments")
+    return <TournamentsPreview />;
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
   const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =

@@ -1,12 +1,16 @@
 //! Commands for what a player collects and achieves: crafting and
 //! statistics. Kept apart from the library and table commands.
 
+use crate::commands::start_table;
 use crate::state::PlayerState;
 use cardforge_core::crafting::{CraftAction, CraftOutcome};
+use cardforge_core::decks::DeckEntry;
+use cardforge_core::engine::bench::BenchView;
 use cardforge_core::player::PlayerDeck;
 use cardforge_core::progress::{News, ProgressView};
 use cardforge_core::setup::goals::DeckStyle;
 use cardforge_core::stats::PlayerStats;
+use cardforge_core::tournament::TournamentsView;
 use cardforge_core::whats_new::ChangesView;
 use cardforge_core::CoreError;
 use tauri::State;
@@ -65,4 +69,59 @@ pub fn game_changes(state: State<'_, PlayerState>) -> Cmd<ChangesView> {
 #[tauri::command]
 pub fn game_changes_seen(state: State<'_, PlayerState>) -> Cmd<()> {
     state.with_game(|game, _| state.library.changes_seen(game))
+}
+
+#[tauri::command]
+pub fn tournaments(state: State<'_, PlayerState>) -> Cmd<TournamentsView> {
+    state.with_game(|game, p| state.library.tournaments(game, p))
+}
+
+/// Enter a tournament and pay its fee.
+#[tauri::command]
+pub fn tournament_start(state: State<'_, PlayerState>, id: String) -> Cmd<TournamentsView> {
+    state.with_game(|game, p| state.library.tournament_start(game, p, &id))
+}
+
+#[tauri::command]
+pub fn tournament_pick(state: State<'_, PlayerState>, card_id: String) -> Cmd<TournamentsView> {
+    state.with_game(|game, p| state.library.tournament_pick(game, p, &card_id))
+}
+
+#[tauri::command]
+pub fn tournament_save_deck(
+    state: State<'_, PlayerState>,
+    cards: Vec<DeckEntry>,
+    leader_id: Option<String>,
+    auto: bool,
+) -> Cmd<TournamentsView> {
+    state.with_game(|game, p| {
+        state
+            .library
+            .tournament_save_deck(game, p, cards, leader_id, auto)
+    })
+}
+
+#[tauri::command]
+pub fn tournament_leave(state: State<'_, PlayerState>) -> Cmd<TournamentsView> {
+    state.with_game(|game, p| state.library.tournament_leave(game, p))
+}
+
+/// Play the next game of the tournament at the table.
+#[tauri::command]
+pub fn start_tournament_match(
+    state: State<'_, PlayerState>,
+    deck_id: Option<String>,
+    secondary_id: Option<String>,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_game(|game, p| {
+        state.library.tournament_match_setup(
+            game,
+            p,
+            deck_id.as_deref(),
+            secondary_id.as_deref(),
+            &player_name,
+        )
+    })?;
+    start_table(&state, setup)
 }

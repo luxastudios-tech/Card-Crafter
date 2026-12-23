@@ -338,7 +338,12 @@ pub fn start_limited_match(
             .library
             .limited_match_setup(game, p, rival, level, &player_name)
     })?;
-    let reg = registry(&state)?;
+    start_table(&state, setup)
+}
+
+/// Deal a match an event or a tournament set up.
+pub(crate) fn start_table(state: &PlayerState, setup: BenchSetup) -> Cmd<BenchView> {
+    let reg = registry(state)?;
     let table = state.with_game(|_, p| {
         let t = Bench::start(p, &reg, setup)?;
         save_table(&t, p);

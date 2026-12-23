@@ -1,6 +1,7 @@
 // More currencies, looks, achievements and quests (mirrors the core's
 // setup::goals and progress).
 import type { Currency } from "../api/types";
+import type { TournamentRules } from "./tournamentTypes";
 
 export interface GameCurrency {
   id: string;
@@ -90,6 +91,7 @@ export interface ProgressionRules {
   deckStyles?: Record<string, DeckStyle>;
   achievements?: Goal[];
   quests?: QuestRules;
+  tournaments?: TournamentRules[];
 }
 
 export interface Money {
@@ -117,7 +119,7 @@ export interface ProgressView {
 }
 
 export interface News {
-  kind: "match" | "achievement" | "quest";
+  kind: "match" | "achievement" | "quest" | "tournament";
   name: string;
   rewards: Reward[];
 }

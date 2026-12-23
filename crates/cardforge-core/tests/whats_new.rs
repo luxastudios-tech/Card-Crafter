@@ -140,7 +140,7 @@ fn players_see_what_every_update_brought() {
     // The creator sees the same before publishing.
     let mine = publish::changes_since(&a.project).unwrap().unwrap();
     assert_eq!(mine.added, [a.card("Frost Fox").id]);
-    assert_eq!(mine.removed, [gone.name.clone()]);
+    assert_eq!(mine.removed, std::slice::from_ref(&gone.name));
     assert_eq!(mine.changed.len(), 1);
     assert_eq!(mine.changed[0].card, strong.id);
     let v2 = a.publish("1.1.0", "Foxes everywhere.", false);
@@ -171,7 +171,7 @@ fn players_see_what_every_update_brought() {
     assert_eq!(x.notes.len(), 1);
     assert_eq!(x.notes[0].text, "Foxes everywhere.");
     assert_eq!(x.cards.added, [card(&p, "Frost Fox").id]);
-    assert_eq!(x.cards.removed, [gone.name.clone()]);
+    assert_eq!(x.cards.removed, std::slice::from_ref(&gone.name));
     assert_eq!(x.cards.changed.len(), 1);
     let c = &x.cards.changed[0];
     let here = card(&p, &strong.name);

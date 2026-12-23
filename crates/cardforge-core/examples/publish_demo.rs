@@ -8,7 +8,7 @@
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
-//! `--rewards` adds a currency, looks to buy, an achievement and quests, and
+//! `--rewards` adds a currency, looks to buy, an achievement, quests and tournaments, and
 //! makes one card stronger, so an update has something new to tell.
 
 use cardforge_core::decks;
@@ -64,7 +64,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ],
             "quests": { "enabled": true, "perDay": 1, "perWeek": 1,
                 "daily": [{ "id": "d1", "name": "A match a day", "kind": "play", "count": 1, "rewards": [{ "type": "currency", "currency": "gems", "amount": 1 }] }],
-                "weekly": [{ "id": "w1", "name": "Hard week", "kind": "win", "count": 5, "rewards": [{ "type": "currency", "currency": "gems", "amount": 20 }] }] }
+                "weekly": [{ "id": "w1", "name": "Hard week", "kind": "win", "count": 5, "rewards": [{ "type": "currency", "currency": "gems", "amount": 20 }] }] },
+            "tournaments": [
+                { "id": "harbor", "name": "Harbor Cup", "description": "Four captains, one harbor.", "players": 4, "bestOf": 1, "entry": { "currency": "gems", "amount": 2 },
+                  "prizes": [{ "place": 1, "rewards": [{ "type": "currency", "currency": "gems", "amount": 25 }] }, { "place": 4, "rewards": [{ "type": "title", "title": "Contender" }] }] },
+                { "id": "league", "name": "Winter League", "format": "roundRobin", "players": 5, "bestOf": 3 }
+            ]
         }))?;
         cardforge_core::setup::save_rules(&project, &rules)?;
     }
