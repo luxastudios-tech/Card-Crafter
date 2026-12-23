@@ -117,9 +117,12 @@ describe("card versions", () => {
     await (await $("label*=Allow decks that break the rules")).$("input").click();
     await untilFresh(async () => $("button=Start match").click(), "start");
     await $(".table-layout").waitForDisplayed();
+    const mine = '[aria-label="Hand of Player 1"] [data-instance]';
+    // Who goes first is random, and the table shows that player's hand.
+    await untilFresh(async () => $("button=Player 1").click(), "Player 1's side");
+    await browser.waitUntil(async () => (await $$(mine).length) === 3, { timeout: 15000, timeoutMsg: "three cards are dealt" });
     await browser.pause(500);
     await snap("versions-match");
-    const mine = '[aria-label="Hand of Player 1"] [data-instance]';
     const seen = await browser.execute((sel) => [...document.querySelectorAll(sel)].map((c) => ({ dawn: /dawn/.test(c.textContent), foil: !!c.querySelector(".foil-card") })), mine);
     assert.equal(seen.filter((c) => c.dawn && !c.foil).length, 1, JSON.stringify(seen));
     assert.equal(seen.filter((c) => !c.dawn && c.foil).length, 1);
