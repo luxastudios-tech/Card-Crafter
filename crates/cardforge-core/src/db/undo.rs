@@ -24,7 +24,7 @@ const MAX_ROWS: i64 = 60_000;
 
 /// Tables whose changes can be undone. Left out on purpose: files, addons,
 /// histories, checkpoints and the creator's own screen settings.
-const WATCHED: &[&str] = &[
+pub const WATCHED: &[&str] = &[
     "cards",
     "decks",
     "deck_versions",
@@ -40,6 +40,7 @@ const WATCHED: &[&str] = &[
     "visual_effects",
     "ai_opponents",
     "card_sets",
+    "scenarios",
     "generator_recipes",
 ];
 

@@ -2,7 +2,7 @@
 //! step that no longer fits changes nothing.
 
 use cardforge_core::assets::{self, AssetKind, ImportOutcome};
-use cardforge_core::db::undo::MAX_STEPS;
+use cardforge_core::db::undo::{MAX_STEPS, WATCHED};
 use cardforge_core::decks::{self, DeckInput};
 use cardforge_core::error::{CoreError, CoreResult};
 use cardforge_core::project::Project;
@@ -95,6 +95,13 @@ fn item(p: &Project, kind: SetupKind, name: &str) -> SetupItem {
         .into_iter()
         .find(|i| i.name == name)
         .unwrap()
+}
+
+#[test]
+fn all_of_game_setup_is_watched() {
+    for kind in SetupKind::ALL {
+        assert!(WATCHED.contains(&kind.table()), "{}", kind.table());
+    }
 }
 
 #[test]
