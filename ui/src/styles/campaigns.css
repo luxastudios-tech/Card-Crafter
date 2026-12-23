@@ -27,7 +27,7 @@
 .camp-part { z-index: 1; text-shadow: 0 0.2cqh 0.8cqh rgb(0 0 0 / 0.6); }
 .camp-part h2 { margin: 0; font-size: 1em; text-align: center; align-self: center; color: inherit; }
 .camp-part .front-button { --fb-size: 1.05em; }
-.camp-continue > .front-button { height: 100%; }
+.part-continue > .front-button { height: 100%; }
 .camp-fight { display: flex; flex-direction: column; gap: 1.4cqh; justify-content: flex-end; }
 .camp-fight > .front-button { flex: 1; min-height: 5cqh; max-height: 12cqh; }
 .camp-deck-choice { display: flex; gap: 2cqh; justify-content: center; font-size: 2.6cqh; }
@@ -58,17 +58,17 @@
 .camp-prize-art { display: grid; place-items: center; height: 18cqh; }
 .camp-prize-art.card { aspect-ratio: 5 / 7; height: 26cqh; }
 .camp-prize-art.card svg, .camp-prize-art.card img { width: 100%; height: 100%; }
-.camp-prize-art.coin { height: 13cqh; aspect-ratio: 1; border-radius: 50%; font-size: 6cqh; line-height: 1; color: #3b2a05; text-shadow: none; background: radial-gradient(circle at 34% 28%, #fff9, transparent 50%), var(--front-accent, var(--accent)); box-shadow: 0 0.6cqh 1.6cqh rgb(0 0 0 / 0.4); }
+.camp-prize-art.coin { flex: none; box-sizing: border-box; width: 13cqh; height: 13cqh; border-radius: 50%; font-size: 6cqh; line-height: 1; color: #3b2a05; text-shadow: none; background: radial-gradient(circle at 34% 28%, #fff9, transparent 50%), var(--front-accent, var(--accent)); box-shadow: 0 0.6cqh 1.6cqh rgb(0 0 0 / 0.4); }
 .camp-pick { padding: 1.4cqh; border-radius: 1.6cqh; border: 0.35cqh solid transparent; background: var(--front-panel); color: inherit; font: inherit; cursor: pointer; }
 .camp-pick:hover { border-color: var(--front-panel-border); }
 .camp-pick[aria-pressed="true"] { border-color: var(--front-accent); box-shadow: 0 0 2cqh var(--front-accent); }
 
-.camp-goods { list-style: none; margin: 0; padding: 0.6cqh; display: grid; grid-template-columns: repeat(auto-fill, minmax(26cqh, 1fr)); gap: 1.6cqh; align-content: start; overflow: auto; }
+.camp-goods { list-style: none; margin: 0; padding: 0.6cqh; display: grid; grid-template-columns: repeat(auto-fit, minmax(26cqh, 34cqh)); justify-content: center; gap: 1.6cqh; align-content: start; overflow: auto; }
 .camp-goods > li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.8cqh; padding: 1.4cqh; border-radius: 1.6cqh; background: var(--front-panel); border: 1px solid var(--front-panel-border); font-size: 0.85em; text-shadow: none; }
 .camp-goods .camp-prize { flex: 1; justify-content: center; }
 .camp-goods .front-button { height: auto; width: 100%; padding: 1cqh; }
 .camp-goods .sold-out { opacity: 0.55; }
-.camp-goods small { opacity: 0.8; }
+.camp-goods small { opacity: 0.8; text-align: center; }
 .camp-money { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 16px; font-weight: 700; }
 .camp-empty { text-align: center; }
 

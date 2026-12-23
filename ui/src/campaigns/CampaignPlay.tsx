@@ -187,6 +187,7 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
             view={view.deck}
             onView={() => undefined}
             instead={() => null}
+            title="Your campaign deck"
             backend={{
               start: () => Promise.reject(new Error("The campaign has its own cards.")),
               pick: () => Promise.reject(new Error("The campaign has its own cards.")),

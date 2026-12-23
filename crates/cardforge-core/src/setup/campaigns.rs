@@ -146,7 +146,7 @@ pub struct Stop {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rewards: Vec<StopReward>,
     /// What the player sees there; a battle shows it before the match.
-    /// Missing: a plain screen, and a battle starts at once.
+    /// Missing: a plain screen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen: Option<Screen>,
 }

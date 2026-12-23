@@ -2,7 +2,7 @@
 //! shop, battles and what losing costs; in the studio's test and in Homebrew
 //! Player, through publishing and an update.
 
-use cardforge_core::campaign::{self, Journey, Step, StopState};
+use cardforge_core::campaign::{self, Fight, Journey, Step, StopState};
 use cardforge_core::decks::{self, DeckInput};
 use cardforge_core::engine::bench::Bench;
 use cardforge_core::engine::{Command, Viewer};
@@ -276,6 +276,28 @@ fn the_studio_tries_any_stop() {
     };
     let t = campaign::test_step(&p, "tide", t.journey, Some(pick)).unwrap();
     assert!(t.view.finished);
+}
+
+#[test]
+fn leaving_a_battle_for_another_does_not_deal_new_cards() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (p, _) = studio(tmp.path());
+    let elsewhere = Fight {
+        stop: "elsewhere".into(),
+        seed: "7".into(),
+    };
+    let j = Journey {
+        fight: Some(elsewhere.clone()),
+        ..Journey::default()
+    };
+    let (mut j, first) = campaign::test_fight(&p, "tide", j, "fight", None).unwrap();
+    assert_eq!(j.left["elsewhere"], "7");
+    // Off to the other battle, and back.
+    let left = j.fight.replace(elsewhere).unwrap();
+    j.left = [(left.stop, left.seed)].into();
+    let (j, again) = campaign::test_fight(&p, "tide", j, "fight", None).unwrap();
+    assert_eq!(again.seed, first.seed);
+    assert_eq!(j.left.keys().collect::<Vec<_>>(), ["elsewhere"]);
 }
 
 #[test]

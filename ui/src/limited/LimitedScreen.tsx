@@ -29,6 +29,8 @@ export interface LimitedScreenProps {
   onView: (v: LimitedView | null) => void;
   /** Part of something bigger, such as a tournament: shown instead of the rivals; ending the event is left to it. */
   instead?: (ready: boolean) => ReactNode;
+  /** What the deck is called there, instead of "Sealed". */
+  title?: string;
 }
 
 const MODE_NAME: Record<LimitedMode, string> = { sealed: "Sealed", draft: "Draft" };
@@ -61,7 +63,7 @@ function counts(ids: string[]): Map<string, number> {
   return m;
 }
 
-export function LimitedScreen({ snap, cards, view, backend, onView, instead }: LimitedScreenProps) {
+export function LimitedScreen({ snap, cards, view, backend, onView, instead, title }: LimitedScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
@@ -231,7 +233,7 @@ export function LimitedScreen({ snap, cards, view, backend, onView, instead }: L
     <div className="stack" aria-label="Sealed and draft">
       {errorNotice}
       <Section
-        title={`${MODE_NAME[view.mode]}: build your deck`}
+        title={title ?? `${MODE_NAME[view.mode]}: build your deck`}
         actions={
           <>
             <button type="button" disabled={busy} onClick={() => void run(() => backend.saveDeck([], null, true))}>

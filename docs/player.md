@@ -42,6 +42,9 @@ cardforge-core         player::Library, publish, engine
 - **Tournaments**: brackets and leagues against computer rivals, in games that
   have them (see [tournaments.md](tournaments.md)).
 
+- **Campaigns**: maps of battles, conversations, shops and choices, in games
+  that have them (see [campaigns.md](campaigns.md)).
+
 - **What's new**: what the last updates added and changed (below).
 
 ## Statistics
@@ -87,6 +90,7 @@ decks/<game id>.json             the player's own decks, by card key
 collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md), and rewards (see rewards.md)
 stats/<game id>.json             the player's record: matches, streaks, decks, opponents, cards played
 tournaments/<game id>.json       the tournament being played and past results (see tournaments.md)
+campaigns/<game id>.json         how far the player is in each campaign, by stop and card key (see campaigns.md)
 changes/<game id>.json           what the last updates changed, by card key
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)

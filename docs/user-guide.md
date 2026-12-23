@@ -665,6 +665,25 @@ In the **Rewards** tab, under **Tournaments**, click **Add a tournament**:
 
 In the published game, players find **Tournaments** next to Play and Decks. They play their own matches at the table; the matches between rivals are decided by chance, with stronger opponents winning more often. A tournament waits between matches, and leaving a match does not deal a better hand.
 
+### Campaigns
+
+The **Campaigns** page on the left builds a map players travel through, stop by stop. Click **Add a campaign**, then:
+
+- **Map and stops**: add stops and drag them into place. Drag the arrow of a stop to another one to draw a path; a stop opens when the one before it is done. Click a stop to set what it does, how it looks on the map, its rewards, whether it needs every path or just one, and whether it stays secret until it opens.
+  - **Battle**: the computer opponent and its deck, who begins, a deck the player must use, what each win pays, and whether trying again after a loss costs something, in any of your currencies.
+  - **Conversation**: who says what, with portraits.
+  - **Reward**: cards, packs, currency, titles or looks. Players can get all of them or pick some.
+  - **Shop**: one of your shops.
+  - **Choice**: up to six answers. Draw a path from the choice and say which answer opens it.
+- **Design its screen** opens a designer for what players see at a stop: start from a ready-made look, then add pictures, animated scenery such as swaying grass, texts and movement, and drag everything into place. A stop without a design borrows the look of the map.
+- **Map picture**: the map's own background, scenery and movement.
+- **Settings and deck**: the campaign's name and picture, how paths look, and whether it has **a deck of its own**. With one, players start with the deck you choose and build it only from cards they find in the campaign.
+- **Test**: play the campaign from the start or from any stop. Nothing you do there changes the project.
+
+Under **Shops**, make shops that sell single cards, packs and looks. Tick **Campaign shop** to open a shop only at the stops of one campaign; any other shop opens with a button on a front end screen. In a campaign with its own deck, each card can stay in the campaign or also join the player's collection. Tick **Found only in campaigns** at a card to keep it out of everything else: it is never in packs and cannot be crafted.
+
+In the published game, players find **Campaigns** next to Play and Decks. Their progress is kept when you publish an update. Full detail: [campaigns.md](campaigns.md).
+
 ### Sharing decks
 
 **Export** writes a `.cfdeck` file; **Import deck** reads one. Cards are matched by id, then by name, so a deck can move between two copies of the same game.

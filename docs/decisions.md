@@ -215,3 +215,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-23 | The Player compares cards itself when it installs an update; the publisher only sends notes | A player who skips versions sees exactly what changed for them, and the file needs no history of cards |
 | 2026-12-23 | Only the player's tournament matches are played; rivals' matches are decided by chance, weighted by their level | Letting the computer play them out would keep the player waiting for minutes each round |
 | 2026-12-23 | Each tournament game has a fixed seed until it is finished | Leaving a match cannot be used to get a better hand |
+| 2026-12-23 | A campaign's stops use the front end's screens and blocks, with a few blocks of their own | One designer and one renderer for everything a player sees, so scenery and movement work at every stop |
+| 2026-12-23 | A campaign's own deck works like a sealed event: a pool and a deck of the player's, kept apart from their collection | The deck editor, checks and automatic deck building already existed |
+| 2026-12-23 | Leaving a campaign battle keeps its seed, even when another battle is fought in between | Otherwise leaving would be a free way around a paid second try |

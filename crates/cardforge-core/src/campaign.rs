@@ -48,6 +48,9 @@ pub struct Journey {
     pub choices: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fight: Option<Fight>,
+    /// Battles left for another one before they were over: stop -> seed.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub left: BTreeMap<String, String>,
     /// Battles lost since they were last won or paid for again.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub lost: BTreeSet<String>,
@@ -477,8 +480,15 @@ pub fn step(
             Ok(vec![])
         }
         Step::Restart => {
+            // What was bought for good stays bought. A campaign with its own
+            // deck starts without its cards, so its shops start again too.
+            let bought = match c.own_deck {
+                Some(_) => BTreeMap::new(),
+                None => std::mem::take(&mut j.bought),
+            };
             *j = Journey {
                 started_at: now_iso(),
+                bought,
                 given: std::mem::take(&mut j.given),
                 ..Journey::default()
             };
@@ -547,11 +557,10 @@ fn fight(
     if j.started_at.is_empty() {
         j.started_at = now_iso();
     }
-    let again = j
-        .fight
-        .as_ref()
-        .filter(|f| f.stop == id)
-        .and_then(|f| f.seed.parse().ok());
+    if let Some(f) = j.fight.take() {
+        j.left.insert(f.stop, f.seed);
+    }
+    let again = j.left.get(id).and_then(|seed| seed.parse().ok());
     let seed = match again {
         Some(seed) => seed,
         None => {
@@ -563,6 +572,7 @@ fn fight(
             rng::seed(packs::random_seed())
         }
     };
+    j.left.remove(id);
     j.lost.remove(id);
     j.fight = Some(Fight {
         stop: id.to_string(),

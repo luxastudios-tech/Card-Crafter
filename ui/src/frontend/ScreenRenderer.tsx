@@ -264,7 +264,7 @@ function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; f
       const inner = host.renderPart?.(b);
       if (!inner) return null;
       return (
-        <div className={`front-block camp-part camp-${b.part}`} style={{ ...style, fontSize: `${b.size ?? (b.part === "name" ? 6 : 3)}cqh`, color: b.color }}>
+        <div className={`front-block camp-part part-${b.part}`} style={{ ...style, fontSize: `${b.size ?? (b.part === "name" ? 6 : 3)}cqh`, color: b.color }}>
           {inner}
         </div>
       );
