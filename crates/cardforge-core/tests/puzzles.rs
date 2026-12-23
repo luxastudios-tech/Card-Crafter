@@ -120,6 +120,31 @@ impl Fixture {
     }
 }
 
+/// Sell Searing Bolts for 1 Energy each, straight to the buyer's hand.
+fn add_shop(f: &Fixture) {
+    let snap = setup::snapshot(f.project.db()).unwrap();
+    let energy = &snap
+        .resources
+        .iter()
+        .find(|r| r.name == "Energy")
+        .unwrap()
+        .id;
+    let mut rules = snap.rules.clone();
+    for z in [
+        serde_json::json!({"id": "row", "name": "Row", "shared": true}),
+        serde_json::json!({"id": "supply", "name": "Supply", "shared": true, "visibility": "hidden", "ordered": true}),
+    ] {
+        rules.zones.push(serde_json::from_value(z).unwrap());
+    }
+    rules.markets = serde_json::from_value(serde_json::json!([{
+        "id": "shop", "name": "Shop", "row": "row", "deck": "supply", "size": 1, "refill": "turnStarts",
+        "resource": energy, "price": {"kind": "fixed", "amount": 1}, "to": "hand",
+        "cards": [{"cardId": f.card("Searing Bolt"), "count": 3}],
+    }]))
+    .unwrap();
+    setup::save_rules(&f.project, &rules).unwrap();
+}
+
 #[test]
 fn a_puzzle_with_a_win_is_solved_and_one_without_is_not() {
     let f = fixture();
@@ -315,4 +340,33 @@ fn players_solve_a_published_games_puzzles_in_order() {
     let list = library.puzzles(&id, &game).unwrap();
     let shown: Vec<_> = list.iter().map(|p| (p.solved, p.open)).collect();
     assert_eq!(shown, [(true, true), (false, true)]);
+}
+
+#[test]
+fn a_puzzle_can_be_won_by_buying_the_right_card() {
+    let f = fixture();
+    add_shop(&f);
+    let mut d = f.board(
+        2,
+        vec![
+            f.place("Ember Crag", 0, "lands", 4),
+            f.place("Ember Crag", 0, "deck", 5),
+            f.place("Mossy Hollow", 1, "deck", 5),
+        ],
+    );
+    let energy = setup::snapshot(f.project.db())
+        .unwrap()
+        .resources
+        .into_iter()
+        .find(|r| r.name == "Energy")
+        .unwrap()
+        .id;
+    d.players[0].resources.insert(energy, 5);
+    let r = f.check(&f.save(None, "Shopping", &d));
+    assert_eq!(r.verdict, Verdict::Solved, "{:?}", r.moves);
+    assert!(
+        r.moves.iter().any(|m| m == "Player 1 buys Searing Bolt"),
+        "{:?}",
+        r.moves
+    );
 }

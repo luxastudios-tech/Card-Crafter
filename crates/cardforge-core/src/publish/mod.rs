@@ -204,13 +204,14 @@ fn export_request(
                 .into_iter()
                 .map(move |(id, _)| ItemRef { kind: k, id })
         })
-        // Scenarios are the creator's own test boards, except for puzzles.
+        // Scenarios are the creator's own test boards, except for puzzles
+        // and tutorials.
         .filter(|r| {
             r.kind != SetupKind::Scenario
                 || state
                     .scenarios
                     .iter()
-                    .any(|(i, d)| i.id == r.id && d.puzzle.is_some())
+                    .any(|(i, d)| i.id == r.id && (d.puzzle.is_some() || d.tutorial.is_some()))
         })
         .collect();
     let cards = state
@@ -396,6 +397,26 @@ pub fn check(
         );
     }
 
+    for (id, name, _) in crate::engine::tutorial::tutorials(project)? {
+        let c1 = crate::engine::tutorial::prepare(project, registry, &id).map(|j| j.run(false));
+        let why = match c1 {
+            Err(e) => e.to_string(),
+            Ok(k) => match k.problem {
+                None => continue,
+                Some(p) => format!("step {}: {}", p.step + 1, p.why),
+            },
+        };
+        c.warnings
+            .push(format!("tutorial \"{name}\" cannot be followed ({why})"));
+    }
+    if state.scenarios.iter().any(|(_, d)| d.tutorial.is_some())
+        && lacks_button(&state.rules, "tutorial")
+    {
+        c.warnings.push(
+            "your front end has no button that opens the tutorial, so players can only take it the first time"
+                .into(),
+        );
+    }
     if state.rules.table.replays && lacks_button(&state.rules, "replays") {
         c.warnings.push(
             "your front end has no button that opens the replays, so players will not find them"

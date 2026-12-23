@@ -1353,6 +1353,9 @@ fn scenario_refs(i: &SetupItem, d: &ScenarioData, out: &mut Vec<Ref>) {
     for z in zones {
         add("placed cards", Target::Zone(z.clone()));
     }
+    for z in d.tutorial.iter().flat_map(|t| t.zones()) {
+        add("tutorial steps", Target::Zone(z.clone()));
+    }
     for p in &d.players {
         for r in p.resources.keys() {
             add(

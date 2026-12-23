@@ -11,7 +11,7 @@
 use crate::addons::install;
 use crate::engine::bench::Bench;
 use crate::engine::theater::Theater;
-use crate::engine::{puzzle, Status, ENGINE_RULES_VERSION};
+use crate::engine::{puzzle, tutorial, Status, ENGINE_RULES_VERSION};
 use crate::error::{CoreError, CoreResult};
 use crate::extensions::Registry;
 use crate::feedback::ReportedMatch;
@@ -117,8 +117,9 @@ impl Library {
         let Status::Finished { winners, .. } = &game.state().status else {
             return Ok(());
         };
-        // A puzzle is one turn, played again and again.
+        // Puzzles and tutorials are not matches of the player's own.
         if puzzle::is_puzzle(game.record())
+            || tutorial::is_tutorial(game.record())
             || !State::load(&project.db().conn())?.rules.table.replays
         {
             return Ok(());

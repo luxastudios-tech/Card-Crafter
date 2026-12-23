@@ -1017,6 +1017,21 @@ The Scenarios list shows how each puzzle stands. When a later change to the game
 
 Puzzles come with the published game. Players find them under **Puzzles** in Homebrew Player (or behind a front end button that opens Puzzles) and solve them in the order of your Scenarios list: each one opens when the one before it is solved. That is why a game can only be published when all its puzzles have a working solution. Puzzles earn no packs or currency.
 
+### Tutorials
+
+A **tutorial** is a scenario that teaches your game step by step. Open a scenario and tick **Teach new players the game on this board, step by step**. The learner is Player 1, and the computer plays the others.
+
+1. Place both decks in the order you want, or press **Fill the decks from saved decks** to shuffle them once and keep that order. Everyone who plays the tutorial sees the same cards.
+2. Press **Record the steps** and play the match on the test bench. Player 1's moves become the steps, and the other side's moves become what the opponent does. **Undo** takes a move back. Press **Use these moves as the steps** when you are done.
+3. Write a message for each step. A step can also be only a message, which goes on when the player presses **Next**. The message points at what its move uses, or at the card, zone, player or button you pick.
+4. Press **Check every step**. Homebrew plays the whole tutorial and says at which step it stops, if it does. Check again after changing cards or rules.
+
+During a step the player can do only what it asks. Tick **Free play until then** on a step to let them do anything they like until they make that move. The opponent follows its moves turn by turn; a move that is not possible is left out, and in a turn without any it plays normally. After the last step the player can finish the match.
+
+Recording again keeps your messages for as long as you make the same moves. A board is a puzzle or a tutorial, not both.
+
+Tutorials come with the published game. Homebrew Player offers the first one once to a new player, who can skip it. All of them stay under **Tutorial** in the menu, or behind a front end button that opens the tutorial.
+
 ### Tester feedback
 
 Let friends try your game before it is finished, and get their remarks together with a replay of what happened.

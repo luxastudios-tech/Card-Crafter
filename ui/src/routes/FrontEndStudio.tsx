@@ -896,8 +896,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "puzzles" | "replays"; action: FrontAction }) {
-  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "puzzles" ? { to: "/scenarios", name: "Scenarios" } : page === "replays" ? { to: "/bench", name: "the test bench" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
+function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays"; action: FrontAction }) {
+  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "puzzles" || page === "tutorial" ? { to: "/scenarios", name: "Scenarios" } : page === "replays" ? { to: "/bench", name: "the test bench" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"
       ? action.type === "play" && action.mode === "computer"
@@ -907,7 +907,9 @@ function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "
           : "the match setup"
       : page === "decks"
         ? "the player's decks"
-        : page === "puzzles"
+        : page === "tutorial"
+          ? "the game's tutorials"
+          : page === "puzzles"
           ? "the game's puzzles"
           : page === "replays"
             ? "the player's last matches"

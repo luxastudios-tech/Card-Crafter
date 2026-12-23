@@ -11,6 +11,7 @@ use cardforge_core::engine::coach::CoachTip;
 use cardforge_core::engine::puzzle::{self, PuzzleCheck, PuzzleStatus};
 use cardforge_core::engine::recap::Recap;
 use cardforge_core::engine::theater::{Theater, TheaterInfo};
+use cardforge_core::engine::tutorial::{self, TutorialCheck};
 use cardforge_core::engine::{Status, Viewer};
 use cardforge_core::feedback::{self, ReportSummary};
 use cardforge_core::project::Project;
@@ -258,6 +259,56 @@ pub fn open_puzzle_solution(
     view.error = stopped;
     *bench_guard(&state) = Some(bench);
     Ok(view)
+}
+
+/// Play a tutorial on the game table, as its players will meet it.
+#[tauri::command]
+pub fn start_tutorial(state: State<'_, AppState>, id: String) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let table = state.with_project(|p| {
+        let t = Bench::start(p, &reg, tutorial::setup(p, &id, "")?)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(tutorial::LEARNER), None)?;
+    *table_guard(&state) = Some(table);
+    Ok(view)
+}
+
+/// Go on after a message of the tutorial on the game table.
+#[tauri::command]
+pub fn tutorial_next(state: State<'_, AppState>, viewer: Viewer) -> Cmd<BenchView> {
+    with_table(&state, |b, _| {
+        b.tutorial_next();
+        b.view(viewer, None)
+    })
+}
+
+/// Follow a tutorial from the first step to the last, off the main thread.
+#[tauri::command]
+pub async fn check_tutorial(state: State<'_, AppState>, id: String) -> Cmd<TutorialCheck> {
+    let reg = registry(&state)?;
+    let job = state.with_project(|p| tutorial::prepare(p, &reg, &id))?;
+    tauri::async_runtime::spawn_blocking(move || job.run(true))
+        .await
+        .map_err(|e| CoreError::Other(format!("the check stopped: {e}")))
+}
+
+/// Open a tutorial's board on the test bench, to play what its steps ask.
+#[tauri::command]
+pub fn record_tutorial(state: State<'_, AppState>, id: String, computer: bool) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let bench =
+        state.with_project(|p| Bench::start(p, &reg, tutorial::recording(p, &id, computer)?))?;
+    let view = bench.tools_view(Viewer::Developer, None)?;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
+}
+
+/// Make the moves on the test bench the steps of its tutorial.
+#[tauri::command]
+pub fn keep_tutorial_moves(state: State<'_, AppState>) -> Cmd<usize> {
+    with_bench(&state, |b, p| tutorial::keep_recording(p, b))
 }
 
 /// The computer opponents of another project's folder.

@@ -160,6 +160,7 @@ const CHANGES_RULES = new Set([
   "delete_setup_item",
   "reorder_setup_items",
   "save_rules",
+  "keep_tutorial_moves",
   "promote_demo_content",
   "generator_create",
   "generator_undo_batch",

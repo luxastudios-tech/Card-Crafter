@@ -117,7 +117,7 @@ export function Scenarios() {
     <>
       <PageHeader
         title="Scenarios"
-        subtitle="Boards you set up by hand, to start test matches from. Try a card on the exact board you care about without playing up to it first, or make it a puzzle for your players."
+        subtitle="Boards you set up by hand, to start test matches from. Try a card on the exact board you care about without playing up to it first, or make it a puzzle or a tutorial for your players."
         actions={
           <button className="primary" disabled={readOnly || !snap.rulesConfigured} onClick={() => setCreating(true)}>
             New scenario
@@ -144,6 +144,7 @@ export function Scenarios() {
               <div className="grow stack tight">
                 <span className="row wrap">
                   <strong>{s.name}</strong>
+                  {s.data.tutorial && <span className="badge">Tutorial</span>}
                   {s.data.puzzle && <PuzzleBadge status={puzzles.find((p) => p.id === s.id)} />}
                 </span>
                 <small className="muted">

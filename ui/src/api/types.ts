@@ -1,5 +1,6 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
 import type { PuzzleView } from "../puzzles/model";
+import type { TutorialView } from "../tutorials/model";
 
 export interface CoreError {
   code: string;
@@ -1031,6 +1032,7 @@ export type FrontAction =
   | { type: "packs" }
   | { type: "limited" }
   | { type: "puzzles" }
+  | { type: "tutorial" }
   | { type: "replays" }
   | { type: "collection" }
   | { type: "profile" }
@@ -2165,6 +2167,10 @@ export interface BenchView {
   notes?: MatchNote[];
   /** The puzzle being played, when the match is one. */
   puzzle?: PuzzleView;
+  /** The tutorial being played, when the match is one. */
+  tutorial?: TutorialView;
+  /** A developer match on this tutorial's board: its moves can become steps. */
+  recordsTutorial?: string;
   /** Developer view only: what the player who must act can do now. */
   hints?: MatchActions;
   /** Test bench only: the history for undo, redo and looking back. */

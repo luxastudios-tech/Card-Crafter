@@ -13,7 +13,7 @@ use cardforge_core::feedback;
 use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
-    PlayerDeckImport, PlayerProfile, PlayerPuzzle,
+    PlayerDeckImport, PlayerProfile, PlayerPuzzle, PlayerTutorials,
 };
 use cardforge_core::project::Project;
 use cardforge_core::replays::{KeptReplay, ReplaySource};
@@ -403,6 +403,54 @@ pub fn puzzle_solved(state: State<'_, PlayerState>) -> Cmd<bool> {
     with_table(&state, |b, p, game| {
         state.library.puzzle_solved(game, p, b.game())
     })
+}
+
+// -------------------------------------------------------------- tutorials
+
+/// The game's tutorials, and whether to offer them now.
+#[tauri::command]
+pub fn player_tutorials(state: State<'_, PlayerState>) -> Cmd<PlayerTutorials> {
+    state.with_game(|game, p| state.library.tutorials(game, p))
+}
+
+/// The player was asked about the tutorial.
+#[tauri::command]
+pub fn tutorial_offered(state: State<'_, PlayerState>) -> Cmd<()> {
+    state.with_game(|game, _| state.library.tutorial_offered(game))
+}
+
+/// Start a tutorial (again).
+#[tauri::command]
+pub fn start_tutorial(
+    state: State<'_, PlayerState>,
+    id: String,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_game(|_, p| state.library.tutorial_setup(p, &id, &player_name))?;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(0), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+/// Go on after a message of the tutorial.
+#[tauri::command]
+pub fn tutorial_next(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
+    with_table(&state, |b, _, _| {
+        b.tutorial_next();
+        b.view(viewer, None)
+    })
+}
+
+/// Remember the tutorial on the table as done, once it is.
+#[tauri::command]
+pub fn tutorial_done(state: State<'_, PlayerState>) -> Cmd<bool> {
+    with_table(&state, |b, p, game| state.library.tutorial_done(game, p, b))
 }
 
 // ---------------------------------------------------------------- profile

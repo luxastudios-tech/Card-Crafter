@@ -4,6 +4,7 @@
 import { applyStyle } from "../render/gameStyle";
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, SetupSnapshot, TableBox, TableLook, TableLayout } from "../api/types";
 import { hasPuzzles } from "../puzzles/model";
+import { hasTutorials } from "../tutorials/model";
 import { clampBox } from "../table/designModel";
 
 export { clampBox, snapBox } from "../table/designModel";
@@ -16,6 +17,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   packs: "Open packs",
   limited: "Sealed and draft",
   puzzles: "Puzzles",
+  tutorial: "Tutorial",
   replays: "Replays",
   collection: "Collection",
   profile: "Profile",
@@ -47,6 +49,7 @@ export function describeAction(a: FrontAction, front: FrontEnd | undefined): str
 export function actionAvailable(a: FrontAction, snap: Pick<SetupSnapshot, "rules" | "scenarios">): boolean {
   const rules = snap.rules;
   if (a.type === "puzzles") return hasPuzzles(snap);
+  if (a.type === "tutorial") return hasTutorials(snap);
   if (a.type === "replays") return !!rules.table?.replays;
   if (a.type === "packs") return !!rules.packs?.enabled;
   if (a.type === "limited") return !!(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled);

@@ -57,6 +57,7 @@ import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
 import { SaveCardTest } from "../cardtests/SaveCardTest";
+import { RecordingBar } from "../tutorials/RecordingBar";
 import { bringsDeck, scenarioApi, uniqueName, whenText, type Scenario } from "../scenarios/model";
 import { printLook } from "../render/versions";
 import { FormatSelect } from "../setup/FormatSelect";
@@ -1664,6 +1665,7 @@ export function TestBench() {
           }}
         />
       )}
+      {bench.recordsTutorial && <RecordingBar id={bench.recordsTutorial} moves={history.length} disabled={busy || lookingBack || project.readOnly} />}
       {saved && <Notice kind="success">{saved}</Notice>}
       {lookingBack && (
         <Notice kind="info">
@@ -1697,7 +1699,7 @@ export function TestBench() {
       ) : (
         <DecisionOverlay
           title="Choice"
-          seconds={setup.timer && view.choice.options.length > 0 ? decisionSeconds(snap) : 0}
+          seconds={setup.timer && !bench.recordsTutorial && view.choice.options.length > 0 ? decisionSeconds(snap) : 0}
           paused={busy || lookingBack || tools.paused}
           decisionKey={`${view.version}:${view.choice.prompt}`}
           onTimeout={() => act({ type: "timeOut" }, view.choice!.player)}

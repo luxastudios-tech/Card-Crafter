@@ -9,6 +9,7 @@ import { ANY_ELEMENT, colorlessName, type Card, type Deck, type SetupSnapshot } 
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { PuzzleSection } from "../puzzles/PuzzleSection";
+import { TutorialSection } from "../tutorials/TutorialSection";
 import { matchSides } from "../render/back";
 import { CardPicker } from "../scenarios/CardPicker";
 import { PlaceFields, placeText } from "../scenarios/PlaceFields";
@@ -368,6 +369,7 @@ export function ScenarioEditor() {
   };
   const set = (patch: Partial<ScenarioData>) => change({ ...data, ...patch });
   const gone = missingCards(data, cardMap);
+  const reads = !!data.puzzle || !!data.tutorial;
   const board = places(snap);
   const chosen = selected !== null && data.cards?.[selected] ? selected : null;
   const chosenPlace = chosen === null ? undefined : board.find((b) => cardsAt(data, b).includes(chosen));
@@ -416,7 +418,7 @@ export function ScenarioEditor() {
               {e.name} pool
             </NumberBox>
           ))}
-          {!data.puzzle && (
+          {!data.puzzle && !data.tutorial && (
             <label>
               {deckZone?.name ?? "Deck"}
               <select aria-label={`${playerName(p)} deck`} disabled={readOnly} value={pl.deckId ?? ""} onChange={(e) => change(setPlayer(data, p, { deckId: e.target.value || undefined }))}>
@@ -553,18 +555,19 @@ export function ScenarioEditor() {
         )}
         <p className="muted small">{data.phase ? "The match starts inside this phase. What happens at its start, such as drawing or gaining resources, has already happened." : "The turn begins as usual: the player draws, gains resources, and abilities that trigger at the start of a turn go off."}</p>
         <label>
-          {data.puzzle ? "What the player reads" : "Notes"}
-          <textarea aria-label={data.puzzle ? "What the player reads" : "Notes"} rows={2} maxLength={4000} value={data.description ?? ""} disabled={readOnly} placeholder={data.puzzle ? "Set the scene, or say what makes this one hard" : "What this board is for"} onChange={(e) => set({ description: e.target.value })} />
+          {reads ? "What the player reads" : "Notes"}
+          <textarea aria-label={reads ? "What the player reads" : "Notes"} rows={2} maxLength={4000} value={data.description ?? ""} disabled={readOnly} placeholder={data.tutorial ? "What it teaches, shown in the list of tutorials" : data.puzzle ? "Set the scene, or say what makes this one hard" : "What this board is for"} onChange={(e) => set({ description: e.target.value })} />
         </label>
       </Section>
-      <PuzzleSection id={id!} data={data} savedAs={saved.data} readOnly={readOnly} ready={!busy && gone === 0 && !!name.trim()} save={async () => !dirty || readOnly || (await save())} onChange={change} />
+      {!data.tutorial && <PuzzleSection id={id!} data={data} savedAs={saved.data} readOnly={readOnly} ready={!busy && gone === 0 && !!name.trim()} save={async () => !dirty || readOnly || (await save())} onChange={change} />}
+      <TutorialSection id={id!} data={data} decks={primary} snap={snap} cards={cards} readOnly={readOnly} ready={!busy && gone === 0 && !!name.trim()} save={async () => !dirty || readOnly || (await save())} onChange={change} />
       <div className="scenario-layout">
         <div className="stack">
           {players.map((p) => (
             <Section key={p} title={playerName(p)}>
               {playerBox(p)}
               <div className="bench-zones">{board.filter((b) => b.player === p).map(zoneBox)}</div>
-              {!bringsDeck(data, p, snap) && <p className="muted small">{data.puzzle ? "This player's deck is empty." : "You pick this player's deck when you start the match."}</p>}
+              {!bringsDeck(data, p, snap) && <p className="muted small">{reads ? "This player's deck is empty." : "You pick this player's deck when you start the match."}</p>}
             </Section>
           ))}
           {board.some((b) => b.player === null) && (

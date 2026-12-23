@@ -8,8 +8,8 @@
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
-//! `--tester` makes it a version for testers, with a Report button and two
-//! puzzles.
+//! `--tester` makes it a version for testers, with a Report button, two
+//! puzzles and a tutorial.
 
 use cardforge_core::decks;
 use cardforge_core::engine::puzzle;
@@ -61,6 +61,49 @@ fn add_puzzles(project: &Project, reg: &Registry) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
+/// A few steps that show a new player how to play a land and a spell.
+fn add_tutorial(project: &Project) -> Result<(), Box<dyn std::error::Error>> {
+    let all = cards::list(project.db(), &Default::default())?;
+    let id = |name: &str| all.iter().find(|c| c.name == name).expect(name).id.clone();
+    let card = |name: &str, player: usize, zone: &str, copies: u32| serde_json::json!({ "cardId": id(name), "player": player, "zone": zone, "copies": copies });
+    setup::save_item(
+        project,
+        SetupKind::Scenario,
+        ItemInput {
+            id: None,
+            name: "How to play".into(),
+            data: serde_json::json!({
+                "description": "Lands and your first turn.",
+                "turn": 1, "activePlayer": 0, "phase": "main",
+                "cards": [
+                    card("Ember Crag", 0, "hand", 1),
+                    card("Searing Bolt", 0, "hand", 1),
+                    card("Mossy Hollow", 1, "hand", 1),
+                    card("Ember Crag", 0, "deck", 10),
+                    card("Mossy Hollow", 1, "deck", 10),
+                ],
+                "tutorial": {
+                    "steps": [
+                        { "text": "Welcome! These are the cards in your hand.",
+                          "point": { "type": "zone", "zone": "hand", "player": 0 } },
+                        { "text": "Lands pay for everything else. Play Ember Crag.",
+                          "wait": { "type": "play", "cardId": id("Ember Crag") } },
+                        { "text": "That is all for now. End your turn.",
+                          "wait": { "type": "endTurn" } },
+                        { "text": "Your rival played a land too. Now it is your turn again." }
+                    ],
+                    "script": [
+                        { "turn": 2, "action": { "type": "play", "cardId": id("Mossy Hollow") } },
+                        { "turn": 2, "action": { "type": "endTurn" } }
+                    ],
+                    "ending": "You know the basics. Finish this match, or start your own."
+                },
+            }),
+        },
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut all: Vec<String> = std::env::args().skip(1).collect();
     let pack = match all.iter().position(|a| a == "--pack") {
@@ -100,6 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     if tester {
         add_puzzles(&project, &reg)?;
+        add_tutorial(&project)?;
         let mut rules = setup::snapshot(project.db())?.rules;
         rules.table.replays = true;
         setup::save_rules(&project, &rules)?;

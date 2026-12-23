@@ -1316,13 +1316,14 @@ fn item_data(conn: &Connection, kind: SetupKind, id: &str) -> CoreResult<Value> 
                         o.remove("deckId");
                     }
                 }
-                // Installing does not keep the list's order, and puzzles are
-                // solved in it.
-                if let (Some(p), Some(n)) = (
-                    i.data.get_mut("puzzle").and_then(|p| p.as_object_mut()),
-                    place,
-                ) {
-                    p.insert("order".into(), json!(n));
+                // Installing does not keep the list's order, and puzzles and
+                // tutorials are played in it.
+                for part in ["puzzle", "tutorial"] {
+                    if let (Some(p), Some(n)) =
+                        (i.data.get_mut(part).and_then(|p| p.as_object_mut()), place)
+                    {
+                        p.insert("order".into(), json!(n));
+                    }
                 }
             }
             i.data

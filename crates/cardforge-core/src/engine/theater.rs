@@ -113,6 +113,7 @@ impl Theater {
         v.ai_report = None;
         v.notes.clear();
         v.puzzle = None;
+        v.tutorial = None;
         v.hints = None;
         v.tools = None;
         Ok(v)

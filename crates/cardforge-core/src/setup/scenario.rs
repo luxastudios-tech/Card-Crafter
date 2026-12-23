@@ -58,6 +58,9 @@ pub struct ScenarioData {
     /// Players solve this board by winning before the turn ends.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub puzzle: Option<PuzzleData>,
+    /// Leads new players through a match step by step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<super::tutorial::TutorialData>,
 }
 
 /// What makes a scenario a puzzle.
@@ -95,6 +98,7 @@ impl Default for ScenarioData {
             scheduled: vec![],
             numbers: None,
             puzzle: None,
+            tutorial: None,
         }
     }
 }
@@ -284,6 +288,18 @@ pub fn validate(d: &ScenarioData) -> Result<(), String> {
         if d.players.iter().any(|x| x.deck_id.is_some()) {
             return Err(
                 "a puzzle cannot use a saved deck; place the cards that matter in the deck instead"
+                    .into(),
+            );
+        }
+    }
+    if let Some(t) = &d.tutorial {
+        super::tutorial::validate(t)?;
+        if d.puzzle.is_some() {
+            return Err("a scenario is a puzzle or a tutorial, not both".into());
+        }
+        if d.players.iter().any(|x| x.deck_id.is_some()) {
+            return Err(
+                "a tutorial cannot use a saved deck, because the cards come in a fixed order; place them in the deck instead"
                     .into(),
             );
         }

@@ -419,6 +419,34 @@ pub struct PlayerPuzzle {
     pub open: bool,
 }
 
+/// What a player did with a game's tutorials, by their published keys.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct TutorialStore {
+    /// The game asked once whether the player wants to learn it.
+    offered: bool,
+    done: std::collections::BTreeSet<String>,
+}
+
+/// The game's tutorials as the Player lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerTutorials {
+    /// The player was not asked yet.
+    pub offer: bool,
+    pub tutorials: Vec<PlayerTutorial>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerTutorial {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    pub done: bool,
+}
+
 /// The Player's data folder.
 #[derive(Debug, Clone)]
 pub struct Library {
@@ -472,6 +500,13 @@ impl Library {
         Ok(self
             .root
             .join("puzzles")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn tutorials_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("tutorials")
             .join(format!("{}.json", folder_name(id)?)))
     }
 
@@ -991,8 +1026,11 @@ impl Library {
         let Status::Finished { winners, .. } = &game.state().status else {
             return Ok(None);
         };
-        // Puzzles can be played again and again; they earn nothing.
-        if crate::engine::puzzle::is_puzzle(game.record()) {
+        // Puzzles and tutorials can be played again and again; they earn
+        // nothing.
+        if crate::engine::puzzle::is_puzzle(game.record())
+            || crate::engine::tutorial::is_tutorial(game.record())
+        {
             return Ok(None);
         }
         let rules = State::load(&project.db().conn())?.rules.packs;
@@ -1199,6 +1237,87 @@ impl Library {
             packs: opened,
             status: self.pack_status(game_id, project)?,
         })
+    }
+
+    // ---------------------------------------------------------- tutorials
+
+    fn tutorial_store(&self, game_id: &str) -> CoreResult<TutorialStore> {
+        let p = self.tutorials_file(game_id)?;
+        if !p.exists() {
+            return Ok(TutorialStore::default());
+        }
+        // A broken file only means being asked again.
+        Ok(read_json(&p).unwrap_or_default())
+    }
+
+    /// The game's tutorials in order, and whether to offer them now.
+    pub fn tutorials(&self, game_id: &str, project: &Project) -> CoreResult<PlayerTutorials> {
+        let mut list = crate::engine::tutorial::tutorials(project)?;
+        if list.is_empty() {
+            return Ok(PlayerTutorials {
+                offer: false,
+                tutorials: vec![],
+            });
+        }
+        list.sort_by_key(|(_, _, d)| d.tutorial.as_ref().and_then(|t| t.order));
+        let store = self.tutorial_store(game_id)?;
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        Ok(PlayerTutorials {
+            offer: !store.offered,
+            tutorials: list
+                .into_iter()
+                .map(|(id, name, d)| PlayerTutorial {
+                    done: by_id.get(&id).is_some_and(|k| store.done.contains(k)),
+                    id,
+                    name,
+                    text: d.description,
+                })
+                .collect(),
+        })
+    }
+
+    /// The player was asked about the tutorial, whatever they answered.
+    pub fn tutorial_offered(&self, game_id: &str) -> CoreResult<()> {
+        let mut store = self.tutorial_store(game_id)?;
+        if !store.offered {
+            store.offered = true;
+            write_json_atomic(&self.tutorials_file(game_id)?, &store)?;
+        }
+        Ok(())
+    }
+
+    /// The match of a tutorial.
+    pub fn tutorial_setup(
+        &self,
+        project: &Project,
+        id: &str,
+        player_name: &str,
+    ) -> CoreResult<crate::engine::bench::BenchSetup> {
+        let name: String = player_name.trim().chars().take(40).collect();
+        crate::engine::tutorial::setup(project, id, &name)
+    }
+
+    /// Remember the tutorial on the table as done, once its last step is.
+    /// Safe to call again.
+    pub fn tutorial_done(
+        &self,
+        game_id: &str,
+        project: &Project,
+        bench: &crate::engine::bench::Bench,
+    ) -> CoreResult<bool> {
+        let Some(id) = bench.finished_tutorial() else {
+            return Ok(false);
+        };
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        let Some(key) = by_id.get(&id) else {
+            return Ok(false);
+        };
+        let mut store = self.tutorial_store(game_id)?;
+        if store.done.insert(key.clone()) {
+            store.offered = true;
+            write_json_atomic(&self.tutorials_file(game_id)?, &store)?;
+        }
+        Ok(true)
     }
 
     // ------------------------------------------------------------ puzzles

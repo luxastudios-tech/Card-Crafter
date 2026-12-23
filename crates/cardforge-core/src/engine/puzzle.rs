@@ -490,6 +490,7 @@ fn words(g: &Game, c: &RecordedCommand) -> String {
         Command::DrawCard => format!("{who} draws a card"),
         Command::Reveal { instance } => format!("{who} turns {} face up", card(instance)),
         Command::Discard { instance } => format!("{who} discards {}", card(instance)),
+        Command::Buy { instance } => format!("{who} buys {}", card(instance)),
         _ => format!("{who} makes a move"),
     }
 }
@@ -673,6 +674,7 @@ impl Solver<'_> {
             }
         }
         out.extend(a.reveal.iter().map(|i| Command::Reveal { instance: *i }));
+        out.extend(a.buy.iter().map(|i| Command::Buy { instance: *i }));
         if a.draw {
             out.push(Command::DrawCard);
         }

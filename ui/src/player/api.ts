@@ -2,7 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile, Viewer } from "../api/types";
 import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
@@ -85,6 +85,19 @@ export interface MatchReward {
   currencyTotal?: number | null;
 }
 
+/** The game's tutorials; `offer`: the player was not asked yet. */
+export interface PlayerTutorialList {
+  offer: boolean;
+  tutorials: PlayerTutorial[];
+}
+
+export interface PlayerTutorial {
+  id: string;
+  name: string;
+  text?: string;
+  done: boolean;
+}
+
 /** A puzzle of the game, and how far the player is. */
 export interface PlayerPuzzle {
   id: string;
@@ -117,6 +130,12 @@ export const playerApi = {
   limitedSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<LimitedView>("limited_save_deck", { cards, leaderId, auto }),
   limitedEnd: () => call<void>("limited_end"),
   startLimitedMatch: (rival: number, level: AiLevel, playerName: string) => call<BenchView>("start_limited_match", { rival, level, playerName }),
+  tutorials: () => call<PlayerTutorialList>("player_tutorials"),
+  tutorialOffered: () => call<void>("tutorial_offered"),
+  startTutorial: (id: string, playerName: string) => call<BenchView>("start_tutorial", { id, playerName }),
+  tutorialNext: (viewer: Viewer) => call<BenchView>("tutorial_next", { viewer }),
+  /** Remember the tutorial on the table as done, once it is. */
+  tutorialDone: () => call<boolean>("tutorial_done"),
   puzzles: () => call<PlayerPuzzle[]>("player_puzzles"),
   startPuzzle: (id: string, playerName: string) => call<BenchView>("start_puzzle", { id, playerName }),
   /** Remember the puzzle on the table as solved, once it is. */

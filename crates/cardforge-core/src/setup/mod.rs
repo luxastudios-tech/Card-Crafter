@@ -41,6 +41,7 @@ pub mod sound;
 pub mod states;
 pub mod studio;
 pub mod templates;
+pub mod tutorial;
 pub(crate) mod validate;
 pub mod versions;
 pub mod visuals;

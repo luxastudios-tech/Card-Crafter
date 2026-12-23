@@ -248,6 +248,8 @@ pub struct Bench {
     /// The replay the notes are kept in, and whether it was made only to
     /// keep them (then it goes when the last note does).
     notes_file: Option<(String, bool)>,
+    /// How far the tutorial being played is, when the match is one.
+    tutorial: Option<super::tutorial::Run>,
 }
 
 /// Most talk lines a view carries (the latest).
@@ -265,6 +267,8 @@ pub struct AiJob {
     def: Arc<GameDef>,
     state: super::MatchState,
     version: usize,
+    /// A tutorial says what it does.
+    told: Option<Command>,
 }
 
 /// What the computer decided, ready to send back to the bench.
@@ -290,14 +294,18 @@ impl AiJob {
             def: game.def_arc(),
             state: game.state().clone(),
             version: game.record().commands.len(),
+            told: None,
         }
     }
 
     /// Think. Takes from a moment to several seconds depending on the level.
     pub fn run(&self) -> AiDecision {
-        let (command, reason, weighed) = match self.ai.choose_in(&self.def, &self.state) {
-            Some(m) => (m.command, m.reason, m.weighed),
-            None => (Command::Pass, "nothing to do".into(), vec![]),
+        let (command, reason, weighed) = match &self.told {
+            Some(c) => (c.clone(), "as the tutorial says".into(), vec![]),
+            None => match self.ai.choose_in(&self.def, &self.state) {
+                Some(m) => (m.command, m.reason, m.weighed),
+                None => (Command::Pass, "nothing to do".into(), vec![]),
+            },
         };
         AiDecision {
             player: self.ai.player,
@@ -448,6 +456,12 @@ pub struct BenchView {
     /// The puzzle being played, when the match is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub puzzle: Option<super::puzzle::PuzzleView>,
+    /// The tutorial being played, when the match is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<super::tutorial::TutorialView>,
+    /// A developer match on this tutorial's board: its moves can become steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records_tutorial: Option<String>,
     /// Developer view only: what the player who must act can do now, to
     /// highlight it (a player's own view has it in `view.actions`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -504,7 +518,9 @@ impl Bench {
             reports: true,
             notes: vec![],
             notes_file: None,
+            tutorial: None,
         };
+        b.tutorial = super::tutorial::Run::of(&b.game);
         b.marks = vec![b.log_len(); b.game.record().commands.len() + 1];
         b.study();
         b
@@ -614,6 +630,9 @@ impl Bench {
 
     /// The computer player who must act now, if any.
     fn ai_to_act(&self) -> Option<&AiPlayer> {
+        if self.tutorial.is_some_and(|t| t.holds(&self.game)) {
+            return None;
+        }
         self.ai.iter().find(|a| a.to_act(self.game.state()))
     }
 
@@ -621,7 +640,60 @@ impl Bench {
     /// any lock) and send back with [`Bench::ai_apply`]. `None` when no
     /// computer player has to act.
     pub fn ai_job(&self) -> Option<AiJob> {
-        Some(AiJob::for_player(self.ai_to_act()?.clone(), &self.game))
+        let ai = self.ai_to_act()?;
+        let mut job = AiJob::for_player(ai.clone(), &self.game);
+        job.told = self
+            .tutorial
+            .and_then(|t| t.scripted(&self.game, ai.player));
+        Some(job)
+    }
+
+    /// The tutorial whose last step the player has done.
+    pub fn finished_tutorial(&self) -> Option<String> {
+        self.tutorial?.finished(&self.game)
+    }
+
+    pub(crate) fn tutorial_run(&self) -> Option<super::tutorial::Run> {
+        self.tutorial
+    }
+
+    /// Whether a tutorial's script says what the opponent does next.
+    pub(crate) fn follows_script(&self) -> bool {
+        self.ai_job().is_some_and(|j| j.told.is_some())
+    }
+
+    /// Go on after a message of the tutorial was read.
+    pub fn tutorial_next(&mut self) {
+        if let Some(mut t) = self.tutorial {
+            t.next(&self.game);
+            self.tutorial = Some(t);
+        }
+    }
+
+    /// Send a command to the match, noting it for the tutorial.
+    fn send(
+        &mut self,
+        player: usize,
+        command: Command,
+        version: Option<usize>,
+    ) -> Result<(), String> {
+        let Some(mut t) = self.tutorial else {
+            return self
+                .game
+                .apply_at(player, command, version)
+                .map(|_| ())
+                .map_err(|e| e.to_string());
+        };
+        if let Some(why) = t.refuses(&self.game, player, &command) {
+            return Err(why);
+        }
+        let note = super::tutorial::Run::note(&self.game, &command);
+        self.game
+            .apply_at(player, command, version)
+            .map_err(|e| e.to_string())?;
+        t.made(&self.game, player, note);
+        self.tutorial = Some(t);
+        Ok(())
     }
 
     fn log_len(&self) -> u32 {
@@ -686,7 +758,7 @@ impl Bench {
             let what = describe_command(self.game.def(), self.game.state(), &cmd);
             let mana = matches!(&cmd, Command::Activate { ability, .. }
                 if self.ai.iter().any(|a| a.is_mana_ability(ability)));
-            if self.game.apply(d.player, cmd.clone()).is_ok() {
+            if self.send(d.player, cmd.clone(), None).is_ok() {
                 self.ai_moves.push(super::report::AiMoveNote {
                     index: self.game.record().commands.len() - 1,
                     player: d.player,
@@ -789,6 +861,7 @@ impl Bench {
             self.game.record().setup.format.as_deref(),
         )?;
         self.game = Game::new(def, self.game.record().setup.clone()).map_err(engine)?;
+        self.tutorial = super::tutorial::Run::of(&self.game);
         self.marks = vec![self.log_len()];
         self.study();
         self.forget_after(0);
@@ -802,8 +875,19 @@ impl Bench {
 
     pub fn view(&self, viewer: Viewer, error: Option<String>) -> CoreResult<BenchView> {
         let record = self.game.record();
+        let mut view = self.game.view(viewer).map_err(engine)?;
+        let tutorial = self.tutorial.and_then(|t| {
+            if let Some(a) = view
+                .actions
+                .as_mut()
+                .filter(|_| viewer == Viewer::Player(super::tutorial::LEARNER))
+            {
+                t.narrow(&self.game, a);
+            }
+            t.view(&self.game, &view)
+        });
         Ok(BenchView {
-            view: self.game.view(viewer).map_err(engine)?,
+            view,
             seed: record.setup.seed,
             decks: record.setup.decks.clone(),
             commands: record.commands.len(),
@@ -836,6 +920,8 @@ impl Bench {
                 .filter(|_| self.game.state().developer_mode),
             notes: self.notes.clone(),
             puzzle: super::puzzle::view(&self.game),
+            tutorial,
+            records_tutorial: super::tutorial::recorded_in(record),
             hints: (viewer == Viewer::Developer && self.reports && self.ai_to_act().is_none())
                 .then(|| {
                     super::actions::available(self.game.def(), self.game.state(), self.to_act())
@@ -898,6 +984,7 @@ impl Bench {
         let removed = self.game.record().commands[len - steps..].to_vec();
         self.redo.extend(removed.into_iter().rev());
         self.game = game;
+        self.tutorial = super::tutorial::Run::of(&self.game);
         self.marks = marks;
         self.forget_after(len - steps);
         // Notes on moments that were taken back stay, at the new end.
@@ -967,6 +1054,8 @@ impl Bench {
             notes: self.notes.clone(),
             // Looking back, not playing.
             puzzle: None,
+            tutorial: None,
+            records_tutorial: None,
             hints: None,
             tools: Some(self.tools(Some(step))),
         })
@@ -1269,11 +1358,7 @@ impl Bench {
         viewer: Viewer,
         version: Option<usize>,
     ) -> CoreResult<BenchView> {
-        let error = self
-            .game
-            .apply_at(player, command, version)
-            .err()
-            .map(|e| e.to_string());
+        let error = self.send(player, command, version).err();
         if error.is_none() {
             self.after_command();
         }
@@ -1474,7 +1559,7 @@ fn replay_path(project: &Project, file: &str) -> CoreResult<std::path::PathBuf> 
 }
 
 /// The player who must act now in `game`.
-fn to_act(game: &Game) -> usize {
+pub(crate) fn to_act(game: &Game) -> usize {
     let s = game.state();
     s.choice
         .as_ref()
