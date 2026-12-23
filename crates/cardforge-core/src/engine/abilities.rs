@@ -234,7 +234,12 @@ impl Runner<'_> {
         }
     }
 
-    fn source_matches(&self, holder: &CardInstance, f: &SourceFilter, card: InstanceId) -> bool {
+    pub(crate) fn source_matches(
+        &self,
+        holder: &CardInstance,
+        f: &SourceFilter,
+        card: InstanceId,
+    ) -> bool {
         let Some(x) = self.s.instances.get(&card) else {
             return false;
         };

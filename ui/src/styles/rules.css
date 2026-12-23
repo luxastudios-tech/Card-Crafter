@@ -122,3 +122,5 @@
 /* The ability checker. */
 .findings { margin: 2px 0; display: flex; flex-direction: column; gap: 2px; }
 .finding-group { margin-bottom: 10px; }
+.try-ability { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.try-happened { margin: 8px 0; padding-left: 20px; }

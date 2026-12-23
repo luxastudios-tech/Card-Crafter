@@ -773,7 +773,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   );
 }
 
-export function ChoicePanel({ view, picked, setPicked, act, cardBack }: { view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void; cardBack?: ReactNode }) {
+export function ChoicePanel({ view, picked, setPicked, act, cardBack, noTable }: { /** There is no table to click cards on. */ noTable?: boolean; view: MatchView; picked: Set<number>; setPicked: (s: Set<number>) => void; act: (cmd: MatchCommand, player?: number) => void; cardBack?: ReactNode }) {
   const choice = view.choice!;
   const keyOf = (o: OptionView) => (o.type === "card" ? o.instance : o.type === "player" ? -1 - o.player : -1000 - o.index);
   if (choice.spaces?.length && view.board)
@@ -829,7 +829,7 @@ export function ChoicePanel({ view, picked, setPicked, act, cardBack }: { view: 
         {playerName(choice.player)}: {choice.prompt}
       </strong>
       <span className="muted small">
-        Pick {choice.min === choice.max ? choice.min : `${choice.min} to ${choice.max}`}. You can also click cards on the table.
+        Pick {choice.min === choice.max ? choice.min : `${choice.min} to ${choice.max}`}.{!noTable && " You can also click cards on the table."}
       </span>
       {choice.options.length === 0 ? (
         <p className="muted small">Only {playerName(choice.player)} can see the options. Switch to their view.</p>

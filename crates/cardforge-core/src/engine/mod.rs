@@ -40,6 +40,7 @@ pub(crate) mod states;
 mod steps;
 pub mod talk;
 mod teams;
+pub mod try_ability;
 pub mod tryout;
 mod types;
 pub mod values;

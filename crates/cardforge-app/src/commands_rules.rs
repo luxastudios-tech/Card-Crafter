@@ -3,6 +3,7 @@
 use crate::commands::registry;
 use crate::state::AppState;
 use cardforge_core::engine::advice;
+use cardforge_core::engine::try_ability::{self, AbilityTrial, TryAbility};
 use cardforge_core::engine::tryout::{self, ScriptProblem, ScriptTrial, TryScript};
 use cardforge_core::engine::{GameDef, Script};
 use cardforge_core::extensions::authoring::{self, EffectDraft, Places, SaveEffect};
@@ -55,6 +56,19 @@ pub async fn check_abilities(
 ) -> Cmd<Vec<advice::Finding>> {
     let game = state.with_project(|p| SetupState::load(&p.db().conn()))?;
     Ok(advice::check(game, draft))
+}
+
+/// Run an ability of the card being edited on a pretend board.
+#[tauri::command]
+pub async fn try_ability(state: State<'_, AppState>, ask: TryAbility) -> Cmd<AbilityTrial> {
+    let scripts = registry(&state)?;
+    let game = state.with_project(|p| SetupState::load(&p.db().conn()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        try_ability::try_ability(game, &scripts, ask)
+            .map_err(|e| CoreError::Validation(e.to_string()))
+    })
+    .await
+    .map_err(|e| CoreError::Other(e.to_string()))?
 }
 
 #[tauri::command]

@@ -104,6 +104,25 @@ export interface CardDraft {
   values: Record<string, unknown>;
 }
 
+/** One ability to run on a pretend board, with the answers to its choices so far. */
+export interface TryAbilityAsk {
+  card: CardDraft;
+  ability: string;
+  back: boolean;
+  seed: number;
+  answers: number[][];
+  /** Run it even when its condition is not true there. */
+  anyway: boolean;
+}
+export interface AbilityTrial {
+  before: MatchView;
+  /** With a choice in it, the ability waits for an answer. */
+  after: MatchView;
+  happened: string[];
+  /** Why its condition is not true on this board. */
+  blocked?: string;
+}
+
 const changing = async <T,>(p: Promise<T>): Promise<T> => {
   const r = await p;
   cardsChanged();
@@ -117,6 +136,7 @@ export const rulesApi = {
   deleteSharedAbility: (id: string) => changing(invoke<SharedChange>("delete_shared_ability", { id })),
   sharedAbilityUses: () => invoke<Record<string, SharedUse[]>>("shared_ability_uses"),
   checkAbilities: async (draft?: CardDraft) => invoke<Finding[]>("check_abilities", { draft: draft ?? null }),
+  tryAbility: (ask: TryAbilityAsk) => invoke<AbilityTrial>("try_ability", { ask }),
   effectStarters: () => invoke<EffectStarter[]>("effect_starters"),
   openEffect: (folder: string) => invoke<EffectDraft>("open_effect", { folder }),
   readEarlierEffect: (folder: string, id: string) => invoke<[EffectDetails, string]>("read_earlier_effect", { folder, id }),

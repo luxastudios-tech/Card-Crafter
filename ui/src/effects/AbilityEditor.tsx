@@ -36,6 +36,7 @@ import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbil
 import { describeAbility, targetText, type DescribeContext } from "./describe";
 import { AbilityFindings } from "./checker";
 import { useEffectLibrary } from "./library";
+import { TryAbility } from "./TryAbility";
 
 export { decisionKeys } from "./stepKinds";
 
@@ -1107,6 +1108,7 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
             {!isOpen && <p className="small ability-summary">{(original ?? a).text || describeAbility(original ?? a, ctx)}</p>}
             {isOpen && original && <LinkedAbility value={a} shared={original} snap={snap} ctx={ctx} disabled={disabled} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
             {isOpen && !original && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? unlinked(n) : x)))} />}
+            {isOpen && <TryAbility id={a.id} snap={snap} />}
           </div>
         );
       })}

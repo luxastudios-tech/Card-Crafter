@@ -746,22 +746,26 @@ fn new_card(card_type_id: &str) -> Card {
     }
 }
 
+/// Read a card as it is being edited instead of as it is saved. Returns its
+/// id.
+pub(crate) fn put_draft(state: &mut State, d: Draft) -> String {
+    let old = state.cards.iter().position(|c| c.id == d.id);
+    let mut card = old
+        .map(|i| state.cards.remove(i))
+        .unwrap_or_else(|| new_card(&d.card_type_id));
+    card.name = d.name;
+    card.card_type_id = d.card_type_id;
+    card.values = d.values;
+    card.deleted_at = None;
+    let id = card.id.clone();
+    state.cards.push(card);
+    id
+}
+
 /// Check every ability of a game. With a draft, that card is read as it is
 /// being edited, and only what concerns it is returned.
 pub fn check(mut state: State, draft: Option<Draft>) -> Vec<Finding> {
-    let mut only = None;
-    if let Some(d) = draft {
-        let old = state.cards.iter().position(|c| c.id == d.id);
-        let mut card = old
-            .map(|i| state.cards.remove(i))
-            .unwrap_or_else(|| new_card(&d.card_type_id));
-        card.name = d.name;
-        card.card_type_id = d.card_type_id;
-        card.values = d.values;
-        card.deleted_at = None;
-        only = Some(card.id.clone());
-        state.cards.push(card);
-    }
+    let only = draft.map(|d| put_draft(&mut state, d));
     // Rules that can't run a match yet have nothing to check against.
     let Ok(def) = GameDef::from_state(&state) else {
         return vec![];

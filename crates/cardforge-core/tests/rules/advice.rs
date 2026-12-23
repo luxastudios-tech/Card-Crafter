@@ -335,8 +335,7 @@ fn a_loop_it_finds_is_one_in_a_match() {
     expect(&all(&w), &[(FindingKind::Loop, "on", "forever")]);
     let mut g = w.game(&[(&id, 5)], &[(&id, 5)]);
     let i = fetch(&mut g, 0, &id, "hand");
-    g.apply(0, Command::play(i, None))
-    .unwrap();
+    g.apply(0, Command::play(i, None)).unwrap();
     assert!(notes(&g)
         .iter()
         .any(|n| n.contains("keep triggering each other")));

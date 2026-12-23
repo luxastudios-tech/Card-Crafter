@@ -64,6 +64,9 @@ function useFine(projectId: string) {
 interface Shown {
   list: Finding[];
   callFine: (f: Finding) => void;
+  /** The card they are about, as it is being edited. */
+  draft: CardDraft;
+  back?: boolean;
 }
 const FindingsContext = createContext<Shown | null>(null);
 
@@ -90,13 +93,20 @@ export function useCardFindings(projectId: string | undefined, active: boolean, 
       clearTimeout(t);
     };
   }, [active, projectId, id, cardTypeId, name, values]);
-  return useMemo(() => ({ list: found.filter((f) => !isFine(f)), callFine }), [found, isFine, callFine]);
+  const card = useMemo(() => ({ id, cardTypeId, name, values }), [id, cardTypeId, name, values]);
+  return useMemo(() => ({ list: found.filter((f) => !isFine(f)), callFine, draft: card }), [found, isFine, callFine, card]);
 }
 
 /** The findings about one side of the card, for the editors inside. */
 export function FindingsOf({ list, back, children }: { list: Shown; back: boolean; children: ReactNode }) {
-  const value = useMemo(() => ({ ...list, list: list.list.filter((f) => !!f.place.back === back) }), [list, back]);
+  const value = useMemo(() => ({ ...list, back, list: list.list.filter((f) => !!f.place.back === back) }), [list, back]);
   return <FindingsContext.Provider value={value}>{children}</FindingsContext.Provider>;
+}
+
+/** The card being edited around an ability, and which side the ability is on. */
+export function useEditedCard(): { draft: CardDraft; back: boolean } | null {
+  const shown = useContext(FindingsContext);
+  return shown && { draft: shown.draft, back: !!shown.back };
 }
 
 /** `named` says which ability each is about. */

@@ -34,7 +34,7 @@ pub struct BoardPicks {
 }
 
 /// The project's cards in a steady order: by name, then id.
-fn sorted(def: &GameDef) -> Vec<&Card> {
+pub(super) fn sorted(def: &GameDef) -> Vec<&Card> {
     let mut all: Vec<&Card> = def
         .cards
         .values()
@@ -45,7 +45,7 @@ fn sorted(def: &GameDef) -> Vec<&Card> {
 }
 
 /// The zone in play a card goes to, for cards that stay in play.
-fn place(def: &GameDef, card: &Card) -> Option<String> {
+pub(super) fn place(def: &GameDef, card: &Card) -> Option<String> {
     if def.after_play(card).is_some() {
         return None;
     }
@@ -142,21 +142,26 @@ pub fn board(def: &Arc<GameDef>, picks: &BoardPicks, seed: u64) -> Result<Game, 
     Ok(game)
 }
 
-fn zone_of(s: &MatchState, zone: &str, player: usize) -> Option<usize> {
+pub(super) fn zone_of(s: &MatchState, zone: &str, player: usize) -> Option<usize> {
     s.zones
         .iter()
         .position(|z| z.zone_id == zone && (z.owner == Some(player) || z.owner.is_none()))
 }
 
-fn add(s: &mut MatchState, card: &Card, player: usize, zone: &str) {
-    let Some(z) = zone_of(s, zone, player) else {
-        return;
-    };
+/// Put a new copy of a card in a player's zone.
+pub(super) fn add(
+    s: &mut MatchState,
+    card: &Card,
+    player: usize,
+    zone: &str,
+) -> Option<InstanceId> {
+    let z = zone_of(s, zone, player)?;
     let id = s.next_instance;
     s.next_instance += 1;
     s.instances
         .insert(id, CardInstance::new(id, card.id.clone(), player, z));
     s.zones[z].cards.push(id);
+    Some(id)
 }
 
 /// What a tried effect acts on.
@@ -364,7 +369,7 @@ pub fn try_script(
 }
 
 /// The cards a player has in play, in table order.
-fn in_play(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
+pub(super) fn in_play(def: &GameDef, s: &MatchState, player: usize) -> Vec<InstanceId> {
     s.zones
         .iter()
         .filter(|z| {
