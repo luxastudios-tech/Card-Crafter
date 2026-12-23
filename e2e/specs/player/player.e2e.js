@@ -153,8 +153,7 @@ describe("Homebrew Player", () => {
     assert.ok(decks.some((d) => d.name === "My deck" && !d.premade), "the player's deck survives the update");
   });
 
-  it("earns an achievement and a quest, buys a look and dresses a deck", async () => {
-    // The update brought a currency, looks, achievements and quests.
+  it("tells once what an update changed", async () => {
     await browser.refresh();
     await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
     // First, once, what the update changed.
@@ -169,6 +168,52 @@ describe("Homebrew Player", () => {
     assert.equal((await invoke("game_changes", {})).ok.unseen, false);
     await press(await $("button=What's new"));
     await (await $('div[aria-label="What\'s new"]')).waitForDisplayed();
+  });
+
+  it("offers its tutorial once, and leads through it step by step", async () => {
+    // The standalone copy itself was updated too, as a new download would be.
+    const bundle = process.env.CARDFORGE_PLAYER_BUNDLE_DIR;
+    fs.rmSync(path.join(bundle, "five-realms-1.0.0.cfgame"));
+    fs.copyFileSync(path.join(games(), "next", "five-realms-1.1.0.cfgame"), path.join(bundle, "five-realms-1.1.0.cfgame"));
+    await browser.refresh();
+    const offer = await $('[role="dialog"][aria-label="New to Five Realms?"]');
+    await offer.waitForDisplayed({ timeout: 30000 });
+    await snap("player-tutorial-offer");
+    await press(await offer.$("button=Start the tutorial"));
+    const bar = await $('section[aria-label="Tutorial"]');
+    await bar.waitForDisplayed();
+    const says = (text) => $('[role="dialog"][aria-label="Tutorial message"]').$(`p*=${text}`).waitForDisplayed({ timeout: 30000 });
+    await says("These are the cards in your hand");
+    await snap("player-tutorial");
+    assert.equal(await (await $("button=End turn")).isEnabled(), false);
+    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
+    await says("Play Ember Crag");
+    await (await $(".tutorial-ring.goal")).waitForExist();
+    await browser.pause(700);
+    await snap("player-tutorial-play");
+    const me = { type: "player", player: 0 };
+    const v = (await invoke("table_match_view", { viewer: me })).ok;
+    assert.equal(v.view.actions.play.length, 1);
+    const r = await invoke("table_match_command", { player: 0, command: { type: "playCard", instance: v.tutorial.point.instance }, viewer: me, version: null });
+    assert.ok(r.ok && !r.ok.error, JSON.stringify(r));
+    // The move went past the screen; opening it again goes on at the same step.
+    await browser.refresh();
+    await says("End your turn");
+    assert.equal(await $('[role="dialog"][aria-label="New to Five Realms?"]').isExisting(), false, "asked only once");
+    await press(await $("button=End turn"));
+    await says("Your rival played a land too");
+    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
+    await says("You know the basics");
+    await snap("player-tutorial-done");
+    await press(await $('[aria-label="Tutorial message"]').$("button=Close"));
+    await press(await bar.$("button=Leave the tutorial"));
+    const list = await $('ol[aria-label="Tutorials"]');
+    await (await list.$("button=Play again")).waitForDisplayed();
+    await snap("player-tutorials");
+  });
+
+  it("earns an achievement and a quest, buys a look and dresses a deck", async () => {
+    // The update brought a currency, looks, achievements and quests.
     await press(await $("button=Achievements"));
     const goals = await $('[role="list"][aria-label="Achievements"], section[aria-label="Achievements"]');
     await goals.waitForDisplayed();
@@ -353,51 +398,11 @@ describe("Homebrew Player", () => {
     await press(await $("button=Close"));
   });
 
-  it("offers its tutorial once, and leads through it step by step", async () => {
-    // The standalone copy itself was updated too, as a new download would be.
-    const bundle = process.env.CARDFORGE_PLAYER_BUNDLE_DIR;
-    fs.rmSync(path.join(bundle, "five-realms-1.0.0.cfgame"));
-    fs.copyFileSync(path.join(games(), "next", "five-realms-1.1.0.cfgame"), path.join(bundle, "five-realms-1.1.0.cfgame"));
+  it("has a Report button in a tester version, which writes the match to a file", async () => {
     // The last test left its match on the table.
     await invoke("end_table_match", {});
     await browser.refresh();
-    const offer = await $('[role="dialog"][aria-label="New to Five Realms?"]');
-    await offer.waitForDisplayed({ timeout: 30000 });
-    await snap("player-tutorial-offer");
-    await press(await offer.$("button=Start the tutorial"));
-    const bar = await $('section[aria-label="Tutorial"]');
-    await bar.waitForDisplayed();
-    const says = (text) => $('[role="dialog"][aria-label="Tutorial message"]').$(`p*=${text}`).waitForDisplayed({ timeout: 30000 });
-    await says("These are the cards in your hand");
-    await snap("player-tutorial");
-    assert.equal(await (await $("button=End turn")).isEnabled(), false);
-    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
-    await says("Play Ember Crag");
-    await (await $(".tutorial-ring.goal")).waitForExist();
-    await browser.pause(700);
-    await snap("player-tutorial-play");
-    const me = { type: "player", player: 0 };
-    const v = (await invoke("table_match_view", { viewer: me })).ok;
-    assert.equal(v.view.actions.play.length, 1);
-    const r = await invoke("table_match_command", { player: 0, command: { type: "playCard", instance: v.tutorial.point.instance }, viewer: me, version: null });
-    assert.ok(r.ok && !r.ok.error, JSON.stringify(r));
-    // The move went past the screen; opening it again goes on at the same step.
-    await browser.refresh();
-    await says("End your turn");
-    assert.equal(await $('[role="dialog"][aria-label="New to Five Realms?"]').isExisting(), false, "asked only once");
-    await press(await $("button=End turn"));
-    await says("Your rival played a land too");
-    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
-    await says("You know the basics");
-    await snap("player-tutorial-done");
-    await press(await $('[aria-label="Tutorial message"]').$("button=Close"));
-    await press(await bar.$("button=Leave the tutorial"));
-    const list = await $('ol[aria-label="Tutorials"]');
-    await (await list.$("button=Play again")).waitForDisplayed();
-    await snap("player-tutorials");
-  });
-
-  it("has a Report button in a tester version, which writes the match to a file", async () => {
+    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
     await press(await $("button=Play"));
     const report = await $("button=Report");
     await report.waitForDisplayed();

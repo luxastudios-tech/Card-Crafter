@@ -214,7 +214,7 @@ interface FrontData {
 const takeNews = () => playerApi.takeNews();
 
 /** The game's own front end (rules.frontEnd), with the Player's screens behind its buttons. */
-function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean }) {
+function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean; mayAsk: boolean }) {
   const g = opened.game;
   // What the player earns shows in the profile and the settings.
   const [progress, setProgress] = useState(data.progress);
@@ -240,7 +240,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
   if (learning) return <PlayTable projectId={opened.summary.id} player header={<span />} defaultName={profile.name} tutorials={playerTutorialHost(profile.name, () => setLearning(false))} />;
   return (
     <>
-      {hasTutorials(data.snap) && <TutorialOffer gameName={g.name} playerName={profile.name} onPlay={() => setLearning(true)} />}
+      {mayAsk && hasTutorials(data.snap) && <TutorialOffer gameName={g.name} playerName={profile.name} onPlay={() => setLearning(true)} />}
       <FrontEndShell
         front={front}
         snap={data.snap}
@@ -367,6 +367,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
+  const [checked, setChecked] = useState(false);
   /** The game, when it has currencies, looks, achievements or quests. */
   const [rewards, setRewards] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
@@ -384,7 +385,10 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   // A game with a designed front end shows it instead of these plain screens.
   const [front, setFront] = useState<FrontData | null | undefined>(undefined);
   useEffect(() => {
-    playerApi.changes().then(setChanges, () => setChanges(null));
+    playerApi
+      .changes()
+      .then(setChanges, () => setChanges(null))
+      .finally(() => setChecked(true));
   }, [opened.summary.id]);
   useEffect(() => {
     void (async () => {
@@ -422,10 +426,12 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       }}
     />
   );
+  // One question at a time: the tutorial is offered once the news is read.
+  const mayAsk = checked && !news;
   if (front)
     return (
       <>
-        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />
+        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} mayAsk={mayAsk} />
         {news}
       </>
     );
@@ -526,7 +532,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   };
   return (
     <div className="stack">
-      {tutorials && <TutorialOffer gameName={g.name} onPlay={toTable} />}
+      {tutorials && mayAsk && <TutorialOffer gameName={g.name} onPlay={toTable} />}
       {tab === "play" ? (
         <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} puzzles={playerPuzzleHost("", () => setTab("puzzles"))} tutorials={playerTutorialHost("", () => setTab("tutorial"))} />
       ) : (
