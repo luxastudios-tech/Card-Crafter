@@ -353,3 +353,47 @@ fn a_test_can_skip_fights() {
         t = run::test_step(&s.p, "g", t.run, Some(&RunStep::Skip), 0).unwrap();
     }
 }
+
+#[test]
+fn a_fight_on_a_board_keeps_health_and_upgrades() {
+    let tmp = tempfile::tempdir().unwrap();
+    let Studio { p, health, .. } = studio(tmp.path());
+    let input = setup::ItemInput {
+        id: None,
+        name: "Bridge".into(),
+        data: json!({"turn": 3, "activePlayer": 0,
+            "players": [{"resources": {&health: 12}}, {"resources": {&health: 7}}]}),
+    };
+    let board = setup::save_item(&p, setup::model::SetupKind::Scenario, input).unwrap();
+    let mut r = setup::get_rules(p.db()).unwrap();
+    for f in &mut r.campaigns.runs[0].foes {
+        f.scenario = Some(board.id.clone());
+    }
+    setup::save_rules(&p, &r).unwrap();
+    let step = |c, st: RunStep| run::test_step(&p, "g", c, Some(&st), 0).unwrap();
+    let health_in = |b: &Bench| -> Vec<i64> {
+        let players = &b.game().state().players;
+        players.iter().map(|x| x.resources[&health]).collect()
+    };
+    let c = step(None, RunStep::Start { starter: 0 }).run.unwrap();
+    let (c, setup) = run::test_fight(&p, "g", c).unwrap();
+    let mut b = Bench::start(&p, &registry(), setup).unwrap();
+    assert_eq!(b.game().state().turn, 3);
+    assert_eq!(health_in(&b), [12, 7]);
+    b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+    let c = run::test_fought(&p, "g", c, b.game()).unwrap().run.unwrap();
+    assert_eq!(c.left, Some(12));
+
+    // The relic lies beside the board, and Health goes on from before.
+    let up = |u: &str| RunStep::TakeUpgrade { upgrade: u.into() };
+    let mut c = step(Some(c), up("relic")).run.unwrap();
+    c.left = Some(5);
+    let (_, setup) = run::test_fight(&p, "g", c).unwrap();
+    let b = Bench::start(&p, &registry(), setup).unwrap();
+    let mine = health_in(&b)[0];
+    assert!((5..12).contains(&mine), "{mine}");
+    assert_eq!(health_in(&b)[1], 7);
+    let s = b.game().state();
+    let beside = s.zones.iter().filter(|z| z.zone_id == "$boons");
+    assert_eq!(beside.map(|z| z.cards.len()).sum::<usize>(), 1);
+}

@@ -129,18 +129,13 @@ export function zoomPlacement(card: Rect, w: number, h: number, view: { width: n
   return { left: clampX(card.left - gap - w), top: cy };
 }
 
-/**
- * The enlarged card, drawn above everything with the same card renderer. A
- * double-sided card shows both sides, the side that is up first (`other` is
- * the side facing down), so anyone who can see the card can plan around it.
- */
-export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer }: { rect: Rect; card: Card; foil?: FoilKind; other?: Card | null; snap: SetupSnapshot; size: number; name: string; prefer?: "above" | "side" }) {
-  if (typeof document === "undefined") return null;
+/** Where the enlarged card (or both sides of it) goes and how large each side is. */
+export function zoomBox(rect: Rect, card: Card, snap: SetupSnapshot, size: number, twoSided: boolean, prefer?: "above" | "side"): Rect & { side: number } {
   const t = templateForCard(card, snap)?.data;
   const aspect = t && t.width > 0 && t.height > 0 ? t.width / t.height : 5 / 7;
   const view = { width: window.innerWidth || 1280, height: window.innerHeight || 800 };
-  const faces = other ? 2 : 1;
-  const gap = other ? 8 : 0;
+  const faces = twoSided ? 2 : 1;
+  const gap = twoSided ? 8 : 0;
   let h = (Math.min(95, Math.max(20, size)) / 100) * view.height;
   let w = h * aspect;
   if (w * faces + gap > view.width - 16) {
@@ -148,12 +143,25 @@ export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer 
     h = w / aspect;
   }
   const at = zoomPlacement(rect, w * faces + gap, h, view, 12, prefer);
+  return { ...at, width: w * faces + gap, height: h, side: w };
+}
+
+/**
+ * The enlarged card, drawn above everything with the same card renderer. A
+ * double-sided card shows both sides, the side that is up first (`other` is
+ * the side facing down), so anyone who can see the card can plan around it.
+ */
+export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer }: { rect: Rect; card: Card; foil?: FoilKind; other?: Card | null; snap: SetupSnapshot; size: number; name: string; prefer?: "above" | "side" }) {
+  if (typeof document === "undefined") return null;
+  const at = zoomBox(rect, card, snap, size, !!other, prefer);
+  const w = at.side;
+  const h = at.height;
   return createPortal(
     <div
       className={`table-zoom${other ? " two-sided" : ""}`}
       role="img"
       aria-label={other ? `Enlarged ${name}, both sides` : `Enlarged ${name}`}
-      style={{ left: at.left, top: at.top, width: w * faces + gap, height: h }}
+      style={{ left: at.left, top: at.top, width: at.width, height: h }}
     >
       {other ? (
         <>

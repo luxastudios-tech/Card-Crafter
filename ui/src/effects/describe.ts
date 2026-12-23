@@ -3,6 +3,7 @@
 // deal 3 damage to one enemy Unit."
 import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, MemoryTest, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
 import { ANY_ELEMENT, colorlessName } from "../api/types";
+import { laneName, nearText } from "./board";
 import { contestText } from "./contests";
 import { moreStepText } from "./describeSteps";
 import { stateConditionText, stateName, stateTriggerText } from "./states";
@@ -133,6 +134,8 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.flipped !== undefined) s += f.flipped ? " showing its back side" : " showing its front";
   if (f?.memory) s += memoryText(f.memory);
+  if (f?.near) s += nearText(f.near, snap, refText(f.near.of, ctx, refs));
+  if (f?.lane) s += ` in ${laneName(snap, f.lane)}`;
   if (f?.excludeSelf) s += " other than this card";
   if (f?.top) s += ` among the top ${f.top === 1 ? "card" : `${f.top} cards`}`;
   if (f?.exclude?.length) s += ` not chosen for ${f.exclude.map((k) => `"${k}"`).join(" or ")}`;
@@ -224,6 +227,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} blocks`;
     case "blocked":
       return `When ${sourceText(t.source, ctx)} is blocked`;
+    case "movedOnBoard":
+      return `When ${sourceText(t.source, ctx)} moves on the board`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
     case "stateChanged":
@@ -310,6 +315,11 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       return `${subj(c.subject)} ${c.sameName ? "is a copy of" : "matches"} the remembered ${keyWords(c.key)}`;
     case "matchState":
       return stateConditionText(c, snap, comparison);
+    case "matching": {
+      const n = c.count;
+      const text = filterText(c.filter, ctx, { min: n, max: n }, undefined, refs).replace(/^(one|\d+) /, "");
+      return n === 0 && c.comparison === "exactly" ? `there is no ${filterText(c.filter, ctx, undefined, undefined, refs).replace(/^one /, "")}` : `there ${n === 1 ? "is" : "are"} ${comparison(c.comparison ?? "atLeast", n)} ${text}`;
+    }
     case "custom":
       return c.description || "a custom condition holds";
   }
@@ -395,6 +405,13 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
         return `${cards} cost${uses === 1 ? "s" : ""} ${amount}${dur}`;
       }
       return `${t} cost${t === "this card" || /^one /.test(t) ? "s" : ""} ${amount}${dur}`;
+    }
+    case "cardforge.combat-trait": {
+      const what: Record<string, string> = { doubleStrike: "combat damage first and again with the others", attacksAtOnce: "", staysUntapped: "" };
+      const one = t === "this card" || t === "that card" || t === "it" || /^(one|a) /.test(t);
+      if (p.trait === "attacksAtOnce") return `${t} can attack on the turn ${one ? "it arrives" : "they arrive"}${dur}`;
+      if (p.trait === "staysUntapped") return `attacking doesn't tap ${t}${dur}`;
+      return `${t} ${one ? "deals" : "deal"} ${what[String(p.trait)] ?? "combat damage first"}${dur}`;
     }
     case "cardforge.draw": {
       const n = Number(p.count ?? 1);

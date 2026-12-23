@@ -456,6 +456,7 @@ fn fight(
         opponent: &foe.opponent,
         easy: foe.easy,
         deck: &foe.deck,
+        scenario: foe.scenario.as_deref(),
         first: run.first,
     };
     let mut setup = against(state, mine, &rival, all, player_name, seed)?;
@@ -561,6 +562,7 @@ fn view(state: &State, run: &Run, c: &Current, all: &[decks::Deck]) -> CurrentVi
                     opponent: &f.opponent,
                     easy: f.easy,
                     deck: &f.deck,
+                    scenario: None,
                     first: None,
                 };
                 r.shown(state, all)

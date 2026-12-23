@@ -64,6 +64,14 @@ fn every_library_ability_saves_and_plays() {
     shared.id = "shared".into();
     linked::save(&p, &shared).unwrap();
 
+    // Some entries are for games with a board.
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.board = serde_json::from_value(
+        json!({"layout": "lanes", "zone": "field", "columns": 7, "rows": 4}),
+    )
+    .unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+
     let state = State::load(&p.db().conn()).unwrap();
     assert!(setup::check(&state).is_empty());
     let def = Arc::new(GameDef::from_state(&state).unwrap());
@@ -83,6 +91,7 @@ fn every_library_ability_saves_and_plays() {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                board: None,
             },
         )
         .unwrap();
@@ -113,6 +122,7 @@ fn every_library_ability_saves_and_plays() {
                 pool_payment: Default::default(),
                 face_down: false,
                 materials: vec![],
+                space: None,
                 x: None,
             },
         )

@@ -345,6 +345,12 @@ fn filter(f: &CardFilter) -> Result<(), String> {
             return Err(format!("\"{}\" is not a field key", ft.field));
         }
     }
+    if let Some(n) = &f.near {
+        crate::setup::board::validate_near(n)?;
+    }
+    if f.lane.is_some_and(|n| !(1..=8).contains(&n)) {
+        return Err("a lane or column is a number from 1 to 8".into());
+    }
     memory_test(&f.memory)
 }
 
@@ -601,6 +607,26 @@ fn validate_condition(
             state_key(state, value)?;
             if value.is_some() == amount.is_some() {
                 return Err("a state is checked for a value or for a number".into());
+            }
+        }
+        Condition::Matching { filter: f, .. } => {
+            filter(f)?;
+            if let Some(n) = &f.near {
+                subject(&n.of)?;
+            }
+            if let Some(c) = &f.condition {
+                let none = HashSet::new();
+                let empty = Scope {
+                    keys: &none,
+                    home: AbilityHome::State,
+                    ongoing: false,
+                    results: &[],
+                };
+                let inner = match ctx {
+                    Ctx::Ability(s, _) | Ctx::Filter(s) => Ctx::Filter(s),
+                    _ => Ctx::Filter(&empty),
+                };
+                validate_condition(c, &inner, depth + 1, nodes)?;
             }
         }
         Condition::Custom {
@@ -927,6 +953,26 @@ fn steps(
                         return Err(format!("two options of a vote are called \"{label}\""));
                     }
                     steps(&o.steps, &won, nested, depth + 1, count, seen)?;
+                }
+            }
+            Step::MoveOnBoard {
+                target,
+                spaces,
+                chooser,
+                ..
+            } => {
+                if scope.ongoing {
+                    return Err("ongoing abilities cannot move cards on the board".into());
+                }
+                if !scope.subject_ok(target, in_each) {
+                    return Err(format!("\"{target}\" does not name a card here"));
+                }
+                if *chooser == Chooser::All {
+                    return Err("a player or chance picks where a card moves".into());
+                }
+                if let Some(n) = spaces {
+                    let most = i64::from(crate::setup::board::MAX_REACH);
+                    step_number("the spaces to move", n, 1..=most, scope, in_each)?;
                 }
             }
             Step::Remember { key, what } => {
@@ -1447,6 +1493,7 @@ pub fn condition_refs(c: &Condition, out: &mut Vec<AbilityRef>) {
                 push(out, "materials zone", Target::Zone(to.clone()));
             }
         }
+        Condition::Matching { filter, .. } => filter_refs(filter, "counted cards", out),
         Condition::MatchState { state, value, .. } => push(
             out,
             "match state condition",

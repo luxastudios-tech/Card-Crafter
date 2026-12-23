@@ -354,6 +354,16 @@ export function Publish() {
             Cover image
             <ImageSelect label="Cover image" kind="artwork" value={req.coverAssetId} images={images} emptyLabel="No cover" onChange={(id) => update({ coverAssetId: id })} />
           </label>
+          <label className="check">
+            <input type="checkbox" checked={!!req.tester} onChange={(e) => update({ tester: e.target.checked })} />
+            This is a version for testers
+          </label>
+          {req.tester && (
+            <small className="muted">
+              Players get a Report button. It makes a file with their note and a replay of their match, which they send to you. Add those files under Tester
+              reports to watch what happened.
+            </small>
+          )}
           {defaults.gameIdEditable ? (
             <label>
               Game id

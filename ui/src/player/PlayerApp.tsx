@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
+import { ReportButton } from "./ReportButton";
 import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
 import { PlayerCollection } from "./PlayerCollection";
@@ -564,6 +565,7 @@ export function PlayerApp() {
             {error}
           </Notice>
         )}
+        {opened?.game.tester && <ReportButton key={opened.game.id} game={opened.game} />}
         {ready && (opened ? <GameScreen opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} /> : <Library onOpen={(id) => void open(id)} />)}
       </ErrorBoundary>
     </main>

@@ -98,6 +98,9 @@ pub struct GameManifest {
     pub compatibility: GameCompatibility,
     #[serde(default)]
     pub decks: DeckMode,
+    /// A version for testers: its players can write reports to the creator.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
     /// Path of the cover image in the package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,

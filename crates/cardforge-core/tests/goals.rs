@@ -83,6 +83,8 @@ fn match_with(p: &Project, seed: u64, mine: Vec<String>, theirs: Vec<String>) ->
         p,
         &registry(p),
         BenchSetup {
+            scenario: None,
+            keep_decks: false,
             format: None,
             decks: vec![mine, theirs],
             seed: Some(seed),
@@ -378,6 +380,8 @@ fn a_seats_deck_look_reaches_the_table_and_the_saved_match() {
     let (_d, p) = demo_project();
     let cards = decks::list(p.db()).unwrap()[0].card_ids();
     let setup = BenchSetup {
+        scenario: None,
+        keep_decks: false,
         format: None,
         decks: vec![cards.clone(), cards],
         seed: Some(1),

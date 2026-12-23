@@ -29,6 +29,8 @@ export function BinderView({ snap, cards, ownership, options: given, showCounts 
   const set = sets.find((s) => s.id === open) ?? (sets.length === 1 ? sets[0] : undefined);
   const cover = (s: BinderSet) =>
     ({
+      // Pages as high as their pockets need, for cards of the usual shape.
+      "--ratio": ((options.columns * 5.3) / (options.rows * 7.35 + 1)).toFixed(3),
       "--cover": options.coverColor ?? s.color ?? "#5b3a29",
       ...(options.coverAssetId ? { "--cover-art": `url("${assetUrl(options.coverAssetId)}")` } : {}),
       ...(options.pageColor ? { "--page": options.pageColor } : {}),

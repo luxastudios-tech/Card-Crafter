@@ -418,6 +418,8 @@ fn match_with(p: &Project, seed: u64, mine: Vec<String>, theirs: Vec<String>) ->
         p,
         &registry(p),
         BenchSetup {
+            scenario: None,
+            keep_decks: false,
             format: None,
             decks: vec![mine, theirs],
             seed: Some(seed),

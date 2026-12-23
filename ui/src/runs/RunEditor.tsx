@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Asset, Card, Deck, Screen, SetupSnapshot } from "../api/types";
 import { SCREEN_PRESETS, presetBackground, type ScreenPreset } from "../campaigns/model";
-import { DeckSelect } from "../campaigns/StopInspector";
+import { DeckSelect, BoardSelect } from "../campaigns/StopInspector";
 import { ImageSelect } from "../components/ImageSelect";
 import { CardSelect, RewardsEditor } from "../progression/RewardsEditor";
 import { Check, NumberInput } from "../setup/controls";
@@ -147,6 +147,7 @@ export function RunEditor(p: RunEditorProps) {
                 </select>
               </label>
               <DeckSelect label="Its deck" value={f.deck} decks={mainDecks} empty="Choose a deck…" disabled={disabled} onChange={(deck) => setFoe(i, { deck: deck ?? "" })} />
+              <BoardSelect value={f.scenario} snap={snap} disabled={disabled} onChange={(scenario) => setFoe(i, { scenario })} />
               <label>
                 Shown as
                 <input value={f.name ?? ""} maxLength={60} placeholder={foeName({ ...f, name: "" }, names)} disabled={disabled} onChange={(e) => setFoe(i, { name: e.target.value || undefined })} />

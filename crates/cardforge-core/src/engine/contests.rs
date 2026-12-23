@@ -46,6 +46,7 @@ impl Runner<'_> {
             return Some((*i).min(labels.len().saturating_sub(1)));
         }
         self.pause = Some(Paused {
+            spaces: vec![],
             key,
             player,
             prompt: self.each_prompt(prompt, ex),

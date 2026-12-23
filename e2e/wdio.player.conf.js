@@ -44,7 +44,7 @@ export const config = {
     }
     if (!fs.existsSync(path.join(games, "five-realms-1.0.0.cfgame"))) {
       publishDemo(games, "1.0.0");
-      publishDemo(path.join(games, "next"), "1.1.0", path.join(games, "demo-key"), "--rewards");
+      publishDemo(path.join(games, "next"), "1.1.0", path.join(games, "demo-key"), "--rewards", "--tester");
       publishDemo(path.join(games, "other"), "1.2.0");
     }
     fs.mkdirSync(bundle, { recursive: true });

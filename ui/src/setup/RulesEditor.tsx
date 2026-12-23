@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { colorlessName } from "../api/types";
-import type { Asset, DeckCardFilter, PoolSettings, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
+import type { Asset, CombatRules, DeckCardFilter, PoolSettings, DeckRule, DeckRules, LeaderRule, FieldDef, GameRules, Phase, SetupSnapshot, StateCheck, Visibility, WinCondition, Zone, ZoneRole } from "../api/types";
 import { Notice } from "../components/ui";
 import { Check, MoveButtons, NumberInput, moveItem } from "./controls";
 import { slugify } from "./format";
@@ -10,6 +10,7 @@ import { ConditionEditor } from "./ConditionEditor";
 import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
+import { BoardEditor, boardSummary } from "./BoardEditor";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
 import { TableEditor } from "./TableEditor";
 import { ElementDamageEditor } from "./ElementDamageEditor";
@@ -62,7 +63,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
+  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "board", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   // The parts a format can have its own version of, shown in both places.
@@ -540,6 +541,9 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
                 return next;
               })
             }
+            onAddCheck={(field) =>
+              setRules((r) => ({ ...r, stateChecks: [...(r.stateChecks ?? []), { description: "", field, atOrBelow: 0, moveTo: r.zones.find((z) => z.role === "discard")?.id ?? "" }] }))
+            }
           />
         </RulesSection>
 
@@ -610,6 +614,21 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
               Add zone
             </button>
           </div>
+        </RulesSection>
+
+        <RulesSection id="board" title="Lanes and grid" summary={boardSummary(rules)}>
+          <BoardEditor
+            rules={rules}
+            snap={snap}
+            disabled={disabled}
+            onChange={(board) =>
+              setRules((r) => {
+                const next = { ...r, board };
+                if (!board) delete next.board;
+                return next;
+              })
+            }
+          />
         </RulesSection>
 
         <RulesSection id="cards" title="Card states and checks" summary={summaries.cards}>
@@ -825,11 +844,11 @@ export function rulesSummaries(rules: GameRules): Record<string, string> {
   const off = modes.filter((m) => m === "off").length;
   const demo = modes.filter((m) => m === "demo").length;
   const resources = [off ? `${off} off` : "", demo ? `${demo} on demo settings` : ""].filter(Boolean);
-  const combat = rules.combat ?? { attackCards: true, attackPlayers: true, blocking: true };
+  const combat: CombatRules = rules.combat ?? { attackCards: true, attackPlayers: true, blocking: true };
   const attackWords = combat.attackCards && combat.attackPlayers ? "attack creatures and players" : combat.attackPlayers ? "attack only players" : combat.attackCards ? "attack only creatures" : "no attacks";
   return {
     resources: resources.length ? resources.join(" · ") : "all on",
-    combat: `${attackWords} · blocking ${combat.blocking ? "on" : "off"}`,
+    combat: `${combat.system ? "combat system · " : ""}${attackWords} · blocking ${combat.blocking ? "on" : "off"}`,
     players: `${plural(rules.players, "player")} · ${s.startingHand}-card hand · draw ${t.drawPerTurn} a turn${t.drawMode === "manual" ? " by hand" : ""}`,
     start: start.join(" · "),
     turns: `${phases} · responding ${t.responses?.enabled ? "on" : "off"}`,

@@ -16,6 +16,7 @@ pub mod engine;
 pub mod error;
 pub mod exports;
 pub mod extensions;
+pub mod feedback;
 pub mod frames;
 pub mod fsutil;
 pub mod images;

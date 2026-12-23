@@ -40,6 +40,7 @@ fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
             // Steps done later ask when they are done.
             Step::Later { .. } => return false,
             Step::Remember { what, .. } => (what.is_picked(), true),
+            Step::MoveOnBoard { chooser, .. } => (*chooser != Chooser::Random, true),
             Step::Bid { .. } | Step::Vote { .. } => (true, true),
             _ => (false, true),
         };
@@ -125,10 +126,16 @@ impl Runner<'_> {
             if self.s.status != Status::Playing {
                 return;
             }
+            self.tidy_board();
             self.refresh_ongoing();
             self.expire_while_source();
             self.sync_control();
             self.state_checks();
+            // Where cards stand may change what others get.
+            if self.tidy_board() {
+                self.refresh_ongoing();
+            }
+            self.note_arrivals();
             self.refill_markets();
             self.collect_triggers();
             self.remove_vanished_tokens();
@@ -177,6 +184,15 @@ impl Runner<'_> {
                 self.stack_base = self.stack_base.min(self.s.stack.len());
                 self.resolve(e);
                 continue;
+            }
+            if self.s.next_turn.is_none() && self.s.goto.is_none() && self.s.fight.is_some() {
+                if self.go_on_fighting() {
+                    continue;
+                }
+                return;
+            }
+            if self.s.fight.take().is_some() {
+                self.note("The turn moves on, so the attack ends.");
             }
             if let Some(g) = self.s.goto.take() {
                 if g.turn == self.s.turn && self.s.next_turn.is_none() {
@@ -558,6 +574,19 @@ impl Runner<'_> {
                 }
             }
             (
+                Trigger::MovedOnBoard { source },
+                Event::CardPlaced {
+                    instance: Some(i),
+                    from: Some(_),
+                    ..
+                },
+            ) => {
+                if self.source_matches(holder, source, *i) {
+                    let who = self.s.instances.get(i).map(|x| x.controller);
+                    about = Some((Some(*i), who));
+                }
+            }
+            (
                 Trigger::Blocks { source },
                 Event::Blocked {
                     attacker, blocker, ..
@@ -752,20 +781,10 @@ impl Runner<'_> {
         // Cards that can't block are never offered as blockers.
         // An attacker that "can't be blocked" (except by cards with a
         // keyword, such as Flying) narrows the blockers too.
-        let evasion: Vec<Option<String>> = e
+        let attacker = e
             .source
             .filter(|_| spec.block)
-            .and_then(|s| self.s.instances.get(&s))
-            .map(|a| {
-                a.modifiers
-                    .iter()
-                    .filter_map(|m| match &m.kind {
-                        ModKind::Evasion { unless_keyword } => Some(unless_keyword.clone()),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+            .and_then(|s| self.s.instances.get(&s));
         let may_block = |i: &CardInstance| {
             if !spec.block {
                 return true;
@@ -773,12 +792,7 @@ impl Runner<'_> {
             if values::restricted(i, Restriction::Block) {
                 return false;
             }
-            // With several, a blocker has to get past each of them.
-            evasion.iter().all(|unless| {
-                unless
-                    .as_ref()
-                    .is_some_and(|k| values::has_keyword(self.def, i, k))
-            })
+            attacker.is_none_or(|a| !super::fight::evades(self.def, a, i))
         };
         let combat_choice = (spec.block || e.ability.combat.is_some())
             && !self.def.rules.combat.untargetable_stops_attacks;
@@ -871,6 +885,7 @@ impl Runner<'_> {
                         labels: vec![],
                         see: spec.see,
                         secret: false,
+                        spaces: vec![],
                     });
                     self.s.building = Some(e);
                     self.emit(Event::ChoiceRequested { player, prompt });
@@ -1078,6 +1093,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.s.building = Some(e);
         self.emit(Event::ChoiceRequested { player, prompt });
@@ -1234,6 +1250,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1271,6 +1288,10 @@ impl Runner<'_> {
     /// The chooser ran out of time: answer the pending choice for them.
     pub(crate) fn time_out(&mut self, player: usize) -> Result<(), EngineError> {
         let Some(c) = self.s.choice.clone() else {
+            // Out of time while picking attackers or blockers: as they are.
+            if super::fight::waits_for(&self.s) == Some(player) {
+                return self.fight_on(player);
+            }
             return Err(EngineError::Invalid(
                 "there is nothing to choose right now".into(),
             ));
@@ -1568,6 +1589,7 @@ impl Runner<'_> {
                 labels: p.labels,
                 see: false,
                 secret: p.secret,
+                spaces: p.spaces,
             });
             self.emit(Event::ChoiceRequested {
                 player: p.player,
@@ -1693,6 +1715,9 @@ impl Runner<'_> {
                     extra_elements.push((e.clone(), v));
                 }
             }
+        }
+        if self.has_no_move(id, &h.ability) {
+            reasons.push("there is no free space it can move to".into());
         }
         let mut resources = BTreeMap::new();
         for (r, n) in cost_resources

@@ -1,6 +1,6 @@
 // Pure helpers for the table designer: presets, the sample match drawn on the
 // canvas, new layers, and box arithmetic. No React here, so it is easy to test.
-import type { AmountLook, Card, GameRules, MatchCardView, MatchView, MatchZoneView, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
+import type { BoardRules, AmountLook, Card, GameRules, MatchCardView, MatchView, MatchZoneView, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
 
 export type PresetId = "classic" | "arena" | "compact";
 export const PRESETS: { id: PresetId; name: string; description: string }[] = [
@@ -179,6 +179,7 @@ export function sampleView(snap: SetupSnapshot, cards: Card[], playerCount = 2):
     return { zone: z.id, name: z.name, role: z.role, owner, visibility: z.visibility, count, cards: visible ? pick(count, owner ?? 0) : null };
   };
   const zones = snap.rules.zones.flatMap((z) => (z.shared ? [zone(z, null)] : seats.map((p) => zone(z, p))));
+  const board = snap.rules.board && sampleBoard(snap.rules.board, zones);
   return {
     viewer: { type: "player", player: 0 },
     turn: 3,
@@ -195,5 +196,20 @@ export function sampleView(snap: SetupSnapshot, cards: Card[], playerCount = 2):
     priority: null,
     log: [],
     version: 0,
+    ...(board ? { board } : {}),
   };
+}
+
+/** The board, with the sample cards of its zone standing on it. */
+function sampleBoard(b: BoardRules, zones: MatchZoneView[]): NonNullable<MatchView["board"]> {
+  for (const z of zones.filter((x) => x.zone === b.zone))
+    (z.cards ?? []).forEach((c, i) => {
+      const p = z.owner ?? 0;
+      const column = i % b.columns;
+      if (b.layout === "lanes") {
+        if (i < b.columns * b.rows) c.place = { column, row: Math.floor(i / b.columns), side: p };
+      } else if (p < 2 && i < b.columns) c.place = { column, row: p === 0 ? b.rows - 1 : 0 };
+    });
+  const names = b.layout === "lanes" ? Array.from({ length: b.columns }, (_, i) => b.names?.[i]?.trim() || `Lane ${i + 1}`) : [];
+  return { layout: b.layout, zone: b.zone, columns: b.columns, rows: b.rows, names };
 }

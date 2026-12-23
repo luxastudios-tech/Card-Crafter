@@ -20,7 +20,6 @@
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
 | Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older Homebrew | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
-| Engine | The common keyword picker has no First strike | Combat is built from each game's attack abilities, so damage order lives in their steps | Add a combat damage order setting if games need it |
 | Engine | Custom win conditions described only in words are not run | The rule is kept but never ends a match | Use "A player wins or loses when a condition is met", which runs any condition, including a custom Lua condition effect |
 | Engine | A turn limit ends the match as the limit turn ends, before that turn's "end of turn" abilities resolve | Abilities waiting at that moment do not change the result | Resolve them first if a game needs it |
 | Lua | Scripts run by the match engine have no wall-clock limit (so results match on every PC); a single long built-in call can run longer than the instruction budget suggests | Bounded by the 1,000,000-instruction budget and the 16 MB memory cap | Watch for slow built-ins when online play arrives |

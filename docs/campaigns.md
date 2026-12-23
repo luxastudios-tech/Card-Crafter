@@ -36,7 +36,7 @@ Every stop has a place, size, color and picture on the map, and:
 
 | Stop (`does`) | What it does |
 | --- | --- |
-| `battle` | A match against a computer opponent and its deck. `playerDeck`: the player has to use this deck. `first`: who begins. `retry`: what trying again costs after a loss. `everyWin`: what each win pays, in any currencies |
+| `battle` | A match against a computer opponent and its deck. `playerDeck`: the player has to use this deck. `first`: who begins. `scenario`: a saved scenario whose board it starts from; both sides keep the decks chosen here, and the scenario says whose turn it is. `retry`: what trying again costs after a loss. `everyWin`: what each win pays, in any currencies |
 | `conversation` | `lines` with a speaker, a portrait and a side |
 | `reward` | Gives its rewards; with `pick` the player chooses so many of them |
 | `shop` | Opens one of the `shops`, with the shop's own screen |

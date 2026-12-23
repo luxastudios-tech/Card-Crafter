@@ -93,9 +93,9 @@ fn bought_key(m: &MarketDef) -> String {
 }
 
 impl Runner<'_> {
-    /// Make the common decks and lay out the first rows.
-    pub(crate) fn open_markets(&mut self) {
-        for m in &self.def.rules.markets {
+    /// Make the common decks and lay out the first rows of these markets.
+    pub(crate) fn open_markets(&mut self, which: impl Fn(&MarketDef) -> bool) {
+        for m in self.def.rules.markets.iter().filter(|m| which(m)) {
             let Some(zone) = self.zone_index(&m.deck, None) else {
                 continue;
             };

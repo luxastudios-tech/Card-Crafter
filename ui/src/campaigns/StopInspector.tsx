@@ -49,6 +49,25 @@ export function DeckSelect({ label, value, decks, empty, onChange, disabled }: {
   );
 }
 
+/** The saved board a fight starts from; nothing to see in a game without scenarios. */
+export function BoardSelect({ value, snap, onChange, disabled }: { value: string | undefined; snap: SetupSnapshot; onChange: (id: string | undefined) => void; disabled?: boolean }) {
+  if (!value && !snap.scenarios.length) return null;
+  return (
+    <label>
+      Starts from
+      <select value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || undefined)}>
+        <option value="">A fresh deal</option>
+        {value && !snap.scenarios.some((s) => s.id === value) && <option value={value}>A missing scenario</option>}
+        {snap.scenarios.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** Where a card goes, and whether anything else gives it. */
 export function CardFate({ cardId, stays, canStay, onStays, onlyCards, onOnlyCards, disabled }: { cardId: string; stays: boolean; canStay: boolean; onStays: (on: boolean) => void; onlyCards: string[]; onOnlyCards: (ids: string[]) => void; disabled?: boolean }) {
   return (
@@ -127,12 +146,13 @@ export function StopInspector(p: InspectorProps) {
             <DeckSelect label="The player uses" value={does.playerDeck} decks={decks} empty={ownDeck ? "Their campaign deck" : "A deck of their own"} disabled={disabled} onChange={(id) => setDoes({ playerDeck: id })} />
             <label>
               Who begins
-              <select value={does.first ?? ""} disabled={disabled} onChange={(e) => setDoes({ first: e.target.value || undefined })}>
+              <select value={(!does.scenario && does.first) || ""} disabled={disabled || !!does.scenario} title={does.scenario ? "The scenario says whose turn it is" : undefined} onChange={(e) => setDoes({ first: e.target.value || undefined })}>
                 <option value="">As the game&apos;s rules say</option>
                 <option value="player">The player</option>
                 <option value="opponent">The opponent</option>
               </select>
             </label>
+            <BoardSelect value={does.scenario} snap={snap} disabled={disabled} onChange={(scenario) => setDoes({ scenario })} />
           </div>
           <Check
             label="Trying again after a loss costs something"

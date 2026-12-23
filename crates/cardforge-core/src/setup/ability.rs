@@ -254,6 +254,11 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A card (by default: this card) moves to another space of the board.
+    MovedOnBoard {
+        #[serde(default)]
+        source: SourceFilter,
+    },
     /// A match-wide state changes: to any value, to one value, or (a
     /// number) up to `reaches` or past it.
     StateChanged {
@@ -303,7 +308,8 @@ impl Trigger {
             | Trigger::Damaged { source }
             | Trigger::Attacks { source }
             | Trigger::Blocks { source }
-            | Trigger::Blocked { source } => Some(source),
+            | Trigger::Blocked { source }
+            | Trigger::MovedOnBoard { source } => Some(source),
             _ => None,
         }
     }
@@ -400,6 +406,13 @@ pub struct CardFilter {
     /// Only cards matching what the ability's card remembers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryTest>,
+    /// Only cards standing here compared with another card (games with a
+    /// board).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub near: Option<super::board::NearTest>,
+    /// Only cards in this lane or column, counted from 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lane: Option<u32>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -636,6 +649,26 @@ pub enum Step {
     Remember { key: String, what: RememberWhat },
     /// Change a match-wide state.
     SetState { state: String, change: StateChange },
+    /// Target cards move to a free space of the board, picked while the
+    /// ability resolves.
+    #[serde(rename_all = "camelCase")]
+    MoveOnBoard {
+        #[serde(default = "this_target", skip_serializing_if = "is_this_target")]
+        target: String,
+        /// How far each may move (a number or a number reference). Missing:
+        /// to any space.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spaces: Option<Value>,
+        /// Who picks: controller, opponent or random (not "all").
+        #[serde(default, skip_serializing_if = "is_controller")]
+        chooser: Chooser,
+        /// It may also change places with a card of the same controller.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        swap: bool,
+        /// The player picking may also leave it where it is.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
+    },
     /// Players bid a resource while the ability resolves; the highest bid
     /// wins and is paid. `then` runs when somebody wins, and may name the
     /// winner as the target `<key>` and the other bidders as
@@ -707,6 +740,14 @@ impl TieBreak {
 
 /// Added to a bid's name for the bidders who did not win.
 pub const OTHERS_SUFFIX: &str = "_others";
+
+fn this_target() -> String {
+    REF_THIS.into()
+}
+
+fn is_this_target(s: &String) -> bool {
+    s == REF_THIS
+}
 
 fn anyone() -> Owner {
     Owner::Any
@@ -867,6 +908,7 @@ impl Step {
             Step::Effect { .. }
             | Step::RollDice { .. }
             | Step::Remember { .. }
+            | Step::MoveOnBoard { .. }
             | Step::SetState { .. } => vec![],
             Step::If {
                 then, otherwise, ..
@@ -896,6 +938,7 @@ impl Step {
                 count, sides, plus, ..
             } => [count, sides].into_iter().chain(plus).collect(),
             Step::Repeat { times, .. } => times.iter().collect(),
+            Step::MoveOnBoard { spaces, .. } => spaces.iter().collect(),
             Step::Bid { min, .. } => vec![min],
             Step::Remember {
                 what: RememberWhat::Value { value },

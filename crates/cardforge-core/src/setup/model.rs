@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 pub use super::ability::*;
 pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
+pub use super::scenario::ScenarioData;
 pub use super::sound::SoundRules;
 pub use super::states::{MatchStateDef, StateAdvance, StateEvery, StateValue};
 pub use super::visuals::*;
@@ -32,12 +33,14 @@ pub enum SetupKind {
     AiOpponent,
     /// A set of cards released together (with its own symbol and packs).
     CardSet,
+    /// A board set up by hand, to start matches from.
+    Scenario,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 10] = [
+    pub const ALL: [SetupKind; 11] = [
         SetupKind::Template,
         SetupKind::Rarity,
         SetupKind::CardSet,
@@ -48,6 +51,7 @@ impl SetupKind {
         SetupKind::VisualEffect,
         SetupKind::CardType,
         SetupKind::AiOpponent,
+        SetupKind::Scenario,
     ];
 
     pub fn table(self) -> &'static str {
@@ -62,6 +66,7 @@ impl SetupKind {
             SetupKind::VisualEffect => "visual_effects",
             SetupKind::AiOpponent => "ai_opponents",
             SetupKind::CardSet => "card_sets",
+            SetupKind::Scenario => "scenarios",
         }
     }
 
@@ -78,6 +83,7 @@ impl SetupKind {
             SetupKind::VisualEffect => "visual effect",
             SetupKind::AiOpponent => "computer opponent",
             SetupKind::CardSet => "set",
+            SetupKind::Scenario => "scenario",
         }
     }
 }
@@ -620,6 +626,14 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         amount: Option<i64>,
     },
+    /// How many cards match a filter compares with `count`. The filter can
+    /// say where they stand on the board.
+    Matching {
+        filter: Box<CardFilter>,
+        #[serde(default)]
+        comparison: Comparison,
+        count: u32,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -767,6 +781,9 @@ pub struct GameRules {
     /// Rows of cards for sale that refill from a common deck.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub markets: Vec<super::markets::MarketDef>,
+    /// Lanes or a grid that cards in play stand on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<super::board::BoardRules>,
     /// The game's named colors and fonts. Presentation only.
     #[serde(skip_serializing_if = "StylePalette::is_default")]
     pub style: StylePalette,
@@ -1025,6 +1042,10 @@ pub struct CombatRules {
     /// to block. Off (default): attacking and blocking are not targeting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untargetable_stops_attacks: bool,
+    /// Players pick attackers and blockers, and the engine deals the damage.
+    /// Attack abilities can't be used then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system: Option<super::combat::CombatSystem>,
 }
 
 impl Default for CombatRules {
@@ -1034,6 +1055,7 @@ impl Default for CombatRules {
             attack_players: true,
             blocking: true,
             untargetable_stops_attacks: false,
+            system: None,
         }
     }
 }
@@ -1718,6 +1740,10 @@ pub struct TableLayout {
     /// show in a box in the middle of the table, not only in the side panel.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub center_popups: bool,
+    /// Battle screen in the published game: players may ask the computer
+    /// for a suggested move.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub coach: bool,
 }
 
 /// Enlarge a card when the pointer rests on it.
@@ -2247,6 +2273,7 @@ impl Default for GameRules {
             main_format: String::new(),
             shared_abilities: vec![],
             states: vec![],
+            board: None,
             markets: vec![],
             style: StylePalette::default(),
             rulebook: Rulebook::default(),

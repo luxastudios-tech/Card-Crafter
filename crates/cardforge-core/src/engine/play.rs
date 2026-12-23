@@ -25,6 +25,9 @@ pub struct PlayPlan {
     pub payment_cards: Vec<InstanceId>,
     /// The card it is placed on.
     pub onto: Option<InstanceId>,
+    /// The space of the board it goes to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<Space>,
     /// Cards given up as materials, and the zone each goes to (empty: the
     /// discard zone).
     pub materials: Vec<(InstanceId, String)>,
@@ -45,6 +48,8 @@ pub struct PlayPlan {
 pub(crate) struct PlayArgs<'a> {
     pub zone: Option<&'a str>,
     pub onto: Option<InstanceId>,
+    /// The space of the board (default: the first free one).
+    pub space: Option<Space>,
     pub payment: &'a [InstanceId],
     pub pool_payment: Option<&'a BTreeMap<String, i64>>,
     /// X, for cards whose X the player chooses.
@@ -158,6 +163,26 @@ impl Runner<'_> {
                     self.def.zone_name(&target)
                 ));
             }
+        }
+        let mut space = None;
+        if args.onto.is_none() && super::spaces::stands(self.def, &target, &inst.card_id) {
+            let open = super::spaces::open_spaces(self.def, &self.s, zone_index, player, true);
+            // A space in a player's own lane may leave out whose it is.
+            let wanted = args.space.map(|s| Space {
+                side: open.first().and_then(|o| o.side),
+                ..s
+            });
+            space = wanted.or(open.first().copied());
+            match space {
+                Some(s) if !open.contains(&s) => reasons.push(format!(
+                    "it can't go to {}",
+                    super::spaces::space_words(self.def, s)
+                )),
+                None => reasons.push("there is no free space it can go to".into()),
+                _ => {}
+            }
+        } else if args.space.is_some() {
+            reasons.push("it doesn't go to a space of the board".into());
         }
         if let Some(max) = self
             .def
@@ -289,6 +314,7 @@ impl Runner<'_> {
             pool_payments: elements.pools.clone(),
             payment_cards: elements.moves.iter().map(|(i, _)| *i).collect(),
             onto: args.onto,
+            space,
             materials: materials.used,
             payments,
             notes,
@@ -382,6 +408,19 @@ impl Runner<'_> {
                     name.unwrap_or_default()
                 ));
             }
+        }
+        // The space it was played to, or that of the card it goes on.
+        let space = plan.space.or_else(|| {
+            let under = self.s.instances.get_mut(&plan.onto?)?;
+            under.place.take()
+        });
+        if let Some(to) = space.filter(|_| {
+            self.s
+                .instances
+                .get(&id)
+                .is_some_and(|i| i.zone == plan.zone_index)
+        }) {
+            self.place(id, to);
         }
         if let Some(onto) = plan.onto {
             // The old card goes under the new one; what was attached to it

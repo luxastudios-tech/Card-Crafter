@@ -320,6 +320,26 @@ A market is a row of cards for sale that refills from a common deck, for deck-bu
 
 In a match, select a card in the row and press **Buy**. Cards nobody bought belong to nobody. "When this is bought" is a trigger, and the computer opponent buys too.
 
+### Lanes and grid
+
+Cards in play normally lie in rows. **Lanes and grid** gives them places to stand instead. It is off until you pick a board:
+
+- **Lanes**: 2 to 7 columns that both sides share. Each player has 1 to 4 spaces of their own in every lane, and you can name the lanes. The zone must be a Play zone that each player has their own of.
+- **Grid**: one board of up to 8 by 8 squares. Players 1 and 2 sit at the bottom and top edges, players 3 and 4 at the sides, and each player sees the board from their own edge.
+
+Then choose where cards can be played (any free space, the rows at the player's own edge, or next to a card they control), whether corners count as "next to", and which card types stand on spaces. Each space holds one card, with attached cards under it. Cards that don't stand on spaces lie below the board. When there is no free space, a card can't be played there, and a card an effect brings waits beside the board until a space is free.
+
+Cards stay where they are unless you let them move: give a card or a card type the **Move** ability from the ability library, and set its cost and how far it goes.
+
+Abilities can ask where cards stand:
+
+- **Where on the board** in every card filter: in the same lane, opposite, next to, within a number of spaces, or in the same row, compared with this card or another card of the ability. **Lane** picks one lane.
+- The **Move on the board** step moves cards. Choose how far, who picks the space, whether cards may change places, and whether staying put is allowed.
+- The **Count cards that match** condition, for example "there is no enemy card opposite this card".
+- The **When a card moves on the board** trigger.
+
+At the table, drag a card onto the space you want, or click it and pick a **Space**.
+
 ### Starting the match
 
 - **Mulligans**: tick **Players may mulligan** to let each player, in turn order, shuffle their opening hand back and draw a new one before the first turn. Set the **most mulligans per player**, how many **cards fewer** each new hand has, and whether **the first mulligan is free**. The line under the settings spells out the hand sizes ("drawing 7, then 6 cards").
@@ -417,6 +437,25 @@ first, so lands tapped by hand still count.
 **Resources in matches** turns each resource on, off, or onto the demo's settings. Turn Energy off when your game doesn't use it: it disappears from the match, and anything that costs Energy becomes free. **Demo energy** uses the demo's Energy (starts at 0, +2 each turn, up to 10) without changing your own Energy settings.
 
 **Combat** decides whether creatures can attack opposing creatures, only the opposing player, or both, and whether defenders may block. It works on abilities you mark in the ability editor: set **Combat** on an attack ability to "An attack on a card" or "An attack on a player", and tick **The chosen card blocks an attack** on a blocker target (with "At least" 0). The demo's Units are already set up this way.
+
+### The combat system
+
+A game can fight in one of two ways, picked under **Combat**, **How cards fight**. **With attack abilities** is described above. **With the combat system**, players pick attackers and blockers and the match deals the damage, so cards need no attack abilities (any they have can't be used).
+
+An attack goes like this:
+
+1. The active player picks what each card attacks: a card or a player. Several cards can attack together, each with its own target. Nothing happens until they press **Attack**, so they can still change their mind.
+2. Attacked players pick blockers, if blocking is on.
+3. If several cards block one attacker, the attacking player splits its damage among them. A split that destroys as many as possible is filled in.
+4. First strike damage is dealt, then the rest at the same time.
+
+In a game with responses, players may respond after attackers and after blockers are picked.
+
+Set which number deals damage, which one a card uses when it blocks or hits back, which one damage lowers, and what a player loses. If nothing destroys a card whose number runs out, a button adds that check for you. You also choose the phase to attack in, whether attacking taps the card, whether cards can attack on the turn they arrive, whether there is one attack a turn, how many cards can block one attacker, and whether damage past what destroys a card also hits its controller. With a board, an attack can reach everything, only its own lane, or a number of spaces.
+
+**First strike**, **Double strike**, **Haste** and **Vigilance** are in the common keyword list for this system. Flying, Unblockable, Defender, Trample, Lifelink and Deathtouch work in both.
+
+At the table, use the **Attack** panel, click a card and pick what it attacks or blocks, or drag it onto its target.
 
 ### Table
 
@@ -918,7 +957,7 @@ In the published game, players find **Tournaments** next to Play and Decks. They
 The **Campaigns** page on the left builds a map players travel through, stop by stop. Click **Add a campaign**, then:
 
 - **Map and stops**: add stops and drag them into place. Drag the arrow of a stop to another one to draw a path; a stop opens when the one before it is done. Click a stop to set what it does, how it looks on the map, its rewards, whether it needs every path or just one, and whether it stays secret until it opens.
-  - **Battle**: the computer opponent and its deck, who begins, a deck the player must use, what each win pays, and whether trying again after a loss costs something, in any of your currencies.
+  - **Battle**: the computer opponent and its deck, who begins, a deck the player must use, a **scenario** to start from instead of a fresh deal, what each win pays, and whether trying again after a loss costs something, in any of your currencies.
   - **Conversation**: who says what, with portraits.
   - **Reward**: cards, packs, currency, titles or looks. Players can get all of them or pick some.
   - **Shop**: one of your shops.
@@ -937,7 +976,7 @@ In the published game, players find **Campaigns** next to Play and Decks. Their 
 A run is a row of fights with a deck that grows on the way. On the **Campaigns** page, click **Add a run**, then:
 
 - **Decks to start with**: the player picks one of these.
-- **Opponents**: who can turn up, and from which fight to which. A **boss** comes before everyone else in its fights. The strip on top shows who can turn up in each fight.
+- **Opponents**: who can turn up, and from which fight to which. A **boss** comes before everyone else in its fights. The strip on top shows who can turn up in each fight. A fight can start from a saved **scenario**.
 - **Cards to take**: how many cards to choose from after a win, and which ones. Give rare cards lower odds, or offer strong ones only after a few wins.
 - **Upgrades**: each helps the player until the run ends, with extra resources and cards, or with a card whose abilities work all match long without being played. Build that card like any other, with the ability editor.
 - **Between fights**: whether the player may remove a card instead of taking one, and whether Health (or another resource) carries over from fight to fight, with rest stops that give some back.
@@ -981,6 +1020,73 @@ During the match:
 A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant. In developer test matches the status line also shows **Also weighed**: up to three other moves the computer considered and how much worse each looked, so you can see how it reads your cards.
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
+
+### Help while you play
+
+These work on the test bench and at the game table in Game Studio. **Match help** in the bar turns each kind on or off; your choice is kept on this computer. Players of a published game have the same switches.
+
+- **What can be played**: cards that can be played, or have an ability that can be used right now, glow. On the test bench with **See everything** on, it shows what the player who must act can do. In a card's details, abilities that can be used now are outlined.
+- **Arrows**: a red arrow runs from an attacker or an ability to each card or player it targets, a blue one from a blocker to the attacker, and a dashed yellow one to the cards you are picking. When something happens at once, its arrow shows for a moment.
+- **Keywords and numbers explained**: rest the pointer on a card to see, beside it, what each of its keywords means (its reminder text, or its description when it has none) and how each changed number was reached, such as "2 printed, +1 from Tide Warden until the end of the turn, −2 damage from Fireball". The card details panel shows the same. A card you may not see is never named.
+- **Suggest a move** asks the computer what it would do in the player's place, with a short reason, and marks the cards it means. **Do it** plays the move; nothing happens until you press it. The coach knows only what that player can see. Published games have this button only when you tick **Let players of the published game ask the computer to suggest a move** in Game setup > Rules > Table > Battle screen.
+
+### Playtest notes
+
+Press **N** during a match (or **Add note**) to write a note about this exact moment, such as "this card came down too early". The computer and the decision timer wait while you write; Ctrl+Enter saves. **Playtest notes** lists them: click one on the test bench to see the board as it was then, and **Back to now** to return.
+
+The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
+
+### Match recap
+
+When a match is over, press **Match recap** on the test bench, in Game Studio or in a published game. It shows:
+
+- **Turning point**: the round in which the winner took the lead for good, or pulled furthest ahead, with what happened in it. A match with no clear swing has none.
+- A chart of the resources, starting with the ones that decide the match, such as Health. Point at it to read a turn's amounts, or open **Show the numbers**.
+- **Cards that did the most**: damage to players, cards defeated, cards drawn, and resources taken or given.
+- **Turn by turn**: what each player played, attacked with and lost. On the test bench, **Show the board** goes to the end of that turn.
+
+### Scenarios
+
+A **scenario** is a board you set up by hand, so you can test a card on exactly the board you care about without playing up to it. Open **Scenarios** in the sidebar and press **New scenario**, or play on the test bench and press **Save as scenario** to keep the board on the screen (also while looking back at an earlier step).
+
+In the editor:
+
+- Say which turn it is, whose turn, and the phase the match starts in. Inside a phase, everything that happens at its start is already done. **At the start of the turn** lets the turn begin as usual, with its draw, resources and abilities.
+- Type each player's resources. A box left empty keeps the game's starting amount.
+- Press **Add cards** in a zone. Click a placed card to change it: how many, tapped or face down, damaged or changed values, counters, what it is attached to, and who owns and controls it.
+- Choose a saved deck for a player, leave it open to pick one when the match starts, or place cards in the deck zone to decide what is drawn: the first card is on top. **Also draws** gives a player that many random cards from the deck.
+
+Placing a card does not play it, so its "when played" abilities do not go off. Its ongoing abilities work at once.
+
+In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. In a game with lanes or a grid, click a placed card and choose the space it **Stands on**; without a choice it takes the first free one. With the combat system, tick **Came into play this turn** for a card that should not be able to attack yet. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
+
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. A battle in a campaign and a fight in a run can start from a scenario too, with the decks chosen there. Publishing a game includes only the scenarios such fights use; the others stay yours alone. They can be added to an addon by ticking them, together with the cards they use.
+
+### Tester feedback
+
+Let friends try your game before it is finished, and get their remarks together with a replay of what happened.
+
+1. On the **Publish** screen, tick **This is a version for testers** and publish. Send the game to your testers as usual.
+2. A tester version shows a **Report** button in the corner. The tester writes what happened and saves a report file, with a replay of the match they are in or have just finished. Nothing is sent by itself: they send you the file, by email or chat for example.
+3. Open **Tester reports** and press **Add reports**. **Watch** opens the match on the test bench at the moment the report was written, with the tester's note beside it. Step back from there to see how it came about. If you changed the game since, the match may go differently, and Homebrew says so.
+
+Mark a report as **Done** once you have dealt with it. A report holds the note, the name the tester typed, the game's version, and the match with both players' decks and names.
+
+Remember to turn the option off for the final version, and give that a higher version number so testers can update to it.
+
+### Card tests
+
+A **card test** remembers what a card should do, so you notice when a later change breaks it. Play the card on the test bench, or start from a scenario, until it has done what it should, then press **Save as card test**. Say in the name what should happen, and choose the first move that belongs to the test. Everything before that move is kept as a ready board, so tests stay short.
+
+Homebrew plays every test again by itself after each change to your cards, abilities or rules. When one ends differently, a message appears and **Card tests** in the sidebar shows a number. The screen lists what changed in words, such as "Tide Warden (Player 2) has Health 9, not 4." Then:
+
+- Fix the card, and the test turns good again by itself.
+- Or press **Accept new result** when the change was what you wanted.
+- **Watch** opens the test on the test bench, to go through it move by move.
+
+A test compares the turn and phase, each player's resources, where every card is, and the values, counters, keywords and state of the cards in play. Renaming a card or adding a field to a card type does not count as a change. If a move is no longer allowed, the test says which one and why.
+
+Turn off **Run after every change** to run tests only with **Run all now**. After editing a custom effect's files outside Homebrew, press **Run all now**. Card tests are kept in your project and are never part of a published game or an addon.
 
 ### Computer opponents of your own
 
@@ -1049,7 +1155,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 
 In a game with several formats, pick the **Format** first: the decks offered are the ones built for it.
 
-Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
+Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later. The highlights, arrows, explanations, suggested moves and notes from [Help while you play](#help-while-you-play) work here too.
 
 ---
 

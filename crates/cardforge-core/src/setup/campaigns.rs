@@ -222,6 +222,10 @@ pub struct Battle {
     pub easy: bool,
     /// The opponent's deck, by id.
     pub deck: String,
+    /// A saved scenario whose board the battle starts from, by id. The decks
+    /// stay the ones chosen here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<String>,
     /// The deck the player has to use here, by id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub player_deck: Option<String>,
@@ -233,6 +237,15 @@ pub struct Battle {
     /// Paid for every win here, the first one included.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub every_win: Vec<Price>,
+}
+
+/// The setup items a fight names: its computer opponent and its scenario.
+pub(super) fn named<'a>(
+    opponent: &'a str,
+    scenario: Option<&'a str>,
+) -> impl Iterator<Item = (SetupKind, &'a str)> {
+    let opponent = (!opponent.is_empty()).then_some((SetupKind::AiOpponent, opponent));
+    (opponent.into_iter()).chain(scenario.map(|id| (SetupKind::Scenario, id)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -381,13 +394,10 @@ impl CampaignRules {
     /// Setup items named, with where.
     pub fn setup_ids(&self) -> Vec<(String, SetupKind, &str)> {
         self.battles()
-            .filter(|(_, _, b)| !b.opponent.is_empty())
-            .map(|(c, s, b)| {
-                (
-                    format!("campaign \"{}\", stop \"{}\"", c.name, s.name),
-                    SetupKind::AiOpponent,
-                    b.opponent.as_str(),
-                )
+            .flat_map(|(c, s, b)| {
+                let what = format!("campaign \"{}\", stop \"{}\"", c.name, s.name);
+                named(&b.opponent, b.scenario.as_deref())
+                    .map(move |(kind, id)| (what.clone(), kind, id))
             })
             .chain(self.runs.iter().flat_map(Run::setup_ids))
             .collect()

@@ -78,6 +78,8 @@ export interface Battle {
   opponent?: string;
   easy?: boolean;
   deck: string;
+  /** A saved scenario whose board the battle starts from. */
+  scenario?: string;
   playerDeck?: string;
   first?: "player" | "opponent";
   retry?: Price;

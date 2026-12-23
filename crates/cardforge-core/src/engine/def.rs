@@ -236,6 +236,8 @@ impl GameDef {
     pub fn combat_allows(&self, a: &Ability) -> bool {
         match a.combat {
             None => true,
+            // The combat system does the fighting.
+            _ if self.rules.combat.system.is_some() => false,
             Some(CombatRole::AttackCard) => self.rules.combat.attack_cards,
             Some(CombatRole::AttackPlayer) => self.rules.combat.attack_players,
         }

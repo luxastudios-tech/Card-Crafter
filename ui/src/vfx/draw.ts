@@ -37,7 +37,10 @@ const FLIP_MS = 560;
 const FADE_MS = 320;
 const STAGGER_MS = 130;
 
-const zoneEl = (root: HTMLElement, z: { zone: string; owner: number | null }) => root.querySelector<HTMLElement>(`[data-zone="${CSS.escape(z.zone)}"][data-owner="${z.owner ?? "shared"}"]`);
+const zoneEl = (root: HTMLElement, z: { zone: string; owner: number | null }) =>
+  root.querySelector<HTMLElement>(`[data-zone="${CSS.escape(z.zone)}"][data-owner="${z.owner ?? "shared"}"]`) ??
+  // A grid made of each player's own zone is drawn as one.
+  root.querySelector<HTMLElement>(`.board-whole[data-zone="${CSS.escape(z.zone)}"]`);
 
 function rectOf(el: Element) {
   const r = el.getBoundingClientRect();

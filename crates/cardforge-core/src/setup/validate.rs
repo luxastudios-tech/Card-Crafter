@@ -312,6 +312,16 @@ pub fn item_data(kind: SetupKind, v: &Value) -> CoreResult<Value> {
             }
             serde_json::to_value(d)
         }
+        SetupKind::Scenario => {
+            let d: ScenarioData = typed(v, "scenario")?;
+            super::scenario::validate(&d).map_err(bad)?;
+            for p in &d.players {
+                if let Some(id) = &p.deck_id {
+                    uuid(id)?;
+                }
+            }
+            serde_json::to_value(d)
+        }
     };
     out.map_err(|e| CoreError::Other(e.to_string()))
 }
@@ -1276,6 +1286,8 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     shared_abilities(&r.shared_abilities)?;
     super::states::validate(&r.states).map_err(bad)?;
     super::markets::validate(&r.markets, &r.zones).map_err(bad)?;
+    super::board::validate(r.board.as_ref(), &r.zones).map_err(bad)?;
+    super::combat::validate(r.combat.system.as_ref(), r.board.as_ref()).map_err(bad)?;
     if r.resource_modes.len() > 200 {
         return Err(bad("the rules can set at most 200 resources' modes"));
     }

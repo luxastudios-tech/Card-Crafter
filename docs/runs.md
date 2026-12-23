@@ -34,6 +34,12 @@ After a win (except the last) the player takes one card, one upgrade, removes a
 card, or takes nothing. What is offered is drawn once and stored. The game's
 deck rules do not apply: the deck is the run's own.
 
+## Starting boards
+
+An opponent's `scenario` names a saved scenario whose board its fight starts
+from. The decks stay the run's and the opponent's own. The resource that goes
+on from fight to fight and the upgrades count on top of the board.
+
 ## Upgrades
 
 An upgrade has a `name`, `text` and `iconAssetId`, and any of:

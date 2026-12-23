@@ -380,3 +380,71 @@ fn mistakes_are_named() {
     assert!(said.contains("no stop is open from the start"), "{said}");
     assert!(said.contains("no path leads there"), "{said}");
 }
+
+#[test]
+fn a_battle_starts_from_a_scenario() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (mut p, secret) = studio(tmp.path());
+    let hand = {
+        let rules = setup::get_rules(p.db()).unwrap();
+        let hand = |z: &&setup::model::Zone| z.role == setup::model::ZoneRole::Hand;
+        rules.zones.iter().find(hand).unwrap().id.clone()
+    };
+    let other = decks::list(p.db()).unwrap().pop().unwrap().id;
+    let save = |p: &Project, name: &str| {
+        let data = json!({"turn": 4, "activePlayer": 1,
+            "players": [{"deckId": other}],
+            "cards": [{"cardId": secret, "player": 0, "zone": hand, "copies": 3}]});
+        let input = setup::ItemInput {
+            id: None,
+            name: name.into(),
+            data,
+        };
+        setup::save_item(p, setup::model::SetupKind::Scenario, input).unwrap()
+    };
+    let ambush = save(&p, "Ambush");
+    save(&p, "Only for me");
+    let mut r = setup::get_rules(p.db()).unwrap();
+    let stop = &mut r.campaigns.list[0].stops[3];
+    let setup::campaigns::StopKind::Battle { battle } = &mut stop.does else {
+        panic!("the battle");
+    };
+    battle.scenario = Some(ambush.id.clone());
+    stop.after.clear();
+    setup::save_rules(&p, &r).unwrap();
+    let check = |b: &Bench| {
+        let s = b.game().state();
+        assert_eq!((s.turn, s.active_player), (4, 1));
+        let z = |z: &&_| -> bool {
+            let z: &cardforge_core::engine::ZoneState = z;
+            z.zone_id == hand && z.owner == Some(0)
+        };
+        assert_eq!(s.zones.iter().find(z).unwrap().cards.len(), 3);
+        s.instances.values().filter(|i| i.owner == 0).count() - 3
+    };
+
+    let (_, setup) = campaign::test_fight(&p, "tide", Journey::default(), "fight", None).unwrap();
+    let own = setup.decks[0].len();
+    let tried = check(&Bench::start(&p, &registry(), setup).unwrap());
+    assert_eq!(tried, own, "the campaign's deck, not the scenario's");
+
+    // Players get that board and no other.
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let file = publish(&mut p, &key, "1.0.0");
+    let lib = Library::new(data.path());
+    let game = lib.install(&file, &sandbox()).unwrap().id;
+    let gp = lib.open(&game).unwrap();
+    let boards = setup::snapshot(gp.db()).unwrap().scenarios;
+    let names: Vec<_> = boards.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Ambush"]);
+    let setup = lib
+        .campaign_fight(&game, &gp, "tide", "fight", None, None, "Ada")
+        .unwrap();
+    assert_eq!(check(&Bench::start(&gp, &registry(), setup).unwrap()), own);
+
+    // It stays as long as a battle needs it.
+    let kind = setup::model::SetupKind::Scenario;
+    let no = setup::delete_item(&p, kind, &ambush.id, true).unwrap_err();
+    assert!(no.to_string().contains("still used"), "{no}");
+}

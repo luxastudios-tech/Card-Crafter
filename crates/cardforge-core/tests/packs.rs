@@ -460,6 +460,8 @@ fn table(p: &Project, seed: u64) -> Bench {
         p,
         &registry(p),
         BenchSetup {
+            scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![d.clone(), d],

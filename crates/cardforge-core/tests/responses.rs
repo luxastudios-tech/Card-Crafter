@@ -125,6 +125,7 @@ impl World {
         Game::new(
             self.def(),
             MatchSetup {
+                board: None,
                 format: None,
                 secondary: vec![],
                 seed: 5,
@@ -444,6 +445,7 @@ fn a_trap_springs_from_face_down() {
         1,
         Command::PlayCard {
             materials: vec![],
+            space: None,
             instance: t,
             zone: None,
             onto: None,

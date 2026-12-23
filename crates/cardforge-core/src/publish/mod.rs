@@ -73,6 +73,9 @@ pub struct PublishRequest {
     /// Players are not shown which cards an update changed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_changes: bool,
+    /// A version for testers, with a Report button.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
 }
 
 /// Saved in the project so the next publish starts from the last one.
@@ -221,6 +224,11 @@ fn export_request(
 ) -> CoreResult<ExportRequest> {
     let conn = project.db().conn();
     let state = State::load(&conn)?;
+    let named = state.rules.campaigns.setup_ids();
+    let boards: std::collections::HashSet<&str> = (named.iter())
+        .filter(|(_, kind, _)| *kind == SetupKind::Scenario)
+        .map(|(_, _, id)| *id)
+        .collect();
     let items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
         .flat_map(|k| {
@@ -228,6 +236,9 @@ fn export_request(
                 .into_iter()
                 .map(move |(id, _)| ItemRef { kind: k, id })
         })
+        // Scenarios are the creator's own test boards, except the ones a
+        // battle starts from.
+        .filter(|i| i.kind != SetupKind::Scenario || boards.contains(i.id.as_str()))
         .collect();
     let cards = state
         .cards
@@ -272,6 +283,11 @@ pub fn check(
         has_key: key.is_some(),
         ..Default::default()
     };
+    if req.tester {
+        c.warnings.push(
+            "this is a tester version: players see a Report button, and the final game needs a higher version number".into(),
+        );
+    }
     let name = req.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         c.errors.push(format!(
@@ -638,6 +654,7 @@ pub fn publish(
             extra: Map::new(),
         },
         decks: req.deck_mode,
+        tester: req.tester,
         cover: None,
         whats_new: (!news.is_empty()).then_some(news),
         files: BTreeMap::new(),

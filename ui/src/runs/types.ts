@@ -33,6 +33,8 @@ export interface Foe {
   opponent?: string;
   easy?: boolean;
   deck: string;
+  /** A saved scenario whose board the fight starts from. */
+  scenario?: string;
   /** The fights it can turn up in, counted from 1. */
   from?: number;
   to?: number;

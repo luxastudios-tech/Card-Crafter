@@ -1,7 +1,7 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--tester] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
@@ -11,6 +11,7 @@
 //! `--rewards` adds a currency, looks to buy, an achievement, quests, tournaments, a
 //! campaign and a run, and
 //! makes one card stronger, so an update has something new to tell.
+//! `--tester` makes it a version for testers, with a Report button.
 
 use cardforge_core::decks;
 use cardforge_core::extensions::{self, EffectSource};
@@ -82,6 +83,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let rewards = all.iter().any(|a| a == "--rewards");
     all.retain(|a| a != "--rewards");
+    let tester = all.iter().any(|a| a == "--tester");
+    all.retain(|a| a != "--tester");
     let mut args = all.into_iter();
     let out = PathBuf::from(
         args.next()
@@ -162,6 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         req.notes = "Achievements, quests and looks to unlock have arrived.".into();
     }
     req.deck_mode = DeckMode::Builder;
+    req.tester = tester;
     req.decks = decks::list(project.db())?
         .into_iter()
         .take(2)

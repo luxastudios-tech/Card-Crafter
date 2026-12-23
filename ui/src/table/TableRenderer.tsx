@@ -7,10 +7,13 @@ import { BackArt, DeckBoxArt, matStyle, useDress } from "../progression/lookArt"
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
-import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
+import type { BoardSpace, Card, FightTarget, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
+import { useCardHover } from "./CardHelp";
+import { AmountView, ElementChips, handSlotStyle } from "./battle";
+import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
+import { canFight, fightBadge, fightDrop } from "./fight";
 import { printLook } from "../render/versions";
-import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
 import { looksLike, PriceBadge } from "./market";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
@@ -85,6 +88,8 @@ export interface PlayAsk {
   onto: number[];
   payWith: number[];
   materials: boolean;
+  /** The space of the board it was dropped on. */
+  space?: BoardSpace;
 }
 
 /** `owner`: whose card it is; their deck's own back and sleeves are used. */
@@ -173,8 +178,20 @@ function useCardDrag(instance: number, enabled: boolean, setDragging: (i: number
   return { onPointerDown, justDragged, pos };
 }
 
+/** Takes a card dragged onto a card or player it can attack or block. */
+function useFightDrop(ctx: TableCtx, on: FightTarget) {
+  const ref = useRef<HTMLButtonElement & HTMLDivElement>(null);
+  useCardDrop(ref, (instance) => {
+    const cmd = fightDrop(ctx.view, instance, on);
+    if (cmd) ctx.act(cmd, ctx.view.combat!.player);
+  });
+  return { ref, open: !!fightDrop(ctx.view, ctx.dragging, on) };
+}
+
 function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; ctx: TableCtx; draggable: boolean; role?: string; slotStyle?: CSSProperties }) {
   const drag = useCardDrag(c.instance, draggable, ctx.setDragging);
+  const fight = useFightDrop(ctx, { type: "card", instance: c.instance });
+  const fighting = fightBadge(ctx.view, c.instance);
   const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, ctx.snap);
   const printed = sides?.face;
   const live: Card | null = printed ? { ...printed, name: c.name, values: c.values } : null;
@@ -185,20 +202,25 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
   // A flipped card whose creator chose "the game's card back until enlarged".
   const backArt = !!(c.flipped && sides?.back?.smallView === "cardBack");
   const hz = ctx.hoverZoom;
-  const zoom = useHoverZoom(hz, !!face && ctx.dragging === null && (!!hz?.allZones || role === "hand"));
   const choosable = ctx.choosing !== null && ctx.view.choice?.options.some((o) => o.type === "card" && o.instance === c.instance);
   const sleeve = useDress(c.owner)?.sleeve;
-  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : "", sleeve ? "sleeved" : ""].join(" ");
+  const canAct = !!ctx.playable?.has(c.instance);
+  const cls = ["table-card", ctx.selected === c.instance ? "selected" : "", choosable ? "choosable" : "", ctx.choosing?.has(c.instance) ? "picked" : "", canAct ? "can-act" : "", ctx.coached?.has(c.instance) ? "coached" : "", c.tapped ? "tapped" : "", c.faceDown && !c.hidden ? "own-face-down" : "", sleeve ? "sleeved" : ""].join(" ");
   const name = cardName(c);
+  const still = ctx.dragging === null;
+  const zoom = useCardHover({ c, card: face, foil, other: sides?.other, snap: ctx.snap, zoom: hz, enlarge: still && (!!hz?.allZones || role === "hand"), explain: still && !!ctx.help?.explain, name });
   return (
     <li className="table-slot" style={slotStyle}>
       <button
         type="button"
-        className={cls}
+        ref={fight.ref}
+        className={`${cls}${fighting ? " fighting" : ""}${fight.open ? " fight-target" : ""}`}
+        data-drop-zone={fight.open ? `card:${c.instance}` : undefined}
         style={sleeve ? ({ "--sleeve": sleeve } as CSSProperties) : undefined}
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
+        aria-description={canAct ? "Can be played or used now" : undefined}
         title={hz ? undefined : name}
         data-draggable={draggable || undefined}
         draggable={false}
@@ -216,9 +238,10 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
       >
         {c.hidden ? <CardBack layout={ctx.layout} owner={c.owner} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} owner={c.owner} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
-        {(c.faceDown && !c.hidden) || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
+        {(c.faceDown && !c.hidden) || fighting || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             <PriceBadge card={c} snap={ctx.snap} />
+            {fighting && <span className="badge fight">{fighting}</span>}
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
             {c.flipped && <span className="badge">flipped</span>}
             {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
@@ -236,7 +259,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           {face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         </div>
       )}
-      {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} foil={foil} other={sides?.other} snap={ctx.snap} size={hz?.size ?? 55} name={name} />}
+      {zoom.drawn}
     </li>
   );
 }
@@ -245,8 +268,9 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
 export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"][number]; ctx: TableCtx; style?: CSSProperties }) {
   const { view } = ctx;
   const box = useDress(player.index)?.box;
+  const fight = useFightDrop(ctx, { type: "player", player: player.index });
   return (
-    <div className="table-side-head" style={style} data-player={player.index}>
+    <div ref={fight.ref} className={`table-side-head${fight.open ? " fight-target" : ""}`} style={style} data-player={player.index} data-drop-zone={fight.open ? `player:${player.index}` : undefined}>
       {box && <DeckBoxArt look={box} size={24} label={`Deck box: ${box.name}`} />}
       <strong>{player.name || playerName(player.index)}</strong>
       {view.activePlayer === player.index && <span className="badge good">their turn</span>}
@@ -315,6 +339,7 @@ function dropCheck(ctx: TableCtx, z: MatchZoneView, instance: number | null) {
 }
 
 export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; style?: CSSProperties }) {
+  const cards = z.cards;
   const display = zoneDisplay({ zone: z.zone, role: looksLike(z.zone, z.role, ctx.snap.rules) }, ctx.layout);
   const label = `${z.name}${z.owner === null ? "" : ` of ${playerName(z.owner)}`}`;
   const zl = ctx.layout?.zones?.[z.zone];
@@ -322,36 +347,39 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   const shown = zl?.label || z.name;
   const [over, setOver] = useState(false);
   // A card dragged from a hand can be dropped on a zone it may be played to.
-  const { droppable } = dropCheck(ctx, z, ctx.dragging);
+  const { dragged, droppable } = dropCheck(ctx, z, ctx.dragging);
+  const board = onBoard(ctx.view, z) && cards !== null;
   const ref = useRef<HTMLElement>(null);
   // The drop listener stays on the zone and reads the latest view, so a
   // drop right after the drag starts (before a re-render) still lands.
   const latest = useRef(ctx);
   latest.current = ctx;
+  const drop = (instance: number, space?: BoardSpace) => {
+    setOver(false);
+    const c = latest.current;
+    const d = dropCheck(c, zoneRef.current, instance);
+    if (!d.droppable || !d.dragged) return;
+    // A card whose X its player picks is dragged in with the most X they
+    // can pay; the card details panel lets them pick another X.
+    const entry = c.view.actions?.play.find((p) => p.instance === instance);
+    const x = entry?.x?.max ?? null;
+    const zone = zoneRef.current.zone;
+    // Cards that go on another card, are paid by giving up picked cards,
+    // or give up materials ask for those picks before they are played.
+    if (entry && c.askPlay && (entry.onto?.length || entry.payWith?.length || entry.materials)) {
+      c.askPlay({ instance, zone, controller: d.dragged.controller, x, onto: entry.onto ?? [], payWith: entry.payWith ?? [], materials: !!entry.materials, ...(space ? { space } : {}) });
+      return;
+    }
+    c.act({ type: "playCard", instance, zone, payment: [], ...(x !== null ? { x } : {}), ...(space ? { space } : {}) }, d.dragged.controller);
+  };
+  const dropRef = useRef(drop);
+  dropRef.current = drop;
   const zoneRef = useRef(z);
   zoneRef.current = z;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const onDrop = (ev: Event) => {
-      setOver(false);
-      const instance = Number((ev as CustomEvent<number>).detail);
-      const c = latest.current;
-      const d = dropCheck(c, zoneRef.current, instance);
-      if (!d.droppable || !d.dragged) return;
-      // A card whose X its player picks is dragged in with the most X they
-      // can pay; the card details panel lets them pick another X.
-      const entry = c.view.actions?.play.find((p) => p.instance === instance);
-      const x = entry?.x?.max ?? null;
-      const zone = zoneRef.current.zone;
-      // Cards that go on another card, are paid by giving up picked cards,
-      // or give up materials ask for those picks before they are played.
-      if (entry && c.askPlay && (entry.onto?.length || entry.payWith?.length || entry.materials)) {
-        c.askPlay({ instance, zone, controller: d.dragged.controller, x, onto: entry.onto ?? [], payWith: entry.payWith ?? [], materials: !!entry.materials });
-        return;
-      }
-      c.act({ type: "playCard", instance, zone, payment: [], ...(x !== null ? { x } : {}) }, d.dragged.controller);
-    };
+    const onDrop = (ev: Event) => dropRef.current(Number((ev as CustomEvent<number>).detail));
     el.addEventListener(CARD_DROP, onDrop);
     return () => el.removeEventListener(CARD_DROP, onDrop);
   }, []);
@@ -371,12 +399,12 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
   const draw = ctx.view.draw;
   const ownDraw = z.role === "deck" && z.owner !== null && draw?.mode === "manual" && z.owner === ctx.view.activePlayer && (ctx.view.actions ? !!ctx.view.actions.draw : ctx.view.developerMode && draw.left > 0);
   const drawNow = () => ownDraw && ctx.act({ type: "drawCard" }, z.owner!);
-  const cards = z.cards;
+  const isMovable = (c: MatchCardView) => (z.role === "hand" || playableOutsideHand(ctx.view, c.instance)) && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat)) || canFight(ctx.view, c.instance);
   return (
     <section
       data-zone={z.zone}
       data-owner={z.owner ?? "shared"}
-      className={`table-zone display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}${frame?.imageAssetId ? " zone-image" : ""}`}
+      className={`table-zone${board && z.owner === null ? " board-whole" : ""} display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}${frame?.imageAssetId ? " zone-image" : ""}`}
       aria-label={label}
       style={{ ...zoneStyle(zl), ...style }}
       ref={ref}
@@ -398,7 +426,17 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
           </button>
         )}
       </header>
-      {display === "pile" ? (
+      {board ? (
+        <BoardCards
+          view={ctx.view}
+          z={z}
+          seat={ctx.seat}
+          playerName={playerName}
+          dragging={droppable ? dragged : null}
+          onDrop={drop}
+          renderCard={(c) => <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} draggable={isMovable(c)} />}
+        />
+      ) : display === "pile" ? (
         <div className="table-pile">
           {z.count === 0 ? (
             <span className="table-empty">Empty</span>
@@ -429,7 +467,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
       ) : (
         <ul className={`table-cards ${display}`}>
           {cards.map((c, i) => (
-            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={(z.role === "hand" || playableOutsideHand(ctx.view, c.instance)) && (ctx.view.developerMode || (ctx.view.actions ? ctx.view.actions.play.some((p) => p.instance === c.instance) : c.controller === ctx.seat))} />
+            <TableCard key={c.instance} c={c} ctx={ctx} role={z.role} slotStyle={display === "hand" ? handSlotStyle(i, cards.length, zl?.spread) : undefined} draggable={isMovable(c)} />
           ))}
         </ul>
       )}
@@ -543,6 +581,14 @@ export function freeBox(z: Pick<MatchZoneView, "zone" | "owner">, layout: TableL
   return far ? seatBox(far, k, list.length) : null;
 }
 
+/** A grid made of every player's own zone covers all their boxes. */
+function gridBox(view: MatchView, layout: TableLayout | undefined, seat: number, order: number[]): TableBox | null {
+  const boxes = view.zones.filter((z) => onBoard(view, z)).flatMap((z) => freeBox(z, layout, seat, order) ?? []);
+  if (!boxes.length) return null;
+  const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))];
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
 /** The other players in seat order, starting after the viewer. */
 export function opponentsOf(view: MatchView, seat: number): number[] {
   const n = view.players.length;
@@ -638,8 +684,8 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   const me = view.players.find((p) => p.index === seat) ?? view.players[0];
   const placed: { z: MatchZoneView; b: TableBox }[] = [];
   const unplaced: MatchZoneView[] = [];
-  for (const z of view.zones) {
-    const b = freeBox(z, layout, seat, order);
+  for (const z of tableZones(view)) {
+    const b = z.owner === null && view.board?.layout === "grid" && onBoard(view, z) ? gridBox(view, layout, seat, order) : freeBox(z, layout, seat, order);
     if (b) placed.push({ z, b });
     else unplaced.push(z);
   }
@@ -693,7 +739,8 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
 export function TableSurface({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   const { view, seat } = ctx;
   if (ctx.layout?.mode === "free") return <FreeTable ctx={ctx} overlay={overlay} />;
-  const zonesOf = (owner: number | null) => view.zones.filter((z) => z.owner === owner);
+  const zones = tableZones(view);
+  const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);
   const others = view.players.filter((p) => p.index !== seat);
   const me = view.players.find((p) => p.index === seat) ?? view.players[0];
   return (

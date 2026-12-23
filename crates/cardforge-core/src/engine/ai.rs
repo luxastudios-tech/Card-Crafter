@@ -17,6 +17,9 @@
 //! them and changes its goals, winning intent, mistakes, style and thinking
 //! (see [`Plan`]). See docs/ai.md.
 
+#[path = "ai_fight.rs"]
+mod combat;
+
 use super::def::GameDef;
 use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
@@ -490,6 +493,21 @@ impl AiProfile {
         for (_, _, k) in &def.keywords {
             if let Ok(v) = serde_json::to_value(k) {
                 scan(&v);
+            }
+        }
+        if let Some(c) = super::fight::system(def) {
+            life_fields.insert(c.health.clone());
+            power_fields.extend(
+                [&c.attack, &c.defense]
+                    .into_iter()
+                    .filter(|f| !f.is_empty())
+                    .cloned(),
+            );
+            if def.rules.combat.attack_players {
+                face_fields
+                    .entry(c.resource.clone())
+                    .or_default()
+                    .insert(c.attack.clone());
             }
         }
         power_fields.retain(|f| !life_fields.contains(f));
@@ -1221,6 +1239,18 @@ impl AiPlayer {
         }
     }
 
+    /// A coach for a person in this seat: Normal's thinking without its
+    /// human touch, so it suggests the move it likes best.
+    pub fn coach(def: &GameDef, player: usize, decks: &[Vec<String>]) -> AiPlayer {
+        let mut ai = AiPlayer::new(def, player, AiLevel::Normal, decks);
+        let mut plan = (*ai.plan).clone();
+        plan.set.temperature = 0.0;
+        plan.set.noise = 0.0;
+        plan.set.blunder = 0.0;
+        ai.plan = std::sync::Arc::new(plan);
+        ai
+    }
+
     /// A creator-made computer opponent in this seat.
     pub fn with_opponent(
         def: &GameDef,
@@ -1357,6 +1387,9 @@ impl AiPlayer {
         }
         if let Some(p) = &s.priority {
             return p.player == self.player;
+        }
+        if let Some(p) = super::fight::waits_for(s) {
+            return p == self.player;
         }
         s.active_player == self.player
     }
@@ -1505,6 +1538,12 @@ impl<'a> Thinker<'a> {
                         continue;
                     }
                     None => break,
+                }
+            }
+            if s.fight.is_some() {
+                if let Some(n) = self.fight_step(&s) {
+                    s = n;
+                    continue;
                 }
             }
             break;
@@ -1664,6 +1703,9 @@ impl<'a> Thinker<'a> {
     fn candidates(&self, s: &MatchState) -> Vec<Command> {
         let p = self.me;
         let mut out = vec![];
+        if s.fight.is_some() && s.priority.is_none() {
+            return vec![Command::FightOn];
+        }
         // Two plain copies of the same card in the same place do the same
         // thing: try only one of them (much less thinking with lands).
         let mut seen: HashSet<String> = HashSet::new();
@@ -1672,8 +1714,8 @@ impl<'a> Thinker<'a> {
                 return true;
             }
             seen.insert(format!(
-                "{}|{}|{}|{}|{}",
-                inst.card_id, inst.zone, inst.tapped, inst.face_down, what
+                "{}|{}|{}|{}|{:?}|{}",
+                inst.card_id, inst.zone, inst.tapped, inst.face_down, inst.place, what
             ))
         };
         for id in playable_sources(self.def, s, p) {
@@ -1697,8 +1739,16 @@ impl<'a> Thinker<'a> {
             let paying = self.payment_options(s, card);
             let ontos = self.onto_options(s, card);
             for z in self.def.play_zones(card) {
+                let spaces = self.spaces_to_try(s, &z, &card.id);
+                let places: Vec<(Option<InstanceId>, Option<Space>)> = ontos
+                    .iter()
+                    .flat_map(|onto| match onto {
+                        Some(_) => vec![(*onto, None)],
+                        None => spaces.iter().map(|x| (None, *x)).collect(),
+                    })
+                    .collect();
                 for &face_down in faces {
-                    for onto in &ontos {
+                    for (onto, space) in &places {
                         for payment in &paying {
                             let cmd = Command::PlayCard {
                                 instance: id,
@@ -1709,6 +1759,7 @@ impl<'a> Thinker<'a> {
                                 face_down,
                                 x: None,
                                 materials: vec![],
+                                space: *space,
                             };
                             out.push(super::actions::with_most_x(self.def, s, p, cmd));
                         }
@@ -1817,7 +1868,14 @@ impl<'a> Thinker<'a> {
             let v = self.average_luck(s, &cmd, &n, depth.min(1));
             out.push((cmd, n, v));
         }
-        if self.free_turn(s) {
+        if let Some(plan) = self
+            .free_turn(s)
+            .then(|| self.attack_plan(s, depth))
+            .flatten()
+        {
+            out.push(plan);
+        }
+        if self.free_turn(s) && s.fight.is_none() {
             for (first, n, before, play) in self.pay_and_play(s) {
                 let n = self.settle(n, depth.min(1));
                 let v = self.average_luck(&before, &play, &n, depth.min(1));
@@ -2119,6 +2177,9 @@ impl<'a> Thinker<'a> {
     fn decide(&mut self, real: &MatchState) -> AiMove {
         if let Some(c) = real.choice.clone() {
             return self.decide_choice(real, &c);
+        }
+        if real.fight.is_some() && real.priority.is_none() {
+            return self.decide_fight(real);
         }
         if real.priority.is_some() && self.plan.response_use == ResponseUse::Never {
             return AiMove {
@@ -3100,7 +3161,7 @@ impl<'a> Thinker<'a> {
                         } else {
                             self.card_value(i)
                         };
-                        stuff += v;
+                        stuff += v + self.place_worth(s, i);
                         if let Some((field, amount, _)) = &sweep {
                             let hit = if field.is_empty() {
                                 self.prof

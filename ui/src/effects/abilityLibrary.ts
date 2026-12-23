@@ -29,6 +29,8 @@ export interface LibraryAbility {
   about: string;
   /** Other words people search for. */
   words: string;
+  /** Whether it makes sense in the open game; without it, always. */
+  fits?: (snap: SetupSnapshot) => boolean;
   blanks: Blank[];
   build: (v: Values, snap: SetupSnapshot) => Omit<Ability, "id">;
 }
@@ -43,7 +45,7 @@ export function healthField(snap: SetupSnapshot): string {
   const fields = numberFieldOptions(snap);
   return fields.find((f) => checks.includes(f.value))?.value ?? named(fields, /health|life|toughness|hp/i) ?? fields[0]?.value ?? "";
 }
-const attackField = (snap: SetupSnapshot) => {
+export const attackField = (snap: SetupSnapshot) => {
   const fields = numberFieldOptions(snap);
   return named(fields, /attack|power|strength|damage/i) ?? fields[0]?.value ?? "";
 };
@@ -539,6 +541,41 @@ export const ABILITY_LIBRARY: LibraryAbility[] = [
       name: "Fuse",
       trigger: { event: "played", source: { who: "this" } } as Trigger,
       steps: [{ do: "later", when: { event: "turnStarts", whose: "self", ...(n(v, "turns") > 1 ? { skip: n(v, "turns") - 1 } : {}) }, steps: [effect("destroy", {}, "this"), effect("damage", { amount: n(v, "amount"), resource: v.resource }, "opponent")] }],
+    }),
+  },
+  {
+    id: "move",
+    group: "Your team",
+    name: "Move",
+    about: "Once each turn, this card moves to a free space of the board.",
+    words: "walk step lane grid space position travel",
+    fits: (snap) => !!snap.rules.board,
+    blanks: [
+      number("spaces", "Spaces", 1, 1, 16),
+      { key: "resource", label: "Costs", kind: "resource", empty: "Nothing" },
+      number("cost", "Amount", 1, 1, 99),
+      { key: "swap", label: "Onto another of your cards", kind: "choice", empty: "Not allowed", options: [{ value: "yes", label: "They change places" }] },
+    ],
+    build: (v, snap) => ({
+      name: "Move",
+      trigger: { event: "activated", oncePerTurn: true, zone: snap.rules.board?.zone ?? null } as Trigger,
+      ...(v.resource ? { cost: { resources: { [String(v.resource)]: n(v, "cost") } } } : {}),
+      steps: [{ do: "moveOnBoard", spaces: n(v, "spaces"), ...(v.swap ? { swap: true } : {}) }],
+    }),
+  },
+  {
+    id: "neighbors",
+    group: "Your team",
+    name: "Strengthen neighbors",
+    about: "Your cards next to this card have more of a number.",
+    words: "adjacent beside aura buff boost lane grid position",
+    fits: (snap) => !!snap.rules.board,
+    blanks: [{ key: "field", label: "Number", kind: "field", start: attackField }, number("amount", "More", 1, 1, 99)],
+    build: (v, snap) => ({
+      name: "Strengthen neighbors",
+      trigger: { event: "ongoing", zone: snap.rules.board?.zone ?? null } as Trigger,
+      targets: [{ key: "near", kind: "card", filter: { owner: "self", near: { how: "nextTo" } }, chooser: "all" }],
+      steps: [effect("modify-value", { field: v.field, amount: n(v, "amount") }, "near")],
     }),
   },
 ];

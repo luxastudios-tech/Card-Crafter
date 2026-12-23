@@ -33,6 +33,71 @@ pub struct Actions {
     pub reveal: Vec<InstanceId>,
 }
 
+/// What a player can do in the combat system right now.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CombatMoves {
+    pub player: usize,
+    /// Their cards that can attack, with what.
+    pub attack: Vec<CanAttack>,
+    /// Their cards that can block, and which attackers.
+    pub block: Vec<CanBlock>,
+    /// The attack waits for this player to go on.
+    pub fight_on: bool,
+}
+
+/// The combat system's moves of a player, or without one of whoever has to
+/// act. None in a game without the combat system.
+pub(crate) fn combat_moves(
+    def: &GameDef,
+    s: &MatchState,
+    player: Option<usize>,
+) -> Option<CombatMoves> {
+    super::fight::system(def)?;
+    let waits = super::fight::waits_for(s);
+    let player = player.or(waits).unwrap_or(s.active_player);
+    let mut out = CombatMoves {
+        player,
+        ..Default::default()
+    };
+    if s.status != Status::Playing || s.choice.is_some() {
+        return Some(out);
+    }
+    out.fight_on = waits == Some(player);
+    if out.fight_on
+        && s.fight
+            .as_ref()
+            .is_some_and(|f| f.step == FightStep::Blockers)
+    {
+        out.block = super::fight::blocks(def, s, player)
+            .into_iter()
+            .map(|(instance, attackers)| CanBlock {
+                instance,
+                attackers,
+            })
+            .collect();
+    }
+    out.attack = super::fight::attacks(def, s, player)
+        .into_iter()
+        .map(|(instance, targets)| CanAttack { instance, targets })
+        .collect();
+    Some(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanAttack {
+    pub instance: InstanceId,
+    pub targets: Vec<TargetValue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanBlock {
+    pub instance: InstanceId,
+    pub attackers: Vec<InstanceId>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayableCard {
@@ -55,6 +120,9 @@ pub struct PlayableCard {
     /// pick the match uses the first matching cards).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub materials: bool,
+    /// The spaces it can go to when it is played to the board's zone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<Space>,
 }
 
 /// At most this many cards are tried as "on top of" choices for one card.
@@ -203,6 +271,10 @@ pub(crate) fn available(def: &GameDef, s: &MatchState, player: usize) -> Actions
         ..Default::default()
     };
     if s.choice.is_some() {
+        return out;
+    }
+    if s.fight.is_some() && s.priority.is_none() {
+        // Nothing else until the attack is over.
         return out;
     }
     out.pass = works(def, s, player, &Command::Pass);
@@ -389,6 +461,17 @@ pub(crate) fn playable(
             });
             XRange { min: lo, max }
         });
+    let zones_spaces = zones
+        .iter()
+        .filter(|z| super::spaces::stands(def, z, &card.id))
+        .find_map(|z| {
+            let k = s
+                .zones
+                .iter()
+                .position(|x| x.zone_id == **z && x.owner.is_none_or(|o| o == player))?;
+            Some(super::spaces::open_spaces(def, s, k, player, true))
+        })
+        .unwrap_or_default();
     Some(PlayableCard {
         instance: id,
         zones,
@@ -397,6 +480,7 @@ pub(crate) fn playable(
         onto: onto_ok,
         pay_with,
         materials: has_requirement(def, card, "materials"),
+        spaces: zones_spaces,
     })
 }
 

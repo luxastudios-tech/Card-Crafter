@@ -94,6 +94,8 @@ fn deck(p: &Project, name: &str, n: u32, format: Option<&str>) -> decks::Deck {
 
 fn bench(format: Option<&str>) -> BenchSetup {
     BenchSetup {
+        scenario: None,
+        keep_decks: false,
         decks: vec![vec![EMBER_SCOUT.to_string(); 20]; 2],
         seed: Some(5),
         first_player: Some(0),

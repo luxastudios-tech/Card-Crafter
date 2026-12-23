@@ -15,18 +15,25 @@ mod abilities;
 pub mod actions;
 pub mod ai;
 pub mod bench;
+pub mod board;
+pub mod card_tests;
+pub mod coach;
 mod conditions;
 mod contests;
 mod def;
 mod effects;
+pub mod explain;
+mod fight;
 pub(crate) mod markets;
 mod payment;
 mod play;
 mod priority;
 pub mod quick;
+pub mod recap;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
+mod spaces;
 pub(crate) mod states;
 mod steps;
 pub mod talk;
@@ -98,10 +105,29 @@ pub struct MatchSetup {
     /// card ids, one entry per copy. It starts in the rule's zone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secondary: Vec<Vec<String>>,
+    /// Start from this board instead of dealing opening hands. Each
+    /// player's deck above goes, shuffled, under the cards the board puts
+    /// in their deck zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Box<crate::setup::scenario::ScenarioSnapshot>>,
     /// The format of the game the match is played in; none: the main one.
     /// Whoever builds the game definition reads it (see `bench::game_def`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+}
+
+impl MatchSetup {
+    /// Every card each player starts with: their deck, and what a scenario
+    /// puts on the board for them (what a computer player studies).
+    pub fn cards_by_player(&self) -> Vec<Vec<String>> {
+        let mut out = self.decks.clone();
+        for c in self.board.iter().flat_map(|b| &b.data.cards) {
+            if let Some(cards) = out.get_mut(c.owner()) {
+                cards.extend((0..c.copies).map(|_| c.card_id.clone()));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -242,7 +268,7 @@ pub(crate) fn player_resource(
 
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 3;
+pub const ENGINE_RULES_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -382,6 +408,10 @@ impl Game {
             }
         }
 
+        if let Some(b) = &setup.board {
+            board::check(&def, &b.data).map_err(EngineError::Setup)?;
+        }
+
         let mut zones = vec![];
         for z in &def.rules.zones {
             if z.shared {
@@ -468,6 +498,7 @@ impl Game {
             mulligan: None,
             scheduled: vec![],
             states: states::at_start(&def),
+            fight: None,
             handicaps: if setup
                 .seats
                 .iter()
@@ -981,6 +1012,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1324,6 +1356,8 @@ impl Runner<'_> {
                 inst.tapped = false;
                 inst.face_down = face_down;
                 inst.x = None;
+                inst.place = None;
+                inst.arrived = None;
                 if arrives_in_play {
                     inst.memory.clear();
                 }
@@ -1544,6 +1578,9 @@ impl Runner<'_> {
         self.s.leaders = vec![None; setup.decks.len()];
         for (p, leader) in setup.leaders.iter().enumerate() {
             let Some(card_id) = leader else { continue };
+            if board::places_leader(setup, p) {
+                continue;
+            }
             let zone = self.player_zone(&leader_zone, p)?;
             let id = self.s.next_instance;
             self.s.next_instance += 1;
@@ -1611,21 +1648,12 @@ impl Runner<'_> {
                 }
             }
         }
-        for (p, seat) in setup.seats.iter().enumerate() {
-            let Some(zone) = self.zone_index(BOONS, Some(p)) else {
-                continue;
-            };
-            for card_id in &seat.boons {
-                let id = self.s.next_instance;
-                self.s.next_instance += 1;
-                self.s.instances.insert(
-                    id,
-                    CardInstance::new(id, card_id.clone(), p, zone),
-                );
-                self.s.zones[zone].cards.push(id);
-            }
+        if let Some(b) = &setup.board {
+            self.assign_prints(setup);
+            return self.start_from_board(b, setup);
         }
-        self.open_markets();
+        self.place_boons(setup);
+        self.open_markets(|_| true);
         self.assign_prints(setup);
         let players = self.s.players.len();
         self.s.first_player = match setup.first_player {
@@ -1658,6 +1686,22 @@ impl Runner<'_> {
         }
         self.begin_first_turn();
         Ok(())
+    }
+
+    /// Lay out the cards that work for a player all match long.
+    fn place_boons(&mut self, setup: &MatchSetup) {
+        for (p, seat) in setup.seats.iter().enumerate() {
+            let Some(zone) = self.zone_index(BOONS, Some(p)) else {
+                continue;
+            };
+            for card_id in &seat.boons {
+                let id = self.s.next_instance;
+                self.s.next_instance += 1;
+                let card = CardInstance::new(id, card_id.clone(), p, zone);
+                self.s.instances.insert(id, card);
+                self.s.zones[zone].cards.push(id);
+            }
+        }
     }
 
     /// Starting amounts and limits from each player's leader, and a log
@@ -1798,6 +1842,7 @@ impl Runner<'_> {
             labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested {
             player: m.player,
@@ -1909,6 +1954,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested { player: p, prompt });
     }
@@ -1992,23 +2038,28 @@ impl Runner<'_> {
             }
         }
         for p in 0..players {
-            let Some(h) = self.s.handicaps.get(p).cloned() else {
-                continue;
-            };
-            if h.start.is_empty() && h.start_pools.is_empty() && h.start_cards == 0 {
-                continue;
-            }
-            self.note(match self.zone_index(BOONS, Some(p)) {
-                Some(_) => format!("Player {}'s upgrades apply.", p + 1),
-                None => format!("Player {}'s handicap applies.", p + 1),
-            });
-            self.add_resources(p, &h.start);
-            self.add_pools(p, &h.start_pools);
-            if h.start_cards > 0 {
-                self.draw(p, h.start_cards, MoveCause::Setup);
-            }
+            self.start_extras(p);
         }
         self.start_turn(first);
+    }
+
+    /// What a handicap or upgrades give at the start of the match.
+    fn start_extras(&mut self, p: usize) {
+        let Some(h) = self.s.handicaps.get(p).cloned() else {
+            return;
+        };
+        if h.start.is_empty() && h.start_pools.is_empty() && h.start_cards == 0 {
+            return;
+        }
+        self.note(match self.zone_index(BOONS, Some(p)) {
+            Some(_) => format!("Player {}'s upgrades apply.", p + 1),
+            None => format!("Player {}'s handicap applies.", p + 1),
+        });
+        self.add_resources(p, &h.start);
+        self.add_pools(p, &h.start_pools);
+        if h.start_cards > 0 {
+            self.draw(p, h.start_cards, MoveCause::Setup);
+        }
     }
 
     /// The handicap the player gets this turn, when its per-turn extras have
@@ -2514,6 +2565,22 @@ impl Runner<'_> {
                 )));
             }
         }
+        if self.s.fight.is_some()
+            && self.s.choice.is_none()
+            && self.s.priority.is_none()
+            && !matches!(
+                command,
+                Command::Attack { .. }
+                    | Command::Block { .. }
+                    | Command::SplitDamage { .. }
+                    | Command::FightOn
+                    | Command::TimeOut
+                    | Command::Concede
+            )
+            && !command.is_developer()
+        {
+            return Err(EngineError::Invalid("finish the attack first".into()));
+        }
         match command {
             Command::Pass => self.pass(player),
             Command::DrawCard => {
@@ -2619,8 +2686,10 @@ impl Runner<'_> {
                 face_down,
                 x,
                 materials,
+                space,
             } => {
                 let args = PlayArgs {
+                    space: *space,
                     zone: zone.as_deref(),
                     onto: *onto,
                     payment,
@@ -2655,6 +2724,12 @@ impl Runner<'_> {
                 Ok(())
             }
             Command::Buy { instance } => self.buy(player, *instance),
+            Command::Attack { instance, target } => self.attack(player, *instance, *target),
+            Command::Block { instance, attacker } => self.block(player, *instance, *attacker),
+            Command::SplitDamage { attacker, amounts } => {
+                self.split_damage(player, *attacker, amounts)
+            }
+            Command::FightOn => self.fight_on(player),
             Command::Choose { options } => self.choose(player, options),
             Command::TimeOut => self.time_out(player),
             Command::Discard { instance } => {

@@ -105,6 +105,9 @@ pub struct Foe {
     /// Shown to the player; empty: the opponent's or the deck's name.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// A saved scenario whose board the fight starts from, by id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<String>,
     /// A creator-made computer opponent, by id; empty: a plain one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub opponent: String,
@@ -231,12 +234,10 @@ impl Run {
     }
 
     pub fn setup_ids(&self) -> impl Iterator<Item = (String, SetupKind, &str)> {
-        (self.foes.iter())
-            .filter(|f| !f.opponent.is_empty())
-            .map(|f| {
-                let what = format!("run \"{}\"", self.name);
-                (what, SetupKind::AiOpponent, f.opponent.as_str())
-            })
+        self.foes.iter().flat_map(|f| {
+            super::campaigns::named(&f.opponent, f.scenario.as_deref())
+                .map(|(kind, id)| (format!("run \"{}\"", self.name), kind, id))
+        })
     }
 
     pub fn decks(&self) -> impl Iterator<Item = &str> {

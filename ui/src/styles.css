@@ -460,7 +460,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
   --t-zone-border: var(--table-zone-border, rgba(255, 255, 255, 0.22));
   --t-text: var(--table-text, #eef3ee);
   --t-accent: var(--table-accent, #ffc440);
-  display: flex; flex-direction: column; gap: 10px; min-height: 100vh; margin: calc(-1 * var(--pad-top, 0px)) calc(-1 * var(--pad-side, 0px)) calc(-1 * var(--pad-bottom, 0px)); padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; min-height: 100vh; flex-shrink: 0; margin: calc(-1 * var(--pad-top, 0px)) calc(-1 * var(--pad-side, 0px)) calc(-1 * var(--pad-bottom, 0px)); padding: 14px;
   background-color: var(--t-bg);
   background-image: var(--table-bg-image, none);
   background-size: var(--table-bg-size, cover);

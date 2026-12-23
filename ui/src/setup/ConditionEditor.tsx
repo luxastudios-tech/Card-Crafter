@@ -19,6 +19,7 @@ import {
   type Option,
   type ParamScope,
 } from "../effects/controls";
+import { hasBoard, MatchingFields } from "../effects/board";
 import { useEffectLibrary } from "../effects/library";
 import { defaultStateCondition, hasStates, StateConditionFields } from "../effects/states";
 import { nameOptions, useAbilityNames } from "../effects/names";
@@ -43,6 +44,7 @@ const TYPE_LABELS: Record<CondType, string> = {
   counters: "Counters on a card",
   poolAtLeast: "Have at least an amount in an element pool",
   elementRelation: "Element interaction",
+  matching: "Count cards that match",
   placeOn: "Place on a card (evolution)",
   materials: "Give up cards as materials",
   result: "A result (dice, table, repeat)",
@@ -98,6 +100,8 @@ export function defaultCondition(type: CondType, snap: SetupSnapshot): Condition
       return { type, elementId: snap.elements[0]?.id ?? "", amount: 1 };
     case "elementRelation":
       return { type, label: "" };
+    case "matching":
+      return { type, filter: { owner: "opponent" }, count: 1 };
     case "placeOn":
       return { type, filter: { zone } };
     case "materials":
@@ -354,6 +358,9 @@ export function ConditionEditor({
     case "matchState":
       body = <StateConditionFields value={value} snap={snap} disabled={disabled} onChange={onChange} />;
       break;
+    case "matching":
+      body = <MatchingFields value={value} snap={snap} subjects={mode === "match" ? [] : subjects} disabled={disabled} onChange={onChange} />;
+      break;
     case "phaseIs":
       body = <Pick label="Phase" value={value.phase} options={phaseOptions(snap)} disabled={disabled} onChange={(phase) => onChange({ ...value, phase })} />;
       break;
@@ -449,7 +456,7 @@ export function ConditionEditor({
   // Results and memories are offered once the ability has some.
   const extra: CondType[] = mode === "ability" ? [...(names.results.length ? (["result"] as const) : []), ...(names.memory.length ? (["remembers", "matchesMemory"] as const) : [])] : [];
   // Match states are offered once the game has some.
-  const offered = [...MODE_TYPES[mode], ...extra, ...(hasStates(snap) ? (["matchState"] as const) : [])];
+  const offered = [...MODE_TYPES[mode], ...extra, ...(hasBoard(snap) && mode !== "requirement" ? (["matching"] as const) : []), ...(hasStates(snap) ? (["matchState"] as const) : [])];
   const startCondition = (t: CondType): Condition => {
     const c = withSubject(defaultCondition(t, snap), subjects);
     if (c.type === "result") return { ...c, key: names.results[0] ?? "" };

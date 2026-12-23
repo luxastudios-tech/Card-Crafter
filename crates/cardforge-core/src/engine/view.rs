@@ -71,6 +71,53 @@ pub struct MatchView {
     /// The match-wide states, in the order of the game rules.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<StateView>,
+    /// The lanes or grid cards stand on (each card's `place`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardView>,
+    /// Games with the combat system: what the viewer can do in it (for a
+    /// developer, what the player who has to act can).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combat: Option<super::actions::CombatMoves>,
+    /// The attack going on (combat system).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fight: Option<FightView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardView {
+    pub layout: crate::setup::board::BoardLayout,
+    pub zone: String,
+    pub columns: u32,
+    /// Spaces per player in a lane, or the rows of a grid.
+    pub rows: u32,
+    /// The lanes' names; empty for a grid.
+    pub names: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FightView {
+    /// The attacking player.
+    pub player: usize,
+    pub step: FightStep,
+    /// The player who has to act before the attack goes on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<usize>,
+    pub attacks: Vec<StrikeView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrikeView {
+    pub attacker: InstanceId,
+    pub target: TargetValue,
+    pub blockers: Vec<InstanceId>,
+    pub blocked: bool,
+    /// The damage it deals.
+    pub power: i64,
+    /// How that goes to the blockers, as it stands.
+    pub split: Vec<i64>,
 }
 
 /// A match-wide state as it is now.
@@ -142,6 +189,9 @@ pub struct StackView {
 #[serde(rename_all = "camelCase")]
 pub struct TargetView {
     pub key: String,
+    /// The cards blocking this attack, not what it is aimed at.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
     pub values: Vec<OptionView>,
 }
 
@@ -154,6 +204,12 @@ pub struct ChoiceView {
     pub max: u32,
     /// Empty for viewers other than the chooser.
     pub options: Vec<OptionView>,
+    /// Picking a space of the board: the space of each option.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<Option<Space>>,
+    /// The card whose ability asks, when the viewer may see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<InstanceId>,
 }
 
 /// A card or player in a choice or target list. Cards the viewer may not
@@ -249,6 +305,9 @@ pub struct CardView {
     pub values: Map<String, Value>,
     /// Field keys whose value differs from the printed card.
     pub changed: Vec<String>,
+    /// How each changed number was reached.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub explain: Vec<super::explain::ValueExplain>,
     /// Keywords right now, with their values.
     pub keywords: Vec<KeywordView>,
     pub counters: std::collections::BTreeMap<String, i64>,
@@ -287,6 +346,9 @@ pub struct CardView {
     /// What the card remembers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub memory: Vec<MemoryView>,
+    /// The space of the board it stands on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<Space>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -414,6 +476,9 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             let mut v = card_view(def, i);
                             v.price = super::markets::price(def, s, i);
                             v.leader = s.leaders.contains(&Some(i.id));
+                            if with_log {
+                                v.explain = super::explain::explain(def, s, i, &v.changed, viewer);
+                            }
                             if i.copied_from.is_none() {
                                 v.print = s.prints.get(&i.id).cloned();
                             }
@@ -470,6 +535,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .iter()
                         .map(|(k, v)| TargetView {
                             key: k.clone(),
+                            block: e.ability.targets.iter().any(|t| t.key == *k && t.block),
                             values: v
                                 .iter()
                                 .map(|t| option_view(def, s, t, viewer, false))
@@ -488,6 +554,16 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             prompt: c.prompt.clone(),
             min: c.min,
             max: c.max,
+            spaces: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
+                c.spaces.clone()
+            } else {
+                vec![]
+            },
+            source: s
+                .building
+                .as_ref()
+                .and_then(|e| e.source)
+                .filter(|id| s.instances.contains_key(id) && visible(def, s, *id, viewer)),
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
                 if c.labels.is_empty() {
                     c.options
@@ -557,6 +633,23 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 }
             })
             .collect(),
+        board: def.rules.board.as_ref().map(|b| BoardView {
+            layout: b.layout,
+            zone: b.zone.clone(),
+            columns: b.columns,
+            rows: b.rows,
+            names: if b.is_lanes() {
+                (0..b.columns).map(|c| b.lane_name(c)).collect()
+            } else {
+                vec![]
+            },
+        }),
+        combat: match viewer {
+            Viewer::Player(p) => super::actions::combat_moves(def, s, Some(p)),
+            Viewer::Developer => super::actions::combat_moves(def, s, None),
+            _ => super::fight::system(def).map(|_| Default::default()),
+        },
+        fight: super::fight::view(def, s),
         states: super::states::now(def, s)
             .map(|(d, n)| {
                 let value = d.at(n);
@@ -648,6 +741,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         controller: i.controller,
         values: Map::new(),
         changed: vec![],
+        explain: vec![],
         keywords: vec![],
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -664,6 +758,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
         play_face: None,
         x: None,
         memory: vec![],
+        place: i.place,
     }
 }
 
@@ -730,6 +825,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         controller: i.controller,
         values,
         changed,
+        explain: vec![],
         keywords,
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -749,6 +845,7 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         play_face: Some(super::values::play_face(def, i)),
         x: i.x,
         memory: vec![],
+        place: i.place,
     }
 }
 
@@ -947,6 +1044,9 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
         | Event::KeywordChanged {
             instance: source, ..
         }
+        | Event::CardPlaced {
+            instance: source, ..
+        }
         | Event::CardAttached {
             instance: source, ..
         }
@@ -979,6 +1079,11 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                     ..
                 }
                 | Event::KeywordChanged {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::CardPlaced {
                     instance: source,
                     card_id,
                     ..
@@ -1272,6 +1377,15 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         }
         Event::CardAttached { card_id, .. } => {
             format!("{} was attached to another card.", card(card_id))
+        }
+        Event::CardPlaced {
+            card_id, from, to, ..
+        } => {
+            let to = super::spaces::space_words(def, *to);
+            match from {
+                Some(_) => format!("{} moves to {to}.", card(card_id)),
+                None => format!("{} takes {to}.", card(card_id)),
+            }
         }
         Event::CardDetached { card_id, .. } => format!("{} was detached.", card(card_id)),
         Event::TokenCreated {

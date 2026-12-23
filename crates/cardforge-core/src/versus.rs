@@ -114,6 +114,8 @@ pub(crate) fn versus(
             vec![]
         },
         opponents: vec![],
+        scenario: None,
+        keep_decks: false,
         format,
     })
 }
@@ -126,6 +128,8 @@ pub(crate) struct Rival<'a> {
     pub opponent: &'a str,
     pub easy: bool,
     pub deck: &'a str,
+    /// The scenario the match starts from, by id.
+    pub scenario: Option<&'a str>,
     pub first: Option<GoesFirst>,
 }
 
@@ -182,6 +186,8 @@ pub(crate) fn against(
     if (state.ai_opponents.iter()).any(|(i, _)| i.id == rival.opponent) {
         setup.opponents = vec![None, Some(rival.opponent.to_string())];
     }
+    setup.scenario = rival.scenario.map(Into::into);
+    setup.keep_decks = rival.scenario.is_some();
     Ok(setup)
 }
 

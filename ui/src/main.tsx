@@ -10,6 +10,7 @@ import "./styles/campaigns.css";
 import "./styles/runs.css";
 import "./styles/binder.css";
 import "./styles/motion.css";
+import "./styles/matches.css";
 import "./styles/rules.css";
 import "./styles/studio.css";
 import "./styles/looks.css";

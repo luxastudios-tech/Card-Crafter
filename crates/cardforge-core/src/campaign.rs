@@ -591,6 +591,7 @@ fn fight(
         opponent: &b.opponent,
         easy: b.easy,
         deck: &b.deck,
+        scenario: b.scenario.as_deref(),
         first: b.first,
     };
     against(state, mine, &rival, all, player_name, seed)
