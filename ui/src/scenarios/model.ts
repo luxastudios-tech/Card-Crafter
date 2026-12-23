@@ -1,7 +1,7 @@
 // Scenarios: boards a creator sets up by hand and starts matches from
 // (`setup::scenario` in the core).
 import { call } from "../api/client";
-import type { Card, SetupItem, SetupSnapshot, Zone } from "../api/types";
+import type { BoardSpace, Card, SetupItem, SetupSnapshot, Zone } from "../api/types";
 import type { MatchPlace } from "../table/matchTools";
 
 export interface ScenarioPlayer {
@@ -49,6 +49,10 @@ export interface ScenarioCard {
   /** A market's card that belongs to nobody. */
   common?: boolean;
   memory?: Record<string, unknown>;
+  /** The space of the board it stands on. Missing: the first free one. */
+  place?: BoardSpace;
+  /** It came into play this turn, so with the combat system it can't attack yet. */
+  justArrived?: boolean;
 }
 
 export interface ScenarioData {

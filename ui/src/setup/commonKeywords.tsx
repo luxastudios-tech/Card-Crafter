@@ -8,7 +8,7 @@ export interface CommonKeyword {
   id: string;
   name: string;
   /** What it needs from the project, in words, when something is missing. */
-  needs?: "resource";
+  needs?: "resource" | "combatSystem";
   summary: string;
   build: (ctx: { lifeId: string; selfId: string }) => Omit<KeywordData, "behavior"> & { behavior: Ability[] };
 }
@@ -127,6 +127,22 @@ export const COMMON_KEYWORDS: CommonKeyword[] = [
       behavior: [ongoing("Unblockable", "cardforge.restrict", { what: "beBlocked", duration: permanent })],
     }),
   },
+  ...(
+    [
+      ["first-strike", "First strike", "firstStrike", "Deals its combat damage before cards without it.", "Deals combat damage first."],
+      ["double-strike", "Double strike", "doubleStrike", "Deals its combat damage first, and again with the other cards.", "Deals combat damage first, then again."],
+      ["haste", "Haste", "attacksAtOnce", "Can attack on the turn it arrives.", "Can attack at once."],
+      ["vigilance", "Vigilance", "staysUntapped", "Attacking doesn't tap it.", "Stays untapped when it attacks."],
+    ] as const
+  ).map(
+    ([id, name, trait, summary, reminderText]): CommonKeyword => ({
+      id,
+      name,
+      needs: "combatSystem",
+      summary,
+      build: () => ({ kind: "passive", reminderText, description: summary, behavior: [ongoing(name, "cardforge.combat-trait", { trait, duration: permanent })] }),
+    }),
+  ),
 ];
 
 /** The resource players lose when damaged: one named like life or health, or the first one. */
@@ -188,7 +204,9 @@ export function CommonKeywordPicker({ snap, reload, readOnly }: { snap: SetupSna
           Add {chosen.name}
         </button>
       )}
-      <p className="muted small">First strike isn&apos;t in the list: combat in your game is built from attack abilities, so which side deals damage first is set in those abilities&apos; steps.</p>
+      {chosen?.needs === "combatSystem" && !snap.rules.combat?.system && (
+        <p className="muted small">This one works in games with the combat system, which yours doesn&apos;t use yet. Turn it on in Rules, Combat. With attack abilities, which side deals damage first is set in those abilities&apos; steps.</p>
+      )}
       {error && <p className="error">{error}</p>}
     </div>
   );

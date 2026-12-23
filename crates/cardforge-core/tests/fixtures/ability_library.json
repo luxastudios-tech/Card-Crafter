@@ -1215,5 +1215,52 @@
     ]
    }
   ]
+ },
+ {
+  "id": "move",
+  "name": "Move",
+  "trigger": {
+   "event": "activated",
+   "oncePerTurn": true,
+   "zone": null
+  },
+  "steps": [
+   {
+    "do": "moveOnBoard",
+    "spaces": 1
+   }
+  ]
+ },
+ {
+  "id": "neighbors",
+  "name": "Strengthen neighbors",
+  "trigger": {
+   "event": "ongoing",
+   "zone": null
+  },
+  "targets": [
+   {
+    "key": "near",
+    "kind": "card",
+    "filter": {
+     "owner": "self",
+     "near": {
+      "how": "nextTo"
+     }
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 1
+    },
+    "target": "near"
+   }
+  ]
  }
 ]

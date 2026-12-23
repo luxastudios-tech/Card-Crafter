@@ -1099,6 +1099,7 @@ fn material_summons_give_up_chosen_cards() {
         pool_payment: Default::default(),
         face_down: false,
         materials: m,
+        space: None,
         x: None,
     };
     let err = g.apply(0, pick(vec![a, b, c])).unwrap_err().to_string();

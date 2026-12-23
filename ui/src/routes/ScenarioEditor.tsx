@@ -10,6 +10,7 @@ import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { matchSides } from "../render/back";
 import { CardPicker } from "../scenarios/CardPicker";
+import { PlaceFields, placeText } from "../scenarios/PlaceFields";
 import {
   addCard,
   attach,
@@ -83,6 +84,7 @@ function PlacedCard({ c, index, d, snap, cards, selected, onSelect }: { c: Scena
           {c.tapped && <span className="badge">{termFor(snap.rules.terms, "tapped").toLowerCase()}</span>}
           {c.faceDown && <span className="badge">{termFor(snap.rules.terms, "faceDown").toLowerCase()}</span>}
           {c.token && <span className="badge">token</span>}
+          {placeText(c, snap) && <span className="badge">{placeText(c, snap)}</span>}
           {Object.entries(c.counters ?? {}).map(([k, n]) => (
             <span key={k} className="badge">
               {k} {n}
@@ -161,7 +163,7 @@ function CardSettings({ d, i, at, snap, cards, disabled, onChange, onSelect }: {
           value={`${player}|${c.zone}`}
           onChange={(e) => {
             const [p, zone] = [Number(e.target.value.split("|")[0]), e.target.value.split("|").slice(1).join("|")];
-            set({ player: p, zone, owner: c.owner === p ? undefined : c.owner, controller: c.controller === p ? undefined : c.controller });
+            set({ player: p, zone, place: undefined, owner: c.owner === p ? undefined : c.owner, controller: c.controller === p ? undefined : c.controller });
           }}
         >
           {places(snap).flatMap((x) =>
@@ -173,7 +175,7 @@ function CardSettings({ d, i, at, snap, cards, disabled, onChange, onSelect }: {
           )}
         </select>
       </label>
-      <NumberBox label="Copies" min={1} value={c.copies ?? 1} disabled={disabled || hasAttached(d, c) || c.leader} onChange={(n) => set({ copies: n ?? 1, ...((n ?? 1) > 1 ? { key: undefined } : {}) })} />
+      <NumberBox label="Copies" min={1} value={c.copies ?? 1} disabled={disabled || hasAttached(d, c) || c.leader} onChange={(n) => set({ copies: n ?? 1, ...((n ?? 1) > 1 ? { key: undefined, place: undefined } : {}) })} />
       <div className="row wrap">
         <label className="check">
           <input type="checkbox" checked={!!c.tapped} disabled={disabled} onChange={(e) => set({ tapped: e.target.checked })} />
@@ -203,6 +205,7 @@ function CardSettings({ d, i, at, snap, cards, disabled, onChange, onSelect }: {
           </label>
         )}
       </div>
+      <PlaceFields c={c} cards={d.cards!} at={at} typeId={face?.cardTypeId} snap={snap} disabled={disabled} onChange={set} />
       {fields.length > 0 && (
         <fieldset className="scenario-values">
           <legend>Values on the board</legend>

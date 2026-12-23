@@ -93,6 +93,7 @@ impl Bench {
                 materials,
                 face_down,
                 x,
+                space,
                 ..
             } => {
                 cards.push(*instance);
@@ -103,6 +104,9 @@ impl Bench {
                 }
                 if let Some(o) = onto {
                     t += &format!(" on {}", name(*o));
+                }
+                if let Some(to) = space {
+                    t += &format!(" on {}", spaces::space_words(def, *to));
                 }
                 if *face_down {
                     t += " face down";
@@ -177,6 +181,38 @@ impl Bench {
                 cards.push(*instance);
                 format!("Buy {}", name(*instance))
             }
+            Command::Attack { instance, target } => {
+                cards.push(*instance);
+                match target {
+                    Some(TargetValue::Card { instance: at }) => {
+                        cards.push(*at);
+                        format!("Attack {} with {}", name(*at), name(*instance))
+                    }
+                    Some(TargetValue::Player { player: p }) => {
+                        format!("Attack {} with {}", self.seat_name(*p), name(*instance))
+                    }
+                    None => format!("Keep {} out of the attack", name(*instance)),
+                }
+            }
+            Command::Block { instance, attacker } => {
+                cards.push(*instance);
+                match attacker {
+                    Some(at) => {
+                        cards.push(*at);
+                        format!("Block {} with {}", name(*at), name(*instance))
+                    }
+                    None => format!("Don't block with {}", name(*instance)),
+                }
+            }
+            Command::SplitDamage { attacker, .. } => {
+                cards.push(*attacker);
+                format!("Split the damage of {}", name(*attacker))
+            }
+            Command::FightOn => match s.fight.as_ref().map(|f| f.step) {
+                Some(FightStep::Attackers) => "Attack with the cards picked so far".into(),
+                Some(FightStep::Blockers) => "Go on without more blocks".into(),
+                _ => "Go on with the attack".into(),
+            },
             Command::Pass => "Pass".into(),
             Command::NextPhase => "Go to the next phase".into(),
             Command::EndTurn => "End your turn".into(),

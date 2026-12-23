@@ -10,7 +10,7 @@ export function LibraryDialog({ snap, ctx, cards, onAdd, onClose }: { snap: Setu
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<LibraryAbility | null>(null);
   const [values, setValues] = useState<Values>({});
-  const found = useMemo(() => searchLibrary(query), [query]);
+  const found = useMemo(() => searchLibrary(query).filter((a) => a.fits?.(snap) ?? true), [query, snap]);
   const groups = query.trim() ? [{ name: "", list: found }] : [...new Set(ABILITY_LIBRARY.map((a) => a.group))].map((name) => ({ name: name as string, list: found.filter((a) => a.group === name) }));
   const choose = (a: LibraryAbility) => {
     setPicked(a);

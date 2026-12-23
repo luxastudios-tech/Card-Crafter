@@ -6,8 +6,9 @@ import type { Ability, CombatRole, Condition, DeckCardFilter, DeckRule, ElementP
 import { colorlessName } from "../api/types";
 import { article, conditionText, describeAbility, fieldLabel, zoneName, type DescribeContext } from "../effects/describe";
 import { plainText } from "../render/markup";
+import { boardText, combatSystemText } from "./fighting";
 
-export const RULEBOOK_PARTS = ["goal", "need", "setup", "turn", "playing", "combat", "markets", "states", "types", "zones", "resources", "elements", "keywords", "other"] as const;
+export const RULEBOOK_PARTS = ["goal", "need", "setup", "turn", "playing", "board", "combat", "markets", "states", "types", "zones", "resources", "elements", "keywords", "other"] as const;
 export type RulebookPart = (typeof RULEBOOK_PARTS)[number];
 export const PART_TITLES: Record<RulebookPart, string> = {
   goal: "How to win",
@@ -15,6 +16,7 @@ export const PART_TITLES: Record<RulebookPart, string> = {
   setup: "Setting up",
   turn: "Your turn",
   playing: "Playing cards",
+  board: "The board",
   combat: "Combat",
   markets: "Buying cards",
   states: "Match states",
@@ -293,16 +295,17 @@ function combat(c: Ctx): string {
   const { rules, snap, d } = c;
   const attacks = snap.cardTypes.flatMap((t) => (t.data.abilities ?? []).filter((a) => a.combat).map((a) => ({ type: t.name, a })));
   const cr = { attackCards: true, attackPlayers: true, blocking: true, ...rules.combat };
-  const allowed = attacks.filter(({ a }) => (a.combat === "attackCard" ? cr.attackCards : cr.attackPlayers));
-  if (!allowed.length) return "";
-  const can = (role: CombatRole) => allowed.filter(({ a }) => a.combat === role);
-  const types = [...new Set(allowed.map((x) => x.type))];
-  const at = [can("attackCard").length ? "an enemy card" : "", can("attackPlayer").length ? (rules.players > 2 ? "another player" : "your opponent") : ""].filter(Boolean);
   const tapped = lower(rules.terms?.tapped?.trim() || "tapped");
   const damage = (rules.elementDamage ?? []).map((e) => {
     const how = e.change === "multiply" ? `is multiplied by ${e.amount / 100}` : e.change === "add" ? `is ${e.amount} higher` : e.change === "subtract" ? `is ${e.amount} lower` : "is prevented";
     return `Damage from an element that is "${e.label}" against the target's element ${how}.`;
   });
+  if (cr.system) return paragraphs(combatSystemText(cr.system, rules, snap, tapped), damage.length > 0 && bullets(damage));
+  const allowed = attacks.filter(({ a }) => (a.combat === "attackCard" ? cr.attackCards : cr.attackPlayers));
+  if (!allowed.length) return "";
+  const can = (role: CombatRole) => allowed.filter(({ a }) => a.combat === role);
+  const types = [...new Set(allowed.map((x) => x.type))];
+  const at = [can("attackCard").length ? "an enemy card" : "", can("attackPlayer").length ? (rules.players > 2 ? "another player" : "your opponent") : ""].filter(Boolean);
   return paragraphs(
     `${list(types)} cards can attack ${list(at, "or")}.`,
     bullets(allowed.map(({ type, a }) => `**${type}${a.name ? `, ${a.name}` : ""}:** ${a.text?.trim() ? sentence(plainText(a.text)) : sentence(describeAbility(a, d))}`)),
@@ -439,6 +442,7 @@ const PARTS: Record<RulebookPart, (c: Ctx) => string> = {
   setup,
   turn,
   playing,
+  board: (c) => boardText(c.snap),
   combat,
   markets,
   states,
