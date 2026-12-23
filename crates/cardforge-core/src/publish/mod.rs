@@ -64,6 +64,9 @@ pub struct PublishRequest {
     pub deck_mode: DeckMode,
     /// A project image shown in the Player's library.
     pub cover_asset_id: Option<String>,
+    /// A version for testers, with a Report button.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
 }
 
 /// Saved in the project so the next publish starts from the last one.
@@ -195,6 +198,8 @@ fn export_request(
     let state = State::load(&conn)?;
     let items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
+        // Scenarios are the creator's own test boards.
+        .filter(|k| *k != SetupKind::Scenario)
         .flat_map(|k| {
             export::items_of(&state, k)
                 .into_iter()
@@ -244,6 +249,11 @@ pub fn check(
         has_key: key.is_some(),
         ..Default::default()
     };
+    if req.tester {
+        c.warnings.push(
+            "this is a tester version: players see a Report button, and the final game needs a higher version number".into(),
+        );
+    }
     let name = req.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         c.errors.push(format!(
@@ -516,12 +526,19 @@ pub fn publish(
             ),
             None => None,
         };
+        let prints = deck
+            .prints
+            .iter()
+            .filter_map(|(id, p)| Some((card_keys.get(id.as_str())?.to_string(), p.clone())))
+            .collect();
         published.push(PublishedDeck {
+            prints,
             name: deck.name,
             description: deck.description,
             cards,
             leader,
             kind: deck.kind,
+            format_id: deck.format_id,
             id: Some(deck.id),
         });
     }
@@ -566,6 +583,7 @@ pub fn publish(
             extra: Map::new(),
         },
         decks: req.deck_mode,
+        tester: req.tester,
         cover: None,
         files: BTreeMap::new(),
         extra: Map::new(),
@@ -684,16 +702,23 @@ pub fn install_game(
                     count: c.count,
                 });
             }
+            let prints = d
+                .prints
+                .iter()
+                .filter_map(|(k, p)| Some((card_id(k).ok()?, p.clone())))
+                .collect();
             let deck = decks::save(
                 &project,
                 DeckInput {
                     id: None,
+                    prints,
                     name: d.name.clone(),
                     description: d.description.clone(),
                     cards: entries,
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
                     kind: d.kind,
                     secondary_id: None,
+                    format_id: d.format_id.clone(),
                 },
             )?;
             if let Some(old) = &d.id {

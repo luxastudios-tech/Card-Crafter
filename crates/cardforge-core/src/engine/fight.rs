@@ -8,9 +8,9 @@
 //! the damage is dealt. Damage goes through the "Deal damage" effect, so
 //! protection, elements, triggers and state checks work as everywhere else.
 
-use super::board::{distance, from_edge};
 use super::def::GameDef;
 use super::effects::Exec;
+use super::spaces::{distance, from_edge};
 use super::types::*;
 use super::values;
 use super::Runner;
@@ -659,10 +659,9 @@ impl Runner<'_> {
         for a in &mut f.attacks {
             let had = a.blockers.len();
             a.blockers.retain(|b| {
-                self.s
-                    .instances
-                    .get(b)
-                    .is_some_and(|i| !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i))
+                self.s.instances.get(b).is_some_and(|i| {
+                    !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)
+                })
             });
             if a.blockers.len() != had {
                 a.split.clear();
@@ -777,11 +776,9 @@ impl Runner<'_> {
         for a in &f.attacks {
             let there = match &a.target {
                 TargetValue::Player { player } => self.s.players[*player].outcome.is_none(),
-                TargetValue::Card { instance } => self
-                    .s
-                    .instances
-                    .get(instance)
-                    .is_some_and(|i| !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)),
+                TargetValue::Card { instance } => self.s.instances.get(instance).is_some_and(|i| {
+                    !self.def.allied(i.controller, f.player) && in_play(self.def, &self.s, i)
+                }),
             };
             if strikes(a.attacker) {
                 struck.push(a.attacker);

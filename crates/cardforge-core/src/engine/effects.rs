@@ -304,8 +304,7 @@ impl Runner<'_> {
                         REF_ALLIES => Owner::Ally,
                         _ => Owner::Team,
                     };
-                    self.def.is_who(who, ex.controller, *p)
-                        && self.s.players[*p].outcome.is_none()
+                    self.def.is_who(who, ex.controller, *p) && self.s.players[*p].outcome.is_none()
                 })
                 .map(|player| TargetValue::Player { player })
                 .collect(),
@@ -980,7 +979,12 @@ impl Runner<'_> {
             "cardforge.destroy" => {
                 for c in cards {
                     if self.s.instances.get(&c).is_some_and(|i| {
-                        values::protected(self.def, i, Protection::Indestructible, Some(ex.controller))
+                        values::protected(
+                            self.def,
+                            i,
+                            Protection::Indestructible,
+                            Some(ex.controller),
+                        )
                     }) {
                         let name = self.public_name(c);
                         self.note(format!("{name} can't be destroyed."));

@@ -331,3 +331,311 @@ fn printed_slips_are_remembered_per_card() {
     let all = exports::printed_slips(&p).unwrap();
     assert_eq!((all["a"].as_str(), all["b"].as_str()), ("3", "2"));
 }
+
+// ------------------------------------------------------------ bulk artwork
+
+use cardforge_core::setup::artwork::{self, ArtPick, ArtTarget};
+
+fn card_named(p: &Project, name: &str) -> cardforge_core::setup::model::Card {
+    let state = State::load(&p.db().conn()).unwrap();
+    state.cards.iter().find(|c| c.name == name).unwrap().clone()
+}
+
+fn image_field(p: &Project, type_id: &str) -> String {
+    let state = State::load(&p.db().conn()).unwrap();
+    let ty = state.card_type(type_id).unwrap();
+    ty.fields
+        .iter()
+        .find(|f| f.kind == cardforge_core::setup::model::FieldKind::Image)
+        .unwrap()
+        .id
+        .clone()
+}
+
+#[test]
+fn a_folder_lists_its_pictures_only() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("units")).unwrap();
+    std::fs::write(d.path().join("Fireball.png"), png(1)).unwrap();
+    std::fs::write(d.path().join("units").join("Ember Scout.png"), png(2)).unwrap();
+    std::fs::write(d.path().join("notes.txt"), "hello").unwrap();
+    std::fs::write(d.path().join("fake.png"), "not a picture").unwrap();
+    let f = artwork::find_pictures(&[d.path().to_path_buf()]).unwrap();
+    let names: Vec<_> = f.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["Fireball", "Ember Scout"]);
+    assert_eq!((f.others, f.cut_short), (2, false));
+    assert!(artwork::preview(&f.files[0].path)
+        .unwrap()
+        .starts_with("data:image/png;base64,"));
+    assert!(artwork::preview(&d.path().join("notes.txt")).is_err());
+    assert!(artwork::find_pictures(&[d.path().join("gone")]).is_err());
+}
+
+#[test]
+fn bulk_artwork_reaches_fronts_and_backs_and_can_be_put_back() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Art", "").unwrap();
+    demo::add(&p).unwrap();
+    let old = card_with_picture(&p, 9);
+    let fire = card_named(&p, "Fireball");
+    let field = image_field(&p, &fire.card_type_id);
+    let mut values = fire.values.clone();
+    values.insert("$back".into(), json!({ "mode": "info" }));
+    cards::save(
+        &p,
+        CardInput::values_only(
+            Some(fire.id.clone()),
+            fire.card_type_id.clone(),
+            fire.name.clone(),
+            values,
+        ),
+    )
+    .unwrap();
+    let before = card_named(&p, "Fireball").values;
+
+    let front = d.path().join("Fireball.png");
+    let back = d.path().join("Fireball (back).png");
+    std::fs::write(&front, png(1)).unwrap();
+    std::fs::write(&back, png(2)).unwrap();
+    let target = |back: bool, field: &str| ArtTarget {
+        card_id: fire.id.clone(),
+        field: field.into(),
+        back,
+    };
+    let r = artwork::apply(
+        &p,
+        &[
+            ArtPick {
+                path: front.clone(),
+                targets: vec![target(false, &field), target(false, "name")],
+            },
+            ArtPick {
+                path: back,
+                targets: vec![target(true, &field)],
+            },
+            ArtPick {
+                path: d.path().join("gone.png"),
+                targets: vec![target(false, &field)],
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!((r.imported, r.reused, r.updated), (2, 0, 2));
+    assert_eq!(r.problems.len(), 2, "{:?}", r.problems);
+    let now = card_named(&p, "Fireball").values;
+    assert_ne!(now[&field], json!(old.id));
+    assert!(now["$back"]["values"][&field].is_string());
+
+    // The same picture again changes nothing.
+    let again = artwork::apply(
+        &p,
+        &[ArtPick {
+            path: front,
+            targets: vec![target(false, &field)],
+        }],
+    )
+    .unwrap();
+    assert_eq!((again.imported, again.reused, again.updated), (0, 1, 0));
+
+    let undone = artwork::set_images(&p, &r.before).unwrap();
+    assert_eq!(undone.updated, 2);
+    let after = card_named(&p, "Fireball").values;
+    assert_eq!(after[&field], before[&field]);
+    assert!(after["$back"]["values"]
+        .get(&field)
+        .is_none_or(Value::is_null));
+}
+
+#[test]
+fn a_touched_up_picture_is_a_new_file_that_remembers_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(dir.path(), "Touch up", "").unwrap();
+    let art = import(&p, "hero.png", 1);
+    assets::set_credit(&p, std::slice::from_ref(&art.id), &credit("Ana")).unwrap();
+    let edits = json!({ "turns": 1 });
+    let data = format!("data:image/png;base64,{}", b64(&png(2)));
+    let new = assets::save_edited(&p, &art.id, "hero (edited).png", &data, edits.clone()).unwrap();
+    let stored = assets::get(&p, &new.id).unwrap();
+    assert_eq!(stored.edited.as_ref().unwrap().from, art.id);
+    assert_eq!(stored.edited.unwrap().edits, edits);
+    assert_eq!(stored.credit, Some(credit("Ana")));
+    // The original is as it was.
+    let old = assets::get(&p, &art.id).unwrap();
+    assert_eq!((old.sha256, old.edited), (art.sha256, None));
+    // The same result again is the same picture, and never rewrites the original.
+    let again = assets::save_edited(&p, &art.id, "x.png", &data, json!({})).unwrap();
+    assert_eq!(again.id, new.id);
+    let same = format!("data:image/png;base64,{}", b64(&png(1)));
+    assert_eq!(
+        assets::save_edited(&p, &art.id, "x.png", &same, json!({}))
+            .unwrap()
+            .id,
+        art.id
+    );
+    assert_eq!(assets::get(&p, &art.id).unwrap().edited, None);
+    assert!(assets::save_edited(&p, &art.id, "x.png", "not base64!", json!({})).is_err());
+    assert!(assets::save_edited(&p, &art.id, "x.png", &b64(b"hello"), json!({})).is_err());
+}
+
+#[test]
+fn growing_boxes_are_checked() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Grow", "").unwrap();
+    let save = |grow: Value| {
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T {grow}").chars().take(50).collect(),
+                data: json!({ "components": [{ "id": "rules", "grow": grow }] }),
+            },
+        )
+    };
+    let saved = save(json!({ "direction": "up", "min": 40, "max": 300,
+        "others": [{ "id": "art", "how": "shrink" }, { "id": "gone", "how": "move" }] }))
+    .unwrap();
+    assert_eq!(
+        saved.data["components"][0]["grow"]["others"][0]["how"],
+        "shrink"
+    );
+    assert!(save(json!({ "min": 300, "max": 40 })).is_err());
+    assert!(save(json!({ "min": -1 })).is_err());
+    assert!(save(json!({ "others": [{ "id": "art", "how": "explode" }] })).is_err());
+}
+
+#[test]
+fn the_game_style_is_checked_and_its_colors_are_accepted_where_they_can_be_followed() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Style", "").unwrap();
+    let font = match assets::import_bytes(
+        &p,
+        "Title.ttf",
+        b"\x00\x01\x00\x00font",
+        AssetKind::Fonts,
+        ImportOptions::default(),
+    )
+    .unwrap()
+    {
+        ImportOutcome::Imported { asset } => asset.id,
+        ImportOutcome::Duplicate { existing } => existing.id,
+    };
+    let rules = setup::snapshot(p.db()).unwrap().rules;
+    let plain = serde_json::to_value(&rules).unwrap();
+    assert!(plain.get("style").is_none());
+    let save = |change: &dyn Fn(&mut Value)| {
+        let mut v = plain.clone();
+        change(&mut v);
+        setup::save_rules(&p, &serde_json::from_value(v).unwrap())
+    };
+    let style = json!({
+        "colors": [{ "id": "fire", "name": "Fire", "color": "#c0392b" }],
+        "fonts": [{ "id": "titles", "name": "Titles", "assetId": font, "family": "serif" }]
+    });
+    save(&|v| {
+        v["style"] = style.clone();
+        v["table"] = json!({ "theme": { "matColor": "#c0392b@fire", "namedFont": "titles" } });
+        v["frontEnd"] = json!({ "theme": { "accentColor": "#c0392b@fire" } });
+    })
+    .unwrap();
+    // The font file is in use now.
+    let state = State::load(&p.db().conn()).unwrap();
+    assert!(cardforge_core::setup::refs::usages_of(
+        &state,
+        &cardforge_core::setup::refs::Target::Asset(font.clone())
+    )
+    .iter()
+    .any(|u| u.detail.contains("Titles")));
+    for bad in [
+        json!({ "colors": [{ "id": "fire", "name": "Fire", "color": "red" }] }),
+        json!({ "colors": [{ "id": "Fire!", "name": "Fire", "color": "#c0392b" }] }),
+        json!({ "colors": [{ "id": "a", "name": "A", "color": "#c0392b" }, { "id": "a", "name": "B", "color": "#c0392b" }] }),
+        json!({ "fonts": [{ "id": "a", "name": "A", "family": "comic" }] }),
+    ] {
+        assert!(save(&|v| v["style"] = bad.clone()).is_err(), "{bad}");
+    }
+    let template = |color: &str| {
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T {color}"),
+                data: json!({ "components": [{ "id": "a", "fill": { "type": "fixed", "color": color }, "font": { "namedFont": "titles" } }] }),
+            },
+        )
+    };
+    template("#c0392b@fire").unwrap();
+    assert!(template("#c0392b@").is_err());
+    assert!(template("red@fire").is_err());
+}
+
+#[test]
+fn curves_soft_edges_and_blending_are_checked_and_off_by_default() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Curves", "").unwrap();
+    let n = std::cell::Cell::new(0);
+    let save = |component: Value| {
+        n.set(n.get() + 1);
+        setup::save_item(
+            &p,
+            SetupKind::Template,
+            ItemInput {
+                id: None,
+                name: format!("T{}", n.get()),
+                data: json!({ "components": [component] }),
+            },
+        )
+    };
+    let saved =
+        save(json!({ "id": "a", "font": { "curve": -90 }, "softEdge": 20, "blend": "soft-light" }))
+            .unwrap();
+    assert_eq!(saved.data["components"][0]["blend"], "soft-light");
+    assert_eq!(saved.data["components"][0]["font"]["curve"], -90.0);
+    for bad in [
+        json!({ "id": "a", "font": { "curve": 200 } }),
+        json!({ "id": "a", "softEdge": -1 }),
+        json!({ "id": "a", "blend": "explode" }),
+    ] {
+        assert!(save(bad.clone()).is_err(), "{bad}");
+    }
+    let plain = save(json!({ "id": "a" })).unwrap();
+    let c = &plain.data["components"][0];
+    assert!(
+        c.get("softEdge").is_none() && c.get("blend").is_none() && c["font"].get("curve").is_none()
+    );
+}
+
+#[test]
+fn the_rulebook_keeps_only_what_was_changed() {
+    let d = tempfile::tempdir().unwrap();
+    let p = Project::create(d.path(), "Book", "").unwrap();
+    let mut rules = setup::snapshot(p.db()).unwrap().rules;
+    assert!(!serde_json::to_string(&rules).unwrap().contains("rulebook"));
+    rules.rulebook = serde_json::from_value(json!({
+        "title": "The Book",
+        "sections": [
+            { "id": "own_1", "title": "Story", "text": "Long ago" },
+            { "id": "goal", "part": "goal", "text": "", "basis": "abc-1", "hidden": true }
+        ],
+        "look": { "paper": "a5", "columns": 1, "accent": "#112233@gold" }
+    }))
+    .unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+    let back = setup::snapshot(p.db()).unwrap().rules;
+    assert_eq!(back.rulebook, rules.rulebook);
+    // An emptied section stays empty instead of being written again.
+    assert_eq!(back.rulebook.sections[1].text.as_deref(), Some(""));
+
+    for bad in [
+        json!({ "sections": [{ "id": "a", "text": "no title" }] }),
+        json!({ "sections": [{ "id": "goal", "part": "goal" }, { "id": "goal", "part": "need" }] }),
+        json!({ "look": { "paper": "napkin" } }),
+        json!({ "look": { "columns": 3 } }),
+        json!({ "look": { "accent": "red" } }),
+    ] {
+        let mut r = rules.clone();
+        r.rulebook = serde_json::from_value(bad.clone()).unwrap();
+        assert!(setup::save_rules(&p, &r).is_err(), "{bad}");
+    }
+}

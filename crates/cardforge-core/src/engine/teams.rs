@@ -5,6 +5,7 @@
 use super::types::*;
 use super::{GameDef, Runner};
 use crate::setup::model::Owner;
+use crate::setup::scenario::ScenarioData;
 use crate::setup::teams::{is_who, TeamTurns};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -203,6 +204,40 @@ impl Runner<'_> {
         active
     }
 
+    /// A match that starts from a board: whose turns came before it.
+    pub(crate) fn start_teams(&mut self, d: &ScenarioData) {
+        let Some(t) = &self.def.rules.teams else {
+            return;
+        };
+        let players = self.s.players.len();
+        self.s.teams = d.teams.clone();
+        let known = |p: &usize| *p < players;
+        let of = &mut self.s.teams;
+        of.went.retain(known);
+        of.round.retain(known);
+        of.ready.retain(known);
+        of.ended.retain(known);
+        of.draws.retain(|p, _| *p < players);
+        if !d.teams.is_unused() {
+            return;
+        }
+        // Set up by hand: the teams took turns in order up to this one.
+        let teams = t.teams().len().max(1) as u32;
+        let slots = if self.def.team_turns() {
+            teams
+        } else {
+            players as u32
+        };
+        of.rounds = (d.turn - 1) / slots;
+        if of.rounds > 0 {
+            of.went = (0..players).filter(|p| *p != d.active_player).collect();
+            of.went.push(d.active_player);
+        }
+        if d.phase.is_some() {
+            self.team_turn_starts(d.active_player, d.active_player);
+        }
+    }
+
     /// A turn starts for `player`, after `before` had one. True when a new
     /// round starts with it: when everybody's turn has come (or in a team
     /// with fewer members comes again).
@@ -246,7 +281,11 @@ impl Runner<'_> {
 
     /// In a shared turn: a member is done with the phase, or with the whole
     /// turn.
-    pub(crate) fn member_done(&mut self, player: usize, turn: bool) -> Result<TeamMove, EngineError> {
+    pub(crate) fn member_done(
+        &mut self,
+        player: usize,
+        turn: bool,
+    ) -> Result<TeamMove, EngineError> {
         let members = turn_members(self.def, &self.s);
         // In a developer match the command can come from the other side.
         if members.contains(&player) {

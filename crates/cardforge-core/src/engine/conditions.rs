@@ -168,7 +168,7 @@ impl Eval<'_> {
                 self.subject(&t.of)
                     .iter()
                     .filter_map(|id| self.s.instances.get(id))
-                    .any(|of| super::board::near(self.def, self.s, t, of, inst))
+                    .any(|of| super::spaces::near(self.def, self.s, t, of, inst))
             })
             && f.memory.as_ref().is_none_or(|m| {
                 self.this()
@@ -367,11 +367,8 @@ impl Eval<'_> {
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }
             Condition::TurnOf { owner } => {
-                let turn = super::teams::turn_seen_by(
-                    self.def,
-                    self.s.active_player,
-                    self.ctx.controller,
-                );
+                let turn =
+                    super::teams::turn_seen_by(self.def, self.s.active_player, self.ctx.controller);
                 let ok = self.def.is_who(*owner, self.ctx.controller, turn);
                 ok || fail(fails, format!("needs {}", self.describe(c)))
             }

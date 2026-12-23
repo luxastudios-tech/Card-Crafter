@@ -35,6 +35,8 @@ fn table(w: &World, players: usize, card: &str, dev: bool) -> Game {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            board: None,
+            format: None,
         },
     )
     .unwrap()
@@ -87,7 +89,10 @@ fn teams_take_turns_and_win_together() {
     let Status::Finished { winners, reason } = &g.state().status else {
         panic!("the second team is out")
     };
-    assert_eq!((winners.as_slice(), reason.as_str()), (&[0, 1][..], "every other team lost"));
+    assert_eq!(
+        (winners.as_slice(), reason.as_str()),
+        (&[0, 1][..], "every other team lost")
+    );
     check_replay(&g);
 
     // One against three: the one has every second turn.
@@ -100,7 +105,10 @@ fn teams_take_turns_and_win_together() {
     order(&mut g, 1);
     assert_eq!(g.state().active_player, 2);
     g.apply(2, Command::Concede).unwrap();
-    assert_eq!((g.state().active_player, &g.state().status), (0, &Status::Playing));
+    assert_eq!(
+        (g.state().active_player, &g.state().status),
+        (0, &Status::Playing)
+    );
     check_replay(&g);
 }
 
@@ -139,7 +147,10 @@ fn a_team_can_have_its_turn_together() {
     assert_eq!((g.state().active_player, g.state().phase), (2, 0));
     g.apply(2, Command::NextPhase).unwrap();
     assert_eq!((g.state().active_player, g.state().phase), (2, 1));
-    assert!(g.apply(2, Command::HandOver { player: 0 }).is_err(), "they ended the turn");
+    assert!(
+        g.apply(2, Command::HandOver { player: 0 }).is_err(),
+        "they ended the turn"
+    );
     let before = [hand(&g, 1), hand(&g, 3)];
     g.apply(2, Command::EndTurn).unwrap();
     // The other team's turn: both draw, and both cards say "your turn".
@@ -264,7 +275,11 @@ fn team_rules_are_checked_and_stay_out_of_other_games() {
     bad(4, json!({"seats": [0, 1]}), "every player needs a team");
     bad(2, json!({"seats": [1, 1]}), "at least two");
     bad(5, json!({"seats": [0, 1, 0, 1, 0]}), "up to 4 players");
-    bad(2, json!({"seats": [0, 1], "shared": [w.life, w.life]}), "twice");
+    bad(
+        2,
+        json!({"seats": [0, 1], "shared": [w.life, w.life]}),
+        "twice",
+    );
 
     let c = unit(&w, json!([]));
     set_teams(&w, 2, Value::Null, json!({})).unwrap();
@@ -277,7 +292,13 @@ fn team_rules_are_checked_and_stay_out_of_other_games() {
     let rules = serde_json::to_value(setup::get_rules(w.p.db()).unwrap()).unwrap();
     assert!(rules.get("teams").is_none());
     // A resource a team shares can't be deleted unnoticed.
-    set_teams(&w, 2, json!({"seats": [0, 1], "shared": [w.mana]}), json!({})).unwrap();
+    set_teams(
+        &w,
+        2,
+        json!({"seats": [0, 1], "shared": [w.mana]}),
+        json!({}),
+    )
+    .unwrap();
     let uses = setup::usages(w.p.db(), SetupKind::Resource, &w.mana).unwrap();
     assert!(uses.iter().any(|u| u.detail == "teams"), "{uses:?}");
 }
@@ -294,7 +315,7 @@ fn computer_players_help_their_team() {
             4,
             json!({"seats": [0, 1, 0, 1], "turns": turns}),
             json!({"winConditions": [{"type": "resourceAtOrBelow", "resourceId": w.life, "value": 14}],
-                   "combat": {"system": combat}, "setup": {"startingHand": 3},
+                   "combat": {"system": combat, "blocking": false}, "setup": {"startingHand": 3},
                    "turn": {"drawPerTurn": 1, "drawPhase": "main", "untapEachTurn": true}}),
         )
         .unwrap();
@@ -307,7 +328,10 @@ fn computer_players_help_their_team() {
             if g.state().status != Status::Playing {
                 break;
             }
-            let one = ai.iter().find(|a| a.to_act(g.state())).expect("someone acts");
+            let one = ai
+                .iter()
+                .find(|a| a.to_act(g.state()))
+                .expect("someone acts");
             let m = one.hurried().choose(&g).expect("a move");
             if let Command::Attack {
                 target: Some(TargetValue::Player { player }),
@@ -325,4 +349,44 @@ fn computer_players_help_their_team() {
         assert_eq!(winners.len(), 2, "{turns}");
         check_replay(&g);
     }
+}
+
+#[test]
+fn teams_start_from_a_board_and_can_be_saved_as_one() {
+    use crate::boards::{from_board, read};
+    use cardforge_core::engine::board::capture;
+    let w = World::new();
+    let teams = json!({"seats": [0, 1, 0, 1], "shared": [w.life]});
+    set_teams(&w, 4, teams, json!({})).unwrap();
+    let life = |g: &Game| (0..4).map(|p| res(g, p, &w.life)).collect::<Vec<_>>();
+    // One member's amount is the whole team's.
+    let mut g = from_board(
+        &w,
+        read(json!({"phase": "main", "turn": 7, "activePlayer": 2,
+                    "players": [{}, {}, {"resources": {&w.life: 6}}, {}]})),
+    );
+    assert_eq!(life(&g), [6, 20, 6, 20]);
+    assert_eq!(order(&mut g, 5), [2, 1, 0, 3, 2]);
+    // Saved in the middle of a match, it goes on the same way.
+    let mut again = from_board(&w, capture(g.def(), g.state()).unwrap());
+    assert_eq!(life(&again), life(&g));
+    assert_eq!(order(&mut again, 6), order(&mut g, 6));
+    check_replay(&again);
+}
+
+#[test]
+fn a_shared_turn_goes_on_from_a_saved_board() {
+    use crate::boards::from_board;
+    use cardforge_core::engine::board::capture;
+    let w = World::new();
+    let c = unit(&w, json!([]));
+    let teams = json!({"seats": [0, 1, 0, 1], "turns": "together"});
+    set_teams(&w, 4, teams, json!({})).unwrap();
+    let mut g = table(&w, 4, &c, true);
+    g.apply(0, Command::EndTurn).unwrap();
+    assert_eq!((g.state().active_player, g.state().turn), (2, 1));
+    let mut again = from_board(&w, capture(g.def(), g.state()).unwrap());
+    again.apply(2, Command::EndTurn).unwrap();
+    // Player 1 was done before it was saved.
+    assert_eq!((again.state().active_player, again.state().turn), (1, 2));
 }

@@ -8,7 +8,7 @@ use cardforge_core::setup::model::*;
 use cardforge_core::setup::refs;
 use serde_json::{json, Value};
 
-fn save(w: &World, markets: Value) -> Result<(), String> {
+pub fn save(w: &World, markets: Value) -> Result<(), String> {
     let mut rules = setup::get_rules(w.p.db()).unwrap();
     if !rules.zones.iter().any(|z| z.id == "row") {
         for z in [
@@ -24,7 +24,7 @@ fn save(w: &World, markets: Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn market(w: &World, extra: Value) -> Value {
+pub fn market(w: &World, extra: Value) -> Value {
     let mut m = json!({"id": "shop", "name": "Shop", "row": "row", "deck": "supply", "size": 3,
         "refill": "atOnce", "resource": w.mana, "price": {"kind": "field", "field": "power"}, "cards": []});
     for (k, v) in extra.as_object().unwrap() {
@@ -37,7 +37,7 @@ fn row(g: &Game) -> Vec<InstanceId> {
     shared(g, "row")
 }
 
-fn shared(g: &Game, id: &str) -> Vec<InstanceId> {
+pub fn shared(g: &Game, id: &str) -> Vec<InstanceId> {
     g.state()
         .zones
         .iter()

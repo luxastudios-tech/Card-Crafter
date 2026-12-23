@@ -569,7 +569,9 @@ pub fn protected(
             protection: p,
             from_opponents,
             ..
-        } if *p == protection => !*from_opponents || player.is_some_and(|pl| !def.allied(pl, inst.controller)),
+        } if *p == protection => {
+            !*from_opponents || player.is_some_and(|pl| !def.allied(pl, inst.controller))
+        }
         _ => false,
     })
 }

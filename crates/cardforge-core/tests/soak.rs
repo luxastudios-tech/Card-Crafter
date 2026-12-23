@@ -87,7 +87,9 @@ impl World {
     }
 
     fn owner(&self, r: &mut R) -> &'static str {
-        r.pick(&["self", "opponent", "any", "self", "opponent", "any", "ally", "team"])
+        r.pick(&[
+            "self", "opponent", "any", "self", "opponent", "any", "ally", "team",
+        ])
     }
 
     fn filter(&self, r: &mut R, earlier: &[String], depth: usize) -> Value {
@@ -459,7 +461,9 @@ impl World {
         let ongoing = event == "ongoing";
         let (mut cards, mut players) = (
             vec!["this".to_string()],
-            ["controller", "opponent", "yourAllies", "yourTeam"].map(String::from).to_vec(),
+            ["controller", "opponent", "yourAllies", "yourTeam"]
+                .map(String::from)
+                .to_vec(),
         );
         if !ongoing {
             cards.push("trigger".into());
@@ -899,7 +903,10 @@ fn check_hidden(def: &GameDef, g: &Game, p: usize) -> Result<(), String> {
     if let Some(x) = &s.secret {
         let shown = def.rules.teams.as_ref().is_some_and(|t| t.see_hands);
         let told = v["secret"]["cards"].as_array().map_or(0, |c| c.len());
-        let known = x.placed.iter().filter(|c| c.player == p || shown && def.allied(c.player, p));
+        let known = x
+            .placed
+            .iter()
+            .filter(|c| c.player == p || shown && def.allied(c.player, p));
         if told != known.count() {
             return Err(format!("Player {} sees {}", p + 1, v["secret"]));
         }
@@ -1094,6 +1101,8 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     let two: Vec<usize> = (0..seats(&def)).map(|_| r.below(decks.len())).collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
@@ -1302,6 +1311,8 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         .collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
@@ -1358,9 +1369,15 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
             return Err(format!("command {n}: thinking took {:?}", t.elapsed()));
         }
         g.apply(ai.player, mv.command.clone()).map_err(|e| {
+            if std::env::var("SOAK_LOG").is_ok() {
+                let v = g.view(Viewer::Player(ai.player)).unwrap();
+                for l in v.log.iter().rev().take(40).rev() {
+                    println!("  {} | {:?}", l.text, l.event);
+                }
+            }
             format!(
-                "command {n}: the computer's {:?} was refused: {e}",
-                mv.command
+                "command {n}: the computer's {:?} ({}) was refused: {e}",
+                mv.command, mv.reason
             )
         })?;
         check_state(&def, g.state()).map_err(|e| format!("command {n} {:?}: {e}", mv.command))?;

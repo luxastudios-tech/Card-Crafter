@@ -241,7 +241,10 @@ impl Runner<'_> {
         let who = match f.who {
             // It belongs to nobody yet.
             SourceWho::Mine | SourceWho::Opponents | SourceWho::Allies | SourceWho::Team
-                if x.common => false,
+                if x.common =>
+            {
+                false
+            }
             // For a state, "you" is the player the event is about.
             _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
@@ -837,7 +840,12 @@ impl Runner<'_> {
                 .filter(|i| {
                     spec.chooser == Chooser::All
                         || combat_choice
-                        || !values::protected(self.def, i, Protection::Untargetable, Some(e.controller))
+                        || !values::protected(
+                            self.def,
+                            i,
+                            Protection::Untargetable,
+                            Some(e.controller),
+                        )
                 })
                 .map(|i| TargetValue::Card { instance: i.id })
                 .collect(),

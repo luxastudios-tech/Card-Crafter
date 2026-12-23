@@ -63,7 +63,7 @@ pub fn loss_report(
 ) -> Option<LossReport> {
     let setup = &record.setup;
     // Play it again, scoring each turn's end from the loser's side.
-    let judge = AiPlayer::new(&def, loser, AiLevel::Normal, &setup.decks);
+    let judge = AiPlayer::new(&def, loser, AiLevel::Normal, &setup.cards_by_player());
     let mut g = Game::new(def.clone(), setup.clone()).ok()?;
     let mut by_turn: Vec<(u32, f64)> = vec![];
     let mut turn_of: Vec<u32> = Vec::with_capacity(record.commands.len());
@@ -266,7 +266,7 @@ pub fn loss_report(
     // Draws.
     // Up to where it fell behind: draws after that matter less.
     let upto = key_round.map_or(u32::MAX, |r| r as u32 * players);
-    let draws = draw_check(&def, log, &setup.decks, loser, upto);
+    let draws = draw_check(&def, log, &setup.cards_by_player(), loser, upto);
     points.extend(draws.points.iter().cloned());
 
     // Cards played by each side.
@@ -286,7 +286,7 @@ pub fn loss_report(
     }
 
     // Matchup.
-    let matchup = winner.and_then(|w| matchup(&def, &setup.decks, loser, w));
+    let matchup = winner.and_then(|w| matchup(&def, &setup.cards_by_player(), loser, w));
     if let Some(m) = &matchup {
         points.push(m.text.clone());
     }

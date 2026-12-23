@@ -2,7 +2,7 @@
 // start screens of the game table and the test bench.
 import type { Card, Deck, DeckReport, MatchView, SetupItem, SetupSnapshot, BenchSetup } from "../api/types";
 import type { OpponentData, SeatChoice } from "../opponents/model";
-import { DeckChoice, deckSize, expand, leaderOf, playerName, secondaryMismatch, secondaryOf } from "../routes/TestBench";
+import { DeckChoice, deckLooks, deckSize, expand, leaderOf, playerName, secondaryMismatch, secondaryOf } from "../routes/TestBench";
 import { asSeatChoice, opponentDeck, OpponentPicker, seatsForStart } from "./computer";
 
 export interface MoreSeat {
@@ -10,18 +10,21 @@ export interface MoreSeat {
   secondaryId: string;
   name: string;
   computer: SeatChoice;
+  /** The scenario the match starts from has a deck for this seat, so none is picked. */
+  brought?: boolean;
 }
 
 const text = (x: unknown, max = 200) => (typeof x === "string" ? x.slice(0, max) : "");
 
 /** The seats a saved setup has for the third player on, one for each the game needs. */
-export function moreSeats(saved: unknown, players: number): MoreSeat[] {
+export function moreSeats(saved: unknown, players: number, brings?: (player: number) => boolean): MoreSeat[] {
   const list = Array.isArray(saved) ? (saved as Partial<MoreSeat>[]) : [];
   return Array.from({ length: Math.max(0, Math.min(8, players) - 2) }, (_, i) => ({
     deckId: text(list[i]?.deckId),
     secondaryId: text(list[i]?.secondaryId),
     name: text(list[i]?.name, 40),
     computer: asSeatChoice(list[i]?.computer),
+    ...(brings?.(i + 2) ? { brought: true } : {}),
   }));
 }
 
@@ -71,16 +74,20 @@ export function MoreSeats({ snap, decks, cards, reports, seats, onChange, editLi
         const player = playerName(i + 2);
         return (
           <div key={i} className="stack">
-            <DeckChoice
-              index={i + 2}
-              decks={decks}
-              cards={cards}
-              reports={reports}
-              value={s.deckId}
-              editLink={editLink}
-              onChange={(id) => set(i, pick(id))}
-              secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: s.secondaryId, onChange: (secondaryId) => set(i, { secondaryId }) } : undefined}
-            />
+            {s.brought ? (
+              <p className="muted">{player}&apos;s deck comes from the scenario.</p>
+            ) : (
+              <DeckChoice
+                index={i + 2}
+                decks={decks}
+                cards={cards}
+                reports={reports}
+                value={s.deckId}
+                editLink={editLink}
+                onChange={(id) => set(i, pick(id))}
+                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: s.secondaryId, onChange: (secondaryId) => set(i, { secondaryId }) } : undefined}
+              />
+            )}
             <div className="row wrap">
               {names && (
                 <label>
@@ -109,11 +116,11 @@ export function MoreSeats({ snap, decks, cards, reports, seats, onChange, editLi
 }
 
 const decksOf = (seats: MoreSeat[], decks: Deck[], snap: SetupSnapshot) =>
-  seats.map((s) => ({ main: decks.find((d) => d.id === s.deckId), second: secondaryOf(s.secondaryId, decks, snap) }));
+  seats.map((s) => ({ brought: s.brought, main: s.brought ? undefined : decks.find((d) => d.id === s.deckId), second: s.brought ? null : secondaryOf(s.secondaryId, decks, snap) }));
 
-/** Whether every seat has a deck it can start with. */
-export function moreSeatsReady(seats: MoreSeat[], decks: Deck[], snap: SetupSnapshot): boolean {
-  return decksOf(seats, decks, snap).every(({ main, second }) => !!main && deckSize(main) > 0 && (!snap.rules.deck.secondary?.required || !!second) && !secondaryMismatch(main, second, snap));
+/** Whether every seat has a deck it can start with. `scenario`: the match starts from one, which needs no secondary decks. */
+export function moreSeatsReady(seats: MoreSeat[], decks: Deck[], snap: SetupSnapshot, scenario = false): boolean {
+  return decksOf(seats, decks, snap).every(({ brought, main, second }) => brought || (!!main && deckSize(main) > 0 && (scenario || ((!snap.rules.deck.secondary?.required || !!second) && !secondaryMismatch(main, second ?? undefined, snap)))));
 }
 
 /** The seats' decks that break the deck rules. */
@@ -128,21 +135,21 @@ export function withMoreSeats(start: BenchSetup, seats: MoreSeat[], decks: Deck[
   if (seats.length === 0) return start;
   const chosen = decksOf(seats, decks, snap);
   const mains = chosen.map((c) => c.main);
-  if (mains.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
+  if (chosen.some((c) => !c.main && !c.brought)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
   const who = seatsForStart(seats.map((s) => s.computer), snap.aiOpponents as SetupItem<OpponentData>[]);
   const first = start.decks.map((_, i) => i);
   const seconds = chosen.map((c) => (c.second ? expand(c.second.cards, cards) : []));
   const own = seats.map((s, i) => {
     const ai = who.levels[i];
     const name = s.name.trim() || (ai ? `Computer ${i + 3}` : "");
-    return { ...(name ? { name } : {}), ...(ai ? { ai } : {}) };
+    return { ...(name ? { name } : {}), ...(ai ? { ai } : {}), ...deckLooks(mains[i], chosen[i].second) };
   });
   const said = [...first.map((i) => start.seats?.[i] ?? {}), ...own];
   const opponents = [...first.map((i) => start.opponents?.[i] ?? null), ...(who.opponents ?? seats.map(() => null))];
   return {
     ...start,
-    decks: [...start.decks, ...(mains as Deck[]).map((d) => expand(d.cards, cards))],
-    leaders: [...first.map((i) => start.leaders?.[i] ?? null), ...(mains as Deck[]).map((d) => leaderOf(d, cards, snap))],
+    decks: [...start.decks, ...mains.map((d) => (d ? expand(d.cards, cards) : []))],
+    leaders: [...first.map((i) => start.leaders?.[i] ?? null), ...mains.map((d) => (d ? leaderOf(d, cards, snap) : null))],
     ...(start.secondary?.length || seconds.some((x) => x.length) ? { secondary: [...first.map((i) => start.secondary?.[i] ?? []), ...seconds] } : {}),
     seats: said.some((s) => Object.keys(s).length > 0) ? said : [],
     ...(opponents.some((o) => o) ? { opponents } : {}),

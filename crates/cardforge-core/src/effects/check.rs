@@ -700,7 +700,12 @@ fn steps(
                 if !scope.keys.contains(target.as_str())
                     && !matches!(
                         target.as_str(),
-                        REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM
+                        REF_THIS
+                            | REF_TRIGGER
+                            | REF_CONTROLLER
+                            | REF_OPPONENT
+                            | REF_ALLIES
+                            | REF_TEAM
                     )
                     && !remembered_ref(target)
                 {
@@ -1222,14 +1227,23 @@ fn effect_step(
         let known = scope.keys.contains(t)
             || matches!(
                 t,
-                REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM | REF_TRIGGER_PLAYER
+                REF_THIS
+                    | REF_TRIGGER
+                    | REF_CONTROLLER
+                    | REF_OPPONENT
+                    | REF_ALLIES
+                    | REF_TEAM
+                    | REF_TRIGGER_PLAYER
             )
             || (t == REF_EACH && in_each)
             || remembered_ref(t);
         if !known {
             return Err(format!("{}: \"{t}\" is not a target group", info.name));
         }
-        let player_ref = matches!(t, REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM | REF_TRIGGER_PLAYER);
+        let player_ref = matches!(
+            t,
+            REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM | REF_TRIGGER_PLAYER
+        );
         let card_ref = matches!(t, REF_THIS | REF_TRIGGER);
         if (player_ref && info.targets == Targets::Cards)
             || (card_ref && info.targets == Targets::Players)

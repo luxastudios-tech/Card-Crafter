@@ -5,8 +5,10 @@ mod commands;
 mod commands_rules;
 mod commands_studio;
 mod look_commands;
+mod match_commands;
 mod protocol;
 mod state;
+mod windows;
 
 use state::AppState;
 use tauri::Manager;
@@ -35,7 +37,12 @@ pub fn run() {
         })
         .register_uri_scheme_protocol("cfasset", protocol::handle)
         .on_window_event(|window, event| {
+            // The main window owns the project; an extra window just closes.
+            if window.label() != windows::MAIN {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                windows::close_side(window.app_handle());
                 if let Some(state) = window.try_state::<AppState>() {
                     state.remember_window(window);
                     state.shutdown();
@@ -53,6 +60,11 @@ pub fn run() {
             look_commands::write_export,
             look_commands::printed_slips,
             look_commands::mark_slips_printed,
+            look_commands::find_artwork,
+            look_commands::preview_artwork,
+            look_commands::apply_artwork,
+            look_commands::save_edited_asset,
+            look_commands::set_card_images,
             commands::get_config,
             commands::update_settings,
             commands::list_projects,
@@ -115,6 +127,22 @@ pub fn run() {
             commands::list_test_replays,
             commands::delete_test_replay,
             commands::open_test_replay,
+            match_commands::coach_match,
+            match_commands::match_recap,
+            match_commands::add_match_note,
+            match_commands::edit_match_note,
+            match_commands::save_match_as_scenario,
+            match_commands::save_card_test,
+            match_commands::run_card_tests,
+            match_commands::accept_card_test,
+            match_commands::rename_card_test,
+            match_commands::delete_card_test,
+            match_commands::open_card_test,
+            match_commands::tester_reports,
+            match_commands::add_tester_report,
+            match_commands::set_tester_report_done,
+            match_commands::delete_tester_report,
+            match_commands::open_tester_report,
             commands::start_table_match,
             commands::table_match_view,
             commands::table_match_command,
@@ -210,6 +238,24 @@ pub fn run() {
             commands_studio::deck_versions,
             commands_studio::note_deck_version,
             commands_studio::restore_deck_version,
+            commands_studio::card_history,
+            commands_studio::card_board,
+            commands_studio::finish_deck,
+            commands_studio::project_health,
+            commands_studio::card_grid,
+            commands_studio::save_card_grid,
+            commands_studio::checkpoints,
+            commands_studio::create_checkpoint,
+            commands_studio::rename_checkpoint,
+            commands_studio::delete_checkpoint,
+            commands_studio::compare_checkpoint,
+            commands_studio::restore_checkpoint_cards,
+            commands_studio::save_card_board,
+            commands_studio::set_card_status,
+            commands_studio::note_card_state,
+            commands_studio::restore_card_state,
+            windows::open_window,
+            windows::close_side_windows,
             commands::reveal,
             commands::log_frontend_error,
             commands_rules::save_shared_ability,

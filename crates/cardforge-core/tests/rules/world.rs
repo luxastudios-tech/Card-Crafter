@@ -170,6 +170,7 @@ impl World {
             self.def(),
             MatchSetup {
                 secondary: vec![],
+                format: None,
                 seed: 3,
                 decks: vec![list(a), list(b)],
                 first_player: Some(0),
@@ -177,6 +178,7 @@ impl World {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                board: None,
             },
         )
         .unwrap()

@@ -24,9 +24,7 @@ use super::def::GameDef;
 use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
-use crate::setup::model::{
-    Comparison, Condition, FieldKind, PlayFace, WinCondition, ZoneRole,
-};
+use crate::setup::model::{Comparison, Condition, FieldKind, PlayFace, WinCondition, ZoneRole};
 use crate::setup::opponents::{
     AfterLast, AiOpponentData, BaseSkill, CardFilter, CustomGoal, DeckChoice, GoalKind, GoalTarget,
     IfMissed, MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse,
@@ -1243,6 +1241,18 @@ impl AiPlayer {
         }
     }
 
+    /// A coach for a person in this seat: Normal's thinking without its
+    /// human touch, so it suggests the move it likes best.
+    pub fn coach(def: &GameDef, player: usize, decks: &[Vec<String>]) -> AiPlayer {
+        let mut ai = AiPlayer::new(def, player, AiLevel::Normal, decks);
+        let mut plan = (*ai.plan).clone();
+        plan.set.temperature = 0.0;
+        plan.set.noise = 0.0;
+        plan.set.blunder = 0.0;
+        ai.plan = std::sync::Arc::new(plan);
+        ai
+    }
+
     /// A creator-made computer opponent in this seat.
     pub fn with_opponent(
         def: &GameDef,
@@ -1643,6 +1653,8 @@ impl<'a> Thinker<'a> {
         // rest makes every simulated step much cheaper.
         b.log = b.log.split_off(b.scanned.min(b.log.len()));
         b.scanned = 0;
+        // How copies look means nothing to the computer.
+        b.prints.clear();
         // What another player answered in secret is not known either: any
         // answer is as likely as the next.
         for e in &mut b.stack {
@@ -2479,6 +2491,28 @@ impl<'a> Thinker<'a> {
                 };
             }
         }
+        let good = scored.first().is_some_and(|x| x.1 > stop + self.set.margin);
+        // Draws still owed and phases still to come can put the hand over
+        // the limit on the way, so the turn can't end yet: go on in steps,
+        // and discard when it is time to.
+        if !good
+            && !responding
+            && self.def.rules.turn.max_hand_size.is_some()
+            && self.step(before, self.me, &stop_cmd).is_none()
+        {
+            for (command, reason) in [
+                (Command::DrawCard, "has a card to draw first"),
+                (Command::NextPhase, "goes on to the next phase"),
+            ] {
+                if self.step(before, self.me, &command).is_some() {
+                    return AiMove {
+                        command,
+                        reason: reason.into(),
+                        weighed: vec![],
+                    };
+                }
+            }
+        }
         match scored.into_iter().next() {
             Some((cmd, v, end)) if v > stop + self.set.margin => AiMove {
                 reason: self.explain_move(before, &end, &cmd),
@@ -2935,8 +2969,9 @@ impl<'a> Thinker<'a> {
     /// any staged goal that has switched it to playing to win.
     fn mode(&self, s: &MatchState) -> Mode {
         let p = self.plan;
-        let switched =
-            !p.staged.is_empty() && p.stages(self.def, s, self.me).contains(&StageState::SwitchToWinning);
+        let switched = !p.staged.is_empty()
+            && p.stages(self.def, s, self.me)
+                .contains(&StageState::SwitchToWinning);
         let defend = if p.avoid_losing || switched {
             p.defend_weight
         } else {
@@ -3913,7 +3948,9 @@ impl Plan {
             .map(|g| {
                 let q = match g.target {
                     GoalTarget::Me => me,
-                    _ => (0..s.players.len()).find(|&q| !def.allied(q, me)).unwrap_or(me),
+                    _ => (0..s.players.len())
+                        .find(|&q| !def.allied(q, me))
+                        .unwrap_or(me),
                 };
                 self.stage(
                     s,

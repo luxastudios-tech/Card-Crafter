@@ -36,11 +36,13 @@ interface Props {
   defaultLabel?: string;
   /** Which side is shown, for labels ("front" when missing). */
   side?: "front" | "back";
+  /** The version shown, when it is not the main card. */
+  versionName?: string;
   /** Shown under the card in every mode (the back side switch). */
   footer?: ReactNode;
 }
 
-export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated, mode = "full", onOpenDesigner, defaultTemplateId, defaultLabel, side = "front", footer }: Props) {
+export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoice, layout, onLayout, readOnly, onUpdated, mode = "full", onOpenDesigner, defaultTemplateId, defaultLabel, side = "front", versionName, footer }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
   const effective = templateChoice ?? typeDefault;
   const pinned = card && savedEffective === effective ? card.templateVersion : null;
   const t = effective ? templateForCard({ cardTypeId: draft.cardTypeId, templateId: effective, templateVersion: pinned }, snap) : null;
-  const sideLabel = side === "back" ? "Back side" : null;
+  const sideLabel = side === "back" ? "Back side" : versionName ? `Version ${versionName}` : null;
   const info = t ? snap.templateInfo.find((i) => i.id === t.templateId) : undefined;
   const outdated = !!(t && info && card && savedEffective === effective && t.version < info.latestVersion);
   const preview: CardLike = { ...draft, layout };

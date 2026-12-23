@@ -18,3 +18,57 @@
 .game-credits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 28px; }
 .game-credits h3 { margin: 0 0 4px; }
 .game-credits p { margin: 0 0 4px; overflow-wrap: anywhere; }
+
+.modal:has(.bulk-art) { width: min(860px, 94vw); }
+.bulk-art-list { max-height: 50vh; }
+.bulk-art-row { display: flex; align-items: center; gap: 10px; }
+.bulk-art-file { flex: 0 1 34%; min-width: 0; overflow-wrap: anywhere; }
+.bulk-art-row input[type="checkbox"] { flex: none; }
+.bulk-art-row .grow { min-width: 0; }
+
+.modal:has(.touch-up) { width: min(1040px, 96vw); }
+.touch-up { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+.touch-up-stage { display: grid; place-items: center; min-height: 260px; padding: 12px; border-radius: 8px; overflow: hidden; background: repeating-conic-gradient(#8a8a8a 0 25%, #a8a8a8 0 50%) 0 0 / 20px 20px; }
+.touch-up-picture { position: relative; width: 100%; user-select: none; touch-action: none; }
+.touch-up-picture canvas { width: 100%; height: 100%; display: block; }
+.touch-up-picture { overflow: visible; }
+.touch-up-crop { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.55); outline: 1px solid #fff; cursor: move; }
+.touch-up-picture.picking, .touch-up-picture.picking .touch-up-crop { cursor: crosshair; }
+.touch-up-picture.picking .touch-up-crop { box-shadow: none; }
+.touch-up-crop:focus-visible { outline: 2px solid var(--accent); }
+.touch-up-handle { position: absolute; width: 14px; height: 14px; min-width: 0; padding: 0; margin: -7px 0 0 -7px; border: 1px solid #222; border-radius: 3px; background: #fff; }
+.touch-up-handle.nw, .touch-up-handle.se { cursor: nwse-resize; }
+.touch-up-handle.ne, .touch-up-handle.sw { cursor: nesw-resize; }
+.touch-up-handle.n, .touch-up-handle.s { cursor: ns-resize; }
+.touch-up-handle.e, .touch-up-handle.w { cursor: ew-resize; }
+.touch-up-tools fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; }
+.touch-up-tools select { max-width: 100%; }
+.touch-up-slider { display: grid; grid-template-columns: 84px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
+.touch-up-slider output { text-align: right; font-variant-numeric: tabular-nums; }
+.touch-up-slider input { width: 100%; }
+.touch-up-swatch { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 4px; }
+@media (max-width: 860px) { .touch-up { grid-template-columns: 1fr; } }
+
+.grow-others { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.grow-others .grow { min-width: 0; overflow-wrap: anywhere; }
+.grow-others select { max-width: 60%; }
+
+.style-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.style-list > li { align-items: center; }
+.style-list .grow { min-width: 90px; }
+.style-chip { width: 34px; height: 34px; padding: 0; border: 2px solid var(--border); border-radius: 6px; }
+.style-pick { max-width: 130px; }
+.style-pick.unset { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+
+.rulebook-columns { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rulebook-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rulebook-sections li { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 6px; }
+.rulebook-sections li.selected { background: var(--accent-soft, rgb(127 127 127 / 0.14)); }
+.rulebook-sections li.off .link { color: var(--muted); }
+.rulebook-sections .grow { text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.rulebook textarea { width: 100%; }
+.rulebook-written { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 6px 0; font-size: 12px; }
+.rulebook-preview { position: sticky; top: 16px; height: calc(100vh - 32px); }
+.rulebook-preview iframe { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: #d9d6cf; }
+@media (max-width: 1000px) { .rulebook-columns { grid-template-columns: 1fr; } .rulebook-preview { position: static; height: 80vh; } }

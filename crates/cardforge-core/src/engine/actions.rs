@@ -464,18 +464,29 @@ pub(crate) fn playable(
         });
     let zones_spaces = zones
         .iter()
-        .filter(|z| super::board::stands(def, z, &card.id))
+        .filter(|z| super::spaces::stands(def, z, &card.id))
         .find_map(|z| {
             let k = s
                 .zones
                 .iter()
                 .position(|x| x.zone_id == **z && x.owner.is_none_or(|o| o == player))?;
-            Some(super::board::open_spaces(def, s, k, player, true))
+            if !super::secret::has_placed(s, player) {
+                return Some(super::spaces::open_spaces(def, s, k, player, true));
+            }
+            // It is played after the player's other placed cards, so what
+            // they take, and what they stand next to, counts.
+            let mut free = super::spaces::open_spaces(def, s, k, player, false);
+            free.retain(|to| {
+                let mut c = play_with(id, z, None, &picks.1);
+                if let Command::PlayCard { space, x: v, .. } = &mut c {
+                    *space = Some(*to);
+                    *v = x.as_ref().map(|r| r.min);
+                }
+                works(def, s, player, &c)
+            });
+            Some(free)
         })
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|x| !super::secret::has_taken(s, player, x))
-        .collect();
+        .unwrap_or_default();
     Some(PlayableCard {
         instance: id,
         zones,

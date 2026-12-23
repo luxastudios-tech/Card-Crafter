@@ -2,7 +2,7 @@
 //! which block, and what that is worth. A whole attack is tried at once,
 //! with the likely blocks, because one attacker on its own says little.
 
-use super::super::{board, fight};
+use super::super::{fight, spaces};
 use super::*;
 use crate::setup::combat::Reach;
 
@@ -240,7 +240,7 @@ impl Thinker<'_> {
                             instance: *instance,
                             attacker: None,
                         },
-                        "keeping it out of the fight",
+                        "keeping that card out of the fight",
                     );
                 }
                 match want.iter().find(|w| !now.contains(w)) {
@@ -470,7 +470,7 @@ impl Thinker<'_> {
         let Some(b) = &self.def.rules.board else {
             return vec![None];
         };
-        if !board::stands(self.def, zone_id, card_id) {
+        if !spaces::stands(self.def, zone_id, card_id) {
             return vec![None];
         }
         let zone = s
@@ -478,7 +478,7 @@ impl Thinker<'_> {
             .iter()
             .position(|z| z.zone_id == zone_id && z.owner.is_none_or(|o| o == self.me));
         let open = zone
-            .map(|z| board::open_spaces(self.def, s, z, self.me, true))
+            .map(|z| spaces::open_spaces(self.def, s, z, self.me, true))
             .unwrap_or_default();
         if open.len() <= MAX_SPACES {
             // With none free it is refused, unless it goes on a card.
@@ -506,7 +506,7 @@ impl Thinker<'_> {
         near.sort_by_key(|x| {
             others
                 .iter()
-                .map(|o| board::distance(b, *x, *o))
+                .map(|o| spaces::distance(b, *x, *o))
                 .min()
                 .unwrap_or(0)
         });
@@ -555,6 +555,6 @@ impl Thinker<'_> {
                 0.0
             };
         }
-        0.04 * f64::from(board::from_edge(b, i.controller, at))
+        0.04 * f64::from(spaces::from_edge(b, i.controller, at))
     }
 }

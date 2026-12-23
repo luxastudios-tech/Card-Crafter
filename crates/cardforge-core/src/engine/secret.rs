@@ -71,12 +71,12 @@ pub(crate) fn picks(s: &MatchState, player: usize) -> bool {
             .is_some_and(|x| x.picking.contains(&player))
 }
 
-/// Whether one of the player's placed cards goes to this space of the board.
-pub(crate) fn has_taken(s: &MatchState, player: usize, at: &Space) -> bool {
-    s.secret.iter().flat_map(|x| &x.placed).any(|c| {
-        c.player == player
-            && matches!(&c.play, Command::PlayCard { space: Some(x), .. } if x == at)
-    })
+/// Whether the player placed a card that is still to be played.
+pub(crate) fn has_placed(s: &MatchState, player: usize) -> bool {
+    s.secret
+        .iter()
+        .flat_map(|x| &x.placed)
+        .any(|c| c.player == player)
 }
 
 /// The first player the secret phase waits for.
@@ -226,10 +226,7 @@ impl Runner<'_> {
             *space = space.or(trial.s.instances.get(instance).and_then(|i| i.place));
         }
         if let Some(x) = self.s.secret.as_mut() {
-            x.placed.push(Placed {
-                player,
-                play,
-            });
+            x.placed.push(Placed { player, play });
         }
         self.note(format!("Player {} places a card face down.", player + 1));
         Ok(())

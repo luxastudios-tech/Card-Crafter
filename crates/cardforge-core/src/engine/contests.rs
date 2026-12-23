@@ -417,8 +417,7 @@ impl Runner<'_> {
             SecretKind::Number { lowest, .. } => {
                 let all = picks.iter().map(|x| x.1);
                 let best = if *lowest { all.min() } else { all.max() };
-                let (won, others): (Vec<_>, Vec<_>) =
-                    picks.iter().partition(|x| Some(x.1) == best);
+                let (won, others): (Vec<_>, Vec<_>) = picks.iter().partition(|x| Some(x.1) == best);
                 inner.targets.insert(
                     key.clone(),
                     players(won.into_iter().map(|x: (usize, i64)| x.0).collect()),

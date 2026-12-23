@@ -1,4 +1,7 @@
 // Card library: browse, search, filter, sort and select the project's cards.
+import { looksApi } from "../api/looks";
+import { GalleryDialog } from "../gallery/GalleryDialog";
+import { artResult, BulkArtworkModal } from "../cards/BulkArtwork";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
@@ -12,14 +15,18 @@ import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { useStoredFilters } from "../cards/CardHover";
 import { termFor } from "../table/terms";
-import { studioApi, type CardNotes } from "../studio/api";
+import { studioApi, type BoardColumn, type CardNotes } from "../studio/api";
+import { BoardColumnsDialog, CardBoard } from "../studio/CardBoard";
+import { CheckpointsDialog } from "../cards/CheckpointsDialog";
+import { onOtherWindow } from "../studio/windows";
+import { CardSheet } from "../studio/CardSheet";
 import { FindReplaceDialog } from "../studio/FindReplaceDialog";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { SavedSearches } from "../studio/SavedSearches";
 import { NO_FILTERS, filtersActive, needsValue, queryFor, sameFilters, type CardFilters, type FieldCondition } from "../studio/searches";
 
 const PAGE_SIZE = 100;
-type View = "list" | "grid";
+type View = "list" | "grid" | "board" | "sheet";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -52,29 +59,37 @@ export function Cards() {
   // Search, filters and sorting are kept per project on this device until
   // "Clear filters".
   const [stored, setFilters, clearStored] = useStoredFilters<CardFilters>(project ? `cards-filters:${project.summary.id}` : null, NO_FILTERS);
-  const { search, typeId, elementId, rarityId, setId, keywordId, needsAbility, notes, fields: conditions, sortBy, descending } = stored;
+  const { search, typeId, elementId, rarityId, setId, keywordId, needsAbility, notes, status, fields: conditions, sortBy, descending } = stored;
   const setCondition = (i: number, patch: Partial<FieldCondition>) => setFilters({ fields: conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const filtersSet = !sameFilters(stored, NO_FILTERS);
   const [params] = useSearchParams();
   const [batchId, setBatchId] = useState(() => params.get("batch") ?? "");
   const [batches, setBatches] = useState<GenBatch[]>([]);
   const [cardNotes, setCardNotes] = useState<Record<string, CardNotes>>({});
+  const [columns, setColumns] = useState<BoardColumn[]>([]);
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<View>(() => (localStorage.getItem("cards-view") as View) || "list");
+  const pickView = (v: View) => {
+    setView(v);
+    localStorage.setItem("cards-view", v);
+  };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** Grid tiles turned over to show their back side. */
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "images" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "checkpoints" | "images" | "artwork" | "gallery" | "columns" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
   const query = useMemo<CardQuery>(() => {
-    const q: CardQuery = { ...queryFor({ ...stored, search: debouncedSearch }), offset, limit: PAGE_SIZE };
+    const q: CardQuery = { ...queryFor({ ...stored, search: debouncedSearch }), ...(view === "board" ? {} : { offset, limit: PAGE_SIZE }) };
     if (batchId) q.generatedBatch = batchId;
     return q;
-  }, [debouncedSearch, stored, batchId, offset]);
+  }, [debouncedSearch, stored, batchId, offset, view]);
+
+  /** The same cards, all of them: the table has no pages. */
+  const sheetQuery = useMemo<CardQuery>(() => ({ ...query, offset: 0, limit: undefined }), [query]);
 
   const loadSetup = useCallback(async () => {
     const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
@@ -84,6 +99,7 @@ export function Cards() {
       .then(() => api.generatorBatches())
       .then((b) => setBatches(b ?? []), () => setBatches([]));
     studioApi.cardNotes().then((n) => setCardNotes(n ?? {}), () => setCardNotes({}));
+    studioApi.board().then((b) => setColumns(b ?? []), () => setColumns([]));
   }, []);
 
   useEffect(() => {
@@ -102,6 +118,9 @@ export function Cards() {
     };
   }, [project, query, version]);
 
+  // Another window changed something: list the cards again.
+  useEffect(() => onOtherWindow((c) => (c === "data" || c === "notes") && setVersion((v) => v + 1)), []);
+
   // Any change to the filters goes back to the first page.
   useEffect(() => setOffset(0), [debouncedSearch, stored, batchId]);
 
@@ -119,6 +138,21 @@ export function Cards() {
   };
   const allOnPage = page.cards.length > 0 && page.cards.every((c) => selected.has(c.id));
   const filtered = !!batchId || filtersActive({ ...stored, search: debouncedSearch });
+
+  async function moveTo(ids: string[], column: string | null) {
+    try {
+      await studioApi.setCardStatus(ids, column);
+      setCardNotes((all) => {
+        const next = { ...all };
+        for (const id of ids) next[id] = { ...(next[id] ?? { text: "", todos: [] }), status: column ?? undefined };
+        return next;
+      });
+      // With a status filter on, moved cards may not belong in the list any more.
+      if (status) refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
 
   async function duplicateSelected() {
     try {
@@ -156,6 +190,9 @@ export function Cards() {
             <button onClick={() => setModal("import")} disabled={readOnly || !snap?.cardTypes.length}>
               Import…
             </button>
+            <button onClick={() => setModal("artwork")} disabled={readOnly || !snap?.cardCount}>
+              Import artwork…
+            </button>
             <button onClick={() => setModal("export")} disabled={!snap?.cardCount}>
               Export…
             </button>
@@ -164,6 +201,9 @@ export function Cards() {
             </button>
             <button onClick={() => setModal("replace")} disabled={readOnly || !snap?.cardCount}>
               Find and replace…
+            </button>
+            <button onClick={() => setModal("checkpoints")} disabled={!snap} title="Name this moment, see what changed since an earlier one, and put cards back">
+              Checkpoints…
             </button>
             <Link className="button-link" to="/cards/trash">
               Trash{snap && snap.trashCount > 0 ? ` (${snap.trashCount})` : ""}
@@ -201,6 +241,18 @@ export function Cards() {
               <option value="">Any card</option>
               <option value="notes">Has private notes</option>
               <option value="todos">Has something to do</option>
+            </select>
+          </label>
+          <label>
+            Status
+            <select value={status} onChange={(e) => setFilters({ status: e.target.value })}>
+              <option value="">Any status</option>
+              <option value="-">No status</option>
+              {columns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </label>
           {(batches.length > 0 || batchId) && (
@@ -287,11 +339,17 @@ export function Cards() {
             </button>
           )}
           <div className="segmented" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === "list"} onClick={() => (setView("list"), localStorage.setItem("cards-view", "list"))}>
+            <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")}>
               List
             </button>
-            <button type="button" aria-pressed={view === "grid"} onClick={() => (setView("grid"), localStorage.setItem("cards-view", "grid"))}>
+            <button type="button" aria-pressed={view === "grid"} onClick={() => pickView("grid")}>
               Grid
+            </button>
+            <button type="button" aria-pressed={view === "board"} title="Cards by their status, such as Needs art or Done" onClick={() => pickView("board")}>
+              Board
+            </button>
+            <button type="button" aria-pressed={view === "sheet"} title="Change many cards at once, like in a spreadsheet" onClick={() => pickView("sheet")}>
+              Table
             </button>
           </div>
         </div>
@@ -309,6 +367,15 @@ export function Cards() {
           <button onClick={() => setModal("replace")} disabled={readOnly}>
             Find and replace…
           </button>
+          <select aria-label="Set the status of the selected cards" value="" disabled={readOnly} onChange={(e) => e.target.value && void moveTo(selectedIds, e.target.value === "-" ? null : e.target.value).then(() => setNotice(`Set the status of ${selected.size} cards.`))}>
+            <option value="">Set status…</option>
+            {columns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value="-">No status</option>
+          </select>
           <button onClick={() => setModal("export")}>Export…</button>
           <button onClick={() => setModal("images")}>Save images…</button>
           <button className="danger-text" onClick={() => setModal("trash")} disabled={readOnly}>
@@ -327,6 +394,10 @@ export function Cards() {
           </p>
         ) : page.cards.length === 0 ? (
           <p className="muted">No cards match{filtered ? " these filters" : ""}.</p>
+        ) : view === "board" ? (
+          snap && <CardBoard cards={page.cards} snap={snap} columns={columns} notes={cardNotes} selected={selected} readOnly={readOnly} onToggle={toggle} onOpen={(id) => navigate(`/cards/${id}`)} onMove={(ids, c) => void moveTo(ids, c)} onEditColumns={() => setModal("columns")} />
+        ) : view === "sheet" ? (
+          snap && <CardSheet projectId={project.summary.id} snap={snap} query={sheetQuery} typeId={typeId} version={version} readOnly={readOnly} onOpen={(id) => navigate(`/cards/${id}`)} onSaved={refresh} />
         ) : view === "list" ? (
           <table className="table clickable" aria-label="Cards">
             <thead>
@@ -433,7 +504,7 @@ export function Cards() {
               })}
           </ul>
         )}
-        {page.total > 0 && (
+        {page.total > 0 && view !== "board" && view !== "sheet" && (
           <div className="row pager">
             <span className="muted small">
               {offset + 1}–{Math.min(offset + PAGE_SIZE, page.total)} of {page.total}
@@ -459,6 +530,48 @@ export function Cards() {
           }}
         />
       )}
+      {modal === "artwork" && snap && (
+        <BulkArtworkModal
+          snap={snap}
+          onClose={() => setModal(null)}
+          onDone={(r) => {
+            setModal(null);
+            setNotice(
+              <>
+                {artResult(r)}{" "}
+                {r.before.length > 0 && (
+                  <button
+                    className="link"
+                    onClick={() =>
+                      void looksApi.setCardImages(r.before).then(
+                        () => {
+                          setNotice("The earlier pictures are back.");
+                          refresh();
+                        },
+                        (e) => setNotice(errorMessage(e)),
+                      )
+                    }
+                  >
+                    Undo
+                  </button>
+                )}
+              </>,
+            );
+            refresh();
+          }}
+        />
+      )}
+      {modal === "gallery" && snap && (
+        <GalleryDialog
+          snap={snap}
+          projectName={project.summary.name}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+          }}
+        />
+      )}
       {modal === "export" && (
         <ExportCardsModal
           query={query}
@@ -467,6 +580,7 @@ export function Cards() {
           totalCount={snap?.cardCount ?? 0}
           projectName={project.summary.name}
           onClose={() => setModal(null)}
+          onGallery={() => setModal("gallery")}
           onDone={(m) => {
             setModal(null);
             setNotice(m);
@@ -480,6 +594,30 @@ export function Cards() {
           onDone={(m) => {
             setModal(null);
             setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "checkpoints" && snap && (
+        <CheckpointsDialog
+          snap={snap}
+          readOnly={readOnly}
+          onClose={() => setModal(null)}
+          onRestored={(m) => {
+            setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "columns" && (
+        <BoardColumnsDialog
+          columns={columns}
+          counts={Object.values(cardNotes).reduce<Record<string, number>>((n, c) => (c.status ? { ...n, [c.status]: (n[c.status] ?? 0) + 1 } : n), {})}
+          onClose={() => setModal(null)}
+          onSaved={(c) => {
+            setModal(null);
+            setColumns(c);
+            if (status && status !== "-" && !c.some((x) => x.id === status)) setFilters({ status: "" });
             refresh();
           }}
         />
@@ -522,7 +660,7 @@ export function Cards() {
 
 /** Shows that the creator has something to do, or a note, on a card. */
 function NotesBadge({ notes }: { notes: CardNotes | undefined }) {
-  if (!notes) return null;
+  if (!notes || (!notes.text && !notes.todos.length)) return null;
   const open = notes.todos.filter((t) => !t.done).length;
   const title = [notes.text, ...notes.todos.filter((t) => !t.done).map((t) => `To do: ${t.text}`)].filter(Boolean).join("\n");
   return (

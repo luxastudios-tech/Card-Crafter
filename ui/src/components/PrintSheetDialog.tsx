@@ -7,6 +7,7 @@ import { dialogs } from "../api/dialogs";
 import { looksApi } from "../api/looks";
 import type { Card, DeckEntry, SetupSnapshot } from "../api/types";
 import { DEFAULT_GAP_MM, PAPERS, PRINT_DPI, cardItems, defaultPaper, deckPrintList, layoutSheets, writeSheets, type Paper } from "../render/printSheet";
+import { PrintShopDialog } from "./PrintShopDialog";
 import { SlipOptions, useSlips, type SlipChoice } from "./SlipOptions";
 import { Modal } from "./ui";
 
@@ -35,7 +36,7 @@ export function PrintSheetDialog({
   const [gapMm, setGapMm] = useState(DEFAULT_GAP_MM);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [what, setWhat] = useState<"cards" | "slips">("cards");
+  const [what, setWhat] = useState<"cards" | "slips" | "shop">("cards");
   const slips = what === "slips";
   const [choice, setChoice] = useState<SlipChoice>({ cards: "deck", only: "changed" });
   const plan = useSlips(slips, choice, entries, leaderId, cards, snap);
@@ -69,6 +70,8 @@ export function PrintSheetDialog({
     }
   }
 
+  if (what === "shop") return <PrintShopDialog deckName={deckName} entries={entries} leaderId={leaderId} cards={cards} snap={snap} onBack={() => setWhat("cards")} onClose={onClose} onDone={onDone} />;
+
   const printed = items.length - layout.tooBig.length;
   return (
     <Modal title="Print sheets" onClose={() => !busy && onClose()}>
@@ -79,6 +82,7 @@ export function PrintSheetDialog({
             <select value={what} onChange={(e) => setWhat(e.target.value as "cards")} disabled={!!busy}>
               <option value="cards">Finished cards</option>
               <option value="slips">Low-ink playtest slips</option>
+              <option value="shop">Print-shop files (bleed, cut marks, backs)</option>
             </select>
           </label>
         )}

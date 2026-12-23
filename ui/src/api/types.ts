@@ -113,6 +113,8 @@ export interface Asset {
   importedAt: string;
   /** Who made it; missing until the creator writes it down. */
   credit?: AssetCredit;
+  /** Set on a picture touched up in the app: the picture it was made from, and how. */
+  edited?: { from: string; edits: unknown };
 }
 
 /** Who made an asset, where it came from and how it may be used. */
@@ -220,7 +222,7 @@ export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
 
-export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet";
+export type SetupKind = "cardType" | "element" | "resource" | "keyword" | "requirement" | "rarity" | "template" | "visualEffect" | "aiOpponent" | "cardSet" | "scenario";
 
 export interface SetupItem<D = unknown> {
   id: string;
@@ -911,12 +913,75 @@ export interface GameRules {
   tags?: TagInfo[];
   /** Tokens cease to exist when they leave play. */
   tokensVanish?: boolean;
+  /** Other ways to play the game, each with its own version of some rules. */
+  formats?: GameFormat[];
+  /** What players call the rules above beside the formats. Missing: "Standard". */
+  mainFormat?: string;
   /** Abilities kept once and used by many cards. */
   sharedAbilities?: Ability[];
   /** Match-wide states, such as the weather or a threat level. */
   states?: MatchStateDef[];
   /** Rows of cards for sale that refill from a common deck. */
   markets?: MarketDef[];
+  /** The game's named colors and fonts. Missing: none. */
+  style?: StylePalette;
+  /** What the creator changed in the rulebook. Missing: nothing. */
+  rulebook?: Rulebook;
+}
+
+/** The game's rulebook. What is missing here is written from the rules. */
+export interface Rulebook {
+  title?: string;
+  intro?: string;
+  sections?: RulebookSection[];
+  look?: RulebookLook;
+}
+export interface RulebookSection {
+  id: string;
+  /** The section the app writes; missing: the creator's own section. */
+  part?: string;
+  title?: string;
+  text?: string;
+  /** A mark of the written text `text` started from. */
+  basis?: string;
+  hidden?: boolean;
+}
+export interface RulebookLook {
+  paper?: "letter" | "a4" | "halfLetter" | "a5";
+  columns?: number;
+  accent?: string;
+  namedFont?: string;
+  namedHeadingFont?: string;
+  coverAssetId?: string;
+  sampleCardId?: string;
+}
+
+/**
+ * Colors and fonts named once. A color setting of a template, the table or
+ * the front end follows one when it reads `#rrggbb@id`, and a font when
+ * `namedFont` holds its id.
+ */
+export interface StylePalette {
+  colors?: { id: string; name: string; color: string }[];
+  fonts?: NamedFont[];
+}
+export interface NamedFont {
+  id: string;
+  name: string;
+  assetId?: string;
+  family: "sans" | "serif" | "mono";
+}
+
+/** A way to play the game with some rules of its own. A part left out follows the game's rules, also when those change. */
+export interface GameFormat {
+  /** Key that decks and matches name it by; it stays when renamed. */
+  id: string;
+  name: string;
+  description?: string;
+  deck?: GameRules["deck"];
+  setup?: GameRules["setup"];
+  turn?: GameRules["turn"];
+  winConditions?: GameRules["winConditions"];
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -971,7 +1036,10 @@ export interface FrontTheme {
   panelBorderColor?: string;
   fontFamily?: string;
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   headingFontAssetId?: string;
+  namedHeadingFont?: string;
   logoAssetId?: string;
   button?: ButtonStyle;
 }
@@ -1398,6 +1466,8 @@ export interface TableTheme {
   fontFamily?: string;
   /** A font file from the project's assets, used before `fontFamily`. */
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   /** The turn bar behind its text. */
   barColor?: string;
   /** Buttons on the table (Next phase, End turn, Pass). */
@@ -1427,6 +1497,8 @@ export interface TableLayout {
   amounts?: Record<string, AmountLook>;
   /** Battle screen: choices, "may respond" prompts and the match result in a box in the middle of the table. */
   centerPopups?: boolean;
+  /** In the published game, players may ask the computer for a suggested move. */
+  coach?: boolean;
 }
 
 export interface StateCheck {
@@ -1454,6 +1526,8 @@ export interface SetupSnapshot {
   aiOpponents: SetupItem<AiOpponentData>[];
   /** Sets of cards released together. */
   cardSets: SetupItem<CardSetData>[];
+  /** Boards set up by hand, to start matches from. */
+  scenarios: SetupItem<ScenarioData>[];
   templateInfo: TemplateInfo[];
   templateVersions: TemplateVersion[];
   rules: GameRules;
@@ -1596,6 +1670,8 @@ export interface CardQuery {
   hasNotes?: boolean;
   /** Only cards with a to-do that is not done. */
   openTodos?: boolean;
+  /** Only cards in this column of the status board; "" for cards in none. */
+  status?: string;
   offset?: number;
   limit?: number;
 }
@@ -1653,6 +1729,8 @@ export type Align = "start" | "center" | "end";
 export interface FontStyle {
   assetId: string | null;
   family: "sans" | "serif" | "mono";
+  /** A font of the game's style, used instead of the two above. */
+  namedFont?: string;
   size: number;
   weight: number;
   italic: boolean;
@@ -1664,6 +1742,8 @@ export interface FontStyle {
   minSize: number;
   uppercase: boolean;
   letterSpacing: number;
+  /** Degrees of a circle the lines follow: up in the middle, or down when negative. */
+  curve?: number;
   outline: Paint | null;
   outlineWidth: number;
   shadow: Shadow | null;
@@ -1738,7 +1818,26 @@ export interface Component {
   rarityIcon?: boolean;
   /** Symbols: how the number is repeated; missing = defaults. */
   symbols?: SymbolStyle;
+  /** Text and keywords: the box takes the height of its text, and others make room. */
+  grow?: Grow;
+  /** Image: pixels over which the picture fades out at its edges. */
+  softEdge?: number;
+  /** How it mixes with what is drawn below it (CSS names). */
+  blend?: BlendMode;
 }
+
+export type BlendMode = "multiply" | "screen" | "overlay" | "darken" | "lighten" | "hard-light" | "soft-light" | "color-dodge" | "color-burn" | "color" | "luminosity";
+
+/** How a text box follows the height of its text. */
+export interface Grow {
+  direction: "down" | "up";
+  /** The box is never lower or higher than this. */
+  min: number;
+  max: number;
+  others?: { id: string; how: GrowHow }[];
+}
+/** Move out of the way; give up the room; or follow with the far edge (a panel behind the text). */
+export type GrowHow = "move" | "shrink" | "stretch";
 
 /** How a number is drawn as repeated symbols. */
 export interface SymbolStyle {
@@ -1916,15 +2015,38 @@ export interface ActivatedView {
   /** "Pay X": the player picks X when using it. */
   xCost?: XCost;
 }
+/** How one changed value on a card was reached (`engine::explain`). */
+export interface ValueExplain {
+  /** Field key, or `$cost` for the card's whole cost. */
+  field: string;
+  label: string;
+  printed: unknown;
+  now: unknown;
+  parts: ExplainPart[];
+}
+export interface ExplainPart {
+  kind: "damage" | "change" | "set" | "add" | "x";
+  amount?: number;
+  value?: unknown;
+  /** Names of the cards that did it, when the viewer may know them. */
+  from?: string[];
+  /** The card itself did it. */
+  own?: boolean;
+  lasts?: "phase" | "turn" | "turns" | "whileThere";
+}
 export interface MatchCardView {
   instance: number;
   cardId: string;
+  /** The foil or version this copy is. */
+  print?: string;
   name: string;
   cardTypeId: string;
   owner: number;
   controller: number;
   values: Record<string, unknown>;
   changed: string[];
+  /** How each changed number was reached; missing when nothing changed. */
+  explain?: ValueExplain[];
   keywords: MatchKeywordView[];
   counters: Record<string, number>;
   attachedTo: number | null;
@@ -1974,6 +2096,8 @@ export interface MatchChoiceView {
   options: OptionView[];
   /** Picking a space of the board: the space of each option. */
   spaces?: (BoardSpace | null)[];
+  /** The card whose ability asks, when the viewer may see it. */
+  source?: number;
 }
 export interface MatchStackView {
   id: number;
@@ -1982,7 +2106,8 @@ export interface MatchStackView {
   cardId: string | null;
   ability: string;
   text: string;
-  targets: { key: string; values: OptionView[] }[];
+  /** `block`: the cards blocking this attack, not what it is aimed at. */
+  targets: { key: string; values: OptionView[]; block?: boolean }[];
   respondsTo: number | null;
   answered: boolean;
 }
@@ -2056,6 +2181,8 @@ export interface BenchView {
   seed: number;
   decks: string[][];
   commands: number;
+  /** The format the match is played in; missing: the main one. */
+  format?: string;
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
@@ -2073,8 +2200,20 @@ export interface BenchView {
   aiTalk?: TalkLine[];
   /** Developer test matches only: why the computer lost, once it has. */
   aiReport?: LossReport;
+  /** Playtest notes on this match, in step order. */
+  notes?: MatchNote[];
+  /** Developer view only: what the player who must act can do now. */
+  hints?: MatchActions;
   /** Test bench only: the history for undo, redo and looking back. */
   tools?: BenchTools;
+}
+/** A playtest note, pinned to a step of a match. */
+export interface MatchNote {
+  id: number;
+  /** Commands played when it was written. */
+  step: number;
+  turn: number;
+  text: string;
 }
 /** Why a computer player lost a developer test match. */
 export interface LossReport {
@@ -2103,6 +2242,8 @@ export interface TalkLine {
 export type AiLevel = "easy" | "normal";
 /** A creator-made computer opponent's settings (`setup::opponents::AiOpponentData`). */
 export type AiOpponentData = import("../opponents/model").OpponentData;
+/** A board to start matches from (`setup::scenario::ScenarioData`). */
+export type ScenarioData = import("../scenarios/model").ScenarioData;
 export interface AiSeat {
   player: number;
   level: AiLevel;
@@ -2136,6 +2277,8 @@ export interface ReplaySummary {
   savedAt: string;
   commands: number;
   seed: number;
+  /** How many playtest notes it carries. */
+  notes?: number;
 }
 export interface BenchSetup {
   decks: string[][];
@@ -2144,7 +2287,7 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string; ai?: AiLevel }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel; prints?: Prints; secondaryPrints?: Prints }[];
   /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
   opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
@@ -2153,6 +2296,10 @@ export interface BenchSetup {
   leaders?: (string | null)[];
   /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
   secondary?: string[][];
+  /** Start from this scenario's board (its id) instead of a fresh deal. */
+  scenario?: string | null;
+  /** The format to play (`GameRules.formats`); missing: the main one. */
+  format?: string | null;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -2543,6 +2690,31 @@ export interface CardBackSide {
 }
 
 export const CARD_BACK_KEY = "$back";
+
+/** An alternate version of a card (full art, promo), stored in its values under CARD_VERSIONS_KEY. Looks only: rules always read the main card. */
+export interface CardVersion {
+  /** Stays the same for good: decks and collections name the version by it. */
+  id: string;
+  name: string;
+  /** Own template; missing = the main card's. */
+  templateId?: string | null;
+  templateVersion?: number | null;
+  /** Own layout adjustments; empty without an own template = the main card's. */
+  layout?: Record<string, LayoutOverride>;
+  /** Picture, text and rarity fields that differ from the main card. */
+  values?: Record<string, unknown>;
+  /** Percent of the copies pulled from packs that are this version. */
+  packChance?: number;
+}
+export const CARD_VERSIONS_KEY = "$versions";
+/**
+ * How many copies of a card are which print. A print names a foil kind
+ * (`holo`), a version (`v:full`) or both (`v:full+holo`); copies not counted
+ * are plain.
+ */
+export type PrintCounts = Record<string, number>;
+/** Print counts by card id. */
+export type Prints = Record<string, PrintCounts>;
 /** Suffix of a back side's id as a card of its own (a flipped card in a match). */
 export const BACK_ID_SUFFIX = "#back";
 
@@ -2563,6 +2735,10 @@ export interface Deck {
   kind?: DeckKind;
   /** Primary decks: the secondary deck built together with this one. */
   secondaryId?: string | null;
+  /** Which copies are foils or other versions (the leader's too). */
+  prints?: Prints;
+  /** The format the deck is built for (`GameRules.formats`); missing: the main one. */
+  formatId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -2576,9 +2752,13 @@ export interface DeckInput {
   kind?: DeckKind;
   /** Primary decks: the paired secondary deck. */
   secondaryId?: string | null;
+  /** Which copies are foils or other versions. */
+  prints?: Prints;
+  /** The format the deck is built for; missing: the main one. */
+  formatId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
+export type DeckProblemKind = "format" | "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
 
 export interface LeaderReport {
   label: string;
@@ -2699,6 +2879,8 @@ export interface PublishRequest {
   decks: string[];
   deckMode: DeckMode;
   coverAssetId: string | null;
+  /** A version for testers, with a Report button. */
+  tester?: boolean;
 }
 
 export interface PublishDefaults {
@@ -2769,7 +2951,7 @@ export interface CardOwnership {
   cardId: string;
   /** Copies pulled from packs (foils included). */
   pulled: number;
-  /** Of those, foil copies by foil kind id. */
+  /** Of those, foils and other versions by print. */
   foils?: Record<string, number>;
   /** Copies the player may use; null: as many as the deck rules allow. */
   allowed: number | null;
@@ -2815,6 +2997,8 @@ export interface PulledCard {
   pulled: number;
   /** The foil kind this copy came out as. */
   foil?: string | null;
+  /** The version of the card this copy is. */
+  version?: string | null;
 }
 export interface PackOpening {
   packId: string;

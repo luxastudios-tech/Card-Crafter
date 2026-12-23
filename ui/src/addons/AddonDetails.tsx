@@ -13,6 +13,7 @@ export const CONTENT_LABELS: Record<string, string> = {
   visualEffects: "Visual effects",
   aiOpponents: "Computer opponents",
   cardSets: "Sets",
+  scenarios: "Scenarios",
   assets: "Images and fonts",
   effects: "Custom effects",
   cards: "Sample cards",

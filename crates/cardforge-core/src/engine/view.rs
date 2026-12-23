@@ -198,6 +198,9 @@ pub struct StackView {
 #[serde(rename_all = "camelCase")]
 pub struct TargetView {
     pub key: String,
+    /// The cards blocking this attack, not what it is aimed at.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
     pub values: Vec<OptionView>,
 }
 
@@ -213,6 +216,9 @@ pub struct ChoiceView {
     /// Picking a space of the board: the space of each option.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spaces: Vec<Option<Space>>,
+    /// The card whose ability asks, when the viewer may see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<InstanceId>,
 }
 
 /// A card or player in a choice or target list. Cards the viewer may not
@@ -304,6 +310,9 @@ pub struct ZoneView {
 pub struct CardView {
     pub instance: InstanceId,
     pub card_id: String,
+    /// The foil or version this copy is (see `setup::versions`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<String>,
     pub name: String,
     pub card_type_id: String,
     pub owner: usize,
@@ -312,6 +321,9 @@ pub struct CardView {
     pub values: Map<String, Value>,
     /// Field keys whose value differs from the printed card.
     pub changed: Vec<String>,
+    /// How each changed number was reached.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub explain: Vec<super::explain::ValueExplain>,
     /// Keywords right now, with their values.
     pub keywords: Vec<KeywordView>,
     pub counters: std::collections::BTreeMap<String, i64>,
@@ -507,6 +519,12 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             let mut v = card_view(def, i);
                             v.price = super::markets::price(def, s, i);
                             v.leader = s.leaders.contains(&Some(i.id));
+                            if with_log {
+                                v.explain = super::explain::explain(def, s, i, &v.changed, viewer);
+                            }
+                            if i.copied_from.is_none() {
+                                v.print = s.prints.get(&i.id).cloned();
+                            }
                             v.memory = i
                                 .memory
                                 .iter()
@@ -560,6 +578,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .iter()
                         .map(|(k, v)| TargetView {
                             key: k.clone(),
+                            block: e.ability.targets.iter().any(|t| t.key == *k && t.block),
                             values: v
                                 .iter()
                                 .map(|t| option_view(def, s, t, viewer, false))
@@ -583,6 +602,11 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             } else {
                 vec![]
             },
+            source: s
+                .building
+                .as_ref()
+                .and_then(|e| e.source)
+                .filter(|id| s.instances.contains_key(id) && visible(def, s, *id, viewer)),
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
                 if c.labels.is_empty() {
                     c.options
@@ -729,7 +753,8 @@ fn option_view(
                 .get(instance)
                 .filter(|i| {
                     visible(def, s, *instance, viewer)
-                        || (see && (!i.face_down || knows_face_down(def, viewer, Some(i.controller))))
+                        || (see
+                            && (!i.face_down || knows_face_down(def, viewer, Some(i.controller))))
                 })
                 .map(|i| i.card_id.clone());
             OptionView::Card {
@@ -753,12 +778,14 @@ fn hidden_view(i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: String::new(),
+        print: None,
         name: String::new(),
         card_type_id: String::new(),
         owner: i.owner,
         controller: i.controller,
         values: Map::new(),
         changed: vec![],
+        explain: vec![],
         keywords: vec![],
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -835,12 +862,14 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: i.card_id.clone(),
+        print: None,
         name: card.map(|c| c.name.clone()).unwrap_or_default(),
         card_type_id: card.map(|c| c.card_type_id.clone()).unwrap_or_default(),
         owner: i.owner,
         controller: i.controller,
         values,
         changed,
+        explain: vec![],
         keywords,
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -878,8 +907,8 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
             face_down,
         } => {
             let c = controller(instance);
-            let to_seen =
-                can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(def, viewer, c));
+            let to_seen = can_see_ref(def, s, to, viewer, c)
+                && (!face_down || knows_face_down(def, viewer, c));
             if can_see_ref(def, s, from, viewer, c) || to_seen {
                 e.clone()
             } else {
@@ -907,7 +936,8 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
             ..
         } => {
             let c = controller(instance);
-            if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(def, viewer, c)) {
+            if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(def, viewer, c))
+            {
                 e.clone()
             } else {
                 let keep = if *face_down && can_see_ref(def, s, to, viewer, c) {
@@ -1396,7 +1426,7 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         Event::CardPlaced {
             card_id, from, to, ..
         } => {
-            let to = super::board::space_words(def, *to);
+            let to = super::spaces::space_words(def, *to);
             match from {
                 Some(_) => format!("{} moves to {to}.", card(card_id)),
                 None => format!("{} takes {to}.", card(card_id)),

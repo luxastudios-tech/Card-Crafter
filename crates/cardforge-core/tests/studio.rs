@@ -364,3 +364,56 @@ fn a_deck_from_before_versions_keeps_its_first_state() {
     assert_eq!(list.len(), 2);
     assert_eq!(list[1].cards, d.cards);
 }
+
+#[test]
+fn cards_move_over_the_status_board() {
+    let t = new();
+    let (scout, before) = (t.card("Ember Scout"), t.card("Ember Scout").updated_at);
+    let ids = [scout.id.clone()];
+    let find = |status: &str| {
+        cards::list(
+            t.p.db(),
+            &CardQuery {
+                status: Some(status.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let all = find("").len();
+    assert_eq!(studio::board(t.p.db()).unwrap()[1].name, "Needs art");
+    studio::set_status(&t.p, &ids, Some("testing")).unwrap();
+    assert!(studio::set_status(&t.p, &ids, Some("nowhere")).is_err());
+    assert_eq!(find("testing")[0].id, scout.id);
+    assert_eq!(find("").len(), all - 1);
+    assert_eq!(t.card("Ember Scout").updated_at, before);
+
+    // A status is not a note, and saving notes does not move the card.
+    let noted = CardQuery {
+        has_notes: true,
+        ..Default::default()
+    };
+    assert!(cards::list(t.p.db(), &noted).unwrap().is_empty());
+    let note = CardNotes {
+        text: "Hm".into(),
+        ..Default::default()
+    };
+    studio::save_notes(&t.p, &scout.id, note).unwrap();
+    assert_eq!(find("testing").len(), 1);
+    assert_eq!(cards::list(t.p.db(), &noted).unwrap().len(), 1);
+
+    // Removing a column takes its cards off the board and keeps their notes.
+    let mut cols = studio::board(t.p.db()).unwrap();
+    cols.retain(|c| c.id != "testing");
+    cols[0].name = " Rough idea ".into();
+    assert_eq!(
+        studio::save_board(&t.p, &cols).unwrap()[0].name,
+        "Rough idea"
+    );
+    assert_eq!(studio::board(t.p.db()).unwrap().len(), 3);
+    let n = &studio::notes(t.p.db()).unwrap()[&scout.id];
+    assert_eq!((n.status.as_deref(), n.text.as_str()), (None, "Hm"));
+    cols[1].name = "rough IDEA".into();
+    assert!(studio::save_board(&t.p, &cols).is_err());
+    assert!(studio::save_board(&t.p, &[]).is_err());
+}

@@ -90,7 +90,9 @@ pub fn validate(teams: Option<&TeamRules>, players: u32) -> Result<(), String> {
         return Err(format!("there can be up to {MAX_TEAM_PLAYERS} teams"));
     }
     if t.names.len() > MAX_TEAM_PLAYERS || t.names.iter().any(|n| n.chars().count() > MAX_NAME) {
-        return Err(format!("a team's name can have up to {MAX_NAME} characters"));
+        return Err(format!(
+            "a team's name can have up to {MAX_NAME} characters"
+        ));
     }
     let mut seen = BTreeSet::new();
     for r in &t.shared {

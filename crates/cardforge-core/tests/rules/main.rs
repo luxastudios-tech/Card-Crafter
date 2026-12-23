@@ -1,14 +1,15 @@
 //! The rules and ability features built on top of the basic mechanics.
 
-mod board;
+mod boards;
 mod combat;
 mod contests;
 mod library;
 mod linked;
 mod lua_editor;
 mod markets;
+mod secret;
+mod spaces;
 mod states;
 mod steps;
-mod secret;
 mod teams;
 mod world;
