@@ -141,7 +141,12 @@ pub fn export_json(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<
     Ok(file.cards.len())
 }
 
-fn csv_value(field: &FieldDef, v: &Value, s: &State, assets: &HashMap<String, String>) -> String {
+pub(super) fn csv_value(
+    field: &FieldDef,
+    v: &Value,
+    s: &State,
+    assets: &HashMap<String, String>,
+) -> String {
     let name = |k: SetupKind, id: &str| {
         s.name_of(k, id)
             .map(String::from)

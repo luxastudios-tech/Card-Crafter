@@ -2,6 +2,7 @@
 // which makes the whole UI testable with a mocked client.
 
 import { invoke } from "@tauri-apps/api/core";
+import { tellOthers } from "../studio/windows";
 import type {
   GenBatch,
   GenCreateReport,
@@ -119,7 +120,9 @@ const CHANGES_CARDS = new Set([
   "empty_card_trash",
   "import_cards",
   "find_replace_cards",
+  "save_card_grid",
   "restore_card_state",
+  "restore_checkpoint_cards",
   "import_card_sheet",
   "apply_template_version",
   "create_project",
@@ -153,6 +156,7 @@ export function cardsChanged(): void {
 export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
+  tellOthers(cmd, args);
   return result;
 };
 

@@ -7,7 +7,7 @@ use super::model::Card;
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::project::Project;
-use rusqlite::{params, OptionalExtension, Row};
+use rusqlite::{params, OptionalExtension, Row, Transaction};
 use serde::Serialize;
 
 const MAX_NOTE: usize = 200;
@@ -101,28 +101,39 @@ pub fn restore(project: &Project, card_id: &str, state: i64) -> CoreResult<Card>
             )
             .optional()?
             .ok_or_else(|| CoreError::NotFound("that state of the card".into()))?;
-        let c = old.card;
-        cards::save_tx(
-            tx,
-            CardInput {
-                id: Some(card_id.to_string()),
-                card_type_id: c.card_type_id,
-                name: c.name,
-                values: c.values,
-                parked: Some(c.parked),
-                template_id: Some(c.template_id),
-                layout: Some(c.layout),
-            },
-            false,
-        )?;
-        // The template version it was drawn with, while that still exists.
-        tx.execute(
-            "UPDATE cards SET template_version = ?2 WHERE id = ?1 AND EXISTS
-               (SELECT 1 FROM template_versions v JOIN card_types t ON t.id = cards.card_type_id
-                WHERE v.version = ?2
-                  AND v.template_id = coalesce(cards.template_id, json_extract(t.data, '$.templateId')))",
-            params![card_id, c.template_version.map(|v| v as i64)],
-        )?;
-        cards::get_tx(tx, card_id)?.ok_or_else(|| CoreError::NotFound(card_id.to_string()))
+        put(tx, card_id, old.card)
     })
+}
+
+/// Make a card what `c` is, all of it. The card is made if it is gone.
+pub(super) fn put(tx: &Transaction<'_>, card_id: &str, c: Card) -> CoreResult<Card> {
+    let parked = serde_json::to_string(&c.parked).unwrap_or_else(|_| "{}".into());
+    let input = CardInput {
+        id: Some(card_id.to_string()),
+        card_type_id: c.card_type_id,
+        name: c.name,
+        values: c.values,
+        parked: None,
+        template_id: Some(c.template_id),
+        layout: Some(c.layout),
+    };
+    if cards::get_tx(tx, card_id)?.is_some() {
+        cards::save_tx(tx, input, false)?;
+    } else {
+        cards::insert_with_id_tx(tx, input)?;
+    }
+    // Exactly the values kept aside then, and the template version it was
+    // drawn with while that still exists.
+    tx.execute(
+        "UPDATE cards SET parked = ?2 WHERE id = ?1",
+        params![card_id, parked],
+    )?;
+    tx.execute(
+        "UPDATE cards SET template_version = ?2 WHERE id = ?1 AND EXISTS
+           (SELECT 1 FROM template_versions v JOIN card_types t ON t.id = cards.card_type_id
+            WHERE v.version = ?2
+              AND v.template_id = coalesce(cards.template_id, json_extract(t.data, '$.templateId')))",
+        params![card_id, c.template_version.map(|v| v as i64)],
+    )?;
+    cards::get_tx(tx, card_id)?.ok_or_else(|| CoreError::NotFound(card_id.to_string()))
 }

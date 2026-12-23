@@ -5,6 +5,9 @@ use crate::state::AppState;
 use cardforge_core::decks::finish::{self, FinishPlan, FinishRequest};
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
+use cardforge_core::setup::cards::CardQuery;
+use cardforge_core::setup::checkpoints::{self, Checkpoint, Comparison, Restored};
+use cardforge_core::setup::grid::{self, Grid, GridReport, RowEdit};
 use cardforge_core::setup::history::{self, CardState};
 use cardforge_core::setup::model::Card;
 use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
@@ -151,4 +154,61 @@ pub fn set_card_status(
 #[tauri::command]
 pub fn finish_deck(state: State<'_, AppState>, request: FinishRequest) -> Cmd<FinishPlan> {
     state.with_project(|p| finish::for_project(p, &request))
+}
+
+/// What needs attention in the open project.
+#[tauri::command]
+pub fn project_health(state: State<'_, AppState>) -> Cmd<cardforge_core::setup::health::Health> {
+    state.with_project(|p| cardforge_core::setup::health::check(p))
+}
+
+#[tauri::command]
+pub fn checkpoints(state: State<'_, AppState>) -> Cmd<Vec<Checkpoint>> {
+    state.with_project(|p| checkpoints::list(p.db()))
+}
+
+#[tauri::command]
+pub fn create_checkpoint(state: State<'_, AppState>, name: String) -> Cmd<Checkpoint> {
+    state.with_project(|p| checkpoints::create(p, &name))
+}
+
+#[tauri::command]
+pub fn rename_checkpoint(state: State<'_, AppState>, id: i64, name: String) -> Cmd<()> {
+    state.with_project(|p| checkpoints::rename(p, id, &name))
+}
+
+#[tauri::command]
+pub fn delete_checkpoint(state: State<'_, AppState>, id: i64, confirmed: bool) -> Cmd<()> {
+    state.with_project(|p| checkpoints::delete(p, id, confirmed))
+}
+
+/// What happened to the cards since a checkpoint.
+#[tauri::command]
+pub fn compare_checkpoint(state: State<'_, AppState>, id: i64) -> Cmd<Comparison> {
+    state.with_project(|p| checkpoints::compare(p, id))
+}
+
+#[tauri::command]
+pub fn restore_checkpoint_cards(
+    state: State<'_, AppState>,
+    id: i64,
+    cards: Vec<String>,
+) -> Cmd<Restored> {
+    state.with_project(|p| checkpoints::restore(p, id, &cards))
+}
+
+/// The cards of one type matching a search, as a table of text.
+#[tauri::command]
+pub fn card_grid(state: State<'_, AppState>, type_id: String, query: CardQuery) -> Cmd<Grid> {
+    state.with_project(|p| grid::load(p, &type_id, &query))
+}
+
+/// Check changed cells, or save the cards without a problem.
+#[tauri::command]
+pub fn save_card_grid(
+    state: State<'_, AppState>,
+    edits: Vec<RowEdit>,
+    commit: bool,
+) -> Cmd<GridReport> {
+    state.with_project(|p| grid::apply(p, &edits, commit))
 }

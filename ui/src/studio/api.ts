@@ -1,7 +1,7 @@
 // Calls for the creator's own tools: card notes, saved searches, where a card
 // is used, find and replace, and deck versions.
 import { call } from "../api/client";
-import type { Card, CardImportReport, Deck, DeckEntry } from "../api/types";
+import type { Card, CardImportReport, CardQuery, Deck, DeckEntry, FieldKind } from "../api/types";
 import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export interface Todo {
@@ -95,7 +95,75 @@ export interface SheetImport {
   commit: boolean;
 }
 
+/** Something that needs attention, and why. */
+export interface Trouble {
+  id: string;
+  name: string;
+  problems: string[];
+}
+export interface ProjectHealth {
+  /** Cards that would not save as they are. */
+  cards: Trouble[];
+  decks: Trouble[];
+  missingFiles: string[];
+}
+
+/** A moment of the card library the creator gave a name. */
+export interface Checkpoint {
+  id: number;
+  name: string;
+  createdAt: string;
+  cards: number;
+}
+export interface CheckpointComparison {
+  changed: { before: Card; now: Card }[];
+  /** `inTrash` false: deleted for good. */
+  gone: { before: Card; inTrash: boolean }[];
+  added: Card[];
+  unchanged: number;
+}
+
+export interface GridColumn {
+  /** A field's id, or "$name". */
+  id: string;
+  label: string;
+  kind: FieldKind | null;
+  required: boolean;
+  /** False for abilities, artwork and X rules: those open the card editor. */
+  editable: boolean;
+  options: string[];
+  /** Several entries fit, with ";" between them. */
+  many: boolean;
+}
+export interface GridRow {
+  id: string;
+  cells: Record<string, string>;
+  /** Asset ids of picture columns. */
+  images: Record<string, string>;
+}
+export interface CardGrid {
+  columns: GridColumn[];
+  rows: GridRow[];
+}
+/** Changed cells by card and column. `was`: what the cell said then. */
+export type GridEdits = Record<string, Record<string, { was: string; text: string }>>;
+export interface CellProblem {
+  id: string;
+  column: string | null;
+  message: string;
+}
+
 export const studioApi = {
+  grid: (typeId: string, query: CardQuery) => call<CardGrid>("card_grid", { typeId, query }),
+  /** Checks the cells; with `commit`, saves the cards without a problem. */
+  saveGrid: (edits: GridEdits, commit: boolean) => call<{ problems: CellProblem[]; fine: string[] }>("save_card_grid", { edits: Object.entries(edits).map(([id, cells]) => ({ id, cells })), commit }),
+  checkpoints: () => call<Checkpoint[]>("checkpoints"),
+  createCheckpoint: (name: string) => call<Checkpoint>("create_checkpoint", { name }),
+  renameCheckpoint: (id: number, name: string) => call<void>("rename_checkpoint", { id, name }),
+  deleteCheckpoint: (id: number, confirmed: boolean) => call<void>("delete_checkpoint", { id, confirmed }),
+  compareCheckpoint: (id: number) => call<CheckpointComparison>("compare_checkpoint", { id }),
+  restoreCheckpointCards: (id: number, cards: string[]) => call<{ restored: string[]; failed: Trouble[] }>("restore_checkpoint_cards", { id, cards }),
+  health: () => call<ProjectHealth>("project_health"),
   finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   cardNotes: () => call<Record<string, CardNotes>>("card_notes"),
   saveCardNotes: (id: string, notes: CardNotes) => call<CardNotes>("save_card_notes", { id, notes }),

@@ -1471,9 +1471,7 @@ impl Runner<'_> {
                         .instances
                         .values()
                         .filter(|i| {
-                            i.owner == p
-                                && i.card_id == *card_id
-                                && i.from_secondary == secondary
+                            i.owner == p && i.card_id == *card_id && i.from_secondary == secondary
                         })
                         .map(|i| i.id)
                         .collect();

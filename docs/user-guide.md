@@ -83,6 +83,28 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
+### Working in two windows
+
+**New window** in the sidebar opens the screen you are on in a second window, so you can keep a card open in one and the test bench in the other. Ctrl+click (or a click with the middle mouse button) on any link does the same for that link. Up to eight extra windows can be open.
+
+All windows share the open project. When you save something in one, the card list and other lists in the others follow by themselves. A screen you may be working in, such as the card editor, says **The project changed in another window** and waits for you to load it again, so nothing you typed is lost. A match on the test bench keeps going; restart it to play with the changes. The test bench, Game Studio and the sealed and draft test can each be in one window at a time, because there is one match: **Use it here** moves it.
+
+Closing an extra window changes nothing else. Closing the main window, or opening another project, closes the extra ones too, so save there first.
+
+### The dashboard
+
+**Dashboard** in the sidebar shows how the open game is coming along:
+
+- **Progress**: how many cards are in each column of the status board, how full each set plan is, and the to-dos left in your card notes.
+- **Needs attention**: cards that no longer fit the game setup, decks that break a rule and artwork files that are missing from the folder, each with the reason and a link.
+- **Missing art**: the cards whose artwork field is still empty.
+- **Balance**: how many cards each element has at each cost, with darker squares for more cards, so gaps stand out. Costs, elements and card types are also charted one by one.
+- **Recent work**: the cards, decks, templates and setup items you changed last.
+
+Pick a set at the top to look at that set alone. **Count demo cards** decides if the example cards take part; it starts off as soon as you have cards of your own. The dashboard only shows things, it never changes any.
+
+### Artist credits
+
 **Artist credits** (in the Assets panel) writes down who made each picture, sound or font, where it came from and its license. Tick one file or many, fill in the parts you know and click **Save credit**; parts you leave alone keep each file's own value. **Without an artist** lists what is still missing. A template can print the artist on the card, and your published game gets a Credits page (see [Homebrew Player](#19-homebrew-player)).
 
 Only one Homebrew window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
@@ -496,6 +518,14 @@ Every time a card changes, Homebrew keeps what it was, whether you changed it in
 
 The newest 100 saves of a card are kept, plus every one you named. Only you see the history: it is never part of a published game, an addon or a card file. Putting a card back needs what it used to be there: if a rarity or keyword it had is deleted, Homebrew says so and changes nothing. History starts with the first change after the update that added it, and a card deleted for good takes its history with it.
 
+### Checkpoints
+
+**Checkpoints…** on the Cards screen keeps every card as it is at one moment, under a name such as "Before the Fire rework". Make one before a big change.
+
+Pick a checkpoint to see which cards changed, went or were made since. Click a card's name to see it then and now. Tick the cards you want back and choose **Put back**: only those change, and what they were until then joins their history. A card in the trash comes out of it, and a card deleted for good is made again. A card that needs something your game no longer has, such as a deleted card type, is left alone and Homebrew says why.
+
+A checkpoint keeps cards only, not decks, notes or the game setup (for those there are deck versions and **Back up now** under Current project). Checkpoints stay until you delete them and are never published.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:
@@ -552,6 +582,19 @@ Like notes, a card's status is only for you and is never published.
 3. Your cards fill the slots by themselves. The planner shows how many are filled, what is still missing, and which cards have no slot. Click a slot's count to see its cards.
 
 A card fills one slot at most. When it fits several, the planner puts it where it fills the most slots. **Make a card** opens a new card with the slot's type, element, rarity and set already filled in. A plan never changes a card, is saved as you type, and is never published.
+
+### The table: many cards at once
+
+**Table** in the view buttons of the Cards screen shows one card type like a spreadsheet: a card a row, a field a column. The search and filters above work here too.
+
+- Click a cell and type to replace it. Enter or a double-click changes what is there; Enter goes down, Tab goes right, Esc gives up.
+- Drag over cells, or hold Shift, to select several. **Fill down** (Ctrl+D) copies the top row of the selection to the rest; so does dragging the small square at its corner. Delete empties cells.
+- Copy and paste work with Excel, Google Sheets and LibreOffice, both ways. One copied cell fills the whole selection.
+- Entries of a list go in one cell with ";" between them, such as "Swift; Armor 2" or "2 Fire; 1 any". Point at a heading to see what its column takes.
+- **Columns** picks what to show and in which order. Drag a heading to move it, or its right edge to make it wider.
+- Artwork and abilities are shown but can not be typed: click one to open the card.
+
+Nothing is saved until you choose **Save changes** (Ctrl+S). Changed cells are tinted. A cell that can not be saved turns red and says why; its card waits while the others save. Undo (Ctrl+Z) takes back changes you have not saved. Unsaved cells stay while you look at other screens, until Homebrew closes. If a card changed in another window in the meantime, only a cell that both changed asks you to look again.
 
 ### Importing and exporting cards
 

@@ -14,13 +14,16 @@ import { useStoredFilters } from "../cards/CardHover";
 import { termFor } from "../table/terms";
 import { studioApi, type BoardColumn, type CardNotes } from "../studio/api";
 import { BoardColumnsDialog, CardBoard } from "../studio/CardBoard";
+import { CheckpointsDialog } from "../cards/CheckpointsDialog";
+import { onOtherWindow } from "../studio/windows";
+import { CardSheet } from "../studio/CardSheet";
 import { FindReplaceDialog } from "../studio/FindReplaceDialog";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { SavedSearches } from "../studio/SavedSearches";
 import { NO_FILTERS, filtersActive, needsValue, queryFor, sameFilters, type CardFilters, type FieldCondition } from "../studio/searches";
 
 const PAGE_SIZE = 100;
-type View = "list" | "grid" | "board";
+type View = "list" | "grid" | "board" | "sheet";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -72,7 +75,7 @@ export function Cards() {
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "images" | "columns" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "checkpoints" | "images" | "columns" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
@@ -81,6 +84,9 @@ export function Cards() {
     if (batchId) q.generatedBatch = batchId;
     return q;
   }, [debouncedSearch, stored, batchId, offset, view]);
+
+  /** The same cards, all of them: the table has no pages. */
+  const sheetQuery = useMemo<CardQuery>(() => ({ ...query, offset: 0, limit: undefined }), [query]);
 
   const loadSetup = useCallback(async () => {
     const [s, a] = await Promise.all([api.getSetup(), api.listAssets()]);
@@ -108,6 +114,9 @@ export function Cards() {
       stale = true;
     };
   }, [project, query, version]);
+
+  // Another window changed something: list the cards again.
+  useEffect(() => onOtherWindow((c) => (c === "data" || c === "notes") && setVersion((v) => v + 1)), []);
 
   // Any change to the filters goes back to the first page.
   useEffect(() => setOffset(0), [debouncedSearch, stored, batchId]);
@@ -186,6 +195,9 @@ export function Cards() {
             </button>
             <button onClick={() => setModal("replace")} disabled={readOnly || !snap?.cardCount}>
               Find and replace…
+            </button>
+            <button onClick={() => setModal("checkpoints")} disabled={!snap} title="Name this moment, see what changed since an earlier one, and put cards back">
+              Checkpoints…
             </button>
             <Link className="button-link" to="/cards/trash">
               Trash{snap && snap.trashCount > 0 ? ` (${snap.trashCount})` : ""}
@@ -330,6 +342,9 @@ export function Cards() {
             <button type="button" aria-pressed={view === "board"} title="Cards by their status, such as Needs art or Done" onClick={() => pickView("board")}>
               Board
             </button>
+            <button type="button" aria-pressed={view === "sheet"} title="Change many cards at once, like in a spreadsheet" onClick={() => pickView("sheet")}>
+              Table
+            </button>
           </div>
         </div>
       </div>
@@ -375,6 +390,8 @@ export function Cards() {
           <p className="muted">No cards match{filtered ? " these filters" : ""}.</p>
         ) : view === "board" ? (
           snap && <CardBoard cards={page.cards} snap={snap} columns={columns} notes={cardNotes} selected={selected} readOnly={readOnly} onToggle={toggle} onOpen={(id) => navigate(`/cards/${id}`)} onMove={(ids, c) => void moveTo(ids, c)} onEditColumns={() => setModal("columns")} />
+        ) : view === "sheet" ? (
+          snap && <CardSheet projectId={project.summary.id} snap={snap} query={sheetQuery} typeId={typeId} version={version} readOnly={readOnly} onOpen={(id) => navigate(`/cards/${id}`)} onSaved={refresh} />
         ) : view === "list" ? (
           <table className="table clickable" aria-label="Cards">
             <thead>
@@ -481,7 +498,7 @@ export function Cards() {
               })}
           </ul>
         )}
-        {page.total > 0 && view !== "board" && (
+        {page.total > 0 && view !== "board" && view !== "sheet" && (
           <div className="row pager">
             <span className="muted small">
               {offset + 1}–{Math.min(offset + PAGE_SIZE, page.total)} of {page.total}
@@ -527,6 +544,17 @@ export function Cards() {
           onClose={() => setModal(null)}
           onDone={(m) => {
             setModal(null);
+            setNotice(m);
+            refresh();
+          }}
+        />
+      )}
+      {modal === "checkpoints" && snap && (
+        <CheckpointsDialog
+          snap={snap}
+          readOnly={readOnly}
+          onClose={() => setModal(null)}
+          onRestored={(m) => {
             setNotice(m);
             refresh();
           }}

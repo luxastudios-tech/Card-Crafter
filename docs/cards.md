@@ -138,3 +138,7 @@ Only looks can differ. Values for other field kinds are dropped on save, and the
 ## Where the data is
 
 `cards` table in the project database: `data` holds field values (and the reserved keys `$visuals`, `$leader` and `$back`, the back side: `mode`, `cardTypeId`, `name`, `templateId`, `templateVersion`, `layout`, `values`, `smallView`, `staysFlipped`, `enabled`; code in `setup/back.rs`), `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).
+
+## The table view
+
+`setup::grid` turns the cards of one type into rows of text and saves changed cells. It writes and reads cells with the same code as CSV export and spreadsheet import (`csv_value`, `read_cell`), so a cell means the same in the table, in a file and on the clipboard. A change carries what the cell said when it was typed; if the card says something else by now, that cell is refused instead of written over, while changes to other fields of the same card go together. Checking runs the real save in a transaction and takes it back. Each card saves on its own savepoint: one bad card never holds up the rest.

@@ -32,6 +32,7 @@ export const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
 
 export const NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Home", path: "/", available: true, group: "start", icon: "home" },
+  { id: "dashboard", label: "Dashboard", path: "/dashboard", available: true, requiresProject: true, group: "start", icon: "gauge" },
   { id: "projects", label: "Projects", path: "/projects", available: true, group: "start", icon: "folder" },
   { id: "project", label: "Current project", path: "/project", available: true, requiresProject: true, group: "start", icon: "overview" },
   { id: "setup", label: "Game setup", path: "/setup", available: true, requiresProject: true, group: "design", icon: "sliders" },
